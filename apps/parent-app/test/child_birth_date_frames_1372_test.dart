@@ -11,10 +11,11 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
 
-/// #1372 frames for the UI/UX Bureau: the add-child form asking for a birth year, empty, filled and in error,
+/// #1372 frames for the UI/UX Bureau: the add-child form asking for a date of birth, empty, filled, in error and with the calendar open,
 /// in EN and AR at 320 px with 200% text. Each row asserts the state it draws.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,9 +52,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  const field = ValueKey('p04ChildBirthYear');
+  const field = ValueKey('p04ChildBirthDate');
   for (final locale in [const Locale('en'), const Locale('ar')]) {
-    for (final state in ['empty', 'filled', 'error']) {
+    for (final state in ['empty', 'filled', 'error', 'calendar', 'typing']) {
       testWidgets('#1372 frame $state ${locale.languageCode} 320 px 200%', (tester) async {
         final l10n = lookupAppLocalizations(locale);
         await pump(
@@ -69,21 +70,30 @@ void main() {
         if (state != 'empty') {
           await tester.enterText(
               find.byKey(const ValueKey('p04ChildName')), locale.languageCode == 'ar' ? 'سارة' : 'Alex');
-          await tester.enterText(find.byKey(field), state == 'filled' ? '2015' : '2008');
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
         }
-        final error = l10n.p04BirthYearRange('\u{2066}2009\u{2069}', '\u{2066}2025\u{2069}');
-        expect(find.text(error), state == 'error' ? findsOneWidget : findsNothing);
-        expect(find.text(l10n.birthYearExample('\u{2066}2015\u{2069}')),
-            state == 'error' ? findsNothing : findsOneWidget);
+        switch (state) {
+          case 'filled':
+            await pickBirthDate(tester, field, DateTime(2015, 6, 15));
+          case 'error':
+            await tester.ensureVisible(find.byKey(const ValueKey('p04Submit')));
+            await tester.tap(find.byKey(const ValueKey('p04Submit')));
+          case 'calendar':
+            await tester.tap(find.byKey(field));
+          case 'typing':
+            await openBirthDateTyping(tester, field);
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), state == 'calendar' || state == 'typing' ? findsOneWidget : findsNothing);
+        expect(find.text(l10n.birthDateRequired), state == 'error' ? findsOneWidget : findsNothing);
         expect(tester.takeException(), isNull);
-        await maybeCaptureFrame(tester, '1372-birth-year-$state-${locale.languageCode}-320-200.png');
+        await maybeCaptureFrame(tester, '1372-birth-date-$state-${locale.languageCode}-320-200.png');
       });
     }
   }
 
-  // Mutant: restore `?? DateTime.now().year` in the dialog and an empty field posts a baby again.
+  // Mutant: fall back to today in the dialog and an empty field posts a baby again.
   testWidgets('the older dashboard dialog shows the same error and sends nothing', (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
     final api = FakeApiClient(standardRoutes());
@@ -93,13 +103,9 @@ void main() {
     await tester.tap(find.text(l10n.continueLabel));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, l10n.childNameLabel), 'Alex');
-    for (final year in ['', 'abc', '2008', '2026', '0x7DE', '+2014', '02014']) {
-      await tester.enterText(find.byKey(const ValueKey('addChildBirthYear')), year);
-      await tester.tap(find.widgetWithText(FilledButton, l10n.addChild));
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.p04BirthYearRange('\u{2066}2009\u{2069}', '\u{2066}2025\u{2069}')),
-          findsOneWidget, reason: 'year "$year"');
-    }
+    await tester.tap(find.widgetWithText(FilledButton, l10n.addChild));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.birthDateRequired), findsOneWidget);
     expect(api.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 }

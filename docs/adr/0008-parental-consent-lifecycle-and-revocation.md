@@ -118,5 +118,7 @@ child under 13 (`not_yet_available`) and a child who may have reached legal adul
 using the reviewed constants in `services/api/src/lib/marketGate.ts`. Both are answered 428, so every agent
 already pauses, and no route can forget the check. The codes do not say why, because the answer reaches the
 child's phone. `GET /children/:id/consent` reads the record alone (`checkConsentRecord`), so a closed child
-still shows the consent its parent gave. Only a birth year is stored, so both limits err towards closed: under
-13 covers a year difference of 13, and adulthood starts on 1 January of the year the child turns 18.
+still shows the consent its parent gave. The full date of birth is stored since #1372, so
+both limits apply on the birthday itself, in the family's time zone. Without a usable zone each limit uses the day,
+anywhere on Earth, that keeps the child safe. A child stored before then without a date stays closed until a parent
+enters it. The consent record keeps only the age group on the day of consent.

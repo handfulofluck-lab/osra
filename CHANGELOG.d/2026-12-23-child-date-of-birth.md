@@ -1,0 +1,7 @@
+### Changed
+- **OSRA asks for a child's full date of birth (#1372).** Adding a child and correcting a child use a calendar, and
+  the server refuses a new child without a full date. The under-13 rule in the US and the end of protection now
+  apply on the birthday itself, not on 1 January. An older parent app that sends only a year gets an error and has
+  to be updated.
+- The consent record keeps the age group on the day of consent. The date itself stays out of logs, analytics, AI
+  prompts and the child's phone.

@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
-import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
+import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
@@ -726,7 +726,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       // must not be shown at all (the parent's app draws this list as "phones"). `jobs/pendingDevices.ts`
       // collects the ones that never answer.
       where: { child: { familyId: user.familyId }, pairedAt: { not: null } },
-      include: { child: true },
+      include: { child: CHILD_REF },
       orderBy: { lastSeen: "desc" },
     });
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's

@@ -124,7 +124,7 @@ async function setup() {
   // rolled back, so the second try does not double anything.
   const child = await withOneRetry("creating the child", () => call("POST", "/v1/family/children", {
     token,
-    body: { displayName: "iOS Live", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+    body: { displayName: "iOS Live", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
   }));
   const childId = child.data?.child?.id ?? child.data?.id;
   if (child.status !== 201 || !childId) fail(`creating the child answered ${describeAnswer(child)}`);

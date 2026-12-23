@@ -930,11 +930,29 @@ abstract class AppLocalizations {
   /// **'Child name'**
   String get childNameLabel;
 
-  /// No description provided for @birthYearLabel.
+  /// No description provided for @birthDateLabel.
   ///
   /// In en, this message translates to:
-  /// **'Birth year'**
-  String get birthYearLabel;
+  /// **'Date of birth'**
+  String get birthDateLabel;
+
+  /// No description provided for @birthDateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s age rules use this date.'**
+  String get birthDateHelp;
+
+  /// No description provided for @birthDateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your child\'s date of birth. OSRA is for children under 18.'**
+  String get birthDateRequired;
+
+  /// No description provided for @birthDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth missing'**
+  String get birthDateMissing;
 
   /// No description provided for @childFallback.
   ///
@@ -990,11 +1008,11 @@ abstract class AppLocalizations {
   /// **'Edit rules'**
   String get editRules;
 
-  /// No description provided for @bornYear.
+  /// No description provided for @bornOn.
   ///
   /// In en, this message translates to:
-  /// **'Born {year}'**
-  String bornYear(int year);
+  /// **'Born {date}'**
+  String bornOn(String date);
 
   /// No description provided for @socialMonitoringTitle.
   ///
@@ -1482,35 +1500,23 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
-  /// No description provided for @editBirthYearTitle.
+  /// No description provided for @editBirthDateTitle.
   ///
   /// In en, this message translates to:
-  /// **'Correct birth year'**
-  String get editBirthYearTitle;
+  /// **'Correct date of birth'**
+  String get editBirthDateTitle;
 
-  /// No description provided for @editBirthYearNote.
+  /// No description provided for @editBirthDateNote.
   ///
   /// In en, this message translates to:
-  /// **'OSRA\'s age rules use this year, so a change can turn features on or off. OSRA keeps a record of the change.'**
-  String get editBirthYearNote;
+  /// **'OSRA\'s age rules use this date, so a change can turn features on or off. OSRA keeps a record of the change.'**
+  String get editBirthDateNote;
 
-  /// No description provided for @editBirthYearLocked.
+  /// No description provided for @editBirthDateLocked.
   ///
   /// In en, this message translates to:
-  /// **'This birth year can\'t be changed here. Write to {email} for help.'**
-  String editBirthYearLocked(String email);
-
-  /// No description provided for @birthYearExample.
-  ///
-  /// In en, this message translates to:
-  /// **'For example, {year}'**
-  String birthYearExample(String year);
-
-  /// No description provided for @p04BirthYearRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a birth year between {min} and {max}.'**
-  String p04BirthYearRange(String min, String max);
+  /// **'This date of birth can\'t be changed here. Write to {email} for help.'**
+  String editBirthDateLocked(String email);
 
   /// No description provided for @p04AddTitle.
   ///
@@ -3987,7 +3993,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildIntro.
   ///
   /// In en, this message translates to:
-  /// **'Enter your child\'s name and birth year. Choose how you gave parental consent — the server requires consent before a child can be added.'**
+  /// **'Enter your child\'s name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.'**
   String get onboardingChildIntro;
 
   /// No description provided for @onboardingChildNameRequired.
@@ -3995,12 +4001,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your child\'s name.'**
   String get onboardingChildNameRequired;
-
-  /// No description provided for @onboardingBirthYearInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a birth year between 1900 and this year.'**
-  String get onboardingBirthYearInvalid;
 
   /// No description provided for @onboardingAddChildContinue.
   ///
@@ -4011,7 +4011,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Your child\'s name and birth year are stored on your family\'s server. They are used only for protection and reports.'**
+  /// **'Your child\'s name and date of birth are stored on your family\'s server. They are used only for protection and reports.'**
   String get onboardingChildPrivacy;
 
   /// No description provided for @onboardingExistingChildren.
@@ -4035,7 +4035,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The server could not add this child. Check the name and birth year, then try again.'**
+  /// **'The server could not add this child. Check the name and date of birth, then try again.'**
   String get onboardingChildInvalid;
 
   /// No description provided for @onboardingChildFailed.

@@ -1,5 +1,6 @@
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/features/children/birth_date_field.dart';
 import 'package:familyshield_parent/features/onboarding/setup_routine_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
@@ -11,12 +12,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final en = lookupAppLocalizations(const Locale('en'));
+  const birthDate = ValueKey('p04ChildBirthDate');
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -53,7 +56,7 @@ void main() {
 
   Future<void> fillValid(WidgetTester tester) async {
     await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
-    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '2014');
+    await pickBirthDate(tester, birthDate, DateTime(2014, 6, 15));
   }
 
   Future<void> submit(WidgetTester tester) async {
@@ -77,81 +80,80 @@ void main() {
     expect(find.byKey(const ValueKey('addChildJurisdiction')), findsNothing);
   });
 
-  testWidgets(
-      'blank, adult, this-year, age-like and non-numeric years never fall back to the current year',
-      (tester) async {
+  // Mutant: fall back to today, or to a year, when no date is chosen and this posts a child.
+  testWidgets('without a date of birth nothing is sent and the field says why', (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
-    for (final year in ['', '0', '12', '2008', '2026', 'not-a-number', '0x7DE', '+2014', '02014', '2014.0', '20 14', '٠٢٠١٤']) {
-      await tester.enterText(
-          find.byKey(const ValueKey('p04ChildName')), 'Alex');
-      await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), year);
-      await submit(tester);
-      expect(posts(api), isEmpty, reason: 'year $year');
-      final field =
-          tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear')));
-      expect(
-        field.decoration?.errorText,
-        'Enter a birth year between \u{2066}2009\u{2069} and \u{2066}2025\u{2069}.',
-        reason: 'year $year',
-      );
-    }
+    await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    expect(find.text(en.birthDateRequired), findsNothing);
+    await submit(tester);
+    expect(posts(api), isEmpty);
+    expect(find.text(en.birthDateRequired), findsOneWidget);
+
+    // Closing the calendar without choosing is not a choice either.
+    await tester.ensureVisible(find.byKey(birthDate));
+    await tester.tap(find.byKey(birthDate));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.text(en.cancel)));
+    await tester.pumpAndSettle();
+    await submit(tester);
+    expect(posts(api), isEmpty);
   });
 
-  testWidgets('leaving a field validates that field without posting', (tester) async {
+  testWidgets('the calendar refuses an adult, a future day and a day that does not exist', (tester) async {
+    final api = FakeApiClient(standardRoutes());
+    await pumpForm(tester, api);
+    // Today is 27 November 2026: a child born on 27 November 2008 turns 18 today.
+    for (final typed in ['', '11/27/2008', '11/28/2026', '02/30/2015', '2015', 'not a date']) {
+      await openBirthDateTyping(tester, birthDate);
+      final dialog = find.byType(DatePickerDialog);
+      await tester.enterText(find.descendant(of: dialog, matching: find.byType(TextField)), typed);
+      await tester.tap(find.descendant(of: dialog, matching: find.text('OK')));
+      await tester.pumpAndSettle();
+      expect(dialog, findsOneWidget, reason: 'typed "$typed"');
+      await tester.tap(find.descendant(of: dialog, matching: find.text(en.cancel)));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.widget<BirthDateField>(find.byKey(birthDate)).value, isNull);
+  });
+
+  testWidgets('leaving the name empty validates it without posting', (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
     await tester.tap(find.byKey(const ValueKey('p04ChildName')));
-    await tester.tap(find.byKey(const ValueKey('p04ChildBirthYear')));
-    await tester.pumpAndSettle();
+    await pickBirthDate(tester, birthDate, DateTime(2014, 6, 15));
     expect(
       tester.widget<TextField>(find.byKey(const ValueKey('p04ChildName'))).decoration?.errorText,
       en.onboardingChildNameRequired,
     );
-
-    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '0');
-    await tester.tap(find.byKey(const ValueKey('p04ChildName')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear'))).decoration?.errorText,
-      'Enter a birth year between \u{2066}2009\u{2069} and \u{2066}2025\u{2069}.',
-    );
     expect(posts(api), isEmpty);
   });
 
-  // #1372. 2009 is also the oldest year accepted: 2008 turns 18 in 2026 and the server would refuse it.
-  testWidgets('the year typed in Arabic digits is stored as typed, not worked out from an age',
-      (tester) async {
-    final api = FakeApiClient(standardRoutes());
-    await pumpForm(tester, api);
-    await fillValid(tester);
-    await tester.enterText(
-        find.byKey(const ValueKey('p04ChildBirthYear')), '٢٠٠٩');
-    await tester.ensureVisible(find.byType(CheckboxListTile));
-    await tester.tap(find.byType(CheckboxListTile));
-    await submit(tester);
-    expect((posts(api).single.body as Map)['birthYear'], 2009);
-  });
-
-  // Mutant: go back to `int.tryParse` alone and the first three are read as 2014.
-  test('a birth year is exactly four digits in any digit form', () {
-    for (final entered in ['0x7DE', '+2014', '02014', '-2014', '2014.0', '20 14', '201', '']) {
-      expect(parseBirthYear(entered), isNull, reason: entered);
-    }
-    for (final entered in ['2014', ' 2014 ', '٢٠١٤', '۲۰۱۴', '۲۰١٤']) {
-      expect(parseBirthYear(entered), 2014, reason: entered);
+  // Mutant: format the date with the app's language and an Arabic phone sends Arabic digits.
+  testWidgets('the first and the last allowed day are sent as plain calendar days, also in Arabic', (tester) async {
+    for (final (locale, day, sent) in [
+      (const Locale('en'), DateTime(2008, 11, 28), '2008-11-28'),
+      (const Locale('ar'), DateTime(2026, 11, 27), '2026-11-27'),
+    ]) {
+      final api = FakeApiClient(standardRoutes());
+      await tester.pumpWidget(const SizedBox());
+      await pumpForm(tester, api, locale: locale);
+      await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
+      await pickBirthDate(tester, birthDate, day);
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await submit(tester);
+      expect((posts(api).single.body as Map)['birthDate'], sent);
     }
   });
 
-  // Mutant: read the phone's own year. In Dubai it is already 2027 for four hours while the server's is 2026.
-  test('the accepted years change with the UTC year, as on the server', () {
-    final before = DateTime.utc(2026, 12, 31, 23, 59).toLocal();
-    final after = DateTime.utc(2027).toLocal();
-    expect((firstChildBirthYear(before), lastChildBirthYear(before)), (2009, 2025));
-    expect((firstChildBirthYear(after), lastChildBirthYear(after)), (2010, 2026));
-    expect(childBirthYearError(en, '2009', before), isNull);
-    expect(childBirthYearError(en, '2009', after), isNotNull);
-    expect(birthYearExampleText(en, before), en.birthYearExample('\u{2066}2015\u{2069}'));
+  test('the allowed days move with the calendar, also from 29 February and over New Year', () {
+    String range(DateTime now) => '${firstChildBirthDate(now)} ${lastChildBirthDate(now)}';
+    expect(range(DateTime(2026, 12, 31, 23, 59)), '${DateTime(2009)} ${DateTime(2026, 12, 31)}');
+    expect(range(DateTime(2027)), '${DateTime(2009, 1, 2)} ${DateTime(2027)}');
+    expect(firstChildBirthDate(DateTime(2028, 2, 29)), DateTime(2010, 3, 2));
   });
 
   testWidgets('valid non-US submission sends the exact body once',
@@ -169,7 +171,7 @@ void main() {
     expect(posts(api), hasLength(1));
     expect(posts(api).single.body, {
       'displayName': 'Alex',
-      'birthYear': 2014,
+      'birthDate': '2014-06-15',
       // F2 (#1305): adding a child attests by guardian checkbox only; the verification methods
       // belong to the re-grant dialog, not to this screen.
       'consent': {'method': 'checkbox_attestation', 'jurisdiction': 'EU'},
@@ -307,8 +309,8 @@ void main() {
     // add-child attestation is the guardian checkbox, not a choice of verification method.
     expect(find.byType(DropdownButtonFormField<String>), findsNothing,
         reason: 'the add-child screen must not offer the verification-method picker');
-    expect(find.byKey(const ValueKey('p04ChildBirthYear')), findsOneWidget);
-    expect(find.byKey(const ValueKey('onboardingBirthYear')), findsNothing);
+    expect(find.byKey(birthDate), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboardingBirthDate')), findsNothing);
     expect(find.byKey(const ValueKey('onboardingJurisdiction')), findsNothing);
   });
 
@@ -349,38 +351,23 @@ void main() {
     expect(find.text(en.p04AddTitle), findsOneWidget);
   });
 
-  // Mutant: using the range sentence as the label fails the first label check and shows it twice (B1).
-  testWidgets(
-      'B1 birth year field uses the short label with number keyboard and shows range sentence once as error',
-      (tester) async {
-    final api = FakeApiClient(standardRoutes());
-    await pumpForm(tester, api);
-
-    final yearField =
-        tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear')));
-    expect(yearField.keyboardType, TextInputType.number);
-    expect(find.text(en.birthYearLabel), findsOneWidget);
-    expect(find.textContaining('Enter a birth year between'), findsNothing);
-
-    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '99');
-    await tester.ensureVisible(find.byKey(const ValueKey('p04Submit')));
-    await tester.tap(find.byKey(const ValueKey('p04Submit')));
-    await tester.pumpAndSettle();
-
-    expect(find.text(en.birthYearLabel), findsOneWidget);
-    expect(find.textContaining('Enter a birth year between'), findsOneWidget);
+  testWidgets('B1 the field shows its label once, and then the chosen date in words', (tester) async {
+    await pumpForm(tester, FakeApiClient(standardRoutes()));
+    expect(find.text(en.birthDateLabel), findsOneWidget);
+    expect(find.text(en.birthDateHelp), findsOneWidget);
+    await pickBirthDate(tester, birthDate, DateTime(2014, 6, 15));
+    expect(find.text(en.birthDateLabel), findsOneWidget);
+    expect(find.text('June 15, 2014'), findsOneWidget);
   });
 
-  testWidgets('Arabic catalog carries the same P-04 keys and birth year placeholders',
+  testWidgets('Arabic catalog carries the same P-04 keys and the date of birth',
       (tester) async {
     final ar = lookupAppLocalizations(const Locale('ar'));
-    expect(ar.birthYearLabel, 'سنة الميلاد');
+    expect(ar.birthDateLabel, 'تاريخ الميلاد');
     expect(ar.p04WhatWeCollect, isNotEmpty);
     expect(ar.p04GuardianConfirm, isNotEmpty);
     expect(ar.p04GuardianRequired, isNotEmpty);
     expect(ar.p04AddTitle, isNotEmpty);
-    expect(ar.p04BirthYearRange('2008', '2025'), contains('2008'));
-    expect(ar.p04BirthYearRange('2008', '2025'), contains('2025'));
   });
 }
 

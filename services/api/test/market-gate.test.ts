@@ -128,31 +128,58 @@ describe("#1372 Chat Check", () => {
   });
 });
 
-describe("#1372 child gate (E-06: birth year and region manipulation)", () => {
+describe("#1372 child gate (E-06: date of birth and region manipulation)", () => {
   it.each([
-    ["US child aged 12", 2014, US, "not_yet_available"],
-    ["US child who may still be 12", 2013, US, "not_yet_available"],
-    ["US child past 13", 2012, US, null],
-    ["US region with a changed time zone", 2014, family("US", "Asia/Dubai", "parent"), "not_yet_available"],
-    ["region changed to OTHER, phone still in the US", 2014, family("OTHER", "America/New_York", "device"), "not_yet_available"],
-    ["US child with no birth year", null, US, "not_yet_available"],
-    ["US child with an impossible birth year", -1, US, "not_yet_available"],
-    ["child under 13 outside the US", 2016, UAE, null],
-    ["the year a child turns 18", 2008, UAE, "monitoring_ended"],
-    ["the year before", 2009, UAE, null],
-    ["birth year changed to an adult's", 1990, US, "monitoring_ended"],
-  ])("%s", (_name, birthYear, signals, gate) => expect(childGate(birthYear, signals, NOW, PROD)).toBe(gate));
+    ["US child on the day before turning 13", "2013-12-24", US, "not_yet_available"],
+    ["US child on the 13th birthday", "2013-12-23", US, null],
+    ["US region with a changed time zone", "2014-06-15", family("US", "Asia/Dubai", "parent"), "not_yet_available"],
+    ["region changed to OTHER, phone still in the US", "2014-06-15", family("OTHER", "America/New_York", "device"), "not_yet_available"],
+    ["US child with no date of birth", null, US, "not_yet_available"],
+    ["child with no date of birth outside the US", null, UAE, "not_yet_available"],
+    ["a date that is not a date", "nonsense", UAE, "not_yet_available"],
+    ["child under 13 outside the US", "2016-06-15", UAE, null],
+    ["the day before the 18th birthday", "2008-12-24", UAE, null],
+    ["the 18th birthday", "2008-12-23", UAE, "monitoring_ended"],
+    ["date changed to an adult's", "1990-06-15", US, "monitoring_ended"],
+  ])("%s", (_name, birth, signals, gate) => {
+    expect(childGate(birth === null ? null : new Date(`${birth}T00:00:00Z`), signals, NOW, PROD)).toBe(gate);
+  });
+
+  // Mutants: read the UTC day; use the zone although only the column's default is there.
+  it("a birthday starts at midnight in the family's own time zone", () => {
+    const eighteen = new Date("2008-12-23T00:00:00Z");
+    expect(childGate(eighteen, UAE, new Date("2026-12-22T19:59:59Z"), PROD)).toBeNull();
+    expect(childGate(eighteen, UAE, new Date("2026-12-22T20:00:00Z"), PROD)).toBe("monitoring_ended");
+    const thirteen = new Date("2013-12-23T00:00:00Z");
+    expect(childGate(thirteen, US, new Date("2026-12-23T04:59:59Z"), PROD)).toBe("not_yet_available");
+    expect(childGate(thirteen, US, new Date("2026-12-23T05:00:00Z"), PROD)).toBeNull();
+  });
+
+  it("without a known time zone the block opens last and protection ends first", () => {
+    const thirteen = new Date("2013-12-23T00:00:00Z");
+    expect(childGate(thirteen, family("US"), new Date("2026-12-23T11:59:59Z"), PROD)).toBe("not_yet_available");
+    expect(childGate(thirteen, family("US"), new Date("2026-12-23T12:00:00Z"), PROD)).toBeNull();
+    const eighteen = new Date("2008-12-23T00:00:00Z");
+    expect(childGate(eighteen, family("OTHER"), new Date("2026-12-22T09:59:59Z"), PROD)).toBeNull();
+    expect(childGate(eighteen, family("OTHER"), new Date("2026-12-22T10:00:00Z"), PROD)).toBe("monitoring_ended");
+  });
+
+  it("a child born on 29 February has the birthday on 1 March in other years", () => {
+    const leap = new Date("2008-02-29T00:00:00Z");
+    expect(childGate(leap, UAE, new Date("2026-02-28T12:00:00Z"), PROD)).toBeNull();
+    expect(childGate(leap, UAE, new Date("2026-03-01T12:00:00Z"), PROD)).toBe("monitoring_ended");
+  });
 
   it("closes processing even with valid consent, and still shows the parent that record", async () => {
     production();
     const consent = { id: "c1", childId: "child-1", jurisdiction: "US", revokedAt: null, expiresAt: null };
     prismaMock.consentRecord.findFirst.mockResolvedValue(consent);
-    prismaMock.child.findUnique.mockResolvedValue({ birthYear: new Date().getUTCFullYear() - 10, family: US });
+    prismaMock.child.findUnique.mockResolvedValue({ birthDate: new Date(Date.UTC(new Date().getUTCFullYear() - 10, 5, 15)), family: US });
     expect(await checkActiveConsent("child-1", "US")).toMatchObject({ active: false, reason: "not_yet_available" });
     expect(await checkConsentRecord("child-1", "US")).toMatchObject({ active: true });
     prismaMock.child.findUnique.mockResolvedValue(null);
     expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
-    prismaMock.child.findUnique.mockResolvedValue({ birthYear: new Date().getUTCFullYear() - 15, family: US });
+    prismaMock.child.findUnique.mockResolvedValue({ birthDate: new Date(Date.UTC(new Date().getUTCFullYear() - 15, 5, 15)), family: US });
     expect((await checkActiveConsent("child-1", "US")).active).toBe(true);
   });
 });
@@ -160,7 +187,7 @@ describe("#1372 child gate (E-06: birth year and region manipulation)", () => {
 describe("#1372 AI learning", () => {
   const input = {
     aiConsentGranted: true, aiConsentTextVersion: "v1", childConsentActive: true, childJurisdiction: "OTHER",
-    familyRegion: "OTHER", childBirthYear: 2010, messageText: "synthetic text", now: NOW,
+    familyRegion: "OTHER", childBirthDate: new Date("2010-06-15T00:00:00Z"), messageText: "synthetic text", now: NOW,
   };
   it("stays off in every region even when the parent consented", () => {
     for (const region of ["US", "EU", "UK", "OTHER", null]) expect(aiModelLearningReleased([region], PROD)).toBe(false);

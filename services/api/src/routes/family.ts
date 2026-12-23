@@ -4,6 +4,8 @@ import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { updateChildProfile } from "../lib/childProfile.js";
+import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
+import { familyZone } from "../lib/marketGate.js";
 import { checkConsentRecord } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -42,7 +44,8 @@ const ConsentCreateSchema = z.object({
 const ChildCreateSchema = z.object({
   // Roadmap 2.7 (osra-security#2): the name is rendered in a digest body, so it is bounded on write.
   displayName: z.string().min(1).max(80),
-  birthYear: z.number().int().min(1900).max(new Date().getFullYear()),
+  // #1372: required. A body with only a year (an older app) is refused, because the date is never guessed.
+  birthDate: BirthDateSchema,
   avatarUrl: z.string().url().optional(),
   // Inline VPC payload: when present the child is created together with its
   // ConsentRecord in one transaction (the app's consent-first add-child flow).
@@ -51,7 +54,9 @@ const ChildCreateSchema = z.object({
 
 const ChildPatchSchema = z.object({
   displayName: z.string().min(1).max(80).optional(),
-  birthYear: z.number().int().min(1900).max(new Date().getFullYear()).optional(),
+  birthDate: BirthDateSchema.optional(),
+  // Refused rather than ignored, so nobody believes a year on its own was saved.
+  birthYear: z.never().optional(),
   avatarUrl: z.string().url().nullable().optional(),
 });
 
@@ -252,7 +257,7 @@ export async function familyRoutes(app: FastifyInstance) {
         return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
       }
       const created = await prisma.$transaction(async (tx) => {
-        const child = await tx.child.create({ data: { familyId: family.id, ...childData } });
+        const child = await tx.child.create({ data: { familyId: family.id, ...childData, birthYear: childData.birthDate.getUTCFullYear() } });
         const consent = await tx.consentRecord.create({
           data: {
             childId: child.id,
@@ -261,6 +266,7 @@ export async function familyRoutes(app: FastifyInstance) {
             jurisdiction: inlineConsent.jurisdiction,
             thirdPartySharing: inlineConsent.thirdPartySharing ?? false,
             expiresAt: inlineConsent.expiresAt ? new Date(inlineConsent.expiresAt) : null,
+            ageGroup: ageGroup(childData.birthDate, familyZone(family)),
           },
         });
         // Feature #1: every new child starts with the full default-protection ruleset.
@@ -304,7 +310,7 @@ export async function familyRoutes(app: FastifyInstance) {
 
   /**
    * Update a child's profile fields.
-   * Plan 2.7 F3 (Claude, #329, 2026-10-23): `birthYear` sets the age risk scoring uses
+   * Plan 2.7 F3 (Claude, #329, 2026-10-23): the date of birth sets the age risk scoring uses
    * (social.ts, content.ts), so editing the profile is a rules decision — the owner passes, a
    * co-parent or guardian needs the `rules` permission.
    * #1372: it also decides the age gate, so a change is checked, recorded and sent to the phones
@@ -388,6 +394,7 @@ export async function familyRoutes(app: FastifyInstance) {
     if (parsed.data.jurisdiction !== family.region) {
       return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
     }
+    const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
     const consent = await prisma.consentRecord.create({
       data: {
         childId: id,
@@ -396,6 +403,7 @@ export async function familyRoutes(app: FastifyInstance) {
         jurisdiction: parsed.data.jurisdiction,
         thirdPartySharing: parsed.data.thirdPartySharing ?? false,
         expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
+        ageGroup: ageGroup(child?.birthDate, familyZone(family)),
       },
     });
     // ADR-0008 §3: re-granting restores processing; tell paused agents to resume.
@@ -435,6 +443,7 @@ export async function familyRoutes(app: FastifyInstance) {
           expiresAt: true,
           revokedAt: true,
           thirdPartySharing: true,
+          ageGroup: true,
         },
       }),
     ]);

@@ -197,7 +197,10 @@
   "consentMethodLabel": "Mode de vérification du consentement",
   "jurisdictionLabel": "Où vit votre famille ?",
   "childNameLabel": "Nom de l’enfant",
-  "birthYearLabel": "Année de naissance",
+  "birthDateLabel": "Date de naissance",
+  "birthDateHelp": "Les règles d’âge d’OSRA utilisent cette date.",
+  "birthDateRequired": "Choisissez la date de naissance de votre enfant. OSRA est destinée aux enfants de moins de 18 ans.",
+  "birthDateMissing": "Date de naissance manquante",
   "childFallback": "Enfant",
   "tabOverview": "Aperçu général",
   "tabApps": "Apps",
@@ -207,14 +210,8 @@
   "reportsTooltip": "Rapports",
   "searchSafetyTooltip": "Recherche & sécurité web",
   "editRules": "Modifier les règles",
-  "bornYear": "Né(e) en {year}",
-  "@bornYear": {
-    "placeholders": {
-      "year": {
-        "type": "int"
-      }
-    }
-  },
+  "bornOn": "Date de naissance : {date}",
+  "@bornOn": {"placeholders": {"date": {"type": "String"}}},
   "socialMonitoringTitle": "Suivi social",
   "devices": "Appareils",
   "pairADevice": "Associer un appareil",
@@ -460,22 +457,9 @@
   "p04WhatWeCollect": "Ce que nous collectons",
   "p04GuardianConfirm": "Je suis le parent ou le tuteur légal de cet enfant.",
   "p04GuardianRequired": "Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.",
-  "editBirthYearTitle": "Corriger l’année de naissance",
-  "editBirthYearNote": "Les règles d’âge d’OSRA utilisent cette année : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.",
-  "editBirthYearLocked": "Cette année de naissance ne peut pas être modifiée ici. Écrivez à {email} pour obtenir de l’aide.",
-  "birthYearExample": "Par exemple : {year}",
-  "@birthYearExample": {"placeholders": {"year": {"type": "String"}}},
-  "p04BirthYearRange": "Entrez une année de naissance entre {min} et {max}.",
-  "@p04BirthYearRange": {
-    "placeholders": {
-      "min": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      }
-    }
-  },
+  "editBirthDateTitle": "Corriger la date de naissance",
+  "editBirthDateNote": "Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.",
+  "editBirthDateLocked": "Cette date de naissance ne peut pas être modifiée ici. Écrivez à {email} pour obtenir de l’aide.",
   "p04AddTitle": "Ajouter un enfant",
   "familyDone": "Terminé",
   "familyMembersTitle": "Membres de la famille",
@@ -1326,15 +1310,14 @@
   "onboardingInvalidMfaCode": "Ce code d’authentification n’a pas été accepté. Vérifiez le code et réessayez.",
   "onboardingNoNetwork": "Impossible d’atteindre OSRA. Vérifiez votre connexion Internet et réessayez.",
   "onboardingChildTitle": "Ajoutez votre enfant",
-  "onboardingChildIntro": "Entrez le nom et l’année de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
+  "onboardingChildIntro": "Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
   "onboardingChildNameRequired": "Entrez le nom de votre enfant.",
-  "onboardingBirthYearInvalid": "Entrez une année de naissance entre 1900 et cette année.",
   "onboardingAddChildContinue": "Ajouter l’enfant et continuer",
-  "onboardingChildPrivacy": "Le nom et l’année de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.",
+  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.",
   "onboardingExistingChildren": "Votre compte comprend déjà des enfants. Continuez pour associer un appareil.",
   "onboardingConsentRequired": "Le consentement parental est nécessaire pour cet enfant. Vérifiez les informations de consentement et réessayez.",
   "onboardingOwnerOnly": "Seul le propriétaire de la famille peut ajouter un enfant. Connectez-vous avec le compte propriétaire ou demandez au propriétaire d’ajouter cet enfant.",
-  "onboardingChildInvalid": "Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et l’année de naissance, puis réessayez.",
+  "onboardingChildInvalid": "Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et la date de naissance, puis réessayez.",
   "onboardingChildFailed": "Impossible d’ajouter votre enfant. Vérifiez votre connexion et réessayez.",
   "onboardingLeaveTitle": "Revenir à l’écran de connexion ?",
   "onboardingLeaveBody": "Vous serez déconnecté. Tout ce que vous avez déjà ajouté reste sur votre compte.",

@@ -44,12 +44,13 @@ import 'child_platform.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
-import 'edit_birth_year_sheet.dart';
+import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
+import 'birth_date_field.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -470,13 +471,13 @@ class _OverviewTab extends ConsumerWidget {
                 child: ListTile(
                   leading: CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
-                  subtitle: Text(l10n.bornYear(child.birthYear)),
+                  subtitle: Text(childBornText(context, child)),
                   trailing: canEditChild
                       ? IconButton(
-                          key: const ValueKey('editBirthYear'),
+                          key: const ValueKey('editBirthDate'),
                           icon: const Icon(Icons.edit_outlined),
-                          tooltip: l10n.editBirthYearTitle,
-                          onPressed: () => showEditBirthYearSheet(context, child),
+                          tooltip: l10n.editBirthDateTitle,
+                          onPressed: () => showEditBirthDateSheet(context, child),
                         )
                       : null,
                 ),

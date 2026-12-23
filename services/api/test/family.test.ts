@@ -33,7 +33,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("parental_consent_required");
@@ -50,7 +50,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     // Consent belongs to an existing child; it cannot be re-linked to a new one.
     expect(res.statusCode).toBe(428);
@@ -68,7 +68,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -85,7 +85,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "EU" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "EU" } },
     });
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("consent_jurisdiction_mismatch");
@@ -104,7 +104,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox_attestation", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox_attestation", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
@@ -123,7 +123,7 @@ describe("family routes", () => {
         method: "POST",
         url: "/v1/family/children",
         headers: authHeader(app),
-        payload: { displayName: "Sam", birthYear: 2014, consent: { method, jurisdiction: "US" } },
+        payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method, jurisdiction: "US" } },
       });
       expect(res.statusCode, method).toBe(201);
     }
@@ -137,7 +137,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "checkbox", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { birthYear: 2013 },
+      payload: { birthDate: "2013-06-15" },
     });
     expect(missing.statusCode).toBe(400);
 
@@ -482,7 +482,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: new Date().getFullYear() + 1 },
+      payload: { displayName: "Alex", birthDate: `${new Date().getFullYear() + 1}-01-01` },
     });
     expect(futureBirthYear.statusCode).toBe(400);
 
@@ -490,7 +490,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013, consent: { method: "smoke_signals", jurisdiction: "US" } },
+      payload: { displayName: "Alex", birthDate: "2013-06-15", consent: { method: "smoke_signals", jurisdiction: "US" } },
     });
     expect(badConsentMethod.statusCode).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -505,7 +505,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(404);
     expect(res.json().error).toBe("family_not_found");
@@ -546,7 +546,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: tooLong, birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: tooLong, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     // Mutant: remove `.max(80)` from `ChildCreateSchema` -> 201 and the 81 characters are stored, in the
     // digest body of every later send.
@@ -569,7 +569,7 @@ describe("family routes", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "N".repeat(80), birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "N".repeat(80), birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(atLimit.statusCode).toBe(201);
     await app.close();
@@ -591,7 +591,7 @@ describe("family routes", () => {
       method: "PATCH",
       url: `/v1/family/children/${CHILD_ID}`,
       headers: authHeader(app),
-      payload: { birthYear: 1899 },
+      payload: { birthDate: "1899-12-31" },
     });
     expect(badYear.statusCode).toBe(400);
     expect(prismaMock.child.update).not.toHaveBeenCalled();

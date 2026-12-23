@@ -3,16 +3,17 @@ import { prisma } from "../db.js";
 import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
-export type ChildProfileUpdate = { displayName?: string; birthYear?: number; avatarUrl?: string | null };
+export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
 export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404; error: string };
 
 /**
- * Save a parent's edit of a child. A new birth year (#1372) is more than a profile field:
- * - It may close the age gate, never open it. While the stored year closes the gate (a US child who may be under
- *   13, or a child who may be 18), a year that would open it is refused, so an edit cannot skip the block. The
- *   mistaken case goes to support.
+ * Save a parent's edit of a child. A new date of birth (#1372) is more than a profile field:
+ * - It may close the age gate, never open it. While the stored date closes the gate (a US child under 13, or
+ *   a child who has turned 18), a date that would open it is refused, so an edit cannot skip the block. The
+ *   mistaken case goes to support. A child added before the date was asked for has none; the first date is
+ *   accepted when it falls in the birth year already stored.
  * - Who changed it, from what and to what is stored in the same transaction.
- * - Every age rule reads the stored year on each request, so nothing else holds an old age on the server. The
+ * - Every age rule reads the stored date on each request, so nothing else holds an old age on the server. The
  *   phones are told to fetch their rules again.
  */
 export async function updateChildProfile(input: {
@@ -20,28 +21,36 @@ export async function updateChildProfile(input: {
 }): Promise<ChildProfileResult> {
   const { childId, parentId, data } = input;
   const outcome = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // Two edits at once are judged one after the other, each against the year the other left.
+    // Two edits at once are judged one after the other, each against the date the other left.
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, birthYear: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
-    const yearChanged = data.birthYear !== undefined && data.birthYear !== before.birthYear;
-    if (yearChanged) {
+    const newDate = data.birthDate;
+    const dateChanged = newDate !== undefined && newDate.getTime() !== before.birthDate?.getTime();
+    if (dateChanged) {
       const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
-      if (childGate(before.birthYear, signals) !== null && childGate(data.birthYear, signals) === null) {
-        return { ok: false as const, status: 403 as const, error: "birth_year_locked" };
+      const completesYear = before.birthDate === null && newDate.getUTCFullYear() === before.birthYear;
+      if (!completesYear && childGate(before.birthDate, signals) !== null && childGate(newDate, signals) === null) {
+        return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
       }
       await tx.childBirthYearChange.create({
-        data: { familyId: before.familyId, childId, parentId, fromYear: before.birthYear, toYear: data.birthYear! },
+        data: {
+          familyId: before.familyId, childId, parentId,
+          fromYear: before.birthYear, toYear: newDate.getUTCFullYear(), fromDate: before.birthDate, toDate: newDate,
+        },
       });
       await tx.ruleSet.updateMany({ where: { childId }, data: { rulesVersion: { increment: 1 } } });
     }
-    const child = await tx.child.update({ where: { id: childId }, data });
-    return { ok: true as const, child, yearChanged };
+    const child = await tx.child.update({
+      where: { id: childId },
+      data: newDate === undefined ? data : { ...data, birthYear: newDate.getUTCFullYear() },
+    });
+    return { ok: true as const, child, dateChanged };
   });
   if (!outcome.ok) return outcome;
-  if (outcome.yearChanged) await publishChildRules(childId, "birth_year_changed");
+  if (outcome.dateChanged) await publishChildRules(childId, "birth_date_changed");
   return { ok: true, child: outcome.child };
 }

@@ -487,7 +487,17 @@ class AppLocalizationsUr extends AppLocalizations {
   String get childNameLabel => 'بچے کا نام';
 
   @override
-  String get birthYearLabel => 'پیدائش کا سال';
+  String get birthDateLabel => 'تاریخِ پیدائش';
+
+  @override
+  String get birthDateHelp => 'OSRA کے عمر کے اصول یہی تاریخ استعمال کرتے ہیں۔';
+
+  @override
+  String get birthDateRequired =>
+      'اپنے بچے کی تاریخِ پیدائش منتخب کریں۔ OSRA 18 سال سے کم عمر بچوں کے لیے ہے۔';
+
+  @override
+  String get birthDateMissing => 'تاریخِ پیدائش درج نہیں';
 
   @override
   String get childFallback => 'بچہ';
@@ -517,8 +527,8 @@ class AppLocalizationsUr extends AppLocalizations {
   String get editRules => 'قواعد ترمیم کریں';
 
   @override
-  String bornYear(int year) {
-    return 'پیدائش $year';
+  String bornOn(String date) {
+    return 'تاریخِ پیدائش: $date';
   }
 
   @override
@@ -840,25 +850,15 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
-  String get editBirthYearTitle => 'پیدائش کا سال درست کریں';
+  String get editBirthDateTitle => 'تاریخِ پیدائش درست کریں';
 
   @override
-  String get editBirthYearNote =>
-      'OSRA کے عمر کے اصول یہی سال استعمال کرتے ہیں، اس لیے تبدیلی سے کچھ فیچرز آن یا آف ہو سکتے ہیں۔ OSRA اس تبدیلی کا ریکارڈ رکھتا ہے۔';
+  String get editBirthDateNote =>
+      'OSRA کے عمر کے اصول یہی تاریخ استعمال کرتے ہیں، اس لیے تبدیلی سے کچھ فیچرز آن یا آف ہو سکتے ہیں۔ OSRA اس تبدیلی کا ریکارڈ رکھتا ہے۔';
 
   @override
-  String editBirthYearLocked(String email) {
-    return 'پیدائش کا یہ سال یہاں تبدیل نہیں ہو سکتا۔ مدد کے لیے $email پر لکھیں۔';
-  }
-
-  @override
-  String birthYearExample(String year) {
-    return 'مثال: $year';
-  }
-
-  @override
-  String p04BirthYearRange(String min, String max) {
-    return '$min اور $max کے درمیان پیدائش کا سال درج کریں۔';
+  String editBirthDateLocked(String email) {
+    return 'یہ تاریخِ پیدائش یہاں تبدیل نہیں ہو سکتی۔ مدد کے لیے $email پر لکھیں۔';
   }
 
   @override
@@ -2413,21 +2413,17 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'اپنے بچے کا نام اور پیدائش کا سال درج کریں۔ منتخب کریں کہ آپ نے والدین کی رضامندی کیسے دی — بچہ شامل کرنے سے پہلے سرور کو رضامندی درکار ہے۔';
+      'اپنے بچے کا نام اور تاریخِ پیدائش درج کریں۔ منتخب کریں کہ آپ نے والدین کی رضامندی کیسے دی — بچہ شامل کرنے سے پہلے سرور کو رضامندی درکار ہے۔';
 
   @override
   String get onboardingChildNameRequired => 'اپنے بچے کا نام درج کریں۔';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      '1900 اور اس سال کے درمیان پیدائش کا سال درج کریں۔';
 
   @override
   String get onboardingAddChildContinue => 'بچہ شامل کریں اور جاری رکھیں';
 
   @override
   String get onboardingChildPrivacy =>
-      'آپ کے بچے کا نام اور پیدائش کا سال آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ یہ صرف تحفظ اور رپورٹس کے لیے استعمال ہوتے ہیں۔';
+      'آپ کے بچے کا نام اور تاریخِ پیدائش آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ یہ صرف تحفظ اور رپورٹس کے لیے استعمال ہوتے ہیں۔';
 
   @override
   String get onboardingExistingChildren =>
@@ -2443,7 +2439,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'سرور اس بچے کو شامل نہیں کر سکا۔ نام اور پیدائش کا سال چیک کریں، پھر دوبارہ کوشش کریں۔';
+      'سرور اس بچے کو شامل نہیں کر سکا۔ نام اور تاریخِ پیدائش چیک کریں، پھر دوبارہ کوشش کریں۔';
 
   @override
   String get onboardingChildFailed =>

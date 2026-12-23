@@ -5,45 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../onboarding/setup_routine_screen.dart';
 import '../pairing/pair_qr_screen.dart';
 import '../../api/permission_errors.dart';
-import '../../core/digits.dart';
+import '../../core/date_formatting.dart';
 import '../../core/session_scope.dart';
-import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
-
-/// The birth years the add-child forms accept. The first matches the server's adult gate (`childGate`,
-/// #1372): it closes a child from 1 January of the year they turn 18, so a year it would refuse is refused
-/// here, before the parent finishes the form. The year is the UTC year, as on the server: around 1 January the
-/// phone's own year can differ from it for some hours.
-int firstChildBirthYear(DateTime now) => now.toUtc().year - 17;
-int lastChildBirthYear(DateTime now) => now.toUtc().year - 1;
-
-/// What the birth year field shows when [entered] is not a year above, or null when it is.
-///
-/// #1372: the forms ask for the year itself, not an age. "This year minus the age" is one year too late
-/// whenever the birthday is still to come, and protection must end when the child becomes an adult.
-String? childBirthYearError(AppLocalizations l10n, String entered, DateTime now) {
-  final year = parseBirthYear(entered);
-  final first = firstChildBirthYear(now);
-  final last = lastChildBirthYear(now);
-  return year == null || year < first || year > last
-      ? l10n.p04BirthYearRange(ltrIsolate('$first'), ltrIsolate('$last'))
-      : null;
-}
-
-/// Exactly four digits, in any of the digit forms a phone keyboard types. Anything else is refused whole:
-/// `int.tryParse` alone also reads signs, leading zeros and hexadecimal, so pasted text became a year.
-int? parseBirthYear(String entered) {
-  final year = normalizeDigits(entered.trim());
-  return RegExp(r'^[0-9]{4}$').hasMatch(year) ? int.parse(year) : null;
-}
-
-/// The example under the field: a year in the accepted range, passed as text so it has no separator.
-String birthYearExampleText(AppLocalizations l10n, DateTime now) =>
-    l10n.birthYearExample(ltrIsolate('${now.toUtc().year - 11}'));
+import 'birth_date_field.dart';
 
 final p04AddChildEnabledProvider = Provider<bool>(
   (_) => const bool.fromEnvironment(
@@ -119,9 +87,8 @@ class AddChildP04Form extends ConsumerStatefulWidget {
 
 class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   final _name = TextEditingController();
-  final _birthYear = TextEditingController();
+  DateTime? _birthDate;
   final _nameFocus = FocusNode();
-  final _birthYearFocus = FocusNode();
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
   /// F2 (#1305): the add-child flow attests by guardian checkbox only; the server accepts
@@ -130,7 +97,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   bool _affirmed = false;
   bool _busy = false;
   String? _nameError;
-  String? _birthYearError;
+  String? _birthDateError;
   String? _consentError;
   String? _submitError;
 
@@ -138,15 +105,12 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   void initState() {
     super.initState();
     _nameFocus.addListener(_validateNameOnBlur);
-    _birthYearFocus.addListener(_validateBirthYearOnBlur);
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _birthYear.dispose();
     _nameFocus.dispose();
-    _birthYearFocus.dispose();
     _consentFocus.dispose();
     super.dispose();
   }
@@ -159,14 +123,6 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
           : null;
     });
   }
-
-  void _validateBirthYearOnBlur() {
-    if (_birthYearFocus.hasFocus || !mounted) return;
-    setState(() => _birthYearError = _currentBirthYearError());
-  }
-
-  String? _currentBirthYearError() =>
-      childBirthYearError(context.l10n, _birthYear.text, ref.read(clockProvider)());
 
   void _showCollected() {
     final l10n = context.l10n;
@@ -199,11 +155,11 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
     final name = _name.text.trim();
     setState(() {
       _nameError = name.isEmpty ? l10n.onboardingChildNameRequired : null;
-      _birthYearError = _currentBirthYearError();
+      _birthDateError = _birthDate == null ? l10n.birthDateRequired : null;
       _consentError = _affirmed ? null : l10n.p04GuardianRequired;
       _submitError = null;
     });
-    if (_nameError != null || _birthYearError != null) return;
+    if (_nameError != null || _birthDateError != null) return;
     if (!_affirmed) {
       _consentFocus.requestFocus();
       final tile = _consentTileKey.currentContext;
@@ -216,7 +172,7 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
         '/v1/family/children',
         data: {
           'displayName': name,
-          'birthYear': parseBirthYear(_birthYear.text),
+          'birthDate': dayKey(_birthDate!),
           'consent': {'method': _method, 'jurisdiction': widget.jurisdiction},
         },
       );
@@ -264,24 +220,15 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        TextField(
-          key: const ValueKey('p04ChildBirthYear'),
-          controller: _birthYear,
-          focusNode: _birthYearFocus,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            if (_birthYearError != null) setState(() => _birthYearError = null);
-          },
-          onSubmitted: (_) => _createChild(),
-          decoration: InputDecoration(
-            labelText: l10n.birthYearLabel,
-            helperText: birthYearExampleText(l10n, ref.read(clockProvider)()),
-            helperMaxLines: 3,
-            errorText: _birthYearError,
-            errorMaxLines: 4,
-            border: const OutlineInputBorder(),
-          ),
+        BirthDateField(
+          key: const ValueKey('p04ChildBirthDate'),
+          value: _birthDate,
+          enabled: !_busy,
+          errorText: _birthDateError,
+          onChanged: (date) => setState(() {
+            _birthDate = date;
+            _birthDateError = null;
+          }),
         ),
         const SizedBox(height: AppSpace.xl),
         // F2 (#1305): guardian checkbox only — the method picker belongs to the re-grant dialog, not to

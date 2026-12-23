@@ -6,7 +6,7 @@ import 'package:flutter/material.dart' show Color, Colors;
 import '../core/social_sender.dart';
 
 /// Plain Dart models mirroring `packages/shared-types/src/index.ts` field
-/// names (displayName, birthYear, batteryPct, lastSeen, blockedCategories,
+/// names (displayName, birthDate, batteryPct, lastSeen, blockedCategories,
 /// dailyLimitMinutes, bedtimeStart, ...). All `fromJson` factories tolerate
 /// missing/extra keys and never throw on absent optional fields.
 
@@ -144,6 +144,10 @@ class Parent {
       );
 }
 
+/// A calendar day from the server. It arrives as midnight UTC, and reading that as a moment would show the day
+/// before in every country west of Greenwich, so only the first ten characters count.
+DateTime? _calendarDay(dynamic v) => v is String && v.length >= 10 ? DateTime.tryParse(v.substring(0, 10)) : null;
+
 /// A child profile. `screenTimeTodayMinutes` is a server-side aggregation
 /// convenience used by the dashboard progress bar (not in shared-types).
 @immutable
@@ -151,7 +155,9 @@ class Child {
   final String id;
   final String familyId;
   final String displayName;
-  final int birthYear;
+
+  /// The calendar day the child was born (#1372). Null only for a child added before OSRA asked for the date.
+  final DateTime? birthDate;
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
@@ -175,7 +181,7 @@ class Child {
     required this.id,
     required this.familyId,
     required this.displayName,
-    required this.birthYear,
+    this.birthDate,
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
@@ -197,7 +203,7 @@ class Child {
         id: _str(json['id']),
         familyId: _str(json['familyId']),
         displayName: _str(json['displayName']),
-        birthYear: _int(json['birthYear']),
+        birthDate: _calendarDay(json['birthDate']),
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(rawMinutes),

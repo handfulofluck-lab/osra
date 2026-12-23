@@ -13,7 +13,11 @@ export enum DeviceStatus {
 export interface Family { id: UUID; name: string; region: "US"|"EU"|"UK"|"OTHER"; createdAt: ISODate; }
 export interface Parent { id: UUID; familyId: UUID; email: string; displayName: string;
   role: "owner"|"co-parent"|"guardian"; mfaEnabled: boolean; }
-export interface Child { id: UUID; familyId: UUID; displayName: string; birthYear: number;
+export interface Child { id: UUID; familyId: UUID; displayName: string;
+  /** #1372: `YYYY-MM-DD` when sent, an ISO instant at UTC midnight when read. Parents only. Null: not entered yet. */
+  birthDate?: ISODate | null;
+  /** The year of `birthDate`, for older apps. */
+  birthYear: number;
   avatarUrl?: string; consentRecordId: UUID; }
 export interface Device { id: UUID; childId: UUID; platform: Platform; model: string;
   osVersion: string; status: DeviceStatus; batteryPct: number; lastSeen: ISODate; pushToken?: string;
@@ -114,7 +118,9 @@ export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   createdAt: ISODate; acknowledged: boolean; }
 export interface ConsentRecord { id: UUID; childId: UUID; parentId: UUID;
   method: "sms_plus"|"kba"|"face_match"|"credit_card"|"checkbox_attestation"; jurisdiction: string;
-  grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean; }
+  grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean;
+  /** The age group on the day of consent. Null on records made before it was recorded. */
+  ageGroup?: "under_13"|"13_to_17"|null; }
 
 export * from "./world-class.js";
 

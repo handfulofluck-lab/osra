@@ -504,7 +504,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get childNameLabel => 'اسم الطفل';
 
   @override
-  String get birthYearLabel => 'سنة الميلاد';
+  String get birthDateLabel => 'تاريخ الميلاد';
+
+  @override
+  String get birthDateHelp =>
+      'تعتمد قواعد العمر في تطبيق أسرة على هذا التاريخ.';
+
+  @override
+  String get birthDateRequired =>
+      'اختر تاريخ ميلاد طفلك. تطبيق أسرة مخصّص للأطفال دون 18 عامًا.';
+
+  @override
+  String get birthDateMissing => 'تاريخ الميلاد غير مُدخل';
 
   @override
   String get childFallback => 'الطفل';
@@ -534,8 +545,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get editRules => 'تعديل القواعد';
 
   @override
-  String bornYear(int year) {
-    return 'مواليد $year';
+  String bornOn(String date) {
+    return 'تاريخ الميلاد: $date';
   }
 
   @override
@@ -860,25 +871,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.';
 
   @override
-  String get editBirthYearTitle => 'تصحيح سنة الميلاد';
+  String get editBirthDateTitle => 'تصحيح تاريخ الميلاد';
 
   @override
-  String get editBirthYearNote =>
-      'تعتمد قواعد العمر في تطبيق أسرة على هذه السنة، لذلك قد يؤدي تغييرها إلى تشغيل ميزات أو إيقافها. يحتفظ التطبيق بسجل لهذا التغيير.';
+  String get editBirthDateNote =>
+      'تعتمد قواعد العمر في تطبيق أسرة على هذا التاريخ، لذلك قد يؤدي تغييره إلى تشغيل ميزات أو إيقافها. يحتفظ التطبيق بسجل لهذا التغيير.';
 
   @override
-  String editBirthYearLocked(String email) {
-    return 'لا يمكن تغيير سنة الميلاد هذه هنا. راسلنا على $email للمساعدة.';
-  }
-
-  @override
-  String birthYearExample(String year) {
-    return 'مثال: $year';
-  }
-
-  @override
-  String p04BirthYearRange(String min, String max) {
-    return 'أدخل سنة ميلاد بين $min و$max.';
+  String editBirthDateLocked(String email) {
+    return 'لا يمكن تغيير تاريخ الميلاد هذا هنا. راسلنا على $email للمساعدة.';
   }
 
   @override
@@ -2571,21 +2572,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'أدخل اسم طفلك وسنة ميلاده، ثم اختر الطريقة التي قدّمت بها موافقة الوالدين. لا يمكن إضافة الطفل قبل تسجيل الموافقة.';
+      'أدخل اسم طفلك وتاريخ ميلاده، ثم اختر الطريقة التي قدّمت بها موافقة الوالدين. لا يمكن إضافة الطفل قبل تسجيل الموافقة.';
 
   @override
   String get onboardingChildNameRequired => 'أدخل اسم طفلك.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'أدخل سنة ميلاد بين 1900 وهذا العام.';
 
   @override
   String get onboardingAddChildContinue => 'إضافة الطفل والمتابعة';
 
   @override
   String get onboardingChildPrivacy =>
-      'يُخزَّن اسم طفلك وسنة ميلاده على خادم عائلتك. يُستخدمان فقط للحماية والتقارير.';
+      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدمان فقط للحماية والتقارير.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2601,7 +2598,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'تعذّرت إضافة هذا الطفل. تحقّق من الاسم وسنة الميلاد ثم حاول مرة أخرى.';
+      'تعذّرت إضافة هذا الطفل. تحقّق من الاسم وتاريخ الميلاد ثم حاول مرة أخرى.';
 
   @override
   String get onboardingChildFailed =>

@@ -486,7 +486,17 @@ class AppLocalizationsId extends AppLocalizations {
   String get childNameLabel => 'Nama anak';
 
   @override
-  String get birthYearLabel => 'Tahun lahir';
+  String get birthDateLabel => 'Tanggal lahir';
+
+  @override
+  String get birthDateHelp => 'Aturan usia OSRA memakai tanggal ini.';
+
+  @override
+  String get birthDateRequired =>
+      'Pilih tanggal lahir anak Anda. OSRA ditujukan untuk anak di bawah 18 tahun.';
+
+  @override
+  String get birthDateMissing => 'Tanggal lahir belum diisi';
 
   @override
   String get childFallback => 'Anak';
@@ -516,8 +526,8 @@ class AppLocalizationsId extends AppLocalizations {
   String get editRules => 'Edit aturan';
 
   @override
-  String bornYear(int year) {
-    return 'Lahir $year';
+  String bornOn(String date) {
+    return 'Lahir $date';
   }
 
   @override
@@ -840,25 +850,15 @@ class AppLocalizationsId extends AppLocalizations {
       'Centang kotak untuk mengonfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
-  String get editBirthYearTitle => 'Perbaiki tahun lahir';
+  String get editBirthDateTitle => 'Perbaiki tanggal lahir';
 
   @override
-  String get editBirthYearNote =>
-      'Aturan usia OSRA memakai tahun ini, jadi perubahan dapat menyalakan atau mematikan fitur. OSRA menyimpan catatan perubahan ini.';
+  String get editBirthDateNote =>
+      'Aturan usia OSRA memakai tanggal ini, jadi perubahan dapat menyalakan atau mematikan fitur. OSRA menyimpan catatan perubahan ini.';
 
   @override
-  String editBirthYearLocked(String email) {
-    return 'Tahun lahir ini tidak dapat diubah di sini. Tulis ke $email untuk bantuan.';
-  }
-
-  @override
-  String birthYearExample(String year) {
-    return 'Contoh: $year';
-  }
-
-  @override
-  String p04BirthYearRange(String min, String max) {
-    return 'Masukkan tahun lahir antara $min hingga $max.';
+  String editBirthDateLocked(String email) {
+    return 'Tanggal lahir ini tidak dapat diubah di sini. Tulis ke $email untuk bantuan.';
   }
 
   @override
@@ -2403,21 +2403,17 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'Masukkan nama dan tahun lahir anak Anda. Pilih cara Anda memberikan persetujuan orang tua — server memerlukan persetujuan sebelum anak dapat ditambahkan.';
+      'Masukkan nama dan tanggal lahir anak Anda. Pilih cara Anda memberikan persetujuan orang tua — server memerlukan persetujuan sebelum anak dapat ditambahkan.';
 
   @override
   String get onboardingChildNameRequired => 'Masukkan nama anak Anda.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'Masukkan tahun lahir antara 1900 hingga tahun ini.';
 
   @override
   String get onboardingAddChildContinue => 'Tambah anak dan lanjutkan';
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tahun lahir anak Anda disimpan di server keluarga Anda. Data ini hanya digunakan untuk perlindungan dan laporan.';
+      'Nama dan tanggal lahir anak Anda disimpan di server keluarga Anda. Data ini hanya digunakan untuk perlindungan dan laporan.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2433,7 +2429,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'Server tidak dapat menambahkan anak ini. Periksa nama dan tahun lahir, lalu coba lagi.';
+      'Server tidak dapat menambahkan anak ini. Periksa nama dan tanggal lahir, lalu coba lagi.';
 
   @override
   String get onboardingChildFailed =>

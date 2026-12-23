@@ -485,7 +485,17 @@ class AppLocalizationsTr extends AppLocalizations {
   String get childNameLabel => 'Çocuğun adı';
 
   @override
-  String get birthYearLabel => 'Doğum yılı';
+  String get birthDateLabel => 'Doğum tarihi';
+
+  @override
+  String get birthDateHelp => 'OSRA\'nın yaş kuralları bu tarihi kullanır.';
+
+  @override
+  String get birthDateRequired =>
+      'Çocuğunuzun doğum tarihini seçin. OSRA, 18 yaşından küçük çocuklar içindir.';
+
+  @override
+  String get birthDateMissing => 'Doğum tarihi eksik';
 
   @override
   String get childFallback => 'Çocuk';
@@ -515,8 +525,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get editRules => 'Kuralları düzenle';
 
   @override
-  String bornYear(int year) {
-    return '$year doğumlu';
+  String bornOn(String date) {
+    return 'Doğum tarihi: $date';
   }
 
   @override
@@ -838,25 +848,15 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
 
   @override
-  String get editBirthYearTitle => 'Doğum yılını düzelt';
+  String get editBirthDateTitle => 'Doğum tarihini düzelt';
 
   @override
-  String get editBirthYearNote =>
-      'OSRA\'nın yaş kuralları bu yılı kullanır; değişiklik bazı özellikleri açabilir veya kapatabilir. OSRA bu değişikliğin kaydını tutar.';
+  String get editBirthDateNote =>
+      'OSRA\'nın yaş kuralları bu tarihi kullanır; değişiklik bazı özellikleri açabilir veya kapatabilir. OSRA bu değişikliğin kaydını tutar.';
 
   @override
-  String editBirthYearLocked(String email) {
-    return 'Bu doğum yılı buradan değiştirilemez. Yardım için $email adresine yazın.';
-  }
-
-  @override
-  String birthYearExample(String year) {
-    return 'Örneğin: $year';
-  }
-
-  @override
-  String p04BirthYearRange(String min, String max) {
-    return '$min ile $max arasında bir doğum yılı girin.';
+  String editBirthDateLocked(String email) {
+    return 'Bu doğum tarihi buradan değiştirilemez. Yardım için $email adresine yazın.';
   }
 
   @override
@@ -2396,21 +2396,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'Çocuğunuzun adını ve doğum yılını girin. Ebeveyn onayını nasıl verdiğinizi seçin — çocuk eklenmeden önce sunucu onay gerektirir.';
+      'Çocuğunuzun adını ve doğum tarihini girin. Ebeveyn onayını nasıl verdiğinizi seçin — çocuk eklenmeden önce sunucu onay gerektirir.';
 
   @override
   String get onboardingChildNameRequired => 'Çocuğunuzun adını girin.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      '1900 ile bu yıl arasında bir doğum yılı girin.';
 
   @override
   String get onboardingAddChildContinue => 'Çocuk ekle ve devam et';
 
   @override
   String get onboardingChildPrivacy =>
-      'Çocuğunuzun adı ve doğum yılı ailenizin sunucusunda saklanır. Yalnızca koruma ve raporlar için kullanılır.';
+      'Çocuğunuzun adı ve doğum tarihi ailenizin sunucusunda saklanır. Yalnızca koruma ve raporlar için kullanılır.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2426,7 +2422,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'Sunucu bu çocuğu ekleyemedi. Adı ve doğum yılını kontrol edin, ardından tekrar deneyin.';
+      'Sunucu bu çocuğu ekleyemedi. Adı ve doğum tarihini kontrol edin, ardından tekrar deneyin.';
 
   @override
   String get onboardingChildFailed =>

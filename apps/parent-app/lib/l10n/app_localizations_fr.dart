@@ -490,7 +490,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get childNameLabel => 'Nom de l’enfant';
 
   @override
-  String get birthYearLabel => 'Année de naissance';
+  String get birthDateLabel => 'Date de naissance';
+
+  @override
+  String get birthDateHelp => 'Les règles d’âge d’OSRA utilisent cette date.';
+
+  @override
+  String get birthDateRequired =>
+      'Choisissez la date de naissance de votre enfant. OSRA est destinée aux enfants de moins de 18 ans.';
+
+  @override
+  String get birthDateMissing => 'Date de naissance manquante';
 
   @override
   String get childFallback => 'Enfant';
@@ -520,8 +530,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get editRules => 'Modifier les règles';
 
   @override
-  String bornYear(int year) {
-    return 'Né(e) en $year';
+  String bornOn(String date) {
+    return 'Date de naissance : $date';
   }
 
   @override
@@ -848,25 +858,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.';
 
   @override
-  String get editBirthYearTitle => 'Corriger l’année de naissance';
+  String get editBirthDateTitle => 'Corriger la date de naissance';
 
   @override
-  String get editBirthYearNote =>
-      'Les règles d’âge d’OSRA utilisent cette année : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
+  String get editBirthDateNote =>
+      'Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
 
   @override
-  String editBirthYearLocked(String email) {
-    return 'Cette année de naissance ne peut pas être modifiée ici. Écrivez à $email pour obtenir de l’aide.';
-  }
-
-  @override
-  String birthYearExample(String year) {
-    return 'Par exemple : $year';
-  }
-
-  @override
-  String p04BirthYearRange(String min, String max) {
-    return 'Entrez une année de naissance entre $min et $max.';
+  String editBirthDateLocked(String email) {
+    return 'Cette date de naissance ne peut pas être modifiée ici. Écrivez à $email pour obtenir de l’aide.';
   }
 
   @override
@@ -2424,21 +2424,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'Entrez le nom et l’année de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.';
+      'Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.';
 
   @override
   String get onboardingChildNameRequired => 'Entrez le nom de votre enfant.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'Entrez une année de naissance entre 1900 et cette année.';
 
   @override
   String get onboardingAddChildContinue => 'Ajouter l’enfant et continuer';
 
   @override
   String get onboardingChildPrivacy =>
-      'Le nom et l’année de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.';
+      'Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2454,7 +2450,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et l’année de naissance, puis réessayez.';
+      'Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et la date de naissance, puis réessayez.';
 
   @override
   String get onboardingChildFailed =>

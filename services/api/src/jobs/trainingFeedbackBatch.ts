@@ -174,7 +174,7 @@ export interface RunMonthlyTrainingBatchOptions {
 }
 
 type SampleWithChild = TrainingFeedbackSampleRow & {
-  child?: { birthYear: number | null; family?: { region: string | null } | null } | null;
+  child?: { birthDate: Date | null; family?: { region: string | null } | null } | null;
 };
 
 /**
@@ -299,7 +299,7 @@ export async function runMonthlyTrainingBatch(
       include: {
         child: {
           select: {
-            birthYear: true,
+            birthDate: true,
             family: { select: { region: true } },
           },
         },
@@ -352,7 +352,7 @@ export async function runMonthlyTrainingBatch(
         childConsentActive: childConsent.active,
         childJurisdiction: childConsent.jurisdiction,
         familyRegion,
-        childBirthYear: sample.child?.birthYear ?? null,
+        childBirthDate: sample.child?.birthDate ?? null,
         messageText: record?.text ?? "",
         now,
       });
