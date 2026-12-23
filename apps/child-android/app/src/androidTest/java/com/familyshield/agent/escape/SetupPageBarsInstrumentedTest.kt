@@ -88,6 +88,33 @@ class SetupPageBarsInstrumentedTest {
     @Test
     fun darkMode() = barsTakeThePageColour(night = true)
 
+    /** Throwaway (verify/2063-bars-pictures, never merged): the first setup page, not paired, in both modes. */
+    @Test
+    fun setupPagePictures() {
+        runBlocking { entry.agentSettings().clearPairing() }
+        try {
+            for (night in listOf(false, true)) for (tag in listOf("en", "ar")) {
+                EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
+                EscapeTestSupport.runShell(instrumentation, "cmd locale set-app-locales $ownPkg --user current --locales $tag")
+                repeat(2) {
+                    app.startActivity(
+                        Intent(app, PairingActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    )
+                    Thread.sleep(4_000)
+                }
+                picture("setup-$tag-${if (night) "dark" else "light"}")
+            }
+        } finally {
+            EscapeTestSupport.runShell(instrumentation, "cmd locale set-app-locales $ownPkg --user current --locales \"\"")
+        }
+    }
+
+    private fun picture(name: String) {
+        EscapeTestSupport.runShell(instrumentation, "mkdir -p /sdcard/Download/shots")
+        EscapeTestSupport.runShell(instrumentation, "screencap -p /sdcard/Download/shots/$name.png")
+    }
+
     private fun barsTakeThePageColour(night: Boolean) {
         EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
         device.pressHome()
@@ -100,6 +127,7 @@ class SetupPageBarsInstrumentedTest {
         }
         val parentSettings = targetContext.getString(R.string.c01_parent_settings)
         reach(parentSettings)
+        picture("home-${if (night) "dark" else "light"}")
         checkBars("child home", pairing, light = !night)
 
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { reach(parentSettings).click() }
@@ -112,6 +140,7 @@ class SetupPageBarsInstrumentedTest {
             }
         }
         reach(targetContext.getString(R.string.status_paired_title))
+        picture("settings-${if (night) "dark" else "light"}")
         checkBars("parent settings", pairing, light = true)
     }
 
