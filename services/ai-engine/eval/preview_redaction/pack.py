@@ -1,19 +1,27 @@
-"""Print the command that runs this evaluation in a one-off task from an image that does not contain it.
+"""Print the overrides that run this evaluation in a one-off task from an image that does not contain it.
 
 The image staging serves was built before these files existed, and building another one would change what is measured.
-So the runner and the fixtures travel in the command. `python -m eval.preview_redaction.pack` prints a JSON list for
-the task's command override. It starts nothing.
+So the runner and the fixtures travel in the command. This starts nothing.
+
+    python -m eval.preview_redaction.pack --container NAME --image sha256:... --setup setup.sh
+
+`setup.sh` is the step that writes the engine's serving file and checks it. It is private: keep it, and what this
+prints, out of the public repository.
 """
 
 from __future__ import annotations
 
+import argparse
 import base64
 import json
+import shlex
 import zlib
 from pathlib import Path
 
-# The platform refuses an override above 8,192 characters in total.
-MAX_CHARS = 7600
+from eval.preview_redaction.run import checked_digest
+
+# The platform's limit for everything in `overrides`, with the JSON characters around it.
+MAX_CHARS = 8192
 FILES = ("run.py", "fixtures.json")
 
 BOOT = (
@@ -22,19 +30,33 @@ BOOT = (
     "[open(os.path.join(d,n),'w',encoding='utf-8',newline='').write(t) "
     "for n,t in json.loads(zlib.decompress(base64.b85decode('%s'))).items()];"
     "os.environ['PYTHONPATH']=os.getcwd();"
-    "sys.exit(subprocess.call([sys.executable,os.path.join(d,'run.py'),'--engine-settings']))"
+    "sys.exit(subprocess.call([sys.executable,os.path.join(d,'run.py'),'--engine-settings','--image','%s']))"
 )
 
 
-def command() -> list[str]:
+def runner(image: str) -> list[str]:
     here = Path(__file__).parent
     files = {name: (here / name).read_bytes().replace(b"\r\n", b"\n").decode("utf-8") for name in FILES}
     packed = base64.b85encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode("utf-8"), 9)).decode("ascii")
-    out = ["python", "-c", BOOT % packed]
-    if len(json.dumps(out)) > MAX_CHARS:
-        raise SystemExit("the packed command is too long for a task override")
+    return ["python", "-c", BOOT % (packed, checked_digest(image))]
+
+
+def overrides(container: str, image: str, setup: str) -> str:
+    """The complete `overrides` value, measured as it will be sent."""
+    if not setup.strip():
+        raise SystemExit("the setup step is empty; the engine writes its serving file at start")
+    # -e: a setup step that fails ends the task before the runner starts.
+    script = setup.replace("\r\n", "\n").rstrip() + "\nexec " + shlex.join(runner(image))
+    out = json.dumps({"containerOverrides": [{"name": container, "command": ["sh", "-ec", script]}]})
+    if len(out) > MAX_CHARS:
+        raise SystemExit(f"the overrides have {len(out)} characters; the platform takes {MAX_CHARS}")
     return out
 
 
 if __name__ == "__main__":
-    print(json.dumps(command()))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--container", required=True)
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--setup", type=Path, required=True)
+    args = parser.parse_args()
+    print(overrides(args.container, args.image, args.setup.read_text(encoding="utf-8")))

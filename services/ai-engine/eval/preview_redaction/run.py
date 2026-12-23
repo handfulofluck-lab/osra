@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import urllib.request
 from pathlib import Path
 from typing import Callable, Mapping
@@ -34,6 +35,8 @@ from own_model_service import (
 FIXTURES = Path(__file__).with_name("fixtures.json")
 FIXTURES_SHA256 = "d590dc2dc0f1cac131b5e0623a4cf0ad47a8ff7091b4a9dbb3192c699a95013c"
 LABELS = {"grooming", "self_harm", "safe", "disputed"}
+PAIRS = 22
+URGENCY = ("info", "warning", "critical")
 
 
 def load_fixtures(path: Path = FIXTURES, expected_sha256: str = FIXTURES_SHA256) -> list[dict]:
@@ -41,7 +44,10 @@ def load_fixtures(path: Path = FIXTURES, expected_sha256: str = FIXTURES_SHA256)
     found = hashlib.sha256(raw).hexdigest()
     if found != expected_sha256:
         raise SystemExit(f"fixture digest mismatch: expected {expected_sha256}, found {found}")
-    return json.loads(raw.decode("utf-8"))
+    fixtures = json.loads(raw.decode("utf-8"))
+    if len(fixtures) != PAIRS or len({item["id"] for item in fixtures}) != PAIRS:
+        raise SystemExit(f"expected {PAIRS} different pairs")
+    return fixtures
 
 
 def score(registry: OwnModelRegistry, text: str, lang: str) -> dict:
@@ -102,6 +108,22 @@ def run_pairs(registry: OwnModelRegistry, fixtures: list[dict]) -> list[dict]:
     return rows
 
 
+def change(row: dict) -> dict | None:
+    """What removal did to an alert's categories and severity. `less_urgent` includes an alert that is gone."""
+    a, b = row["original"], row["redacted"]
+    if "severity" not in a or "severity" not in b:
+        return None  # inconclusive, and listed as such
+    if set(a["flagged_categories"]) == set(b["flagged_categories"]) and a["severity"] == b["severity"]:
+        return None
+    return {
+        "id": row["id"],
+        "judged": [a["judged"], b["judged"]],
+        "categories": [a["flagged_categories"], b["flagged_categories"]],
+        "severity": [a["severity"], b["severity"]],
+        "less_urgent": URGENCY.index(b["severity"]) < URGENCY.index(a["severity"]),
+    }
+
+
 def summarise(rows: list[dict]) -> dict:
     counts: dict[str, dict[str, dict[str, int]]] = {}
     for row in rows:
@@ -112,6 +134,8 @@ def summarise(rows: list[dict]) -> dict:
         "pairs": len(rows),
         "by_language": counts,
         "differs": [r["id"] for r in rows if r["differs"]],
+        "changes": [c for c in map(change, rows) if c],
+        "inconclusive": [r["id"] for r in rows if "inconclusive" in (r["original"]["judged"], r["redacted"]["judged"])],
         "disputed": [r["id"] for r in rows if r["label"] == "disputed"],
     }
 
@@ -124,13 +148,19 @@ def pins(config: ServingConfig) -> dict:
     }
 
 
-def image_digest(env: Mapping[str, str] | None = None) -> str | None:
-    """The digest of the image this task runs, as the platform reports it. None outside such a task."""
+def checked_digest(value: object) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+        raise SystemExit("the image digest is missing or malformed")
+    return value
+
+
+def image_digest(env: Mapping[str, str] | None = None) -> str:
+    """The manifest digest of the image this task runs, as the platform reports it. No digest, no run."""
     uri = (os.environ if env is None else env).get("ECS_CONTAINER_METADATA_URI_V4")
     if not uri:
-        return None
+        raise SystemExit("the platform gives no image digest here; this is not a task")
     with urllib.request.urlopen(uri, timeout=5) as answer:  # the platform's own address inside the task
-        return json.loads(answer.read()).get("ImageID")
+        return checked_digest(json.loads(answer.read()).get("ImageID"))
 
 
 def evaluate(registry: OwnModelRegistry, reread: Callable[[], ServingConfig]) -> tuple[list[dict], dict]:
@@ -152,24 +182,26 @@ def evaluate(registry: OwnModelRegistry, reread: Callable[[], ServingConfig]) ->
     return rows, summary
 
 
-def run_with_engine_settings(make_registry: Callable[[], OwnModelRegistry] = OwnModelRegistry) -> int:
+def run_with_engine_settings(expected_image: str, make_registry: Callable[[], OwnModelRegistry] = OwnModelRegistry) -> int:
     # Without these the engine falls back to a file in the repository, which may not be what is being served.
     for name in ("OSRA_OWN_MODEL_SERVING_CONFIG", "OSRA_OWN_MODEL_SERVING_CONFIG_SHA256"):
         if not os.environ.get(name):
             raise SystemExit(f"{name} is not set; this is not the engine's own environment")
-    image_before = image_digest()
+    if image_digest() != checked_digest(expected_image):
+        raise SystemExit("this task does not run the image that was read back from staging")
     rows, summary = evaluate(make_registry(), reread=lambda: make_registry().get_config())
-    if image_before != image_digest():
+    if image_digest() != expected_image:
         raise SystemExit("the image digest changed during the run")
     for row in rows:
         print("PREVIEW_EVAL_ROW " + json.dumps(row, sort_keys=True), flush=True)
-    print("PREVIEW_EVAL_SUMMARY " + json.dumps({"image": image_before, **summary}, sort_keys=True), flush=True)
+    print("PREVIEW_EVAL_SUMMARY " + json.dumps({"image": expected_image, **summary}, sort_keys=True), flush=True)
     return 0
 
 
 def main(argv: list[str] | None = None, loader: Callable[..., LoadedModel] = load_hf_cpu_model) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine-settings", action="store_true")
+    parser.add_argument("--image", help="sha256:..., the imageDigest of the running engine task")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--config-sha256")
     parser.add_argument("--manifests", type=Path, help='{"v9b": {"model.safetensors": "<sha256>", ...}, ...}')
@@ -178,9 +210,9 @@ def main(argv: list[str] | None = None, loader: Callable[..., LoadedModel] = loa
     args = parser.parse_args(argv)
     local = [args.config, args.config_sha256, args.manifests, args.models_dir, args.out]
     if args.engine_settings:
-        if any(value is not None for value in local):
-            parser.error("--engine-settings takes no other option")
-        return run_with_engine_settings()
+        if args.image is None or any(value is not None for value in local):
+            parser.error("--engine-settings needs --image and takes no other option")
+        return run_with_engine_settings(args.image)
     if any(value is None for value in local):
         parser.error("give --engine-settings, or all of --config --config-sha256 --manifests --models-dir --out")
     if args.out.exists():

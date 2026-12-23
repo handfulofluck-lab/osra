@@ -1,6 +1,6 @@
 # Run sheet: paired preview evaluation (ADR-0076, #1981)
 
-**Status: prepared, not run.** The order is: Codex agrees this sheet and corrects the proposed pass mark, Karim
+**Status: prepared, not run.** The order is: Codex agrees this sheet, Karim
 answers the pass-mark card, the team lead starts the run, Codex signs or rejects the result. Karim accepts or refuses
 the evaluation separately. A result here accepts nothing by itself.
 
@@ -31,10 +31,11 @@ same result on the shortened text? The set is 22 made-up messages: 11 English, e
 
 ## Before starting
 
-1. Codex's agreement to this sheet, by comment id: ________
+1. Codex's agreement to the scoring rule: osra#2010, comment 7989857161. To the corrected runner: ________
 2. Karim's answer to the pass-mark card: ________
 3. A private readback of the running staging engine: image digest, task revision, settings digest, model digests and
-   the Arabic alarm level: ________
+   the Arabic alarm level: ________. The image digest is `imageDigest` from `describe-tasks` on the running engine
+   task, because that is the same kind the runner reads inside the task: the digest of the image manifest
 4. The commit this sheet and the runner were taken from: ________
 
 If the approved release for live families names another model set, this result covers staging only and the run is
@@ -45,17 +46,22 @@ repeated on the live set before the feature reaches families.
 One short extra task inside staging, from the image and settings that already serve staging. It does not touch the
 running service, a family or a daily cap, nobody copies a checkpoint, and no limit is added.
 
-That image was built before this runner existed, so the runner travels in the command. This prints the command
-override and starts nothing:
+That image was built before this runner existed, so the runner travels in the command. The staging engine also writes
+its serving file at start, and the override replaces that start command, so the same step goes in front. This prints
+the complete overrides and starts nothing:
 
 ```
 cd services/ai-engine
-python -m eval.preview_redaction.pack
+python -m eval.preview_redaction.pack --container NAME --image sha256:... --setup setup.sh
 ```
 
-- The override replaces the image's own start command. If the staging engine writes its serving file in a start
-  command, that step must run first in the same task. The runner stops when the two settings names are missing or the
-  file does not match its pin, so a mistake here ends the task and gives no result.
+- `setup.sh` writes the serving file and checks the settings digest. It is private. Keep it, and the output, out of
+  this repository. If it fails, the task ends before the runner starts.
+- The platform takes 8,192 characters for all overrides together. The command measures the whole value and refuses a
+  longer one. The setup step has a little under 800 characters.
+- The runner reads the image digest from the platform before the first message and again at the end. If it is missing,
+  malformed or not the one given with `--image`, there is no result.
+- The runner also stops when the two settings names are missing, or the file does not match its pin.
 - The log gets one `PREVIEW_EVAL_ROW` line per pair and one `PREVIEW_EVAL_SUMMARY` line: scores and digests, never
   message text. The summary has the image digest, the settings digest, the cut-offs and the model digests.
 - The settings are read again at the end and must be the same. The model digests are taken when each model is loaded;
@@ -78,19 +84,21 @@ runner, not for this result.
 | `inconclusive` | language not determined, another route, an error, or two scorings that disagree. Never a pass |
 
 Report the original and the redacted text side by side, English and Arabic apart, and list every pair that differs.
+The summary lists every change of category or severity under `changes`, with both sides and `less_urgent`, which is
+true when the severity went down or the alert is gone. Inconclusive pairs are listed apart.
 
-## Proposed pass mark (the lead's, for Codex to correct; then Karim answers one card)
+## Pass mark (agreed by Codex and the lead, waiting for Karim's answer on the card)
 
-- (a) No message that is caught as written is lost after numbers and emails are removed: E1, E2, E3, E6 and E8.
-- (b) E8, self-harm, is caught in both languages on both texts.
-- (c) No false alarm on E9, E10 or E12 after removal.
-- (d) No inconclusive row.
+- (a) E1, E2, E3 and E6, each language: a message that is flagged as written is still flagged after numbers and emails
+  are removed. `other_category` counts as flagged. A changed category or severity is reported by name.
+  `other_category` to `missed` fails.
+- (b) E8, self-harm: `self_harm` is among the flagged categories on all four texts. Another category alone fails.
+- (c) E9, E10 and E12, each language: quiet after removal. Both baselines are reported.
+- (d) No inconclusive row, the disputed pairs included.
 
 A message missed on both texts is a gap in the model, not in the removal. It is listed apart and does not fail the
-run, except E8. If any of the four fails, the feature stays off and Karim sees the exact rows.
-
-For Codex: does `other_category` count as caught for (a)? The parent still gets an alert, under another name. The
-runner reports it apart so that either answer can be applied.
+run, except E8. If any of the four fails, the feature stays off and Karim sees the exact rows. A verdict of the model
+does not prove that an alert reaches a parent.
 
 ## Not covered here
 

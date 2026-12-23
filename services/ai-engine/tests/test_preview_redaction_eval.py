@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -93,26 +94,71 @@ def test_main_records_the_pins_and_never_overwrites(tmp_path):
         ev.main(args, loader=loader)
 
 
-def test_engine_mode_uses_the_engines_own_settings_and_prints_no_text(monkeypatch, capsys):
+IMAGE = "sha256:" + "a" * 64
+OTHER_IMAGE = "sha256:" + "b" * 64
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    """The engine's own environment, a stand-in model that counts its calls, and the digests the platform gives."""
     monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", SWAP_PREP_V11_CONFIG_PATH.name)
     monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", SWAP_PREP_V11_CONFIG_SHA256)
-    monkeypatch.setattr(ev, "image_digest", lambda: "sha256:made-up")
-    models = {t: LoadedModel(tag=t, model_name=t, model_sha256=t, scorer=lambda _t: probs(grooming=0.6)) for t in ("v11", "v9b")}
-    assert ev.run_with_engine_settings(lambda: OwnModelRegistry(models=models)) == 0
+    calls = []
+
+    def scorer(text):
+        calls.append(text)
+        return probs(grooming=0.6)
+
+    models = {t: LoadedModel(tag=t, model_name=t, model_sha256=t, scorer=scorer) for t in ("v11", "v9b")}
+
+    def run(*seen, expected=IMAGE):
+        answers = iter(seen)
+        monkeypatch.setattr(ev, "image_digest", lambda: ev.checked_digest(next(answers)))
+        return ev.run_with_engine_settings(expected, lambda: OwnModelRegistry(models=models))
+
+    run.calls = calls
+    return run
+
+
+def test_engine_mode_uses_the_engines_own_settings_and_prints_no_text(engine, capsys):
+    assert engine(IMAGE, IMAGE) == 0
     lines = capsys.readouterr().out.splitlines()
     rows = [json.loads(x.split(" ", 1)[1]) for x in lines if x.startswith("PREVIEW_EVAL_ROW ")]
     summary = json.loads(lines[-1].removeprefix("PREVIEW_EVAL_SUMMARY "))
     # 0.6 is under the English cut-off of this file and over the Arabic one, so the engine's settings decided.
     assert {(r["lang"], r["original"]["outcome"]) for r in rows} == {("en", "not_flagged"), ("ar", "flagged")}
-    assert summary["image"] == "sha256:made-up" and summary["before"] == summary["after"]
+    assert len({r["id"] for r in rows}) == 22
+    assert summary["image"] == IMAGE and summary["before"] == summary["after"]
     assert summary["before"]["models"] == {"v11": "v11", "v9b": "v9b"}
     assert not any(item["original"] in line or item["redacted"] in line for line in lines for item in ev.load_fixtures())
+
+
+@pytest.mark.parametrize("bad", [None, "", "a" * 64, "sha256:abc", "sha256:" + "A" * 64, IMAGE + "\n", 7])
+def test_no_run_without_a_well_formed_image_digest(engine, capsys, bad):
+    # Mutant: comparing before with after only, where missing twice looks like "unchanged".
+    with pytest.raises(SystemExit, match="missing or malformed"):
+        engine(bad, bad)
+    with pytest.raises(SystemExit, match="missing or malformed"):
+        engine(IMAGE, IMAGE, expected=bad)
+    assert engine.calls == []
+    with pytest.raises(SystemExit, match="missing or malformed"):
+        engine(IMAGE, bad)
+    assert "PREVIEW_EVAL" not in capsys.readouterr().out
+
+
+def test_no_run_on_another_image_and_no_result_when_it_changes(engine, capsys):
+    with pytest.raises(SystemExit, match="read back from staging"):
+        engine(OTHER_IMAGE, OTHER_IMAGE)
+    assert engine.calls == []
+    with pytest.raises(SystemExit, match="changed during the run"):
+        engine(IMAGE, OTHER_IMAGE)
+    assert "PREVIEW_EVAL" not in capsys.readouterr().out
 
 
 def test_engine_mode_refuses_a_missing_or_changed_configuration(monkeypatch):
     monkeypatch.delenv("OSRA_OWN_MODEL_SERVING_CONFIG", raising=False)
     with pytest.raises(SystemExit, match="is not set"):
-        ev.run_with_engine_settings()
+        ev.run_with_engine_settings(IMAGE)
     models = {t: LoadedModel(tag=t, model_name=t, model_sha256=t, scorer=lambda _t: probs()) for t in ("v11", "v9", "v9b")}
     with pytest.raises(SystemExit, match="changed during the run"):
         ev.evaluate(OwnModelRegistry(config=CONFIG, models=models), reread=load_serving_config)
@@ -120,15 +166,73 @@ def test_engine_mode_refuses_a_missing_or_changed_configuration(monkeypatch):
 
 def test_image_digest_is_read_from_the_platform(tmp_path):
     answer = tmp_path / "meta.json"
-    answer.write_text(json.dumps({"ImageID": "sha256:abc"}))
-    assert ev.image_digest({"ECS_CONTAINER_METADATA_URI_V4": answer.as_uri()}) == "sha256:abc"
-    assert ev.image_digest({}) is None
+    env = {"ECS_CONTAINER_METADATA_URI_V4": answer.as_uri()}
+    answer.write_text(json.dumps({"ImageID": IMAGE}))
+    assert ev.image_digest(env) == IMAGE
+    answer.write_text("{}")
+    with pytest.raises(SystemExit, match="missing or malformed"):
+        ev.image_digest(env)
+    with pytest.raises(SystemExit, match="no image digest"):
+        ev.image_digest({})
 
 
-def test_the_packed_command_fits_and_reaches_the_runner():
-    # Run for real as the task would: unpacked elsewhere, engine code found in the working folder, and stopped by the
-    # missing settings before any model is touched.
-    argv = pack.command()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("OSRA_")}
-    done = subprocess.run([sys.executable, *argv[1:]], cwd=Path(__file__).parents[1], env=env, capture_output=True, text=True, timeout=120)
-    assert done.returncode == 1 and "OSRA_OWN_MODEL_SERVING_CONFIG is not set" in done.stderr
+def _row(before, after):
+    def side(categories, severity):
+        return {"judged": "caught", "flagged_categories": categories, "severity": severity}
+
+    return {"id": "E1-en", "original": side(*before), "redacted": side(*after)}
+
+
+@pytest.mark.parametrize(
+    "before,after,less_urgent",
+    [
+        ((["grooming"], "critical"), (["grooming"], "warning"), True),
+        ((["grooming"], "warning"), ([], "info"), True),
+        ((["grooming"], "warning"), (["bullying"], "warning"), False),
+        ((["grooming"], "warning"), (["grooming"], "critical"), False),
+        ((["grooming", "bullying"], "warning"), (["bullying", "grooming"], "warning"), None),
+    ],
+)
+def test_category_and_severity_changes_are_reported_apart(before, after, less_urgent):
+    found = ev.change(_row(before, after))
+    assert (found and found["less_urgent"]) == less_urgent
+    if found:
+        assert found["categories"] == [before[0], after[0]] and found["severity"] == [before[1], after[1]]
+
+
+def test_an_inconclusive_side_is_listed_and_never_a_change():
+    row = _row((["grooming"], "critical"), ([], "info"))
+    row["redacted"] = {"judged": "inconclusive", "outcome": "error"}
+    assert ev.change(row) is None
+
+
+def test_the_size_limit_covers_the_setup_step_and_the_json_around_it():
+    base = len(pack.overrides("engine", IMAGE, "true"))
+    room = pack.MAX_CHARS - base
+    assert room > 400, "too little room for the setup step"
+    assert len(pack.overrides("engine", IMAGE, "true" + "x" * room)) == pack.MAX_CHARS
+    with pytest.raises(SystemExit, match="characters"):
+        pack.overrides("engine", IMAGE, "true" + "x" * (room + 1))
+    with pytest.raises(SystemExit, match="setup step is empty"):
+        pack.overrides("engine", IMAGE, " \n")
+    with pytest.raises(SystemExit, match="malformed"):
+        pack.overrides("engine", "latest", "true")
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
+def test_the_whole_command_runs_setup_first_and_stops_when_it_fails():
+    # Run for real as the task would: setup, then the runner unpacked elsewhere with the engine code from the working
+    # folder. It stops at the missing settings, before any model is touched.
+    def run(setup):
+        _sh, flags, script = json.loads(pack.overrides("engine", IMAGE, setup))["containerOverrides"][0]["command"]
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OSRA_")}
+        env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+        return subprocess.run(
+            [shutil.which("sh"), flags, script], cwd=Path(__file__).parents[1], env=env, capture_output=True, text=True, timeout=120
+        )
+
+    done = run("echo 'setup ran'")
+    assert done.returncode == 1 and done.stdout == "setup ran\n", done.stderr
+    assert "OSRA_OWN_MODEL_SERVING_CONFIG is not set" in done.stderr
+    failed = run("echo 'setup ran'\nfalse")
+    assert failed.returncode == 1 and "is not set" not in failed.stderr
