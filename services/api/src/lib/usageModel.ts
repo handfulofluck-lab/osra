@@ -1165,6 +1165,38 @@ export interface RetentionResult {
   alertLocations: number;
 }
 
+export type RetentionCategory =
+  | "activity_events"
+  | "activity_urls"
+  | "web_visits"
+  | "social_events"
+  | "location_pings"
+  | "usage_days"
+  | "usage_local_days"
+  | "usage_windows"
+  | "alerts"
+  | "alert_locations";
+
+/** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
+export function safeErrorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,40}$/.test(code) ? code : "unknown";
+}
+
+/**
+ * #1377: names the categories whose deletion failed, and the database's short error codes. The error itself
+ * is deliberately not attached: its text can carry query values, and this one is written to the server log.
+ */
+export class RetentionError extends Error {
+  constructor(
+    readonly failed: readonly RetentionCategory[],
+    readonly reasons: readonly string[] = [],
+  ) {
+    super(`retention failed for ${failed.join(", ")}`);
+    this.name = "RetentionError";
+  }
+}
+
 /**
  * Delete raw rows older than their retention window and rollups older than theirs.
  *
@@ -1183,57 +1215,73 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // #1729 (Ahmed 7666150601): keep at least 30 days matching MAX_WINDOW_AGE_MS so replay protection
   // never expires while older windows are still accepted.
   const usageWindowCutoff = new Date(at.getTime() - Math.max(retentionDays(env), 30) * MS_PER_DAY);
+  // #1377: every category is attempted even when another one fails, so one broken table cannot keep a
+  // child's other expired rows. The failures are thrown together at the end, by category name.
+  const failed: RetentionCategory[] = [];
+  const reasons: string[] = [];
+  const attempt = async <T>(category: RetentionCategory, work: PromiseLike<T>): Promise<T | undefined> => {
+    try {
+      return await work;
+    } catch (err) {
+      failed.push(category);
+      reasons.push(safeErrorCode(err));
+      return undefined;
+    }
+  };
   const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
-    prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
+    attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
-    prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } }),
-    prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } }),
-    prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
-    prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } }),
-    prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
-    prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } }),
+    attempt("activity_urls", prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } })),
+    attempt("web_visits", prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } })),
+    attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } })),
+    attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
+    attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
+    attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     // #1729: telemetry window dedupe rows follow `max(RETENTION_DAYS, 30 days)`.
-    prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } }),
+    attempt("usage_windows", prisma.usageTelemetryWindow.deleteMany({ where: { createdAt: { lt: usageWindowCutoff } } })),
     // Play decision 10 B: alerts stop being kept forever. Before this they went only when the child was
     // erased, which is not a retention policy a data-safety form can describe.
-    prisma.alert.deleteMany({
+    attempt("alerts", prisma.alert.deleteMany({
       where: {
         OR: [
           { createdAt: { lt: alertCutoff } },
           { category: SUGGESTIVE_SITE_CATEGORY, createdAt: { lt: visitCutoff } },
         ],
       },
-    }),
+    })),
   ]);
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
   // data-safety answers both say 30 days. The alert stays (a parent must not lose the record of an SOS);
   // the five keys come off. The scan is bounded by the alert year and costs one read per row that still
   // has a location, on a nightly job.
-  const stale = (await prisma.alert.findMany({
-    where: { createdAt: { lt: locationCutoff } },
-    select: { id: true, metadata: true },
-  })) ?? [];
   let alertLocations = 0;
-  for (const alert of stale) {
-    const stripped = stripAlertLocation((alert as { metadata?: unknown }).metadata);
-    if (stripped === null) continue;
-    // Prisma types a JSON column as InputJsonValue; the value is the same bag with five keys removed.
-    await prisma.alert.update({
-      where: { id: (alert as { id: string }).id },
-      data: { metadata: stripped as Prisma.InputJsonValue },
-    });
-    alertLocations += 1;
-  }
+  await attempt("alert_locations", (async () => {
+    const stale = (await prisma.alert.findMany({
+      where: { createdAt: { lt: locationCutoff } },
+      select: { id: true, metadata: true },
+    })) ?? [];
+    for (const alert of stale) {
+      const stripped = stripAlertLocation((alert as { metadata?: unknown }).metadata);
+      if (stripped === null) continue;
+      // Prisma types a JSON column as InputJsonValue; the value is the same bag with five keys removed.
+      await prisma.alert.update({
+        where: { id: (alert as { id: string }).id },
+        data: { metadata: stripped as Prisma.InputJsonValue },
+      });
+      alertLocations += 1;
+    }
+  })());
+  if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
-    activityEvents: a.count + url.count,
-    webVisits: w.count,
-    socialEvents: s.count,
-    locationPings: l.count,
-    usageDays: u.count + localUsage.count,
+    activityEvents: (a?.count ?? 0) + (url?.count ?? 0),
+    webVisits: w?.count ?? 0,
+    socialEvents: s?.count ?? 0,
+    locationPings: l?.count ?? 0,
+    usageDays: (u?.count ?? 0) + (localUsage?.count ?? 0),
     usageTelemetryWindows: tw?.count ?? 0,
-    alerts: al.count,
+    alerts: al?.count ?? 0,
     alertLocations,
   };
 }
