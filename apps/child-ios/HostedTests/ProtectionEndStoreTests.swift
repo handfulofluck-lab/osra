@@ -32,12 +32,30 @@ final class ProtectionEndStoreTests: XCTestCase {
             store(name).webContent.blockedByFilter = .all()
         }
         try XCTSkipIf(names.contains { store($0).shield.applicationCategories == nil }, "no Screen Time permission: writes are dropped")
+        // Each setting was really there, so that an empty one afterwards says something.
+        for name in names {
+            XCTAssertNotNil(store(name).shield.webDomainCategories, name)
+            XCTAssertNotNil(store(name).webContent.blockedByFilter, name)
+        }
         ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()))
         for name in names {
             XCTAssertNil(store(name).shield.applicationCategories, name)
             XCTAssertNil(store(name).shield.webDomainCategories, name)
             XCTAssertNil(store(name).webContent.blockedByFilter, name)
         }
-        XCTAssertTrue(DeviceActivityCenter().activities.isEmpty)
+    }
+
+    /// The bedtime schedule goes too. Skips where iOS refuses a schedule without Screen Time permission; then only a real
+    /// iPhone can show it.
+    func testARunningScheduleGoes() throws {
+        let center = DeviceActivityCenter()
+        let name = DeviceActivityName("bedtime.bedtime")
+        let schedule = DeviceActivitySchedule(intervalStart: DateComponents(hour: 0, minute: 0),
+                                              intervalEnd: DateComponents(hour: 23, minute: 59), repeats: true)
+        do { try center.startMonitoring(name, during: schedule) } catch { throw XCTSkip("schedule refused: \(error)") }
+        defer { center.stopMonitoring([name]) }
+        try XCTSkipUnless(center.activities.contains(name), "iOS did not keep the schedule")
+        ProtectionEnd.release(try XCTUnwrap(AgentIdentityStore.load()))
+        XCTAssertFalse(center.activities.contains(name))
     }
 }
