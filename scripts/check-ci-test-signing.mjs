@@ -394,6 +394,27 @@ test("the publish hold file stops both publication and promotion, and holds noth
   assert.equal(answer(false), "active=false\n");
 });
 
+test("the publish hold also stops a manual Google Play upload of the child app, before anything is fetched or sent", () => {
+  // Mutants: move the step below the download, drop one of its three conditions, or allow other branches.
+  const workflow = fs.readFileSync(".github/workflows/play-upload.yml", "utf8");
+  assert.match(workflow, /^    if: github\.ref == 'refs\/heads\/main'$/m);
+  before(workflow, "- name: Refuse the child app while its publish hold is on", "- name: Download the bundle", "the hold is checked too late");
+  const step = workflow.split("- name: Refuse the child app while its publish hold is on")[1].split("      - name:")[0];
+  const script = step.split("        run: |\n")[1].replace(/^          /gm, "");
+  const status = (app, mode, held) => {
+    const temp = scratch();
+    fs.mkdirSync(path.join(temp, ".github"));
+    if (held) fs.writeFileSync(path.join(temp, ".github/child-android-publish-hold"), "");
+    return spawnSync("bash", ["-e", "-c", script], { cwd: temp, env: { ...process.env, APP: app, MODE: mode }, encoding: "utf8" }).status;
+  };
+  for (const mode of ["validate", "upload"]) {
+    assert.equal(status("child", mode, true), 1, mode);
+    assert.equal(status("child", mode, false), 0, mode);
+    assert.equal(status("parent", mode, true), 0, mode);
+  }
+  assert.equal(status("child", "check", true), 0);
+});
+
 test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {
   // Mutant: synthetic config, an unchecked output, or a missing logged hash publishes bytes the verifier did not approve.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
