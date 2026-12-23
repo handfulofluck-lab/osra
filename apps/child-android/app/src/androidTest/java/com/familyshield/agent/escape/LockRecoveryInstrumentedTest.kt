@@ -20,6 +20,7 @@ import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.EntryPointAccessors
 import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,6 +109,54 @@ class LockRecoveryInstrumentedTest {
         assertEquals("one SOS", 1, sosKeys().toSet().size)
     }
 
+    /** The count above is worth something only if an SOS without a key can't pass it. */
+    @Test
+    fun anSosWithoutAKeyFailsTheCount() {
+        assertEquals(listOf("a", "a"), keysOf(listOf(SOS_A, SOS_A, """{"category":"other"}""")))
+        for (bad in listOf("""{"category":"sos"}""", """{"category":"sos","dedupeKey":" "}""", """{"category":"sos","dedupeKey":null}""")) {
+            assertTrue(bad, runCatching { keysOf(listOf(SOS_A, bad)) }.exceptionOrNull() is AssertionError)
+        }
+    }
+
+    /** The SOS goes out although the phone's screen goes dark during the countdown. */
+    @Test
+    fun theSosArrivesWithADarkScreen() {
+        openSos()
+        startCountdown()
+        device.sleep()
+        try {
+            assertTrue("the screen is dark", eventually { !device.isScreenOn })
+            runRecovery()
+            assertTrue("the SOS arrives", eventually { sosKeys().isNotEmpty() })
+            assertFalse("the screen stayed dark", device.isScreenOn)
+        } finally {
+            device.wakeUp()
+            EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+        }
+        assertEquals("one SOS", 1, sosKeys().toSet().size)
+    }
+
+    /** SOS covered for 40 seconds: Lock is back, SOS opens again at once, and the first SOS is not sent again. */
+    @Test
+    fun sosOpensAgainAfterItWasCovered() {
+        openSos()
+        startCountdown()
+        device.pressHome()
+        val coveredAt = System.currentTimeMillis()
+        assertTrue("the SOS arrives", eventually { sosKeys().isNotEmpty() })
+        assertTrue(inFront("lock over the covered SOS"), eventually { LockActivity.isShowing })
+        while (System.currentTimeMillis() - coveredAt < 40_000L) device.waitForIdle(250)
+        runRecovery()
+        assertEquals("one SOS", 1, sosKeys().toSet().size)
+
+        openSos()
+        // Opening SOS again starts a new countdown; cancelled, it sends nothing.
+        tap(R.string.sos_cancel)
+        assertNotNull(inFront("cancelled"), device.wait(Until.findObject(text(R.string.sos_cancelled)), 4_000L))
+        assertFalse(inFront("lock over SOS"), lockComesBack())
+        assertEquals("one SOS", 1, sosKeys().toSet().size)
+    }
+
     /** Cancel can still be tapped, and then nothing is sent. */
     @Test
     fun recoveryLeavesCancelWithinReach() {
@@ -185,8 +234,16 @@ class LockRecoveryInstrumentedTest {
 
     private fun inFront(what: String) = "$what, ${EscapeTestSupport.focusSummary(instrumentation)}"
 
-    private fun sosKeys(): List<String> = server.alertBodies.filter { it.contains("\"sos\"") }
-        .map { it.substringAfter("\"dedupeKey\":\"").substringBefore('"') }
+    private fun sosKeys(): List<String> = keysOf(server.alertBodies)
+
+    /** The key of every SOS among [bodies]. One without a usable key fails the test; the body is not printed. */
+    private fun keysOf(bodies: List<String>): List<String> = bodies.map(::JSONObject)
+        .filter { it.optString("category") == "sos" }
+        .map { sos ->
+            val key = sos.opt("dedupeKey")
+            assertTrue("every SOS carries a key", key is String && key.isNotBlank())
+            key as String
+        }
 
     private fun lockComesBack(): Boolean = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
 
@@ -211,5 +268,6 @@ class LockRecoveryInstrumentedTest {
     private companion object {
         const val DEVICE_ID = "test-device-recovery"
         const val CHILD_ID = "test-child-recovery"
+        const val SOS_A = """{"category":"sos","dedupeKey":"a"}"""
     }
 }

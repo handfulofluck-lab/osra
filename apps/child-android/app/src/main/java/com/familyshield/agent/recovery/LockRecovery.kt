@@ -3,6 +3,7 @@ package com.familyshield.agent.recovery
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +13,8 @@ import android.util.Log
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.CallAudioMode
+import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.GuardGateState
@@ -103,22 +106,34 @@ object LockRecovery {
         sosOpen = SosActivity.holdsLock || SosActivity.isCounting,
         serviceRunning = AccessibilityMonitorService.isRunning,
         pinShowing = GuardGateState.showing,
-        ringing = Ringer.isRinging,
+        ringing = Ringer.isRinging || phoneRinging(context),
         callRunning = callRunning(context),
         sinceEmergencyDialerMs = LockActivity.emergencyDialerOpenedAtMs?.let { SystemClock.elapsedRealtime() - it },
     )
 
-    /** Telecom needs a permission the parent may not have given; the audio mode needs none. */
+    /** The service's own rule: the audio mode of a ring counts only when a real phone call is known to own it. */
+    private fun phoneRinging(context: Context): Boolean {
+        val mode = when (audioMode(context)) {
+            AudioManager.MODE_NORMAL -> CallAudioMode.NORMAL
+            AudioManager.MODE_RINGTONE -> CallAudioMode.RINGTONE
+            else -> CallAudioMode.OTHER
+        }
+        return IncomingRingWindow.isSharedRinging(mode = mode, nowMs = SystemClock.elapsedRealtime())
+    }
+
+    private fun audioMode(context: Context): Int? =
+        runCatching { context.getSystemService(AudioManager::class.java)?.mode }.getOrNull()
+
+    /** Telecom needs a permission the parent may not have given; the audio mode needs none. A ring tone is no call. */
     private fun callRunning(context: Context): Boolean {
         val inCall = runCatching { context.getSystemService(TelecomManager::class.java)?.isInCall == true }.getOrDefault(false)
-        val mode = runCatching { context.getSystemService(AudioManager::class.java)?.mode }.getOrNull()
-        return inCall || mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE
+        return inCall || audioMode(context) == AudioManager.MODE_IN_CALL
     }
 
     private fun start(context: Context) {
         // Android 10+ drops a background activity launch without the overlay app-op or a bound accessibility
         // service. The service is not running here, so the app-op is what is left.
-        if (!Settings.canDrawOverlays(context)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)) {
             Log.w(TAG, "lock screen not shown: no overlay app-op and no bound accessibility service")
             return
         }
