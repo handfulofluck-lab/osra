@@ -85,6 +85,25 @@ class LockRecoveryPolicyTest {
     }
 
     @Test
+    fun `a Lock command waits for SOS, the emergency dialer and a call, also with the service running`() {
+        // Mutant: asking the service first would put Lock over SOS, because the command does not go through its rules.
+        for (running in listOf(false, true)) {
+            val state = locked.copy(serviceRunning = running)
+            assertFalse(LockRecoveryPolicy.holdsCommand(state))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sosOpen = true)))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(callRunning = true)))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 0)))
+            assertFalse(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 5L * 60L * 1000L)))
+        }
+    }
+
+    @Test
+    fun `a Lock command does not wait for the PIN screen or a ring`() {
+        assertFalse(LockRecoveryPolicy.holdsCommand(locked.copy(pinShowing = true)))
+        assertFalse(LockRecoveryPolicy.holdsCommand(locked.copy(ringing = true)))
+    }
+
+    @Test
     fun `a lock held back is looked at again within 30 seconds`() = assertTrue(LockRecoveryPolicy.RECHECK_MS <= 30_000L)
 
     @Test

@@ -18,6 +18,9 @@ object LockState {
     private const val PREFS = "osra_lock_state"
     private const val KEY_MODE = "mode"
     private const val KEY_SINCE = "since_ms"
+    private const val KEY_WAITING = "waiting_lock_ids"
+    private const val KEY_WITHDRAWN = "withdrawn_lock_ids"
+    private const val MAX_IDS = 20
 
     fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis()) {
         prefs(context).edit().putString(KEY_MODE, mode).putLong(KEY_SINCE, nowMs).apply()
@@ -51,6 +54,31 @@ object LockState {
     }
 
     fun isActive(context: Context): Boolean = LockEnforcementPolicy.isLockingMode(mode(context))
+
+    /**
+     * The Lock commands that wait, and those an unlock overtook while they waited. Both are stored, because the server
+     * may offer a command again after the app has restarted, and an overtaken one must not lock then.
+     */
+    @Synchronized
+    fun addWaiting(context: Context, commandId: String) = store(context, KEY_WAITING, ids(context, KEY_WAITING) + commandId)
+
+    @Synchronized
+    fun clearWaiting(context: Context): List<String> =
+        ids(context, KEY_WAITING).also { store(context, KEY_WAITING, emptyList()) }
+
+    @Synchronized
+    fun withdraw(context: Context, commandIds: List<String>) {
+        if (commandIds.isNotEmpty()) store(context, KEY_WITHDRAWN, ids(context, KEY_WITHDRAWN) + commandIds)
+    }
+
+    fun isWithdrawn(context: Context, commandId: String): Boolean = commandId in ids(context, KEY_WITHDRAWN)
+
+    private fun ids(context: Context, key: String): List<String> =
+        prefs(context).getString(key, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+
+    private fun store(context: Context, key: String, ids: List<String>) {
+        prefs(context).edit().putString(key, ids.distinct().takeLast(MAX_IDS).joinToString("\n")).commit()
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
