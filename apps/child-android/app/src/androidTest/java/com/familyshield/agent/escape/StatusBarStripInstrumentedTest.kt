@@ -32,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,10 +114,17 @@ class StatusBarStripInstrumentedTest {
     private fun windowExists(): Boolean =
         EscapeTestSupport.runShell(instrumentation, "dumpsys window windows").contains(StatusBarStrip.WINDOW_TITLE)
 
+    /**
+     * Up counts when it is seen once. When the service raises Lock again, Lock pauses for a moment and the strip goes
+     * and comes back with it, so a second look could fall into that gap. Gone needs two looks, so the gap can't pass for it.
+     */
     private fun awaitWindow(expected: Boolean, why: String) {
         val deadline = SystemClock.elapsedRealtime() + 5_000L
-        while (windowExists() != expected && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
-        assertEquals(why, expected, windowExists())
+        do {
+            if (windowExists() == expected && (expected || !windowExists())) return
+            device.waitForIdle(250L)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        fail("$why: window up=${!expected}")
     }
 
     private fun bounds(): Rect? {
