@@ -415,7 +415,8 @@ jobs:
           # The runner stops at the first failing line, so the kill check goes first.
           script: |
             bash ../../scripts/check-strip-gone-after-kill.sh
-            ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+            adb logcat -G 16M
+            ./gradlew :app:connectedPlayDebugAndroidTest --console=plain; rc=$?; adb logcat -d -s OsraStatusBarStrip:I; exit $rc
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |
