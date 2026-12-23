@@ -3,4 +3,6 @@
   hours after the tap. Before, a freeze of more than 30 seconds cancelled it. Decided by Ahmed (security + testing).
 - The alert carries the time of the tap, also for the 24-hour limit and the key that stops duplicates. The position
   keeps its own time. A tap on Cancel before the freeze still means nothing is sent.
+- Every try tells the server how long the SOS has waited (`waitedMs`), counted by a clock that includes sleep and ignores
+  the phone's date. After a restart, or when the date was corrected in between, it is left out.
 - Known limit: if the app is closed before the countdown ends, that press is lost.

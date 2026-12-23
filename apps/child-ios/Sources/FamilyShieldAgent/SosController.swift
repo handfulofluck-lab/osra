@@ -8,6 +8,7 @@ import Network
 struct SosEnvironment {
     var identity: () -> AgentIdentity? = { AgentIdentityStore.load() }
     var now: () -> Date = { Date() }
+    var clock: () -> SosClock? = { SosClock.now() }
     var sleep: (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     var jitter: () -> Double = { Double.random(in: -1...1) }
     var send: (SosRecord) async -> SosDeliveryPolicy.Outcome = { record in
@@ -94,11 +95,12 @@ public final class SosController: ObservableObject {
         let mine = press
         // Read here and not in the task: the time until the task gets its first turn counts too.
         let pressedAt = environment.now()
+        let tapClock = environment.clock()
         let pairing = environment.identity()
         let endBackground = environment.beginBackground()
         Task { await self.findPosition(mine) }
         Task {
-            await self.countDown(mine, pressedAt: pressedAt, pairing: pairing)
+            await self.countDown(mine, pressedAt: pressedAt, tapClock: tapClock, pairing: pairing)
             endBackground()
         }
     }
@@ -137,7 +139,7 @@ public final class SosController: ObservableObject {
     /// iOS can freeze the app anywhere in here. The SOS then goes out when the app runs again, for as long as an SOS
     /// that waits for a connection would. Known limit: an app that is closed before the countdown ends has saved
     /// nothing yet, so that press is lost.
-    private func countDown(_ mine: Int, pressedAt: Date, pairing: AgentIdentity?) async {
+    private func countDown(_ mine: Int, pressedAt: Date, tapClock: SosClock?, pairing: AgentIdentity?) async {
         for left in stride(from: SosDeliveryPolicy.countdownSeconds, to: 0, by: -1) {
             guard press == mine else { return }
             if environment.now().timeIntervalSince(pressedAt) > SosDeliveryPolicy.frozenAfter { break }
@@ -156,7 +158,7 @@ public final class SosController: ObservableObject {
         }
         pressFired = true
         let record = SosRecord(identity: identity, deviceModel: environment.deviceModel, pressedAt: pressedAt,
-                               now: now, fix: SosLocation.newest(pressFix, environment.cachedFix()))
+                               now: now, tapClock: tapClock, fix: SosLocation.newest(pressFix, environment.cachedFix()))
         if let fix = pressFix { Task { await self.environment.uploadFix(fix) } }
         await send(record).value
     }

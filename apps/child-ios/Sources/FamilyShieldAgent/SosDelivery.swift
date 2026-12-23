@@ -98,7 +98,31 @@ public enum SosLocation {
     }
 }
 
-/// One press of the SOS button, exactly as it is sent on every try.
+/// How long an SOS has waited, without the phone's date and time: those can be wrong, or be corrected while it waits.
+/// Rule for every doubt (lead, 23 Dec): an SOS never looks older than we know it is, so a doubt gives no value and the
+/// server then uses the time of arrival.
+public struct SosClock: Codable, Equatable {
+    /// Seconds since the phone started, sleep included.
+    let ticks: TimeInterval
+    /// When the phone started, by its date and time. Setting the clock moves it as well.
+    let bootedAt: TimeInterval
+
+    public static func now() -> SosClock? {
+        let ticks = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)
+        guard ticks > 0, let bootedAt = RingBootSession.current() else { return nil }
+        return SosClock(ticks: TimeInterval(ticks) / 1_000_000_000, bootedAt: bootedAt)
+    }
+
+    /// Whole milliseconds since `tap`, or nil when the phone was restarted in between or that can't be told. A restart
+    /// moves `bootedAt` by at least the time the restart takes. iOS has no id of a start that an app can read, so a
+    /// clock that was corrected by more than the tolerance looks the same and gives no value either.
+    func waitedMs(since tap: SosClock) -> Int64? {
+        guard ticks >= tap.ticks, abs(bootedAt - tap.bootedAt) < 5 else { return nil }
+        return Int64(((ticks - tap.ticks) * 1000).rounded())
+    }
+}
+
+/// One press of the SOS button, exactly as it is sent on every try. Only `waitedMs` is new on each.
 public struct SosRecord: Codable, Equatable {
     public let dedupeKey: String
     public let childId: String
@@ -106,17 +130,21 @@ public struct SosRecord: Codable, Equatable {
     public let title: String
     public let pressedAt: Date
     public let metadata: [String: String]
+    /// The clock at the tap. Missing in an SOS that an older version of the app saved.
+    let tapClock: SosClock?
     /// Tries that ended without an answer that settles it.
     public var attempts: Int
 
     /// `pressedAt` is the child's tap. `now` is when the record is made, which is much later after a freeze; only the
     /// age of the position is counted from it.
-    public init(identity: AgentIdentity, deviceModel: String, pressedAt: Date, now: Date? = nil, fix: CLLocation?) {
+    public init(identity: AgentIdentity, deviceModel: String, pressedAt: Date, now: Date? = nil,
+                tapClock: SosClock? = nil, fix: CLLocation?) {
         dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId: identity.deviceId, pressedAt: pressedAt)
         childId = identity.childId
         deviceId = identity.deviceId
         title = "SOS from \(deviceModel)"
         self.pressedAt = pressedAt
+        self.tapClock = tapClock
         // The time of the press travels too: a queued SOS can arrive hours later, also without a position.
         metadata = SosLocation.metadata(fix, now: now ?? pressedAt)
             .merging(["deviceId": identity.deviceId, "tappedAt": SosLocation.iso(pressedAt)]) { old, _ in old }
@@ -125,8 +153,10 @@ public struct SosRecord: Codable, Equatable {
 
     /// The signed request, or nil while the pairing cannot be read. Signed anew on every try: the server refuses a
     /// signature older than five minutes and any nonce it has seen.
-    func request() -> URLRequest? {
-        AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()).makeRequest(
+    func request(clock: SosClock? = .now()) -> URLRequest? {
+        var metadata = self.metadata
+        if let tapClock, let waited = clock?.waitedMs(since: tapClock) { metadata["waitedMs"] = String(waited) }
+        return AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()).makeRequest(
             category: "sos", severity: "critical", title: title, body: "Your child pressed the SOS button",
             childId: childId, metadata: metadata, dedupeKey: dedupeKey)
     }

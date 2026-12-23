@@ -39,9 +39,22 @@ final class SosTests: XCTestCase {
             childId: child, familyId: "fam-1", hmacSecret: "hmac")))
     }
 
+    /// A phone that started an hour before the first tap and whose date is never corrected.
+    private var clock: SosClock {
+        let bootedAt: TimeInterval = 1_790_000_000 - 3600
+        return SosClock(ticks: now.timeIntervalSince1970 - bootedAt, bootedAt: bootedAt)
+    }
+
+    private func sentMetadata(_ record: SosRecord, clock: SosClock?) throws -> [String: Any] {
+        let request = try XCTUnwrap(record.request(clock: clock))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        return try XCTUnwrap(body["metadata"] as? [String: Any])
+    }
+
     private func makeController() -> SosController {
         var environment = SosEnvironment()
         environment.now = { self.now }
+        environment.clock = { self.clock }
         environment.jitter = { 0 }
         environment.sleep = { seconds in try await self.pass(seconds) }
         environment.send = { record in await self.answer(record) }
@@ -408,6 +421,54 @@ final class SosTests: XCTestCase {
     }
 
     /// A parent's Lock or Pause exempts OSRA Kids, and the SOS itself reads no rule, lock or plan.
+    // MARK: - How long it waited
+
+    /// Mutant: subtract two dates -> a phone whose date is corrected while a fresh SOS waits makes it look hours old.
+    func testTheWaitIgnoresTheDateAndARestartGivesNoValue() {
+        let tap = SosClock(ticks: 1000, bootedAt: 5000)
+        XCTAssertEqual(SosClock(ticks: 1060, bootedAt: 5000.4).waitedMs(since: tap), 60_000)
+        XCTAssertEqual(SosClock(ticks: 1000 + 8 * 3600, bootedAt: 5001).waitedMs(since: tap), 8 * 3_600_000, "asleep")
+        for correction: TimeInterval in [3 * 3600, -3 * 3600] {
+            XCTAssertNil(SosClock(ticks: 1060, bootedAt: 5000 + correction).waitedMs(since: tap))
+        }
+        // Restarted: the count began again, and may already be past the old one.
+        XCTAssertNil(SosClock(ticks: 40, bootedAt: 6100).waitedMs(since: tap))
+        XCTAssertNil(SosClock(ticks: 9000, bootedAt: 6100).waitedMs(since: tap))
+    }
+
+    func testEveryTryCarriesHowLongTheSosHasWaited() async throws {
+        let sos = makeController()
+        sos.start()
+        now += 8 * 3600
+        await wait("sent") { sos.phase == .delivered }
+        let record = try XCTUnwrap(sent.first)
+        XCTAssertEqual(try sentMetadata(record, clock: clock)["waitedMs"] as? String, "28800000")
+        now += 60
+        XCTAssertEqual(try sentMetadata(record, clock: clock)["waitedMs"] as? String, "28860000", "read at every try")
+        XCTAssertNil(try sentMetadata(record, clock: nil)["waitedMs"])
+        XCTAssertNotNil(try sentMetadata(record, clock: nil)["tappedAt"])
+    }
+
+    /// The saved SOS keeps the clock of its tap, and one that an older version saved is still read.
+    func testASavedSosKeepsItsClock() throws {
+        let identity = try XCTUnwrap(AgentIdentityStore.load())
+        SosPendingStore.save([SosRecord(identity: identity, deviceModel: "iPhone", pressedAt: now, tapClock: clock, fix: nil)])
+        let saved = try XCTUnwrap(SosPendingStore.load().first)
+        XCTAssertEqual(saved.tapClock, clock)
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        old["tapClock"] = nil
+        let read = try JSONDecoder().decode(SosRecord.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.tapClock)
+        XCTAssertNil(try sentMetadata(read, clock: clock)["waitedMs"])
+    }
+
+    /// The real clock of the machine that runs the test can be read and does not go back.
+    func testTheClockOfThePhoneCanBeRead() throws {
+        let first = try XCTUnwrap(SosClock.now())
+        let waited = try XCTUnwrap(XCTUnwrap(SosClock.now()).waitedMs(since: first))
+        XCTAssertTrue((0..<5000).contains(waited), "\(waited)")
+    }
+
     func testLockPauseAndThePlanCannotStopAnSos() throws {
         XCTAssertTrue(ShieldSet.alwaysAllowedBundleIdentifiers.contains(ShieldSet.osraBundleIdentifier))
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
