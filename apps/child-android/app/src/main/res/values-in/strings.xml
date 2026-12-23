@@ -512,6 +512,7 @@
     <string name="disclosure_preview_control">Fitur ini opsional dan awalnya nonaktif. Orang tuamu dapat menonaktifkan pemeriksaan pratinjau pesan atau mencabut persetujuan.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan lanjutkan</string>
+    <string name="disclosure_who_agrees">Jika Anda orang tua, Anda dapat membaca ini dan menyetujuinya saat menyiapkan ponsel ini. Jika ini ponselmu, tanyakan kepada orang tuamu jika ada yang belum jelas.</string>
     <string name="disclosure_not_now">Nanti saja</string>
     <string name="disclosure_accessibility_title">Cara OSRA Kids menggunakan Aksesibilitas</string>
     <string name="disclosure_accessibility_intro">OSRA Kids menggunakan layanan Aksesibilitas Android untuk menerapkan aturan yang ditetapkan orang tuamu. Layanan ini memungkinkan OSRA Kids untuk:</string>
