@@ -123,13 +123,17 @@ class ProtectionEndInstrumentedTest {
         assertTrue(why, device.hasObject(By.pkg(targetContext.packageName).text(lockTitle)))
     }
 
-    /** The proof that matters to the child: an ordinary app opens and stays open. */
-    /** A second raise right after the first asks the consent state again, so an end during it would prove nothing. */
-    private fun assertBlockScreenStays() = assertFalse(
-        "the block screen must be up, and stay up, before protection ends",
-        device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L) ?: false,
-    )
+    /**
+     * The block screen has drawn, and stays. A second raise right after the first asks the consent state again, so an
+     * end during it would prove nothing.
+     */
+    private fun assertBlockScreenStays(title: Int) {
+        val marker = By.pkg(targetContext.packageName).text(targetContext.getString(title))
+        assertTrue("the block screen must show", device.wait(Until.hasObject(marker), 10_000L) ?: false)
+        assertFalse("the block screen must stay until protection ends", device.wait(Until.gone(marker), 5_000L) ?: false)
+    }
 
+    /** The proof that matters to the child: an ordinary app opens and stays open. */
     private fun assertPhoneIsFree() {
         assertFalse("no manual lock is left", LockState.isActive(app))
         assertTrue(
@@ -171,7 +175,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
-        assertBlockScreenStays()
+        assertBlockScreenStays(R.string.block_title_blocked)
         end()
         assertPhoneIsFree()
     }
@@ -186,7 +190,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
-        assertBlockScreenStays()
+        assertBlockScreenStays(R.string.block_title_time_limit)
         end()
         assertPhoneIsFree()
     }
