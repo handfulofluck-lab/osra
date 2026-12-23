@@ -261,6 +261,9 @@ void main() {
       expect(find.text('Child details'), findsOneWidget);
 
       await tester.enterText(fieldByLabel('Child name'), 'New Kid');
+      // #1372: the birth year has no default, so the parent has to type one.
+      final birthYear = DateTime.now().year - 10;
+      await tester.enterText(find.byKey(const ValueKey('addChildBirthYear')), '$birthYear');
       final dialog = find.byType(AlertDialog);
       await tester.tap(find.descendant(of: dialog, matching: find.text('Add child')));
       await tester.pumpAndSettle();
@@ -268,6 +271,7 @@ void main() {
       final posts = api.calls('POST', '/v1/family/children');
       expect(posts, hasLength(1));
       expect(posts.single.body['displayName'], 'New Kid');
+      expect(posts.single.body['birthYear'], birthYear);
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
       expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
