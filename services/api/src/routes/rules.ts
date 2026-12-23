@@ -93,9 +93,10 @@ const RuleSetInputSchema = z.object({
   // contactAllowlist holds normalized phone numbers that bypass social scanning (#27).
   socialMonitoring: z.record(z.boolean()).default({}),
   contactAllowlist: z.array(z.string()).default([]),
-  // #1856 / osra-security#157: optional optimistic concurrency check so a stale full-ruleset PUT
-  // cannot silently overwrite another guardian's opt-out.
-  expectedRulesVersion: z.number().int().min(1).optional(),
+  // ADR-0066: only an explicit, revision-checked selection advances server-owned provenance.
+  socialMonitoringSelection: z.boolean().optional(),
+  // Zero means "no row expected" for the first selection; positive values match the stored version.
+  expectedRulesVersion: z.number().int().min(0).optional(),
 });
 
 const RuleSetPatchSchema = z.object({
@@ -108,7 +109,37 @@ const RuleSetPatchSchema = z.object({
   allowOverlap: z.boolean().optional(),
   socialMonitoring: z.record(z.boolean()).optional(),
   contactAllowlist: z.array(z.string()).optional(),
+  socialMonitoringSelection: z.boolean().optional(),
+  expectedRulesVersion: z.number().int().min(0).optional(),
 });
+
+type SocialMonitoringOrigin = "seeded" | "submitted" | "unknown";
+
+function rulesVersionConflict(expected: number | undefined, existing: { rulesVersion?: unknown } | null) {
+  if (expected === undefined) return null;
+  const currentRulesVersion = existing ? ((existing.rulesVersion as number | undefined) ?? 1) : 0;
+  return expected === currentRulesVersion ? null : { error: "rules_version_conflict" as const, currentRulesVersion };
+}
+
+function sameSocialMonitoring(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  return aKeys.length === bKeys.length && aKeys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+function nextSocialMonitoringOrigin(
+  storedOrigin: string,
+  next: Record<string, boolean>,
+  stored: Record<string, boolean>,
+  explicitSelection: boolean,
+): SocialMonitoringOrigin {
+  const knownOrigin: SocialMonitoringOrigin = storedOrigin === "seeded" || storedOrigin === "submitted"
+    ? storedOrigin
+    : "unknown";
+  if (explicitSelection) return "submitted";
+  if (sameSocialMonitoring(next, stored)) return knownOrigin;
+  return knownOrigin === "submitted" ? "submitted" : "unknown";
+}
 
 /** The parent switch for searches in other apps (#1856); see [withStoredInAppSearch]. */
 export const IN_APP_SEARCH_KEY = "in_app_search";
@@ -171,7 +202,11 @@ async function publishResolvedAlerts(familyId: string, alerts: unknown[]): Promi
 }
 
 /** Map the nested API shape back to flat Prisma RuleSet columns. */
-function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
+function toRow(
+  data: z.infer<typeof RuleSetInputSchema>,
+  childId: string,
+  socialMonitoringOrigin: SocialMonitoringOrigin,
+) {
   return {
     childId,
     dailyLimitMinutes: data.screenTime.dailyLimitMinutes,
@@ -194,6 +229,7 @@ function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
     ...(data.appGroupRules !== undefined && { appGroupRules: data.appGroupRules }),
     alwaysAllowedApps: data.alwaysAllowedApps,
     socialMonitoring: data.socialMonitoring,
+    socialMonitoringOrigin,
     contactAllowlist: data.contactAllowlist,
   };
 }
@@ -256,7 +292,9 @@ export async function rulesRoutes(app: FastifyInstance) {
     // the phone is alive — `lastSeen` moves here too, not only on the heartbeat. Parent reads are skipped.
     await touchAgentLastSeen(user);
     const row = await prisma.ruleSet.findUnique({ where: { childId } });
-    const rules = row ? toApiRuleSet(row as unknown as Record<string, unknown>) : { childId, ...DEFAULT_RULESET };
+    const rules = row
+      ? toApiRuleSet(row as unknown as Record<string, unknown>)
+      : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
     return user?.role === "device" ? filterAgentRules(childId, rules) : rules;
   });
 
@@ -264,6 +302,9 @@ export async function rulesRoutes(app: FastifyInstance) {
   app.put("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const parsed = RuleSetInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    if (parsed.data.socialMonitoringSelection === true && parsed.data.expectedRulesVersion === undefined) {
+      return reply.code(400).send({ error: "rules_version_required" });
+    }
     const { childId } = req.params as { childId: string };
     const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
@@ -274,20 +315,9 @@ export async function rulesRoutes(app: FastifyInstance) {
       const existing = await tx.ruleSet.findUnique({ where: { childId } });
       const previous = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
-        : { childId, ...DEFAULT_RULESET };
-      if (parsed.data.expectedRulesVersion !== undefined && existing) {
-        const currentRulesVersion = (existing.rulesVersion as number | undefined) ?? 1;
-        if (currentRulesVersion !== parsed.data.expectedRulesVersion) {
-          return {
-            ok: false as const,
-            status: 409 as const,
-            body: {
-              error: "rules_version_conflict",
-              currentRulesVersion,
-            },
-          };
-        }
-      }
+        : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
+      const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
+      if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
       // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
       const input =
@@ -305,12 +335,18 @@ export async function rulesRoutes(app: FastifyInstance) {
       const effective = withEffectiveSwitches(input, previous.screenTime);
       const overlap = overlapError(effective);
       if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
+      const origin = nextSocialMonitoringOrigin(
+        previous.socialMonitoringOrigin,
+        input.socialMonitoring,
+        previous.socialMonitoring as Record<string, boolean>,
+        parsed.data.socialMonitoringSelection === true,
+      );
       const row = await tx.ruleSet.upsert({
         where: { childId },
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
-        create: toRow(effective, childId),
-        update: { ...toRow(input, childId), rulesVersion: { increment: 1 } },
+        create: toRow(effective, childId, origin),
+        update: { ...toRow(input, childId, origin), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
@@ -329,6 +365,9 @@ export async function rulesRoutes(app: FastifyInstance) {
     const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     const parsed = RuleSetPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    if (parsed.data.socialMonitoringSelection === true && parsed.data.expectedRulesVersion === undefined) {
+      return reply.code(400).send({ error: "rules_version_required" });
+    }
     const outcome = await prisma.$transaction(async (tx) => {
       // Serialize ruleset updates (including social-monitoring app opt-outs) with child-scoped
       // collection writes on the same Child row lock.
@@ -336,7 +375,9 @@ export async function rulesRoutes(app: FastifyInstance) {
       const existing = await tx.ruleSet.findUnique({ where: { childId } });
       const current = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
-        : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
+        : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
+      const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
+      if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
       const patch = parsed.data as Record<string, unknown>;
       const merged = {
         screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
@@ -345,8 +386,7 @@ export async function rulesRoutes(app: FastifyInstance) {
         routines: patch.routines ?? current.routines,
         appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
         alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
-        // #1863 / osra-security#157: the section PATCH is not revision-checked, so it keeps the stored
-        // in_app_search (withStoredInAppSearch); only the versioned PUT changes it.
+        // PATCH preserves the stored in_app_search even for an explicit selection; only a versioned PUT changes it.
         socialMonitoring:
           patch.socialMonitoring !== undefined
             ? existing
@@ -374,10 +414,16 @@ export async function rulesRoutes(app: FastifyInstance) {
         const overlap = overlapError(validated.data);
         if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
       }
+      const origin = nextSocialMonitoringOrigin(
+        current.socialMonitoringOrigin,
+        validated.data.socialMonitoring,
+        current.socialMonitoring as Record<string, boolean>,
+        parsed.data.socialMonitoringSelection === true,
+      );
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(validated.data, childId),
-        update: { ...toRow(validated.data, childId), rulesVersion: { increment: 1 } },
+        create: toRow(validated.data, childId, origin),
+        update: { ...toRow(validated.data, childId, origin), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, {
         childId,

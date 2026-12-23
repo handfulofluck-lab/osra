@@ -378,7 +378,9 @@ describe("#1856: dedicated in_app_search switch", () => {
     expect(NEW_CHILD_IN_APP_SEARCH_ENABLED).toBe(true);
     expect(DEFAULT_IN_APP_SEARCH_ENABLED).toBe(false);
     expect(newChildRuleSetRow("new-child").socialMonitoring.in_app_search).toBe(true);
+    expect(newChildRuleSetRow("new-child").socialMonitoringOrigin).toBe("seeded");
     expect(defaultRuleSetRow("existing-child").socialMonitoring.in_app_search).toBe(false);
+    expect(defaultRuleSetRow("existing-child").socialMonitoringOrigin).toBe("seeded");
 
     prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "AE" });
     prismaMock.child.create.mockResolvedValue({
@@ -412,6 +414,7 @@ describe("#1856: dedicated in_app_search switch", () => {
       expect.objectContaining({
         where: { childId: "child-new-1856" },
         create: expect.objectContaining({
+          socialMonitoringOrigin: "seeded",
           socialMonitoring: expect.objectContaining({
             whatsapp: true,
             in_app_search: true,

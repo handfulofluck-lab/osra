@@ -86,6 +86,7 @@ export function defaultRuleSetRow(childId: string) {
     alwaysAllowedApps: DEFAULT_RULESET.alwaysAllowedApps,
     bonusMinutesToday: DEFAULT_RULESET.bonusMinutesToday,
     socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
+    socialMonitoringOrigin: "seeded" as const,
     contactAllowlist: DEFAULT_RULESET.contactAllowlist,
   };
 }

@@ -154,6 +154,20 @@
   "wellbeingSafety": "sécurité",
   "paused": "En pause",
   "internet": "Internet",
+  "internetPausing": "Suspension d’Internet en cours…",
+  "internetResuming": "Rétablissement d’Internet en cours…",
+  "internetPauseConfirmed": "Internet suspendu",
+  "internetResumeConfirmed": "Internet rétabli",
+  "internetPausePartial": "Internet suspendu sur certains appareils",
+  "internetResumePartial": "Internet rétabli sur certains appareils",
+  "internetPauseUnconfirmed": "Suspension non confirmée",
+  "internetResumeUnconfirmed": "Rétablissement non confirmé",
+  "internetConfirmAll": "Tous les appareils ont confirmé",
+  "internetConfirmCount": "Appareils ayant confirmé : {done} sur {total}",
+  "internetExcluded": "{device} ne fait pas partie de la demande",
+  "internetUnavailable": "{device} n’a pas encore confirmé",
+  "internetWaitingOn": "En attente de confirmation de {device}",
+  "internetNotConfirmed": "{device} n’a pas confirmé",
   "pauseInternetTitle": "Suspendre l’accès à Internet pour {name} ?",
   "@pauseInternetTitle": {
     "placeholders": {
@@ -171,7 +185,9 @@
     }
   },
   "pauseInternetBody": "Les apps éducatives restent accessibles.",
-  "resumeInternetBody": "Toutes les apps et tous les sites sont à nouveau accessibles.",
+  "internetRetryPause": "Renvoyer la demande de pause à tous les appareils",
+  "internetRetryResume": "Renvoyer la demande de reprise à tous les appareils",
+  "resumeInternetBody": "Les règles définies pour les applications et les sites restent en vigueur.",
   "pause": "Mettre en pause",
   "resume": "Reprendre",
   "internetChangeFailed": "Impossible de changer l’accès à Internet. Vérifiez votre connexion et réessayez.",
@@ -2110,6 +2126,14 @@
       }
     }
   },
+  "alertDetailRecorded": "Enregistré par OSRA {when}",
+  "@alertDetailRecorded": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertDeviceRestartedBodyMinutes": "{device} a redémarré {when} et est revenu en ligne {minutes, plural, =0{en moins d’une minute} =1{après 1 minute} other{après {minutes} minutes}}.",
   "@alertDeviceRestartedBodyMinutes": {
     "placeholders": {
@@ -2630,6 +2654,7 @@
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
+  "pairP05InstallShareText": "Ouvrez ce lien sur l’appareil de l’enfant pour installer OSRA Kids.",
   "pairP05SkipForNow": "Ignorer pour le moment",
   "timeRequestTitle": "{child} a demandé {minutes} minutes de plus aujourd’hui",
   "@timeRequestTitle": {
@@ -2802,8 +2827,16 @@
   "privacyStorageFrankfurt": "Union européenne (Francfort, Allemagne)",
   "privacyStorageStockholm": "Union européenne (Stockholm, Suède)",
   "privacyStorageIreland": "Union européenne (Irlande)",
+  "reportWindowDays": "{count, plural, =1{1 jour} other{{count} jours}}",
   "privacyDays": "{count, plural, =1{1 jour} other{{count} jours}}",
   "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportWindowDays": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -2864,6 +2897,14 @@
       }
     }
   },
+  "homeRecordedOfLimit": "Enregistré : {used} · Limite : {limit}",
+  "homeRecordedOnly": "Enregistré : {used}",
+  "homeLimitOnly": "Limite : {limit}",
+  "homeRecordedNoLimit": "Enregistré : {used} · Pas de limite aujourd’hui",
+  "homeNoLimitToday": "Pas de limite aujourd’hui",
+  "homeRecordedUnavailable": "Le temps enregistré aujourd’hui n’est pas encore disponible.",
+  "homeNoDailyLimitSet": "Aucune limite quotidienne définie",
+  "homeLimitUnavailable": "Limite indisponible pour le moment",
   "homeTimeLeft": "Il reste {duration}",
   "@homeTimeLeft": {
     "placeholders": {
@@ -3042,6 +3083,19 @@
       }
     }
   },
+  "insightsRecordedScreenTime": "Temps d’écran enregistré",
+  "insightsRecordedMayBeIncomplete": "Le temps enregistré peut être incomplet ou changer par la suite.",
+  "insightsRingRecordedOnly": "Enregistré : {used}",
+  "insightsRingLimitOnly": "Limite : {limit}",
+  "insightsAttributedToApps": "Temps attribué aux apps",
+  "insightsAttributedCenterCaption": "Sur les apps",
+  "insightsAppTimesMayDiffer": "Le temps attribué aux applications peut être supérieur ou inférieur au total enregistré.",
+  "insightsAppBreakdownUnavailable": "Détail par application indisponible pour cette période",
+  "insightsBreakdownHeaderA11y": "{basis} : {total}",
+  "insightsAppShareA11y": "{app}, {amount}, {pct} pour cent",
+  "insightsTrendRecordedPeakAndAvg": "Temps enregistré · Max. {peak} · Moyenne {avg} par jour",
+  "insightsTrendDayList": "Temps enregistré par jour",
+  "insightsTrendDayPointA11y": "{date}, temps enregistré : {amount}",
   "insightsCategoriesTitle": "Temps par catégorie",
   "insightsAllCategories": "Toutes",
   "insightsCategorySocial": "Social",
@@ -3895,5 +3949,9 @@
     }
   },
   "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
-  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire"
+  "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
+  "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
+  "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
+  "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
+  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel."
 }

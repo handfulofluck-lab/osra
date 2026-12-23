@@ -12,6 +12,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'test_app.dart';
 
 /// #1259 (UI/UX Bureau): the sign-in screen asks for the authenticator code only when the server needs it.
 ///
@@ -29,6 +30,7 @@ void main() {
   setUpAll(loadFrameFonts);
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });

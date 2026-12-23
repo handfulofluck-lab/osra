@@ -1,4 +1,4 @@
-# ADR-0066 — In-app search switch defaults on for newly created child profiles
+# ADR-0069 — In-app search switch defaults on for newly created child profiles
 
 - **Status** — Accepted per Karim's decision on 14 December 2026 ([decision record](https://github.com/handfulofluck-lab/osra/issues/617#issuecomment-7690680184)).
 - **Supersedes** only the default-off clause for `in_app_search` on newly created child profiles in [ADR-0065](0065-android-search-in-both-editions.md). All other clauses of ADR-0065 — including shared Full/Play search capture, active consent, the separately approved Play data-safety disclosure, and [R6](https://github.com/handfulofluck-lab/osra/issues/939) release gates — remain in force unchanged.

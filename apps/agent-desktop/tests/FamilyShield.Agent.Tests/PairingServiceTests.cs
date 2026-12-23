@@ -63,6 +63,8 @@ public sealed class PairingServiceTests
         Assert.NotNull(config);
         Assert.Equal("jwt-9", config!.DeviceJwt);
         Assert.Equal("dev-9", config.DeviceId);
+        Assert.True(Guid.TryParse(config.LocalEnrollmentId, out var enrollmentId));
+        Assert.NotEqual(Guid.Empty, enrollmentId);
         Assert.Equal("child-1", config.ChildId);
         Assert.Equal("ab12", config.HmacSecret);
         Assert.Equal(new[] { "/v1/devices/pair/claim", "/v1/devices/pair/claims/c-1/poll", "/v1/devices/pair/claims/c-1/poll" }, handler.Paths);

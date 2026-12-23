@@ -161,7 +161,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final eventsAsync = eventsProvider == null
         ? const AsyncData<List<SocialConcernEvent>>([])
         : ref.watch(eventsProvider);
-    final resolvedEvents = eventsAsync.asData?.value ?? const <SocialConcernEvent>[];
+    final retainedEvents = eventsAsync.hasError ? null : eventsAsync.valueOrNull;
+    final resolvedEvents = retainedEvents ?? const <SocialConcernEvent>[];
     final indexById = <String, int>{
       for (var i = 0; i < sourceIds.length; i++) sourceIds[i]: i,
     };
@@ -343,7 +344,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 ),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
-                  if (eventsAsync.isLoading)
+                  if (eventsAsync.isLoading && !eventsAsync.hasValue)
                     const Center(child: CircularProgressIndicator())
                   else if (exactEvent != null) ...[
                     SocialContextThread(

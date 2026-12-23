@@ -38,14 +38,26 @@ public struct PairingView: View {
                     .disableAutocorrection(true)
                     .disabled(builtInServer != nil)
                     .accessibilityIdentifier(A11yID.pairServer)
-                TextField(L10n.tr("pair_code_field"), text: $code)
-                    .keyboardType(.numberPad)
-                    .onChange(of: code) { newValue in
-                        // Hard-limit to 6 digits regardless of keyboard discipline.
-                        let digits = newValue.filter(\.isNumber)
-                        code = String(digits.prefix(6))
+                // Placeholder follows the layout direction (right in Arabic); typed digits stay
+                // visibly LTR ASCII inside the UIKit field.
+                ZStack(alignment: .leading) {
+                    if code.isEmpty {
+                        Text(L10n.tr("pair_code_field"))
+                            .foregroundStyle(.secondary)
+                            .allowsHitTesting(false)
                     }
-                    .accessibilityIdentifier(A11yID.pairCode)
+                    PairingCodeField(
+                        text: code,
+                        onAccept: { value in
+                            code = value
+                            errorMessage = nil
+                        },
+                        onReject: {
+                            errorMessage = PairingClient.message(for: PairingError.invalidCode)
+                        }
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 TextField(L10n.tr("pair_name_field"), text: $deviceName)
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier(A11yID.pairName)
@@ -64,7 +76,7 @@ public struct PairingView: View {
                 Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("pair_button")) {
                     Task { await pair() }
                 }
-                .disabled(pairing || code.count != 6)
+                .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
                 .accessibilityIdentifier(A11yID.pairButton)
             } footer: {
                 // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
@@ -82,7 +94,7 @@ public struct PairingView: View {
             errorMessage = PairingClient.message(for: PairingError.invalidServerURL)
             return
         }
-        guard code.count == 6 else {
+        guard PairingCodeInput.isValidForSubmit(code) else {
             errorMessage = PairingClient.message(for: PairingError.invalidCode)
             return
         }

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
+import '../api/session_token_store.dart';
+import '../core/session_scope.dart';
 import 'auth_provider.dart';
 
 /// `shared_preferences` key for this device's own read and dismissed marks on alerts (epic #1305,
@@ -94,11 +96,20 @@ class AlertsBulkState {
 class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
   /// [logEnabled] exists so a test can exercise the diagnostic line without compiling with
   /// `--dart-define=ALERTS_BULK_LOG=true`; a released app keeps the compiled-in default.
-  AlertsBulkNotifier({bool logEnabled = kAlertsBulkLog})
-      : _logEnabled = logEnabled,
+  AlertsBulkNotifier({
+    bool logEnabled = kAlertsBulkLog,
+    SessionTokenStore? tokenStore,
+    Future<SharedPreferences> Function()? preferencesLoader,
+  })  : _logEnabled = logEnabled,
+        _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
+        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
         super(AlertsBulkState.empty);
 
   final bool _logEnabled;
+  final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
+  final Future<SharedPreferences> Function() _preferencesLoader;
   bool _disposed = false;
   bool _userUpdated = false;
 
@@ -123,9 +134,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
   }
 
   Future<void> _persist(AlertsBulkState next) async {
+    final generation = _ownerGeneration;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kAlertsBulkStateKey, jsonEncode(next.toJson()));
+      final prefs = await _preferencesLoader();
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.setString(kAlertsBulkStateKey, jsonEncode(next.toJson())),
+      );
     } catch (_) {
       // Best-effort persistence; in-memory state already reflects the action.
     }
@@ -194,9 +209,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
   Future<void> clear() async {
     _userUpdated = true;
     state = AlertsBulkState.empty;
+    final generation = _ownerGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(kAlertsBulkStateKey);
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.remove(kAlertsBulkStateKey),
+      );
     } catch (_) {}
   }
 
@@ -224,7 +243,9 @@ String bulkLogLine(String action, AlertsBulkState snapshot) =>
 
 final alertsBulkProvider =
     StateNotifierProvider<AlertsBulkNotifier, AlertsBulkState>((ref) {
-  final notifier = AlertsBulkNotifier();
+  final notifier = AlertsBulkNotifier(
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  );
   notifier.load();
   ref.listen(authProvider, (prev, next) {
     if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {

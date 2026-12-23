@@ -1,1 +1,1 @@
-- **API (`#1856`, `#617#7690680184`):** In-app search starts on for newly created child profiles. Existing settings are unchanged. Missing settings default to off. ADR-0066 supersedes the new-child default in ADR-0065.
+- **API (`#1856`, `#617#7690680184`):** In-app search starts on for newly created child profiles. Existing settings are unchanged. Missing settings default to off. ADR-0069 supersedes the new-child default in ADR-0065.

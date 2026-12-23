@@ -24,11 +24,6 @@ internal static class ServiceHostComposition
         services.AddSingleton<TraySupervisor>();
         services.AddSingleton<ITrayProcessRegistry>(provider => provider.GetRequiredService<TraySupervisor>());
         services.AddHostedService(provider => provider.GetRequiredService<TraySupervisor>());
-        if (config is not null)
-        {
-            DesktopRuntime.AddService(services, config);
-            return;
-        }
 
         var transportConfig = AgentConfig.CreateUnpairedTransport(allowEnvironmentOverrides);
         services.AddSingleton(transportConfig);

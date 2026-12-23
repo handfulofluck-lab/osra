@@ -10,7 +10,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Deciding who does what | [`../AGENTS.md`](../AGENTS.md) §1 — the live split: Kimi Code implements and merges, Claude (KCL lead) decides architecture, Antigravity verifies, the maintainer holds the trade-offs and the final call |
 | Setting the test environment up | [`TESTING.md`](TESTING.md) → [`test-guides/INSTALLATION-GUIDE.md`](test-guides/INSTALLATION-GUIDE.md) |
 | Running or interpreting tests | [`TESTING.md`](TESTING.md) |
-| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [ADR-0066](adr/0066-in-app-search-default-on-new-children.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
+| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [ADR-0069](adr/0069-in-app-search-default-on-new-children.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
 | Starting a live two-device test | [`testing/pre-test-checklist.md`](testing/pre-test-checklist.md) — all eight start gates must be green for every child device |
 | Needing the one physical test phone (Galaxy Z Flip4, `R5CW116Y6GF`) | [`../AGENTS.md`](../AGENTS.md) §9 — who may hold it, the lease and its expiry, release and takeover → [`TESTING.md`](TESTING.md) §5.0 — claim text, pre-flight checks and reset commands → [`QA/DEVICE-REGISTER.md`](QA/DEVICE-REGISTER.md) — the durable per-device register, run checklist and recovery order; local helper [`../scripts/hardware/phone-claim.ps1`](../scripts/hardware/phone-claim.ps1) |
 | Touching an agent (human or AI) | [`../AGENTS.md`](../AGENTS.md) — roles, definition of done, PR rules, hygiene |
@@ -41,6 +41,9 @@ Start here. This page is the map: what each document is for, and which one to re
 |---|---|
 | [`TESTING.md`](TESTING.md) | Every suite and gate: how to run it, what it covers, how to read failures, the hardware procedure, environment traps |
 | [`LOCALIZATION.md`](LOCALIZATION.md) | English/Arabic UI: the ARB layout, how to add a string or a language, the RTL rules, and exactly which screens are translated. Also the **Arabic Language Bureau**: the Arabic writing rules, the word list, Karim's corrections, and what each phone calls its settings in Arabic |
+| [`../apps/parent-app/lib/l10n/GLOSSARY-fr.md`](../apps/parent-app/lib/l10n/GLOSSARY-fr.md) | French Language Bureau glossary: shipped Parent/Android/iOS/Windows/email terminology, OS reference terms, register and typography rules (#1148) |
+| [`../apps/parent-app/lib/l10n/GLOSSARY-id.md`](../apps/parent-app/lib/l10n/GLOSSARY-id.md) | Indonesian Language Bureau glossary: shipped Parent/Android/iOS/Windows/email terminology, OS reference terms, register and formatting rules (#1148) |
+| [`../apps/parent-app/lib/l10n/GLOSSARY-ms.md`](../apps/parent-app/lib/l10n/GLOSSARY-ms.md) | Malay Language Bureau glossary: shipped Parent/Android/iOS/Windows/email terminology, OS reference terms, register and Malaysian-only rules (#1148) |
 | [`../services/ai-engine/EVAL.md`](../services/ai-engine/EVAL.md) | The child-safety scorer measured per category and per language, with the generated table and how to read it (plan 4.3) |
 | [`../services/ai-engine/eval/README.md`](../services/ai-engine/eval/README.md) | The labelled evaluation set: where the text comes from, the content rule, how to run or add a bank (plan 4.2) |
 | [`test-guides/CI-SECRETS.md`](test-guides/CI-SECRETS.md) | Every secret CI and deployment read from the environment, and what happens when one is missing |

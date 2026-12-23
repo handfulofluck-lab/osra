@@ -384,6 +384,58 @@ class AppLocalizationsFr extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Suspension d’Internet en cours…';
+
+  @override
+  String get internetResuming => 'Rétablissement d’Internet en cours…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet suspendu';
+
+  @override
+  String get internetResumeConfirmed => 'Internet rétabli';
+
+  @override
+  String get internetPausePartial => 'Internet suspendu sur certains appareils';
+
+  @override
+  String get internetResumePartial => 'Internet rétabli sur certains appareils';
+
+  @override
+  String get internetPauseUnconfirmed => 'Suspension non confirmée';
+
+  @override
+  String get internetResumeUnconfirmed => 'Rétablissement non confirmé';
+
+  @override
+  String get internetConfirmAll => 'Tous les appareils ont confirmé';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Appareils ayant confirmé : $done sur $total';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device ne fait pas partie de la demande';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device n’a pas encore confirmé';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'En attente de confirmation de $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device n’a pas confirmé';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Suspendre l’accès à Internet pour $name ?';
   }
@@ -397,8 +449,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
 
   @override
+  String get internetRetryPause =>
+      'Renvoyer la demande de pause à tous les appareils';
+
+  @override
+  String get internetRetryResume =>
+      'Renvoyer la demande de reprise à tous les appareils';
+
+  @override
   String get resumeInternetBody =>
-      'Toutes les apps et tous les sites sont à nouveau accessibles.';
+      'Les règles définies pour les applications et les sites restent en vigueur.';
 
   @override
   String get pause => 'Mettre en pause';
@@ -3802,6 +3862,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'Enregistré par OSRA $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
@@ -4327,6 +4392,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lien d’installation copié pour le partage.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Ouvrez ce lien sur l’appareil de l’enfant pour installer OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Ignorer pour le moment';
 
   @override
@@ -4526,6 +4595,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get privacyStorageIreland => 'Union européenne (Irlande)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count jours',
+      one: '1 jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4640,6 +4720,39 @@ class AppLocalizationsFr extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return 'Enregistré : $used · Limite : $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return 'Enregistré : $used';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Limite : $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return 'Enregistré : $used · Pas de limite aujourd’hui';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Pas de limite aujourd’hui';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Le temps enregistré aujourd’hui n’est pas encore disponible.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Aucune limite quotidienne définie';
+
+  @override
+  String get homeLimitUnavailable => 'Limite indisponible pour le moment';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4890,6 +5003,60 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return 'Il reste $minutes';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'Temps d’écran enregistré';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Le temps enregistré peut être incomplet ou changer par la suite.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return 'Enregistré : $used';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Limite : $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Temps attribué aux apps';
+
+  @override
+  String get insightsAttributedCenterCaption => 'Sur les apps';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Le temps attribué aux applications peut être supérieur ou inférieur au total enregistré.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Détail par application indisponible pour cette période';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis : $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct pour cent';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Temps enregistré · Max. $peak · Moyenne $avg par jour';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Temps enregistré par jour';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, temps enregistré : $amount';
   }
 
   @override
@@ -6588,4 +6755,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Vérification du réglage actuel…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Impossible de charger le réglage de recherche actuel.';
 }

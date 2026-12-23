@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/digits.dart';
+import '../../core/session_scope.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/field_question.dart';
@@ -88,6 +89,8 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       _busy = true;
       _error = null;
     });
+    final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
+    final generation = tokenStore.generation;
     try {
       final res = await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': name,
@@ -101,7 +104,12 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
       final childId = (child['id'] ?? data['id'])?.toString() ?? '';
       ref.invalidate(familyProvider);
-      await setSetupRoutineOwed(childId, true);
+      await setSetupRoutineOwed(
+        childId,
+        true,
+        tokenStore: tokenStore,
+        generation: generation,
+      );
       if (!mounted) return;
       ref.read(onboardingProvider.notifier).childAdded(childId);
       context.go('/setup/routine');

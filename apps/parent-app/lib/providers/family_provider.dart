@@ -3,16 +3,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
 import '../core/bounded_refetch.dart';
+import '../core/session_scope.dart';
+import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
 import 'alerts_bulk_provider.dart';
 import 'auth_provider.dart';
+import 'controls_provider.dart';
 import 'social_provider.dart';
 import 'world_class_provider.dart';
 
@@ -257,7 +259,17 @@ class AlertsSeenState {
 }
 
 class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
-  AlertsSeenNotifier() : super(AlertsSeenState.empty);
+  AlertsSeenNotifier({
+    SessionTokenStore? tokenStore,
+    Future<SharedPreferences> Function()? preferencesLoader,
+  })  : _tokenStore = tokenStore ?? SessionTokenStore(),
+        _ownerGeneration = tokenStore?.generation ?? 0,
+        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
+        super(AlertsSeenState.empty);
+
+  final SessionTokenStore _tokenStore;
+  final int _ownerGeneration;
+  final Future<SharedPreferences> Function() _preferencesLoader;
 
   bool _disposed = false;
   bool _userUpdated = false;
@@ -283,9 +295,13 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   }
 
   Future<void> _persist(AlertsSeenState next) async {
+    final generation = _ownerGeneration;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kAlertsSeenStateKey, jsonEncode(next.toJson()));
+      final prefs = await _preferencesLoader();
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.setString(kAlertsSeenStateKey, jsonEncode(next.toJson())),
+      );
     } catch (_) {
       // Best-effort persistence; in-memory state already reflects the action.
     }
@@ -374,15 +390,21 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   Future<void> clear() async {
     _userUpdated = true;
     state = AlertsSeenState.empty;
+    final generation = _ownerGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(kAlertsSeenStateKey);
+      await _tokenStore.writePreferences(
+        generation,
+        () => prefs.remove(kAlertsSeenStateKey),
+      );
     } catch (_) {}
   }
 }
 
 final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenState>((ref) {
-  final notifier = AlertsSeenNotifier();
+  final notifier = AlertsSeenNotifier(
+    tokenStore: ref.watch(sessionScopeControllerProvider).tokenStore,
+  );
   notifier.load();
   ref.listen(authProvider, (prev, next) {
     if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
@@ -655,6 +677,7 @@ abstract class RealtimeEffects {
   /// the list it belongs to is stale — refreshing it here is what turns "pending" into "delivered" without
   /// adding a poll loop of its own.
   void invalidateCommandHistory();
+  void invalidateChildInternetStatus(String? childId);
 
   /// #1532: refreshes cached rules for [childId] when `rules_applied` reports that the child's phone
   /// picked up a rule change (including one made on another parent device).
@@ -693,9 +716,18 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   void invalidateFamily() => _ref.invalidate(familyProvider);
 
   @override
+  void invalidateChildInternetStatus(String? childId) {
+    if (childId == null) {
+      _ref.invalidate(childInternetStatusProvider);
+      return;
+    }
+    _ref.invalidate(childInternetStatusProvider(childId));
+  }
+
+  @override
   void invalidateSocialEvents(String childId) {
     _ref.invalidate(socialEventsProvider(childId));
-    _ref.invalidate(socialConcernProvider);
+    _ref.read(socialConcernRefreshTokenProvider(childId).notifier).state++;
   }
 
   @override
@@ -781,6 +813,11 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // summary and command history are stale right away rather than waiting ~15 s.
       effects.invalidateCommandHistory();
       effects.invalidateFamily();
+      final payload = msg['payload'];
+      if (payload is Map && (payload['type'] == 'pause_internet' || payload['type'] == 'resume_internet')) {
+        final childId = payload['childId'];
+        effects.invalidateChildInternetStatus(childId is String ? childId : null);
+      }
   }
 }
 
@@ -797,24 +834,26 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
   var disposed = false;
+  final generation = api.sessionTokenStore.generation;
+  bool current() => !disposed && api.sessionTokenStore.isCurrent(generation);
   ref.onDispose(() => disposed = true);
   String? token;
   try {
-    token = await const FlutterSecureStorage().read(key: 'jwt');
+    token = await api.sessionTokenStore.readAccess(generation);
   } catch (_) {
     token = null;
   }
-  if (token == null || disposed) return null;
+  if (token == null || !current()) return null;
   Timer? reconnectTimer;
   void scheduleReconnect() {
-    if (disposed) return;
+    if (!current()) return;
     reconnectTimer?.cancel();
     final next = ref.read(wsRetryCountProvider) + 1;
     if (next > 10) return; // ~10 tries, then stay dark until the next explicit refresh
     ref.read(wsRetryCountProvider.notifier).state = next;
     final delay = Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
     reconnectTimer = Timer(delay, () {
-      if (!disposed) ref.invalidateSelf();
+      if (current()) ref.invalidateSelf();
     });
   }
 
@@ -833,7 +872,7 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
     scheduleReconnect();
     return null;
   }
-  if (disposed) return null;
+  if (!current()) return null;
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
@@ -843,12 +882,13 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
     channel.sink.close();
   });
   unawaited(channel.ready.then((_) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+    if (current() && ref.read(wsRetryCountProvider) != 0) {
       ref.read(wsRetryCountProvider.notifier).state = 0;
     }
   }).catchError((_) {}));
   channel.stream.listen((event) {
-    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+    if (!current()) return;
+    if (ref.read(wsRetryCountProvider) != 0) {
       ref.read(wsRetryCountProvider.notifier).state = 0;
     }
     Map<String, dynamic> msg;

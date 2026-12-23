@@ -75,10 +75,11 @@ apns_team_id = "<apple-team-id>"
 # Redis requires AUTH, and the database URL verifies the server certificate. production-secrets.sh fills them.
 secrets_out_of_band = true
 
-# Item 13: settings the API needs for e-mail links and sending (SES setup is tracked in #766).
+# Item 13: settings the API needs for e-mail links and sending. base's email_domain must be applied first
+# (README "E-mail"): it creates the identity and the role the API sends with.
 app_public_url = "https://app.osratech.com"
-email_provider = ""
-email_from     = ""
+email_provider = "ses"
+email_from     = "OSRA <no-reply@osratech.com>"
 
 # VPC flow logs, WAF logs and PostgreSQL logs, each kept exactly 90 days (#766 item 2). ALB access logs stay off (the WebSocket ticket is in the query string).
 audit_logs_enabled = true

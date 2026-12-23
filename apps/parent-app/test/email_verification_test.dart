@@ -17,11 +17,13 @@ import 'test_app.dart';
 
 /// #1305 item 12 (ADR-0051, Task 5): the Parent app's half of email verification.
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(loadFrameFonts);
 
   setUp(() {
+    installNoopLocalNotifications();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });

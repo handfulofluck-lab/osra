@@ -87,6 +87,10 @@ class InsightsV2View extends StatefulWidget {
   final ScrollController? scrollController;
   final ValueChanged<InsightsTimelineItem>? onTimelineItemTap;
 
+  /// #1932: shown in place of the platform-dependent usage sections while the
+  /// device list is pending or failed (a progress indicator or an inline retry).
+  final Widget? usagePlaceholder;
+
   const InsightsV2View({
     super.key,
     required this.insights,
@@ -96,6 +100,7 @@ class InsightsV2View extends StatefulWidget {
     this.callsAndTexts,
     this.scrollController,
     this.onTimelineItemTap,
+    this.usagePlaceholder,
   });
 
   @override
@@ -111,8 +116,9 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
   void didUpdateWidget(covariant InsightsV2View oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_selectedCategory != null &&
-        !widget.insights.categories
-            .any((c) => c.category == _selectedCategory)) {
+        !widget.insights.categories.any(
+          (c) => c.category == _selectedCategory,
+        )) {
       _selectedCategory = null;
     }
   }
@@ -145,6 +151,26 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             .where((c) => c.category == _selectedCategory)
             .toList(growable: false);
 
+    // #1058: recorded screen time (headline) vs time attributed to apps
+    // (breakdown). The attributed sum is the sum of category minutes; the
+    // selected category uses its own total for the centre and filtered rows.
+    final attributedTotal = insights.categories.fold<int>(
+      0,
+      (sum, cat) => sum + cat.minutes,
+    );
+    final selectedRollup = _selectedCategory == null
+        ? null
+        : insights.categories
+            .where((c) => c.category == _selectedCategory)
+            .firstOrNull;
+    final breakdownTotal = selectedRollup?.minutes ?? attributedTotal;
+    final breakdownBasis = _selectedCategory == null
+        ? l10n.insightsAttributedToApps
+        : insightsCategoryLabel(l10n, _selectedCategory!);
+    final hasBreakdown = attributedTotal > 0;
+    final breakdownUnavailable =
+        insights.totalAppMinutes > 0 && attributedTotal == 0;
+
     return ListView(
       key: const ValueKey('insightsV2List'),
       controller: widget.scrollController,
@@ -161,88 +187,142 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
           const SizedBox(height: AppSpace.md),
           widget.callsAndTexts!,
         ],
-        if (insights.isEmpty) ...[
+        if (widget.usagePlaceholder != null) ...[
+          const SizedBox(height: AppSpace.lg),
+          widget.usagePlaceholder!,
+          if (widget.webAndSocialFooter != null) ...[
+            const SizedBox(height: AppSpace.lg),
+            widget.webAndSocialFooter!,
+          ],
+        ] else if (insights.isEmpty) ...[
           const SizedBox(height: AppSpace.xxl),
           Center(child: Text(l10n.noActivityDays(widget.days))),
         ] else ...[
-        const SizedBox(height: AppSpace.md),
-        _InsightsSurfaceCard(
-          isIos: isIos,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.appUsage,
+          const SizedBox(height: AppSpace.md),
+          _InsightsSurfaceCard(
+            isIos: isIos,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.insightsRecordedScreenTime,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  formatInsightsDuration(l10n, insights.totalAppMinutes),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  l10n.insightsRecordedMayBeIncomplete,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: context.tokens.onSurfaceVariant),
+                ),
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  l10n.daysShort(widget.days),
+                  semanticsLabel: l10n.reportWindowDays(widget.days),
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: context.tokens.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          _InsightsLimitRingsSection(
+            daily: insights.dailyRing,
+            appRings: insights.appRings,
+            isIos: isIos,
+          ),
+          const SizedBox(height: AppSpace.md),
+          _InsightsTimelineCard(
+            childId: insights.childId,
+            items: insights.timeline,
+            showAll: _showAllTimeline,
+            onToggleShowAll: () =>
+                setState(() => _showAllTimeline = !_showAllTimeline),
+            onItemTap: widget.onTimelineItemTap,
+            isIos: isIos,
+          ),
+          if (breakdownUnavailable) ...[
+            const SizedBox(height: AppSpace.md),
+            Text(
+              l10n.insightsAppBreakdownUnavailable,
+              key: const ValueKey('insightsAppBreakdownUnavailable'),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: context.tokens.onSurfaceVariant),
+            ),
+          ] else if (hasBreakdown) ...[
+            const SizedBox(height: AppSpace.md),
+            Semantics(
+              header: true,
+              label: l10n.insightsBreakdownHeaderA11y(
+                breakdownBasis,
+                formatInsightsDuration(l10n, breakdownTotal),
+              ),
+              excludeSemantics: true,
+              child: Text(
+                l10n.insightsAttributedToApps,
+                key: const ValueKey('insightsBreakdownTitle'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: AppSpace.xs),
-              Text(
-                formatInsightsDuration(l10n, insights.totalAppMinutes),
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
+            ),
+            if (insights.totalAppMinutes != attributedTotal) ...[
               const SizedBox(height: AppSpace.xxs),
               Text(
-                l10n.daysShort(widget.days),
+                l10n.insightsAppTimesMayDiffer,
+                key: const ValueKey('insightsAppTimesMayDiffer'),
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
                     ?.copyWith(color: context.tokens.onSurfaceVariant),
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: AppSpace.md),
-        _InsightsLimitRingsSection(
-          daily: insights.dailyRing,
-          appRings: insights.appRings,
-          isIos: isIos,
-        ),
-        const SizedBox(height: AppSpace.md),
-        _InsightsTimelineCard(
-          childId: insights.childId,
-          items: insights.timeline,
-          showAll: _showAllTimeline,
-          onToggleShowAll: () =>
-              setState(() => _showAllTimeline = !_showAllTimeline),
-          onItemTap: widget.onTimelineItemTap,
-          isIos: isIos,
-        ),
-        if (insights.categories.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.md),
-          _InsightsCategoryDonutCard(
-            categories: insights.categories,
-            totalMinutes: insights.totalAppMinutes,
-            selectedCategory: _selectedCategory,
-            onCategorySelected: _toggleCategory,
-            isIos: isIos,
-          ),
-        ],
-        if (insights.apps.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.md),
-          _InsightsAppsSection(
-            apps: filteredApps,
-            categories: filteredCategories,
-            totalMinutes: insights.totalAppMinutes,
-            sortMode: _sortMode,
-            onSortChanged: (mode) => setState(() => _sortMode = mode),
-            isIos: isIos,
-          ),
-        ],
-        if (insights.trend.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.md),
-          _InsightsTrendCard(
-            trend: insights.trend,
-            avgDailyMinutes: insights.avgDailyMinutes,
-            isIos: isIos,
-          ),
-        ],
-        if (widget.webAndSocialFooter != null) ...[
-          const SizedBox(height: AppSpace.lg),
-          widget.webAndSocialFooter!,
-        ],
+            if (insights.categories.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.md),
+              _InsightsCategoryDonutCard(
+                categories: insights.categories,
+                totalMinutes: attributedTotal,
+                selectedCategory: _selectedCategory,
+                onCategorySelected: _toggleCategory,
+                isIos: isIos,
+              ),
+            ],
+            if (insights.apps.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.md),
+              _InsightsAppsSection(
+                apps: filteredApps,
+                categories: filteredCategories,
+                totalMinutes: breakdownTotal,
+                sortMode: _sortMode,
+                onSortChanged: (mode) => setState(() => _sortMode = mode),
+                isIos: isIos,
+                showGroupHeadings: _selectedCategory == null,
+              ),
+            ],
+          ],
+          if (insights.trend.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.md),
+            _InsightsTrendCard(
+              trend: insights.trend,
+              avgDailyMinutes: insights.avgDailyMinutes,
+              isIos: isIos,
+            ),
+          ],
+          if (widget.webAndSocialFooter != null) ...[
+            const SizedBox(height: AppSpace.lg),
+            widget.webAndSocialFooter!,
+          ],
         ],
       ],
     );
@@ -288,10 +368,7 @@ class _InsightsSurfaceCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: child,
-      ),
+      child: Padding(padding: const EdgeInsets.all(AppSpace.lg), child: child),
     );
   }
 }
@@ -302,15 +379,17 @@ class _InsightsWindowSelector extends StatelessWidget {
   final int days;
   final ValueChanged<int> onChanged;
 
-  const _InsightsWindowSelector({
-    required this.days,
-    required this.onChanged,
-  });
+  const _InsightsWindowSelector({required this.days, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isIos = isCupertinoInsights(context);
+    Widget label(int d) => Semantics(
+          label: l10n.reportWindowDays(d),
+          excludeSemantics: true,
+          child: Text(l10n.daysShort(d)),
+        );
     if (isIos) {
       return SizedBox(
         width: double.infinity,
@@ -323,21 +402,21 @@ class _InsightsWindowSelector extends StatelessWidget {
                 horizontal: AppSpace.sm,
                 vertical: AppSpace.xs,
               ),
-              child: Text(l10n.daysShort(7)),
+              child: label(7),
             ),
             14: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.sm,
                 vertical: AppSpace.xs,
               ),
-              child: Text(l10n.daysShort(14)),
+              child: label(14),
             ),
             30: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.sm,
                 vertical: AppSpace.xs,
               ),
-              child: Text(l10n.daysShort(30)),
+              child: label(30),
             ),
           },
           onValueChanged: (v) {
@@ -352,9 +431,9 @@ class _InsightsWindowSelector extends StatelessWidget {
         key: const ValueKey('insightsWindowControl'),
         showSelectedIcon: false,
         segments: [
-          ButtonSegment(value: 7, label: Text(l10n.daysShort(7))),
-          ButtonSegment(value: 14, label: Text(l10n.daysShort(14))),
-          ButtonSegment(value: 30, label: Text(l10n.daysShort(30))),
+          ButtonSegment(value: 7, label: label(7)),
+          ButtonSegment(value: 14, label: label(14)),
+          ButtonSegment(value: 30, label: label(30)),
         ],
         selected: {days},
         onSelectionChanged: (s) => onChanged(s.first),
@@ -422,7 +501,10 @@ class LimitRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.max(0.0, (math.min(size.width, size.height) - strokeWidth) / 2);
+    final radius = math.max(
+      0.0,
+      (math.min(size.width, size.height) - strokeWidth) / 2,
+    );
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final trackPaint = Paint()
@@ -487,11 +569,8 @@ class _InsightsLimitRingsSection extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final effectiveLimit = daily.effectiveLimitMinutes;
-    final ratio =
-        effectiveLimit > 0 ? daily.usedMinutes / effectiveLimit : 0.0;
-    final pct = effectiveLimit > 0 ? (ratio * 100).round() : 0;
-    final ringColor = limitRingColor(tokens, daily.usedMinutes, effectiveLimit);
-    final diff = effectiveLimit - daily.usedMinutes;
+    final ratio = effectiveLimit > 0 ? daily.usedMinutes / effectiveLimit : 0.0;
+    final ringColor = tokens.onSurfaceVariant;
 
     return _InsightsSurfaceCard(
       cardKey: const ValueKey('insightsLimitRingsSection'),
@@ -508,14 +587,14 @@ class _InsightsLimitRingsSection extends StatelessWidget {
             builder: (context, constraints) {
               final narrow = constraints.maxWidth < 300 ||
                   MediaQuery.textScalerOf(context).scale(1) > 1.4;
-              final usedLabel = formatInsightsDuration(l10n, daily.usedMinutes);
+              final recordedLabel = formatInsightsDuration(
+                l10n,
+                daily.usedMinutes,
+              );
               final limitLabel = formatInsightsDuration(l10n, effectiveLimit);
-              final usedOfLimit =
-                  l10n.insightsRingUsedOfLimit(usedLabel, limitLabel);
-              final ringWidget = Semantics(
-                label: effectiveLimit > 0
-                    ? '${l10n.insightsDailyBudgetLabel}: $usedOfLimit'
-                    : l10n.insightsNoDailyLimit,
+              final recordedOnly = l10n.insightsRingRecordedOnly(recordedLabel);
+              final limitOnly = l10n.insightsRingLimitOnly(limitLabel);
+              final ringWidget = ExcludeSemantics(
                 child: SizedBox(
                   key: const ValueKey('dailyLimitRing'),
                   width: 84,
@@ -527,26 +606,6 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                       trackColor: tokens.surfaceVariant,
                       strokeWidth: isIos ? 9 : 8,
                       layeredHalo: isIos,
-                    ),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.sm),
-                          child: Text(
-                            effectiveLimit > 0
-                                ? l10n.insightsSharePercent(pct)
-                                : usedLabel,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
-                                ?.copyWith(
-                                  color: ringColor,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ),
-                      ),
                     ),
                   ),
                 ),
@@ -560,32 +619,23 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: AppSpace.xs),
-                  if (effectiveLimit > 0)
-                    _ResponsiveDotLine(
-                      combined: usedOfLimit,
+                  if (effectiveLimit > 0) ...[
+                    Text(
+                      recordedOnly,
+                      key: const ValueKey('insightsRingRecordedOnly'),
                       style: Theme.of(context).textTheme.bodyMedium,
-                    )
-                  else
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      limitOnly,
+                      key: const ValueKey('insightsRingLimitOnly'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ] else
                     Text(
                       l10n.insightsNoDailyLimit,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                  if (effectiveLimit > 0) ...[
-                    const SizedBox(height: AppSpace.xxs),
-                    Text(
-                      diff < 0
-                          ? l10n.insightsRingOverLimit(
-                              formatInsightsDuration(l10n, -diff),
-                            )
-                          : l10n.insightsRingLeft(
-                              formatInsightsDuration(l10n, diff),
-                            ),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: ringColor),
-                    ),
-                  ],
                   if (daily.bonusMinutes > 0) ...[
                     const SizedBox(height: AppSpace.xs),
                     Text(
@@ -679,10 +729,10 @@ class _AppLimitRingTile extends StatelessWidget {
                     padding: const EdgeInsets.all(AppSpace.xs),
                     child: Text(
                       l10n.insightsSharePercent(pct),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: color,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(color: color, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -743,9 +793,9 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
         ? null
         : categories.where((c) => c.category == selectedCategory).firstOrNull;
 
-    final centerTitle = selected != null
+    final centerCaption = selected != null
         ? insightsCategoryLabel(l10n, selected.category)
-        : l10n.insightsAllCategories;
+        : l10n.insightsAttributedCenterCaption;
     final centerValue = formatInsightsDuration(
       l10n,
       selected != null ? selected.minutes : totalMinutes,
@@ -753,6 +803,29 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final holeRadius = isIos ? 54.0 : 50.0;
     final innerReadoutBox = holeRadius * 2 * 0.65;
+    final valueStyle = Theme.of(
+      context,
+    ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600);
+    final captionStyle = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: tokens.onSurfaceVariant);
+    bool fitsInHole(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      return painter.width <= innerReadoutBox;
+    }
+
+    // #1058 readability: keep the value legible; move the caption under the
+    // chart when value + caption cannot share the donut hole at this size,
+    // and move a long value itself outside the chart when it cannot fit alone.
+    final valueFitsInHole = fitsInHole(centerValue, valueStyle);
+    final captionFitsInHole = !largeText &&
+        valueFitsInHole &&
+        fitsInHole(centerCaption, captionStyle);
 
     return _InsightsSurfaceCard(
       isIos: isIos,
@@ -780,8 +853,11 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                         enabled: true,
                         touchCallback: (event, response) {
                           if (!event.isInterestedForInteractions) return;
-                          final idx = response?.touchedSection?.touchedSectionIndex;
-                          if (idx != null && idx >= 0 && idx < categories.length) {
+                          final idx =
+                              response?.touchedSection?.touchedSectionIndex;
+                          if (idx != null &&
+                              idx >= 0 &&
+                              idx < categories.length) {
                             onCategorySelected(categories[idx].category);
                           }
                         },
@@ -799,32 +875,32 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (!largeText)
-                    SizedBox(
-                      width: innerReadoutBox,
-                      height: innerReadoutBox,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              centerValue,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                              textAlign: TextAlign.center,
-                            ),
-                            Text(
-                              centerTitle,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(color: tokens.onSurfaceVariant),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
+                  if (!largeText && valueFitsInHole)
+                    Semantics(
+                      container: true,
+                      label: '$centerCaption, $centerValue',
+                      excludeSemantics: true,
+                      child: SizedBox(
+                        width: innerReadoutBox,
+                        height: innerReadoutBox,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                centerValue,
+                                style: valueStyle,
+                                textAlign: TextAlign.center,
+                              ),
+                              if (captionFitsInHole)
+                                Text(
+                                  centerCaption,
+                                  style: captionStyle,
+                                  textAlign: TextAlign.center,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -832,29 +908,36 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
               ),
             ),
           ),
-          if (largeText) ...[
+          if (largeText || !valueFitsInHole) ...[
             const SizedBox(height: AppSpace.sm),
             Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    centerValue,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    centerTitle,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: tokens.onSurfaceVariant),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+              child: Semantics(
+                container: true,
+                label: '$centerCaption, $centerValue',
+                excludeSemantics: true,
+                child: Text(
+                  centerValue,
+                  key: const ValueKey('insightsDonutValue'),
+                  style: valueStyle,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
+          if (!captionFitsInHole) ...[
+            const SizedBox(height: AppSpace.xs),
+            Center(
+              child: ExcludeSemantics(
+                child: Text(
+                  centerCaption,
+                  key: const ValueKey('insightsDonutCaption'),
+                  style: largeText
+                      ? Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: tokens.onSurfaceVariant,
+                          )
+                      : captionStyle,
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ],
@@ -875,7 +958,7 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                   selected: selectedCategory == cat.category,
                   dotColor: insightsCategoryColor(context, cat.category),
                   label:
-                      '${insightsCategoryLabel(l10n, cat.category)} ${l10n.insightsSharePercent(cat.sharePct)}',
+                      '${insightsCategoryLabel(l10n, cat.category)} ${ltrIsolate(l10n.insightsSharePercent(cat.sharePct))}',
                   onTap: () => onCategorySelected(cat.category),
                 ),
             ],
@@ -972,6 +1055,7 @@ class _InsightsAppsSection extends StatelessWidget {
   final InsightsSortMode sortMode;
   final ValueChanged<InsightsSortMode> onSortChanged;
   final bool isIos;
+  final bool showGroupHeadings;
 
   const _InsightsAppsSection({
     required this.apps,
@@ -980,6 +1064,7 @@ class _InsightsAppsSection extends StatelessWidget {
     required this.sortMode,
     required this.onSortChanged,
     required this.isIos,
+    this.showGroupHeadings = true,
   });
 
   @override
@@ -1060,11 +1145,6 @@ class _InsightsAppsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.insightsAppsTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpace.sm),
           sortControl,
           const SizedBox(height: AppSpace.md),
           if (sortMode == InsightsSortMode.time)
@@ -1082,33 +1162,47 @@ class _InsightsAppsSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: AppSpace.sm,
-                      runSpacing: AppSpace.xxs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Icon(
-                          insightsCategoryIcon(cat.category),
-                          size: 18,
-                          color: insightsCategoryColor(context, cat.category),
-                        ),
-                        Text(
+                    if (showGroupHeadings)
+                      Semantics(
+                        header: true,
+                        label: l10n.insightsBreakdownHeaderA11y(
                           insightsCategoryLabel(l10n, cat.category),
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        Text(
                           formatInsightsDuration(l10n, cat.minutes),
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelMedium
-                              ?.copyWith(color: tokens.onSurfaceVariant),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpace.xs),
+                        excludeSemantics: true,
+                        child: Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: AppSpace.xxs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Icon(
+                              insightsCategoryIcon(cat.category),
+                              size: 18,
+                              color: insightsCategoryColor(
+                                context,
+                                cat.category,
+                              ),
+                            ),
+                            Text(
+                              insightsCategoryLabel(l10n, cat.category),
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(
+                              formatInsightsDuration(l10n, cat.minutes),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(color: tokens.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (showGroupHeadings) const SizedBox(height: AppSpace.xs),
                     for (final app in cat.apps)
                       _AppUsageRow(
-                        key: ValueKey('insightsCatAppRow-${cat.category}-${app.packageId}'),
+                        key: ValueKey(
+                          'insightsCatAppRow-${cat.category}-${app.packageId}',
+                        ),
                         app: app,
                         denominator: math.max(1, cat.minutes),
                       ),
@@ -1125,11 +1219,7 @@ class _AppUsageRow extends StatelessWidget {
   final InsightsAppEntry app;
   final int denominator;
 
-  const _AppUsageRow({
-    super.key,
-    required this.app,
-    required this.denominator,
-  });
+  const _AppUsageRow({super.key, required this.app, required this.denominator});
 
   @override
   Widget build(BuildContext context) {
@@ -1137,6 +1227,7 @@ class _AppUsageRow extends StatelessWidget {
     final tokens = context.tokens;
     final color = insightsCategoryColor(context, app.category);
     final share = (app.minutes / denominator).clamp(0.0, 1.0);
+    final pct = (share * 100).round();
     final narrow = MediaQuery.sizeOf(context).width < 360 ||
         MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
@@ -1166,53 +1257,63 @@ class _AppUsageRow extends StatelessWidget {
           ?.copyWith(color: tokens.onSurfaceVariant),
     );
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (narrow) ...[
-            nameWidget,
-            const SizedBox(height: AppSpace.xxs),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 18),
-              child: minutesWidget,
-            ),
-          ] else
-            Row(
-              children: [
-                Expanded(child: nameWidget),
-                const SizedBox(width: AppSpace.sm),
-                minutesWidget,
-              ],
-            ),
-          const SizedBox(height: AppSpace.xs),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.xs),
-            child: LinearProgressIndicator(
-              value: share,
-              minHeight: 6,
-              backgroundColor: tokens.surfaceVariant,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-            ),
-          ),
-          if (app.dailyLimitMinutes != null) ...[
-            const SizedBox(height: AppSpace.xxs),
-            _ResponsiveDotLine(
-              combined: l10n.insightsRingUsedOfLimit(
-                formatInsightsDuration(l10n, app.todayMinutes),
-                formatInsightsDuration(l10n, app.dailyLimitMinutes!),
+    return Semantics(
+      label: l10n.insightsAppShareA11y(
+        firstStrongIsolate(app.name),
+        formatInsightsDuration(l10n, app.minutes),
+        pct,
+      ),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (narrow) ...[
+              nameWidget,
+              const SizedBox(height: AppSpace.xxs),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 18),
+                child: minutesWidget,
               ),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: limitRingColor(
-                      tokens,
-                      app.todayMinutes,
-                      app.dailyLimitMinutes!,
-                    ),
-                  ),
+            ] else
+              Row(
+                children: [
+                  Expanded(child: nameWidget),
+                  const SizedBox(width: AppSpace.sm),
+                  minutesWidget,
+                ],
+              ),
+            const SizedBox(height: AppSpace.xs),
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                child: LinearProgressIndicator(
+                  value: share,
+                  minHeight: 6,
+                  backgroundColor: tokens.surfaceVariant,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              ),
             ),
+            if (app.dailyLimitMinutes != null) ...[
+              const SizedBox(height: AppSpace.xxs),
+              _ResponsiveDotLine(
+                combined: l10n.insightsRingUsedOfLimit(
+                  formatInsightsDuration(l10n, app.todayMinutes),
+                  formatInsightsDuration(l10n, app.dailyLimitMinutes!),
+                ),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: limitRingColor(
+                        tokens,
+                        app.todayMinutes,
+                        app.dailyLimitMinutes!,
+                      ),
+                    ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1281,10 +1382,10 @@ class _InsightsTrendCard extends StatelessWidget {
     final interval = maxY / 2;
     final peak = trend.fold<int>(0, (m, p) => math.max(m, p.minutes));
     final refLimit = trend.isNotEmpty ? trend.last.limitMinutes : 0;
-    final bottomReserved =
-        MediaQuery.textScalerOf(context).scale(AppType.chartTick.fontSize ?? 10) *
-                1.6 +
-            AppSpace.sm;
+    final bottomReserved = MediaQuery.textScalerOf(context)
+                .scale(AppType.chartTick.fontSize ?? 10) *
+            1.6 +
+        AppSpace.sm;
 
     final bottomIndices = <int>{
       0,
@@ -1297,184 +1398,263 @@ class _InsightsTrendCard extends StatelessWidget {
       return d == null ? iso : DateFormat.MMMd(locale).format(d);
     }
 
+    final trendTitle = l10n.insightsTrendTitle;
+    final trendSubtitle = l10n.insightsTrendRecordedPeakAndAvg(
+      formatInsightsDuration(l10n, peak),
+      formatInsightsDuration(l10n, avgDailyMinutes),
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final dayList = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final point in trend)
+          Semantics(
+            container: true,
+            label: l10n.insightsTrendDayPointA11y(
+              shortDay(point.day),
+              formatInsightsDuration(l10n, point.minutes),
+            ),
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xxs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    shortDay(point.day),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.onSurfaceVariant,
+                        ),
+                  ),
+                  Text(
+                    formatInsightsDuration(l10n, point.minutes),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+
     return _InsightsSurfaceCard(
       isIos: isIos,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.insightsTrendTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpace.xs),
-          _ResponsiveDotLine(
-            combined: l10n.insightsTrendPeakAndAvg(
-              formatInsightsDuration(l10n, peak),
-              formatInsightsDuration(l10n, avgDailyMinutes),
+          Semantics(
+            container: true,
+            label: '$trendTitle, $trendSubtitle',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  trendTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpace.xs),
+                _ResponsiveDotLine(
+                  combined: trendSubtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: tokens.onSurfaceVariant,
+                      ),
+                ),
+              ],
             ),
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: tokens.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpace.md),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final axisWidth = _axisWidth(context, maxY, constraints.maxWidth);
-              return Padding(
-                padding: const EdgeInsets.only(right: AppSpace.md),
-                child: SizedBox(
-                  key: const ValueKey('insightsTrendLineChart'),
-                  height: 180,
-                  child: LineChart(
-                    LineChartData(
-                      minY: 0,
-                      maxY: maxY,
-                      minX: 0,
-                      maxX: math.max(1, trend.length - 1).toDouble(),
-                      lineTouchData: LineTouchData(
-                        enabled: true,
-                        touchTooltipData: LineTouchTooltipData(
-                          getTooltipColor: (_) => tokens.surface,
-                          getTooltipItems: (spots) => [
-                            for (final spot in spots)
-                              LineTooltipItem(
-                                '${shortDay(trend[spot.x.toInt().clamp(0, trend.length - 1)].day)}\n${formatInsightsDuration(l10n, spot.y.round())}',
-                                AppType.chartTick.copyWith(color: tokens.onSurface),
+          ExcludeSemantics(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final axisWidth =
+                    _axisWidth(context, maxY, constraints.maxWidth);
+                return Padding(
+                  padding: const EdgeInsets.only(right: AppSpace.md),
+                  child: SizedBox(
+                    key: const ValueKey('insightsTrendLineChart'),
+                    height: 180,
+                    child: LineChart(
+                      LineChartData(
+                        minY: 0,
+                        maxY: maxY,
+                        minX: 0,
+                        maxX: math.max(1, trend.length - 1).toDouble(),
+                        lineTouchData: LineTouchData(
+                          enabled: true,
+                          touchTooltipData: LineTouchTooltipData(
+                            getTooltipColor: (_) => tokens.surface,
+                            getTooltipItems: (spots) => [
+                              for (final spot in spots)
+                                LineTooltipItem(
+                                  '${shortDay(trend[spot.x.toInt().clamp(0, trend.length - 1)].day)}\n${formatInsightsDuration(l10n, spot.y.round())}',
+                                  AppType.chartTick.copyWith(
+                                    color: tokens.onSurface,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        extraLinesData: ExtraLinesData(
+                          horizontalLines: [
+                            if (refLimit > 0)
+                              HorizontalLine(
+                                y: refLimit.toDouble(),
+                                color: tokens.warn,
+                                strokeWidth: 1.5,
+                                dashArray: const [6, 4],
                               ),
                           ],
                         ),
-                      ),
-                      extraLinesData: ExtraLinesData(
-                        horizontalLines: [
-                          if (refLimit > 0)
-                            HorizontalLine(
-                              y: refLimit.toDouble(),
-                              color: tokens.warn,
-                              strokeWidth: 1.5,
-                              dashArray: const [6, 4],
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: [
+                              for (var i = 0; i < trend.length; i++)
+                                FlSpot(
+                                    i.toDouble(), trend[i].minutes.toDouble()),
+                            ],
+                            isCurved: isIos,
+                            preventCurveOverShooting: true,
+                            color: tokens.primary,
+                            barWidth: isIos ? 3 : 2.5,
+                            dotData: FlDotData(show: trend.length <= 14),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: isIos
+                                  ? LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        tokens.primary.withValues(alpha: 0.28),
+                                        tokens.primary.withValues(alpha: 0.02),
+                                      ],
+                                    )
+                                  : null,
+                              color: isIos
+                                  ? null
+                                  : tokens.primary.withValues(alpha: 0.12),
                             ),
-                        ],
-                      ),
-                      lineBarsData: [
-                        LineChartBarData(
-                          spots: [
-                            for (var i = 0; i < trend.length; i++)
-                              FlSpot(i.toDouble(), trend[i].minutes.toDouble()),
-                          ],
-                          isCurved: isIos,
-                          preventCurveOverShooting: true,
-                          color: tokens.primary,
-                          barWidth: isIos ? 3 : 2.5,
-                          dotData: FlDotData(show: trend.length <= 14),
-                          belowBarData: BarAreaData(
-                            show: true,
-                            gradient: isIos
-                                ? LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      tokens.primary.withValues(alpha: 0.28),
-                                      tokens.primary.withValues(alpha: 0.02),
-                                    ],
-                                  )
-                                : null,
-                            color: isIos
-                                ? null
-                                : tokens.primary.withValues(alpha: 0.12),
                           ),
+                        ],
+                        gridData: FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          horizontalInterval: interval,
                         ),
-                      ],
-                      gridData: FlGridData(
-                        show: true,
-                        drawVerticalLine: false,
-                        horizontalInterval: interval,
-                      ),
-                      borderData: FlBorderData(show: false),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        leftTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: axisWidth,
-                            interval: interval,
-                            getTitlesWidget: (value, _) => value <= 0
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      end: AppSpace.xs,
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child: Text(
-                                        formatInsightsDuration(
-                                          l10n,
-                                          value.round(),
+                        borderData: FlBorderData(show: false),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          rightTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: axisWidth,
+                              interval: interval,
+                              getTitlesWidget: (value, _) => value <= 0
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                        end: AppSpace.xs,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
+                                        child: Text(
+                                          formatInsightsDuration(
+                                            l10n,
+                                            value.round(),
+                                          ),
+                                          style: AppType.chartTick,
                                         ),
-                                        style: AppType.chartTick,
                                       ),
                                     ),
-                                  ),
+                            ),
                           ),
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: bottomReserved,
-                            interval: 1,
-                            getTitlesWidget: (value, meta) {
-                              final idx = value.round();
-                              if (!bottomIndices.contains(idx) ||
-                                  idx < 0 ||
-                                  idx >= trend.length) {
-                                return const SizedBox.shrink();
-                              }
-                              return SideTitleWidget(
-                                axisSide: meta.axisSide,
-                                space: AppSpace.xs,
-                                fitInside: SideTitleFitInsideData.fromTitleMeta(
-                                  meta,
-                                  distanceFromEdge: 0,
-                                ),
-                                child: Text(
-                                  shortDay(trend[idx].day),
-                                  style: AppType.chartTick,
-                                ),
-                              );
-                            },
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: bottomReserved,
+                              interval: 1,
+                              getTitlesWidget: (value, meta) {
+                                final idx = value.round();
+                                if (!bottomIndices.contains(idx) ||
+                                    idx < 0 ||
+                                    idx >= trend.length) {
+                                  return const SizedBox.shrink();
+                                }
+                                return SideTitleWidget(
+                                  axisSide: meta.axisSide,
+                                  space: AppSpace.xs,
+                                  fitInside:
+                                      SideTitleFitInsideData.fromTitleMeta(
+                                    meta,
+                                    distanceFromEdge: 0,
+                                  ),
+                                  child: Text(
+                                    shortDay(trend[idx].day),
+                                    style: AppType.chartTick,
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
           if (refLimit > 0) ...[
             const SizedBox(height: AppSpace.xs),
-            Row(
-              children: [
-                Container(width: 14, height: 2, color: tokens.warn),
-                const SizedBox(width: AppSpace.xs),
-                Flexible(
-                  child: Text(
-                    '${l10n.insightsTrendLimitLine}: ${formatInsightsDuration(l10n, refLimit)}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: tokens.onSurfaceVariant),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  Container(width: 14, height: 2, color: tokens.warn),
+                  const SizedBox(width: AppSpace.xs),
+                  Flexible(
+                    child: Text(
+                      '${l10n.insightsTrendLimitLine}: ${formatInsightsDuration(l10n, refLimit)}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(color: tokens.onSurfaceVariant),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
+          const SizedBox(height: AppSpace.sm),
+          if (largeText) ...[
+            Text(
+              l10n.insightsTrendDayList,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: AppSpace.xs),
+            dayList,
+          ] else
+            ExpansionTile(
+              key: const ValueKey('insightsTrendDayListControl'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Text(
+                l10n.insightsTrendDayList,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              children: [dayList],
+            ),
         ],
       ),
     );
@@ -1572,8 +1752,12 @@ class _TimelineEntryRow extends StatelessWidget {
     final tokens = context.tokens;
     final locale = context.localeName;
 
-    final (IconData icon, Color tint, String title, String? subtitle) =
-        switch (item.kind) {
+    final (
+      IconData icon,
+      Color tint,
+      String title,
+      String? subtitle,
+    ) = switch (item.kind) {
       'blocked_web' => (
           Icons.block,
           tokens.danger,
@@ -1715,9 +1899,7 @@ class _TimelineEntryRow extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpace.xs,
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
                     child: rowContent,
                   ),
                 ),
