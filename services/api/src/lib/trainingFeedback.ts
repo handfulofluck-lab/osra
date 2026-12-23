@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { ageBounds } from "./childAge.js";
 import { checkActiveConsent } from "./consent.js";
 import { aiModelLearningReleased } from "./marketGate.js";
+import { PLAY_PREVIEW_ORIGIN } from "./incomingPreviews.js";
 import { currentConsents } from "./parentConsent.js";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
 
@@ -20,7 +21,9 @@ import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
  * 3. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), `ai_improvement` consent withdrawal
  *    (`PUT /v1/me/consents/ai_improvement`), child erasure, parent erasure, and family erasure all
  *    delete the corresponding `TrainingFeedbackSample` rows.
- * 4. Changing a vote resets `exportedBatchId` to `null` so the updated verdict enters the next batch.
+ * 4. A message preview from the Play edition (`SocialEvent.origin`) is never stored as a sample and never
+ *    exported (ADR-0076).
+ * 5. Changing a vote resets `exportedBatchId` to `null` so the updated verdict enters the next batch.
  */
 
 export const TRAINING_CONSENT_PURPOSE = "ai_improvement";
@@ -32,6 +35,7 @@ export type TrainingIneligibilityReason =
   | "child_consent_inactive"
   | "us_under_13_excluded"
   | "region_not_released"
+  | "play_preview_excluded"
   | "empty_message";
 
 export type TrainingEligibilityResult =
@@ -61,11 +65,14 @@ export interface TrainingEligibilityInput {
   familyRegion: string | null | undefined;
   childBirthDate: Date | null | undefined;
   messageText: string;
+  /** `SocialEvent.origin` of the message. */
+  origin?: string | null;
   now?: Date;
 }
 
 /** Pure, unit-tested gate shared by vote capture and monthly batch export. */
 export function evaluateTrainingEligibility(input: TrainingEligibilityInput): TrainingEligibilityResult {
+  if (input.origin === PLAY_PREVIEW_ORIGIN) return { eligible: false, reason: "play_preview_excluded" };
   if (!input.aiConsentGranted || !input.aiConsentTextVersion?.trim()) {
     return { eligible: false, reason: "ai_consent_not_granted" };
   }
@@ -107,6 +114,7 @@ export interface SyncTrainingFeedbackInput {
   path: string | null;
   severity: string | null;
   childBirthDate?: Date | null;
+  origin?: string | null;
   familyRegion?: string | null;
   /** Reset `exportedBatchId` to `null` when updating an existing row (true on verdict changes, false on unchanged re-submits). */
   resetExportedBatch?: boolean;
@@ -180,6 +188,7 @@ export async function syncTrainingFeedbackSample(
     familyRegion: familyRegion ?? null,
     childBirthDate: childBirthDate ?? null,
     messageText: plainText,
+    origin: input.origin,
     now,
   });
 

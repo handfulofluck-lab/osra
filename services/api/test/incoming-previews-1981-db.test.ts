@@ -33,6 +33,8 @@ vi.mock("ioredis", async () => {
 
 const { prisma } = await import("../src/db.js");
 const { familyRoutes } = await import("../src/routes/family.js");
+const { rulesRoutes } = await import("../src/routes/rules.js");
+const { loadPreviewPermission, previewToken } = await import("../src/lib/incomingPreviews.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
 describeDatabase("incoming preview switches on real PostgreSQL (#1981)", () => {
@@ -77,6 +79,41 @@ describeDatabase("incoming preview switches on real PostgreSQL (#1981)", () => {
       const stored = await prisma.family.findUniqueOrThrow({ where: { id: family.id } });
       expect(stored).toMatchObject({ incomingPreviewsEnabled: true, incomingPreviewsVersion: 1, incomingPreviewsChangedBy: owner.id });
       expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: child.id } })).rulesVersion).toBe(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("gives a new permission after an off and on through real saves", async () => {
+    // Mutant: reading the revision without selecting it always reads zero, which a mock cannot show.
+    const family = await prisma.family.create({ data: { name: "Preview permission test", region: "US", incomingPreviewsEnabled: true, incomingPreviewsVersion: 1 } });
+    const owner = await prisma.parent.create({
+      data: { familyId: family.id, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
+    });
+    const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic", birthYear: 2015 } });
+    await prisma.consentRecord.create({ data: { childId: child.id, parentId: owner.id, method: "sms_plus", jurisdiction: "US" } });
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    try {
+      const save = async (on: boolean) => {
+        const row = await prisma.ruleSet.findUnique({ where: { childId: child.id } });
+        const res = await app.inject({
+          method: "PATCH", url: `/v1/rules/${child.id}`, headers: authHeader(app, family.id, owner.id),
+          payload: { incomingPreviews: { whatsapp: on }, expectedRulesVersion: row?.rulesVersion ?? 0, expectedIncomingPreviewsVersion: 1 },
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.body).not.toContain("incomingPreviewRevisions");
+        return previewToken(await loadPreviewPermission(child.id), "dev-1", child.id, "whatsapp");
+      };
+      const first = await save(true);
+      expect(first).toEqual(expect.any(String));
+      expect(await save(false)).toBeNull();
+      const again = await save(true);
+      expect(again).toEqual(expect.any(String));
+      expect(again).not.toBe(first);
+      expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId: child.id } })).incomingPreviewRevisions).toEqual({ whatsapp: 3 });
+      const [event] = await prisma.$queryRaw<Array<{ origin: string | null }>>`
+        INSERT INTO "SocialEvent" ("id", "childId", "app") VALUES (${crypto.randomUUID()}, ${child.id}, 'whatsapp') RETURNING "origin"`;
+      expect(event?.origin).toBeNull();
     } finally {
       await app.close();
     }

@@ -881,8 +881,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return 'Dengan tarikh $date, OSRA tamat untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS semuanya berhenti, dan ibu bapa lain dimaklumkan. Anda tidak boleh menukar kembali tarikh itu dalam apl.';
+    return 'Dengan tarikh lahir $date, OSRA tamat untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS semuanya berhenti. Anda tidak boleh menukar kembali tarikh itu dalam apl.';
   }
+
+  @override
+  String get endOsraOthersTold => 'Ibu bapa lain dimaklumkan.';
 
   @override
   String get endOsraConfirm => 'Tamatkan OSRA untuk anak ini';
@@ -895,7 +898,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return '$who mengesahkan tarikh lahir yang menamatkan OSRA untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada telefon $child.';
+    return '$who mengesahkan tarikh lahir yang menamatkan OSRA untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti $child.';
   }
 
   @override

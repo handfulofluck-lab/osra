@@ -898,8 +898,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return 'بتاريخ $date ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها، ويُبلَّغ الوالدان الآخران. لا يمكنك إعادة التاريخ السابق من التطبيق.';
+    return 'بتاريخ الميلاد $date ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها. لا يمكنك إعادة التاريخ السابق من التطبيق.';
   }
+
+  @override
+  String get endOsraOthersTold => 'يُبلَّغ الوالدان الآخران.';
 
   @override
   String get endOsraConfirm => 'إنهاء تطبيق أسرة لهذا الطفل';
@@ -912,7 +915,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return 'أكّد $who تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على هواتف $child.';
+    return 'أكّد $who تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
   }
 
   @override

@@ -96,7 +96,14 @@
   "phoneChangedBody2": "If this was you, no action is needed. If you did not make this change, reset your password immediately.",
   "childDeletedFallbackChild": "Your child",
   "childDeletedFallbackActor": "The family owner",
+  "helpRequestSubjectNamed": "{childName} asked for help",
+  "helpRequestSubjectGeneric": "Your child asked for help",
+  "helpRequestBody1": "Your child sent you a message with “Ask for help” in OSRA Kids. This is not an SOS.",
+  "helpRequestBody2": "To keep it private, the message is not in this email. You can read it in the OSRA Parent app.",
+  "helpRequestCta": "Open OSRA",
   "childDeletedSubject": "{child} was removed from your OSRA family",
   "childDeletedTitle": "{child} was removed",
-  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones."
+  "childDeletedBody": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
+  "protectionEndedTitle": "OSRA protection has ended",
+  "protectionEndedBody": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices."
 }

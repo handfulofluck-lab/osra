@@ -229,7 +229,7 @@ describe("#1372 a new date of birth on PATCH /children/:id", () => {
   ])("refuses %s, changes nothing, and the child stays open", async (_name, storedAge, newAge, signals) => {
     const res = await patchDate(aged(storedAge), aged(newAge), signals);
     expect(res.statusCode).toBe(409);
-    expect(res.json()).toEqual({ error: "birth_date_closes_child" });
+    expect(res.json()).toEqual({ error: "birth_date_closes_child", otherParents: false });
     expect(prismaMock.child.update).not.toHaveBeenCalled();
     expect((await checkActiveConsent("child-1", signals.region)).active).toBe(true);
   });
@@ -260,5 +260,14 @@ describe("#1372 AI learning", () => {
     expect(evaluateTrainingEligibility(input).eligible).toBe(true);
     production();
     expect(evaluateTrainingEligibility(input)).toEqual({ eligible: false, reason: "region_not_released" });
+  });
+
+  // Mutants: dropping either rule in the merge of #2013 and #2008 lets one of these messages into training.
+  it("keeps the region rule and the Play preview rule side by side", () => {
+    const preview = { ...input, origin: "play_preview" };
+    expect(evaluateTrainingEligibility(preview)).toEqual({ eligible: false, reason: "play_preview_excluded" });
+    production();
+    expect(evaluateTrainingEligibility({ ...input, origin: null })).toEqual({ eligible: false, reason: "region_not_released" });
+    expect(evaluateTrainingEligibility(preview).eligible).toBe(false);
   });
 });

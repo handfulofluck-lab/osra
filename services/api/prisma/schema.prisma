@@ -357,6 +357,7 @@ model Child {
   trainingFeedbackSamples TrainingFeedbackSample[]
   usageLocalDays AppUsageLocalDaily[]
   usageTelemetryWindows UsageTelemetryWindow[]
+  helpRequests HelpRequest[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
   /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
@@ -453,6 +454,9 @@ model Device {
   /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
   /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
+  /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
+  /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
+  legacyFullSeenAt DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -584,6 +588,9 @@ model RuleSet {
   socialMonitoringOrigin String?
   /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
   incomingPreviews    Json     @default("{}")
+  /// ADR-0076 (#1981): `{appKey: number}`, one higher with every accepted change of that app's preview switch.
+  /// Server-owned: no save can set it and no answer carries it. It makes an off-and-on visible in the token.
+  incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
@@ -696,6 +703,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
+  /// never used as a training sample, and its context upload is held to the preview switches.
+  origin        String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -1023,4 +1033,25 @@ model DeviceClientBuild {
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, seq])
+}
+
+/// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
+/// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
+/// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
+model HelpRequest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()"))
+  familyId         String   @map("family_id")
+  childId          String   @map("child_id")
+  deviceId         String   @map("device_id")
+  clientRequestId  String   @map("client_request_id")
+  messageEncrypted String   @map("message_encrypted")
+  recipientIds     String[] @map("recipient_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  child            Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientRequestId])
+  @@index([familyId, createdAt])
+  @@index([childId, createdAt])
+  @@index([createdAt])
+  @@map("help_requests")
 }

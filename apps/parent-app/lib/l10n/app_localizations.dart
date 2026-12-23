@@ -1545,8 +1545,14 @@ abstract class AppLocalizations {
   /// No description provided for @endOsraBody.
   ///
   /// In en, this message translates to:
-  /// **'With {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop, and the other parents are told. You can\'t change the date back in the app.'**
+  /// **'With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.'**
   String endOsraBody(String date, String child);
+
+  /// No description provided for @endOsraOthersTold.
+  ///
+  /// In en, this message translates to:
+  /// **'The other parents are told.'**
+  String get endOsraOthersTold;
 
   /// No description provided for @endOsraConfirm.
   ///
@@ -1569,7 +1575,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyProtectionEnded.
   ///
   /// In en, this message translates to:
-  /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s phones.'**
+  /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
   String alertBodyProtectionEnded(String who, String child);
 
   /// No description provided for @p04AddTitle.

@@ -29,6 +29,8 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { helpRequestCutoff } from "../lib/helpRequests.js";
+import { decryptSnippet } from "../lib/snippetVault.js";
 
 /**
  * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
@@ -379,7 +381,10 @@ export async function familyRoutes(app: FastifyInstance) {
     const { sub: parentId } = req.user as AuthedUser;
     const { confirmEndsProtection, ...data } = parsed.data;
     const result = await updateChildProfile({ childId: id, parentId, data, confirmEndsProtection });
-    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    if (!result.ok) {
+      const { status, error, otherParents } = result;
+      return reply.code(status).send(otherParents === undefined ? { error } : { error, otherParents });
+    }
     return result.child;
   });
 
@@ -570,6 +575,8 @@ export async function familyRoutes(app: FastifyInstance) {
             alerts: { where: { heldDuringSetup: false } },
             pairingDecisions: true,
             birthYearChanges: true,
+            // #2031: only what this parent may read in the app: named by the child's screen and not expired.
+            helpRequests: { where: { recipientIds: { has: user.sub }, createdAt: { gt: helpRequestCutoff() } } },
           },
         },
       },
@@ -580,6 +587,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const exportChildren = family.children.map((c) => ({
       ...c,
       devices: c.devices.map(sanitizeDevice),
+      helpRequests: (c.helpRequests ?? []).map((h) => ({
+        id: h.id,
+        createdAt: h.createdAt,
+        message: decryptSnippet(h.messageEncrypted),
+      })),
     }));
     return {
       exportedAt: new Date().toISOString(),

@@ -16,6 +16,7 @@ import {
   passwordChangedEmail,
   passwordResetEmail,
   phoneChangedEmail,
+  protectionEndedEmail,
   sosAlertEmail,
   type DigestChild,
   type EmailLanguage,
@@ -89,6 +90,10 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
     {
       name: "childDeletedEmail",
       msg: childDeletedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    {
+      name: "protectionEndedEmail",
+      msg: protectionEndedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
     },
   ];
 }

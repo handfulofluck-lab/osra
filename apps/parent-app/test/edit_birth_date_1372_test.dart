@@ -34,7 +34,7 @@ void main() {
   /// The server: a date that ends OSRA is refused until it comes with the confirmation.
   Object endsProtection(RecordedRequest request) => (request.data as Map)['confirmEndsProtection'] == true
       ? {'id': 'child-1'}
-      : const FakeHttpError(409, {'error': 'birth_date_closes_child'});
+      : const FakeHttpError(409, {'error': 'birth_date_closes_child', 'otherParents': true});
 
   Map<String, dynamic> coParent() {
     final me = familyMeTwoChildren();
@@ -160,6 +160,16 @@ void main() {
       expect(find.byKey(confirm), findsNothing);
       expect(find.byKey(field), findsNothing);
     });
+
+    // Mutant: show the line always, and a parent who is alone reads about other parents.
+    for (final others in [true, false]) {
+      testWidgets('the line about the other parents shows only when there is one ($others)', (tester) async {
+        await pump(tester, answer: FakeHttpError(409, {'error': 'birth_date_closes_child', 'otherParents': others}));
+        await openSheet(tester);
+        await trySave(tester);
+        expect(find.text(en.endOsraOthersTold), others ? findsOneWidget : findsNothing);
+      });
+    }
 
     testWidgets('"Go back" sends nothing and shows the date again', (tester) async {
       final api = await pump(tester, answer: endsProtection);
