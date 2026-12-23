@@ -205,6 +205,8 @@ const OPTIONAL = {
   // emergency 409 switch that stays in place while advertisement is turned off.
   INTERNET_CONDITIONAL_RETRY_ADVERTISE: (v) => (v === '0' || v === '1' ? null : 'must be "0" or "1" (#969; omit to keep the capability off)'),
   INTERNET_CONDITIONAL_RETRY_REJECT_ALL: (v) => (v === '0' || v === '1' ? null : 'must be "0" or "1" (#969; omit to keep the emergency switch off)'),
+  // #1981: set to "1" before a Store build with the notification listener is given out. Until then no Store build has one.
+  OSRA_STORE_LISTENER_RELEASED: (v) => (v === '0' || v === '1' ? null : 'must be "0" or "1" (#1981; omit until a Store build with the notification listener exists)'),
 };
 
 const KNOWN = new Set([
@@ -567,6 +569,7 @@ function selftest() {
     ['WhatsApp AWS provider without explicit AWS_WHATSAPP_REGION', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'aws'), 'AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws"'],
     ['OTP channel unknown', (t) => setEnv(t, 'OTP_CHANNEL', 'telegram'), 'OTP_CHANNEL: must be "whatsapp" or "sms"'],
     ['OTP per-number daily cap out of range', (t) => setEnv(t, 'OTP_PHONE_DAILY_CAP', '99'), 'OTP_PHONE_DAILY_CAP: per-number daily OTP cap'],
+    ['store listener switch malformed', (t) => setEnv(t, 'OSRA_STORE_LISTENER_RELEASED', 'true'), 'OSRA_STORE_LISTENER_RELEASED: must be "0" or "1"'],
     ['Full Android latest build not a positive integer', (t) => setEnv(t, 'FULL_ANDROID_LATEST_BUILD', '0'), 'FULL_ANDROID_LATEST_BUILD: latest Child Full Android versionCode'],
     ['Full Android latest releasedAt not an ISO timestamp', (t) => setEnv(t, 'FULL_ANDROID_LATEST_RELEASED_AT', 'not-a-date'), 'FULL_ANDROID_LATEST_RELEASED_AT: latest Child Full Android release timestamp'],
   ];
@@ -591,8 +594,8 @@ function selftest() {
     say(hit.length === 1 && findings.length === 1, `${label} -> ${findings.length === 1 && hit.length === 1 ? expected : `expected one finding with "${expected}", got ${JSON.stringify(findings)}`}`);
   }
 
-  // #969 conditional retry switches: absent (default off), "0" and "1" are the only accepted states.
-  for (const name of ['INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL']) {
+  // On/off switches (#969, #1981): absent (default off), "0" and "1" are the only accepted states.
+  for (const name of ['INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'OSRA_STORE_LISTENER_RELEASED']) {
     const zero = goodTask();
     setEnv(zero, name, '0');
     const one = goodTask();
