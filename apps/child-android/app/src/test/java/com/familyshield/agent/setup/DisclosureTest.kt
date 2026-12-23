@@ -136,21 +136,30 @@ class DisclosureTest {
     }
 
     @Test
-    fun `the Accessibility text covers blocking, the settings guard and reading text (#1068)`() {
+    fun `the Accessibility text names screen text, then searches, and what the parent sees (#442, #1068)`() {
         assertEquals(
             listOf(
                 R.string.disclosure_accessibility_point_apps,
                 R.string.disclosure_accessibility_point_settings,
                 R.string.disclosure_accessibility_point_web,
                 R.string.disclosure_accessibility_point_text,
+                R.string.disclosure_accessibility_point_search,
             ),
             DisclosureTopic.ACCESSIBILITY.pointRes,
         )
-        val text = locate("src/main/res/values/strings.xml").readText()
-            .substringAfter("name=\"disclosure_accessibility_point_text\">").substringBefore("</string>")
-        for (word in listOf("read text on the screen", "chat", "AI apps", "searches", "sent to OSRA")) {
-            assertTrue("missing: $word", text.contains(word))
-        }
+        val strings = locate("src/main/res/values/strings.xml").readText()
+        fun english(key: String) = strings.substringAfter("name=\"$key\">").substringBefore("</string>")
+        val facts = mapOf(
+            "disclosure_accessibility_point_apps" to listOf("time spent are sent to OSRA"),
+            "disclosure_accessibility_point_text" to
+                listOf("text on the screen", "chat, social and video apps", "video titles", "sent to OSRA"),
+            "disclosure_accessibility_point_search" to listOf("browsers", "YouTube", "sent to OSRA"),
+            "disclosure_accessibility_closing" to listOf("name or number", "not hidden", "preview of each search"),
+        )
+        for ((key, words) in facts) for (word in words) assertTrue("$key: $word", english(key).contains(word))
+        // MonitoredApps lists no AI app, and these switches start on, so neither claim may come back.
+        val all = facts.keys.joinToString(" ") { english(it) }
+        for (claim in listOf("AI apps", "your parent chose")) assertFalse(claim, all.contains(claim))
     }
 
     @Test

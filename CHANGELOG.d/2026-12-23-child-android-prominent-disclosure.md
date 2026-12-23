@@ -6,3 +6,5 @@
 - Agreement is not remembered, so the screen shows each time, also after a restart.
 - `DisclosureTopic` is the one place to add a topic; the message alerts (#1981) will use it for notification access.
 - Not yet run on a physical phone.
+- The Accessibility text and the setup page now say what is read and sent: app use, screen text, web addresses and
+  searches, what is hidden, and what a parent can see. The setup page no longer says "Risky messages only".

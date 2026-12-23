@@ -109,10 +109,10 @@
     <string name="c05_checks_screen_time_subtitle">Günlük sınırın ve uyku vaktin gibi</string>
     <string name="c05_checks_location_title">Telefonunun nerede olduğu</string>
     <string name="c05_checks_location_subtitle">Böylece ebeveynin seni bulabilir</string>
-    <string name="c05_checks_messages_title">Yalnızca riskli mesajlar</string>
-    <string name="c05_checks_messages_subtitle">Ebeveynler sadece riskli görünen mesajları görür</string>
+    <string name="c05_checks_messages_title">Sohbet ve sosyal medya uygulamalarındaki mesajlar</string>
+    <string name="c05_checks_messages_subtitle">OSRA, ebeveynin kapatmadıysa yeni mesajları ve ekrandaki diğer metinleri kontrol eder. Bir şey riskli görünürse ebeveynin o metnin başını görebilir.</string>
     <string name="c05_checks_searches_title">Aramalar</string>
-    <string name="c05_checks_searches_subtitle">Tarayıcılarda ve ebeveynin açarsa diğer uygulamalarda. Harita, bankacılık, sağlık ve yardım hatları asla kontrol edilmez.</string>
+    <string name="c05_checks_searches_subtitle">OSRA, tarayıcılardaki ve bazı uygulamalardaki aramaları kontrol edebilir. Ebeveynin bunu başka uygulamalar için de açabilir. OSRA; harita, bankacılık, sağlık ve yardım hattı uygulamalarındaki aramaları asla okumaz.</string>
     <string name="c05_roadmap_heading">Sırada</string>
     <string name="c05_roadmap_step_1">1 · Birkaç şeye tek tek izin ver. Her birinde nedeni yazar.</string>
     <string name="c05_roadmap_step_2">2 · Telefonunu ebeveyninin koduyla bağla.</string>
@@ -554,4 +554,19 @@
     <string name="oem_hint_coloros_battery">ColorOS: \"OSRA Kids\" için pil ve uygulama ayarlarını açın; arka plan etkinliğine ve otomatik başlatmaya izin verin.</string>
     <string name="device_admin_add_explanation">OSRA, bu uygulamanın kaldırılmasını önlemek ve ebeveynin istediğinde cihazı kilitlemek için cihaz yöneticisi iznine ihtiyaç duyar.</string>
     <string name="device_admin_disable_warning">OSRA cihaz yöneticisini kaldırmak bu cihazdaki ebeveyn denetimi korumasını kapatır. Ebeveyninize bildirim gönderilir.</string>
+    <!-- #442: the disclosure before Accessibility, location and the web filter. Draft from the Bureau (#442); Kimi-Mac checks it. -->
+    <string name="disclosure_agree">Kabul et ve devam et</string>
+    <string name="disclosure_not_now">Şimdi değil</string>
+    <string name="disclosure_accessibility_title">OSRA Kids Erişilebilirlik’i nasıl kullanır</string>
+    <string name="disclosure_accessibility_intro">OSRA Kids, ebeveyninin belirlediği kuralları uygulamak için Android’in Erişilebilirlik hizmetini kullanır. Bu hizmet OSRA Kids’in şunları yapmasını sağlar:</string>
+    <string name="disclosure_accessibility_point_apps">uygulamaları engellemek, süre sınırlarını ve uyku vaktini uygulamak için hangi uygulamanın açık olduğunu görmek. Kullanılan uygulamalar ve harcanan süre, ebeveynin için OSRA’nın sunucularına gönderilir</string>
+    <string name="disclosure_accessibility_point_settings">OSRA Kids’i kapatabilecek ayarları korumak</string>
+    <string name="disclosure_accessibility_point_web">güvenli olmayan sayfaları engellemek için tarayıcıdaki web adresini okumak</string>
+    <string name="disclosure_accessibility_point_text">ebeveynin kapatmadıysa sohbet, sosyal medya ve video uygulamalarında ekrandaki mesajları ve diğer metinleri okumak. Bunlar arasında gönderiler, yorumlar ve video başlıkları olabilir. Bu metinlerin bölümleri OSRA’nın sunucularına gönderilir ve zorbalık, kötü niyetli yaklaşım veya kendine zarar verme gibi tehlike işaretleri için kontrol edilir</string>
+    <string name="disclosure_accessibility_point_search">ebeveynin kapatmadıysa tarayıcılarda, YouTube’da, Google uygulamasında ve bu uygulamalarda, ebeveynin açtıysa diğer uygulamalarda da yapılan aramaları okumak. Aramalar OSRA’nın sunucularına gönderilir ve aynı şekilde kontrol edilir</string>
+    <string name="disclosure_accessibility_closing">OSRA Kids’in tanıdığı biçimlerdeki telefon numaraları ve e-posta adresleri, herhangi bir şey gönderilmeden önce metinlerde ve aramalarda gizlenir. Sohbetteki diğer kişinin adı veya numarası da gönderilir ve gizlenmez. Bir şey riskli görünürse ebeveynin o metnin başını görebilir. Ebeveynin, OSRA’nın topladığı her aramanın önizlemesini de görebilir. OSRA bunları reklam için kullanmaz ve satmaz.</string>
+    <string name="disclosure_location_title">OSRA Kids konumu nasıl kullanır</string>
+    <string name="disclosure_location_intro">OSRA Kids bu telefonun konumunu toplar; böylece ebeveynin telefonun nerede olduğunu görebilir ve telefon kayıtlı yerlere vardığında veya oralardan ayrıldığında uyarı alabilir. Bu, uygulama kapalıyken veya kullanılmıyorken de geçerlidir. Konum, OSRA’nın sunucularına gönderilir. OSRA konumu reklam için kullanmaz ve satmaz.</string>
+    <string name="disclosure_web_filter_title">OSRA Kids web filtresini nasıl kullanır</string>
+    <string name="disclosure_web_filter_intro">OSRA Kids, web sitesi adlarını kontrol etmek ve güvenli olmayan siteleri engellemek için bu telefonda bir VPN kurar. Kontrol bu telefonda yapılır. Web trafiğin OSRA’nın sunucularından geçmez. Bu telefon engellenen bir siteye veya bir yardım ya da kriz hizmetine ulaşmaya çalıştığında OSRA ebeveynine haber verebilir. Yardım veya kriz hizmetleri için uyarıda hizmetin adı yer alır.</string>
 </resources>

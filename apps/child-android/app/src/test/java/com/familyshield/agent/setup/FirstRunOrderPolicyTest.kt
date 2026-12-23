@@ -404,14 +404,15 @@ class FirstRunOrderPolicyTest {
         assertTrue(grantChecks.contains("MiuiBackgroundPopupPolicy.miuiPermEditorIntent(context)"))
 
         // UI/UX Bureau (7199957531) & Arabic Bureau (7199958781) exact strings + EN/AR parity.
-        assertTrue(enStrings.contains("Parents only see messages that look risky"))
+        assertTrue(enStrings.contains("If something looks risky, your parent can see the beginning of that text."))
         assertTrue(enStrings.contains("<string name=\"c05_roadmap_heading\">Next</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_continue_to_pairing\">Continue</string>"))
         assertTrue(enStrings.contains("Done, let\\'s start"))
         assertTrue(arStrings.contains("اقرؤوا هذه القواعد معًا قبل البدء باستخدام هاتفك."))
         assertTrue(arStrings.contains("يمكن لأهلك مساعدتك في منح الأذونات."))
         assertTrue(arStrings.contains("لا شيء مخفي"))
-        assertTrue(arStrings.contains("لا يطّلع أهلك إلا على الرسائل الخطرة، لا على كل محادثاتك."))
+        // #442 ruling 7987995317: every message is checked, and a flagged one shows its first characters.
+        assertTrue(arStrings.contains("وإذا بدا شيء ما خطرًا، يمكن لأهلك رؤية بداية ذلك النص."))
 
         assertTrue(arStrings.contains("<string name=\"c05_rule_time_window\">من %1\$s إلى %2\$s</string>"))
         assertTrue(arStrings.contains("<string name=\"c05_rule_blocked_categories_title\">الفئات المحظورة</string>"))

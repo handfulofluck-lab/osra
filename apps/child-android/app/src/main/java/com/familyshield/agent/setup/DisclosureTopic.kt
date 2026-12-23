@@ -27,6 +27,7 @@ enum class DisclosureTopic(
             R.string.disclosure_accessibility_point_settings,
             R.string.disclosure_accessibility_point_web,
             R.string.disclosure_accessibility_point_text,
+            R.string.disclosure_accessibility_point_search,
         ),
         closingRes = R.string.disclosure_accessibility_closing,
     ),
