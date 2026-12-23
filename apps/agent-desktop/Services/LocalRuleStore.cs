@@ -80,6 +80,7 @@ public sealed class LocalRuleStore : IDisposable
 
     private const string ServicePausedStateKey = "servicePaused";
     private const string ServiceVersionStateKey = "serviceVersion";
+    private const string ProtectionEndedStateKey = "protectionEnded";
 
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
@@ -94,6 +95,7 @@ public sealed class LocalRuleStore : IDisposable
     private bool _paused;
     private bool _servicePaused;
     private int _serviceVersion;
+    private bool _protectionEnded;
 
     /// <summary>Latest synced rule set snapshot; null before the first successful sync.</summary>
     public RuleSetSnapshot? Current
@@ -113,7 +115,7 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     public bool ServicePaused
     {
-        get { lock (_gate) return _servicePaused; }
+        get { lock (_gate) return _servicePaused || _protectionEnded; }
     }
 
     /// <summary>
@@ -136,6 +138,35 @@ public sealed class LocalRuleStore : IDisposable
             cmd.ExecuteNonQuery();
         }
         AgentStatus.Write(paused, HttpsInterception.IsActive, _statusPath);
+    }
+
+    /// <summary>The server said that protection has ended. Saved, so a restart without a network keeps it.</summary>
+    public bool ProtectionEnded
+    {
+        get { lock (_gate) return _protectionEnded; }
+    }
+
+    /// <summary>
+    /// Protection has ended: no rule and no internet pause is left, in memory or saved, and nothing is blocked, logged or
+    /// counted. The plan's state and version stay, so a late "paused" answer still doesn't count afterwards.
+    /// </summary>
+    public bool EndProtection()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var tx = _db!.BeginTransaction();
+            WriteAgentState(ProtectionEndedStateKey, "1", tx);
+            WriteAgentState("paused", "0", tx);
+            Exec("DELETE FROM ruleset");
+            Exec("DELETE FROM blocklist_domains WHERE category = 'custom'");
+            tx.Commit();
+            _current = null;
+            _paused = false;
+            _protectionEnded = true;
+        }
+        AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+        return true;
     }
 
     /// <summary>Opens the database, creates tables and reloads the last synced rule set.</summary>
@@ -183,6 +214,7 @@ public sealed class LocalRuleStore : IDisposable
                     _paused = stateCmd.ExecuteScalar() as string == "1";
                 }
                 _servicePaused = ReadAgentState(ServicePausedStateKey) == "1";
+                _protectionEnded = ReadAgentState(ProtectionEndedStateKey) == "1";
                 _serviceVersion = int.TryParse(ReadAgentState(ServiceVersionStateKey), out var version) ? version : 0;
                 using var cmd = _db.CreateCommand();
                 cmd.CommandText = "SELECT json FROM ruleset WHERE id = 1";
@@ -228,6 +260,7 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     public bool Sync(RuleSetDto dto)
     {
+        if (dto.LocalProtectionEnded) return EndProtection();
         var snapshot = RuleSetMapper.FromDto(dto);
         EnsureOpen();
         var internetResumed = false;
@@ -239,6 +272,8 @@ public sealed class LocalRuleStore : IDisposable
             using var tx = _db!.BeginTransaction();
             WriteAgentState(ServicePausedStateKey, servicePaused ? "1" : "0", tx);
             WriteAgentState(ServiceVersionStateKey, serviceVersion.ToString(CultureInfo.InvariantCulture), tx);
+            // Only the rules mean that protection is back; a good read of the commands does not.
+            DeleteAgentState(ProtectionEndedStateKey, tx);
             // An internet pause does not outlast the service that set it.
             if (servicePaused && _paused) WriteAgentState("paused", "0", tx);
             Exec("DELETE FROM ruleset");
@@ -286,6 +321,7 @@ public sealed class LocalRuleStore : IDisposable
             _current = snapshot;
             _servicePaused = servicePaused;
             _serviceVersion = serviceVersion;
+            _protectionEnded = false;
             if (servicePaused && _paused)
             {
                 _paused = false;
@@ -797,6 +833,7 @@ public sealed class LocalRuleStore : IDisposable
                 // #2024: another family's plan says nothing about this one.
                 DeleteAgentState(ServicePausedStateKey, tx);
                 DeleteAgentState(ServiceVersionStateKey, tx);
+                DeleteAgentState(ProtectionEndedStateKey, tx);
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
@@ -809,6 +846,7 @@ public sealed class LocalRuleStore : IDisposable
                 _paused = false;
                 _servicePaused = false;
                 _serviceVersion = 0;
+                _protectionEnded = false;
                 AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
             }
             return new EnrollmentBoundaryResult(kind, outcome);
