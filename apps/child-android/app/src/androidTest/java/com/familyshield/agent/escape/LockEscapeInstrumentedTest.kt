@@ -654,25 +654,27 @@ class LockEscapeInstrumentedTest {
                 val lost = focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
 
                 var tapSent = false
+                var keySent = false
+                var tapSentElapsedMs = 0L
+                var keySentElapsedMs = 0L
                 var targetFocusedForKey = false
                 val pollDeadline = android.os.SystemClock.elapsedRealtime() + 6_000L
                 while (lost && !tapSent && android.os.SystemClock.elapsedRealtime() < pollDeadline) {
                     val homeAtNow = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
                     val launcherAtNow = com.familyshield.agent.services.AccessibilityMonitorService.e06LauncherSeenAtElapsedMsForTest()
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (focusRegainedLatch.count == 0L) break
                     if (launcherAtNow > 0L || (homeAtNow > 0L && now - homeAtNow >= 60L)) {
-                        if (!readActivityHasWindowFocus(lockActivity) && device.currentPackageName != ownPkg) {
-                            EscapeTestSupport.runShell(instrumentation, "input tap $iconX $iconY")
-                            tapSent = true
-                            java.util.concurrent.CountDownLatch(1).await(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
-                            targetFocusedForKey = isPackageFocusedOrResumed(targetPkg)
-                            if (!readActivityHasWindowFocus(lockActivity) && device.currentPackageName != ownPkg) {
-                                EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_ENTER")
-                            }
-                            break
-                        }
+                        tapSentElapsedMs = android.os.SystemClock.elapsedRealtime()
+                        EscapeTestSupport.runShell(instrumentation, "input tap $iconX $iconY")
+                        tapSent = true
+                        java.util.concurrent.CountDownLatch(1).await(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        targetFocusedForKey = isPackageFocusedOrResumed(targetPkg)
+                        keySentElapsedMs = android.os.SystemClock.elapsedRealtime()
+                        EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_ENTER")
+                        keySent = true
+                        break
                     }
+                    if (focusRegainedLatch.count == 0L) break
                     java.util.concurrent.CountDownLatch(1).await(15L, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
 
@@ -695,18 +697,37 @@ class LockEscapeInstrumentedTest {
                     java.util.concurrent.CountDownLatch(1).await(remAfterRegain, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
 
+                val lockFocus3s = readActivityHasWindowFocus(lockActivity)
                 val panelOpen3s = isShadeVisibleNow()
-                val lockInFront3s = readActivityHasWindowFocus(lockActivity) && !panelOpen3s &&
-                    LockActivity.isShowing && LockState.isActive(app)
+                val lockShowing3s = LockActivity.isShowing
+                val lockState3s = LockState.isActive(app)
+                val lockInFront3s = lockFocus3s && !panelOpen3s && lockShowing3s && lockState3s
                 val targetInFront3s = device.currentPackageName == targetPkg || isPackageFocusedOrResumed(targetPkg)
                 val mediaActive3s = isMediaOrAudioActive(targetPkg)
                 val regainedAt = focusRegainedAtMs.get()
                 val homeToLockMs = if (homeAt > 0L && regainedAt >= homeAt) regainedAt - homeAt else 0L
+                val tapAtMs = if (homeAt > 0L && tapSentElapsedMs >= homeAt) tapSentElapsedMs - homeAt else -1L
+                val keyAtMs = if (homeAt > 0L && keySentElapsedMs >= homeAt) keySentElapsedMs - homeAt else -1L
                 val lockWithin3s = homeAt == 0L || (regainedAt >= homeAt && homeToLockMs <= 3_000L)
                 val targetProcRunning = runCatching {
                     EscapeTestSupport.runShell(instrumentation, "pidof $targetPkg").trim().isNotEmpty()
                 }.getOrDefault(false)
-                val front3s = if (lockInFront3s) "own" else EscapeTestSupport.frontWindowKind(instrumentation)
+                val focusWin3s = runCatching {
+                    EscapeTestSupport.runShell(instrumentation, "dumpsys window displays")
+                        .lineSequence()
+                        .map { it.trim() }
+                        .firstOrNull { it.contains("mCurrentFocus=") }
+                        ?.substringAfter("mCurrentFocus=")
+                        ?.replace(" ", "_")
+                        ?: "none"
+                }.getOrDefault("unreadable")
+                val lockInstances3s = runCatching {
+                    EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
+                        .lineSequence()
+                        .count { it.contains("ActivityRecord{") && it.contains("LockActivity") }
+                }.getOrDefault(-1)
+                val sameLockObj3s = !lockActivity.isFinishing && !lockActivity.isDestroyed &&
+                    focusWin3s.contains("LockActivity")
 
                 if (homeCount > maxHomesPerRound) maxHomesPerRound = homeCount
                 if (homeCount > 0) homeTriggeredRounds += 1
@@ -715,8 +736,7 @@ class LockEscapeInstrumentedTest {
                 if (homeToLockMs > maxHomeToLockMs) maxHomeToLockMs = homeToLockMs
 
                 val roundIdx = passed + failed + 1
-                val tapCheckOk = tapSent || launcherAt == 0L
-                val roundOk = lost && tapCheckOk && lockWithin3s && lockInFront3s &&
+                val roundOk = lost && tapSent && keySent && lockWithin3s && lockInFront3s &&
                     !targetInFront3s && !targetFocusedForKey && !mediaActive3s && homeCount <= 1
                 if (roundOk) {
                     passed += 1
@@ -727,9 +747,12 @@ class LockEscapeInstrumentedTest {
                 android.util.Log.i(
                     "OSRA_E06_ROWS",
                     "OSRA_E06_TAP_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
-                        "targetPkg=$targetPkg tapSent=$tapSent launcherSeen=${launcherAt > 0L} " +
-                        "homeCount=$homeCount homeToLockMs=$homeToLockMs lockInFront3s=$lockInFront3s " +
-                        "front3s=$front3s targetInFront3s=$targetInFront3s targetFocusedForKey=$targetFocusedForKey " +
+                        "targetPkg=$targetPkg tapSent=$tapSent keySent=$keySent tapAtMs=$tapAtMs keyAtMs=$keyAtMs " +
+                        "launcherSeen=${launcherAt > 0L} homeCount=$homeCount homeToLockMs=$homeToLockMs " +
+                        "lockInFront3s=$lockInFront3s lockFocus3s=$lockFocus3s panelOpen3s=$panelOpen3s " +
+                        "lockShowing3s=$lockShowing3s lockState3s=$lockState3s sameLockObj3s=$sameLockObj3s " +
+                        "lockInstances3s=$lockInstances3s focusWin3s=$focusWin3s " +
+                        "targetInFront3s=$targetInFront3s targetFocusedForKey=$targetFocusedForKey " +
                         "mediaActive3s=$mediaActive3s targetProcRunning=$targetProcRunning",
                 )
             } finally {
@@ -755,7 +778,10 @@ class LockEscapeInstrumentedTest {
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
-        assertTrue("Launcher-tap functional row failed ($summary)", passed == targetRounds && failed == 0 && maxHomesPerRound <= 1)
+        assertTrue(
+            "Launcher-tap functional row failed ($summary)",
+            passed == targetRounds && failed == 0 && tappedRounds == targetRounds && maxHomesPerRound <= 1,
+        )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
