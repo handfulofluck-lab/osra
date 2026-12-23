@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { locationRoutes } from "../src/routes/location.js";
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
 import { refreshOpenSosLocation, withFresherLocation } from "../src/lib/sosLocation.js";
+import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
 import { buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
@@ -122,5 +123,32 @@ describe("fresh location on an open SOS (#2027)", () => {
     prismaMock.alert.findMany.mockRejectedValue(new Error("db down"));
     expect((await send()).statusCode).toBe(201);
     await app.close();
+  });
+
+  // Mutant: write the repeat onto the metadata the sweep began with. The fresh place would be lost.
+  it("a repeat keeps a place that arrived while it was being written", async () => {
+    const row = { ...alertRow({ ...OLD_PLACE, sosDeliveryId: "11111111-1111-4111-8111-111111111111", sosPlan: 2 }), child: { familyId: "fam-1" } };
+    const moved = { ...row, metadata: { ...row.metadata, lat: 25.2, lng: 55.3 } };
+    prismaMock.alert.findMany.mockResolvedValue([row]);
+    prismaMock.alert.findUnique.mockResolvedValueOnce(row).mockResolvedValue(moved);
+    prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    const run = await runSosReminderSweep(at(130));
+    expect(run.pushed).toEqual([{ alertId: "sos-1", childId: "child-1", seq: 2 }]);
+    const second = prismaMock.alert.updateMany.mock.calls[1][0] as any;
+    expect(second.where.metadata.equals).toMatchObject({ lat: 25.2 });
+    expect(second.data.metadata).toMatchObject({ lat: 25.2, lng: 55.3, sosDeliverySeq: 2 });
+  });
+
+  // Mutant: keep the claim after a write that never landed. The SOS would then stay silent for good.
+  it("tries the same repeat again when it could not be written", async () => {
+    const row = { ...alertRow({ sosDeliveryId: "11111111-1111-4111-8111-111111111112", sosPlan: 2 }), id: "sos-2", child: { familyId: "fam-1" } };
+    prismaMock.alert.findMany.mockResolvedValue([row]);
+    prismaMock.alert.findUnique.mockResolvedValue(row);
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
+    expect((await runSosReminderSweep(at(130))).pushed).toHaveLength(0);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    expect((await runSosReminderSweep(at(160))).pushed).toHaveLength(1);
   });
 });

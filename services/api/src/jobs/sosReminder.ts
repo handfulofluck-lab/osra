@@ -47,6 +47,7 @@ export const SOS_REMINDER_TICK_MS = 30_000;
 const DEFAULT_INTERVAL_SECONDS = 120;
 const MIN_INTERVAL_SECONDS = 120;
 const MAX_INTERVAL_SECONDS = 900;
+const WRITE_TRIES = 3;
 /** After the first hour the app alert repeats every 15 minutes. */
 const FAST_PHASE_MS = 60 * 60_000;
 const SLOW_INTERVAL_MS = 15 * 60_000;
@@ -160,16 +161,31 @@ export async function runSosReminderSweep(
     const claim = await redis.set(claimKey, nowIso, "EX", claimTtlSeconds, "NX").catch(() => null);
     if (claim !== "OK") continue;
 
-    // Read again just before the write: a fresh position may have reached the alert since the sweep began (#2027).
-    const current = await Promise.resolve(
-      prisma.alert.findUnique({ where: { id: row.id }, select: { metadata: true } }),
-    ).catch(() => null);
-    const nextMetadata = nextSosReminderMetadata(current?.metadata ?? row.metadata, nowIso);
-    const updated = await prisma.alert.updateMany({
-      where: { id: row.id, acknowledged: false },
-      data: { metadata: nextMetadata as Prisma.InputJsonValue },
-    });
-    if (!updated || updated.count === 0) continue;
+    // Written only onto the metadata just read, as `lib/sosLocation.ts` does, so a repeat and a fresh position
+    // that arrive together never undo each other (#2027).
+    let nextMetadata: Record<string, unknown> | null = null;
+    let dismissed = false;
+    for (let attempt = 0; attempt < WRITE_TRIES && !nextMetadata && !dismissed; attempt += 1) {
+      const current = await Promise.resolve(
+        prisma.alert.findUnique({ where: { id: row.id }, select: { metadata: true, acknowledged: true } }),
+      ).catch(() => null);
+      if (attempt > 0 && current?.acknowledged) {
+        dismissed = true;
+        break;
+      }
+      const base = current?.metadata ?? row.metadata;
+      const candidate = nextSosReminderMetadata(base, nowIso);
+      const updated = await prisma.alert.updateMany({
+        where: { id: row.id, acknowledged: false, metadata: { equals: base as Prisma.InputJsonValue } },
+        data: { metadata: candidate as Prisma.InputJsonValue },
+      });
+      if (updated && updated.count > 0) nextMetadata = candidate;
+    }
+    if (!nextMetadata) {
+      // Give the step back, or this SOS would never repeat again.
+      if (!dismissed) await Promise.resolve(redis.del(claimKey)).catch(() => undefined);
+      continue;
+    }
 
     const updatedAlert = {
       ...row,
