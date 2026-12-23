@@ -3940,5 +3940,7 @@
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
-  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel."
+  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
 }

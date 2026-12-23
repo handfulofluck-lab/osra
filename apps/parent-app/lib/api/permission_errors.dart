@@ -96,8 +96,8 @@ String? childNotAvailableText(AppLocalizations l10n, Object error) {
   if (error is! DioException || error.response?.statusCode != 428) return null;
   final body = error.response?.data;
   return switch (body is Map ? body['error'] : null) {
-    'not_yet_available' => l10n.homeNotYetAvailable,
-    'monitoring_ended' => l10n.phoneSetupStateUnavailable,
+    'not_yet_available' => l10n.childNotAvailableYet,
+    'monitoring_ended' => l10n.childNoLongerAvailable,
     _ => null,
   };
 }
