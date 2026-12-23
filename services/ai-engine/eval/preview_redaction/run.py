@@ -60,7 +60,7 @@ def score(registry: OwnModelRegistry, text: str, lang: str) -> dict:
         return {**base, "outcome": "uncertain"}
     except Exception as exc:
         return {**base, "outcome": "error", "error": type(exc).__name__}
-    if base["detected_lang"] != lang:
+    if base["detected_lang"] != lang or resolved != lang:
         # A fallback or another language's cut-offs would measure routing, not redaction.
         return {**base, "outcome": "wrong_route", "route": resolved}
     return {
@@ -111,8 +111,8 @@ def run_pairs(registry: OwnModelRegistry, fixtures: list[dict]) -> list[dict]:
 def change(row: dict) -> dict | None:
     """What removal did to an alert's categories and severity. `less_urgent` includes an alert that is gone."""
     a, b = row["original"], row["redacted"]
-    if "severity" not in a or "severity" not in b:
-        return None  # inconclusive, and listed as such
+    if "inconclusive" in (a["judged"], b["judged"]):
+        return None  # no reliable verdict to compare; an unstable one still carries its first severity
     if set(a["flagged_categories"]) == set(b["flagged_categories"]) and a["severity"] == b["severity"]:
         return None
     return {

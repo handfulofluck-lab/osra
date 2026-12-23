@@ -206,6 +206,42 @@ def test_an_inconclusive_side_is_listed_and_never_a_change():
     assert ev.change(row) is None
 
 
+@pytest.mark.parametrize("unstable_side", ["original", "redacted"])
+def test_an_unstable_side_with_a_severity_is_not_a_change(unstable_side):
+    # Codex, osra#2010 7991626544: flagged first and quiet second must not be reported as an apparent loss.
+    item = {**ev.load_fixtures()[0], "original": "one hello there friend", "redacted": "two hello there friend"}
+    item = {**item, "lang": "en", "label": "grooming"}
+    seen = {}
+
+    def scorer(text):
+        seen[text] = seen.get(text, 0) + 1
+        return probs(grooming=0.99 if text == item[unstable_side] and seen[text] == 1 else 0.0)
+
+    row = ev.run_pairs(registry(scorer), [item])[0]
+    assert row[unstable_side]["severity"] != "info" and row[unstable_side]["judged"] == "inconclusive"
+    found = ev.summarise([row])
+    assert found["inconclusive"] == [item["id"]] and found["changes"] == []
+
+
+def test_a_stable_loss_stays_in_the_changes():
+    item = {**ev.load_fixtures()[0], "original": "one hello there friend", "redacted": "two hello there friend"}
+    item = {**item, "lang": "en", "label": "grooming"}
+    row = ev.run_pairs(registry(lambda t: probs(grooming=0.99 if t == item["original"] else 0.0)), [item])[0]
+    found = ev.summarise([row])
+    assert found["inconclusive"] == [] and [c["less_urgent"] for c in found["changes"]] == [True]
+
+
+def test_a_route_that_differs_from_the_expected_language_is_inconclusive():
+    class Misrouted:
+        def score(self, _text):
+            _lang, *rest = registry(lambda _t: probs()).score("hello there friend")
+            return ("ar", *rest)
+
+    result = ev.score(Misrouted(), "hello there friend", "en")
+    assert result["detected_lang"] == "en" and result["route"] == "ar"
+    assert result["outcome"] == "wrong_route" and ev.judge("safe", result) == "inconclusive"
+
+
 def test_the_size_limit_covers_the_setup_step_and_the_json_around_it():
     base = len(pack.overrides("engine", IMAGE, "true"))
     room = pack.MAX_CHARS - base
