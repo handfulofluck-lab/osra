@@ -1242,6 +1242,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 snapshot.windows.any { BlockRaiseCheckPolicy.isPermissionPrompt(it.packageName) },
         )
         Log.i(BLOCK_TRACE_TAG, "check after=${check.nowMs - raisedAtMs}") // how late the timer ran
+        if (check.nowMs - raisedAtMs > BlockRaiseCheckPolicy.CHECK_WINDOW_MS) Log.i(BLOCK_TRACE_TAG, "check late")
         if (!BlockRaiseCheckPolicy.shouldRaiseAgain(check)) return
         Log.i(BLOCK_TRACE_TAG, "raise again")
         blocker.raiseAgain(pkg, blocked = verdict.decision == RuleRepository.Decision.BLOCK, window = verdict.reason)
@@ -1291,6 +1292,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             policy = blockRaisePolicy,
             nowMs = System.currentTimeMillis(),
             sosShowing = sosShowing,
+            elapsedMs = SystemClock.elapsedRealtime(),
         )
         if (found == null) {
             pipCover.update(null)
@@ -1332,7 +1334,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 // the launcher landed on top of the block screen — 4 of 4 on the Flip4, and the child
                 // saw no "blocked by your parent" screen at all. The raise now waits for the launcher's
                 // own window event, with a fallback for launchers that never report one.
-                blockRaisePolicy.noteHomeSent(pkg, blocked, System.currentTimeMillis(), verdict.reason, layout)
+                blockRaisePolicy.noteHomeSent(pkg, blocked, System.currentTimeMillis(), verdict.reason, layout, SystemClock.elapsedRealtime())
                 cancelRaiseCheck() // this Home gets its own raise, and that raise its own check
                 homeDeferred = true
                 main.removeCallbacks(deferredRaise)

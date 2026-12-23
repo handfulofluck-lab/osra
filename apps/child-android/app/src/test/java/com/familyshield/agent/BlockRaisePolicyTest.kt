@@ -384,6 +384,25 @@ class BlockRaisePolicyTest {
         assertTrue(serviceSource().contains("blockRaisePolicy.retargetPending(pkg, decision == RuleRepository.Decision.BLOCK, verdict.reason)"))
     }
 
+    /**
+     * The timer that ends the wait was lost: no tick at all. Mutants: hold for as long as a raise is pending,
+     * and a blocked app stays open for good; or age the wait by the wall clock, and setting it back does the same.
+     */
+    @Test
+    fun `A7 - a pending raise whose ticks never come stops holding back Home by itself`() {
+        assertEquals(2_500L, BlockRaisePolicy.PENDING_HOLD_MS)
+        fun waiting() = BlockRaisePolicy().also {
+            it.decide(meet, WindowLayout.NORMAL, true, nowMs = 50_000L, elapsedMs = 1_000L)
+            it.noteHomeSent(meet, blocked = true, nowMs = 50_000L, elapsedMs = 1_000L)
+        }
+        assertEquals(BlockRaise.NOTHING, waiting().decide(meet, WindowLayout.NORMAL, true, 52_500L, elapsedMs = 3_500L))
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 52_501L, elapsedMs = 3_501L).goHome)
+        // The clock was set back: by an hour, and by just enough to look like half a second.
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_000L - 3_600_000L, elapsedMs = 3_501L).goHome)
+        assertTrue(waiting().decide(meet, WindowLayout.NORMAL, true, 50_500L, elapsedMs = 3_501L).goHome)
+        assertTrue(serviceSource().contains("elapsedMs = SystemClock.elapsedRealtime(),"))
+    }
+
     private fun serviceSource(): String {
         val relative = "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt"
         var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile

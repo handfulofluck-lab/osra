@@ -1,8 +1,13 @@
 package com.familyshield.agent.escape
 
+import android.accessibilityservice.AccessibilityService
+import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -23,6 +28,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 /**
@@ -189,6 +196,73 @@ class BlockEscapeInstrumentedTest {
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
+
+    /**
+     * #741 rows AB01/AB05: a Home that lands on the block screen just after our raise. The screen must come
+     * back once, stay, and count as one attempt for the parent.
+     *
+     * Home is sent when the block screen is created, because that is the first moment the test can see our
+     * raise and the service checks the screen only once, 1.2 s after it.
+     *
+     * Mutants: drop the check in `raiseDeferred` (never back), check the repeat as well (back twice), or
+     * give the repeat its own id (two attempts).
+     */
+    @Test
+    fun ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        val ownPkg = targetContext.packageName
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        device.pressHome()
+        device.waitForIdle()
+        val attemptsBefore = countedAttempts(target.packageName)
+
+        val homeSent = CountDownLatch(1)
+        val pressHomeOnce = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity !is BlockActivity) return
+                app.unregisterActivityLifecycleCallbacks(this)
+                Thread {
+                    if (instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
+                        homeSent.countDown()
+                    }
+                }.start()
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(pressHomeOnce)
+        try {
+            awaitBlockOverlay { app.startActivity(target.intent) }
+            assertTrue("Android must accept the test's Home", homeSent.await(5, TimeUnit.SECONDS))
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(pressHomeOnce)
+        }
+        // The buried screen may still be on its way out, so wait for the service's own extra raise first.
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        while (raisedAgain() == 0 && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
+        assertEquals("The service must raise the buried block screen again", 1, raisedAgain())
+        assertTrue(
+            "The block screen must be back in front (currentPkg=${device.currentPackageName})",
+            device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L),
+        )
+        assertFalse("and it must stay", device.wait(Until.gone(By.pkg(ownPkg)), 3_000L))
+        assertEquals("raised again once, not twice", 1, raisedAgain())
+        assertEquals("one opening is one attempt", attemptsBefore + 1, countedAttempts(target.packageName))
+    }
+
+    private fun raisedAgain(): Int = blockOrder.read().split(" | ").count { it.endsWith("service raise again") }
+
+    /** The parent's count for [pkg], over any day so midnight cannot split it ([AttemptCounter]'s own store). */
+    private fun countedAttempts(pkg: String): Int =
+        targetContext.getSharedPreferences("osra_block_attempts", Context.MODE_PRIVATE).all
+            .filterKeys { it.startsWith("app|$pkg|") }
+            .values.sumOf { it as Int }
 
     /**
      * #741 row AB01 (E03 Recents): an app opened before being blocked (so it sits in Recents)

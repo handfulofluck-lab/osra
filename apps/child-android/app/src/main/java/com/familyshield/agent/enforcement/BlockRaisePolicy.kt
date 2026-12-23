@@ -57,7 +57,17 @@ class BlockRaisePolicy(
     /** #741 AB01: how many fallback ticks the pending raise has already waited for Home to land. */
     private var fallbackWaits = 0
 
-    fun decide(pkg: String, layout: WindowLayout, blockedIsActive: Boolean, nowMs: Long): BlockRaise {
+    /** Monotonic time of the Home the pending raise waits for; the wall clock can jump back, this cannot. */
+    private var pendingSinceElapsedMs = 0L
+
+    /** [elapsedMs] is monotonic and only ages the pending raise; it defaults to [nowMs] for the JVM rows. */
+    fun decide(
+        pkg: String,
+        layout: WindowLayout,
+        blockedIsActive: Boolean,
+        nowMs: Long,
+        elapsedMs: Long = nowMs,
+    ): BlockRaise {
         val key = "$pkg|$layout"
         if (key != episode) {
             episode = key
@@ -70,9 +80,11 @@ class BlockRaisePolicy(
         val debounced = last != null && nowMs - last in 0 until debounceMs
         if (layout == WindowLayout.NORMAL) {
             // #741 AB01/AB05: our Home has not been answered by its raise yet. A second Home now would land
-            // on top of that raise. The wait ends by itself after [MAX_PENDING_MS]; no event restarts it.
-            if (pending != null) return BlockRaise.NOTHING
-            if (debounced) return BlockRaise.NOTHING
+            // on top of that raise. The ticks end the wait after [MAX_PENDING_MS]; no event restarts it. If
+            // the ticks are ever lost, the wait ends here instead, so a blocked app cannot stay open.
+            val waiting = pending != null
+            if (waiting && elapsedMs - pendingSinceElapsedMs in 0..PENDING_HOLD_MS) return BlockRaise.NOTHING
+            if (debounced && !waiting) return BlockRaise.NOTHING
             lastRaiseMs[pkg] = nowMs
             return BlockRaise(raise = true, goHome = blockedIsActive, reportBypass = false)
         }
@@ -119,7 +131,8 @@ class BlockRaisePolicy(
      * them. The raise is therefore deferred to the next event that shows a launcher in front, with a
      * fallback for launchers that report no such event ([DEFAULT_HOME_FALLBACK_MS]).
      */
-    fun noteHomeSent(pkg: String, blocked: Boolean, nowMs: Long, window: WindowReason? = null, layout: WindowLayout = WindowLayout.NORMAL) {
+    fun noteHomeSent(pkg: String, blocked: Boolean, nowMs: Long, window: WindowReason? = null, layout: WindowLayout = WindowLayout.NORMAL, elapsedMs: Long = nowMs) {
+        pendingSinceElapsedMs = elapsedMs
         pending = PendingRaise(pkg, blocked, nowMs, window, layout)
         fallbackWaits = 0
     }
@@ -228,5 +241,8 @@ class BlockRaisePolicy(
 
         /** The hard end of a pending raise, 2 s: the first fallback and every extra tick. */
         const val MAX_PENDING_MS: Long = DEFAULT_HOME_FALLBACK_MS + MAX_FALLBACK_WAITS * HOME_RECHECK_MS
+
+        /** How long a pending raise may hold back a Home when no tick ends it: [MAX_PENDING_MS] and a margin. */
+        const val PENDING_HOLD_MS: Long = MAX_PENDING_MS + 500L
     }
 }

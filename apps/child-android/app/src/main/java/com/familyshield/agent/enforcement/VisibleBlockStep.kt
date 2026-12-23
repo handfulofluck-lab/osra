@@ -32,6 +32,7 @@ object VisibleBlockStep {
         policy: BlockRaisePolicy,
         nowMs: Long,
         sosShowing: Boolean = false,
+        elapsedMs: Long = nowMs,
     ): VisibleBlock? {
         for (pkg in EssentialPackages.blockCandidates(active, snapshot.windows)) {
             val verdict = evaluate(pkg)
@@ -43,7 +44,7 @@ object VisibleBlockStep {
                 // floating blocked PiP window.
                 return VisibleBlock(pkg, verdict, BlockRaise.NOTHING)
             }
-            val step = policy.decide(pkg, snapshot.layout, blockedIsActive = pkg == active, nowMs = nowMs)
+            val step = policy.decide(pkg, snapshot.layout, blockedIsActive = pkg == active, nowMs = nowMs, elapsedMs = elapsedMs)
             val homeIsSafe = active == null || active == pkg || !isEssential(active)
             return VisibleBlock(pkg, verdict, if (homeIsSafe) step else step.copy(goHome = false))
         }

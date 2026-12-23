@@ -125,7 +125,7 @@ class BlockRaiseCheckPolicyTest {
         assertTrue(deferred.indexOf("blockRaisePolicy.noteRaised(raise.pkg") > normalOnly)
         assertTrue(deferred.indexOf("main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)") > normalOnly)
         assertEquals("both deferred paths, nothing else", 2, Regex("""\braiseDeferred\((deferred|step\.raise)\)""").findAll(service).count())
-        assertTrue("PiP and split keep their layout", service.contains("verdict.reason, layout)"))
+        assertTrue("PiP and split keep their layout", service.contains("verdict.reason, layout, SystemClock.elapsedRealtime())"))
     }
 
     @Test
