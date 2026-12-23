@@ -160,9 +160,11 @@ test("main refuses to build a store bundle without Firebase or, for the Parent a
 
 test("the signed bundle carries the upload key alone, and the app's own files are untouched", () => {
   for (const signedBy of [[debug], [], [debug, upload]]) {
-    const result = sign(builtBundle(signedBy));
+    const input = builtBundle(signedBy);
+    const result = sign(input, { GITHUB_SHA: "abc123" });
     assert.equal(result.status, 0, result.text);
     assert.match(result.text, /Owner: CN=Synthetic Upload Key/);
+    assert.ok(result.text.includes(`com.osratech.child 528 from abc123: built sha256 ${sha256(input)}, signed sha256 ${sha256(result.out)}`), result.text);
     const cert = run("keytool", ["-printcert", "-jarfile", result.out]).text;
     assert.equal(cert.match(/^Signer #/gm).length, 1);
     assert.doesNotMatch(cert, /Android Debug/);
