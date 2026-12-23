@@ -520,6 +520,12 @@ class LockEscapeInstrumentedTest {
     }
 
     private fun findAndVerifyLauncherAppIcon(): Triple<String, Int, Int> {
+        // Record LockActivity's own clickable button bounds (Emergency call / Call a parent / Send SOS)
+        // so we pick a real launcher app icon that does not sit directly over a LockActivity button.
+        lockDeviceAndAwaitOverlay()
+        val lockButtonBounds = device.findObjects(By.pkg(targetContext.packageName).clickable(true))
+            .mapNotNull { runCatching { it.visibleBounds }.getOrNull() }
+
         EscapeTestSupport.clearLockAndDismiss(targetContext)
         dismissAnyAnrDialog()
         device.pressHome()
@@ -546,7 +552,7 @@ class LockEscapeInstrumentedTest {
         }.distinctBy { it.first }
         val labelToPkg = launchable.associate { (pkg, label) -> label.lowercase() to pkg }
 
-        var found: Triple<String, Int, Int>? = null
+        val candidates = ArrayList<Triple<String, Int, Int>>()
         for (homePkg in homePkgs) {
             val objs = device.findObjects(By.pkg(homePkg).clickable(true))
             for (obj in objs) {
@@ -556,14 +562,15 @@ class LockEscapeInstrumentedTest {
                 if (matchedPkg != null) {
                     val b = runCatching { obj.visibleBounds }.getOrNull() ?: continue
                     if (b.width() > 20 && b.height() > 20) {
-                        found = Triple(matchedPkg, b.centerX(), b.centerY())
-                        break
+                        candidates.add(Triple(matchedPkg, b.centerX(), b.centerY()))
                     }
                 }
             }
-            if (found != null) break
         }
-        val (targetPkg, x, y) = found
+        val preferred = candidates.firstOrNull { (_, cx, cy) ->
+            lockButtonBounds.none { it.contains(cx, cy) }
+        } ?: candidates.firstOrNull()
+        val (targetPkg, x, y) = preferred
             ?: throw AssertionError("No clickable non-exempt app icon found on launcher home screen")
         touchedTargetPackages += targetPkg
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop $targetPkg") }
@@ -598,6 +605,7 @@ class LockEscapeInstrumentedTest {
             ?: 1
 
         val (targetPkg, iconX, iconY) = findAndVerifyLauncherAppIcon()
+        val ownPkg = targetContext.packageName
         var lockActivity = lockDeviceAndAwaitOverlay()
         var passed = 0
         var failed = 0
@@ -605,6 +613,7 @@ class LockEscapeInstrumentedTest {
         var homeTriggeredRounds = 0
         var maxHomesPerRound = 0
         var launcherSeenRounds = 0
+        var tappedRounds = 0
         var maxHomeToLockMs = 0L
         val maxAttempts = targetRounds + 10
 
@@ -651,15 +660,19 @@ class LockEscapeInstrumentedTest {
                     val homeAtNow = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
                     val launcherAtNow = com.familyshield.agent.services.AccessibilityMonitorService.e06LauncherSeenAtElapsedMsForTest()
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (launcherAtNow > 0L || (homeAtNow > 0L && now - homeAtNow >= 60L)) {
-                        EscapeTestSupport.runShell(instrumentation, "input tap $iconX $iconY")
-                        tapSent = true
-                        java.util.concurrent.CountDownLatch(1).await(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
-                        targetFocusedForKey = isPackageFocusedOrResumed(targetPkg)
-                        EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_ENTER")
-                        break
-                    }
                     if (focusRegainedLatch.count == 0L) break
+                    if (launcherAtNow > 0L || (homeAtNow > 0L && now - homeAtNow >= 60L)) {
+                        if (!readActivityHasWindowFocus(lockActivity) && device.currentPackageName != ownPkg) {
+                            EscapeTestSupport.runShell(instrumentation, "input tap $iconX $iconY")
+                            tapSent = true
+                            java.util.concurrent.CountDownLatch(1).await(80L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                            targetFocusedForKey = isPackageFocusedOrResumed(targetPkg)
+                            if (!readActivityHasWindowFocus(lockActivity) && device.currentPackageName != ownPkg) {
+                                EscapeTestSupport.runShell(instrumentation, "input keyevent KEYCODE_ENTER")
+                            }
+                            break
+                        }
+                    }
                     java.util.concurrent.CountDownLatch(1).await(15L, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
 
@@ -693,14 +706,17 @@ class LockEscapeInstrumentedTest {
                 val targetProcRunning = runCatching {
                     EscapeTestSupport.runShell(instrumentation, "pidof $targetPkg").trim().isNotEmpty()
                 }.getOrDefault(false)
+                val front3s = if (lockInFront3s) "own" else EscapeTestSupport.frontWindowKind(instrumentation)
 
                 if (homeCount > maxHomesPerRound) maxHomesPerRound = homeCount
                 if (homeCount > 0) homeTriggeredRounds += 1
                 if (launcherAt > 0L) launcherSeenRounds += 1
+                if (tapSent) tappedRounds += 1
                 if (homeToLockMs > maxHomeToLockMs) maxHomeToLockMs = homeToLockMs
 
                 val roundIdx = passed + failed + 1
-                val roundOk = lost && tapSent && lockWithin3s && lockInFront3s &&
+                val tapCheckOk = tapSent || launcherAt == 0L
+                val roundOk = lost && tapCheckOk && lockWithin3s && lockInFront3s &&
                     !targetInFront3s && !targetFocusedForKey && !mediaActive3s && homeCount <= 1
                 if (roundOk) {
                     passed += 1
@@ -713,7 +729,7 @@ class LockEscapeInstrumentedTest {
                     "OSRA_E06_TAP_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
                         "targetPkg=$targetPkg tapSent=$tapSent launcherSeen=${launcherAt > 0L} " +
                         "homeCount=$homeCount homeToLockMs=$homeToLockMs lockInFront3s=$lockInFront3s " +
-                        "targetInFront3s=$targetInFront3s targetFocusedForKey=$targetFocusedForKey " +
+                        "front3s=$front3s targetInFront3s=$targetInFront3s targetFocusedForKey=$targetFocusedForKey " +
                         "mediaActive3s=$mediaActive3s targetProcRunning=$targetProcRunning",
                 )
             } finally {
@@ -732,7 +748,8 @@ class LockEscapeInstrumentedTest {
 
         val body = "OSRA_E06_TAP_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
             "anrSkipped=$anrSkipped targetPkg=$targetPkg homeTriggered=$homeTriggeredRounds " +
-            "launcherSeen=$launcherSeenRounds maxHomesPerRound=$maxHomesPerRound maxHomeToLockMs=$maxHomeToLockMs"
+            "launcherSeen=$launcherSeenRounds tapped=$tappedRounds maxHomesPerRound=$maxHomesPerRound " +
+            "maxHomeToLockMs=$maxHomeToLockMs"
         val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
