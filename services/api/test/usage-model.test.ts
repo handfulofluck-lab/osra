@@ -393,15 +393,15 @@ describe("usage rollup scheduler", () => {
     expect(rollupHourUtc({ ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBe(2);
     expect(rollupHourUtc({ ROLLUP_HOUR_UTC: "99" } as NodeJS.ProcessEnv)).toBe(2);
 
-    expect(await runUsageRollupDue(new Date("2026-10-16T03:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(await runUsageRollupDue(new Date("2026-10-16T03:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toEqual([]);
 
     redis.set.mockResolvedValueOnce("OK");
-    const run = await runUsageRollupDue(new Date("2026-10-16T02:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv);
+    const [run] = await runUsageRollupDue(new Date("2026-10-16T02:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv);
     expect(run?.day).toBe("2026-10-15");
     expect(redis.set).toHaveBeenCalledWith("jobs:usage-rollup:2026-10-15", expect.any(String), "EX", 36 * 3600, "NX");
 
     redis.set.mockResolvedValueOnce(null); // another instance already claimed it
-    expect(await runUsageRollupDue(new Date("2026-10-16T02:20:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(await runUsageRollupDue(new Date("2026-10-16T02:20:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
 

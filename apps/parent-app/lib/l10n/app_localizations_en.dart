@@ -6663,4 +6663,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA isn\'t available for this child yet.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA is no longer available for this child.';
 }
