@@ -42,11 +42,10 @@ class SosPersistentRetryTest {
 
     @Test
     fun `the queue keeps going for a day and then ends`() {
-        val tap = 1_798_000_000_000L
-        assertTrue(SosDeliveryPolicy.shouldKeepRetrying(tap + 5 * 60_000L, tap))
-        assertTrue(SosDeliveryPolicy.shouldKeepRetrying(tap + SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS - 1, tap))
-        assertFalse(SosDeliveryPolicy.shouldKeepRetrying(tap + SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS, tap))
-        assertTrue("a clock set backwards is fresh, not expired", SosDeliveryPolicy.shouldKeepRetrying(tap - 60_000L, tap))
+        assertTrue(SosDeliveryPolicy.shouldKeepRetrying(5 * 60_000L))
+        assertTrue(SosDeliveryPolicy.shouldKeepRetrying(SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS - 1))
+        assertFalse(SosDeliveryPolicy.shouldKeepRetrying(SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS))
+        assertTrue("a clock set backwards is fresh, not expired", SosDeliveryPolicy.shouldKeepRetrying(-60_000L))
     }
 
     @Test
@@ -89,7 +88,7 @@ class SosPersistentRetryTest {
         var now = tap + SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS
         var retryIndex = 0
         var runs = 0
-        while (SosDeliveryPolicy.shouldKeepRetrying(now, tap)) {
+        while (SosDeliveryPolicy.shouldKeepRetrying(now - tap)) {
             runs += 1
             assertTrue("bounded number of runs ($runs)", runs < 100)
             val code = when {
@@ -173,7 +172,7 @@ class SosPersistentRetryTest {
         // Persistent queue.
         now = tap + SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS
         var retryIndex = 0
-        while (SosDeliveryPolicy.shouldKeepRetrying(now, tap)) {
+        while (SosDeliveryPolicy.shouldKeepRetrying(now - tap)) {
             val code = post(now)
             when (SosDeliveryPolicy.outcome(if (code == 200) null else code, delivered = code == 200)) {
                 SosDeliveryPolicy.Outcome.DELIVERED -> return SimResult(stored.size, now, ended = true)

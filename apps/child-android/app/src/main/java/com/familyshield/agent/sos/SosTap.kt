@@ -25,6 +25,20 @@ data class SosTap(val elapsedMs: Long, val bootCount: Int) {
     }
 }
 
+/**
+ * How old a queued SOS is. The worker, the pace of its retries and the reconnect all ask here, so they cannot disagree
+ * about the 24 hours.
+ *
+ * Within one start of the phone the clock of [SosTap] decides and the date plays no part: a date that jumps forward
+ * must not throw away an SOS that is ten minutes old. After a restart, or without a usable [SosTap], only the date is
+ * left. "It arrived late" does not use this: it needs [SosTap.waitedMs], which is null when the wait is not certain.
+ */
+internal fun SosAlertCodec.Queued.ageMs(nowMs: Long, nowElapsedMs: Long, nowBootCount: Int?): Long =
+    tap?.waitedMs(nowElapsedMs, nowBootCount) ?: (nowMs - tappedAtMs)
+
+internal fun SosAlertCodec.Queued.ageMs(context: Context): Long =
+    ageMs(System.currentTimeMillis(), SystemClock.elapsedRealtime(), BootClock.bootCountNow(context))
+
 /** The alert as it goes out now, with how long it has waited. To be called for every attempt. */
 internal fun AlertDto.waitedSince(tap: SosTap?, nowElapsedMs: Long, nowBootCount: Int?): AlertDto {
     val waited = tap?.waitedMs(nowElapsedMs, nowBootCount) ?: return this

@@ -45,9 +45,9 @@ class SosRetryWorker(
 
     override suspend fun doWork(): Result {
         val queued = SosAlertCodec.decode(inputData.keyValueMap) ?: return Result.success()
-        val now = System.currentTimeMillis()
+        val ageMs = queued.ageMs(applicationContext)
         val reconnect = inputData.getBoolean(RECONNECT, false)
-        if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
+        if (!SosDeliveryPolicy.shouldKeepRetrying(ageMs)) {
             finish(applicationContext, queued.alert.dedupeKey, delivered = false)
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             return Result.success()
@@ -96,7 +96,7 @@ class SosRetryWorker(
         val next = SosQueueStep.afterAttempt(outcome) {
             val delayMs = SosDeliveryPolicy.persistentDelayMs(
                 retryIndex = queued.retryIndex,
-                sinceTapMs = now - queued.tappedAtMs,
+                sinceTapMs = ageMs,
                 jitter = Random.nextDouble(-1.0, 1.0),
             )
             Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")

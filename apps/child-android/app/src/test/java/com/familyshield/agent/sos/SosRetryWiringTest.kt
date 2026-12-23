@@ -1,6 +1,7 @@
 package com.familyshield.agent.sos
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,7 +71,11 @@ class SosRetryWiringTest {
         assertTrue("posts the decoded alert, with how long it waited",
             worker.contains("api.postInternalAlert(queued.alert.waitedSince(queued.tap, applicationContext))"))
         assertTrue("the gap comes from the policy", worker.contains("SosDeliveryPolicy.persistentDelayMs("))
-        assertTrue("the day-long cap is checked", worker.contains("SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)"))
+        assertTrue("one age for the day-long cap and the pace of the retries",
+            worker.contains("val ageMs = queued.ageMs(applicationContext)") &&
+                worker.contains("SosDeliveryPolicy.shouldKeepRetrying(ageMs)") &&
+                worker.contains("sinceTapMs = ageMs,"))
+        assertFalse("the worker never works out an age from the date itself", worker.contains("currentTimeMillis"))
         assertTrue("durable attempts do not depend on JobScheduler connectivity",
             !worker.contains("setRequiredNetworkType("))
         assertTrue("the reconnect work is expedited where supported",
@@ -108,7 +113,8 @@ class SosRetryWiringTest {
         val reconnect = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosReconnect.kt")
         assertTrue(reconnect.contains("registerDefaultNetworkCallback"))
         assertTrue(reconnect.contains("override fun onAvailable(network: Network) = wake(context)"))
-        assertTrue(reconnect.contains("SosRetryWorker.enqueueReconnect(context, entry.request)"))
+        assertTrue(reconnect.contains("wake(ageMs = { it.ageMs(context) }) { SosRetryWorker.enqueueReconnect(context, it) }"))
+        assertFalse("the same age as the worker, not the date", reconnect.contains("currentTimeMillis"))
     }
 
     private fun sourceFile(relative: String): String {
