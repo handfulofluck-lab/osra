@@ -9,7 +9,7 @@
 locals {
   # Google Play billing gets its hosts here when production's billing settings exist.
   provider_hosts = concat(
-    ["oauth2.googleapis.com", "fcm.googleapis.com"],
+    var.push_enabled ? ["oauth2.googleapis.com", "fcm.googleapis.com"] : [],
     var.apns_enabled ? ["api.push.apple.com"] : [],
   )
 
