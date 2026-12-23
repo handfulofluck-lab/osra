@@ -192,6 +192,7 @@ class SosActivity : ComponentActivity() {
             finish()
             return
         }
+        if (intent.getBooleanExtra(EXTRA_REOPEN, false)) return
         progress = SosDeliveryProgress()
         retry = null
         machine.restart(SystemClock.elapsedRealtime())
@@ -345,6 +346,9 @@ class SosActivity : ComponentActivity() {
         /** Intent extra: dismiss the SOS screen (parent-side sos_clear command). */
         const val EXTRA_DISMISS: String = "dismiss"
 
+        /** Intent extra: bring the screen back as it is. It is no new press, so it starts no countdown. */
+        const val EXTRA_REOPEN: String = "reopen"
+
         private const val TAG = "SosActivity"
 
         /** #672: how long the alert waits for the platform's last fix before going without one. */
@@ -360,13 +364,28 @@ class SosActivity : ComponentActivity() {
         private val opening = SosOpening()
 
         /** SOS was tapped and its screen is about to start. */
-        fun noteOpening() = opening.asked(SystemClock.elapsedRealtime())
+        fun noteOpening() {
+            opening.asked(SystemClock.elapsedRealtime())
+            com.familyshield.agent.services.AccessibilityMonitorService.checkSosSoon()
+            com.familyshield.agent.services.AccessibilityMonitorService.checkAfterSosHold()
+        }
 
-        internal fun noteCounting() = opening.counting(SystemClock.elapsedRealtime())
+        /** The child cancelled the countdown. */
+        internal fun noteCancelled() = opening.closed()
 
-        /** Lock must not come up: SOS is visible, or was tapped and is about to be. */
-        val holdsLock: Boolean
-            get() = isShowing || opening.isOpening(SystemClock.elapsedRealtime())
+        internal fun nextOpening(busy: Boolean): SosOpening.Next =
+            opening.next(SystemClock.elapsedRealtime(), visible = isShowing, busy = busy)
+
+        internal fun noteCounting() {
+            opening.counting(SystemClock.elapsedRealtime())
+            com.familyshield.agent.services.AccessibilityMonitorService.checkAfterSosHold()
+        }
+
+        /** SOS is visible, was tapped and is about to be, or its countdown has just started. Until it is closed, nothing of ours covers it or goes Home. */
+        val isOpenOrOpening: Boolean
+            get() = SystemClock.elapsedRealtime().let { now ->
+                isShowing || opening.isOpening(now) || opening.holdsForCountdown(now)
+            }
 
         /** The countdown was started a moment ago and SOS has not been closed since. */
         val isCounting: Boolean
@@ -419,7 +438,12 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                TextButton(onClick = { state = machine.cancel() }) {
+                TextButton(
+                    onClick = {
+                        state = machine.cancel()
+                        SosActivity.noteCancelled()
+                    },
+                ) {
                     Text(stringResource(R.string.sos_cancel), color = Color.White)
                 }
             }

@@ -1295,6 +1295,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "deviceApp",
   "locationPing",
   "alert",
+  // #2031: what the child wrote to the parents.
+  "helpRequest",
   "activityEvent",
   "stagingScanOutcome",
   "trainingFeedbackSample",
@@ -1341,6 +1343,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.deviceApp.deleteMany({ where: { deviceId: { in: deviceIds } } }),
     prisma.locationPing.deleteMany({ where: { childId } }),
     prisma.alert.deleteMany({ where: { childId } }),
+    prisma.helpRequest.deleteMany({ where: { childId } }),
     prisma.activityEvent.deleteMany({ where: { childId } }),
     prisma.stagingScanOutcome.deleteMany({ where: { childId } }),
     prisma.trainingFeedbackSample.deleteMany({ where: { childId } }),

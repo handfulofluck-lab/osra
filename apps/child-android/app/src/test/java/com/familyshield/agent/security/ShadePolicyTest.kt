@@ -361,7 +361,7 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("it.type == AccessibilityWindowInfo.TYPE_SYSTEM"))
         assertTrue(followUp.contains("focused?.root?.packageName"))
         assertTrue(followUp.contains("resyncsDone = shadeResyncs"))
-        assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
+        assertTrue(followUp.contains("sosShowing = SosActivity.isOpenOrOpening"))
         assertTrue(followUp.contains("pinGateShowing = GuardGateState.showing"))
         assertTrue(followUp.contains("alarmRinging = Ringer.isRinging"))
         assertTrue(followUp.contains("val audioModeNormal = shadeAudioModeNormal()"))

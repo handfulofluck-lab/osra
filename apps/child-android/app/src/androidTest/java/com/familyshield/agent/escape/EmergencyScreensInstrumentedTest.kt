@@ -1,0 +1,496 @@
+package com.familyshield.agent.escape
+
+import android.app.Activity
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.familyshield.agent.R
+import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.BlockActivity
+import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.enforcement.VisibleWindow
+import com.familyshield.agent.enforcement.WindowSnapshot
+import com.familyshield.agent.location.LocationOffBlockActivity
+import com.familyshield.agent.services.AccessibilityMonitorService
+import com.familyshield.agent.setup.PairingActivity
+import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosTileService
+import com.familyshield.agent.vpn.UrlCategoryGuard
+import dagger.hilt.android.EntryPointAccessors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.regex.Pattern
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * SOS and the dialer stay in front from the tap that opens them. Each row gives the service, at the worst moment,
+ * the window reading it can get while a screen is still opening.
+ */
+@RunWith(AndroidJUnit4::class)
+class EmergencyScreensInstrumentedTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app: Application
+        get() = instrumentation.targetContext.applicationContext as Application
+
+    private lateinit var device: UiDevice
+    private lateinit var server: LocalRulesServer
+    private lateinit var entry: WorkerEntryPoint
+    private lateinit var blocked: EscapeTestSupport.TargetAppIntent
+    private var version = 0
+
+    @Before
+    fun setUp() {
+        device = EscapeTestSupport.configureUiDevice(instrumentation)
+        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app)
+        EscapeTestSupport.clearLockAndDismiss(app)
+        server = LocalRulesServer()
+        entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
+        runBlocking {
+            assertTrue(entry.agentSettings().savePairing(server.baseUrl, "test-jwt-emergency", DEVICE_ID, CHILD_ID))
+        }
+        SetupCompletionStore.markCompleted(app, DEVICE_ID)
+        blocked = EscapeTestSupport.findNonEssentialLaunchableApp(app)
+        rules(block = false)
+        device.pressHome()
+    }
+
+    @After
+    fun tearDown() {
+        readAs(null)
+        runCatching {
+            app.startActivity(
+                Intent(app, SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(SosActivity.EXTRA_DISMISS, true),
+            )
+        }
+        runCatching { rules(block = false) }
+        runCatching { EscapeTestSupport.clearParentCodeAndGrace(app) }
+        runCatching { EscapeTestSupport.clearLockAndDismiss(app) }
+        runCatching { runBlocking { entry.agentSettings().clearPairing() } }
+        runCatching { server.close() }
+        EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(app.packageName)), 3_000L)
+    }
+
+    /** Our own window is read under a view's name while the dialer opens, which used to bring Lock back over it. */
+    @Test
+    fun emergencyCallStaysInFront() = dialerStaysInFront(R.string.lock_emergency_call)
+
+    @Test
+    fun callAParentStaysInFront() = dialerStaysInFront(R.string.c02_call_parent)
+
+    private fun dialerStaysInFront(button: Int) {
+        lock()
+        whenPaused(LockActivity::class.java) { deliver(app.packageName, app.packageName, "android.widget.FrameLayout") }
+        tap(button)
+
+        assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
+        readAs(null)
+        val dialer = device.currentPackageName
+        assertFalse(inFront("Lock over the dialer"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 10_000L) == true)
+        assertEquals("the dialer is still in front", dialer, device.currentPackageName)
+
+        device.pressHome()
+        assertTrue(inFront("Lock is back after the dialer"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true)
+    }
+
+    /** The location screen has the same button, and the same service raises it. */
+    @Test
+    fun emergencyCallFromTheLocationScreenStaysInFront() {
+        EscapeTestSupport.awaitActivityResumed(app, LocationOffBlockActivity::class.java) {
+            EscapeTestSupport.runShell(instrumentation, "cmd location set-location-enabled false")
+            device.pressHome()
+        }
+        try {
+            val home = device.launcherPackageName
+            whenPaused(LocationOffBlockActivity::class.java) { deliver(home, home, "android.widget.FrameLayout") }
+            tap(R.string.lock_emergency_call)
+            assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
+            assertFalse(inFront("our screen over the dialer"), device.wait(Until.hasObject(By.pkg(app.packageName)), 5_000L) == true)
+        } finally {
+            EscapeTestSupport.runShell(instrumentation, "cmd location set-location-enabled true")
+        }
+    }
+
+    /** The wait is for the dialer only: another app in front ends it at once. */
+    @Test
+    fun anotherAppEndsTheWaitForTheDialer() {
+        lock()
+        tap(R.string.lock_emergency_call)
+        val tapped = SystemClock.elapsedRealtime()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        // From the shell: Android holds an app's own start back for five seconds after Home.
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+        assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
+        val opened = SystemClock.elapsedRealtime()
+        val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
+        report("otherApp", "opened=${opened - tapped} lockAfter=${SystemClock.elapsedRealtime() - opened}")
+        assertTrue(inFront("Lock is back over the other app"), back)
+    }
+
+    @Test
+    fun fiveTapsEndWithTheDialerInFront() {
+        lock()
+        val button = checkNotNull(device.wait(Until.findObject(text(R.string.lock_emergency_call)), WAIT_MS)).visibleCenter
+        repeat(5) { device.click(button.x, button.y) }
+        assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
+        assertFalse(inFront("Lock over the dialer"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 5_000L) == true)
+    }
+
+    @Test
+    fun aBlockedAppDoesNotCloseSosOpenedFromLock() {
+        lock()
+        sosSurvives { tap(R.string.c02_send_sos_row) }
+    }
+
+    @Test
+    fun aBlockedAppDoesNotCloseSosOpenedFromTheBlockScreen() {
+        rules(block = true)
+        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java) { app.startActivity(blocked.intent) }
+        sosSurvives { tap(R.string.c02_send_sos_row) }
+    }
+
+    @Test
+    fun aBlockedAppDoesNotCloseSosOpenedFromChildHome() {
+        openChildHome()
+        sosSurvives { tap(R.string.c02_send_sos_row) }
+    }
+
+    @Test
+    fun aBlockedAppDoesNotCloseSosOpenedFromTheTile() {
+        val tile = ComponentName(app, SosTileService::class.java).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar add-tile $tile")
+        try {
+            // As a child does it: the panel is open first, and the tile is in it.
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
+            val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
+            assertTrue("the tile is in the panel", device.wait(Until.hasObject(By.desc(label)), WAIT_MS) == true)
+            sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
+        } finally {
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar remove-tile $tile")
+        }
+    }
+
+    @Test
+    fun aBlockedPageDoesNotCloseSos() {
+        lock()
+        val leave = AccessibilityMonitorService::class.java
+            .getDeclaredMethod("leaveBlockedPage", UrlCategoryGuard.Action::class.java).apply { isAccessible = true }
+        sosSurvives(
+            atTheWorstMoment = {
+                assertEquals(true, leave.invoke(service(), UrlCategoryGuard.Action.BACK))
+                assertEquals(true, leave.invoke(service(), UrlCategoryGuard.Action.HOME))
+            },
+        ) { tap(R.string.c02_send_sos_row) }
+    }
+
+    /** The Google app is blocked, and its search bar on the home screen reports something. No window is named. */
+    @Test
+    fun theSearchBarOfABlockedGoogleAppDoesNotCloseSos() {
+        rules(block = true, packageName = GOOGLE)
+        openChildHome()
+        sosSurvives(atTheWorstMoment = { deliver(GOOGLE, null, "android.widget.FrameLayout") }) { tap(R.string.c02_send_sos_row) }
+    }
+
+    @Test
+    fun aBlockedAppDuringTheCountdownDoesNotStopTheAlert() {
+        rules(block = true)
+        lock()
+        openSosAndPress()
+        SystemClock.sleep(2_000L)
+        instrumentation.runOnMainSync { deliver(blocked.packageName, blocked.packageName, "android.app.Activity") }
+        assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** Android removes the screen before it is up: our service opens it once more, and one press is one alert. */
+    @Test
+    fun aRemovedSosScreenComesBackOnce() {
+        lock()
+        val created = AtomicInteger()
+        val watch = object : Lifecycle() {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity is SosActivity && created.getAndIncrement() == 0) activity.finish()
+            }
+        }
+        app.registerActivityLifecycleCallbacks(watch)
+        try {
+            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+            tap(R.string.sos_button)
+            assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+            SystemClock.sleep(3_000L)
+            assertEquals("opened once more, not twice", 2, created.get())
+            assertEquals("one alert", 1, alerts())
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watch)
+        }
+    }
+
+    @Test
+    fun sosClosedByTheChildDoesNotComeBack() {
+        lock()
+        EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
+            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+            device.pressBack()
+        }
+        assertFalse(inFront("SOS after Back"), device.wait(Until.hasObject(text(R.string.sos_button)), 4_000L) == true)
+        assertEquals("no alert", 0, alerts())
+    }
+
+    @Test
+    fun aCancelledCountdownSendsNothingAndDoesNotComeBack() {
+        lock()
+        openSosAndPress()
+        tap(R.string.sos_cancel)
+        tap(R.string.sos_close)
+        assertFalse(inFront("SOS after Cancel"), device.wait(Until.hasObject(text(R.string.sos_button)), 6_000L) == true)
+        assertEquals("no alert", 0, alerts())
+    }
+
+    /** The countdown is over and the alert is on its way: leaving the screen does not stop it. */
+    @Test
+    fun leavingTheScreenDoesNotStopAnAlertOnItsWay() {
+        server.alertDelayMs = 2_000L
+        openSosAndPress()
+        assertTrue(inFront("the countdown ends"), device.wait(Until.gone(text(R.string.sos_stay_calm)), WAIT_MS) == true)
+        assertEquals("the alert is still on its way", 0, alerts())
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertTrue("the alert arrives", eventually { alerts() == 1 })
+    }
+
+    /** Written down, not judged: what a countdown does while something else is in front for three seconds. */
+    @Test
+    fun whatACountdownDoesWhileCoveredForThreeSeconds() = coverTheCountdown(3_000L)
+
+    @Test
+    fun whatACountdownDoesWhileCoveredPastItsEnd() = coverTheCountdown(8_000L)
+
+    private fun coverTheCountdown(coverMs: Long) {
+        openSosAndPress()
+        val pressed = SystemClock.elapsedRealtime()
+        SystemClock.sleep(1_000L)
+        app.startActivity(Intent(android.provider.Settings.ACTION_DATE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        SystemClock.sleep(coverMs)
+        val whileCovered = alerts()
+        app.startActivity(
+            Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_REOPEN, true),
+        )
+        while (alerts() == 0 && SystemClock.elapsedRealtime() - pressed < 20_000L) SystemClock.sleep(50)
+        report("covered", "forMs=$coverMs sentWhileCovered=$whileCovered sent=${alerts()} afterPressMs=${SystemClock.elapsedRealtime() - pressed}")
+    }
+
+    /** The countdown holds the block back, and then the block comes by itself: the app reports nothing any more. */
+    @Test
+    fun aBlockHeldBackForTheCountdownComesByItself() {
+        rules(block = true)
+        openSosAndPress()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+        }
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** Child Home is shown once a parent PIN exists; without one the PIN setup comes first. */
+    private fun openChildHome() {
+        EscapeTestSupport.seedParentCode(app)
+        app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun openSosAndPress() {
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            if (LockState.isActive(app)) {
+                tap(R.string.c02_send_sos_row)
+            } else {
+                SosActivity.noteOpening()
+                app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        tap(R.string.sos_button)
+        assertNotNull(inFront("the countdown runs"), device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
+    }
+
+    /** SOS alerts at the server. A resend carries the same key, so one key is one alert. */
+    private fun alerts(): Int = server.alertBodies.map(::JSONObject)
+        .filter { it.optString("category") == "sos" }.map { it.getString("dedupeKey") }.toSet().size
+
+    /** A closed SOS holds nothing: a tap on it is no way around a block. */
+    @Test
+    fun theBlockIsBackAsSoonAsSosIsClosed() {
+        rules(block = true)
+        lock()
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+        LockState.clear(app)
+        EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) { tap(R.string.sos_close) }
+        assertFalse(SosActivity.isOpenOrOpening)
+        EscapeTestSupport.clearLockAndDismiss(app)
+        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java) { app.startActivity(blocked.intent) }
+    }
+
+    /**
+     * Opens SOS by a real button. Between its creation and the moment it counts as visible, the service hears from a
+     * blocked app and reads that app as the one in front.
+     */
+    private fun sosSurvives(
+        atTheWorstMoment: () -> Unit = { deliver(blocked.packageName, blocked.packageName, "android.app.Activity") },
+        open: () -> Unit,
+    ) {
+        if (version == 0 || !blocking) rules(block = true)
+        val moments = AtomicInteger()
+        val screens = AtomicInteger()
+        val watch = object : Lifecycle() {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity is BlockActivity) screens.incrementAndGet()
+                if (activity !is SosActivity || moments.getAndIncrement() > 0) return
+                assertFalse("SOS is not visible yet", SosActivity.isShowing)
+                atTheWorstMoment()
+            }
+        }
+        app.registerActivityLifecycleCallbacks(watch)
+        try {
+            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { open() }
+            readAs(null)
+            assertEquals("the worst moment came once", 1, moments.get())
+            assertTrue(inFront("SOS is up"), device.wait(Until.hasObject(text(R.string.sos_button)), WAIT_MS) == true)
+            assertFalse(
+                inFront("SOS stays open"),
+                device.wait(Until.gone(text(R.string.sos_button)), 3_000L) == true && !device.hasObject(text(R.string.sos_button)),
+            )
+            assertEquals("no block screen while SOS opens", 0, screens.get())
+            tap(R.string.sos_button)
+            assertNotNull(inFront("the countdown runs"), device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
+            tap(R.string.sos_cancel)
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watch)
+        }
+    }
+
+    private fun whenPaused(screen: Class<out Activity>, act: () -> Unit) {
+        app.registerActivityLifecycleCallbacks(object : Lifecycle() {
+            override fun onActivityPaused(activity: Activity) {
+                if (!screen.isInstance(activity)) return
+                app.unregisterActivityLifecycleCallbacks(this)
+                act()
+            }
+        })
+    }
+
+    /** Main thread: one event from [pkg] while the service reads [front] as the window in front. */
+    private fun deliver(pkg: String, front: String?, windowClass: String) {
+        val service = service()
+        hook().set(service, { _: WindowSnapshot -> WindowSnapshot(front, listOfNotNull(front?.let { VisibleWindow(it) })) })
+        // The service leaves 700 ms between two raises; this moment is one where it may raise.
+        AccessibilityMonitorService::class.java.getDeclaredField("lastReraiseMs").apply { isAccessible = true }.setLong(service, 0L)
+        @Suppress("DEPRECATION")
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        event.packageName = pkg
+        event.className = windowClass
+        service.onAccessibilityEvent(event)
+        hook().set(service, null)
+    }
+
+    private fun readAs(snapshot: ((WindowSnapshot) -> WindowSnapshot)?) =
+        instrumentation.runOnMainSync { runCatching { hook().set(service(), snapshot) } }
+
+    private fun hook() = AccessibilityMonitorService::class.java.getDeclaredField("snapshotForTest").apply { isAccessible = true }
+
+    private fun service(): AccessibilityMonitorService = checkNotNull(
+        AccessibilityMonitorService::class.java.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null),
+    ) as AccessibilityMonitorService
+
+    private var blocking = false
+
+    private fun rules(block: Boolean, packageName: String = blocked.packageName) {
+        blocking = block
+        version += 1
+        val appRules = if (!block) "" else
+            """{"packageId":"$packageName","appName":"blocked","action":"block","dailyLimitMinutes":0}"""
+        server.rulesJsonBody = """{"id":"rules-emergency","rulesVersion":$version,"childId":"$CHILD_ID",""" +
+            """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[$appRules],""" +
+            """"parentCall":{"contacts":[{"displayName":"Parent","phoneE164":"$NUMBER"}]}}"""
+        assertEquals(version, runBlocking { entry.ruleRepository().refresh() }?.rulesVersion)
+    }
+
+    private fun lock() {
+        LockState.set(app, LockActivity.MODE_LOCKED)
+        EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
+            app.startActivity(
+                Intent(app, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
+            )
+        }
+        // Optional rest before the tap, for repeat runs.
+        SystemClock.sleep(InstrumentationRegistry.getArguments().getString("restMs")?.toLongOrNull() ?: 0L)
+    }
+
+    private fun tap(id: Int) {
+        val found = device.wait(Until.findObject(text(id)), WAIT_MS)
+            ?: device.findObject(By.pkg(app.packageName).scrollable(true))
+                ?.scrollUntil(androidx.test.uiautomator.Direction.DOWN, Until.findObject(text(id)))
+        assertNotNull(inFront("${app.getString(id)} is there"), found)
+        found!!.click()
+    }
+
+    private fun text(id: Int): BySelector = By.pkg(app.packageName)
+        .text(Pattern.compile(Pattern.quote(app.getString(id)), Pattern.CASE_INSENSITIVE))
+
+    private fun opened(pkg: String) = device.currentPackageName == pkg
+
+    private fun lockVisible() = device.hasObject(text(R.string.lock_locked_title))
+
+    private fun eventually(check: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + WAIT_MS
+        while (SystemClock.elapsedRealtime() < end) {
+            if (check()) return true
+            SystemClock.sleep(50)
+        }
+        return false
+    }
+
+    private fun report(key: String, value: String) = instrumentation.sendStatus(2, Bundle().apply { putString(key, value) })
+
+    private fun inFront(what: String) = "$what, ${EscapeTestSupport.focusSummary(instrumentation)}"
+
+    private open class Lifecycle : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    private companion object {
+        const val WAIT_MS = 10_000L
+        const val DEVICE_ID = "test-device-emergency"
+        const val CHILD_ID = "test-child-emergency"
+        const val GOOGLE = "com.google.android.googlequicksearchbox"
+        const val NUMBER = "+15555550100"
+    }
+}

@@ -92,6 +92,7 @@ class LockRecoveryPolicyTest {
             assertFalse(LockRecoveryPolicy.holdsCommand(state))
             assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sosOpen = true)))
             assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(callRunning = true)))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(dialerOpening = true)))
             assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 0)))
             assertFalse(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 5L * 60L * 1000L)))
         }
