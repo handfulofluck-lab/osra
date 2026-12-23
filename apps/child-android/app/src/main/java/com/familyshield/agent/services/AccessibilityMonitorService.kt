@@ -974,8 +974,9 @@ class AccessibilityMonitorService : AccessibilityService() {
         // that name answered BLOCK for a screen that is not an app and the overlay covered the launcher.
         val foreground = resolveForeground(event, eventPkg, snapshot)
         val fgCandidate = foreground ?: eventPkg
-        val isHomePackage = fgCandidate in packageFacts.homePackages()
-        if (BuildConfig.DEBUG && e06HomeSentAtElapsedMs != 0L && e06LauncherSeenAtElapsedMs == 0L && isHomePackage) {
+        if (BuildConfig.DEBUG && e06HomeSentAtElapsedMs != 0L && e06LauncherSeenAtElapsedMs == 0L &&
+            fgCandidate in packageFacts.homePackages()
+        ) {
             e06LauncherSeenAtElapsedMs = SystemClock.elapsedRealtime()
             val e06LauncherGen = e06TraceBuffer.currentGeneration()
             if (e06LauncherGen != 0L) {
@@ -984,21 +985,6 @@ class AccessibilityMonitorService : AccessibilityService() {
                     locked = isEffectiveLockActive(),
                     ringing = calls.isRinging(),
                 )
-            }
-        }
-        if (isHomePackage && hasActivePostHomeRechecks()) {
-            val lockedNow = isEffectiveLockActive()
-            val ringingNow = calls.isRinging()
-            if (ShadePolicy.shouldRaiseLockAfterShadeHome(
-                    locked = lockedNow,
-                    keyguardLocked = shadeKeyguardLocked(),
-                    sosShowing = SosActivity.isShowing,
-                    inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), ringingNow),
-                    pinGateShowing = GuardGateState.showing,
-                    alarmRinging = Ringer.isRinging,
-                )
-            ) {
-                raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE)
             }
         }
         ensureLocationServiceRunning()
@@ -2219,51 +2205,46 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /**
-     * #741 AL01 / osra-security#161: raise LockActivity immediately after Home fallback so we
-     * don't wait for the launcher to surface first, then recheck twice (200 ms and 450 ms) in case
-     * a late-landing Home buried the raised LockActivity (the #2017 race). Every raise and recheck
-     * is gated by fresh vetoes and recorded in the E06 trace.
+     * #741 AL01 / osra-security#161: schedule the bounded post-Home Lock raise (+120 ms) and two
+     * follow-up rechecks (+350 ms, +600 ms) immediately after Home fallback so we beat the
+     * launcher without issuing a no-op +5 ms launch before Home leaves SystemUI or thrashing
+     * ActivityTaskManager on content-change events. Never cancels later checks on an early OK in
+     * case a late-landing Home buries LockActivity (#2017). Every step re-reads all vetoes fresh.
      */
     private fun onShadeHomeFallbackDispatched() {
         cancelPostHomeLockRechecks()
-        val locked = isEffectiveLockActive()
-        val keyguardLocked = shadeKeyguardLocked()
-        val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())
-        if (ShadePolicy.shouldRaiseLockAfterShadeHome(
-                locked = locked,
-                keyguardLocked = keyguardLocked,
-                sosShowing = SosActivity.isShowing,
-                inCall = inCall,
-                pinGateShowing = GuardGateState.showing,
-                alarmRinging = Ringer.isRinging,
-            )
-        ) {
-            raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_LOCK_RAISE)
-        }
-        // Never cancel later rechecks from an earlier OK: a late-landing GLOBAL_ACTION_HOME
-        // can bury LockActivity 240-550 ms after Home even if Lock briefly held focus at 200 ms.
-        val check1 = Runnable {
+        val initialRaise = Runnable {
             shadePostHomeRecheck1 = null
-            recheckLockAfterShadeHome()
+            val locked = isEffectiveLockActive()
+            val keyguardLocked = shadeKeyguardLocked()
+            val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())
+            if (ShadePolicy.shouldRaiseLockAfterShadeHome(
+                    locked = locked,
+                    keyguardLocked = keyguardLocked,
+                    sosShowing = SosActivity.isShowing,
+                    inCall = inCall,
+                    pinGateShowing = GuardGateState.showing,
+                    alarmRinging = Ringer.isRinging,
+                )
+            ) {
+                raiseLockForShadeHome(slot = E06ShadeDiagnostics.TraceSlot.POST_HOME_LOCK_RAISE)
+            }
         }
-        val check2 = Runnable {
+        val check1 = Runnable {
             shadePostHomeRecheck2 = null
             recheckLockAfterShadeHome()
         }
-        val check3 = Runnable {
+        val check2 = Runnable {
             shadePostHomeRecheck3 = null
             recheckLockAfterShadeHome()
         }
-        shadePostHomeRecheck1 = check1
-        shadePostHomeRecheck2 = check2
-        shadePostHomeRecheck3 = check3
+        shadePostHomeRecheck1 = initialRaise
+        shadePostHomeRecheck2 = check1
+        shadePostHomeRecheck3 = check2
+        ringRecheckHandler.postDelayed(initialRaise, ShadePolicy.SHADE_POST_HOME_RAISE_DELAY_MS)
         ringRecheckHandler.postDelayed(check1, ShadePolicy.SHADE_POST_HOME_RECHECK_1_MS)
         ringRecheckHandler.postDelayed(check2, ShadePolicy.SHADE_POST_HOME_RECHECK_2_MS)
-        ringRecheckHandler.postDelayed(check3, ShadePolicy.SHADE_POST_HOME_RECHECK_3_MS)
     }
-
-    private fun hasActivePostHomeRechecks(): Boolean =
-        shadePostHomeRecheck1 != null || shadePostHomeRecheck2 != null || shadePostHomeRecheck3 != null
 
     private fun recheckLockAfterShadeHome() {
         val locked = isEffectiveLockActive()
