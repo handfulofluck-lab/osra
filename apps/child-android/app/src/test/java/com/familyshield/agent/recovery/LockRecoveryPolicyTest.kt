@@ -1,5 +1,7 @@
 package com.familyshield.agent.recovery
 
+import com.familyshield.agent.enforcement.CallAudioMode
+import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.recovery.LockRecoveryPolicy.Action
 import com.familyshield.agent.sos.SosOpening
 import org.junit.Assert.assertEquals
@@ -55,12 +57,50 @@ class LockRecoveryPolicyTest {
     }
 
     @Test
+    fun `a ring counts only when a real call is known to own it`() {
+        // Mutant: counting every ring tone mode would let any app that sets it keep Lock away.
+        fun ringOwnedBy(known: Boolean) = locked.copy(
+            ringing = IncomingRingWindow.isRinging(CallAudioMode.RINGTONE, nowMs = 1_000L, ringUntilMs = 0L, trustedRingOwner = known),
+        )
+        assertEquals(Action.WAIT, decide(ringOwnedBy(known = true)))
+        assertEquals(Action.START, decide(ringOwnedBy(known = false)))
+    }
+
+    @Test
+    fun `a call that becomes active holds Lock back, whoever owned the ring`() {
+        // Mutant: deciding once at the ring, or a time limit on the wait, would put Lock over the running call.
+        for (ringing in listOf(true, false)) {
+            assertEquals(Action.WAIT, decide(locked.copy(ringing = ringing, callRunning = true)))
+        }
+        assertEquals("the call has ended", Action.START, decide(locked))
+    }
+
+    @Test
     fun `the emergency dialer holds Lock back for five minutes, a call for as long as it runs`() {
         val limit = 5L * 60L * 1000L
         assertEquals(Action.WAIT, decide(locked.copy(sinceEmergencyDialerMs = 0)))
         assertEquals(Action.WAIT, decide(locked.copy(sinceEmergencyDialerMs = limit - 1)))
         assertEquals(Action.START, decide(locked.copy(sinceEmergencyDialerMs = limit)))
         assertEquals(Action.WAIT, decide(locked.copy(sinceEmergencyDialerMs = limit * 3, callRunning = true)))
+    }
+
+    @Test
+    fun `a Lock command waits for SOS, the emergency dialer and a call, also with the service running`() {
+        // Mutant: asking the service first would put Lock over SOS, because the command does not go through its rules.
+        for (running in listOf(false, true)) {
+            val state = locked.copy(serviceRunning = running)
+            assertFalse(LockRecoveryPolicy.holdsCommand(state))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sosOpen = true)))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(callRunning = true)))
+            assertTrue(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 0)))
+            assertFalse(LockRecoveryPolicy.holdsCommand(state.copy(sinceEmergencyDialerMs = 5L * 60L * 1000L)))
+        }
+    }
+
+    @Test
+    fun `a Lock command does not wait for the PIN screen or a ring`() {
+        assertFalse(LockRecoveryPolicy.holdsCommand(locked.copy(pinShowing = true)))
+        assertFalse(LockRecoveryPolicy.holdsCommand(locked.copy(ringing = true)))
     }
 
     @Test

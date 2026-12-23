@@ -93,6 +93,17 @@ class ServiceRecoveryWiringTest {
     }
 
     @Test
+    fun `a Lock command looks before it locks the phone or starts Lock`() {
+        // Mutant: lockNow() before the look turns the screen off during SOS.
+        val dispatcher = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt")
+        val raise = dispatcher.substringAfter("private fun raiseLock(").substringBefore("private fun waitWithLock(")
+        val look = raise.indexOf("LockRecovery.holdsCommand(context)")
+        assertTrue(look >= 0 && look < raise.indexOf("deviceAdmin.lockNow()"))
+        assertTrue(look < raise.indexOf("context.startActivity("))
+        assertFalse(dispatcher.replace(raise, "").contains("lockNow()\n"))
+    }
+
+    @Test
     fun `a ring tone alone is no call, any app can set it`() {
         // Mutant: an app that keeps the ring mode on would hold Lock back without end.
         val call = lockRecovery.substringAfter("private fun callRunning(").substringBefore("private fun start(")

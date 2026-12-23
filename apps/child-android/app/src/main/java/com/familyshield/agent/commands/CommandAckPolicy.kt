@@ -62,6 +62,9 @@ object CommandAckPolicy {
     /** Issue #231 review: `bonus_time`/`wind_down` arrived without a parseable minutes value. */
     const val REASON_INVALID_PAYLOAD = "invalid_payload"
 
+    /** The parent unlocked before a waiting `lock` was applied, so that lock never happened. */
+    const val REASON_LOCK_WITHDRAWN = "lock_withdrawn"
+
     /**
      * Runs [handler], turning a throw into [CommandOutcome.Refused] so the command is reported as
      * `failed` instead of crashing the poll loop. [onFailure] only logs; it does not change the ack.
