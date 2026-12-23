@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:familyshield_parent/features/alerts/sos_alert_actions.dart';
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart' show MapFocus, initialCameraFor;
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -44,6 +45,13 @@ void main() {
         'metadata': metadata,
         'createdAt': at,
       });
+
+  /// The notification body after its first sentence, "SOS pressed at …" (#2027), which has its own rows.
+  String afterPressed(String body) {
+    final end = body.indexOf('. ');
+    expect(end, greaterThan(0), reason: body);
+    return body.substring(end + 2);
+  }
 
   Map<String, dynamic> fixAgo(int minutes) => {
         'deviceId': 'dev-1',
@@ -103,10 +111,18 @@ void main() {
     });
   });
 
+  // Before the date words are loaded. Mutant: let the time throw, and the parent gets no SOS notification.
+  test('an SOS is shown without its time when the time cannot be written', () {
+    final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
+    expect(visible.body, 'Location from 3 min ago. Tap to see it on the map.');
+  });
+
   group('the notification body', () {
+    setUpAll(configureDateFormatting);
+
     test('says a place exists and how old it is, and carries no coordinates', () {
       final visible = VisibleAlert.from(sos(metadata: fixAgo(3)), l10n: en, isEnglish: true, now: alertAt);
-      expect(visible.body, 'Location from 3 min ago. Tap to see it on the map.');
+      expect(afterPressed(visible.body), 'Location from 3 min ago. Tap to see it on the map.');
       expect(visible.body, isNot(contains('25.276')));
       expect(visible.body, isNot(contains('51.521')));
     });
@@ -118,7 +134,7 @@ void main() {
         isEnglish: true,
         now: alertAt.add(const Duration(minutes: 10)),
       );
-      expect(visible.body, 'Location from 13 min ago. Tap to see it on the map.');
+      expect(afterPressed(visible.body), 'Location from 13 min ago. Tap to see it on the map.');
     });
 
     test('hours round down and the line says more than: 60, 119, 120, 182, 239', () {
@@ -147,8 +163,40 @@ void main() {
         isEnglish: true,
         now: alertAt,
       );
-      expect(visible.body, en.alertPushBodyGeneric);
+      expect(afterPressed(visible.body), en.alertPushBodyGeneric);
       expect(visible.title, en.alertTitleFor('sos', 'SOS from SM-F721B', isEnglish: true));
+    });
+
+    // Mutant: say when the notification was posted, or say nothing. A repeat that arrives hours later, or
+    // after an outage, would look like a new SOS (Ahmed, #2027). Local times, so the row holds in any zone.
+    test('starts with when the SOS was pressed, not when the notification arrived', () {
+      String body(AppLocalizations l10n, DateTime pressed, DateTime now) => VisibleAlert.from(
+            sos(metadata: fixAgo(3), at: pressed.toUtc().toIso8601String()),
+            l10n: l10n,
+            isEnglish: l10n.localeName == 'en',
+            now: now,
+          ).body;
+      const clock = '\u206614:05\u2069';
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      final sameDay = DateTime(2026, 12, 23, 18, 20);
+      expect(body(en, pressed, sameDay), startsWith('SOS pressed at $clock. Location from'));
+      expect(body(en, pressed, DateTime(2026, 12, 24, 13, 50)), startsWith('SOS pressed yesterday at $clock. '));
+      const first = {
+        'ar': 'تم الضغط على زر الاستغاثة الساعة $clock. ',
+        'fr': 'SOS déclenché à $clock. ',
+        'id': 'SOS ditekan pukul $clock. ',
+        'ms': 'SOS ditekan pada $clock. ',
+        'tr': 'SOS düğmesine saat $clock basıldı. ',
+        'ur': 'SOS بوقت $clock دبایا گیا۔ ',
+      };
+      for (final MapEntry(key: locale, value: sentence) in first.entries) {
+        expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
+      }
+    });
+
+    test('an SOS without a time says nothing about it', () {
+      final visible = VisibleAlert.from(sos(metadata: fixAgo(3), at: null), l10n: en, isEnglish: true, now: alertAt);
+      expect(visible.body, startsWith('Location from'));
     });
 
     test('another category with a point keeps the generic body', () {
@@ -165,7 +213,7 @@ void main() {
       // Pinned whole, per the Arabic Language Bureau: 1, 2, 3 and 11 minutes, the four CLDR categories
       // this app can meet. A change to any of these four is a decision, not a translation tweak.
       String body(int minutes) =>
-          VisibleAlert.from(sos(metadata: fixAgo(minutes)), l10n: ar, isEnglish: false, now: alertAt).body;
+          afterPressed(VisibleAlert.from(sos(metadata: fixAgo(minutes)), l10n: ar, isEnglish: false, now: alertAt).body);
 
       expect(body(1), 'سُجّل آخر موقع قبل دقيقة. اضغط لعرضه.');
       expect(body(2), 'سُجّل آخر موقع قبل دقيقتين. اضغط لعرضه.');

@@ -914,6 +914,7 @@
   "alertPushBodyGeneric": "Buka OSRA untuk melihat butiran.\nMelindungi keluarga anda setiap masa.",
   "alertSosWhereMinutes": "{n, plural, =1{Lokasi terakhir: {coords}, 1 min lalu} other{Lokasi terakhir: {coords}, {n} min lalu}}",
   "alertSosWhereHours": "{n, plural, =1{Lokasi terakhir: {coords}, lebih 1 jam lalu} other{Lokasi terakhir: {coords}, lebih {n} jam lalu}}",
+  "alertSosPressedWhen": "SOS ditekan {when}.",
   "alertSosLocationMinutes": "{n, plural, =1{Lokasi dari 1 min lalu. Ketik untuk melihat pada peta.} other{Lokasi dari {n} min lalu. Ketik untuk melihat pada peta.}}",
   "alertSosLocationHours": "{n, plural, =1{Lokasi dari lebih 1 jam lalu. Ketik untuk melihat pada peta.} other{Lokasi dari lebih {n} jam lalu. Ketik untuk melihat pada peta.}}",
   "alertLocationAccuracy": "ketepatan kira-kira {m} m",
