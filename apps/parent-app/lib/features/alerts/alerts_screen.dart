@@ -45,22 +45,38 @@ String formatAlertDetailTime(
   required AppLocalizations l10n,
   required String localeName,
   DateTime? now,
+}) =>
+    alertTimeByDay(createdAt,
+        localeName: localeName,
+        now: now,
+        today: l10n.alertAtTime,
+        yesterday: l10n.alertYesterdayAtTime,
+        onDate: l10n.alertOnDateAtTime);
+
+/// The clock time, and the date when it was neither today nor yesterday, put into the text for that day.
+String alertTimeByDay(
+  DateTime createdAt, {
+  required String localeName,
+  required DateTime? now,
+  required String Function(String time) today,
+  required String Function(String time) yesterday,
+  required String Function(String date, String time) onDate,
 }) {
   final localTime = createdAt.toLocal();
   final refLocal = (now ?? DateTime.now()).toLocal();
   final localDay = DateTime.utc(localTime.year, localTime.month, localTime.day);
-  final today = DateTime.utc(refLocal.year, refLocal.month, refLocal.day);
-  final yesterday =
+  final refDay = DateTime.utc(refLocal.year, refLocal.month, refLocal.day);
+  final dayBefore =
       DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
   final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
   final isolatedClock = ltrIsolate(clock);
 
-  if (localDay == today) {
-    return l10n.alertAtTime(isolatedClock);
+  if (localDay == refDay) {
+    return today(isolatedClock);
   }
-  if (localDay == yesterday) {
-    return l10n.alertYesterdayAtTime(isolatedClock);
+  if (localDay == dayBefore) {
+    return yesterday(isolatedClock);
   }
   final isRtl = isRtlLanguageCode(localeName);
   final sameYear = localTime.year == refLocal.year;
@@ -73,7 +89,7 @@ String formatAlertDetailTime(
   final dateLabel = normalizeDigits(
     DateFormat(pattern, resolvedLocale).format(localTime),
   );
-  return l10n.alertOnDateAtTime(dateLabel, isolatedClock);
+  return onDate(dateLabel, isolatedClock);
 }
 
 /// #1029: Returns true when [incoming] is a stale aggregate snapshot of [existing]

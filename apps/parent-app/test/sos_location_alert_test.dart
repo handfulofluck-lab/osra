@@ -7,6 +7,7 @@ import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart' show MapFocus, initialCameraFor;
 import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:familyshield_parent/push/sos_pressed_text.dart';
 import 'package:familyshield_parent/push/sos_fix_text.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
@@ -47,7 +48,7 @@ void main() {
         'createdAt': at,
       });
 
-  /// The notification body after its first sentence, "SOS pressed at …" (#2027), which has its own rows.
+  /// The notification body after its first sentence, "At 14:05." (#2027), which has its own rows.
   String afterPressed(String body) {
     final end = body.indexOf('. ');
     expect(end, greaterThan(0), reason: body);
@@ -180,15 +181,16 @@ void main() {
       const clock = '\u206614:05\u2069';
       final pressed = DateTime(2026, 12, 23, 14, 5);
       final sameDay = DateTime(2026, 12, 23, 18, 20);
-      expect(body(en, pressed, sameDay), startsWith('SOS pressed at $clock. Location from'));
-      expect(body(en, pressed, DateTime(2026, 12, 24, 13, 50)), startsWith('SOS pressed yesterday at $clock. '));
+      expect(body(en, pressed, sameDay), startsWith('At $clock. Location from'));
+      expect(body(en, pressed, DateTime(2026, 12, 24, 13, 50)), startsWith('Yesterday at $clock. Location from'));
+      expect(body(en, pressed, DateTime(2026, 12, 26, 13, 50)), startsWith('23 Dec at $clock. Location from'));
       const first = {
-        'ar': 'تم الضغط على زر الاستغاثة الساعة $clock. ',
-        'fr': 'SOS déclenché à $clock. ',
-        'id': 'SOS ditekan pukul $clock. ',
-        'ms': 'SOS ditekan pada $clock. ',
-        'tr': 'SOS düğmesine saat $clock basıldı. ',
-        'ur': 'SOS بوقت $clock دبایا گیا۔ ',
+        'ar': 'الساعة $clock. ',
+        'fr': 'À $clock. ',
+        'id': 'Pukul $clock. ',
+        'ms': 'Pada $clock. ',
+        'tr': 'Saat $clock. ',
+        'ur': 'بوقت $clock۔ ',
       };
       for (final MapEntry(key: locale, value: sentence) in first.entries) {
         expect(body(lookupAppLocalizations(Locale(locale)), pressed, sameDay), startsWith(sentence));
@@ -205,7 +207,7 @@ void main() {
       }
     });
 
-    // Mutant: read `createdAt`. An SOS that waited offline since 14:05 would read "SOS pressed at 22:00".
+    // Mutant: read `createdAt`. An SOS that waited offline since 14:05 would read "At 22:00".
     test('an SOS that waited offline shows when it was pressed, and that it arrived late', () {
       final pressed = DateTime(2026, 12, 23, 14, 5);
       final arrived = DateTime(2026, 12, 23, 22, 0);
@@ -220,20 +222,47 @@ void main() {
             isEnglish: l10n.localeName == 'en',
             now: arrived,
           ).body;
-      expect(body(en, late: true), startsWith('SOS pressed at $clock. It arrived late. Location from'));
-      expect(body(en, late: false), startsWith('SOS pressed at $clock. Location from'));
+      expect(body(en, late: true), startsWith('At $clock. Arrived late. Location from'));
+      expect(body(en, late: false), startsWith('At $clock. Location from'));
       const second = {
-        'ar': 'وصل التنبيه متأخرًا.',
-        'fr': 'L’alerte est arrivée en retard.',
-        'id': 'Peringatan tiba terlambat.',
-        'ms': 'Amaran tiba lewat.',
-        'tr': 'Uyarı geç ulaştı.',
-        'ur': 'الرٹ دیر سے پہنچا۔',
+        'ar': 'وصل متأخرًا.',
+        'fr': 'Arrivée en retard.',
+        'id': 'Tiba terlambat.',
+        'ms': 'Tiba lewat.',
+        'tr': 'Geç ulaştı.',
+        'ur': 'دیر سے پہنچا۔',
       };
       for (final MapEntry(key: locale, value: sentence) in second.entries) {
         final text = body(lookupAppLocalizations(Locale(locale)), late: true);
         expect(text, contains(clock));
         expect(text, contains(sentence));
+      }
+    });
+
+    // The open alert has room for the whole sentence. Mutant: show the short notification text there.
+    test('the open alert keeps the full sentence', () {
+      final pressed = DateTime(2026, 12, 23, 14, 5);
+      const clock = '\u206614:05\u2069';
+      String? text(String locale, {required bool late}) => sosPressedText(
+            sos(metadata: {
+              'sosPressedAt': pressed.toUtc().toIso8601String(),
+              if (late) 'sosArrivedLate': true,
+            }),
+            l10n: lookupAppLocalizations(Locale(locale)),
+            now: DateTime(2026, 12, 23, 22, 0),
+          );
+      const sentences = {
+        'en': ('SOS pressed at $clock.', 'It arrived late.'),
+        'ar': ('تم الضغط على زر الاستغاثة الساعة $clock.', 'وصل التنبيه متأخرًا.'),
+        'fr': ('SOS déclenché à $clock.', 'L’alerte est arrivée en retard.'),
+        'id': ('SOS ditekan pukul $clock.', 'Peringatan tiba terlambat.'),
+        'ms': ('SOS ditekan pada $clock.', 'Amaran tiba lewat.'),
+        'tr': ('SOS düğmesine saat $clock basıldı.', 'Uyarı geç ulaştı.'),
+        'ur': ('SOS بوقت $clock دبایا گیا۔', 'الرٹ دیر سے پہنچا۔'),
+      };
+      for (final MapEntry(key: locale, value: (first, second)) in sentences.entries) {
+        expect(text(locale, late: false), first);
+        expect(text(locale, late: true), '$first $second');
       }
     });
 

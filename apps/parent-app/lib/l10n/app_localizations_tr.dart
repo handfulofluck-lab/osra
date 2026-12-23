@@ -3407,6 +3407,36 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Saat $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Saat $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Dün saat $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Dün saat $time. Geç ulaştı.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date saat $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date saat $time. Geç ulaştı.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS düğmesine $when basıldı.';
   }

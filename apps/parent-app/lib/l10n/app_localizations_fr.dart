@@ -3446,6 +3446,36 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'À $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'À $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Hier à $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Hier à $time. Arrivée en retard.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'Le $date à $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'Le $date à $time. Arrivée en retard.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS déclenché $when.';
   }

@@ -118,7 +118,7 @@ class VisibleAlert {
       body = l10n.alertPushBodyGeneric;
     }
     try {
-      final pressed = sosPressedText(alert, l10n: l10n, now: now);
+      final pressed = sosPressedBanner(alert, l10n: l10n, now: now);
       if (pressed != null) body = '$pressed $body';
     } catch (_) {
       // An SOS without its time is better than no SOS: dates need locale data that may not be loaded.

@@ -3589,6 +3589,36 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'أمس الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'أمس الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return 'يوم $date الساعة $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return 'يوم $date الساعة $time. وصل متأخرًا.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'تم الضغط على زر الاستغاثة $when.';
   }

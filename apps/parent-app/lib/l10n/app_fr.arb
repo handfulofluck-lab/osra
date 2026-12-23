@@ -1883,6 +1883,12 @@
       }
     }
   },
+  "alertSosBannerToday": "À {time}.",
+  "alertSosBannerTodayLate": "À {time}. Arrivée en retard.",
+  "alertSosBannerYesterday": "Hier à {time}.",
+  "alertSosBannerYesterdayLate": "Hier à {time}. Arrivée en retard.",
+  "alertSosBannerDate": "Le {date} à {time}.",
+  "alertSosBannerDateLate": "Le {date} à {time}. Arrivée en retard.",
   "alertSosPressedWhen": "SOS déclenché {when}.",
   "@alertSosPressedWhen": {
     "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",

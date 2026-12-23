@@ -3420,6 +3420,36 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertSosBannerToday(String time) {
+    return 'Pada $time.';
+  }
+
+  @override
+  String alertSosBannerTodayLate(String time) {
+    return 'Pada $time. Tiba lewat.';
+  }
+
+  @override
+  String alertSosBannerYesterday(String time) {
+    return 'Semalam pada $time.';
+  }
+
+  @override
+  String alertSosBannerYesterdayLate(String time) {
+    return 'Semalam pada $time. Tiba lewat.';
+  }
+
+  @override
+  String alertSosBannerDate(String date, String time) {
+    return '$date jam $time.';
+  }
+
+  @override
+  String alertSosBannerDateLate(String date, String time) {
+    return '$date jam $time. Tiba lewat.';
+  }
+
+  @override
   String alertSosPressedWhen(String when) {
     return 'SOS ditekan $when.';
   }

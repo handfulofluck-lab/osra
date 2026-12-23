@@ -1,9 +1,9 @@
 import '../api/models.dart';
-import '../features/alerts/alerts_screen.dart' show formatAlertDetailTime;
+import '../features/alerts/alerts_screen.dart' show alertTimeByDay, formatAlertDetailTime;
 import '../l10n/l10n.dart';
 
 /// "SOS pressed at 14:05.", or "SOS pressed at 14:05. It arrived late." when it reached OSRA well after the press (#2027).
-/// One sentence for the notification and the open alert. Null for another kind of alert, or without a time.
+/// For the open alert. Null for another kind of alert, or without a time.
 String? sosPressedText(Alert alert,
     {required AppLocalizations l10n, DateTime? now}) {
   final pressedAt = alert.category == 'sos' ? alert.sosPressedAt : null;
@@ -13,4 +13,21 @@ String? sosPressedText(Alert alert,
   return alert.sosArrivedLate
       ? l10n.alertSosPressedLate(when)
       : l10n.alertSosPressedWhen(when);
+}
+
+/// The same for a notification, which already says "SOS pressed" in its title: "At 14:05." or "At 14:05. Arrived late."
+/// A closed notification shows one line, and the longer sentence lost its time there.
+String? sosPressedBanner(Alert alert,
+    {required AppLocalizations l10n, DateTime? now}) {
+  final pressedAt = alert.category == 'sos' ? alert.sosPressedAt : null;
+  if (pressedAt == null) return null;
+  final late = alert.sosArrivedLate;
+  return alertTimeByDay(pressedAt,
+      localeName: l10n.localeName,
+      now: now,
+      today: late ? l10n.alertSosBannerTodayLate : l10n.alertSosBannerToday,
+      yesterday: late
+          ? l10n.alertSosBannerYesterdayLate
+          : l10n.alertSosBannerYesterday,
+      onDate: late ? l10n.alertSosBannerDateLate : l10n.alertSosBannerDate);
 }
