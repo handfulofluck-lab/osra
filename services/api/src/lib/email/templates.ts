@@ -127,6 +127,11 @@ interface EmailCatalog {
   phoneChangedBody2: string;
   childDeletedFallbackChild: string;
   childDeletedFallbackActor: string;
+  helpRequestSubjectNamed: string;
+  helpRequestSubjectGeneric: string;
+  helpRequestBody1: string;
+  helpRequestBody2: string;
+  helpRequestCta: string;
   childDeletedSubject: string;
   childDeletedTitle: string;
   childDeletedBody: string;
@@ -753,6 +758,33 @@ export function childDeletedEmail(
     const c = catalogFor(lang);
     const child = trimmedChild ?? c.childDeletedFallbackChild;
     return interpolateText(c.childDeletedSubject, { child });
+  });
+  return { to, subject, html, text };
+}
+
+/**
+ * #2031: a child used "Ask for help". It says that there is a message and never what it says: a mailbox may be
+ * shared, and the child was told that only the named parents read it.
+ */
+export function helpRequestEmail(
+  to: string,
+  opts: { childName: string; link: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const name = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: name
+        ? interpolatePart(c.helpRequestSubjectNamed, { childName: isolatedNamePart(name) })
+        : c.helpRequestSubjectGeneric,
+      body: [c.helpRequestBody1, c.helpRequestBody2],
+      cta: { label: c.helpRequestCta, href: opts.link },
+    };
+  }, locale);
+  const subject = combineSubjects(locale, (lang) => {
+    const c = catalogFor(lang);
+    return name ? interpolateText(c.helpRequestSubjectNamed, { childName: textName(name) }) : c.helpRequestSubjectGeneric;
   });
   return { to, subject, html, text };
 }
