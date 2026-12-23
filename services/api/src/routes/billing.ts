@@ -148,8 +148,8 @@ async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | nu
  * Report a verified purchase through the seam, choosing the half its state belongs to.
  *
  * The seam's types make the choice impossible to get wrong: [revokeEntitlement] accepts only the states
- * that end a purchase. Answers the state the family ends up with, which is `refunded` when the store took
- * the money back earlier, whatever Play reports now.
+ * that end a purchase. Answers the state this purchase was stored with, not the one Play just reported: a
+ * refunded, replaced, elapsed or already newer purchase is answered as what it is.
  */
 async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause: string, at: string, log: Log): Promise<EntitlementState> {
   const base = {
@@ -163,19 +163,17 @@ async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause
     cause,
   };
   if (isRevoking(purchase.state)) {
-    await revokeEntitlement({ ...base, state: purchase.state });
-    return purchase.state;
+    return (await revokeEntitlement({ ...base, state: purchase.state })).state;
   }
   const outcome = await grantEntitlement({ ...base, state: purchase.state, replacesStoreRef: purchase.linkedStoreRef });
   if (outcome.result === "refunded") {
     log("billing.refunded_purchase_refused", { familyId, cause });
-    return "refunded";
   }
   if (outcome.duplicateOf) {
     // Karim, 18 December 2026: a double payment is recorded internally only. No refund, no extra notice.
     log("billing.duplicate_family_plan", { familyId, source: "google_play", other: outcome.duplicateOf });
   }
-  return purchase.state;
+  return outcome.state;
 }
 
 /** One status per typed refusal: 400 forged, 403 another family's, 503 Play's own trouble. */
@@ -208,15 +206,15 @@ function effectiveAt(storeTimeMillis: string | undefined, now: number = Date.now
 
 /**
  * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
- * would take away a plan the family has paid for over a retryable fault. Only a purchase that was just
- * granted is acknowledged, so an unpaid or refunded one never is.
+ * would take away a plan the family has paid for over a retryable fault. Acknowledging tells Play the plan was
+ * delivered, so it needs both: Play says the purchase is on now, and it is what gives this family its plan.
  *
  * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
  * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
  * tell Play we delivered the purchase.
  */
 async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending" || !isGranting(applied)) return;
+  if (purchase.acknowledgementState !== "pending" || !isGranting(purchase.state) || !isGranting(applied)) return;
   try {
     await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
     log(`billing.${path}.acknowledged`, { productId: purchase.productId });

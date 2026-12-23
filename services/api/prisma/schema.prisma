@@ -24,6 +24,7 @@ model Family {
   children  Child[]
   alerts    Alert[]
   purchases FamilyPurchase[]
+  replacedPurchases ReplacedPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -89,6 +90,21 @@ model RefundedPurchase {
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
   @@map("refunded_purchases")
+}
+
+/// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
+/// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
+/// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
+model ReplacedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  familyId     String   @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([source, storeRefHash, familyId])
+  @@index([familyId])
+  @@map("replaced_purchases")
 }
 
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or

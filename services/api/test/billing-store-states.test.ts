@@ -26,10 +26,12 @@ const ACCOUNT = "a".repeat(32);
 type Row = Record<string, any>;
 let rows: Row[];
 let refunded: Row[];
+let replaced: Row[];
 
 function installTables() {
   rows = [];
   refunded = [];
+  replaced = [];
   const key = (where: Row) => where.source_storeRefHash as { source: string; storeRefHash: string };
   const byKey = (table: Row[], where: Row) =>
     table.find((r) => r.source === key(where).source && r.storeRefHash === key(where).storeRefHash) ?? null;
@@ -53,6 +55,13 @@ function installTables() {
   prismaMock.refundedPurchase.findUnique.mockImplementation(async ({ where }: Row) => byKey(refunded, where));
   prismaMock.refundedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
     if (!byKey(refunded, where)) refunded.push(create);
+    return create;
+  });
+  const replacedRow = (where: Row) => replaced.find((r) =>
+    Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;
+  prismaMock.replacedPurchase.findUnique.mockImplementation(async ({ where }: Row) => replacedRow(where));
+  prismaMock.replacedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
+    if (!replacedRow(where)) replaced.push(create);
     return create;
   });
   prismaMock.family.findUnique.mockImplementation(async ({ where }: Row) =>
@@ -205,6 +214,73 @@ describe("a refund is final for its purchase", () => {
     playSays("t2", "ACTIVE");
     await app.verify("t2");
     expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+  });
+});
+
+describe("the store is told the plan was delivered only when it was", () => {
+  const dated = (expiryTime?: string) => ({ lineItems: [{ productId: PRODUCT, expiryTime, autoRenewingPlan: { autoRenewEnabled: true } }] });
+  const later = () => new Promise((r) => setTimeout(r, 5));
+
+  it("a replaced purchase, after its replacement was refunded", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE", { acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+    await app.verify("t1");
+    playSays("t2", "ACTIVE", { linkedPurchaseToken: "t1", acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+    await app.verify("t2");
+    await app.push(refund("t2"));
+    playSays("t1", "ACTIVE");
+    await later();
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "superseded" });
+    expect((await app.push(event("t1"))).statusCode).toBe(204);
+    expect(acknowledged).toEqual([]);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+  });
+
+  it("an older active notice against a newer hold", async () => {
+    const app = await start();
+    playSays("t1", "ON_HOLD");
+    await app.verify("t1");
+    playSays("t1", "ACTIVE");
+    await app.push(event("t1"), Date.now() - 60_000);
+    expect(acknowledged).toEqual([]);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "on_hold" });
+  });
+
+  it.each([["missing", undefined], ["past", PAST]])("an active purchase with a %s expiry", async (_name, expiry) => {
+    const app = await start();
+    playSays("t1", "ACTIVE", dated(expiry));
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "expired" });
+    await app.push(event("t1"));
+    expect(acknowledged).toEqual([]);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+  });
+
+  it("a purchase that does not qualify, though another one covers the family", async () => {
+    const app = await start();
+    playSays("t0", "ACTIVE", { acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+    await app.verify("t0");
+    playSays("t1", "ACTIVE", dated(PAST));
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "expired" });
+    expect(acknowledged).toEqual([]);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+  });
+
+  it("a purchase the store itself now reports as ended, though our newer row still reads active", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE", { acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+    await app.verify("t1");
+    playSays("t1", "EXPIRED");
+    await app.push(event("t1"), Date.now() - 60_000);
+    expect(acknowledged).toEqual([]);
+  });
+
+  it("but a purchase that is on is acknowledged, also by a later notice that changes nothing", async () => {
+    const app = await start();
+    playSays("t1", "ACTIVE", { acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" });
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "active" });
+    playSays("t1", "ACTIVE");
+    await app.push(event("t1"), Date.now() - 60_000);
+    expect(acknowledged).toEqual(["t1"]);
   });
 });
 
