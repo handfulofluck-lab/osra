@@ -108,6 +108,7 @@ class SosEscapeInstrumentedTest {
         val closePattern = Pattern.compile(Pattern.quote(closeText), Pattern.CASE_INSENSITIVE)
 
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            SosActivity.noteOpening() // as every SOS button does right before its start
             app.startActivity(
                 Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )

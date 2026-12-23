@@ -364,8 +364,8 @@ class SosActivity : ComponentActivity() {
 
         internal fun noteCounting() = opening.counting(SystemClock.elapsedRealtime())
 
-        /** Lock must not come up: SOS is visible, or was tapped and is about to be. */
-        val holdsLock: Boolean
+        /** SOS is visible, or was tapped and is about to be. Until it is closed, nothing of ours covers it or goes Home. */
+        val isOpenOrOpening: Boolean
             get() = isShowing || opening.isOpening(SystemClock.elapsedRealtime())
 
         /** The countdown was started a moment ago and SOS has not been closed since. */

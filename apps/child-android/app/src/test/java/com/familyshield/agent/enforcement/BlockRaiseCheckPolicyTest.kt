@@ -161,7 +161,7 @@ class BlockRaiseCheckPolicyTest {
             "childLeftAtMs = BlockScreenExit.leftAtMs",
             "?.isInteractive == true",
             "?.isKeyguardLocked == true",
-            "sosShowing = SosActivity.holdsLock",
+            "sosShowing = emergencyScreenOpen()",
             "inCall = calls.isRinging() || shadeAudioModeNormal() != true",
             "locked = LockActivity.isShowing || LockState.isActive(this) || isEffectiveLockActive()",
             "ringing = Ringer.isRinging",

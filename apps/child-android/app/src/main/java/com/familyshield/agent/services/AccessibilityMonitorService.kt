@@ -291,6 +291,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * now the only copy, and `classify()` reads it by the foreground package.
      */
     private val lastClassByPkg = HashMap<String, String>()
+    private val dialerWaitOver = Runnable { onUserPresentLockCheck() }
 
     /**
      * Issue #175: bounded re-raises of the lock overlay for a PiP / split screen state the platform may
@@ -544,19 +545,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Flip4, 11 Dec: a page a blocked category lists by path (reddit.com/r/lgbt) is left with Back, then Home
         // if Back did not leave it; the guard has already reported the attempt to the parent.
         searches.onAddressRead = { _, address ->
-            when (urlGuard.check(address)) {
-                com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> false
-                com.familyshield.agent.vpn.UrlCategoryGuard.Action.BACK -> {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    showPageBlockedToast()
-                    true
-                }
-                com.familyshield.agent.vpn.UrlCategoryGuard.Action.HOME -> {
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    showPageBlockedToast()
-                    true
-                }
-            }
+            leaveBlockedPage(urlGuard.check(address))
         }
         searches.onForegroundPageRead = { address -> siteVisits.observe(address) }
         // Issue #231 review: this callback is the system telling us it has bound the service, so it
@@ -786,6 +775,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeContentRecheck = null
         shadeFollowUp?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeFollowUp = null
+        main.removeCallbacks(dialerWaitOver)
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
@@ -1009,7 +999,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun enforceFilterRecovery(snapshot: WindowSnapshot, foreground: String?): Boolean {
         if (requiredGrantsIncompleteForPairedDevice() ||
             !VpnState.isFilterLost(this, settings, consentState) ||
-            isEffectiveLockActive() || Ringer.isRinging || SosActivity.isShowing ||
+            isEffectiveLockActive() || Ringer.isRinging || SosActivity.isOpenOrOpening ||
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         ) {
             updateFilterRecoveryCovers(emptySet())
@@ -1110,7 +1100,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             lockActive = LockState.isActive(this),
             ringing = Ringer.isRinging,
             keyguardLocked = keyguardLocked,
-            protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isShowing,
+            protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening,
             snapshot = snapshot,
             fallbackPackage = foreground,
             activeWindowClass = activeClass,
@@ -1145,13 +1135,31 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (blocked) blocker.showBlockScreen(pkg, window) else blocker.showTimeLimitScreen(pkg)
     }
 
+    /** Back would close an SOS screen that is opening, and Home would remove it, so neither is sent then. */
+    private fun leaveBlockedPage(action: com.familyshield.agent.vpn.UrlCategoryGuard.Action): Boolean {
+        val global = when (action) {
+            com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> return false
+            com.familyshield.agent.vpn.UrlCategoryGuard.Action.BACK -> GLOBAL_ACTION_BACK
+            com.familyshield.agent.vpn.UrlCategoryGuard.Action.HOME -> GLOBAL_ACTION_HOME
+        }
+        if (!emergencyScreenOpen()) {
+            performGlobalAction(global)
+            showPageBlockedToast()
+        }
+        return true
+    }
+
+    /** SOS, or a dialer that was just opened from Lock: no block screen over it and no Home of ours. */
+    private fun emergencyScreenOpen(): Boolean = SosActivity.isOpenOrOpening ||
+        com.familyshield.agent.commands.LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L
+
     /**
      * Issue #460: a launcher in front while a raise is deferred means the Home we asked for has landed,
      * so the block screen can go on top of it. Every event also advances the fallback, so a launcher
      * that reports nothing still gets the raise.
      */
     private fun advanceDeferredRaise(frontPackage: String?, snapshot: WindowSnapshot) {
-        if (SosActivity.isShowing) {
+        if (emergencyScreenOpen()) {
             cancelDeferredRaise()
             return
         }
@@ -1178,7 +1186,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * reports no event, that is the app staying blocked with no screen.
      */
     private fun raiseDeferredIfDue() {
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || emergencyScreenOpen()) {
             cancelDeferredRaise()
             return
         }
@@ -1234,7 +1242,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01: one more read of the windows for a late event, and the decision it leads to. */
     private fun readLateEventAgain() {
         val late = lateEvent ?: return
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.holdsLock) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || emergencyScreenOpen()) {
             endLateEventReads("cancelled")
             return
         }
@@ -1280,7 +1288,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
             }.getOrDefault(false),
             keyguardLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true,
-            sosShowing = SosActivity.holdsLock,
+            sosShowing = emergencyScreenOpen(),
             inCall = calls.isRinging() || shadeAudioModeNormal() != true || runCatching {
                 getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
             }.getOrDefault(false),
@@ -1337,7 +1345,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             cancelDeferredRaise()
             return false
         }
-        val sosShowing = SosActivity.isShowing
+        val sosShowing = emergencyScreenOpen()
         val found = VisibleBlockStep.decide(
             snapshot,
             active,
@@ -1377,6 +1385,11 @@ class AccessibilityMonitorService : AccessibilityService() {
             return false
         }
         var homeDeferred = false
+        // Asked again right before our own Home: SOS can be tapped while this event is being handled.
+        if (step.goHome && emergencyScreenOpen()) {
+            cancelDeferredRaise()
+            return false
+        }
         if (step.goHome) {
             endLateEventReads("replaced") // this Home is the decision
             // osra-security#186: the event-order trace needs our own Home decisions. Fixed words only, never a package.
@@ -1738,7 +1751,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 lockShowing = LockActivity.isShowing,
                 keyguardLocked = keyguardLocked,
                 resyncsDone = shadeResyncs,
-                sosShowing = SosActivity.isShowing,
+                sosShowing = SosActivity.isOpenOrOpening,
                 inCall = inCall,
                 pinGateShowing = GuardGateState.showing,
                 alarmRinging = Ringer.isRinging,
@@ -1764,7 +1777,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                             expandAccepted = true,
                             locked = isEffectiveLockActive(),
                             keyguardLocked = shadeKeyguardLocked(),
-                            sosShowing = SosActivity.isShowing,
+                            sosShowing = SosActivity.isOpenOrOpening,
                             inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), nowRinging),
                             pinGateShowing = GuardGateState.showing,
                             alarmRinging = Ringer.isRinging,
@@ -2564,7 +2577,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (!com.familyshield.agent.commands.LockActivity.isShowing &&
             !Ringer.isRinging &&
             !GuardGateState.showing &&
-            !SosActivity.isShowing
+            !SosActivity.isOpenOrOpening
         ) {
             return LockEnforcementPolicy.UNKNOWN_OWN_WINDOW_CLASS
         }
@@ -2578,6 +2591,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         lockRetryBudget.reset()
         lastReraiseMs = 0L
         val snapshot = windowSnapshot()
+        if (waitsForDialer(snapshot)) return
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val inCall = runCatching {
             getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
@@ -2590,7 +2604,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 alwaysAllowedPackages = alwaysAllowed,
                 ownWindowClass = resolveOwnLockWindowClass(),
                 lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
-                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock,
+                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening,
                 callRinging = calls.isRinging(),
                 inCall = inCall,
                 alarmRinging = Ringer.isRinging,
@@ -2606,6 +2620,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
     }
 
+    /** A dialer opened from Lock is about to be in front. Lock looks again when the wait is over. */
+    private fun waitsForDialer(snapshot: WindowSnapshot): Boolean {
+        val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
+        if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) opening.seen()
+        val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
+        if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) return false
+        main.removeCallbacks(dialerWaitOver)
+        main.postDelayed(dialerWaitOver, remainingMs)
+        return true
+    }
+
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) {
@@ -2615,11 +2640,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         // osra-security#95: never launch LockActivity while the system keyguard is still locked
         // (LockActivity defers to keyguard per #87, so launching over keyguard/AOD only burns lockRetryBudget).
         if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        if (waitsForDialer(snapshot)) return
         // Issue #1183: parent-configured always-allowed apps stay usable while locked, while any
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock
+        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,

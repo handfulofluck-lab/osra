@@ -111,7 +111,7 @@ object LocationOffController {
 
     fun launchBlockScreenIfAllowed(context: Context) {
         val appContext = context.applicationContext
-        if (LockState.isActive(appContext) || Ringer.isRinging || SosActivity.isShowing) return
+        if (LockState.isActive(appContext) || Ringer.isRinging || SosActivity.isOpenOrOpening) return
         val keyguardLocked = runCatching {
             appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
