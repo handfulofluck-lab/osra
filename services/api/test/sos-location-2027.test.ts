@@ -1,0 +1,126 @@
+// #2027: the fresh position a phone sends after an SOS reaches the alert, and so the later emails and texts.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { locationRoutes } from "../src/routes/location.js";
+import { publishFamilyEvent } from "../src/realtime/gateway.js";
+import { refreshOpenSosLocation, withFresherLocation } from "../src/lib/sosLocation.js";
+import { buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+
+vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
+vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+
+const SOS_AT = new Date("2026-12-23T10:00:00.000Z");
+const at = (seconds: number) => new Date(SOS_AT.getTime() + seconds * 1000);
+const OLD_PLACE = { lat: 25.1, lng: 55.1, accuracyM: 900, takenAt: at(-3600).toISOString(), ageSeconds: 3600 };
+const alertRow = (metadata: Record<string, unknown> = OLD_PLACE) => ({
+  id: "sos-1",
+  childId: "child-1",
+  deviceId: "device-1",
+  category: "sos",
+  acknowledged: false,
+  createdAt: SOS_AT,
+  metadata: { deviceId: "device-1", sosDeliverySeq: 1, ...metadata },
+});
+const ping = (seconds: number) => ({ lat: 25.2, lng: 55.3, accuracyM: 12, timestamp: at(seconds) });
+const who = { familyId: "fam-1", childId: "child-1", deviceId: "device-1" };
+
+describe("fresh location on an open SOS (#2027)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    vi.mocked(publishFamilyEvent).mockClear();
+  });
+
+  it("replaces an older place and keeps every other field", () => {
+    expect(withFresherLocation(alertRow(), ping(8), at(10))).toEqual({
+      deviceId: "device-1",
+      sosDeliverySeq: 1,
+      lat: 25.2,
+      lng: 55.3,
+      accuracyM: 12,
+      takenAt: at(8).toISOString(),
+      ageSeconds: 0,
+    });
+  });
+
+  it("gives a place to an SOS that had none", () => {
+    expect(withFresherLocation(alertRow({}), ping(8), at(10))).toMatchObject({ lat: 25.2, lng: 55.3 });
+  });
+
+  // Mutant: take whatever ping came last. The phone uploads buffered, older pings too.
+  it("ignores a ping that is older than the stored place, long before the SOS, or from the future", () => {
+    const fresh = alertRow({ ...OLD_PLACE, takenAt: at(20).toISOString() });
+    expect(withFresherLocation(fresh, ping(8), at(30))).toBeNull();
+    expect(withFresherLocation(alertRow({}), ping(-600), at(10))).toBeNull();
+    expect(withFresherLocation(alertRow(), ping(600), at(10))).toBeNull();
+  });
+
+  it("looks only at open SOS alerts from the same phone in the last 30 minutes, and tells the Parent app", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    await refreshOpenSosLocation(who, ping(8), at(10));
+    expect(prismaMock.alert.findMany.mock.calls[0][0].where).toEqual({
+      childId: "child-1",
+      deviceId: "device-1",
+      category: "sos",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: { gte: at(10 - 1800) },
+    });
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    expect(publishFamilyEvent).toHaveBeenCalledWith(
+      "fam-1",
+      expect.objectContaining({ type: "alert", payload: expect.objectContaining({ id: "sos-1" }) }),
+    );
+  });
+
+  // Mutant: write without comparing. A reminder that ran in between would lose its sequence number.
+  it("keeps a reminder's sequence number when both write at once", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
+    prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    prismaMock.alert.findFirst.mockResolvedValue(alertRow({ ...OLD_PLACE, sosDeliverySeq: 2 }));
+    await refreshOpenSosLocation(who, ping(8), at(10));
+    const [first, second] = prismaMock.alert.updateMany.mock.calls.map((c: unknown[]) => c[0] as any);
+    expect(first.where.metadata.equals.sosDeliverySeq).toBe(1);
+    expect(second.where.metadata.equals.sosDeliverySeq).toBe(2);
+    expect(second.data.metadata).toMatchObject({ sosDeliverySeq: 2, lat: 25.2 });
+  });
+
+  it("stops when a parent dismisses the SOS in between", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([alertRow()]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    await refreshOpenSosLocation(who, ping(8), at(10));
+    expect(prismaMock.alert.updateMany).toHaveBeenCalledTimes(1);
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
+  });
+
+  it("takes the newest ping of an upload, and a failure never fails the upload", async () => {
+    const now = Date.now();
+    const sosAt = new Date(now - 60_000);
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
+    prismaMock.device.findUnique.mockResolvedValue({ id: "device-1", childId: "child-1" });
+    prismaMock.geofence.findMany.mockResolvedValue([]);
+    prismaMock.locationPing.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "p", ...data }));
+    prismaMock.alert.findMany.mockResolvedValue([{ ...alertRow({}), createdAt: sosAt }]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    const app = await buildApp(locationRoutes, "/v1/location");
+    const send = () =>
+      app.inject({
+        method: "POST",
+        url: "/v1/location/ping",
+        headers: deviceHeader(app, { deviceId: "device-1", childId: "child-1", familyId: "fam-1" }),
+        payload: {
+          pings: [
+            { lat: 25.2, lng: 55.3, accuracyM: 12, timestamp: new Date(now - 5_000).toISOString() },
+            { lat: 24.0, lng: 54.0, accuracyM: 50, timestamp: new Date(now - 50_000).toISOString() },
+          ],
+        },
+      });
+    expect((await send()).statusCode).toBe(201);
+    expect(prismaMock.alert.updateMany.mock.calls[0][0].data.metadata).toMatchObject({ lat: 25.2, lng: 55.3 });
+
+    prismaMock.alert.findMany.mockRejectedValue(new Error("db down"));
+    expect((await send()).statusCode).toBe(201);
+    await app.close();
+  });
+});

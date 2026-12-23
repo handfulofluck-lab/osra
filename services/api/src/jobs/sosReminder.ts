@@ -153,7 +153,11 @@ export async function runSosReminderSweep(
     const claim = await redis.set(claimKey, nowIso, "EX", claimTtlSeconds, "NX").catch(() => null);
     if (claim !== "OK") continue;
 
-    const nextMetadata = nextSosReminderMetadata(row.metadata, nowIso);
+    // Read again just before the write: a fresh position may have reached the alert since the sweep began (#2027).
+    const current = await Promise.resolve(
+      prisma.alert.findUnique({ where: { id: row.id }, select: { metadata: true } }),
+    ).catch(() => null);
+    const nextMetadata = nextSosReminderMetadata(current?.metadata ?? row.metadata, nowIso);
     const updated = await prisma.alert.updateMany({
       where: { id: row.id, acknowledged: false },
       data: { metadata: nextMetadata as Prisma.InputJsonValue },

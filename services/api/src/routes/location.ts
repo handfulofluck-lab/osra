@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
 import { geofenceTransition, pickTransitionPair, type GeofencePoint } from "../lib/geo.js";
 import { publishChildRules } from "../lib/ruleSync.js";
+import { refreshOpenSosLocation } from "../lib/sosLocation.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
@@ -329,6 +330,12 @@ export async function locationRoutes(app: FastifyInstance) {
       payload: { childId: effectiveChildId, ts: freshest.timestamp },
       ts: new Date().toISOString(),
     }).catch(() => undefined);
+
+    // #2027: the phone sends a fresh position right after an SOS; put it on the open alert.
+    await refreshOpenSosLocation(
+      { familyId: child.familyId, childId: effectiveChildId, deviceId: effectiveDeviceId },
+      freshest,
+    );
 
     return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length });
   });
