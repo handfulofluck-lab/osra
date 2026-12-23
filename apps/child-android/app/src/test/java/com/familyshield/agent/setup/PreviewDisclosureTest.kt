@@ -6,59 +6,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ADR-0076 (#1981): an agreement counts for exactly one disclosure id, and only once it is on disk.
+ * ADR-0076 (#1981): a passed notice counts for exactly one disclosure id, and only once it is on disk.
  *
  * Mutants:
- * - `agreed` ignores the id, or treats a missing id as agreed -> [an agreement covers one id only] fails.
- * - `recordAgreement` ignores the result of `commit` -> [a write that fails is not an agreement] fails.
+ * - `passed` ignores the id, or treats a missing id as passed -> [a tap covers one id only] fails.
+ * - `recordPassed` ignores the result of `commit` -> [a write that fails does not count] fails.
  * - Leave out `forget()` after a failed write -> the same row fails.
- * - Let a store that throws escape or count -> [a store that cannot be read means not agreed] fails.
+ * - Let a store that throws escape or count -> [a store that cannot be read means not passed] fails.
  */
 class PreviewDisclosureTest {
 
     @Test
-    fun `nothing is agreed before a tap, and an agreement covers one id only`() {
+    fun `nothing is passed before a tap, and a tap covers one id only`() {
         val prefs = FakePrefs()
         val disclosure = PreviewDisclosure(prefs)
-        for (id in listOf(null, "", "a")) assertFalse("$id", disclosure.agreed(id))
+        for (id in listOf(null, "", "a")) assertFalse("$id", disclosure.passed(id))
 
-        assertTrue(disclosure.recordAgreement("a"))
-        assertTrue(disclosure.agreed("a"))
+        assertTrue(disclosure.recordPassed("a"))
+        assertTrue(disclosure.passed("a"))
         // The server names another id after a new pairing, or after consent is withdrawn and given again.
-        for (id in listOf("b", null, "")) assertFalse("$id", disclosure.agreed(id))
-        assertTrue("it survives a restart", PreviewDisclosure(prefs).agreed("a"))
+        for (id in listOf("b", null, "")) assertFalse("$id", disclosure.passed(id))
+        assertTrue("it survives a restart", PreviewDisclosure(prefs).passed("a"))
 
-        assertTrue(disclosure.recordAgreement("b"))
-        assertFalse("an older id never counts again", disclosure.agreed("a"))
+        assertTrue(disclosure.recordPassed("b"))
+        assertFalse("an older id never counts again", disclosure.passed("a"))
         disclosure.forget()
-        assertFalse(disclosure.agreed("b"))
+        assertFalse(disclosure.passed("b"))
     }
 
     @Test
-    fun `a tap without an id from the server is not an agreement`() {
+    fun `a tap without an id from the server does not count`() {
         val prefs = FakePrefs()
-        for (id in listOf(null, "")) assertFalse(PreviewDisclosure(prefs).recordAgreement(id))
+        for (id in listOf(null, "")) assertFalse(PreviewDisclosure(prefs).recordPassed(id))
         assertTrue(prefs.values.isEmpty())
     }
 
     @Test
-    fun `a write that fails is not an agreement, now or later`() {
+    fun `a write that fails does not count, now or later`() {
         val prefs = FakePrefs()
         prefs.commits = false
         val disclosure = PreviewDisclosure(prefs)
-        assertFalse(disclosure.recordAgreement("a"))
+        assertFalse(disclosure.recordPassed("a"))
         // Android keeps the value in memory after a refused write.
-        assertFalse(disclosure.agreed("a"))
+        assertFalse(disclosure.passed("a"))
     }
 
     @Test
-    fun `a store that cannot be read means not agreed`() {
+    fun `a store that cannot be read means not passed`() {
         val prefs = FakePrefs()
         val disclosure = PreviewDisclosure(prefs)
-        assertTrue(disclosure.recordAgreement("a"))
+        assertTrue(disclosure.recordPassed("a"))
         prefs.broken = true
-        assertFalse(disclosure.agreed("a"))
-        assertFalse(disclosure.recordAgreement("a"))
+        assertFalse(disclosure.passed("a"))
+        assertFalse(disclosure.recordPassed("a"))
         disclosure.forget()
     }
 

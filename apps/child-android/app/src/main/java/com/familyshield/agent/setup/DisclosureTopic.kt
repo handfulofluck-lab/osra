@@ -47,7 +47,7 @@ enum class DisclosureTopic(
 
     /**
      * ADR-0076 (#1981), Google Play edition only. Nothing opens it yet: the listener part adds the route. Unlike the
-     * others, the agreement is remembered, under the server's disclosure id ([PreviewDisclosure]).
+     * others, the tap is remembered, under the server's disclosure id ([PreviewDisclosure]).
      */
     MESSAGE_PREVIEWS(
         titleRes = R.string.disclosure_preview_title,

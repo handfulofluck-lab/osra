@@ -505,4 +505,9 @@
     <string name="oem_hint_coloros_battery">ColorOS: buka pengaturan baterai dan aplikasi untuk \"OSRA Kids\", lalu izinkan aktivitas latar belakang dan mulai otomatis.</string>
     <string name="device_admin_add_explanation">OSRA memerlukan izin admin perangkat untuk mencegah aplikasi ini dicopot pemasangannya dan mengunci perangkat saat orang tuamu meminta.</string>
     <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
+    <string name="disclosure_preview_title">Pratinjau pesan masuk</string>
+    <string name="disclosure_preview_what">Jika orang tuamu mengaktifkannya, OSRA Kids membaca teks pratinjau pesan masuk yang muncul di notifikasi dari aplikasi obrolan yang dipilih orang tuamu.</string>
+    <string name="disclosure_preview_why">OSRA Kids mengirim teks pratinjau ke OSRA untuk pemeriksaan keamanan. Pertama, OSRA Kids mengganti nomor telepon, alamat email, dan deretan angka panjang yang dikenalinya di dalam teks pesan. OSRA Kids juga mengirim nama atau nomor pengirim jika ditampilkan, dan bagian ini tidak disembunyikan. Jika sebuah pesan tampak mengkhawatirkan, orang tuamu dapat menerima peringatan berisi kutipan singkat serta nama atau nomor pengirim.</string>
+    <string name="disclosure_preview_exclusions">Pemeriksaan pratinjau pesan tidak memeriksa pesan yang kamu kirim, isi foto, video, atau pesan suara, maupun notifikasi dari aplikasi lain.</string>
+    <string name="disclosure_preview_control">Fitur ini opsional dan awalnya nonaktif. Orang tuamu dapat menonaktifkan pemeriksaan pratinjau pesan atau mencabut persetujuan.</string>
 </resources>
