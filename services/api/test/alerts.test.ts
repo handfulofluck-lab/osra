@@ -1353,6 +1353,7 @@ describe("SOS location on an internal alert (issue #672)", () => {
       sosDeliverySeq: 1,
       sosLastRemindedAt: expect.any(String),
       sosRemindedCount: 0,
+      sosPlan: 2,
     });
     await app.close();
   });
