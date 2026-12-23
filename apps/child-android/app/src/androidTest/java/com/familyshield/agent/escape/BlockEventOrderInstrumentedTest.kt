@@ -51,9 +51,12 @@ class BlockEventOrderInstrumentedTest {
             "  100.300  900  900 I OsraBlockTrace: raise com.example.private",
             "  100.400  900  900 I OsraBlockTrace: check start=1200 reads=9",
             "  100.400  900  900 I OsraBlockTrace: check after=1200",
+            "  100.410  900  900 I OsraBlockTrace: hold start",
+            "  100.660  900  900 I OsraBlockTrace: hold end=launcher reads=1 after=250",
+            "  100.670  900  900 I OsraBlockTrace: hold end=com.example.game reads=1 after=250",
         )
         assertEquals(
-            "+100 service home seq=1 source=window pending=false | +110 service home seq=1 accepted=true | +200 service raise | +400 service check start=1200 reads=9 | +400 service check after=1200",
+            "+100 service home seq=1 source=window pending=false | +110 service home seq=1 accepted=true | +200 service raise | +400 service check start=1200 reads=9 | +400 service check after=1200 | +410 service hold start | +660 service hold end=launcher reads=1 after=250",
             BlockEventOrder.summarize(lines, emptySet(), startMs = 100_000, endMs = 101_000),
         )
     }
