@@ -63,8 +63,8 @@ python -m eval.preview_redaction.pack --container NAME --image sha256:... --setu
 - The command is one string, because the image starts with `sh -c`.
 - `setup.sh` writes the serving file and checks the settings digest. It is private. Keep it, and the output, out of
   this repository. If it fails, the task ends before the runner starts.
-- The platform takes 8,192 characters for all overrides together. The command measures the whole value and refuses a
-  longer one. The setup step has a little under 800 characters.
+- The platform documents 8,192 characters for all overrides together but refused 8,046, so the limit here is 7,900. The command measures the whole value and refuses a
+  longer one. The runner travels without its comments, which leaves the setup step more than 1,000 characters.
 - The runner reads the image digest from the platform before the first message and again at the end. If it is missing,
   malformed or not the one given with `--image`, there is no result.
 - The runner also stops when the two settings names are missing, or the file does not match its pin.

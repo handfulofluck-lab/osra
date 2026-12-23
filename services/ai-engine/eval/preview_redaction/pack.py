@@ -12,6 +12,7 @@ prints, out of the public repository.
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import json
 import shlex
@@ -20,8 +21,9 @@ from pathlib import Path
 
 from eval.preview_redaction.run import SETS, checked_digest
 
-# The platform's limit for everything in `overrides`, with the JSON characters around it.
-MAX_CHARS = 8192
+# The platform documents 8,192 characters for everything in `overrides`, but refused a value of 8,046 and took one of
+# 7,923 (staging, 23 Dec 2026). So stay clearly below.
+MAX_CHARS = 7900
 
 BOOT = (
     "import base64,json,os,subprocess,sys,tempfile,zlib;"
@@ -33,9 +35,20 @@ BOOT = (
 )
 
 
+def without_comments(source: str) -> str:
+    """The same program without docstrings and comment lines, to save room. The code lines stay exactly as written."""
+    drop = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) is not None:
+            drop.update(range(node.body[0].lineno, node.body[0].end_lineno + 1))
+    lines = enumerate(source.splitlines(), 1)
+    return "\n".join(line for n, line in lines if n not in drop and line.strip() and not line.lstrip().startswith("#")) + "\n"
+
+
 def runner(image: str, name: str = "pairs") -> list[str]:
     here = Path(__file__).parent
     files = {f: (here / f).read_bytes().replace(b"\r\n", b"\n").decode("utf-8") for f in ("run.py", SETS[name][0])}
+    files["run.py"] = without_comments(files["run.py"])
     packed = base64.b85encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode("utf-8"), 9)).decode("ascii")
     return ["python", "-c", BOOT % (packed, name, checked_digest(image))]
 
@@ -49,7 +62,7 @@ def overrides(container: str, image: str, setup: str, name: str = "pairs") -> st
     script = "set -e\n" + setup.replace("\r\n", "\n").rstrip() + "\nexec " + shlex.join(runner(image, name))
     out = json.dumps({"containerOverrides": [{"name": container, "command": [script]}]})
     if len(out) > MAX_CHARS:
-        raise SystemExit(f"the overrides have {len(out)} characters; the platform takes {MAX_CHARS}")
+        raise SystemExit(f"the overrides have {len(out)} characters; the limit is {MAX_CHARS}")
     return out
 
 

@@ -1,5 +1,6 @@
 """The paired preview evaluation (ADR-0076, #1981). No real model is loaded; each test names what it guards."""
 
+import ast
 import json
 import os
 import re
@@ -255,10 +256,24 @@ def test_a_route_that_differs_from_the_expected_language_is_inconclusive():
     assert result["outcome"] == "wrong_route" and ev.judge("safe", result) == "inconclusive"
 
 
+def test_the_packed_runner_is_the_same_program_without_its_comments():
+    # Mutant: drop a code line in without_comments -> the two trees differ.
+    def code(source):
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) is not None:
+                node.body = node.body[1:]
+        return ast.dump(tree)
+
+    source = Path(ev.__file__).read_text(encoding="utf-8")
+    packed = pack.without_comments(source)
+    assert code(packed) == code(source) and len(packed) < len(source)
+
+
 def test_the_size_limit_covers_the_setup_step_and_the_json_around_it():
     base = len(pack.overrides("engine", IMAGE, "true"))
     room = pack.MAX_CHARS - base
-    assert room > 400, "too little room for the setup step"
+    assert pack.MAX_CHARS == 7900 and room > 1000, "too little room for the setup step"
     assert len(pack.overrides("engine", IMAGE, "true" + "x" * room)) == pack.MAX_CHARS
     with pytest.raises(SystemExit, match="characters"):
         pack.overrides("engine", IMAGE, "true" + "x" * (room + 1))
