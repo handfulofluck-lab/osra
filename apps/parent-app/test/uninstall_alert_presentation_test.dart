@@ -1,6 +1,5 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
-import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
