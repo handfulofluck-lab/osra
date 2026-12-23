@@ -469,6 +469,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // A new pairing starts protected: the end belonged to the old one.
+            it.remove(KEY_PROTECTION_END)
             // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)

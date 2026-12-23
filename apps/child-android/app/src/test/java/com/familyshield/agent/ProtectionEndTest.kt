@@ -23,11 +23,11 @@ import org.mockito.Mockito
 class ProtectionEndTest {
 
     private fun body(mark: String, extra: String = "") = """{"error":"parental_consent_required","childId":"c"$mark$extra}"""
-    private val final = body(""","protectionEnded":true,"endKind":"final"""")
+    private val finalEnd = body(""","protectionEnded":true,"endKind":"final"""")
 
     @Test
     fun `only the server's real mark is an end`() {
-        assertEquals(Kind.FINAL, ProtectionEnd.parse(428, final)!!.kind)
+        assertEquals(Kind.FINAL, ProtectionEnd.parse(428, finalEnd)!!.kind)
         assertEquals(Kind.PAUSE, ProtectionEnd.parse(428, body(""","protectionEnded":true,"endKind":"pause""""))!!.kind)
         assertNull("a plain 428", ProtectionEnd.parse(428, body(""))!!.kind)
         for (wrong in listOf("\"true\"", "1", "false", "null", "[true]", "{}")) {
@@ -48,7 +48,7 @@ class ProtectionEndTest {
 
     @Test
     fun `no other status says anything, whatever its body`() {
-        for (status in listOf(200, 401, 403, 404, 429, 500, 503)) assertNull("$status", ProtectionEnd.parse(status, final))
+        for (status in listOf(200, 401, 403, 404, 429, 500, 503)) assertNull("$status", ProtectionEnd.parse(status, finalEnd))
     }
 
     @Test
@@ -92,7 +92,7 @@ class ProtectionEndTest {
     @Test
     fun `a final end pauses, is stored, releases, and gives up the removal protection`() = quietly {
         val consent = state()
-        consent.onReadRefused(428, final)
+        consent.onReadRefused(428, finalEnd)
         assertTrue(consent.isPaused())
         assertTrue(consent.removalReleased())
         assertEquals(listOf(Kind.FINAL), released)
@@ -125,7 +125,7 @@ class ProtectionEndTest {
         val consent = state()
         consent.onPollStatus(428)
         consent.onCommand("consent_revoked")
-        consent.onReadRefused(503, final)
+        consent.onReadRefused(503, finalEnd)
         assertNull(consent.protectionEnd())
         assertTrue(released.isEmpty())
     }
