@@ -30,7 +30,11 @@ import com.familyshield.agent.data.WindowReason
 import com.familyshield.agent.enforcement.AppBlocker
 import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
 import com.familyshield.agent.enforcement.BedtimeLockPolicy
+import com.familyshield.agent.enforcement.BlockRaiseCheck
+import com.familyshield.agent.enforcement.BlockRaiseCheckPolicy
 import com.familyshield.agent.enforcement.BlockRaisePolicy
+import com.familyshield.agent.enforcement.LateEventRead
+import com.familyshield.agent.enforcement.BlockScreenExit
 import com.familyshield.agent.enforcement.BypassAlertFloor
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.FilterRecoveryPolicy
@@ -73,6 +77,7 @@ import com.familyshield.agent.social.SocialCapture
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.telemetry.FOREGROUND_HEARTBEAT_MS
 import com.familyshield.agent.telemetry.UsageReporter
+import com.familyshield.agent.ui.request.AskParentActivity
 import com.familyshield.agent.vpn.FilterVpnService
 import com.familyshield.agent.vpn.SuggestiveSiteVisitReporter
 import com.familyshield.agent.vpn.VpnState
@@ -343,6 +348,21 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** Issue #460: the fallback that raises the deferred block screen when no launcher event arrives. */
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val deferredRaise = Runnable { raiseDeferredIfDue() }
+
+    /** #741 AB01/AB05: the raise to check once, as package and monotonic time ([raiseAgainIfLost]). */
+    private var raiseToCheck: Pair<String, Long>? = null
+    private val raiseCheck = Runnable { raiseAgainIfLost() }
+
+    /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
+    private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
+    private var lateEvent: LateEvent? = null
+    private val lateEventRead = Runnable { readLateEventAgain() }
+
+    /** Set by an instrumented test only, to stand for an Android that names no window. */
+    private var snapshotForTest: ((WindowSnapshot) -> WindowSnapshot)? = null
+
+    /** osra-security#186: numbers our own Home decisions in the block trace. */
+    private var homeSeq = 0
 
     private fun effectiveLockMode(): String =
         BedtimeLockOverrideStore.resolveEffectiveMode(
@@ -1163,6 +1183,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * Issue #460: show the screen a blocked package gets, once it is time to show it.
      */
     private fun raiseBlockOrTimeLimit(pkg: String, blocked: Boolean, window: WindowReason? = null) {
+        Log.i(BLOCK_TRACE_TAG, "raise") // osra-security#186: see the Home line in enforceVisibleBlocks
         // The policy owns the spacing (1 s); AppBlocker's own 2 s debounce would halve it.
         blocker.clearDebounce(pkg)
         media.onRaise(pkg) // #444 C4: pause the blocked app's media when its screen goes up
@@ -1192,7 +1213,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             nowMs = System.currentTimeMillis(),
         ) ?: return
         main.removeCallbacks(deferredRaise)
-        raiseBlockOrTimeLimit(deferred.pkg, deferred.blocked, deferred.window)
+        raiseDeferred(deferred)
     }
 
     /**
@@ -1213,14 +1234,118 @@ class AccessibilityMonitorService : AccessibilityService() {
         // buried by it. Wait a bounded number of ticks (BlockRaisePolicy.fallbackTick), then raise anyway.
         val stillVisible = runCatching { fullScreenWindowOf(windowSnapshot(), pendingPkg) }.getOrDefault(false)
         when (val step = blockRaisePolicy.fallbackTick(pendingPkgStillVisible = stillVisible)) {
-            is BlockRaisePolicy.FallbackStep.Raise ->
-                raiseBlockOrTimeLimit(step.raise.pkg, step.raise.blocked, step.raise.window)
+            is BlockRaisePolicy.FallbackStep.Raise -> raiseDeferred(step.raise)
             BlockRaisePolicy.FallbackStep.Wait -> {
                 main.removeCallbacks(deferredRaise)
                 main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)
             }
             BlockRaisePolicy.FallbackStep.Idle -> Unit
         }
+    }
+
+    /**
+     * #741 AB01/AB05: a raise that followed our own Home. In the normal layout the spacing to the next Home
+     * counts from now, and the screen is checked once in case that Home still lands on top of it.
+     */
+    private fun raiseDeferred(raise: BlockRaisePolicy.PendingRaise) {
+        raiseBlockOrTimeLimit(raise.pkg, raise.blocked, raise.window)
+        if (raise.layout != WindowLayout.NORMAL) return
+        blockRaisePolicy.noteRaised(raise.pkg, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        raiseToCheck = raise.pkg to SystemClock.elapsedRealtime()
+        main.removeCallbacks(raiseCheck)
+        main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)
+    }
+
+    private fun cancelRaiseCheck() {
+        main.removeCallbacks(raiseCheck)
+        raiseToCheck = null
+    }
+
+    /** #741 AB01: start the reads for [pkg]. Further events for it neither restart nor add to them. */
+    private fun startLateEventReads(pkg: String) {
+        if (lateEvent?.pkg == pkg) return
+        endLateEventReads("replaced")
+        lateEvent = LateEvent(pkg, SystemClock.elapsedRealtime())
+        Log.i(BLOCK_TRACE_TAG, "hold start")
+        main.postDelayed(lateEventRead, LateEventRead.READ_EVERY_MS)
+    }
+
+    /** Every end is logged with its reason, so no wait can end without a decision (Ahmed, osra-security#186). */
+    private fun endLateEventReads(why: String) {
+        main.removeCallbacks(lateEventRead)
+        val late = lateEvent ?: return
+        lateEvent = null
+        Log.i(BLOCK_TRACE_TAG, "hold end=$why reads=${late.reads} after=${SystemClock.elapsedRealtime() - late.sinceMs}")
+    }
+
+    /** #741 AB01: one more read of the windows for a late event, and the decision it leads to. */
+    private fun readLateEventAgain() {
+        val late = lateEvent ?: return
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
+            endLateEventReads("cancelled")
+            return
+        }
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        val snapshot = windowSnapshot()
+        late.reads++
+        val result = LateEventRead.decide(snapshot, late.pkg, packageName, packageFacts.homePackages(), late.reads)
+        if (result == LateEventRead.Result.READ_AGAIN) {
+            main.postDelayed(lateEventRead, LateEventRead.READ_EVERY_MS)
+            return
+        }
+        endLateEventReads(result.word)
+        when (result) {
+            LateEventRead.Result.NAMED, LateEventRead.Result.OTHER, LateEventRead.Result.UNREADABLE ->
+                enforceVisibleBlocks(snapshot, snapshot.activePackage ?: late.pkg, windowsReadAgain = true)
+            else -> Unit // our screen or the launcher is in front, and the running check stays
+        }
+    }
+
+    /** #741 AB01/AB05: one check, one extra raise, no Home; [BlockRaiseCheckPolicy] holds every condition. */
+    private fun raiseAgainIfLost() {
+        val (pkg, raisedAtMs) = raiseToCheck ?: return
+        raiseToCheck = null
+        val startedMs = SystemClock.elapsedRealtime()
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        val snapshot = windowSnapshot()
+        val verdict = rules.verdict(pkg)
+        val check = BlockRaiseCheck(
+            raisedAtMs = raisedAtMs,
+            nowMs = SystemClock.elapsedRealtime(),
+            launcherInFront = snapshot.layout == WindowLayout.NORMAL &&
+                snapshot.activePackage in packageFacts.homePackages(),
+            ownWindowShowing = snapshot.activePackage == packageName ||
+                snapshot.windows.any { it.packageName == packageName },
+            stillBlocked = verdict.decision != RuleRepository.Decision.ALLOW,
+            consentPaused = consentState.isPaused(),
+            paired = settings.isPairedSync(),
+            setupComplete = !requiredGrantsIncompleteForPairedDevice(),
+            childLeftAtMs = BlockScreenExit.leftAtMs,
+            screenOn = runCatching {
+                getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
+            }.getOrDefault(false),
+            keyguardLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true,
+            sosShowing = SosActivity.isShowing,
+            inCall = calls.isRinging() || shadeAudioModeNormal() != true || runCatching {
+                getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+            }.getOrDefault(false),
+            locked = LockActivity.isShowing || LockState.isActive(this) || isEffectiveLockActive(),
+            ringing = Ringer.isRinging,
+            askParentShowing = AskParentActivity.isShowing,
+            parentPinShowing = GuardGateState.showing,
+            filterRecoveryNeeded = VpnState.isFilterLost(this, settings, consentState),
+            permissionPromptShowing = BlockRaiseCheckPolicy.isPermissionPrompt(snapshot.activePackage) ||
+                snapshot.windows.any { BlockRaiseCheckPolicy.isPermissionPrompt(it.packageName) },
+        )
+        // Timer delay and our own reading apart (Ahmed, osra-security#186): slow reads would be ours to fix.
+        Log.i(BLOCK_TRACE_TAG, "check start=${startedMs - raisedAtMs} reads=${SystemClock.elapsedRealtime() - startedMs}")
+        Log.i(BLOCK_TRACE_TAG, "check after=${check.nowMs - raisedAtMs}") // how late the timer ran
+        if (check.nowMs - raisedAtMs > BlockRaiseCheckPolicy.CHECK_WINDOW_MS) Log.i(BLOCK_TRACE_TAG, "check late")
+        if (!BlockRaiseCheckPolicy.shouldRaiseAgain(check)) return
+        Log.i(BLOCK_TRACE_TAG, "raise again")
+        blocker.raiseAgain(pkg, blocked = verdict.decision == RuleRepository.Decision.BLOCK, window = verdict.reason)
     }
 
     /** #741 AB01: [pkg] still has a full-screen (non-PiP) window, so a Home sent for it has not landed. */
@@ -1237,6 +1362,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun cancelDeferredRaise() {
         main.removeCallbacks(deferredRaise)
         blockRaisePolicy.clearPendingRaise()
+        cancelRaiseCheck()
+        endLateEventReads("cancelled")
     }
 
     /**
@@ -1249,7 +1376,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * Returns true when this call sent Home and deferred the raise, so the caller does not advance that
      * raise in the same event (#741 AB01: that Home cannot have landed yet).
      */
-    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?): Boolean {
+    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?, windowsReadAgain: Boolean = false): Boolean {
         // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
         if (requiredGrantsIncompleteForPairedDevice()) {
             pipCover.update(null)
@@ -1266,6 +1393,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             policy = blockRaisePolicy,
             nowMs = System.currentTimeMillis(),
             sosShowing = sosShowing,
+            elapsedMs = SystemClock.elapsedRealtime(),
+            windowsReadAgain = windowsReadAgain,
         )
         if (found == null) {
             pipCover.update(null)
@@ -1285,8 +1414,25 @@ class AccessibilityMonitorService : AccessibilityService() {
             cancelDeferredRaise()
             return false
         }
+        if (layout == WindowLayout.NORMAL && !step.raise) {
+            // #741 AB01/AB05: a raise is pending for another app; show this one's name when it ends.
+            blockRaisePolicy.retargetPending(pkg, decision == RuleRepository.Decision.BLOCK, verdict.reason)
+                ?.let(media::onRaise) // #444 C4: the first app's media still pauses
+        }
+        if (step.readAgain) {
+            startLateEventReads(pkg)
+            return false
+        }
         var homeDeferred = false
-        if (step.goHome) performGlobalAction(GLOBAL_ACTION_HOME)
+        if (step.goHome) {
+            endLateEventReads("replaced") // this Home is the decision
+            // osra-security#186: the event-order trace needs our own Home decisions. Fixed words only, never a package.
+            val source = if (snapshot.activePackage == active) "window" else "event"
+            val seq = ++homeSeq
+            Log.i(BLOCK_TRACE_TAG, "home seq=$seq source=$source pending=${blockRaisePolicy.pendingRaise() != null}")
+            val accepted = performGlobalAction(GLOBAL_ACTION_HOME)
+            Log.i(BLOCK_TRACE_TAG, "home seq=$seq accepted=$accepted")
+        }
         if (step.raise) {
             if (pipWindow != null) dismissPictureInPicture(pkg)
             val blocked = decision == RuleRepository.Decision.BLOCK
@@ -1295,7 +1441,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 // the launcher landed on top of the block screen — 4 of 4 on the Flip4, and the child
                 // saw no "blocked by your parent" screen at all. The raise now waits for the launcher's
                 // own window event, with a fallback for launchers that never report one.
-                blockRaisePolicy.noteHomeSent(pkg, blocked, System.currentTimeMillis(), verdict.reason)
+                blockRaisePolicy.noteHomeSent(pkg, blocked, System.currentTimeMillis(), verdict.reason, layout, SystemClock.elapsedRealtime())
+                cancelRaiseCheck() // this Home gets its own raise, and that raise its own check
                 homeDeferred = true
                 main.removeCallbacks(deferredRaise)
                 main.postDelayed(deferredRaise, BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS)
@@ -1491,7 +1638,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 runCatching { window.recycle() }
             }
         }
-        return WindowSnapshot(active, visible)
+        val snapshot = WindowSnapshot(active, visible)
+        return snapshotForTest?.invoke(snapshot) ?: snapshot
     }
 
     /**
@@ -2983,6 +3131,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     companion object {
         private const val TAG = "AccessibilityMonitor"
+
+        /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
+        private const val BLOCK_TRACE_TAG = "OsraBlockTrace"
 
         internal const val SHADE_RECHECK_MS = 250L
         internal const val SHADE_LATE_RECHECK_MS = 700L
