@@ -840,11 +840,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Centang kotak untuk mengonfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
-  String get p04AgeLabel => 'Usia';
+  String birthYearExample(String year) {
+    return 'Contoh: $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Masukkan usia antara $min hingga $max.';
+  String p04BirthYearRange(String min, String max) {
+    return 'Masukkan tahun lahir antara $min hingga $max.';
   }
 
   @override

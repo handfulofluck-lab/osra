@@ -53,7 +53,7 @@ void main() {
 
   Future<void> fillValid(WidgetTester tester) async {
     await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
-    await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), '12');
+    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '2014');
   }
 
   Future<void> submit(WidgetTester tester) async {
@@ -78,22 +78,22 @@ void main() {
   });
 
   testWidgets(
-      'blank, zero, eighteen and non-numeric ages never fall back to the current year',
+      'blank, adult, this-year, age-like and non-numeric years never fall back to the current year',
       (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
-    for (final age in ['', '0', '18', 'not-a-number']) {
+    for (final year in ['', '0', '12', '2008', '2026', 'not-a-number']) {
       await tester.enterText(
           find.byKey(const ValueKey('p04ChildName')), 'Alex');
-      await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), age);
+      await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), year);
       await submit(tester);
-      expect(posts(api), isEmpty, reason: 'age $age');
+      expect(posts(api), isEmpty, reason: 'year $year');
       final field =
-          tester.widget<TextField>(find.byKey(const ValueKey('p04ChildAge')));
+          tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear')));
       expect(
         field.decoration?.errorText,
-        'Enter an age from \u{2066}1\u{2069} to \u{2066}17\u{2069}.',
-        reason: 'age $age',
+        'Enter a birth year between \u{2066}2009\u{2069} and \u{2066}2025\u{2069}.',
+        reason: 'year $year',
       );
     }
   });
@@ -102,21 +102,35 @@ void main() {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
     await tester.tap(find.byKey(const ValueKey('p04ChildName')));
-    await tester.tap(find.byKey(const ValueKey('p04ChildAge')));
+    await tester.tap(find.byKey(const ValueKey('p04ChildBirthYear')));
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(find.byKey(const ValueKey('p04ChildName'))).decoration?.errorText,
       en.onboardingChildNameRequired,
     );
 
-    await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), '0');
+    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '0');
     await tester.tap(find.byKey(const ValueKey('p04ChildName')));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<TextField>(find.byKey(const ValueKey('p04ChildAge'))).decoration?.errorText,
-      'Enter an age from \u{2066}1\u{2069} to \u{2066}17\u{2069}.',
+      tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear'))).decoration?.errorText,
+      'Enter a birth year between \u{2066}2009\u{2069} and \u{2066}2025\u{2069}.',
     );
     expect(posts(api), isEmpty);
+  });
+
+  // #1372. 2009 is also the oldest year accepted: 2008 turns 18 in 2026 and the server would refuse it.
+  testWidgets('the year typed in Arabic digits is stored as typed, not worked out from an age',
+      (tester) async {
+    final api = FakeApiClient(standardRoutes());
+    await pumpForm(tester, api);
+    await fillValid(tester);
+    await tester.enterText(
+        find.byKey(const ValueKey('p04ChildBirthYear')), '٢٠٠٩');
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await submit(tester);
+    expect((posts(api).single.body as Map)['birthYear'], 2009);
   });
 
   testWidgets('valid non-US submission sends the exact body once',
@@ -272,7 +286,7 @@ void main() {
     // add-child attestation is the guardian checkbox, not a choice of verification method.
     expect(find.byType(DropdownButtonFormField<String>), findsNothing,
         reason: 'the add-child screen must not offer the verification-method picker');
-    expect(find.byKey(const ValueKey('p04ChildAge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p04ChildBirthYear')), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingBirthYear')), findsNothing);
     expect(find.byKey(const ValueKey('onboardingJurisdiction')), findsNothing);
   });
@@ -314,39 +328,38 @@ void main() {
     expect(find.text(en.p04AddTitle), findsOneWidget);
   });
 
-  // Mutant: reverting `labelText: l10n.p04AgeLabel` back to `l10n.p04AgeRange(...)`
-  // fails `find.text('Age')` and duplicates the range sentence twice on invalid age (B1).
+  // Mutant: using the range sentence as the label fails the first label check and shows it twice (B1).
   testWidgets(
-      'B1 Age field uses short Age label with number keyboard and shows range sentence once as error',
+      'B1 birth year field uses the short label with number keyboard and shows range sentence once as error',
       (tester) async {
     final api = FakeApiClient(standardRoutes());
     await pumpForm(tester, api);
 
-    final ageField =
-        tester.widget<TextField>(find.byKey(const ValueKey('p04ChildAge')));
-    expect(ageField.keyboardType, TextInputType.number);
-    expect(find.text(en.p04AgeLabel), findsOneWidget);
-    expect(find.textContaining('Enter an age from'), findsNothing);
+    final yearField =
+        tester.widget<TextField>(find.byKey(const ValueKey('p04ChildBirthYear')));
+    expect(yearField.keyboardType, TextInputType.number);
+    expect(find.text(en.birthYearLabel), findsOneWidget);
+    expect(find.textContaining('Enter a birth year between'), findsNothing);
 
-    await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), '99');
+    await tester.enterText(find.byKey(const ValueKey('p04ChildBirthYear')), '99');
     await tester.ensureVisible(find.byKey(const ValueKey('p04Submit')));
     await tester.tap(find.byKey(const ValueKey('p04Submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text(en.p04AgeLabel), findsOneWidget);
-    expect(find.textContaining('Enter an age from'), findsOneWidget);
+    expect(find.text(en.birthYearLabel), findsOneWidget);
+    expect(find.textContaining('Enter a birth year between'), findsOneWidget);
   });
 
-  testWidgets('Arabic catalog carries the same P-04 keys and age placeholders',
+  testWidgets('Arabic catalog carries the same P-04 keys and birth year placeholders',
       (tester) async {
     final ar = lookupAppLocalizations(const Locale('ar'));
-    expect(ar.p04AgeLabel, 'العمر');
+    expect(ar.birthYearLabel, 'سنة الميلاد');
     expect(ar.p04WhatWeCollect, isNotEmpty);
     expect(ar.p04GuardianConfirm, isNotEmpty);
     expect(ar.p04GuardianRequired, isNotEmpty);
     expect(ar.p04AddTitle, isNotEmpty);
-    expect(ar.p04AgeRange('1', '17'), contains('1'));
-    expect(ar.p04AgeRange('1', '17'), contains('17'));
+    expect(ar.p04BirthYearRange('2008', '2025'), contains('2008'));
+    expect(ar.p04BirthYearRange('2008', '2025'), contains('2025'));
   });
 }
 

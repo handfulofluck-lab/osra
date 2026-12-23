@@ -1482,17 +1482,17 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
-  /// No description provided for @p04AgeLabel.
+  /// No description provided for @birthYearExample.
   ///
   /// In en, this message translates to:
-  /// **'Age'**
-  String get p04AgeLabel;
+  /// **'For example, {year}'**
+  String birthYearExample(String year);
 
-  /// No description provided for @p04AgeRange.
+  /// No description provided for @p04BirthYearRange.
   ///
   /// In en, this message translates to:
-  /// **'Enter an age from {min} to {max}.'**
-  String p04AgeRange(String min, String max);
+  /// **'Enter a birth year between {min} and {max}.'**
+  String p04BirthYearRange(String min, String max);
 
   /// No description provided for @p04AddTitle.
   ///

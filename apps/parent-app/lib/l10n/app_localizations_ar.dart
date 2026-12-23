@@ -860,11 +860,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.';
 
   @override
-  String get p04AgeLabel => 'العمر';
+  String birthYearExample(String year) {
+    return 'مثال: $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'أدخل عمرًا من $min إلى $max.';
+  String p04BirthYearRange(String min, String max) {
+    return 'أدخل سنة ميلاد بين $min و$max.';
   }
 
   @override

@@ -838,11 +838,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
 
   @override
-  String get p04AgeLabel => 'Yaş';
+  String birthYearExample(String year) {
+    return 'Örneğin: $year';
+  }
 
   @override
-  String p04AgeRange(String min, String max) {
-    return '$min ile $max arasında bir yaş girin.';
+  String p04BirthYearRange(String min, String max) {
+    return '$min ile $max arasında bir doğum yılı girin.';
   }
 
   @override

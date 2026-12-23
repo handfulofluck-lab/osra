@@ -460,9 +460,10 @@
   "p04WhatWeCollect": "Ce que nous collectons",
   "p04GuardianConfirm": "Je suis le parent ou le tuteur légal de cet enfant.",
   "p04GuardianRequired": "Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.",
-  "p04AgeLabel": "Âge",
-  "p04AgeRange": "Entrez un âge de {min} à {max}.",
-  "@p04AgeRange": {
+  "birthYearExample": "Par exemple : {year}",
+  "@birthYearExample": {"placeholders": {"year": {"type": "String"}}},
+  "p04BirthYearRange": "Entrez une année de naissance entre {min} et {max}.",
+  "@p04BirthYearRange": {
     "placeholders": {
       "min": {
         "type": "String"

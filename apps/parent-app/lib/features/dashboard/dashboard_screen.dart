@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -849,6 +848,7 @@ class AddChildDialog extends ConsumerStatefulWidget {
 class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   final _name = TextEditingController();
   final _birthYear = TextEditingController();
+  String? _birthYearError;
   bool _affirmed = false;
   late String _jurisdiction;
   bool _consentDone = false;
@@ -873,6 +873,12 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   void _recordConsent() => setState(() => _consentDone = true);
 
   Future<void> _createChild() async {
+    // #1372: an empty or mistyped year used to be stored as the current year, which made the child a baby
+    // for every age rule. Say so and send nothing.
+    final birthYearError =
+        childBirthYearError(context.l10n, _birthYear.text, ref.read(clockProvider)());
+    setState(() => _birthYearError = birthYearError);
+    if (birthYearError != null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -880,7 +886,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
     try {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
-        'birthYear': int.tryParse(normalizeDigits(_birthYear.text.trim())) ?? DateTime.now().year,
+        'birthYear': parseBirthYear(_birthYear.text),
         'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
       });
       ref.invalidate(familyProvider);
@@ -955,12 +961,19 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
               ),
               const SizedBox(height: AppSpace.md),
               TextField(
+                key: const ValueKey('addChildBirthYear'),
                 controller: _birthYear,
                 keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  if (_birthYearError != null) setState(() => _birthYearError = null);
+                },
                 decoration: InputDecoration(
                   labelText: l10n.birthYearLabel,
                   border: const OutlineInputBorder(),
-                  hintText: '${DateTime.now().year}',
+                  helperText: birthYearExampleText(l10n, ref.read(clockProvider)()),
+                  helperMaxLines: 3,
+                  errorText: _birthYearError,
+                  errorMaxLines: 4,
                 ),
               ),
             ],
