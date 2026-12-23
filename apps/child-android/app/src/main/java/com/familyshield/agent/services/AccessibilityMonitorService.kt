@@ -1209,6 +1209,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun raiseAgainIfLost() {
         val (pkg, raisedAtMs) = raiseToCheck ?: return
         raiseToCheck = null
+        val startedMs = SystemClock.elapsedRealtime()
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         val snapshot = windowSnapshot()
@@ -1241,6 +1242,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             permissionPromptShowing = BlockRaiseCheckPolicy.isPermissionPrompt(snapshot.activePackage) ||
                 snapshot.windows.any { BlockRaiseCheckPolicy.isPermissionPrompt(it.packageName) },
         )
+        // Timer delay and our own reading apart (Ahmed, osra-security#186): slow reads would be ours to fix.
+        Log.i(BLOCK_TRACE_TAG, "check start=${startedMs - raisedAtMs} reads=${SystemClock.elapsedRealtime() - startedMs}")
         Log.i(BLOCK_TRACE_TAG, "check after=${check.nowMs - raisedAtMs}") // how late the timer ran
         if (check.nowMs - raisedAtMs > BlockRaiseCheckPolicy.CHECK_WINDOW_MS) Log.i(BLOCK_TRACE_TAG, "check late")
         if (!BlockRaiseCheckPolicy.shouldRaiseAgain(check)) return
