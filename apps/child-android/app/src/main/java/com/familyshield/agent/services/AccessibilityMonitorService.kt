@@ -834,7 +834,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 callRinging = calls.isRinging(),
             )
         ) {
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            performShadeDismiss()
             noteShade("trigger")
             if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
@@ -1537,7 +1537,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val task = Runnable {
             setShadePulse(slot, null)
             if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            performShadeDismiss()
             noteShade("pulse $slot")
             if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()
         }
@@ -1573,7 +1573,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             if (!go) return@Runnable
             if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             shadeFollowUps += 1
-            val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            val dismissed = performShadeDismiss()
             // A missing service or failed read counts as locked (no re-sync); no read here can stop the follow-up chain.
             val keyguardLocked = shadeKeyguardLocked()
             // A fresh read of the focused window, after the dismissal; any failure leaves the facts null (no match).
@@ -1621,7 +1621,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                             pinGateShowing = GuardGateState.showing,
                             alarmRinging = Ringer.isRinging,
                         )
-                        val again = if (go2) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else null
+                        val again = if (go2) performShadeDismiss() else null
                         noteShade("resync dismiss=$again go=$go2 ${shadeWindowFacts()}")
                         // #741 E06 on main 7fedb137: SystemUI accepted the expand yet still refused the dismissal, so the
                         // accessibility action is not registered at all. osra-security#161: no global BACK. Instead, a
@@ -2597,7 +2597,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             apiLevel = Build.VERSION.SDK_INT,
             callRinging = calls.isRinging(),
         ) {
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            performShadeDismiss()
             noteShade("trigger")
             if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
@@ -2608,6 +2608,35 @@ class AccessibilityMonitorService : AccessibilityService() {
             scheduleShadeRecheck(delayMs = SHADE_TAIL_RECHECK_MS, slot = ShadePulse.TAIL)
             scheduleShadeRecheck(delayMs = SHADE_FINAL_RECHECK_MS, slot = ShadePulse.FINAL)
         }
+    }
+
+    /**
+     * #741 AL01 E06: routes every shade-dismiss request through one call site so debug
+     * instrumentation can observe the first request's return value and post-call action-15
+     * presence with zero release-build overhead or behavior change.
+     */
+    private fun performShadeDismiss(): Boolean {
+        val returned = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        if (com.familyshield.agent.BuildConfig.DEBUG) {
+            val current = shadeSwipeProbe
+            if (current.dismissCalls == 0) {
+                val hasAction15 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching {
+                        systemActions.any { it.id == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE }
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                shadeSwipeProbe = ShadeSwipeProbeSnapshot(
+                    dismissCalls = 1,
+                    firstDismissReturned = returned,
+                    firstPostCallHasAction15 = hasAction15,
+                )
+            } else {
+                shadeSwipeProbe = current.copy(dismissCalls = current.dismissCalls + 1)
+            }
+        }
+        return returned
     }
 
     override fun onInterrupt() = Unit
@@ -2690,6 +2719,22 @@ class AccessibilityMonitorService : AccessibilityService() {
          * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when
          * device Lock activates while [com.familyshield.agent.enforcement.LockForceCloseFlags.enabled] is true.
          */
+        /** #741 AL01 E06: closed-vocabulary observation of the first shade-dismiss request (debug builds only). */
+        internal data class ShadeSwipeProbeSnapshot(
+            val dismissCalls: Int,
+            val firstDismissReturned: Boolean?,
+            val firstPostCallHasAction15: Boolean?,
+        )
+
+        @Volatile
+        private var shadeSwipeProbe = ShadeSwipeProbeSnapshot(0, null, null)
+
+        internal fun resetShadeSwipeProbeForTest() {
+            shadeSwipeProbe = ShadeSwipeProbeSnapshot(0, null, null)
+        }
+
+        internal fun shadeSwipeProbeSnapshot(): ShadeSwipeProbeSnapshot = shadeSwipeProbe
+
         /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"

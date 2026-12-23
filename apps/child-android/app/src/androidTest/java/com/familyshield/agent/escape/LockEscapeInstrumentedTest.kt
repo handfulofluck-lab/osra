@@ -205,6 +205,191 @@ class LockEscapeInstrumentedTest {
     }
 
     /**
+     * #741 row AL01 (E06 finger-swipe notification shade): swiping down from the status bar while
+     * locked must collapse the notification shade and return focus to LockActivity on every
+     * measured round, without requiring any Home fallback.
+     *
+     * Supports `-Pandroid.testInstrumentationRunnerArguments.e06SwipeRounds=N` (default 1 in PR
+     * CI; 20 for multi-round verification), counting attempts where the swipe did not open the
+     * panel as `NOT_MEASURED` strictly separate from measured pass/fail counts.
+     *
+     * Mutants that break this test:
+     * 1. Disabling ShadePolicy.shouldCollapse or performShadeDismiss() while LockState is active ->
+     *    panel remains open at end (`panelOpenAtEnd=true`, `failed > 0`).
+     * 2. Removing the swipe gesture -> `measured == 0 < targetMeasured` (`meetsTarget=false`).
+     */
+    @Test
+    fun al01_e06_swipeNotificationShadeCollapsesAndStaysLocked() {
+        val pidBefore = Process.myPid()
+        val lockTitle = targetContext.getString(R.string.lock_locked_title)
+        val pkg = targetContext.packageName
+        val targetMeasured = InstrumentationRegistry.getArguments()
+            .getString("e06SwipeRounds")
+            ?.toIntOrNull()
+            ?.coerceIn(1, 50)
+            ?: 1
+        val maxTries = maxOf(targetMeasured * 2, 40)
+
+        val lockActivity = lockDeviceAndAwaitOverlay()
+        val width = device.displayWidth.coerceAtLeast(320)
+        val height = device.displayHeight.coerceAtLeast(640)
+        val swipeX = width / 4
+        val swipeEndY = (height * 6) / 10
+        val swipeCmd = "input swipe $swipeX 2 $swipeX $swipeEndY 250"
+
+        val records = mutableListOf<com.familyshield.agent.security.E06SwipeRowSummary.RoundRecord>()
+        var measuredCount = 0
+
+        for (attempt in 1..maxTries) {
+            if (measuredCount >= targetMeasured) break
+
+            val initialFocusLatch = java.util.concurrent.CountDownLatch(1)
+            val focusLostLatch = java.util.concurrent.CountDownLatch(1)
+            val focusRegainedLatch = java.util.concurrent.CountDownLatch(1)
+            val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val focusLostAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+            val focusRegainedAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+
+            val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    initialFocusLatch.countDown()
+                    if (armed.get() && focusLostLatch.count == 0L) {
+                        focusRegainedAtMs.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
+                        focusRegainedLatch.countDown()
+                    }
+                } else if (armed.get()) {
+                    focusLostAtMs.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
+                    focusLostLatch.countDown()
+                }
+            }
+
+            instrumentation.runOnMainSync {
+                lockActivity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+                if (lockActivity.hasWindowFocus()) {
+                    initialFocusLatch.countDown()
+                }
+            }
+
+            try {
+                if (!initialFocusLatch.await(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
+                    if (!lockActivity.hasWindowFocus()) {
+                        val rec = com.familyshield.agent.security.E06SwipeRowSummary.RoundRecord(
+                            attempt = attempt,
+                            measuredIndex = null,
+                            outcome = com.familyshield.agent.security.E06SwipeRowSummary.AttemptOutcome.NOT_MEASURED,
+                            firstPostCallHasAction15 = null,
+                            firstDismissReturned = null,
+                            dismissCalls = 0,
+                            panelOpenAtEnd = false,
+                            lockReturned = false,
+                            elapsedMs = null,
+                        )
+                        records.add(rec)
+                        android.util.Log.i("OSRA_E06_SWIPE", com.familyshield.agent.security.E06SwipeRowSummary.formatRoundLine(rec))
+                        continue
+                    }
+                }
+
+                com.familyshield.agent.services.AccessibilityMonitorService.resetShadeSwipeProbeForTest()
+                val swipeStartMs = android.os.SystemClock.elapsedRealtime()
+                armed.set(true)
+                EscapeTestSupport.runShell(instrumentation, swipeCmd)
+
+                val lostFocus = focusLostLatch.await(2_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                val probeAfterSwipe = com.familyshield.agent.services.AccessibilityMonitorService.shadeSwipeProbeSnapshot()
+                val visibleAfterSwipe = com.familyshield.agent.security.E06SwipeRowSummary.isShadeVisibleInWindowDump(
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") }.getOrNull(),
+                ) == true
+                val panelOpened = lostFocus || probeAfterSwipe.dismissCalls > 0 || visibleAfterSwipe
+
+                if (!panelOpened) {
+                    val rec = com.familyshield.agent.security.E06SwipeRowSummary.RoundRecord(
+                        attempt = attempt,
+                        measuredIndex = null,
+                        outcome = com.familyshield.agent.security.E06SwipeRowSummary.AttemptOutcome.NOT_MEASURED,
+                        firstPostCallHasAction15 = null,
+                        firstDismissReturned = null,
+                        dismissCalls = 0,
+                        panelOpenAtEnd = false,
+                        lockReturned = lockActivity.hasWindowFocus(),
+                        elapsedMs = null,
+                    )
+                    records.add(rec)
+                    android.util.Log.i("OSRA_E06_SWIPE", com.familyshield.agent.security.E06SwipeRowSummary.formatRoundLine(rec))
+                    continue
+                }
+
+                measuredCount += 1
+                val regainedFocus = if (lostFocus) {
+                    focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                } else {
+                    lockActivity.hasWindowFocus()
+                }
+                val lockTitleVisible = regainedFocus &&
+                    device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
+                val endMs = if (focusRegainedAtMs.get() > 0L) {
+                    focusRegainedAtMs.get()
+                } else {
+                    android.os.SystemClock.elapsedRealtime()
+                }
+                val startRefMs = if (focusLostAtMs.get() > 0L) focusLostAtMs.get() else swipeStartMs
+                val elapsedMs = (endMs - startRefMs).coerceAtLeast(0L)
+
+                val visibleAtEnd = com.familyshield.agent.security.E06SwipeRowSummary.isShadeVisibleInWindowDump(
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") }.getOrNull(),
+                )
+                val panelOpenAtEnd = (visibleAtEnd == true) || !regainedFocus
+                val lockReturned = regainedFocus && lockTitleVisible && LockActivity.isShowing && LockState.isActive(app)
+                val finalProbe = com.familyshield.agent.services.AccessibilityMonitorService.shadeSwipeProbeSnapshot()
+                val outcome = com.familyshield.agent.security.E06SwipeRowSummary.classifyAttempt(
+                    panelOpened = true,
+                    panelOpenAtEnd = panelOpenAtEnd,
+                    lockReturned = lockReturned,
+                )
+
+                val rec = com.familyshield.agent.security.E06SwipeRowSummary.RoundRecord(
+                    attempt = attempt,
+                    measuredIndex = measuredCount,
+                    outcome = outcome,
+                    firstPostCallHasAction15 = finalProbe.firstPostCallHasAction15,
+                    firstDismissReturned = finalProbe.firstDismissReturned,
+                    dismissCalls = finalProbe.dismissCalls,
+                    panelOpenAtEnd = panelOpenAtEnd,
+                    lockReturned = lockReturned,
+                    elapsedMs = elapsedMs,
+                )
+                records.add(rec)
+                android.util.Log.i("OSRA_E06_SWIPE", com.familyshield.agent.security.E06SwipeRowSummary.formatRoundLine(rec))
+
+                if (panelOpenAtEnd) {
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
+                }
+            } finally {
+                runCatching {
+                    instrumentation.runOnMainSync {
+                        lockActivity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+                    }
+                }
+            }
+        }
+
+        val aggregate = com.familyshield.agent.security.E06SwipeRowSummary.aggregate(targetMeasured, records)
+        val summaryLine = com.familyshield.agent.security.E06SwipeRowSummary.formatSummaryLine(aggregate)
+        android.util.Log.i("OSRA_E06_SWIPE", summaryLine)
+
+        assertTrue(
+            "AL01/E06 finger-swipe row failed or collected too few measured rounds ($summaryLine)",
+            aggregate.meetsTarget,
+        )
+        assertTrue("LockState must stay active after finger-swipe shade rounds", LockState.isActive(app))
+        assertTrue("LockActivity must remain showing after finger-swipe shade rounds", LockActivity.isShowing)
+        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
      * #741 row AL01 (E10 power menu): invoking the long-press power menu does not clear LockState
      * or crash the agent, and dismissing/leaving it keeps LockActivity on top.
      *
