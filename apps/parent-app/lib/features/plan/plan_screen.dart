@@ -14,20 +14,27 @@ import 'family_plan.dart';
 import 'plan_controller.dart';
 import 'store_billing.dart';
 
-/// Brand names, the same in every language; isolated so they read correctly inside right-to-left text.
-String planStoreName(PlanStore store) => ltrIsolate(switch (store) {
-      PlanStore.googlePlay => 'Google Play',
-      PlanStore.appStore => 'App Store',
-    });
+/// How a store is named inside a sentence. Google Play is the same everywhere; each language has its own form
+/// for Apple's store.
+String planStoreName(AppLocalizations l10n, PlanStore store) => switch (store) {
+      PlanStore.googlePlay => ltrIsolate('Google Play'),
+      PlanStore.appStore => l10n.planAppStoreName,
+    };
 
-/// Null when there is nothing to warn about.
-String? planAttentionText(AppLocalizations l10n, FamilyPlan plan, PlanStore fallback) {
-  final store = planStoreName(plan.manageOn ?? fallback);
+String _planDate(BuildContext context, DateTime date) =>
+    normalizeDigits(DateFormat.yMMMMd(context.localeName).format(date.toLocal()));
+
+/// The same words on Home and on the plan screen. Null when there is nothing to warn about.
+String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallback) {
+  final l10n = context.l10n;
+  final store = planStoreName(l10n, plan.manageOn ?? fallback);
   return switch (plan.status) {
-    PlanStatus.grace => l10n.planGrace(store),
-    PlanStatus.onHold => l10n.planOnHold(store),
-    PlanStatus.paused => l10n.planPaused(store),
+    PlanStatus.grace => plan.isOwner ? l10n.planGrace(store) : l10n.planGraceCoParent,
+    PlanStatus.onHold => plan.isOwner ? l10n.planOnHold(store) : l10n.planOnHoldCoParent,
+    PlanStatus.paused => plan.isOwner ? l10n.planPaused(store) : l10n.planPausedCoParent,
     PlanStatus.pending => l10n.planPending(store),
+    PlanStatus.ended => l10n.planEnded,
+    PlanStatus.active when plan.endsSoon(DateTime.now()) => l10n.planEnding(_planDate(context, plan.until!)),
     _ => null,
   };
 }
@@ -73,8 +80,10 @@ class _PlanBody extends ConsumerWidget {
     final notice = _noticeText(l10n, activity.notice, here);
     final manageOn = plan.manageOn;
     // Paid, or being paid: "no plan yet" and the prices would invite a second payment.
-    final waiting = plan.canBuy &&
-        (activity.notice == PlanNotice.confirming || activity.notice == PlanNotice.waitingForStore);
+    final waiting = plan.canBuy && activity.paymentOpen;
+    final warning = waiting ? null : planWarningText(context, plan, here);
+    final headline = _headline(l10n);
+    final date = warning == null ? _dateLine(context) : null;
     const gap = SizedBox(height: AppSpace.lg);
 
     return ListView(
@@ -82,10 +91,15 @@ class _PlanBody extends ConsumerWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        if (!waiting) Text(_headline(l10n, here), key: const ValueKey('planStatus'), style: text.titleMedium),
-        if (_dateLine(context) case final line?) ...[
+        if (!waiting && headline != null)
+          Text(headline, key: const ValueKey('planStatus'), style: text.titleMedium),
+        if (date != null) ...[
           const SizedBox(height: AppSpace.xs),
-          Text(line, key: const ValueKey('planDate'), style: text.bodyMedium),
+          Text(date, key: const ValueKey('planDate'), style: text.bodyMedium),
+        ],
+        if (warning != null) ...[
+          if (headline != null) const SizedBox(height: AppSpace.sm),
+          _WarningCard(key: const ValueKey('planWarning'), text: warning),
         ],
         const SizedBox(height: AppSpace.sm),
         Text(l10n.planIntro, style: text.bodyMedium),
@@ -98,17 +112,27 @@ class _PlanBody extends ConsumerWidget {
           Text(l10n.planOwnerOnly, key: const ValueKey('planOwnerOnly'), style: text.bodyMedium),
         ] else if (manageOn != null && manageOn != here) ...[
           gap,
-          Text(l10n.planOtherStore(planStoreName(manageOn)), key: const ValueKey('planOtherStore')),
+          Text(l10n.planOtherStore(planStoreName(l10n, manageOn)), key: const ValueKey('planOtherStore')),
         ] else if (manageOn != null) ...[
           gap,
-          FilledButton.tonal(
-            key: const ValueKey('planManage'),
-            onPressed: () => ref.read(storeBillingProvider).manage(),
-            child: Text(l10n.planManage(planStoreName(manageOn)), textAlign: TextAlign.center),
-          ),
+          if (plan.paymentFailed)
+            FilledButton(
+              key: const ValueKey('planUpdatePayment'),
+              onPressed: () => ref.read(storeBillingProvider).manage(),
+              child: Text(l10n.planUpdatePayment, textAlign: TextAlign.center),
+            )
+          else
+            FilledButton.tonal(
+              key: const ValueKey('planManage'),
+              onPressed: () => ref.read(storeBillingProvider).manage(),
+              child: Text(l10n.planManage(planStoreName(l10n, manageOn)), textAlign: TextAlign.center),
+            ),
         ],
         if (plan.canBuy && !waiting) ...[gap, _Offers(ended: plan.status == PlanStatus.ended)],
-        if (plan.isOwner && (manageOn == null || manageOn == here)) ...[
+        // "Check again" does the same while a payment is being confirmed.
+        if (plan.isOwner &&
+            (manageOn == null || manageOn == here) &&
+            activity.notice != PlanNotice.confirming) ...[
           const SizedBox(height: AppSpace.sm),
           TextButton(
             key: const ValueKey('planRestore'),
@@ -120,27 +144,26 @@ class _PlanBody extends ConsumerWidget {
     );
   }
 
-  String _headline(AppLocalizations l10n, PlanStore here) =>
-      planAttentionText(l10n, plan, here) ??
-      switch (plan.status) {
+  /// Null for a status whose warning says it all.
+  String? _headline(AppLocalizations l10n) => switch (plan.status) {
         PlanStatus.active => l10n.planActive,
-        PlanStatus.ended => l10n.planEnded,
         PlanStatus.none => l10n.planNone,
-        _ => l10n.planUnknown,
+        PlanStatus.unknown => l10n.planUnknown,
+        _ => null,
       };
 
   String? _dateLine(BuildContext context) {
     final until = plan.until;
     if (plan.status != PlanStatus.active || until == null) return null;
-    final date = normalizeDigits(DateFormat.yMMMMd(context.localeName).format(until.toLocal()));
+    final date = _planDate(context, until);
     return plan.autoRenews ? context.l10n.planRenewsOn(date) : context.l10n.planEndsOn(date);
   }
 
   String? _noticeText(AppLocalizations l10n, PlanNotice notice, PlanStore here) => switch (notice) {
         PlanNotice.none => null,
         PlanNotice.confirmEmail => l10n.planConfirmEmail,
-        PlanNotice.failed => l10n.planPurchaseFailed(planStoreName(here)),
-        PlanNotice.waitingForStore => l10n.planPending(planStoreName(here)),
+        PlanNotice.failed => l10n.planPurchaseFailed(planStoreName(l10n, here)),
+        PlanNotice.waitingForStore => l10n.planPending(planStoreName(l10n, here)),
         PlanNotice.confirming => l10n.planConfirming,
         PlanNotice.otherFamily => l10n.planOtherFamily,
         PlanNotice.nothingToRestore => l10n.planRestoreNone,
@@ -186,7 +209,7 @@ class _Offers extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final store = planStoreName(ref.watch(storeBillingProvider).store);
+    final store = planStoreName(l10n, ref.watch(storeBillingProvider).store);
     final blocked = ref.watch(planControllerProvider.select((activity) => activity.blocksBuying));
     final unavailable = ErrorRetryView(
       key: const ValueKey('planStoreUnavailable'),
@@ -249,8 +272,45 @@ class _Offers extends ConsumerWidget {
       );
 }
 
-/// Home: tells every parent when a payment needs attention, before and while the service is paused (Karim,
-/// 23 December 2026). It also keeps [PlanController] listening for purchases from the first screen on.
+class _WarningCard extends StatelessWidget {
+  const _WarningCard({super.key, required this.text, this.margin = EdgeInsets.zero, this.action});
+
+  final String text;
+  final EdgeInsetsGeometry margin;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final warn = context.tokens.warn;
+    return Card(
+      margin: margin,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: warn),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, color: warn),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(child: Text(text)),
+              ],
+            ),
+            if (action case final button?) ...[const SizedBox(height: AppSpace.sm), button],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Home: tells every parent when the children are not protected, or soon will not be (Karim, 23 December 2026).
+/// It also keeps [PlanController] listening for purchases from the first screen on.
 class PlanBanner extends ConsumerWidget {
   const PlanBanner({super.key, this.margin = const EdgeInsetsDirectional.only(bottom: AppSpace.md)});
 
@@ -259,39 +319,27 @@ class PlanBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(planEnabledProvider)) return const SizedBox.shrink();
-    ref.watch(planControllerProvider);
+    final activity = ref.watch(planControllerProvider);
     final plan = ref.watch(familyPlanProvider).valueOrNull;
-    if (plan == null) return const SizedBox.shrink();
-    final l10n = context.l10n;
-    final message = planAttentionText(l10n, plan, ref.watch(storeBillingProvider).store);
+    if (plan == null || (plan.canBuy && activity.paymentOpen)) return const SizedBox.shrink();
+    final here = ref.watch(storeBillingProvider).store;
+    final message = planWarningText(context, plan, here);
     if (message == null) return const SizedBox.shrink();
-    final tokens = context.tokens;
-    return Card(
+    final l10n = context.l10n;
+    final label = switch (plan) {
+      // Only where the plan screen can open the store that bills the family.
+      _ when plan.isOwner && plan.paymentFailed && plan.manageOn == here => l10n.planUpdatePayment,
+      _ when plan.canBuy => l10n.planResubscribe,
+      _ => l10n.planTitle,
+    };
+    return _WarningCard(
       key: const ValueKey('planBanner'),
       margin: margin,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: tokens.warn),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(message),
-            const SizedBox(height: AppSpace.sm),
-            FilledButton.tonal(
-              key: const ValueKey('planBannerOpen'),
-              onPressed: () => context.push('/settings/plan'),
-              child: Text(
-                plan.isOwner && (plan.status == PlanStatus.grace || plan.status == PlanStatus.onHold)
-                    ? l10n.planUpdatePayment
-                    : l10n.planTitle,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
+      text: message,
+      action: FilledButton.tonal(
+        key: const ValueKey('planBannerOpen'),
+        onPressed: () => context.push('/settings/plan'),
+        child: Text(label, textAlign: TextAlign.center),
       ),
     );
   }

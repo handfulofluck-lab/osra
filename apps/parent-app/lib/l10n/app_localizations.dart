@@ -10640,34 +10640,64 @@ abstract class AppLocalizations {
   /// **'Ends on {date}'**
   String planEndsOn(String date);
 
+  /// Apple’s store as it reads inside a sentence ("in the App Store"). It fills {store} in the other plan strings. Keep the brand App Store in Latin letters.
+  ///
+  /// In en, this message translates to:
+  /// **'the App Store'**
+  String get planAppStoreName;
+
   /// Renewal payment failed; service still runs for a short time. Warning before a pause.
   ///
   /// In en, this message translates to:
-  /// **'Your last payment did not go through. Update your payment method in {store} soon, or the service will pause.'**
+  /// **'Your last payment didn’t go through. Update your payment method in {store} soon, or OSRA will pause and stop protecting your children’s devices.'**
   String planGrace(String store);
+
+  /// Same moment as planGrace, for a parent who is not the family owner and cannot change the payment.
+  ///
+  /// In en, this message translates to:
+  /// **'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String get planGraceCoParent;
 
   /// Service is paused because the renewal payment failed. Nothing is unpaired.
   ///
   /// In en, this message translates to:
-  /// **'The service is paused because your payment did not go through. Update your payment method in {store} and it starts again. Your children’s devices stay connected.'**
+  /// **'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in {store} to start again. The devices stay paired.'**
   String planOnHold(String store);
+
+  /// Same moment as planOnHold, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.'**
+  String get planOnHoldCoParent;
 
   /// The parent paused the subscription in the store.
   ///
   /// In en, this message translates to:
-  /// **'The service is paused because the subscription is paused in {store}. Resume it there to start again.'**
+  /// **'OSRA is paused because the subscription is paused in {store}. Your children’s devices are not protected. Resume the subscription there to start again.'**
   String planPaused(String store);
+
+  /// Same moment as planPaused, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.'**
+  String get planPausedCoParent;
 
   /// First payment has not cleared yet.
   ///
   /// In en, this message translates to:
-  /// **'{store} is still processing your payment. The plan starts when it goes through.'**
+  /// **'Your payment is still being processed by {store}. The plan starts when it goes through.'**
   String planPending(String store);
+
+  /// Warning in the last 7 days of a plan that will not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan ends on {date}. After that, OSRA stops protecting your children’s devices.'**
+  String planEnding(String date);
 
   /// The family had a plan and it ended.
   ///
   /// In en, this message translates to:
-  /// **'Your family plan has ended.'**
+  /// **'Your family plan has ended. Your children’s devices are not protected.'**
   String get planEnded;
 
   /// The family never had a plan.
@@ -10679,7 +10709,7 @@ abstract class AppLocalizations {
   /// The app cannot read the plan status, usually because it is out of date.
   ///
   /// In en, this message translates to:
-  /// **'We cannot show your plan in this version. Update the app.'**
+  /// **'This version of the app can’t show your plan. Update the OSRA app.'**
   String get planUnknown;
 
   /// Name of the monthly choice.
@@ -10763,7 +10793,7 @@ abstract class AppLocalizations {
   /// Bought on the other kind of phone. No link to a payment page.
   ///
   /// In en, this message translates to:
-  /// **'This plan was bought on {store} and is managed there.'**
+  /// **'This plan was bought in {store} and is managed there.'**
   String planOtherStore(String store);
 
   /// Shown to a parent who is not the family owner.
@@ -10781,13 +10811,13 @@ abstract class AppLocalizations {
   /// The store cannot sell right now.
   ///
   /// In en, this message translates to:
-  /// **'{store} is not available right now. Try again later.'**
+  /// **'We can’t reach {store} right now. Try again later.'**
   String planStoreUnavailable(String store);
 
   /// The store reported a failed purchase or restore.
   ///
   /// In en, this message translates to:
-  /// **'That did not work. If you see a payment in {store}, tap Restore purchases.'**
+  /// **'That didn’t work. If you see a payment in {store}, tap Restore purchases.'**
   String planPurchaseFailed(String store);
 
   /// Paid in the store, not yet confirmed by our server.
@@ -10811,7 +10841,7 @@ abstract class AppLocalizations {
   /// The plan could not be read from the server.
   ///
   /// In en, this message translates to:
-  /// **'Could not load your plan.'**
+  /// **'Couldn’t load your plan.'**
   String get planLoadFailed;
 }
 

@@ -6735,34 +6735,55 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'App Store';
+
+  @override
   String planGrace(String store) {
-    return 'آپ کی آخری ادائیگی نہیں ہو سکی۔ جلد $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ سروس عارضی طور پر رک جائے گی۔';
+    return 'آپ کی آخری ادائیگی نہیں ہو سکی۔ جلد $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'آپ کے فیملی پلان کی آخری ادائیگی نہیں ہو سکی۔ خاندان کے مالک سے کہیں کہ جلد ادائیگی کا طریقہ اپ ڈیٹ کریں، ورنہ OSRA عارضی طور پر رک جائے گا اور آپ کے بچوں کے آلات محفوظ نہیں رہیں گے۔';
 
   @override
   String planOnHold(String store) {
-    return 'ادائیگی نہ ہونے کی وجہ سے سروس عارضی طور پر رکی ہوئی ہے۔ $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں تو یہ دوبارہ شروع ہو جائے گی۔ آپ کے بچوں کے آلات منسلک رہیں گے۔';
+    return 'ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے $store میں ادائیگی کا طریقہ اپ ڈیٹ کریں۔ آلات جڑے رہیں گے۔';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'ایک ادائیگی نہ ہونے کی وجہ سے OSRA عارضی طور پر رکا ہوا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے ادائیگی کا طریقہ اپ ڈیٹ کرنے کو کہیں۔ آلات جڑے رہیں گے۔';
 
   @override
   String planPaused(String store) {
-    return 'سروس رکی ہوئی ہے کیونکہ سبسکرپشن $store میں روکی گئی ہے۔ دوبارہ شروع کرنے کے لیے اسے وہیں سے بحال کریں۔';
+    return 'OSRA رکا ہوا ہے کیونکہ سبسکرپشن $store میں روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ دوبارہ شروع کرنے کے لیے سبسکرپشن وہیں سے بحال کریں۔';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA رکا ہوا ہے کیونکہ سبسکرپشن روکی گئی ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔ خاندان کے مالک سے اسے بحال کرنے کو کہیں۔';
 
   @override
   String planPending(String store) {
-    return '$store ابھی آپ کی ادائیگی پر کارروائی کر رہا ہے۔ ادائیگی مکمل ہونے پر پلان شروع ہو جائے گا۔';
+    return 'آپ کی ادائیگی پر $store میں ابھی کارروائی ہو رہی ہے۔ ادائیگی مکمل ہونے پر پلان شروع ہو جائے گا۔';
   }
 
   @override
-  String get planEnded => 'آپ کا فیملی پلان ختم ہو گیا ہے۔';
+  String planEnding(String date) {
+    return 'آپ کا فیملی پلان $date کو ختم ہو رہا ہے۔ اس کے بعد OSRA آپ کے بچوں کے آلات کی حفاظت نہیں کرے گا۔';
+  }
+
+  @override
+  String get planEnded =>
+      'آپ کا فیملی پلان ختم ہو گیا ہے۔ آپ کے بچوں کے آلات محفوظ نہیں ہیں۔';
 
   @override
   String get planNone => 'آپ کے خاندان کا ابھی کوئی پلان نہیں ہے۔';
 
   @override
   String get planUnknown =>
-      'اس ورژن میں آپ کا پلان نہیں دکھایا جا سکتا۔ ایپ اپ ڈیٹ کریں۔';
+      'ایپ کا یہ ورژن آپ کا پلان نہیں دکھا سکتا۔ OSRA ایپ اپ ڈیٹ کریں۔';
 
   @override
   String get planMonthly => 'ماہانہ';
@@ -6826,7 +6847,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store اس وقت دستیاب نہیں ہے۔ بعد میں دوبارہ کوشش کریں۔';
+    return 'اس وقت $store سے رابطہ نہیں ہو رہا۔ بعد میں دوبارہ کوشش کریں۔';
   }
 
   @override

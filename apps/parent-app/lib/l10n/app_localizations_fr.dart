@@ -6793,34 +6793,55 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'l’App Store';
+
+  @override
   String planGrace(String store) {
-    return 'Votre dernier paiement n’a pas abouti. Mettez à jour votre moyen de paiement dans $store rapidement, sinon le service sera suspendu.';
+    return 'Votre dernier paiement n’a pas abouti. Mettez vite à jour votre moyen de paiement dans $store, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre vite à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
 
   @override
   String planOnHold(String store) {
-    return 'Le service est suspendu, car votre paiement n’a pas abouti. Mettez à jour votre moyen de paiement dans $store pour le rétablir. Les appareils de vos enfants restent associés.';
+    return 'OSRA est suspendu, car votre paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Mettez à jour votre moyen de paiement dans $store pour reprendre. Les appareils restent associés.';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA est suspendu, car un paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de mettre à jour le moyen de paiement. Les appareils restent associés.';
 
   @override
   String planPaused(String store) {
-    return 'Le service est suspendu, car l’abonnement est en pause dans $store. Réactivez-le dans $store pour reprendre.';
+    return 'OSRA est suspendu, car l’abonnement est en pause dans $store. Les appareils de vos enfants ne sont pas protégés. Réactivez-y l’abonnement pour reprendre.';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.';
 
   @override
   String planPending(String store) {
-    return '$store traite encore votre paiement. Le forfait commencera dès qu’il sera validé.';
+    return 'Votre paiement est encore en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
   }
 
   @override
-  String get planEnded => 'Votre forfait famille est terminé.';
+  String planEnding(String date) {
+    return 'Votre forfait famille se termine le $date. Ensuite, OSRA ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planEnded =>
+      'Votre forfait famille est terminé. Les appareils de vos enfants ne sont pas protégés.';
 
   @override
   String get planNone => 'Votre famille n’a pas encore de forfait.';
 
   @override
   String get planUnknown =>
-      'Impossible d’afficher votre forfait dans cette version. Mettez l’application à jour.';
+      'Cette version de l’application ne peut pas afficher votre forfait. Mettez à jour l’application OSRA.';
 
   @override
   String get planMonthly => 'Mensuel';
@@ -6884,7 +6905,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store n’est pas disponible pour le moment. Réessayez plus tard.';
+    return 'Impossible de joindre $store pour le moment. Réessayez plus tard.';
   }
 
   @override

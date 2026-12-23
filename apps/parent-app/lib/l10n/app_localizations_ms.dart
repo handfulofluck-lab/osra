@@ -6734,34 +6734,55 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'App Store';
+
+  @override
   String planGrace(String store) {
-    return 'Pembayaran terakhir anda tidak berjaya. Kemas kini kaedah pembayaran di $store segera, atau perkhidmatan akan dijeda.';
+    return 'Pembayaran terakhir anda tidak berjaya. Kemas kini kaedah pembayaran di $store segera, atau OSRA akan dijeda dan berhenti melindungi peranti anak anda.';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'Pembayaran terakhir untuk pelan keluarga anda tidak berjaya. Minta pemilik keluarga mengemas kini kaedah pembayaran segera, atau OSRA akan dijeda dan berhenti melindungi peranti anak anda.';
 
   @override
   String planOnHold(String store) {
-    return 'Perkhidmatan dijeda kerana pembayaran anda tidak berjaya. Kemas kini kaedah pembayaran di $store untuk menyambungnya semula. Peranti anak anda kekal disambungkan.';
+    return 'OSRA dijeda kerana pembayaran anda tidak berjaya. Peranti anak anda tidak dilindungi. Kemas kini kaedah pembayaran di $store untuk bermula semula. Peranti kekal dipasangkan.';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA dijeda kerana pembayaran tidak berjaya. Peranti anak anda tidak dilindungi. Minta pemilik keluarga mengemas kini kaedah pembayaran. Peranti kekal dipasangkan.';
 
   @override
   String planPaused(String store) {
-    return 'Perkhidmatan dijeda kerana langganan dijeda di $store. Sambung semula di sana untuk bermula lagi.';
+    return 'OSRA dijeda kerana langganan dijeda di $store. Peranti anak anda tidak dilindungi. Sambung semula langganan di sana untuk bermula semula.';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA dijeda kerana langganan dijeda. Peranti anak anda tidak dilindungi. Minta pemilik keluarga menyambungnya semula.';
 
   @override
   String planPending(String store) {
-    return '$store masih memproses pembayaran anda. Pelan bermula apabila pembayaran berjaya.';
+    return 'Pembayaran anda masih diproses oleh $store. Pelan bermula apabila pembayaran berjaya.';
   }
 
   @override
-  String get planEnded => 'Pelan keluarga anda telah tamat.';
+  String planEnding(String date) {
+    return 'Pelan keluarga anda tamat pada $date. Selepas itu, OSRA berhenti melindungi peranti anak anda.';
+  }
+
+  @override
+  String get planEnded =>
+      'Pelan keluarga anda telah tamat. Peranti anak anda tidak dilindungi.';
 
   @override
   String get planNone => 'Keluarga anda belum mempunyai pelan.';
 
   @override
   String get planUnknown =>
-      'Pelan anda tidak dapat dipaparkan dalam versi ini. Kemas kini aplikasi.';
+      'Versi aplikasi ini tidak dapat memaparkan pelan anda. Kemas kini aplikasi OSRA.';
 
   @override
   String get planMonthly => 'Bulanan';
@@ -6826,7 +6847,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store tidak tersedia sekarang. Cuba lagi nanti.';
+    return '$store tidak dapat dihubungi sekarang. Cuba lagi nanti.';
   }
 
   @override

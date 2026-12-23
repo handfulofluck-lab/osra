@@ -67,15 +67,24 @@ class FakeStore implements StoreBilling {
   }
 }
 
-Map<String, dynamic> _plan(String status, {String? on, bool owner = true, bool renews = false}) => {
+Map<String, dynamic> _plan(String status,
+        {String? on, bool owner = true, bool renews = false, String until = '2099-01-12T09:00:00.000Z'}) =>
+    {
       'plan': status == 'active' || status == 'grace' ? 'family' : null,
       'status': status,
-      'until': status == 'active' ? '2027-01-12T09:00:00.000Z' : null,
+      'until': status == 'active' ? until : null,
       'auto_renews': renews,
       'source': on,
       'manage_on': on,
       if (owner) 'store_account_id': _account,
     };
+
+/// A plan that will not renew and has this many days left.
+Map<String, dynamic> _ending(int days, {bool owner = true, bool renews = false}) => _plan('active',
+    on: 'google_play',
+    owner: owner,
+    renews: renews,
+    until: DateTime.now().add(Duration(days: days, hours: -1)).toUtc().toIso8601String());
 
 class _Rig {
   _Rig({this.store = PlanStore.googlePlay, required Map<String, dynamic> plan, this.emailVerified = true})
@@ -185,7 +194,9 @@ void main() {
         final rig = _Rig(plan: _plan(status, on: on));
         await rig.pump(tester);
         expect(_buy, findsNothing);
-        expect(_key('planManage'), on == 'google_play' ? findsOneWidget : findsNothing);
+        final failed = status == 'grace' || status == 'on_hold';
+        expect(_key('planManage'), on == 'google_play' && !failed ? findsOneWidget : findsNothing);
+        expect(_key('planUpdatePayment'), on == 'google_play' && failed ? findsOneWidget : findsNothing);
         expect(_key('planOtherStore'), on == 'app_store' ? findsOneWidget : findsNothing);
         expect(rig.billing.buys, isEmpty);
       });
@@ -226,7 +237,7 @@ void main() {
           rig.reports.single.body, {'purchaseToken': 'proof-1', 'productId': 'com.osratech.family.monthly'});
       expect(rig.billing.finished, ['proof-1']);
       expect(find.text(_l10n(tester).planActive), findsOneWidget);
-      expect(find.text(_l10n(tester).planRenewsOn('January 12, 2027')), findsOneWidget);
+      expect(find.text(_l10n(tester).planRenewsOn('January 12, 2099')), findsOneWidget);
       expect(_buy, findsNothing);
     });
 
@@ -287,6 +298,7 @@ void main() {
       rig.billing.report(StorePurchaseStatus.paid);
       await _settle(tester);
       expect(find.text(_l10n(tester).planConfirming), findsOneWidget);
+      expect(_key('planRestore'), findsNothing);
       expect(rig.billing.finished, isEmpty);
       expect(_buy, findsNothing);
 
@@ -382,19 +394,72 @@ void main() {
   group('the notice on Home', () {
     const banner = Scaffold(body: SingleChildScrollView(child: PlanBanner()));
 
-    for (final status in ['grace', 'on_hold', 'paused', 'pending']) {
-      testWidgets('shows for $status, to every parent', (tester) async {
+    AppLocalizations l10n(WidgetTester tester) =>
+        AppLocalizations.of(tester.element(find.byType(PlanBanner)));
+    String button(WidgetTester tester) =>
+        tester.widget<Text>(find.descendant(of: _key('planBannerOpen'), matching: find.byType(Text))).data!;
+
+    for (final status in ['grace', 'on_hold', 'paused', 'pending', 'ended']) {
+      testWidgets('shows for $status, and sends a co-parent to the owner, not to a store', (tester) async {
         await _Rig(plan: _plan(status, on: 'google_play', owner: false)).pump(tester, home: banner);
+        final t = l10n(tester);
         expect(_key('planBanner'), findsOneWidget);
+        expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+        expect(button(tester), t.planTitle);
+        final words = switch (status) {
+          'grace' => t.planGraceCoParent,
+          'on_hold' => t.planOnHoldCoParent,
+          'paused' => t.planPausedCoParent,
+          'ended' => t.planEnded,
+          _ => null,
+        };
+        if (words != null) expect(find.text(words), findsOneWidget);
       });
     }
 
-    for (final status in ['active', 'ended', 'none', 'something_new']) {
+    for (final status in ['active', 'none', 'something_new']) {
       testWidgets('is silent for $status', (tester) async {
         await _Rig(plan: _plan(status)).pump(tester, home: banner);
         expect(_key('planBanner'), findsNothing);
       });
     }
+
+    testWidgets('offers the owner the one thing that helps', (tester) async {
+      Future<String> label(Map<String, dynamic> plan) async {
+        await _Rig(plan: plan).pump(tester, home: banner);
+        final text = button(tester);
+        await tester.pumpWidget(const SizedBox());
+        return text;
+      }
+
+      expect(await label(_plan('on_hold', on: 'google_play')), 'Update payment');
+      expect(await label(_plan('ended')), 'Subscribe again');
+      // Billed by the other store: this phone cannot open its payment page.
+      expect(await label(_plan('on_hold', on: 'app_store')), 'Family plan');
+    });
+
+    testWidgets('warns every parent in the last 7 days of a plan that will not renew', (tester) async {
+      for (final (plan, shown) in [
+        (_ending(7), true),
+        (_ending(1, owner: false), true),
+        (_ending(9), false),
+        (_ending(3, renews: true), false),
+        (_ending(-1), false),
+      ]) {
+        await _Rig(plan: plan).pump(tester, home: banner);
+        expect(_key('planBanner'), shown ? findsOneWidget : findsNothing, reason: '$plan');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('does not say the plan ended while a new payment is being confirmed', (tester) async {
+      final rig = _Rig(plan: _plan('ended'))..verify = () => const FakeHttpError(503);
+      await rig.pump(tester, home: banner);
+      expect(_key('planBanner'), findsOneWidget);
+      rig.billing.report(StorePurchaseStatus.paid);
+      await _settle(tester);
+      expect(_key('planBanner'), findsNothing);
+    });
 
     testWidgets('with the feature off nothing is asked of the server or the store', (tester) async {
       final rig = _Rig(plan: _plan('on_hold', on: 'google_play'));
@@ -416,7 +481,10 @@ void main() {
       for (final plan in [
         _plan('none'),
         _plan('on_hold', on: 'google_play'),
-        _plan('active', on: 'app_store')
+        _plan('on_hold', on: 'google_play', owner: false),
+        _plan('active', on: 'app_store'),
+        _plan('ended'),
+        _ending(3),
       ]) {
         await _Rig(plan: plan).pump(tester, locale: locale);
         expect(tester.takeException(), isNull);
@@ -434,6 +502,9 @@ void main() {
       'active': (_plan('active', on: 'google_play', renews: true), const PlanScreen(), null),
       'grace': (_plan('grace', on: 'google_play'), const PlanScreen(), null),
       'on_hold': (_plan('on_hold', on: 'google_play'), const PlanScreen(), null),
+      'on_hold_co_parent': (_plan('on_hold', on: 'google_play', owner: false), const PlanScreen(), null),
+      'ending': (_ending(5), const PlanScreen(), null),
+      'ended': (_plan('ended'), const PlanScreen(), null),
       'other_store': (_plan('active', on: 'app_store'), const PlanScreen(), null),
       'not_owner': (_plan('none', owner: false), const PlanScreen(), null),
       'confirming': (
@@ -447,6 +518,8 @@ void main() {
       ),
       'home_grace': (_plan('grace', on: 'google_play'), home, null),
       'home_on_hold': (_plan('on_hold', on: 'google_play'), home, null),
+      'home_ended': (_plan('ended'), home, null),
+      'large_text': (_plan('on_hold', on: 'google_play'), const PlanScreen(), null),
     };
     setUpAll(loadFrameFonts);
 
@@ -454,9 +527,13 @@ void main() {
       for (final MapEntry(key: name, value: (plan, screen, act)) in frames.entries) {
         testWidgets('$name in $locale', (tester) async {
           tester.view
-            ..physicalSize = const Size(390, 760)
+            ..physicalSize = name == 'large_text' ? const Size(320, 760) : const Size(390, 760)
             ..devicePixelRatio = 1;
           addTearDown(tester.view.reset);
+          if (name == 'large_text') {
+            tester.platformDispatcher.textScaleFactorTestValue = 2;
+            addTearDown(tester.platformDispatcher.clearAllTestValues);
+          }
           final rig = _Rig(plan: plan);
           await rig.pump(tester, home: screen, locale: locale, frame: true);
           await act?.call(tester, rig);

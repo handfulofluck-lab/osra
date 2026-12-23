@@ -7014,33 +7014,54 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'متجر App Store';
+
+  @override
   String planGrace(String store) {
-    return 'لم تنجح آخر عملية دفع. حدّث طريقة الدفع في $store قريبًا، وإلا فستتوقف الخدمة مؤقتًا.';
+    return 'لم تنجح آخر عملية دفع. حدّث طريقة الدفع في $store قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'لم تنجح آخر عملية دفع لباقة عائلتك. اطلب من مدير العائلة تحديث طريقة الدفع قريبًا، وإلا فستتوقف الخدمة مؤقتًا ولن تعود أجهزة أطفالك محمية.';
 
   @override
   String planOnHold(String store) {
-    return 'الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. حدّث طريقة الدفع في $store لتعود الخدمة. تبقى أجهزة أطفالك مرتبطة.';
+    return 'الخدمة متوقفة مؤقتًا لأن الدفع لم ينجح. أجهزة أطفالك غير محمية. حدّث طريقة الدفع في $store لتعود الخدمة. تبقى الأجهزة مقترنة.';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن عملية دفع لم تنجح. أجهزة أطفالك غير محمية. اطلب من مدير العائلة تحديث طريقة الدفع. تبقى الأجهزة مقترنة.';
 
   @override
   String planPaused(String store) {
-    return 'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف في $store. استأنفه من هناك لتعود الخدمة.';
+    return 'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا في $store. أجهزة أطفالك غير محمية. استأنف الاشتراك من هناك لتعود الخدمة.';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئنافه.';
 
   @override
   String planPending(String store) {
-    return 'لا يزال $store يعالج عملية الدفع. تبدأ الباقة عند اكتمالها.';
+    return 'لا تزال عملية الدفع قيد المعالجة في $store. تبدأ الباقة عند اكتمالها.';
   }
 
   @override
-  String get planEnded => 'انتهت باقة عائلتك.';
+  String planEnding(String date) {
+    return 'تنتهي باقة عائلتك في $date. بعد ذلك لن تعود أجهزة أطفالك محمية.';
+  }
+
+  @override
+  String get planEnded => 'انتهت باقة عائلتك. أجهزة أطفالك غير محمية.';
 
   @override
   String get planNone => 'ليس لدى عائلتك باقة بعد.';
 
   @override
-  String get planUnknown => 'لا يمكننا عرض باقتك في هذا الإصدار. حدّث التطبيق.';
+  String get planUnknown =>
+      'لا يمكن لهذا الإصدار من التطبيق عرض باقتك. حدّث التطبيق.';
 
   @override
   String get planMonthly => 'شهري';
@@ -7104,7 +7125,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store غير متاح الآن. حاول مرة أخرى لاحقًا.';
+    return 'يتعذّر الوصول إلى $store الآن. حاول مرة أخرى لاحقًا.';
   }
 
   @override

@@ -19,7 +19,10 @@ class PlanActivity {
   final PlanNotice notice;
 
   /// Nothing may be bought while a purchase is open, or paid and not yet confirmed by our server.
-  bool get blocksBuying => busy || notice == PlanNotice.confirming || notice == PlanNotice.waitingForStore;
+  bool get blocksBuying => busy || paymentOpen;
+
+  /// Paid, or being paid, and the plan is not on yet. "No plan" and "ended" would invite a second payment.
+  bool get paymentOpen => notice == PlanNotice.confirming || notice == PlanNotice.waitingForStore;
 }
 
 /// Carries purchases from the store to the server (ADR-0041 D3).

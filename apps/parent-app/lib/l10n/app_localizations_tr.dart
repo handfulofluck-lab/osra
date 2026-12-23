@@ -6718,34 +6718,55 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'App Store';
+
+  @override
   String planGrace(String store) {
-    return 'Son ödemeniz alınamadı. $store üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde hizmet duraklatılacak.';
+    return 'Son ödemeniz alınamadı. $store üzerinden ödeme yönteminizi kısa sürede güncelleyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'Aile planınızın son ödemesi alınamadı. Aile sahibinden ödeme yöntemini kısa sürede güncellemesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
 
   @override
   String planOnHold(String store) {
-    return 'Ödemeniz alınamadığı için hizmet duraklatıldı. $store üzerinden ödeme yönteminizi güncellediğinizde hizmet yeniden başlar. Çocuklarınızın cihazları bağlı kalır.';
+    return 'Ödemeniz alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için $store üzerinden ödeme yönteminizi güncelleyin. Cihazlar eşleştirilmiş kalır.';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'Bir ödeme alınamadığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden ödeme yöntemini güncellemesini isteyin. Cihazlar eşleştirilmiş kalır.';
 
   @override
   String planPaused(String store) {
-    return 'Abonelik $store üzerinde duraklatıldığı için hizmet duraklatıldı. Yeniden başlatmak için aboneliği oradan sürdürün.';
+    return 'Abonelik $store üzerinde duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Yeniden başlatmak için aboneliği oradan sürdürün.';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.';
 
   @override
   String planPending(String store) {
-    return '$store ödemenizi hâlâ işliyor. Ödeme tamamlandığında plan başlar.';
+    return 'Ödemeniz $store tarafından hâlâ işleniyor. Ödeme tamamlandığında plan başlar.';
   }
 
   @override
-  String get planEnded => 'Aile planınız sona erdi.';
+  String planEnding(String date) {
+    return 'Aile planınızın bitiş tarihi: $date. Bu tarihten sonra OSRA çocuklarınızın cihazlarını korumayı bırakır.';
+  }
+
+  @override
+  String get planEnded =>
+      'Aile planınız sona erdi. Çocuklarınızın cihazları korunmuyor.';
 
   @override
   String get planNone => 'Ailenizin henüz bir planı yok.';
 
   @override
   String get planUnknown =>
-      'Planınız bu sürümde gösterilemiyor. Uygulamayı güncelleyin.';
+      'Uygulamanın bu sürümü planınızı gösteremiyor. OSRA uygulamasını güncelleyin.';
 
   @override
   String get planMonthly => 'Aylık';
@@ -6809,7 +6830,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store şu anda kullanılamıyor. Daha sonra tekrar deneyin.';
+    return '$store şu anda yanıt vermiyor. Daha sonra tekrar deneyin.';
   }
 
   @override

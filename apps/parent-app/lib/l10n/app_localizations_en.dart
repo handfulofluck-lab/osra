@@ -6671,34 +6671,55 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get planAppStoreName => 'the App Store';
+
+  @override
   String planGrace(String store) {
-    return 'Your last payment did not go through. Update your payment method in $store soon, or the service will pause.';
+    return 'Your last payment didn’t go through. Update your payment method in $store soon, or OSRA will pause and stop protecting your children’s devices.';
   }
+
+  @override
+  String get planGraceCoParent =>
+      'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.';
 
   @override
   String planOnHold(String store) {
-    return 'The service is paused because your payment did not go through. Update your payment method in $store and it starts again. Your children’s devices stay connected.';
+    return 'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in $store to start again. The devices stay paired.';
   }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.';
 
   @override
   String planPaused(String store) {
-    return 'The service is paused because the subscription is paused in $store. Resume it there to start again.';
+    return 'OSRA is paused because the subscription is paused in $store. Your children’s devices are not protected. Resume the subscription there to start again.';
   }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.';
 
   @override
   String planPending(String store) {
-    return '$store is still processing your payment. The plan starts when it goes through.';
+    return 'Your payment is still being processed by $store. The plan starts when it goes through.';
   }
 
   @override
-  String get planEnded => 'Your family plan has ended.';
+  String planEnding(String date) {
+    return 'Your family plan ends on $date. After that, OSRA stops protecting your children’s devices.';
+  }
+
+  @override
+  String get planEnded =>
+      'Your family plan has ended. Your children’s devices are not protected.';
 
   @override
   String get planNone => 'Your family does not have a plan yet.';
 
   @override
   String get planUnknown =>
-      'We cannot show your plan in this version. Update the app.';
+      'This version of the app can’t show your plan. Update the OSRA app.';
 
   @override
   String get planMonthly => 'Monthly';
@@ -6749,7 +6770,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String planOtherStore(String store) {
-    return 'This plan was bought on $store and is managed there.';
+    return 'This plan was bought in $store and is managed there.';
   }
 
   @override
@@ -6762,12 +6783,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String planStoreUnavailable(String store) {
-    return '$store is not available right now. Try again later.';
+    return 'We can’t reach $store right now. Try again later.';
   }
 
   @override
   String planPurchaseFailed(String store) {
-    return 'That did not work. If you see a payment in $store, tap Restore purchases.';
+    return 'That didn’t work. If you see a payment in $store, tap Restore purchases.';
   }
 
   @override
@@ -6782,5 +6803,5 @@ class AppLocalizationsEn extends AppLocalizations {
       'This purchase belongs to another family account.';
 
   @override
-  String get planLoadFailed => 'Could not load your plan.';
+  String get planLoadFailed => 'Couldn’t load your plan.';
 }

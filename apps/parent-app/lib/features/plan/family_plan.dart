@@ -75,11 +75,18 @@ class FamilyPlan {
   /// Only the owner, and only when no store is already billing or trying to bill the family.
   bool get canBuy => isOwner && (status == PlanStatus.none || status == PlanStatus.ended);
 
-  /// The parent has to act for the service to go on.
-  bool get needsAttention => switch (status) {
-        PlanStatus.grace || PlanStatus.pending || PlanStatus.onHold || PlanStatus.paused => true,
-        _ => false,
-      };
+  /// The store could not take a payment, so what helps is a new payment method.
+  bool get paymentFailed => status == PlanStatus.grace || status == PlanStatus.onHold;
+
+  /// The last 7 days of a plan that will not renew.
+  bool endsSoon(DateTime now) {
+    final end = until;
+    return status == PlanStatus.active &&
+        !autoRenews &&
+        end != null &&
+        end.isAfter(now) &&
+        !end.isAfter(now.add(const Duration(days: 7)));
+  }
 
   factory FamilyPlan.fromJson(Map<String, dynamic> json) {
     final id = json['store_account_id'];
