@@ -44,6 +44,21 @@ struct HelpHomeSection: View {
     }
 }
 
+/// The colour is on the icon only: green or red words are too pale to read on white.
+private struct HelpStatusLabel: View {
+    let text: String
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        Label {
+            Text(text).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(color)
+        }
+    }
+}
+
 /// Write, then check, then send. The second screen shows exactly what goes out and to whom.
 struct HelpRequestView: View {
     @ObservedObject var help: HelpRequestController
@@ -168,16 +183,18 @@ struct HelpRequestView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             .disabled(!help.canSend)
             .accessibilityIdentifier(A11yID.helpSend)
+            .listRowSeparator(.hidden)
             Button(L10n.tr("help_change")) { checking = false }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .disabled(help.phase == .sending)
                 .accessibilityIdentifier(A11yID.helpChange)
+                .listRowSeparator(.hidden)
         }
     }
 
     private var sent: some View {
         Section {
-            Label(L10n.tr("help_sent"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            HelpStatusLabel(text: L10n.tr("help_sent"), icon: "checkmark.circle.fill", color: .green)
                 .accessibilityIdentifier(A11yID.helpSent)
             Text(L10n.tr("help_sent_body"))
         }
@@ -193,17 +210,21 @@ struct HelpRequestView: View {
     }
 
     @ViewBuilder private var problem: some View {
-        if let problem = help.problem {
-            Section {
-                Text(HelpText.problem(problem)).foregroundStyle(.red)
-                    .accessibilityIdentifier(A11yID.helpProblem)
-            }
+        if let problem = help.problem, problem != .notDeleted {
+            Section { problemLabel(problem) }
         }
+    }
+
+    private func problemLabel(_ problem: HelpRequestController.Problem) -> some View {
+        HelpStatusLabel(text: HelpText.problem(problem), icon: "exclamationmark.triangle.fill", color: .red)
+            .accessibilityIdentifier(A11yID.helpProblem)
     }
 
     @ViewBuilder private var earlier: some View {
         if !help.sentMessages.isEmpty {
             Section {
+                // Beside the buttons that failed, on every step that shows them.
+                if help.problem == .notDeleted { problemLabel(.notDeleted) }
                 ForEach(help.sentMessages) { sent in
                     HStack {
                         Text(HelpText.date(sent.sentAt))

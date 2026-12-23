@@ -26,8 +26,8 @@ final class SosScreenshotsTests: XCTestCase {
         }
         let waiting = SosController()
         waiting.phase = .queued
-        try await capture(NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("status_title")) },
-                          to: "\(directory)/sos-\(language)-home.png")
+        let home = NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("status_title")) }
+        try await captureLooks(home, to: "\(directory)/sos-\(language)-home")
     }
 
     /// #2031: every step of "Ask for help". The names are examples.
@@ -39,18 +39,22 @@ final class SosScreenshotsTests: XCTestCase {
         let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let text = language == "ar" ? "هل يمكننا التحدث الليلة؟" : "Can we talk tonight?"
+        let sentBefore = HelpSentStore.load(now: Date())
+        defer { HelpSentStore.save(sentBefore) }
         let steps: [(String, HelpRequestController.Phase, HelpRequestController.Problem?, Bool)] = [
             ("write", .writing, nil, false), ("check", .writing, nil, true), ("not-sent", .writing, .notSent, true),
-            ("changed", .writing, .recipientsChanged, true), ("sent", .sent, nil, false), ("unavailable", .unavailable, nil, false),
+            ("changed", .writing, .recipientsChanged, true), ("too-many", .writing, .tooMany, true),
+            ("refused", .writing, .refused, true), ("sending", .sending, nil, true), ("sent", .sent, nil, false),
+            ("not-deleted", .sent, .notDeleted, false), ("unavailable", .unavailable, nil, false),
         ]
         let offered = HelpRequestController()
         offered.isOffered = true
-        try await capture(NavigationStack {
+        try await captureLooks(NavigationStack {
             Form {
                 SosHomeSection(sos: SosController()) {}
                 HelpHomeSection(help: offered) {}
             }.navigationTitle(L10n.tr("status_title"))
-        }, to: "\(directory)/help-\(language)-home.png")
+        }, to: "\(directory)/help-\(language)-home")
         for (name, phase, problem, checking) in steps {
             // A server that never answers: `refresh()` must not replace the state that is being drawn.
             var environment = HelpRequestEnvironment()
@@ -62,6 +66,8 @@ final class SosScreenshotsTests: XCTestCase {
                 AgentIdentity(apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "t", deviceId: "d",
                               childId: "c", familyId: "f", hmacSecret: "h")
             }
+            // `refresh()` reads this store, so the message that can be taken back has to be in it.
+            HelpSentStore.save(phase == .sent ? [HelpSentMessage(id: "example", sentAt: Date())] : [])
             let help = HelpRequestController(environment: environment)
             help.isOffered = true
             help.names = language == "ar" ? ["سارة", "عمر"] : ["Sara", "Omar"]
@@ -70,18 +76,41 @@ final class SosScreenshotsTests: XCTestCase {
             help.problem = problem
             help.phase = phase
             let view = HelpRequestView(help: help, sos: SosController(), checking: checking) {}
-            try await capture(view, to: "\(directory)/help-\(language)-\(name).png")
-            try await capture(view.environment(\.dynamicTypeSize, .accessibility3), to: "\(directory)/help-\(language)-\(name)-large-text.png")
+            try await captureLooks(view, to: "\(directory)/help-\(language)-\(name)")
+            try await capture(view.environment(\.dynamicTypeSize, .accessibility3), scrolledToEnd: true,
+                              to: "\(directory)/help-\(language)-\(name)-large-text-end.png")
         }
     }
 
-    private func capture<Content: View>(_ view: Content, to path: String) async throws {
+    /// Light, dark and large text.
+    private func captureLooks<Content: View>(_ view: Content, to path: String) async throws {
+        try await capture(view, to: "\(path).png")
+        try await capture(view, dark: true, to: "\(path)-dark.png")
+        try await capture(view.environment(\.dynamicTypeSize, .accessibility3), to: "\(path)-large-text.png")
+    }
+
+    private func scrollView(in view: UIView) -> UIScrollView? {
+        if let found = view as? UICollectionView { return found }
+        return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+    }
+
+    private func capture<Content: View>(_ view: Content, dark: Bool = false, scrolledToEnd: Bool = false, to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         try await Task.sleep(nanoseconds: 200_000_000)
+        if scrolledToEnd {
+            let list = try XCTUnwrap(scrollView(in: window), path)
+            // Twice: rows below the edge get their real height only once they were on the screen.
+            for _ in 0..<2 {
+                let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+                list.setContentOffset(CGPoint(x: 0, y: max(end, -list.adjustedContentInset.top)), animated: false)
+                try await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
