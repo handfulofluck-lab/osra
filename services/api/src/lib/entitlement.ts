@@ -330,7 +330,7 @@ class PrismaEntitlementStore implements EntitlementStore {
         cause: change.cause,
         ...periodData(change),
         // While the refund stands the row only remembers what else the store said.
-        heldCoverage: refused ? heldFrom(newer(change, held) ? change : held!) : Prisma.DbNull,
+        heldCoverage: refused ? heldFrom(change) : Prisma.DbNull,
       };
       if (existing) await tx.familyPurchase.update({ where, data });
       else {
