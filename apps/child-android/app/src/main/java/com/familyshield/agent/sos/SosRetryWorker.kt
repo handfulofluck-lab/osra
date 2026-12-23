@@ -156,6 +156,9 @@ class SosRetryWorker(
         /** A fast try delivered the SOS: stop the queue for this tap. */
         fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, Status.DELIVERED)
 
+        /** A fast try was refused for good: the queue would only repeat it, so it ends here and the child is told. */
+        fun refused(context: Context, dedupeKey: String?) = finish(context, dedupeKey, Status.FAILED)
+
         /** Restore the same timed link on process start without creating another chain. */
         suspend fun requeue(context: Context, queued: SosAlertCodec.Queued): Boolean = try {
             schedule(context, queued, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)

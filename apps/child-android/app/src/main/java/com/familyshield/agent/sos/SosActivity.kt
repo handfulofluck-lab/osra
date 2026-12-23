@@ -267,6 +267,14 @@ class SosActivity : ComponentActivity() {
             } catch (err: kotlinx.coroutines.CancellationException) {
                 throw err
             } catch (err: Exception) {
+                val httpCode = (err as? retrofit2.HttpException)?.code()
+                if (SosDeliveryPolicy.outcome(httpCode, delivered = false) == SosDeliveryPolicy.Outcome.REFUSED) {
+                    // The queue would get the same answer 10 s later, and until then the screen would say it keeps trying.
+                    Log.w(TAG, SosSendLogger.failureLine(err) + " refused=final")
+                    delivery.failed()
+                    SosRetryWorker.refused(applicationContext, alert.dedupeKey)
+                    return
+                }
                 val retryable = when (err) {
                     is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
                     is java.io.IOException -> true
@@ -274,7 +282,7 @@ class SosActivity : ComponentActivity() {
                 }
                 val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
                 if (!retryable || waitMs == null) {
-                    // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
+                    // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx).
                     Log.w(TAG, SosSendLogger.failureLine(err))
                     // #1507 (Codex review): the queue must be confirmed before the activity lets go.
                     if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)

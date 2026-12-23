@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import androidx.work.WorkManager
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
@@ -17,9 +18,12 @@ import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.sos.SosDeliveryProgress.Status
 import com.familyshield.agent.sos.SosNotSentActivity
 import com.familyshield.agent.sos.SosNotSentNotice
+import com.familyshield.agent.sos.SosPendingStore
+import com.familyshield.agent.sos.SosRetryWorker
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -82,6 +86,26 @@ class SosNotSentInstrumentedTest {
         assertTrue("another try must come after Close", awaitTrue(20_000L) { alerts.get() > before + 1 })
     }
 
+    /** Mutant: leave a refusal to the queue, and the screen says for 10 more seconds that the phone keeps trying. */
+    @Test
+    fun aRefusalIsToldAtOnceAndLeavesNothingInTheQueue() {
+        val old = waitingWork()
+        val alerts = server.alertPostCount
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        button(R.string.sos_button).click()
+        server.refuseAlerts.set(true)
+        val before = alerts.get()
+        assertTrue("the first try must reach the server", awaitTrue(15_000L) { alerts.get() > before })
+        assertTrue("told within 2 seconds", device.wait(Until.hasObject(selector(R.string.sos_failed_body)), 2_000L) == true)
+        assertTrue("nothing is left in the queue", awaitTrue(3_000L) { (waitingWork() - old).isEmpty() })
+        assertTrue(SosPendingStore.pending(app).isEmpty())
+        assertEquals("and it is not tried again", before + 1, alerts.get())
+        assertFalse("the screen told it, so no notification", SosNotSentNotice.isWaiting(app))
+        EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) { button(R.string.sos_close).click() }
+    }
+
     /** Mutants: open the words over Lock; drop them there; clear them as soon as they appear. */
     @Test
     fun wordsWaitForLockAndStayUntilTheChildClosesThem() {
@@ -128,6 +152,10 @@ class SosNotSentInstrumentedTest {
         assertFalse(SosNotSentNotice.isWaiting(app))
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) { button(R.string.sos_close).click() }
     }
+
+    /** WorkManager tags every request with the name of its worker. */
+    private fun waitingWork() = WorkManager.getInstance(app).getWorkInfosByTag(SosRetryWorker::class.java.name).get()
+        .filterNot { it.state.isFinished }.map { it.id }.toSet()
 
     private fun selector(text: Int) =
         By.pkg(app.packageName).text(Pattern.compile(Pattern.quote(app.getString(text)), Pattern.CASE_INSENSITIVE))

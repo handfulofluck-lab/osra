@@ -111,6 +111,13 @@ class SosRetryWiringTest {
     }
 
     @Test
+    fun `an answer that the queue counts as a refusal ends the SOS at the first try`() {
+        val refusal = deliver.substringAfter("== SosDeliveryPolicy.Outcome.REFUSED) {", "").substringBefore("val retryable = when (err)")
+        assertTrue(refusal.contains("delivery.failed()"))
+        assertTrue(refusal.contains("SosRetryWorker.refused(applicationContext, alert.dedupeKey)\n                    return"))
+    }
+
+    @Test
     fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
         assertTrue(resumed.contains("finish()"))
