@@ -21,7 +21,7 @@ internal class SosDeliveryProgress {
     val status = current.asStateFlow()
 
     /**
-     * True while quick tries run: right after the press, after "Try again" and when a network is back. Only when they
+     * True while quick tries run: right after the press and when a network is back. Only when they
      * are over can the phone say that OSRA does not answer.
      */
     private val trying = MutableStateFlow(true)
@@ -46,6 +46,4 @@ internal class SosDeliveryProgress {
     fun failed(status: Status = Status.FAILED) {
         current.update { if (it == Status.DELIVERED) it else status }
     }
-
-    fun retry(): Boolean = current.compareAndSet(Status.FAILED, Status.SENDING)
 }

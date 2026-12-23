@@ -164,6 +164,8 @@
         <!-- #2030: "Alert not sent" after the SOS screen was closed. Never showWhenLocked: the person holding a
              locked phone must not learn that the child asked for help. -->
         <activity android:name=".sos.SosNotSentActivity"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
             android:exported="false"
             android:excludeFromRecents="true"/>
 

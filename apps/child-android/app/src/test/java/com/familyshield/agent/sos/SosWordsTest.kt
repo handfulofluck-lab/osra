@@ -88,9 +88,11 @@ class SosWordsTest {
             Regex("R\\.string\\.(\\w+)").findAll(notice).map { it.groupValues[1] }.toList(),
         )
         assertFalse(source("SosNotSentActivity.kt").contains("SHOW_WHEN_LOCKED", ignoreCase = true))
+        assertTrue("no screenshot", source("SosNotSentActivity.kt").contains("addFlags(WindowManager.LayoutParams.FLAG_SECURE)"))
         val entry = file("AndroidManifest.xml").substringAfter("\".sos.SosNotSentActivity\"").substringBefore("/>")
         assertFalse(entry, entry.contains("showWhenLocked"))
         assertTrue(entry, entry.contains("android:exported=\"false\""))
+        assertTrue("not in the recent apps", entry.contains("android:excludeFromRecents=\"true\""))
     }
 
     @Test

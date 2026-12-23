@@ -5,13 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.CommandDispatcher
+import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
+import com.familyshield.agent.enforcement.LockEnforcementPolicy
+import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.sos.SosDeliveryProgress.Status
+import dagger.hilt.android.EntryPointAccessors
 
 /**
  * #2030: tells the child that an SOS can no longer be sent when the SOS screen is not open any more.
@@ -34,16 +38,37 @@ internal object SosNotSentNotice {
             .onFailure { Log.w(TAG, "sos notice could not be shown (${it.javaClass.simpleName})") }
     }
 
-    /** For a child who opens the app without the notification, or whose phone does not allow notifications. */
+    /**
+     * For a child who opens the app without the notification, or whose phone does not allow notifications, and for the
+     * moment OSRA's Lock ends. While Lock is active the words wait: Lock has its own SOS button.
+     */
     fun openIfWaiting(activity: Activity) {
-        waiting(prefs(activity))?.let { activity.startActivity(SosNotSentActivity.intent(activity, it)) }
+        val status = waiting(prefs(activity)) ?: return
+        if (!isLocked(activity)) runCatching { activity.startActivity(SosNotSentActivity.intent(activity, status)) }
     }
 
-    /** The child has seen the words, or has pressed SOS again. */
+    /** Lock by a parent, or the scheduled bedtime. */
+    fun isLocked(context: Context): Boolean {
+        val manual = LockState.mode(context)
+        val mode = runCatching {
+            val entry = EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+            BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = context,
+                rules = entry.ruleRepository(),
+                settings = entry.agentSettings(),
+                consent = entry.consentState(),
+            )
+        }.getOrDefault(manual)
+        return LockEnforcementPolicy.isLockingMode(mode)
+    }
+
+    /** The child has pressed "Close" or SOS. Not before: a call or the power button may have hidden the words. */
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
+
+    fun isWaiting(context: Context): Boolean = waiting(prefs(context)) != null
 
     internal fun save(prefs: SharedPreferences, status: Status) {
         prefs.edit().putString(KEY_STATUS, status.name).commit()
@@ -63,7 +88,7 @@ internal object SosNotSentNotice {
         )
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
-            SosNotSentActivity.intent(context, status).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            SosNotSentActivity.intent(context, status),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CommandDispatcher.CHANNEL_COMMANDS)

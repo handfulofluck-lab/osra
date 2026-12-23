@@ -1,6 +1,7 @@
 package com.familyshield.agent.sos
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -85,7 +86,6 @@ class SosActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var cycle by mutableStateOf(0)
     private var progress = SosDeliveryProgress()
-    private var retry: (() -> Unit)? = null
     private var markedVisible = false
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
@@ -102,6 +102,10 @@ class SosActivity : ComponentActivity() {
             closeSos()
             return
         }
+        // Not again when Android builds the screen anew, for example after a turn of the phone.
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_COUNTDOWN, false)) {
+            machine.start(SystemClock.elapsedRealtime())
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 closeSos()
@@ -115,7 +119,7 @@ class SosActivity : ComponentActivity() {
                             machine = machine,
                             progress = progress,
                             onFired = ::sendSos,
-                            onRetry = { retry?.invoke() },
+                            onSosAgain = ::startAgain,
                             onClose = ::closeSos,
                         )
                     }
@@ -198,7 +202,6 @@ class SosActivity : ComponentActivity() {
     /** The SOS button again, for a new SOS. */
     private fun startAgain() {
         progress = SosDeliveryProgress()
-        retry = null
         shownKey = null
         machine.restart(SystemClock.elapsedRealtime())
         cycle += 1
@@ -237,19 +240,7 @@ class SosActivity : ComponentActivity() {
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
             withContext(Dispatchers.Main.immediate) {
-                if (progress === delivery) {
-                    shownKey = alert.dedupeKey
-                    retry = {
-                        // After a day the queue would drop the same SOS at once, so the child presses a new one.
-                        if (delivery.status.value == SosDeliveryProgress.Status.EXPIRED ||
-                            !SosDeliveryPolicy.shouldKeepRetrying(System.currentTimeMillis(), sentAtMs)
-                        ) {
-                            startAgain()
-                        } else if (delivery.retry()) {
-                            scope.launch { deliver(alert, sentAtMs, delivery) }
-                        }
-                    }
-                }
+                if (progress === delivery) shownKey = alert.dedupeKey
             }
             deliver(alert, sentAtMs, delivery)
         }
@@ -360,6 +351,12 @@ class SosActivity : ComponentActivity() {
         /** Intent extra: dismiss the SOS screen (parent-side sos_clear command). */
         const val EXTRA_DISMISS: String = "dismiss"
 
+        /** Intent extra: the child has already pressed an SOS button, so the countdown starts at once. */
+        private const val EXTRA_COUNTDOWN: String = "countdown"
+
+        internal fun countdownIntent(context: Context): Intent =
+            Intent(context, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_COUNTDOWN, true)
+
         private const val TAG = "SosActivity"
 
         /** #672: how long the alert waits for the platform's last fix before going without one. */
@@ -421,7 +418,7 @@ private fun SosScreen(
     machine: SosStateMachine,
     progress: SosDeliveryProgress,
     onFired: () -> Unit,
-    onRetry: () -> Unit,
+    onSosAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     var state by remember { mutableStateOf(machine.state) }
@@ -491,15 +488,11 @@ private fun SosScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                if (delivery == SosDeliveryProgress.Status.EXPIRED) {
-                    // The words say "press SOS again", so that button has to be here.
+                if (delivery.notSent) {
+                    // A new SOS with its countdown, not a silent second try.
                     Spacer(modifier = Modifier.height(40.dp))
-                    SosButton(onRetry)
+                    SosButton(onSosAgain)
                     Spacer(modifier = Modifier.height(40.dp))
-                } else if (delivery.notSent) {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.sos_retry), color = Color.White)
-                    }
                 }
                 TextButton(onClick = onClose) {
                     Text(stringResource(R.string.sos_close), color = Color.White)

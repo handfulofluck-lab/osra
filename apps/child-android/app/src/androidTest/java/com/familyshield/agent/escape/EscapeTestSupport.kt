@@ -380,6 +380,9 @@ internal class LocalRulesServer : Closeable {
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
+    /** So many alert POSTs from now on are answered with 503, as by a server that is overloaded. */
+    val alertsToShed: AtomicInteger = AtomicInteger(0)
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -408,13 +411,15 @@ internal class LocalRulesServer : Closeable {
                             read += n
                         }
                     }
+                    var shed = false
                     if (requestLine.contains("/v1/alerts")) {
+                        shed = alertsToShed.getAndUpdate { maxOf(0, it - 1) } > 0
                         alertPostCount.incrementAndGet()
                     }
                     val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append(if (shed) "HTTP/1.1 503 Service Unavailable\r\n" else "HTTP/1.1 200 OK\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")

@@ -105,6 +105,9 @@ class SosRetryWiringTest {
         val app = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         assertTrue("opening the app shows it without the notification",
             app.substringAfter("override fun onResume()").take(400).contains("SosNotSentNotice.openIfWaiting(this)"))
+        val lock = sourceFile("app/src/main/java/com/familyshield/agent/commands/LockActivity.kt")
+        assertTrue("and so does the end of Lock",
+            lock.substringAfter("override fun finish()").take(300).contains("SosNotSentNotice.openIfWaiting(this)"))
     }
 
     @Test
@@ -116,7 +119,7 @@ class SosRetryWiringTest {
         assertTrue(source.contains("sosWordsFor(delivery, mayHaveInternet, quickTries)"))
         assertTrue("the sending words end after 10 seconds, whatever a try still does",
             source.contains("delay(SosDeliveryPolicy.SENDING_WORDS_MAX_MS)\n                    progress.quickTriesOver()"))
-        assertTrue("a new round starts after Try again and when a network is back", source.contains(
+        assertTrue("a new round starts when a network is back", source.contains(
             "LaunchedEffect(delivery.notSent, mayHaveInternet) {\n                    progress.quickTriesStart()",
         ))
         assertTrue("and as soon as the queue takes over",

@@ -3,7 +3,9 @@ package com.familyshield.agent.sos
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,36 +41,59 @@ import com.familyshield.agent.sos.SosDeliveryProgress.Status
  */
 class SosNotSentActivity : ComponentActivity() {
 
+    private var status by mutableStateOf(Status.FAILED)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val status = Status.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_STATUS) && it.notSent }
-            ?: Status.FAILED
+        // The words say that the child asked for help: no screenshot, and nothing in the list of recent apps.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        status = statusOf(intent)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = close()
+        })
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
                     SosNotSentScreen(
                         words = sosWordsFor(status, mayHaveInternet = true, quickTries = false),
                         onSos = {
-                            startActivity(Intent(this, SosActivity::class.java))
-                            finish()
+                            startActivity(SosActivity.countdownIntent(this))
+                            close()
                         },
-                        onClose = ::finish,
+                        onClose = ::close,
                     )
                 }
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        status = statusOf(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Never over OSRA's Lock. The words stay waiting, and LockActivity opens them when Lock ends.
+        if (SosNotSentNotice.isLocked(this)) finish()
+    }
+
+    /** The child has pressed "Close", Back or SOS. */
+    private fun close() {
         SosNotSentNotice.clear(this)
+        finish()
     }
 
     companion object {
         private const val EXTRA_STATUS = "status"
 
+        /** In a task of its own, so that the main app's entry in the recent apps never shows it. */
         internal fun intent(context: Context, status: Status): Intent =
             Intent(context, SosNotSentActivity::class.java).putExtra(EXTRA_STATUS, status.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        private fun statusOf(intent: Intent): Status =
+            Status.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_STATUS) && it.notSent } ?: Status.FAILED
     }
 }
 
