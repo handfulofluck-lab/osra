@@ -5,6 +5,7 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import {
   dispatchSosOutOfBandChannels,
+  hasLongSosPlan,
   nextSosReminderMetadata,
   readSosDeliveryMetadata,
   type SosFollowUp,
@@ -26,6 +27,8 @@ import {
  *   reminder step across Fargate replicas. When Redis is unavailable, `redis.set(... "NX")` rejects
  *   and is caught to `null`, so reminders **fail closed** (no sweep push is sent while Redis is down,
  *   preventing multi-replica push storms; the initial SOS push and email already ran on alert creation).
+ *   The later emails and texts need a claim as well, so they also wait for Redis. The first alert, email and
+ *   text do not.
  * - Conditional DB update `updateMany({ where: { id, acknowledged: false } })` plus a pre-push ack
  *   re-check prevents dispatching after a prior dismissal. If a dismissal still races an already
  *   in-flight `sos_reminder` frame, Parent clients enforce the terminal dismissal rule
@@ -47,6 +50,9 @@ const MAX_INTERVAL_SECONDS = 900;
 /** After the first hour the app alert repeats every 15 minutes. */
 const FAST_PHASE_MS = 60 * 60_000;
 const SLOW_INTERVAL_MS = 15 * 60_000;
+/** For an SOS raised before #2027 was deployed (`SOS_LONG_PLAN`). */
+const OLD_PLAN_WINDOW_MS = 60 * 60_000;
+const OLD_PLAN_MAX_ATTEMPTS = 12;
 const DEFAULT_MAX_WINDOW_MINUTES = 24 * 60;
 const MIN_MAX_WINDOW_MINUTES = 5;
 const MAX_MAX_WINDOW_MINUTES = 24 * 60;
@@ -140,11 +146,12 @@ export async function runSosReminderSweep(
     const currentMeta = readSosDeliveryMetadata(row.metadata);
     const currentSeq = currentMeta?.seq ?? 1;
     if (currentSeq >= maxAttempts) continue;
+    const ageMs = nowMs - new Date(row.createdAt).getTime();
+    if (!hasLongSosPlan(row.metadata) && (ageMs > OLD_PLAN_WINDOW_MS || currentSeq >= OLD_PLAN_MAX_ATTEMPTS)) continue;
 
     const lastAnchorIso = currentMeta?.lastRemindedAt ?? (row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt ?? ""));
     const lastAnchorMs = Date.parse(lastAnchorIso);
     if (!Number.isFinite(lastAnchorMs)) continue;
-    const ageMs = nowMs - new Date(row.createdAt).getTime();
     const intervalMs = ageMs > FAST_PHASE_MS ? Math.max(SLOW_INTERVAL_MS, fastIntervalMs) : fastIntervalMs;
     if (nowMs - lastAnchorMs < intervalMs) continue;
 
@@ -193,7 +200,7 @@ export async function runSosReminderSweep(
 
   // After every push, so a slow email or text provider never holds back an app alert.
   for (const row of candidates) {
-    if (row.acknowledged || row.heldDuringSetup) continue;
+    if (row.acknowledged || row.heldDuringSetup || !hasLongSosPlan(row.metadata)) continue;
     const child = (row as { child?: { familyId?: string; displayName?: string | null } | null }).child;
     if (!child?.familyId) continue;
     const ageMs = nowMs - new Date(row.createdAt).getTime();
