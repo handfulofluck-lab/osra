@@ -145,7 +145,7 @@
 "help_change" = "Change message";
 "help_sending" = "Sending…";
 "help_sent" = "Sent";
-"help_sent_body" = "OSRA has your message. The people on the list can read it for 30 days.";
+"help_sent_body" = "OSRA has your message. The people on the list can read it for up to 30 days.";
 "help_not_sent" = "Not sent. Try again.";
 "help_changed" = "The list of people changed. Check the names, then send again.";
 "help_too_many" = "You have sent a lot of messages. Try again later. If you are in danger, use SOS.";

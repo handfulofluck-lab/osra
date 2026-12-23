@@ -134,7 +134,7 @@
 "help_change" = "Modifier le message";
 "help_sending" = "Envoi…";
 "help_sent" = "Envoyé";
-"help_sent_body" = "OSRA a ton message. Les personnes de la liste peuvent le lire pendant 30 jours.";
+"help_sent_body" = "OSRA a ton message. Les personnes de la liste peuvent le lire pendant 30 jours au maximum.";
 "help_not_sent" = "Non envoyé. Réessaie.";
 "help_changed" = "La liste des personnes a changé. Vérifie les noms, puis renvoie.";
 "help_too_many" = "Tu as envoyé beaucoup de messages. Réessaie plus tard. Si tu es en danger, utilise SOS.";

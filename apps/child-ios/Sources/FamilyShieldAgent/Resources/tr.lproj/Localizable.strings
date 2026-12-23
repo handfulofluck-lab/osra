@@ -144,7 +144,7 @@
 "help_change" = "Mesajı değiştir";
 "help_sending" = "Gönderiliyor…";
 "help_sent" = "Gönderildi";
-"help_sent_body" = "Mesajın OSRA’ya ulaştı. Listedeki kişiler onu 30 gün boyunca okuyabilir.";
+"help_sent_body" = "Mesajın OSRA’ya ulaştı. Listedeki kişiler onu en fazla 30 gün boyunca okuyabilir.";
 "help_not_sent" = "Gönderilmedi. Tekrar dene.";
 "help_changed" = "Kişi listesi değişti. İsimleri kontrol et, sonra tekrar gönder.";
 "help_too_many" = "Çok fazla mesaj gönderdin. Daha sonra tekrar dene. Tehlikedeysen SOS’u kullan.";

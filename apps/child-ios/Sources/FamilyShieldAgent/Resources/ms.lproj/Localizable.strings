@@ -143,7 +143,7 @@
 "help_change" = "Ubah mesej";
 "help_sending" = "Menghantar…";
 "help_sent" = "Dihantar";
-"help_sent_body" = "OSRA telah menerima mesej anda. Orang dalam senarai boleh membacanya selama 30 hari.";
+"help_sent_body" = "OSRA telah menerima mesej anda. Orang dalam senarai boleh membacanya sehingga 30 hari.";
 "help_not_sent" = "Tidak dihantar. Cuba lagi.";
 "help_changed" = "Senarai orang telah berubah. Semak nama, kemudian hantar semula.";
 "help_too_many" = "Anda telah menghantar banyak mesej. Cuba lagi nanti. Jika anda dalam bahaya, gunakan SOS.";
