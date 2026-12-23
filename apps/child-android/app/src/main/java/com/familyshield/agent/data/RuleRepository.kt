@@ -320,10 +320,13 @@ class RuleRepository @Inject constructor(
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
                 // ADR-0008 §3: a 428 here means consent was withdrawn — pause, keep the cached rules dormant.
-                consent.onPollFailure(e)
+                val refused = e as? retrofit2.HttpException
+                if (refused != null) {
+                    consent.onReadRefused(refused.code(), runCatching { refused.response()?.errorBody()?.string() }.getOrNull())
+                }
                 return@withLock cached
             }
-            consent.onPollStatus(200)
+            consent.onRulesRead()
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
