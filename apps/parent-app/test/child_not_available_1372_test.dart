@@ -42,6 +42,12 @@ void main() {
     }
   });
 
+  Future<void> flushFakeHttp(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
   final screens = <String, Widget Function()>{
     'P-05': () => const PairP05Screen(childId: 'child-1'),
     'QR': () => const PairingQrScreen(childId: 'child-1'),
@@ -50,7 +56,7 @@ void main() {
     testWidgets('${entry.key} shows the neutral sentence, not the consent one', (tester) async {
       final l10n = await AppLocalizations.delegate.load(const Locale('en'));
       final routes = standardRoutes();
-      routes['POST /v1/devices/pair'] = (_) => throw _refusal('not_yet_available');
+      routes['POST /v1/devices/pair'] = (_) => const FakeHttpError(428, {'error': 'not_yet_available'});
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(FakeApiClient(routes))],
         child: localizedTestApp(entry.value()),
