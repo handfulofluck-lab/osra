@@ -33,7 +33,7 @@ class ProtectionEndTest {
         for (wrong in listOf("\"true\"", "1", "false", "null", "[true]", "{}")) {
             assertNull(wrong, ProtectionEnd.parse(428, body(""","protectionEnded":$wrong,"endKind":"final""""))!!.kind)
         }
-        for (broken in listOf(null, "", "   ", "<html>", "[]", final.dropLast(4))) {
+        for (broken in listOf(null, "", "   ", "<html>", "[]", finalEnd.dropLast(4))) {
             assertNull("$broken", ProtectionEnd.parse(428, broken)!!.kind)
         }
     }
