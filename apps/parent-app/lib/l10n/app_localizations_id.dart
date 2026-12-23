@@ -3417,6 +3417,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertSosPressedWhen(String when) {
+    return 'SOS ditekan $when.';
+  }
+
+  @override
   String alertSosLocationMinutes(int n) {
     String _temp0 = intl.Intl.pluralLogic(
       n,

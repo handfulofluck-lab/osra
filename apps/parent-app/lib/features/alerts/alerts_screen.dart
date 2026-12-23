@@ -38,7 +38,7 @@ import '../social/social_direction.dart';
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
 /// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation.
-@visibleForTesting
+/// The SOS notification uses it too (#2027).
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,

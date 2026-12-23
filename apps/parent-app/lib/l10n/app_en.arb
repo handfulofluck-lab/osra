@@ -1948,6 +1948,15 @@
       }
     }
   },
+  "alertSosPressedWhen": "SOS pressed {when}.",
+  "@alertSosPressedWhen": {
+    "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{Location from 1 min ago. Tap to see it on the map.} other{Location from {n} min ago. Tap to see it on the map.}}",
   "@alertSosLocationMinutes": {
     "description": "#672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.",
