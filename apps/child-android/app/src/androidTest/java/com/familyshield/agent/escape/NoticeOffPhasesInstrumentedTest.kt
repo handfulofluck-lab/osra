@@ -52,7 +52,7 @@ class NoticeOffPhasesInstrumentedTest {
         }
         checks = ProtectionChecks(app, device, server, entry)
         checks.loadRules(1, null)
-        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app)
+        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app, allowNotifications = false)
         EscapeTestSupport.clearLockAndDismiss(app)
         device.pressHome()
     }

@@ -108,9 +108,18 @@ internal object EscapeTestSupport {
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
      * enables AccessibilityMonitorService, wakes/unlocks the emulator screen, and waits on
      * AccessibilityMonitorService.runningState until onServiceConnected runs.
+     *
+     * Notifications are a required setup step (osra-security#219), so a phone that finished setup has them. Without the
+     * permission, OSRA Kids opens its "Turn notifications back on" screen over the app a test is looking at. Tests about
+     * that very state pass [allowNotifications] = false.
      */
-    fun ensureAccessibilityMonitorBound(instrumentation: Instrumentation, targetContext: Context) {
+    fun ensureAccessibilityMonitorBound(
+        instrumentation: Instrumentation,
+        targetContext: Context,
+        allowNotifications: Boolean = true,
+    ) {
         val pkg = targetContext.packageName
+        if (allowNotifications) runShell(instrumentation, "pm grant $pkg android.permission.POST_NOTIFICATIONS")
         val serviceComponent = "$pkg/${AccessibilityMonitorService::class.java.name}"
         runShell(instrumentation, "appops set $pkg SYSTEM_ALERT_WINDOW allow")
         runShell(instrumentation, "settings put secure location_mode 3")
