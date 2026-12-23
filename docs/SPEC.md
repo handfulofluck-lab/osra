@@ -866,14 +866,47 @@ on first use, stable, and removed with the family and its purchase rows on erasu
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, until, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on }
   owner only: also { store_account_id }
 
-No plan: { plan: null, until: null, source: null, manage_on: null }.
+status: active | grace | pending | on_hold | paused | ended | none.
+No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
+Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
 ```
 
-`active` is eligible only before expiry. `grace` and `on_hold` remain eligible while the store keeps
+Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
+store grace is over) and `paused` give none until the store takes a payment, and nothing is unpaired (Karim,
+23 December 2026). A purchase is acknowledged to the store only when the store reports it on now and its own
+stored row gives the family the plan; the verify route answers that stored state, `expired` for a purchase
+whose expiry is past or missing. A `refunded`
+purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
+a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
+plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
+never grants again even if it expires in between or is first seen after its replacement. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` forgets the refund. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
+
+`active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The

@@ -5,19 +5,16 @@
  * opened: `purchases.subscriptionsv2.get` (what the purchase is) and
  * `purchases.subscriptions.acknowledge` (tell Play we delivered it).
  *
- * No credential lives here. [createServiceAccountTokenProvider] takes the service-account JSON as a
- * string the caller obtained from a secrets store by name; this module never reads a file, an env var
- * holding a key, or a repository path. The access token it mints is held in memory only. Where that key
- * comes from is a deployment question (Workload Identity Federation, a later issue) — not something
- * this module or its callers configure with an env var.
+ * No credential lives here: the caller supplies a function that answers a short-lived access token
+ * (`googleFederation.ts`, #685).
  */
-import { createSign, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { EntitlementState } from "../entitlement.js";
 
 /** `(url, init) => Response`. The default is global `fetch`; tests inject a fixture table. */
 export type BillingTransport = (url: string, init: RequestInit) => Promise<Response>;
 
-/** What a verified Play purchase means to us, already normalised to our own vocabulary. */
+/** What a verified store purchase means to us, already normalised to our own vocabulary. */
 export interface VerifiedPurchase {
   /**
    * The account id Play echoes back from `externalAccountIdentifiers`. It is the family's stored
@@ -27,9 +24,13 @@ export interface VerifiedPurchase {
   state: EntitlementState;
   /** The store reference: the Play purchase token, which is what a later RTDN carries. */
   storeRef: string;
+  /** The one paid period this describes, for a store that names periods (Apple). See `EntitlementChange`. */
+  periodRef?: string;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;
+  /** The purchase token this one replaces after a plan change or a resubscribe, when Play names one. */
+  linkedStoreRef: string | null;
   /** Whether any line item is set to renew. A cancelled-but-paid purchase is `active` and `false`. */
   autoRenews: boolean;
   acknowledgementState: "pending" | "acknowledged" | "unknown";
@@ -82,7 +83,10 @@ export interface PlayClientOptions {
 
 const DEFAULT_BASE_URL = "https://androidpublisher.googleapis.com";
 
-const defaultTransport: BillingTransport = (url, init) => fetch(url, init);
+/** The one permission a Play token is asked for. */
+export const ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
+
+export const defaultTransport: BillingTransport = (url, init) => fetch(url, init);
 
 /**
  * Whether Play's `obfuscatedAccountId` is the family's stored account id (B1's random value, reached
@@ -96,15 +100,15 @@ export function accountIdMatches(expected: string, actual: string | null): boole
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Play's `SubscriptionState` → our five states. An unknown string is a rejected purchase, never a guess. */
+/** Play's `SubscriptionState` → our states. An unknown string is a rejected purchase, never a guess. */
 const SUBSCRIPTION_STATES: Readonly<Record<string, EntitlementState>> = {
   SUBSCRIPTION_STATE_ACTIVE: "active",
   SUBSCRIPTION_STATE_IN_GRACE_PERIOD: "grace",
-  // Account hold and pause both stop access while the family still owns the subscription; D3 treats
-  // hold and grace as active for product purposes, and `on_hold` is the seam's word for "still ours".
+  // Still the family's subscription, but no money has arrived for this period: the plan waits for it.
   SUBSCRIPTION_STATE_ON_HOLD: "on_hold",
-  SUBSCRIPTION_STATE_PAUSED: "on_hold",
-  SUBSCRIPTION_STATE_PENDING: "on_hold",
+  SUBSCRIPTION_STATE_PAUSED: "paused",
+  SUBSCRIPTION_STATE_PENDING: "pending",
+  SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED: "abandoned",
   // Canceled means "will not renew", not "gone": Google's reference defines it as "canceled but not
   // expired yet", and a refund or a revocation comes back as EXPIRED. Mapping it to `revoked` would cut a
   // paying family off the moment they turn off auto-renew (#684 review). `autoRenews` carries the fact.
@@ -115,6 +119,7 @@ const SUBSCRIPTION_STATES: Readonly<Record<string, EntitlementState>> = {
 interface SubscriptionPurchaseV2 {
   subscriptionState?: string;
   acknowledgementState?: string;
+  linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string | null } | null;
   lineItems?: Array<{ productId?: string; expiryTime?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null }> | null;
 }
@@ -157,6 +162,7 @@ export function normaliseSubscriptionPurchase(raw: unknown, purchaseToken: strin
     storeRef: purchaseToken,
     expiryTime,
     productId,
+    linkedStoreRef: typeof body.linkedPurchaseToken === "string" && body.linkedPurchaseToken ? body.linkedPurchaseToken : null,
     autoRenews,
     acknowledgementState: acknowledgementState(body.acknowledgementState),
   };
@@ -232,86 +238,5 @@ export function createPlayClient(options: PlayClientOptions): PlayClient {
       }
       throw failureFor(res.status, "acknowledge");
     },
-  };
-}
-
-interface ServiceAccountKey {
-  client_email?: string;
-  private_key?: string;
-  token_uri?: string;
-}
-
-const ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
-const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
-
-/**
- * Mint Developer API access tokens from a service-account key, in memory, with the standard OAuth
- * JWT-bearer exchange. The key is the string the caller fetched from a secrets store by name; nothing
- * about it is written anywhere, and the token lives until the next request needs a fresh one.
- *
- * `transport` is shared with the API calls, so a test sees the whole exchange as fixture data.
- */
-export function createServiceAccountTokenProvider(
-  serviceAccountJson: string,
-  options: { transport?: BillingTransport; now?: () => number } = {},
-): () => Promise<string> {
-  const transport = options.transport ?? defaultTransport;
-  const now = options.now ?? (() => Date.now());
-  let cached: { token: string; expiresAtMs: number } | null = null;
-  let inflight: Promise<string> | null = null;
-
-  async function exchange(): Promise<string> {
-    let key: ServiceAccountKey;
-    try {
-      key = JSON.parse(serviceAccountJson) as ServiceAccountKey;
-    } catch {
-      throw new PlayUnavailable("service_account_unreadable");
-    }
-    if (!key.client_email || !key.private_key) throw new PlayUnavailable("service_account_incomplete");
-
-    const issuedAt = Math.floor(now() / 1000);
-    const claims = {
-      iss: key.client_email,
-      scope: ANDROID_PUBLISHER_SCOPE,
-      aud: key.token_uri ?? DEFAULT_TOKEN_URI,
-      iat: issuedAt,
-      exp: issuedAt + 3600,
-    };
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
-    const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode(claims)}`;
-    const signer = createSign("RSA-SHA256");
-    signer.update(unsigned);
-    signer.end();
-    // A key stored in a JSON secret carries its newlines escaped once.
-    const assertion = `${unsigned}.${signer.sign(key.private_key.replace(/\\n/g, "\n")).toString("base64url")}`;
-
-    let res: Response;
-    try {
-      res = await transport(key.token_uri ?? DEFAULT_TOKEN_URI, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion,
-        }).toString(),
-      });
-    } catch (err) {
-      throw new PlayUnavailable(`token_transport:${(err as Error).message}`);
-    }
-    if (!res.ok) throw new PlayUnavailable(`token_status_${res.status}`);
-
-    const body = (await res.json().catch(() => null)) as { access_token?: string; expires_in?: number } | null;
-    if (!body?.access_token) throw new PlayUnavailable("token_missing_access_token");
-    cached = { token: body.access_token, expiresAtMs: now() + (body.expires_in ?? 3600) * 1000 };
-    return cached.token;
-  }
-
-  return async (): Promise<string> => {
-    // A minute of slack so a token is never sent at the edge of its life.
-    if (cached && cached.expiresAtMs - 60_000 > now()) return cached.token;
-    inflight ??= exchange().finally(() => {
-      inflight = null;
-    });
-    return inflight;
   };
 }
