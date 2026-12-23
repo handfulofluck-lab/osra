@@ -3,6 +3,8 @@ package com.familyshield.agent.escape
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
+import android.os.Process
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -44,11 +46,14 @@ class LockRecoveryInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
 
+    /** Set by `scripts/check-unlock-after-kill.sh` for its second run: what the killed run stored stays as it is. */
+    private val afterTheKill get() = argument("afterTheKill")
+
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, app)
-        EscapeTestSupport.clearLockAndDismiss(app)
+        if (!afterTheKill) EscapeTestSupport.clearLockAndDismiss(app)
         server = LocalRulesServer()
         entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         runBlocking {
@@ -59,6 +64,7 @@ class LockRecoveryInstrumentedTest {
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
         assertEquals(1, runBlocking { entry.ruleRepository().refresh() }?.rulesVersion)
 
+        if (afterTheKill) return
         device.pressHome()
         LockState.set(app, LockActivity.MODE_LOCKED)
         EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
@@ -236,12 +242,22 @@ class LockRecoveryInstrumentedTest {
         assertFalse(LockState.isActive(app))
     }
 
-    /** The same when the app has restarted in between: only what is stored is left of the waiting lock. */
+    /**
+     * The same when the app has restarted in between: only what is stored is left of the waiting lock. In the normal run
+     * a new dispatcher stands for the restart. `scripts/check-unlock-after-kill.sh` runs the two halves in two processes.
+     */
     @Test
     fun anUnlockEndsALockThatWaitedBeforeARestart() {
-        openSosWithoutLock()
-        receive("lock", "lock-3")
+        if (!afterTheKill) {
+            openSosWithoutLock()
+            receive("lock", "lock-3")
+        }
         assertTrue("the lock is stored", LockState.isActive(app))
+        assertEquals("not reported while it waits", emptyList<String>(), acksOf("lock-3"))
+        if (argument("dieWhileLockWaits")) {
+            Log.i("OsraLockWaits", "killed while the lock waits")
+            Process.killProcess(Process.myPid())
+        }
 
         val restarted = CommandDispatcher(
             app,
@@ -254,11 +270,18 @@ class LockRecoveryInstrumentedTest {
         )
         runBlocking { restarted.dispatchAndAck("unlock", emptyMap(), "unlock-3") }
         runBlocking { restarted.dispatchAndAck("lock", emptyMap(), "lock-3") }
-        tap(R.string.sos_close)
+        if (afterTheKill) {
+            // The start after the kill may have raised Lock, as it should; the unlock takes it away.
+            assertTrue(inFront("the unlock"), device.wait(Until.gone(text(R.string.lock_locked_title)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+        } else {
+            tap(R.string.sos_close)
+        }
         assertFalse(inFront("lock after the unlock"), lockComesBack())
         assertFalse(LockState.isActive(app))
         assertTrue("answered as not applied", eventually { acksOf("lock-3").any { it.contains("lock_withdrawn") } })
     }
+
+    private fun argument(name: String) = InstrumentationRegistry.getArguments().getString(name) == "true"
 
     private fun openSosWithoutLock() {
         EscapeTestSupport.clearLockAndDismiss(app)
