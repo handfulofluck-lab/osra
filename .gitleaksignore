@@ -2,3 +2,5 @@
 # Add a line only after a security review, never to silence a live secret.
 # A local-only value in a QA log, redacted on main since; it authenticates nothing anywhere we run.
 6dc9092c7e9aa1beffc525c0015cd87517a39689:docs/QA/DISCUSSION-LOG.md:generic-api-key:247
+# A made-up sequential UUID in a test for Apple account mapping (#1996); it is no credential and opens nothing.
+bd864058a14738df99e3ede965cfcec7a735f540:services/api/test/billing-apple.test.ts:generic-api-key:29
