@@ -11,7 +11,7 @@ rows="$rows,$p.CrossGateEscapeInstrumentedTest#ab05_afterLockDismissedBlockedApp
 rows="$rows,$p.CrossGateEscapeInstrumentedTest#ab05_afterRingDismissedBlockedAppReopenedFromRecentsStillShowsBlock"
 rows="$rows,$p.OfflineAndBatteryEscapeInstrumentedTest#ao01_offlineWifiAndDataDisabledKeepLockAndBlockEnforced"
 rows="$rows,$p.DeveloperOptionsEscapeInstrumentedTest#as11_dontKeepActivitiesAndForceResizableKeepBlockEnforced"
-end=$((SECONDS + 1500))
+end=$((SECONDS + 2400))
 n=0
 bad=0
 while [ $SECONDS -lt $end ]; do
