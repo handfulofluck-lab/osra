@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,14 +53,14 @@ class StatusBarStripInstrumentedTest {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, context)
         EscapeTestSupport.clearLockAndDismiss(context)
-        strip = checkNotNull(AccessibilityMonitorService.statusBarStripForTest()) { "service not bound" }
+        strip = boundStrip()
         turnOn()
     }
 
     @After
     fun tearDown() {
         ChildUxFlags.xiaomiStatusBarStripEnabled = false
-        strip.manufacturer = android.os.Build.MANUFACTURER
+        if (::strip.isInitialized) strip.manufacturer = android.os.Build.MANUFACTURER
         Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND)
         GuardGateState.showing = false
         setAudioMode(AudioManager.MODE_NORMAL)
@@ -69,6 +70,13 @@ class StatusBarStripInstrumentedTest {
         // The last test switches the service off; leave it on for whoever runs next.
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, context)
         device.pressHome()
+    }
+
+    /** The service says "running" early in its connect callback; one turn of the main thread later it is complete. */
+    private fun boundStrip(): StatusBarStrip {
+        var found: StatusBarStrip? = null
+        instrumentation.runOnMainSync { found = AccessibilityMonitorService.statusBarStripForTest() }
+        return checkNotNull(found) { "service not bound" }
     }
 
     private fun turnOn() {
@@ -160,8 +168,11 @@ class StatusBarStripInstrumentedTest {
             "a call" to { on -> setAudioMode(if (on) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL) },
         )
         for ((name, set) in vetoes) {
+            val since = SystemClock.elapsedRealtime()
             set(true)
             awaitWindow(false, "the strip must go for $name") // by the service's own re-check, nothing is called here
+            // Includes the window query itself, so it is an upper bound.
+            Log.i(StatusBarStrip.TAG, "gone for $name within ${SystemClock.elapsedRealtime() - since} ms")
             set(false)
             awaitWindow(true, "and come back after $name")
         }
@@ -201,10 +212,17 @@ class StatusBarStripInstrumentedTest {
     }
 
     @Test
-    fun strip_isGoneWhenTheServiceIsSwitchedOff() {
+    fun strip_isGoneWithTheServiceAndBackWhenItRestartsUnderLock() {
         lock()
         awaitWindow(true, "the strip must be up first")
         EscapeTestSupport.runShell(instrumentation, "settings delete secure enabled_accessibility_services")
         awaitWindow(false, "the strip must go with the service")
+
+        // The service comes back while Lock is still in front: the new strip must know that without a new resume.
+        EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, context)
+        strip = boundStrip()
+        strip.manufacturer = "Xiaomi"
+        instrumentation.runOnMainSync { strip.refresh() }
+        awaitWindow(true, "the strip must come back by itself when the service restarts under Lock")
     }
 }

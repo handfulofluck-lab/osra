@@ -45,6 +45,11 @@ internal class StatusBarStrip(
 
     private val recheck = Runnable { refresh() }
 
+    /** Called once the service is connected: Lock may already be in front, and then no callback would tell us. */
+    fun start() {
+        LockActivity.resumed?.get()?.let(::onActivityResumed)
+    }
+
     override fun onActivityResumed(activity: Activity) {
         if (closed || activity !is LockActivity) return
         lock = activity

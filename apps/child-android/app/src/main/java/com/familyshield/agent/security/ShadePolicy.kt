@@ -116,6 +116,17 @@ object ShadePolicy {
     fun isPanelCollapseTarget(isMarkedPanel: Boolean, offersCollapse: Boolean, areaPctOfWindow: Int, packageName: String?): Boolean =
         isMarkedPanel && offersCollapse && areaPctOfWindow >= MIN_COLLAPSE_AREA_PCT && packageName == SHADE_PACKAGE
 
+    /** osra-security#161: a system package on Xiaomi phones. Recognised for the log only, never acted on. */
+    const val XIAOMI_PANEL_PACKAGE = "miui.systemui.plugin"
+
+    /** One of four fixed words; another app's name never reaches the log. */
+    fun panelOwner(focusedPackage: String?): String = when (focusedPackage) {
+        null -> "unreadable"
+        SHADE_PACKAGE -> "systemui"
+        XIAOMI_PANEL_PACKAGE -> "xiaomi"
+        else -> "other"
+    }
+
     /** Most action ids kept in the E06 trace. */
     const val MAX_TRACE_ACTION_IDS = 12
 

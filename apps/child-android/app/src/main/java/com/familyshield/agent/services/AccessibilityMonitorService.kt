@@ -667,6 +667,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         rules.addRulesChangedListener(rulesChanged)
         runCatching { application.registerActivityLifecycleCallbacks(lockFocus) }
         runCatching { application.registerActivityLifecycleCallbacks(statusBarStrip) }
+        statusBarStrip.start()
         activeInstance = this
         // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
         onUserPresentLockCheck()
@@ -1588,6 +1589,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             val focusedIsSystemType = runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull()
             val focusedRootPackage = runCatching { focused?.root?.packageName?.toString() }.getOrNull()
             val focusedShadeWindow = ShadePolicy.isFocusedShadeWindow(focusedIsSystemType, focusedRootPackage)
+            // osra-security#161: fixed words only, so a phone's log can say which kind of window had the focus.
+            Log.i(PANEL_TRACE_TAG, "try=$shadeFollowUps focus=${ShadePolicy.panelOwner(focusedRootPackage)} accepted=$dismissed")
             val audioModeNormal = shadeAudioModeNormal()
             val inCall = ShadePolicy.callBlocksShadeResync(audioModeNormal = audioModeNormal, ringing = ringing)
             val resync = ShadePolicy.shouldResyncShade(
@@ -2652,6 +2655,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         internal const val SHADE_FINAL_RECHECK_MS = 2_000L
         internal const val SHADE_FOLLOWUP_MS = 1_000L
         private const val SHADE_TRACE_MAX = 24
+        private const val PANEL_TRACE_TAG = "OsraLockPanel"
         internal const val SHADE_CONTENT_RECHECK_MS = 300L
 
         internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =
