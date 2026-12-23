@@ -706,7 +706,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
