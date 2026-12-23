@@ -27,6 +27,8 @@ class ServiceRecoveryWiringTest {
 
     private val source = sourceFile("app/src/main/java/com/familyshield/agent/recovery/ServiceRecovery.kt")
 
+    private val lockRecovery = sourceFile("app/src/main/java/com/familyshield/agent/recovery/LockRecovery.kt")
+
     /**
      * The source with `//` comments removed. A scan that reads comments too fails on the note that explains the
      * finding (it names the old flag), which is a test that punishes documentation. Strings containing `//` are
@@ -75,9 +77,41 @@ class ServiceRecoveryWiringTest {
     fun `a background lock launch is guarded and reorders instead of stacking`() {
         assertTrue(
             "Android 10+ drops the launch with neither the overlay app-op nor a bound service",
-            source.contains("Settings.canDrawOverlays(context) || AccessibilityMonitorService.isRunning"),
+            lockRecovery.contains("SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)"),
         )
-        assertTrue(source.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
+        assertTrue(lockRecovery.contains("FLAG_ACTIVITY_REORDER_TO_FRONT"))
+    }
+
+    @Test
+    fun `every background start of Lock goes through the one check`() {
+        // Mutant: a direct start in either place skips the exceptions for SOS, the PIN screen, a ring and calls.
+        val boot = sourceFile("app/src/main/java/com/familyshield/agent/receivers/BootReceiver.kt")
+        assertTrue(source.contains("showLock = { step(\"lock screen\") { LockRecovery.check(context) } }"))
+        assertTrue(boot.contains("LockRecovery.check(ctx)"))
+        assertFalse(code.contains("LockActivity::class.java"))
+        assertFalse(boot.contains("LockActivity::class.java"))
+    }
+
+    @Test
+    fun `a ring tone alone is no call, any app can set it`() {
+        // Mutant: an app that keeps the ring mode on would hold Lock back without end.
+        val call = lockRecovery.substringAfter("private fun callRunning(").substringBefore("private fun start(")
+        assertFalse(call.contains("MODE_RINGTONE"))
+        assertTrue(lockRecovery.contains("IncomingRingWindow.isSharedRinging("))
+    }
+
+    @Test
+    fun `every button that opens SOS says so before the screen starts`() {
+        // Mutant: without it Lock can come up between the tap and the start of the SOS screen.
+        val path = "app/src/main/java/com/familyshield/agent/"
+        for (file in listOf("commands/LockActivity.kt", "enforcement/BlockActivity.kt", "setup/PairingActivity.kt", "sos/SosTileService.kt")) {
+            val opener = sourceFile(path + file)
+            val noted = opener.indexOf("SosActivity.noteOpening()")
+            assertTrue(file, noted >= 0 && noted < opener.indexOf("SosActivity::class.java", noted))
+        }
+        val service = sourceFile(path + "services/AccessibilityMonitorService.kt")
+        assertTrue(service.contains("protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock,"))
+        assertTrue(service.contains("val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.holdsLock"))
     }
 
     @Test

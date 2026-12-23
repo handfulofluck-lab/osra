@@ -239,14 +239,14 @@ class SosOverLock1852Test {
 
         val enforceLockFn = svcSrc.substringAfter("private fun enforceLockState(").substringBefore("private fun ")
         assertTrue(
-            "enforceLockState must include SosActivity.isShowing in protectedOwnScreenShowing",
-            enforceLockFn.contains("GuardGateState.showing || SosActivity.isShowing"),
+            "enforceLockState must include SosActivity.holdsLock (visible or opening) in protectedOwnScreenShowing",
+            enforceLockFn.contains("GuardGateState.showing || SosActivity.holdsLock"),
         )
 
         val userPresentFn = svcSrc.substringAfter("private fun onUserPresentLockCheck()").substringBefore("private fun enforceLockState(")
         assertTrue(
-            "onUserPresentLockCheck must include SosActivity.isShowing in protectedOwnScreenShowing",
-            userPresentFn.contains("GuardGateState.showing || SosActivity.isShowing"),
+            "onUserPresentLockCheck must include SosActivity.holdsLock (visible or opening) in protectedOwnScreenShowing",
+            userPresentFn.contains("GuardGateState.showing || SosActivity.holdsLock"),
         )
 
         val locOffFn = svcSrc.substringAfter("private fun enforceLocationOffBlock(").substringBefore("private fun raiseBlockOrTimeLimit(")

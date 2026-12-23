@@ -226,6 +226,7 @@ class LockActivity : ComponentActivity() {
         // nothing an unlock can take down, and a blind launch would only recreate the blocked
         // activity record F2 describes.
         onStartedVisible()
+        emergencyDialerOpenedAtMs = null
     }
 
     override fun onStop() {
@@ -383,6 +384,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
+        emergencyDialerOpenedAtMs = android.os.SystemClock.elapsedRealtime()
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val hasHandler = runCatching {
@@ -432,6 +434,7 @@ class LockActivity : ComponentActivity() {
 
     /** Opens OSRA's full-screen SOS screen directly from Lock (#1854 keeps SOS on top of Lock). */
     private fun openSos() {
+        com.familyshield.agent.sos.SosActivity.noteOpening()
         runCatching {
             startActivity(
                 Intent(this, com.familyshield.agent.sos.SosActivity::class.java)
@@ -478,6 +481,10 @@ class LockActivity : ComponentActivity() {
         /** True while at least one instance of this activity is visible. */
         val isShowing: Boolean
             get() = visible.isShowing
+
+        /** When Lock opened the emergency dialer, on the monotonic clock; `null` once Lock is back in front. */
+        @Volatile
+        internal var emergencyDialerOpenedAtMs: Long? = null
 
         internal fun onStartedVisible() = visible.started()
 
