@@ -123,9 +123,15 @@ if [ "$OSRA_ENV" = production ]; then
   # plan was made. Piped, because a plan as JSON holds sensitive values.
   command -v node >/dev/null 2>&1 || { echo "node is not on PATH; it checks the AI release's approval." >&2; exit 1; }
   ai_account=$(terraform -chdir="$HERE/env" output -raw allowed_account_id)
-  terraform -chdir="$HERE/env" show -json production.tfplan |
-    (cd "$HERE/../.." && node scripts/check-ai-approval.mjs --plan - --account "$ai_account" ${OSRA_AI_APPROVAL_FILE:+--approval "$OSRA_AI_APPROVAL_FILE"}) ||
-    { echo "refusing: the AI release in this plan is not approved. Nothing was applied." >&2; exit 1; }
+  ai_check=$(terraform -chdir="$HERE/env" show -json production.tfplan |
+    (cd "$HERE/../.." && node scripts/check-ai-approval.mjs --plan - --account "$ai_account" ${OSRA_AI_APPROVAL_FILE:+--approval "$OSRA_AI_APPROVAL_FILE"})) || ai_check="$ai_check (failed)"
+  printf '%s\n' "$ai_check"
+  # The word PASS and no failure: a check that never ran must not count as one that found nothing.
+  case "$ai_check" in
+    *"(failed)") echo "refusing: the AI release in this plan is not approved. Nothing was applied." >&2; exit 1 ;;
+    PASS\ *) ;;
+    *) echo "refusing: the AI approval check gave no result. Nothing was applied." >&2; exit 1 ;;
+  esac
   terraform -chdir="$HERE/env" apply -input=false production.tfplan
   rm -f "$HERE/env/production.tfplan" "$HERE/env/production.tfplan.phase"
   if [ "$saved_phase" = service ]; then

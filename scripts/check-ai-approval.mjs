@@ -15,6 +15,8 @@
  *   engine.json  aws ecs describe-task-definition
  *   tasks.json   aws ecs describe-tasks, for the image that really runs
  *
+ * Passing means exit code 0 AND a line that starts with PASS. up.sh asks for both, so a run that did nothing stops it.
+ *
  * GH_TOKEN is optional while the repository is public. If GitHub cannot be read, the release is refused.
  *
  * A review is a comment on issue #1963. Outside quotes and code blocks it holds exactly one line like the first one
@@ -28,8 +30,11 @@
  * KNOWN LIMIT: several members, and Karim's recorded decisions, post from one shared GitHub account. The script checks
  * the account and the text, not which of them wrote it. Karim's own go before a deployment stays a separate step.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import os from 'node:os';
+import pathMod from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FAMILY, authorFromRef } from './verified-gate-policy.mjs';
 import { AI_REVIEWS, aiFixture, checkAiEngineTaskDefinition, digestOf } from './check-production-taskdef.mjs';
 
@@ -183,6 +188,37 @@ async function getFromGitHub(path) {
 
 // ── --selftest ───────────────────────────────────────────────────────────────────────────────────────────
 
+/** Runs the real up.sh with stand-ins for terraform and aws. True when it went on to apply the plan. */
+function upApplies(plan, script) {
+  const root = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'ai-approval-'));
+  const at = (...parts) => pathMod.join(root, ...parts);
+  const real = fileURLToPath(new URL('..', import.meta.url));
+  try {
+    for (const dir of ['bin', 'infra/terraform/base', 'infra/terraform/env', 'infra/terraform/backend']) fs.mkdirSync(at(dir), { recursive: true });
+    for (const stack of ['base', 'env']) {
+      fs.writeFileSync(at('infra/terraform', stack, 'production.tfvars'), '');
+      fs.writeFileSync(at('infra/terraform/backend', `production-${stack}.hcl`), '');
+    }
+    fs.writeFileSync(at('infra/terraform/env/production.tfplan'), '');
+    fs.writeFileSync(at('infra/terraform/env/production.tfplan.phase'), 'service\n');
+    fs.writeFileSync(at('plan.json'), plan);
+    fs.copyFileSync(pathMod.join(real, 'infra/terraform/up.sh'), at('infra/terraform/up.sh'));
+    if (script === undefined) fs.symlinkSync(pathMod.join(real, 'scripts'), at('scripts'));
+    else {
+      fs.mkdirSync(at('scripts'));
+      fs.writeFileSync(at('scripts/check-ai-approval.mjs'), script);
+    }
+    fs.writeFileSync(at('bin/terraform'), `#!/bin/bash\ncase "$*" in *"show -json"*) cat "${at('plan.json')}" ;; *allowed_account_id*) echo 000000000000 ;; *apply*) touch "${at('applied')}" ;; *) echo x ;; esac\n`, { mode: 0o755 });
+    fs.writeFileSync(at('bin/aws'), '#!/bin/bash\n', { mode: 0o755 });
+    spawnSync('bash', [at('infra/terraform/up.sh')], {
+      env: { ...process.env, PATH: `${at('bin')}${pathMod.delimiter}${process.env.PATH}`, OSRA_ENV: 'production', AWS_PROFILE: 'stand-in', OSRA_PROD_APPLY: 'yes' },
+    });
+    return fs.existsSync(at('applied'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 async function selftest() {
   const { task, readRelease, approvalOf } = aiFixture();
   const account = '000000000000';
@@ -310,7 +346,13 @@ async function selftest() {
   const bare = await run({ ...w, doc: engineInPlan(planOf({ containers: unapproved }), account) });
   report('a plan that serves without an approval', bare.some((f) => f.startsWith('OSRA_AI_APPROVAL_SHA256: missing')), bare);
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 4} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  const nothing = JSON.stringify({ resource_changes: [] });
+  report('up.sh applies a plan without the AI service', upApplies(nothing));
+  report('up.sh refuses a plan that serves without an approval', !upApplies(JSON.stringify(planOf({ containers: unapproved }))));
+  report('up.sh refuses when the plan cannot be read', !upApplies(''));
+  report('up.sh refuses when the check says nothing', !upApplies(nothing, ''));
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 8} checks pass` : `selftest: ${failed} check(s) FAILED`);
   return failed === 0;
 }
 
@@ -330,7 +372,7 @@ async function main(argv) {
 
   const doc = given.plan ? engineInPlan(json(given.plan), given.account) : json(given.file);
   if (!doc) {
-    console.log('check-ai-approval: this plan serves no AI release, so there is nothing to approve');
+    console.log('PASS  this plan serves no AI release, so there is nothing to approve');
     return 0;
   }
   const findings = await checkRelease(doc, {
@@ -340,11 +382,12 @@ async function main(argv) {
     get: getFromGitHub,
   });
   for (const finding of findings) console.log(`FINDING  ${finding}`);
-  console.log(findings.length > 0 ? `${findings.length} finding(s). This release may not serve families.` : 'no findings. All four reviews approve exactly this release.');
+  console.log(findings.length > 0 ? `${findings.length} finding(s). This release may not serve families.` : 'PASS  all four reviews approve exactly this release');
   return findings.length > 0 ? 1 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: started through a link, the two would differ and the script would check nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },
     (err) => {

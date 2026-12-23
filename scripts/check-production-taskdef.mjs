@@ -936,4 +936,4 @@ function main() {
 }
 
 // check-ai-approval.mjs imports the rules above.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) main();
