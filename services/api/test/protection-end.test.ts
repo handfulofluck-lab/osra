@@ -22,7 +22,7 @@ vi.mock("ioredis", async () => {
  */
 const CHILD = { id: "child-1", familyId: "fam-1", family: { id: "fam-1", name: "Demo Family", region: "OTHER" } };
 const DEVICE = { id: "dev-1", childId: "child-1", child: CHILD };
-const READS = ["/v1/rules/child-1", "/v1/devices/dev-1/commands", "/v1/devices/dev-1/commands?ack=1", "/v1/devices/dev-1/commands?peek=1"];
+const READS = ["/v1/rules/child-1", "/v1/devices/dev-1/commands", "/v1/devices/dev-1/commands?ack=1&release=1", "/v1/devices/dev-1/commands?peek=1"];
 
 type Record_ = { grantedAt: Date; expiresAt: Date | null; revokedAt: Date | null; jurisdiction: string };
 const HOUR = 3_600_000;
@@ -119,6 +119,20 @@ describe("what a phone is told when protection ends", () => {
       expect(values).toContainEqual(SAFE);
       expect(sql.join("?")).toContain(`"status" = 'pending'`);
       expect(sql.join("?")).toContain('"expiresAt" > ?');
+    });
+
+    // Mutant: claim without asking for `release=1`, and an older build uses the Unlock up without running it.
+    it.each(both)("an older build leaves the Unlock waiting for the call that can run it, %s", async (_name, rows) => {
+      consentRecords(...rows);
+      prismaMock.$queryRaw.mockResolvedValue([row("c1", "unlock", "delivered")]);
+      for (const query of ["", "?ack=1", "?ack=bonus_time", "?ack=1&release=0"]) {
+        const old = await app.inject({ method: "GET", url: `/v1/devices/dev-1/commands${query}`, headers: deviceHeader(app) });
+        expect(old.statusCode).toBe(428);
+        expect(old.json()).not.toHaveProperty("releaseCommands");
+      }
+      expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+      const res = await app.inject({ method: "GET", url: READS[2], headers: deviceHeader(app) });
+      expect(res.json().releaseCommands).toEqual([expect.objectContaining({ id: "c1", type: "unlock" })]);
     });
 
     it.each(both)("a peek shows only the safe kinds and claims nothing, %s", async (_name, rows) => {

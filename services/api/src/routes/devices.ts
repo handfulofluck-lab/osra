@@ -985,10 +985,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device") return reply.code(403).send({ error: "device_role_required", hint: "parents: GET /v1/devices/:id/commands/history" });
     if ((user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
-    // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked.
+    // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
+    // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
     const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
     const peek = (req.query as { peek?: string })?.peek === "1";
-    const waiting = async () => ({ releaseCommands: await (peek ? peekReleaseCommands(id) : claimReleaseCommands(id)) });
+    const runsReleases = (req.query as { release?: string })?.release === "1";
+    const waiting = async () => {
+      if (peek) return { releaseCommands: await peekReleaseCommands(id) };
+      return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
+    };
     if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {

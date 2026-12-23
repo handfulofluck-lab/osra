@@ -120,5 +120,5 @@ comes without the mark, and so does a 428 to any upload.
 
 The commands read stays a 428 while protection is off, because installed agents resume collection after any successful
 read. The safe commands (`SAFE_DIRECTION_COMMANDS`) travel in it as `releaseCommands`: claimed, once, and none after its
-time. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
+time. A device gets them only when it asks with `release=1`; for an older build they stay waiting. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
 200 from the rules means that protection is back.
