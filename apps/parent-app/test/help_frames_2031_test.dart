@@ -1,6 +1,7 @@
-// Pictures of "Ask for help" (#2031) for the UI/UX and Arabic Bureaus. Not part of CI: run with
-//   flutter test tool/frames/help_frames_test.dart
-// Writes PNGs to build/frames-help/. Every name and message is made up.
+// "Ask for help" (#2031): every state in English and Arabic, light, dark and 200 % text. Each run checks that nothing
+// overflows. To write the pictures for the UI/UX and Arabic Bureaus:
+//   OSRA_FRAME_DIR=build/frames-help flutter test test/help_frames_2031_test.dart
+// Every name and message is made up.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -17,8 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../test/fake_api_client.dart';
-import '../../test/frame_capture.dart';
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
 
 typedef _State = ({String name, String at, List<String> opened, Object list, Object message, List<String> taps});
 
@@ -115,14 +116,17 @@ void main() {
             await tester.tap(target);
             await tester.pumpAndSettle();
           }
-          await tester.runAsync(() async {
+          final directory = Platform.environment['OSRA_FRAME_DIR'];
+          if (directory != null) {
+            await tester.runAsync(() async {
             final boundary = root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
             final image = await boundary.toImage(pixelRatio: 2);
             final data = await image.toByteData(format: ui.ImageByteFormat.png);
-            final file = File('build/frames-help/$name.png');
+            final file = File('$directory/$name.png');
             await file.parent.create(recursive: true);
             await file.writeAsBytes(data!.buffer.asUint8List(), flush: true);
-          });
+            });
+          }
           expect(tester.takeException(), isNull);
         });
       }
