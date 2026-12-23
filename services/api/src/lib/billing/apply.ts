@@ -36,10 +36,10 @@ export async function applyPurchase(
     effectiveAt: at,
     cause,
   };
-  if (isRevoking(purchase.state)) {
-    return (await revokeEntitlement({ ...base, state: purchase.state })).state;
-  }
-  const outcome = await grantEntitlement({ ...base, state: purchase.state });
+  const outcome = isRevoking(purchase.state)
+    ? await revokeEntitlement({ ...base, state: purchase.state })
+    : await grantEntitlement({ ...base, state: purchase.state });
+  if (outcome.replacedAcrossFamilies) log("billing.replaced_across_families", { source });
   if (outcome.result === "refunded") {
     log("billing.refunded_purchase_refused", { familyId, cause });
   }
