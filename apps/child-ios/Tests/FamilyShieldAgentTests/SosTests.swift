@@ -14,6 +14,9 @@ final class SosTests: XCTestCase {
     private var uploaded: [CLLocation] = []
     private var scheduled: [String] = []
     private var cancelled: [String] = []
+    private var sweeps = 0
+    /// Runs while a try is on its way to the server.
+    private var duringSend: (() -> Void)?
     private var backgroundTime = 0
     private var reconnect: (@MainActor () -> Void)?
     /// How far the clock moves during each second of the countdown.
@@ -69,6 +72,7 @@ final class SosTests: XCTestCase {
         }
         environment.scheduleBackground = { record, _ in self.scheduled.append(record.dedupeKey) }
         environment.cancelBackground = { self.cancelled.append($0) }
+        environment.sweepBackground = { self.sweeps += 1 }
         return SosController(environment: environment)
     }
 
@@ -86,6 +90,7 @@ final class SosTests: XCTestCase {
 
     private func answer(_ record: SosRecord) -> SosDeliveryPolicy.Outcome {
         sent.append(record)
+        duringSend?()
         return answers.count > 1 ? answers.removeFirst() : answers[0]
     }
 
@@ -387,6 +392,72 @@ final class SosTests: XCTestCase {
         SosPendingStore.save([record])
         XCTAssertTrue(AgentIdentityStore.saveNewPairing(identity))
         XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    /// Mutant: drop the check in `settle` -> an SOS that was on its way during the unpairing is saved again.
+    func testUnpairingDuringATrySavesNothingAgain() async {
+        answers = [.retry]
+        duringSend = { AgentIdentityStore.clear() }
+        let sos = makeController()
+        sos.start()
+        await wait("failed") { sos.phase == .failed }
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        XCTAssertTrue(scheduled.isEmpty, "iOS gets nothing of an unpaired phone")
+    }
+
+    /// Mutant: end the waiting ones one by one -> the second is saved again when the first one goes.
+    func testUnpairingDropsEveryWaitingSosAtOnce() async {
+        answers = [.retry]
+        let sos = makeController()
+        for count in 1...2 {
+            sos.start()
+            await wait("queued \(count)") { self.scheduled.count == count && sos.phase == .queued }
+        }
+        XCTAssertEqual(SosPendingStore.load().count, 2)
+        AgentIdentityStore.clear()
+        sos.pairingCleared()
+        XCTAssertEqual(sos.phase, .failed)
+        XCTAssertTrue(sos.records.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        XCTAssertEqual(Set(cancelled), Set(scheduled))
+        XCTAssertEqual(sweeps, 1)
+    }
+
+    func testClearingThePairingTellsTheAppAndAnEmptyListDoesNot() {
+        var told = 0
+        SosPendingStore.onCleared = { told += 1 }
+        defer { SosPendingStore.onCleared = nil }
+        SosPendingStore.save([])
+        XCTAssertEqual(told, 0)
+        let identity = AgentIdentityStore.load()!
+        SosPendingStore.onCleared = {
+            told += 1
+            XCTAssertNil(AgentIdentityStore.load(), "the identity goes first")
+        }
+        AgentIdentityStore.clear()
+        XCTAssertEqual(told, 1)
+        SosPendingStore.onCleared = { told += 1 }
+        XCTAssertTrue(AgentIdentityStore.saveNewPairing(identity))
+        XCTAssertEqual(told, 2)
+    }
+
+    func testEveryLaunchSweepsAlsoWithNothingWaiting() {
+        makeController().resume()
+        XCTAssertEqual(sweeps, 1)
+    }
+
+    func testOnlyTheFilesOfASavedSosStay() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = SosUploadFiles(folder: folder)
+        for key in ["sos:dev-1:1", "sos:dev-1:2"] { try Data("{}".utf8).write(to: XCTUnwrap(files.url(key))) }
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("other.json"))
+        XCTAssertFalse(files.areLocked)
+        files.removeAll(except: ["sos:dev-1:2"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+                       ["other.json", "sos-dev-1-2.json"])
     }
 
     func testAnUploadIosFinishedSettlesTheSos() async {

@@ -29,6 +29,8 @@ struct SosEnvironment {
     /// Hands the SOS to iOS, which sends it when there is a connection even while the app is suspended.
     var scheduleBackground: (SosRecord, TimeInterval) -> Void = { _, _ in }
     var cancelBackground: (String) -> Void = { _ in }
+    /// Takes back from iOS everything whose SOS is no longer saved.
+    var sweepBackground: @MainActor () -> Void = {}
 }
 
 /// #2030: the child's SOS on iPhone: countdown, send, queue. It belongs to the app and not to a screen, so a
@@ -175,6 +177,7 @@ public final class SosController: ObservableObject {
     /// Saved first, then sent, so an app that dies in between still has it. The task ends with the first try.
     @discardableResult
     private func send(_ record: SosRecord) -> Task<Void, Never> {
+        dropForeign()
         currentKey = record.dedupeKey
         records.append(record)
         SosPendingStore.save(records)
@@ -189,6 +192,7 @@ public final class SosController: ObservableObject {
 
     /// At launch, when the app opens, on a push wake and when the connection returns: send what is waiting, now.
     public func resume() {
+        environment.sweepBackground()
         let known = Set(records.map(\.dedupeKey))
         records.append(contentsOf: SosPendingStore.load().filter { !known.contains($0.dedupeKey) })
         if phase == .delivered, let deliveredAt, environment.now().timeIntervalSince(deliveredAt) > 60 * 60 {
@@ -241,19 +245,11 @@ public final class SosController: ObservableObject {
     }
 
     func attempt(_ key: String) async {
-        guard !inFlight.contains(key), let record = records.first(where: { $0.dedupeKey == key }) else { return }
+        guard !inFlight.contains(key) else { return }
+        dropForeign() // never send one family's SOS with another pairing
+        guard let record = records.first(where: { $0.dedupeKey == key }) else { return }
         guard SosDeliveryPolicy.shouldKeepTrying(age: age(record)) else {
             finish(key, .failed)
-            return
-        }
-        if let identity = environment.identity() {
-            // Never send one family's SOS with another pairing.
-            guard identity.deviceId == record.deviceId, identity.childId == record.childId else {
-                finish(key, .failed)
-                return
-            }
-        } else if !SosPendingStore.load().contains(where: { $0.dedupeKey == key }) {
-            finish(key, .failed) // unpaired: `AgentIdentityStore.clear` emptied the store
             return
         }
         inFlight.insert(key)
@@ -264,7 +260,40 @@ public final class SosController: ObservableObject {
         settle(key, outcome)
     }
 
+    /// The phone was unpaired or paired anew. What waited for the old family goes now, not at the next try.
+    func pairingCleared() {
+        dropForeign(unpaired: true)
+        environment.sweepBackground()
+    }
+
+    /// Drops every SOS that belongs to no pairing of this phone. All at once: ending them one by one would save the
+    /// others again, with their position. Without an identity the saved list decides, because the Keychain can be
+    /// unreadable for a moment and `AgentIdentityStore.clear` empties the list. After a clear nothing is in doubt.
+    private func dropForeign(unpaired: Bool = false) {
+        guard !records.isEmpty else { return }
+        let belongs: (SosRecord) -> Bool
+        if let identity = environment.identity() {
+            belongs = { $0.deviceId == identity.deviceId && $0.childId == identity.childId }
+        } else {
+            let saved = unpaired ? [] : Set(SosPendingStore.load().map(\.dedupeKey))
+            belongs = { saved.contains($0.dedupeKey) }
+        }
+        let foreign = records.filter { !belongs($0) }
+        guard !foreign.isEmpty else { return }
+        records.removeAll { !belongs($0) }
+        SosPendingStore.save(records)
+        for record in foreign {
+            environment.cancelBackground(record.dedupeKey)
+            if record.dedupeKey == currentKey {
+                phase = .failed
+                failedRecord = record
+            }
+        }
+    }
+
     private func settle(_ key: String, _ outcome: SosDeliveryPolicy.Outcome) {
+        // Unpaired while the try was on its way: it must not be saved or given to iOS again.
+        if outcome == .retry { dropForeign() }
         guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
         switch outcome {
         case .delivered: finish(key, .delivered)
@@ -280,6 +309,7 @@ public final class SosController: ObservableObject {
     private func finish(_ key: String, _ result: Phase) {
         guard let index = records.firstIndex(where: { $0.dedupeKey == key }) else { return }
         let record = records.remove(at: index)
+        dropForeign()
         SosPendingStore.save(records)
         environment.cancelBackground(key)
         guard key == currentKey else { return }
