@@ -342,7 +342,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   ),
                   const SizedBox(height: AppSpace.xs),
                 ],
-                const AlertLimitsNote(),
+                AlertLimitsNote(hasExcerpt: !isIphoneOnly && exactEvent != null),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
                   if (eventsAsync.isLoading && !eventsAsync.hasValue)

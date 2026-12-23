@@ -54,9 +54,10 @@ class UrgentHelpNote extends StatelessWidget {
   }
 }
 
-/// The accuracy and excerpt limits. The correction route is the "Concerning / Not concerning" vote below it.
+/// The accuracy limit, always, and the excerpt limit when there is an excerpt to read ([hasExcerpt]). The correction route is the "Concerning / Not concerning" vote below it.
 class AlertLimitsNote extends StatelessWidget {
-  const AlertLimitsNote({super.key});
+  final bool hasExcerpt;
+  const AlertLimitsNote({super.key, required this.hasExcerpt});
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +70,10 @@ class AlertLimitsNote extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.p15CanBeWrong, key: const ValueKey('p15CanBeWrong'), style: style),
-        const SizedBox(height: AppSpace.xs),
-        Text(l10n.alertExcerptLimit, key: const ValueKey('alertExcerptLimit'), style: style),
+        if (hasExcerpt) ...[
+          const SizedBox(height: AppSpace.xs),
+          Text(l10n.alertExcerptLimit, key: const ValueKey('alertExcerptLimit'), style: style),
+        ],
       ],
     );
   }

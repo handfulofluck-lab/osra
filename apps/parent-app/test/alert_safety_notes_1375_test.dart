@@ -37,8 +37,9 @@ void main() {
 
   for (final p15 in [false, true]) {
     for (final locale in [const Locale('en'), const Locale('ar')]) {
-      for (final concern in ['self_harm', 'cyberbullying']) {
-        final name = '${p15 ? 'p15' : 'current'}-$concern-${locale.languageCode}';
+      for (final (concern, excerpt) in [('self_harm', true), ('self_harm', false), ('cyberbullying', false)]) {
+        final name =
+            '${p15 ? 'p15' : 'current'}-$concern-${excerpt ? 'excerpt' : 'gone'}-${locale.languageCode}';
         testWidgets('#1375 $name', (tester) async {
           tester.view.physicalSize = const Size(320, 3200);
           tester.view.devicePixelRatio = 1;
@@ -52,7 +53,21 @@ void main() {
             overrides: [
               apiClientProvider.overrideWithValue(FakeApiClient({
                 ...standardRoutes(),
-                'GET /v1/social/events': (_) => {'items': []},
+                'GET /v1/social/events': (_) => {
+                      'items': [
+                        if (excerpt)
+                          {
+                            'id': 'evt-1',
+                            'childId': 'child-1',
+                            'app': 'whatsapp',
+                            'contact': 'Jay',
+                            'severity': 'warning',
+                            'concernTypes': [concern],
+                            'preview': 'Synthetic excerpt',
+                            'createdAt': '2026-12-23T09:00:00Z',
+                          },
+                      ],
+                    },
               })),
               p15AlertDetailEnabledProvider.overrideWithValue(p15),
             ],
@@ -76,6 +91,7 @@ void main() {
                     'app': 'whatsapp',
                     'contact': 'Jay',
                     'concernTypes': [concern],
+                    'latestSourceEventId': 'evt-1',
                   },
                 ),
                 nowProvider: () => DateTime.utc(2026, 12, 23, 10),
@@ -86,7 +102,10 @@ void main() {
 
           final l10n = lookupAppLocalizations(locale);
           expect(find.text(l10n.p15CanBeWrong), findsOneWidget);
-          expect(find.text(l10n.alertExcerptLimit), findsOneWidget);
+          // The excerpt sentence is hidden once the preview is gone (UI/UX Bureau, 23 Dec).
+          expect(find.text(l10n.alertExcerptLimit), excerpt ? findsOneWidget : findsNothing);
+          expect(find.textContaining('Synthetic excerpt', findRichText: true),
+              excerpt && p15 ? findsWidgets : findsNothing);
           final numbers = resolveHelpNumbers(countryCode: deviceCountryCode());
           final help = find.descendant(
             of: find.byKey(const ValueKey('alertUrgentHelp')),

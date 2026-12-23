@@ -1081,7 +1081,10 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.sm),
         ],
-        const AlertLimitsNote(),
+        // This screen links to the excerpt instead of showing it.
+        AlertLimitsNote(
+          hasExcerpt: availability == SocialPreviewAvailability.available && concernId != null,
+        ),
         const SizedBox(height: AppSpace.lg),
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
         if (availability == SocialPreviewAvailability.available) ...[
