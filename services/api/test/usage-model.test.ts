@@ -153,7 +153,7 @@ describe("usage model — reads and rollup", () => {
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     // #841: the url rows are deleted a second time against the 90-day site-name window; both counts
     // add into `activityEvents`, so the mock's 2 + 2 is reported as 4.
-    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, helpRequests: 0, alertLocations: expect.any(Number) });
+    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number) });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the
@@ -163,10 +163,6 @@ describe("usage model — reads and rollup", () => {
     expect(prismaMock.webVisit.deleteMany).toHaveBeenCalledWith({ where: { ts: { lt: rawCutoff } } });
     expect(prismaMock.socialEvent.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });
     expect(prismaMock.locationPing.deleteMany).toHaveBeenCalledWith({ where: { timestamp: { lt: locationCutoff } } });
-    // #2031: "Ask for help" messages go two hours before their 30 days are over.
-    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({
-      where: { createdAt: { lte: new Date(locationCutoff.getTime() + 2 * 3_600_000) } },
-    });
     expect(prismaMock.appUsageDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     expect(prismaMock.appUsageLocalDaily.deleteMany).toHaveBeenCalledWith({ where: { day: { lt: new Date("2025-10-16T00:00:00.000Z") } } });
     expect(prismaMock.usageTelemetryWindow.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: rawCutoff } } });

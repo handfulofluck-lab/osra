@@ -48,9 +48,10 @@ vi.mock("../src/lib/push/notify.js", async (original) => ({
 const { prisma } = await import("../src/db.js");
 const { authHeader, buildApp, deviceHeader } = await import("./helpers.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
-const { purgeExpiredHelpRequests } = await import("../src/lib/helpRequests.js");
+const { hasReadableHelpRequests, purgeExpiredHelpRequests } = await import("../src/lib/helpRequests.js");
 const { signV2 } = await import("../src/lib/internalAuth.js");
 const { eraseChildData } = await import("../src/lib/usageModel.js");
+const { familyRoutes } = await import("../src/routes/family.js");
 const { helpRequestRoutes } = await import("../src/routes/helpRequests.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -155,6 +156,31 @@ describeDatabase("Ask for help messages (real Postgres)", () => {
     await prisma.parent.update({ where: { id: ids.owner }, data: { displayName: "Someone Else" } });
     expect((await send(uuid(1), key)).statusCode).toBe(409);
     expect(await prisma.helpRequest.count({ where: { childId: ids.child } })).toBe(0);
+  });
+
+  it("a message past its time is never returned, although no clean-up has run", async () => {
+    const familyApp = await buildApp(familyRoutes, "/v1/family");
+    try {
+      const { id } = (await send(uuid(1))).json();
+      const exported = async () => {
+        const res = await familyApp.inject({ url: "/v1/family/export", headers: authHeader(familyApp, ids.family, ids.owner) });
+        expect(res.statusCode).toBe(200);
+        return res.body;
+      };
+      expect(await exported()).toContain(MESSAGE);
+      expect(await hasReadableHelpRequests(ids.owner, ids.family)).toBe(true);
+
+      await prisma.helpRequest.update({ where: { id }, data: { createdAt: new Date(Date.now() - KEPT) } });
+      expect((await read(ids.owner)).json().items).toEqual([]);
+      expect((await read(ids.owner, `/${id}`)).statusCode).toBe(404);
+      expect(await hasReadableHelpRequests(ids.owner, ids.family)).toBe(false);
+      const after = await exported();
+      expect(after).not.toContain(MESSAGE);
+      expect(after).not.toContain(id);
+      expect(await prisma.helpRequest.count({ where: { id } }), "the row is still there").toBe(1);
+    } finally {
+      await familyApp.close();
+    }
   });
 
   it("take back, delete now, the 30 days and erasing the child each remove the row", async () => {

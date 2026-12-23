@@ -5,7 +5,6 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
-import { helpRequestCutoff } from "./helpRequests.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
@@ -1159,8 +1158,6 @@ export interface RetentionResult {
   usageTelemetryWindows: number;
   /** Play decision 10 B: alerts older than `ALERT_RETENTION_DAYS` (365, never raised). */
   alerts: number;
-  /** #2031: "Ask for help" messages past their 30 days. */
-  helpRequests: number;
   /**
    * Issue #672 review (Fable B2): alerts still inside the year but past the location window whose five
    * location keys were removed. The rows stay; only the place goes.
@@ -1186,7 +1183,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   // #1729 (Ahmed 7666150601): keep at least 30 days matching MAX_WINDOW_AGE_MS so replay protection
   // never expires while older windows are still accepted.
   const usageWindowCutoff = new Date(at.getTime() - Math.max(retentionDays(env), 30) * MS_PER_DAY);
-  const [a, url, w, s, l, u, localUsage, tw, al, help] = await Promise.all([
+  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
     prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } }),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
@@ -1208,8 +1205,6 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
         ],
       },
     }),
-    // #2031: 30 days, Karim's choice. Runs with the feature off too, so switching it off never keeps a message.
-    prisma.helpRequest.deleteMany({ where: { createdAt: { lte: helpRequestCutoff(at) } } }),
   ]);
   // Issue #672 review (Fable B2, ADR-0028 decision 5): a child's coordinates must not outlive the 30-day
   // location window by riding inside an alert kept for up to a year — the privacy notice and the store
@@ -1239,7 +1234,6 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     usageDays: u.count + localUsage.count,
     usageTelemetryWindows: tw?.count ?? 0,
     alerts: al.count,
-    helpRequests: help.count,
     alertLocations,
   };
 }

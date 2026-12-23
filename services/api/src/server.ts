@@ -27,6 +27,7 @@ import { billingRoutes } from "./routes/billing.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
+import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -209,6 +210,8 @@ await app.listen({ port, host: "0.0.0.0" });
 startDigestScheduler();
 // Phase 2c: nightly usage rollup + retention (ADR-0013); same JOBS_ENABLED switch.
 startUsageRollupScheduler();
+// #2031: "Ask for help" messages never outlive their 30 days.
+startHelpRequestPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.

@@ -168,6 +168,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.help_request_purge) == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_failed) == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing) == 0
+    error_message = "with alarms_enabled false there are no Ask for help clean-up filters or alarms (#2031)"
+  }
+
+  assert {
     condition     = length(aws_nat_gateway.main) == 1 && length(aws_route_table.private) == 1
     error_message = "staging must keep one NAT gateway and one private route table"
   }
@@ -1276,6 +1281,16 @@ run "production_settings" {
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.family_plan : length(a.alarm_actions) == 1 && length(coalesce(a.ok_actions, [])) == 0])
     error_message = "family plan alarms mail on ALARM only, not on every return to OK (#816 R3)"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.help_request_purge["help-request-purge-failed"].pattern == "{ $.event = \"help_request_purge_failed\" }" && aws_cloudwatch_log_metric_filter.help_request_purge["help-request-purge-completed"].pattern == "{ $.event = \"help_request_purge_completed\" }"
+    error_message = "production must count failed and completed clean-ups of Ask for help messages (#2031)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.help_request_purge_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_failed[0].threshold == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].period == 3600 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].evaluation_periods == 1
+    error_message = "one failed clean-up, and an hour without a completed one, must both mail the alarm topic (#2031)"
   }
 }
 
