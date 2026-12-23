@@ -71,6 +71,8 @@ model FamilyPurchase {
   /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
   periodRefHash  String?   @map("period_ref") @db.Char(64)
   periodStartedAt DateTime? @map("period_started_at") @db.Timestamptz(3)
+  /// Only while a refund holds the plan off: what the store last said about this period apart from the refund.
+  heldCoverage   Json?     @map("held_coverage")
   /// The first transition into a revoking state. Re-verification never moves this end forward.
   endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
   autoRenews     Boolean  @map("auto_renews")
