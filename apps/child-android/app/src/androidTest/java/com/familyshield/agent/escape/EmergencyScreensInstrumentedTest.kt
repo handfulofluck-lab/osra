@@ -309,10 +309,9 @@ class EmergencyScreensInstrumentedTest {
         openSosAndPress()
         EscapeTestSupport.pressHomeNow(instrumentation)
         val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
-        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
-        val end = SystemClock.elapsedRealtime() + 15_000L
-        while (!BlockActivity.isShowing && SystemClock.elapsedRealtime() < end) SystemClock.sleep(100)
-        assertTrue(inFront("the block is back after the countdown"), BlockActivity.isShowing)
+        EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+        }
         assertEquals("one alert", 1, alerts())
     }
 
