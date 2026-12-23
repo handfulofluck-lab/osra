@@ -30,6 +30,7 @@ import {
   cleanHelpMessage,
   helpRequestCutoff,
   messageLength,
+  purgeExpiredHelpRequests,
   recipientsKey,
 } from "../src/lib/helpRequests.js";
 import { signV2 } from "../src/lib/internalAuth.js";
@@ -108,6 +109,12 @@ describe("the switch and its limits", () => {
 
   it("keeps a message for 30 days", () => {
     expect(helpRequestCutoff(new Date("2027-01-31T00:00:00Z")).toISOString()).toBe("2027-01-01T00:00:00.000Z");
+  });
+
+  it("the hourly job deletes expired messages, also when the feature is off", async () => {
+    vi.stubEnv("HELP_REQUESTS_ENABLED", "0");
+    expect(await purgeExpiredHelpRequests(new Date("2027-01-31T00:00:00Z"))).toBe(1);
+    expect(prismaMock.helpRequest.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lte: new Date("2027-01-01T00:00:00Z") } } });
   });
 });
 

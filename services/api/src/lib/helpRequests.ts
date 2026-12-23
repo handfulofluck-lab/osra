@@ -27,13 +27,21 @@ export function helpRequestsEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return env.HELP_REQUESTS_ENABLED === "1";
 }
 
-/** Requests created before this instant are expired: unreadable at once, deleted by the nightly job. */
+/** Requests created before this instant are expired: unreadable at once, deleted within the hour. */
 export function helpRequestCutoff(now: Date = new Date()): Date {
   return new Date(now.getTime() - RETENTION_MS);
 }
 
 export function helpRequestDeleteAfter(createdAt: Date): Date {
   return new Date(createdAt.getTime() + RETENTION_MS);
+}
+
+/**
+ * The privacy text says up to 30 days, and the 14 days of a backup start when the row is gone. A nightly job alone
+ * would keep a row for up to a day more, so the hourly tick calls this too. Safe to run on several servers at once.
+ */
+export async function purgeExpiredHelpRequests(now: Date = new Date()): Promise<number> {
+  return (await prisma.helpRequest.deleteMany({ where: { createdAt: { lte: helpRequestCutoff(now) } } })).count;
 }
 
 /** Named roles, not "anyone but a guardian": a role added later must not start reading these by accident. */

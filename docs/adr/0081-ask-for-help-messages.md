@@ -25,7 +25,7 @@ into lists, digests and exports. Each of those would break something the child w
    answers `409 recipients_changed` and stores nothing.
 4. **Encrypted in the snippet vault.** Push is the content-free wake. The email names the child and has no message.
 5. **Deleting is a real delete** by the child, by a parent, with the child or family, or after 30 days. An expired row
-   is refused on read at once and removed by the nightly job.
+   is refused on read at once and removed within the hour, also with the feature switched off.
 6. **The numbers are constants, agreed by Karim on 23 Dec 2026:** 500 characters, 5 requests an hour and 20 a day per
    child, 30 days. SOS is not counted. A new number is a code change that names a new decision.
 7. **Switching off stops sending only.** Reading, deleting and taking back keep working.

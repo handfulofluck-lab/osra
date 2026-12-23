@@ -1,4 +1,5 @@
 import { getRedis } from "../redis.js";
+import { purgeExpiredHelpRequests } from "../lib/helpRequests.js";
 import { applyRetention, dayKey, rollupDay, utcDay, type RetentionResult } from "../lib/usageModel.js";
 
 /**
@@ -51,7 +52,12 @@ export function startUsageRollupScheduler(env: NodeJS.ProcessEnv = process.env):
   if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test") return;
   if (timer) return;
   const tick = () => runUsageRollupDue(new Date(), env).catch((err) => console.error("[usage-rollup] tick failed", err));
-  timer = setInterval(tick, TICK_MS);
+  // #2031: every hour, whatever the feature switch says. Its own catch, so neither job stops the other.
+  const purge = () => purgeExpiredHelpRequests().catch((err) => console.error("[help-requests] purge failed", err));
+  timer = setInterval(() => {
+    void tick();
+    void purge();
+  }, TICK_MS);
   timer.unref();
   console.log(`[usage-rollup] scheduler started (hour=${rollupHourUtc(env)}:00 UTC, tick=${TICK_MS / 60000}m)`);
 }
