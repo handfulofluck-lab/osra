@@ -331,11 +331,17 @@ Google wants 4 to 32 characters in the pool and provider names, so `aws` alone i
 `play-billing` gets no role on the project. Its only power comes from step 2.
 
 **2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
-for the Parent app only: view financial data, and manage orders and subscriptions.
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
 
 **3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
 publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
 `https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
 
 **4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
