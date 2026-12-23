@@ -63,8 +63,14 @@ resource "terraform_data" "production_guard" {
       error_message = "production: alarm_email_secondary must be set and differ from alarm_email (#766 item 6)."
     }
     precondition {
-      condition     = var.app_public_url != "" && var.email_provider != "" && var.email_from != ""
-      error_message = "production: app_public_url, email_provider and email_from must be set (#778's container-definition checker requires them)."
+      condition     = var.app_public_url != "" && var.email_from != ""
+      error_message = "production: app_public_url and email_from must be set (#778's container-definition checker requires them)."
+    }
+    precondition {
+      # The exact text: the API trims and lowercases this value, so " SES " would send through SES while a looser
+      # rule here, and the region in ecs.tf, missed it (Codex's review of #1982).
+      condition     = var.email_provider == "ses" && local.production_api_task_role_arn != null
+      error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
       condition     = var.alb_deletion_protection
