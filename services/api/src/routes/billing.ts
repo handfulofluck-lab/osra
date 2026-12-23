@@ -4,11 +4,16 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
 import {
+  PurchaseBoundElsewhere,
+  findFamilyByStoreAccountId,
   findFamilyForPurchase,
   grantEntitlement,
+  isGranting,
   isRevoking,
+  refundEntitlement,
   revokeEntitlement,
   storeAccountIdFor,
+  type EntitlementState,
 } from "../lib/entitlement.js";
 import {
   PlayUnavailable,
@@ -142,11 +147,11 @@ async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | nu
 /**
  * Report a verified purchase through the seam, choosing the half its state belongs to.
  *
- * The seam's types make the choice impossible to get wrong: `expired`/`revoked`/`refunded` are the only
- * states [revokeEntitlement] accepts, and `active`/`grace`/`on_hold` the only ones [grantEntitlement]
- * does.
+ * The seam's types make the choice impossible to get wrong: [revokeEntitlement] accepts only the states
+ * that end a purchase. Answers the state the family ends up with, which is `refunded` when the store took
+ * the money back earlier, whatever Play reports now.
  */
-async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause: string, at: string): Promise<void> {
+async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause: string, at: string, log: Log): Promise<EntitlementState> {
   const base = {
     familyId,
     source: "google_play" as const,
@@ -157,8 +162,20 @@ async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause
     effectiveAt: at,
     cause,
   };
-  if (isRevoking(purchase.state)) await revokeEntitlement({ ...base, state: purchase.state });
-  else await grantEntitlement({ ...base, state: purchase.state });
+  if (isRevoking(purchase.state)) {
+    await revokeEntitlement({ ...base, state: purchase.state });
+    return purchase.state;
+  }
+  const outcome = await grantEntitlement({ ...base, state: purchase.state, replacesStoreRef: purchase.linkedStoreRef });
+  if (outcome.result === "refunded") {
+    log("billing.refunded_purchase_refused", { familyId, cause });
+    return "refunded";
+  }
+  if (outcome.duplicateOf) {
+    // Karim, 18 December 2026: a double payment is recorded internally only. No refund, no extra notice.
+    log("billing.duplicate_family_plan", { familyId, source: "google_play", other: outcome.duplicateOf });
+  }
+  return purchase.state;
 }
 
 /** One status per typed refusal: 400 forged, 403 another family's, 503 Play's own trouble. */
@@ -190,19 +207,21 @@ function effectiveAt(storeTimeMillis: string | undefined, now: number = Date.now
 }
 
 /**
- * Acknowledge a purchase Play still shows as unacknowledged, and never fail the push over it.
+ * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
+ * would take away a plan the family has paid for over a retryable fault. Only a purchase that was just
+ * granted is acknowledged, so an unpaid or refunded one never is.
  *
- * This is the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
+ * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
  * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
  * tell Play we delivered the purchase.
  */
-async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending") return;
+async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
+  if (purchase.acknowledgementState !== "pending" || !isGranting(applied)) return;
   try {
     await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
-    log("billing.rtdn.acknowledged", { productId: purchase.productId });
+    log(`billing.${path}.acknowledged`, { productId: purchase.productId });
   } catch (err) {
-    log("billing.rtdn.acknowledge_failed", { productId: purchase.productId, error: (err as Error).message });
+    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
   }
 }
 
@@ -250,26 +269,18 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
       return reply.code(400).send({ error: "purchase_rejected" });
     }
 
-    if (purchase.acknowledgementState === "pending") {
-      try {
-        await play.acknowledgeSubscription(parsed.data.purchaseToken, purchase.productId);
-      } catch (err) {
-        // Play refunds an unacknowledged purchase after three days, so this is worth a log line — but
-        // refusing here would take away a plan the family has already paid for over a retryable fault.
-        // The next RTDN push re-verifies and acknowledges it then (see `acknowledgeIfPending`).
-        log("billing.verify.acknowledge_failed", { productId: purchase.productId, error: (err as Error).message });
-      }
-    }
-
+    let state: EntitlementState;
     try {
-      await applyPurchase(purchase, parent.familyId, "verify", new Date().toISOString());
+      state = await applyPurchase(purchase, parent.familyId, "verify", new Date().toISOString(), log);
     } catch (err) {
+      if (err instanceof PurchaseBoundElsewhere) return refusal(reply, log, new PurchaseAlreadyOwned("bound_to_another_family"));
       log("billing.verify.entitlement_failed", { familyId: parent.familyId, error: (err as Error).message });
       return reply.code(503).send({ error: "entitlement_unavailable" });
     }
+    await acknowledgeIfPending(play, purchase, state, "verify", log);
 
     return reply.code(200).send({
-      state: purchase.state,
+      state,
       source: "google_play",
       productId: purchase.productId,
       expiresAt: purchase.expiryTime,
@@ -325,7 +336,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
     try {
       // #692: a refund arrives as a voided purchase, not a subscription notification. ADR-0041 D3's rule is
       // one rule — a revocation, a refund and a chargeback all end access when we learn of it — so this
-      // revokes immediately with `refunded`, and it needs no Play call: the store has already told us.
+      // ends the plan immediately with `refunded`, and it needs no Play call: the store has already told us.
       const voided = notification.voidedPurchaseNotification;
       // `productType` 2 is a one-time product: voiding it must not touch a family plan. Only a subscription
       // (1) or an unstated type — which Play only omits on older payloads — can revoke one.
@@ -334,15 +345,8 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
         return reply.code(204).send();
       }
       if (voided && (voided.purchaseToken ?? "") !== "") {
-        const familyId = await findFamilyForPurchase("google_play", voided.purchaseToken!);
-        if (!familyId) {
-          log("billing.rtdn.unknown_refund", { messageId });
-          return reply.code(204).send();
-        }
-        await revokeEntitlement({
-          familyId,
+        const familyId = await refundEntitlement({
           source: "google_play",
-          state: "refunded",
           productId: voided.productId ?? "",
           expiresAt: null,
           autoRenews: false,
@@ -350,6 +354,11 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
           effectiveAt: effectiveAt(notification.eventTimeMillis),
           cause: "voided_purchase",
         });
+        if (!familyId) {
+          // No family yet, but the refund is remembered, so a later verify cannot grant this purchase.
+          log("billing.rtdn.unknown_refund", { messageId });
+          return reply.code(204).send();
+        }
         log("billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
         return reply.code(204).send();
       }
@@ -357,14 +366,6 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
       const sub = notification.subscriptionNotification;
       if (!sub?.purchaseToken) {
         log("billing.rtdn.no_subscription", { messageId, packageName: notification.packageName ?? null });
-        return reply.code(204).send();
-      }
-
-      // Our own record first: a token we never stored has no family to write against, and verifying it
-      // would spend a Play call on a stranger. Nothing can fix that by retrying, so it is acknowledged.
-      const familyId = await findFamilyForPurchase("google_play", sub.purchaseToken);
-      if (!familyId) {
-        log("billing.rtdn.unknown_purchase", { messageId, type: sub.notificationType ?? null });
         return reply.code(204).send();
       }
 
@@ -393,12 +394,22 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
         throw err;
       }
 
-      await acknowledgeIfPending(play, purchase, log);
+      // A plan change, a resubscribe in Play or a payment that cleared late makes a token no app has sent
+      // us. The purchase names its family by the opaque id only that family's owner is given.
+      const accountId = purchase.familyIdFromObfuscatedAccountId;
+      const familyId =
+        (await findFamilyForPurchase("google_play", sub.purchaseToken)) ??
+        (accountId ? await findFamilyByStoreAccountId(accountId) : null);
+      if (!familyId) {
+        log("billing.rtdn.unknown_purchase", { messageId, type: sub.notificationType ?? null });
+        return reply.code(204).send();
+      }
 
       const { cause, known } = notificationCause(sub.notificationType);
       if (!known) log("billing.rtdn.unknown_type", { messageId, type: sub.notificationType ?? null, cause });
 
-      await applyPurchase(purchase, familyId, cause, effectiveAt(notification.eventTimeMillis));
+      const applied = await applyPurchase(purchase, familyId, cause, effectiveAt(notification.eventTimeMillis), log);
+      await acknowledgeIfPending(play, purchase, applied, "rtdn", log);
       return reply.code(204).send();
     } catch (err) {
       // The claim is handed back so the store's retry of this same message can still land.

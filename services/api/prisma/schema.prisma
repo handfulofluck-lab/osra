@@ -79,6 +79,18 @@ model FamilyPurchase {
   @@map("family_purchases")
 }
 
+/// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
+/// can arrive before any family is bound to the purchase, so this row names no family: only the store and
+/// the SHA-256 of the store's reference.
+model RefundedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash], name: "source_storeRefHash")
+  @@map("refunded_purchases")
+}
+
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
 /// a DST-repeated hour cannot send twice. `period` is the local date (daily) or ISO week (weekly).
 model DigestSend {
