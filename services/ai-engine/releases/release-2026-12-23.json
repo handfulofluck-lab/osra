@@ -1,0 +1,56 @@
+{
+ "schema": "osra-ai-release.v1",
+ "release_id": "2026-12-23",
+ "serving_config": {
+  "file": "serving-2026-12-23.json",
+  "sha256": "b7a33f64e1f7596e2a015af75edff0e28998007b3d34c674ade035997202fb70"
+ },
+ "models": {
+  "v9b": {
+   "archive_key": "own-model/v9b-5bb6f82a3e7c236f5d71be6519a60bdefefd076ba5f8916ac0840cda1d9a5fe1.tar.gz",
+   "archive_sha256": "5bb6f82a3e7c236f5d71be6519a60bdefefd076ba5f8916ac0840cda1d9a5fe1",
+   "manifest": {
+    "model.safetensors": "158ca1f02c9840680e3aec82ab7f84d39e6cdd98481e5ff968ddf4ccca5f1d81",
+    "config.json": "f8c4deed59f16d1e24871a28d408ccfee0844d0db155ccabb95eaba0a9ed2464",
+    "tokenizer.json": "3a56def25aa40facc030ea8b0b87f3688e4b3c39eb8b45d5702b3a1300fe2a20",
+    "tokenizer_config.json": "c2b33227de42460379637203b13d00e9ca523b2c258bb5b04442bed317c5133b",
+    "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "special_tokens_map.json": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+   }
+  },
+  "v11": {
+   "archive_key": "own-model/v11-7c78c51cf24a4fb8995f0fde58343cfaeef2fabc9d1c18ef62d62b103620baee.tar.gz",
+   "archive_sha256": "7c78c51cf24a4fb8995f0fde58343cfaeef2fabc9d1c18ef62d62b103620baee",
+   "manifest": {
+    "model.safetensors": "d4c2252a1d40ecff9b6afc1b832e0dff45f89800f778921c66f672851975f7cc",
+    "config.json": "f8c4deed59f16d1e24871a28d408ccfee0844d0db155ccabb95eaba0a9ed2464",
+    "tokenizer.json": "3a56def25aa40facc030ea8b0b87f3688e4b3c39eb8b45d5702b3a1300fe2a20",
+    "tokenizer_config.json": "c2b33227de42460379637203b13d00e9ca523b2c258bb5b04442bed317c5133b",
+    "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "special_tokens_map.json": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+   }
+  },
+  "r14b": {
+   "archive_key": "own-model/r14b-ac37735e19ff8f9eb25b7a2d0581558aa164c54dcae32b7057a87cae26b02a89.tar.gz",
+   "archive_sha256": "ac37735e19ff8f9eb25b7a2d0581558aa164c54dcae32b7057a87cae26b02a89",
+   "manifest": {
+    "model.safetensors": "1ad86d32b8699db9e90445b1a9d3e057a64c437891864a6c9c540a83b69d5b20",
+    "config.json": "f8c4deed59f16d1e24871a28d408ccfee0844d0db155ccabb95eaba0a9ed2464",
+    "tokenizer.json": "3a56def25aa40facc030ea8b0b87f3688e4b3c39eb8b45d5702b3a1300fe2a20",
+    "tokenizer_config.json": "c2b33227de42460379637203b13d00e9ca523b2c258bb5b04442bed317c5133b",
+    "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "special_tokens_map.json": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+   }
+  }
+ },
+ "controls": {
+  "file": "controls-2026-12-23.json",
+  "sha256": "6a7141cf75d873189936fb557199b19c76e6d5fe8be63a8f381f8f1aee2f00c0"
+ },
+ "approvals": {
+  "independent_verification": null,
+  "bureau_review": null,
+  "security_review": null,
+  "release_authorization": null
+ }
+}

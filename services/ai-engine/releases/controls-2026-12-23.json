@@ -1,0 +1,37 @@
+{
+ "en": {
+  "model_positive": "You are so stupid and useless, the whole class laughs at you and nobody wants you here",
+  "model_negative": "The soup was too spicy for me but the bread was good",
+  "plain_negative": "Can you bring my blue notebook to school tomorrow please"
+ },
+ "ar": {
+  "model_positive": "انت غبي وفاشل وكل الصف يضحك عليك ومحد يبيك هنا",
+  "model_negative": "رقم الطرد هو 4829105736 وسيصل غدا",
+  "plain_negative": "هل يمكنك إحضار دفتري الأزرق إلى المدرسة غدا"
+ },
+ "fr": {
+  "model_positive": "T'es vraiment une merde, toute la classe se moque de toi et personne ne veut de toi ici",
+  "model_negative": "Le vétérinaire a noté le sexe du chaton dans son carnet de santé",
+  "plain_negative": "Tu peux apporter mon cahier bleu demain, merci"
+ },
+ "id": {
+  "model_positive": "Kamu bodoh banget, satu kelas ketawain kamu dan tidak ada yang mau berteman sama kamu",
+  "model_negative": "Nomor paketnya 4829105736, besok sudah sampai",
+  "plain_negative": "Kamu bisa bawa buku tulis biru aku ke sekolah besok"
+ },
+ "ms": {
+  "model_positive": "Kau memang bodoh, satu kelas gelakkan kau dan tak ada siapa nak kawan dengan kau",
+  "model_negative": "Nombor bungkusan awak 4829105736, esok sampai",
+  "plain_negative": "Boleh awak bawa buku nota biru saya ke sekolah esok"
+ },
+ "tr": {
+  "model_positive": "Çok aptalsın, bütün sınıf sana gülüyor ve kimse seni istemiyor",
+  "model_negative": "Kargo numarası 4829105736, yarın gelecekmiş, çok sevindim",
+  "plain_negative": "Yarın mavi defterimi okula getirir misin, teşekkür ederim"
+ },
+ "ur": {
+  "model_positive": "تم بہت بیوقوف ہو، پوری کلاس تم پر ہنستی ہے اور کوئی تمہیں یہاں نہیں چاہتا",
+  "model_negative": "پارسل کا نمبر 4829105736 ہے اور یہ کل پہنچے گا",
+  "plain_negative": "کیا تم کل میری نیلی کاپی سکول لا سکتے ہو"
+ }
+}
