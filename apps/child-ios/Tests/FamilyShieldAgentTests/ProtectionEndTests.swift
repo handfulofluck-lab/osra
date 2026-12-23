@@ -7,7 +7,7 @@ final class ProtectionEndTests: XCTestCase {
     private var platformClearShields: () -> Void = {}
     private var platformStopRing: () -> Void = {}
     private var shieldsCleared = 0
-    private let ended = Data(#"{"error":"monitoring_ended","childId":"child-1"}"#.utf8)
+    private let ended = Data(#"{"error":"monitoring_ended","childId":"child-1","protectionEnded":true}"#.utf8)
     private let rulesJSON = """
     { "id": "rs-1", "childId": "child-1", "rulesVersion": 3,
       "screenTime": { "dailyLimitMinutes": 120, "weekendLimitMinutes": 240, "bedtimeStart": "21:30", "bedtimeEnd": "06:45",
@@ -70,12 +70,15 @@ final class ProtectionEndTests: XCTestCase {
         }
     }
 
-    func testOnlyA428WithAKnownReasonCounts() {
-        for reason in ["parental_consent_required", "consent_jurisdiction_mismatch", "not_yet_available", "monitoring_ended"] {
-            XCTAssertTrue(ProtectionEnd.isAnswer(status: 428, body: Data(#"{"error":"\#(reason)"}"#.utf8)), reason)
+    private func body(_ json: String) -> Data { Data(json.utf8) }
+
+    func testOnlyA428WithTheServersMarkCounts() {
+        XCTAssertTrue(ProtectionEnd.isAnswer(status: 428, body: ended))
+        XCTAssertTrue(ProtectionEnd.isAnswer(status: 428, body: body(#"{"error":"something_new","protectionEnded":true}"#)))
+        for json in [#"{"error":"parental_consent_required"}"#, #"{"error":"not_yet_available"}"#,
+                     #"{"protectionEnded":false}"#, #"{"protectionEnded":"true"}"#, #"[true]"#, "<html>"] {
+            XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: body(json)), json)
         }
-        XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: Data(#"{"error":"something_new"}"#.utf8)))
-        XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: Data("<html>".utf8)))
         XCTAssertFalse(ProtectionEnd.isAnswer(status: 428, body: nil))
         XCTAssertFalse(ProtectionEnd.isAnswer(status: 503, body: ended))
         XCTAssertFalse(ProtectionEnd.isAnswer(status: 200, body: ended))
@@ -83,10 +86,11 @@ final class ProtectionEndTests: XCTestCase {
 
     /// Mutant: act on any 428, or on any failure.
     func testWrongAnswersChangeNothing() async {
-        for (status, body) in [(428, Data(#"{"error":"something_new"}"#.utf8)), (503, ended), (599, Data())] {
+        for (status, body) in [(428, body(#"{"error":"parental_consent_required"}"#)), (503, ended), (599, Data())] {
             StubProtocol.response = (status, body)
             _ = await sync()
             _ = await drain()
+            _ = await LocationClient(session: StubProtocol.session).upload(identity, [])
             await ProtectionCheck.run(client: rulesClient)
             XCTAssertTrue(hasRules, "\(status)")
             XCTAssertEqual(shieldsCleared, 0, "\(status)")
@@ -114,14 +118,22 @@ final class ProtectionEndTests: XCTestCase {
         XCTAssertEqual(shieldsCleared, 1)
     }
 
-    /// iOS starts the app for a new position without draining the commands, so that answer has to be enough.
-    func testAPositionOrATelemetryUploadLetsGo() async {
+    /// iOS starts the app for a new position without draining the commands, so the phone asks for the rules at once.
+    /// Mutant: let go on the answer to the upload itself.
+    func testAPositionOrTheTelemetryOnlyMakesThePhoneAsk() async {
+        let client = LocationClient(session: StubProtocol.session)
+        let rules = Data(rulesJSON.utf8)
+        StubProtocol.responder = { $0.url?.path.contains("/v1/rules/") == true ? (200, rules) : (428, self.ended) }
+        _ = await client.upload(identity, [])
+        _ = await client.reportGrant(identity, .noAccess)
+        XCTAssertTrue(hasRules, "the rules answered 200")
+        XCTAssertEqual(shieldsCleared, 0)
+
         StubProtocol.response = (428, ended)
-        _ = await LocationClient(session: StubProtocol.session).upload(identity, [])
+        StubProtocol.responder = nil
+        _ = await client.upload(identity, [])
         XCTAssertFalse(hasRules)
         XCTAssertEqual(shieldsCleared, 1)
-        _ = await LocationClient(session: StubProtocol.session).reportAppliedRulesVersion(identity, 1)
-        XCTAssertEqual(shieldsCleared, 2)
     }
 
     func testTheExtensionLetsGoWithoutTheApp() async {

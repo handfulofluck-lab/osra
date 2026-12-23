@@ -121,7 +121,7 @@ public struct RuleSyncClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
-        /// 428 with a reason we know (`ProtectionEnd`): the device must stop enforcing.
+        /// 428 with the server's mark (`ProtectionEnd`): the device must stop enforcing.
         case protectionEnded
     }
 
@@ -148,7 +148,6 @@ public struct RuleSyncClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
-        if ProtectionEnd.isAnswer(status: status, body: data) { throw SyncError.protectionEnded }
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let pack = try? JSONDecoder().decode(BlocklistHelplinePack.self, from: data) else {
             throw SyncError.unusableResponse
@@ -400,8 +399,12 @@ public enum RuleSyncer {
                 do {
                     helplines = try await client.fetchHelplineDomains(for: identity)
                 } catch let error as RuleSyncClient.SyncError
-                    where error == .deviceRevoked || error == .protectionEnded {
+                    where error == .deviceRevoked {
                     throw error
+                } catch RuleSyncClient.SyncError.httpError(status: 428) {
+                    // It changed since the rules were read. Only the rules decide, so they are read once more.
+                    _ = try await client.fetch(for: identity)
+                    helplines = nil
                 } catch {
                     // A temporary blocklist failure leaves the most recent exclusions in place.
                     helplines = nil

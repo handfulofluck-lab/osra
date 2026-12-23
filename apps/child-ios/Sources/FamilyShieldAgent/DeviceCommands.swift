@@ -124,7 +124,7 @@ public struct CommandClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
-        /// 428 with a reason we know (`ProtectionEnd`).
+        /// 428 with the server's mark (`ProtectionEnd`).
         case protectionEnded
     }
 
@@ -267,6 +267,12 @@ public enum CommandDrainer {
         } catch CommandClient.CommandError.protectionEnded {
             // ADR-0008 §2b. This answer is enough: the phone is let go even if the rule sync below fails.
             ProtectionEnd.release(identity)
+            result.consentWithdrawn = true
+            await ring.stopForConsentWithdrawal()
+            _ = await sync()
+            return result
+        } catch CommandClient.CommandError.httpError(status: 428) {
+            // Paused without a real end: the ring and the location stop, the rules stay.
             result.consentWithdrawn = true
             await ring.stopForConsentWithdrawal()
             _ = await sync()

@@ -68,7 +68,6 @@ public enum PushTokenRegistrar {
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
             // #690: a removed phone stops being paired.
             DeviceRevocation.handle(status: status, body: data)
-            ProtectionEnd.handle(status: status, body: data, for: identity)
         } catch {
             logger.error("push token upload failed: \(error.localizedDescription, privacy: .public)")
             return .failed(0)

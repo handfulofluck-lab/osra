@@ -1,22 +1,20 @@
 import Foundation
 
 /// The server says that protection is off for this child. OSRA then lets go of the phone: every rule, shield, schedule
-/// and parent command ends. Only the server's own answer counts, so no network, a 5xx or an unknown reason changes
-/// nothing. The pairing stays, so protection can start again; a parent's Lock does not come back by itself.
+/// and parent command ends. Only a signed-in read of the rules or the commands decides that; a push, a command or the
+/// answer to an upload at most makes the phone ask. The pairing stays, so protection can start again; a parent's Lock
+/// does not come back by itself.
 public enum ProtectionEnd {
-    /// The reasons a 428 can carry (`services/api/src/lib/consent.ts`, `marketGate.ts`).
-    static let reasons: Set<String> = ["parental_consent_required", "consent_jurisdiction_mismatch",
-                                       "not_yet_available", "monitoring_ended"]
-
     private static let offKey = "protection.offForDevice"
     private static let countKey = "protection.endings"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
+    /// A 428 that carries the server's separate mark for a real end. Every other 428 (a missing record, a reason this
+    /// version does not know) pauses what the phone sends, and lets go of nothing.
     public static func isAnswer(status: Int, body: Data?) -> Bool {
         guard status == 428, let body,
-              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-              let reason = object["error"] as? String else { return false }
-        return reasons.contains(reason)
+              let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return false }
+        return object["protectionEnded"] as? Bool == true
     }
 
     /// True from the server's answer until a later rule sync succeeds. Kept in the app group, so it survives a restart
@@ -40,14 +38,6 @@ public enum ProtectionEnd {
         RuleStore.clear()
         if stopRing { DeviceRevocation.stopRing() }
         DeviceRevocation.clearShields()
-    }
-
-    /// Lets go when the answer says so, and says whether it did. For every call made with the device token.
-    @discardableResult
-    static func handle(status: Int, body: Data?, for identity: AgentIdentity) -> Bool {
-        guard isAnswer(status: status, body: body) else { return false }
-        release(identity)
-        return true
     }
 }
 
