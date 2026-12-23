@@ -2721,7 +2721,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'دوبارہ رضامندی دینے کے لیے دونوں خانوں پر نشان لگائیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';

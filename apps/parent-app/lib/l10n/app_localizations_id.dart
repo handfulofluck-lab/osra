@@ -2711,7 +2711,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
+      'Centang kedua kotak untuk memberikan persetujuan lagi.';
 
   @override
   String get consentWithdrawAction => 'Cabut persetujuan';

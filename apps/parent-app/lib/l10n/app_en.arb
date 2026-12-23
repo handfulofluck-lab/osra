@@ -1565,7 +1565,7 @@
   "consentGrantBusy": "Saving…",
   "consentRenewTitle": "Renew consent",
   "consentRenewNote": "Consent ends soon. Renewing now keeps monitoring running without a gap.",
-  "consentRegrantNotice": "Confirm that you are this child's parent or guardian.",
+  "consentRegrantNotice": "Tick both boxes to give consent again.",
   "consentWithdrawAction": "Withdraw consent",
   "consentWithdrawOnlyOwner": "Only the family owner can withdraw consent.",
   "consentWithdrawUnavailable": "There is no active consent record to withdraw.",

@@ -4491,7 +4491,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm that you are this child\'s parent or guardian.'**
+  /// **'Tick both boxes to give consent again.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.

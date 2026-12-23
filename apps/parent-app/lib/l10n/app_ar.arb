@@ -876,7 +876,7 @@
   "consentGrantBusy": "جارٍ الحفظ…",
   "consentRenewTitle": "تجديد الموافقة",
   "consentRenewNote": "تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.",
-  "consentRegrantNotice": "أكّد أنك وليّ أمر هذا الطفل.",
+  "consentRegrantNotice": "حدّد المربعين لمنح الموافقة مجددًا.",
   "consentWithdrawAction": "سحب الموافقة",
   "consentWithdrawOnlyOwner": "مدير العائلة فقط يمكنه سحب الموافقة.",
   "consentWithdrawUnavailable": "لا يوجد سجل موافقة سارٍ لسحبه.",

@@ -2688,8 +2688,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Consent ends soon. Renewing now keeps monitoring running without a gap.';
 
   @override
-  String get consentRegrantNotice =>
-      'Confirm that you are this child\'s parent or guardian.';
+  String get consentRegrantNotice => 'Tick both boxes to give consent again.';
 
   @override
   String get consentWithdrawAction => 'Withdraw consent';

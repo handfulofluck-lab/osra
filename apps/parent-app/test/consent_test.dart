@@ -512,7 +512,7 @@ void main() {
       // re-grant line, because this child already exists (#448 review).
       expect(find.byType(GuardianDeclaration), findsOneWidget);
       expect(
-          find.text("Confirm that you are this child's parent or guardian."),
+          find.text("Tick both boxes to give consent again."),
           findsOneWidget);
       // #1291: the declaration is the tick-box, unticked, and there is no method picker. Until it is
       // ticked the confirm button is off and nothing is posted. Mutants: start it ticked, or leave

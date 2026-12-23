@@ -2703,7 +2703,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylayın.';
+      'Yeniden onay vermek için iki kutuyu da işaretleyin.';
 
   @override
   String get consentWithdrawAction => 'Onayı geri çek';

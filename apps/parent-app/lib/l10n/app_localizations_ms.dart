@@ -2710,7 +2710,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Sahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
+      'Tandakan kedua-dua kotak untuk memberikan persetujuan semula.';
 
   @override
   String get consentWithdrawAction => 'Tarik balik persetujuan';

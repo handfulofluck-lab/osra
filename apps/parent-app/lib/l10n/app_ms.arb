@@ -725,7 +725,7 @@
   "consentGrantBusy": "Menyimpan…",
   "consentRenewTitle": "Perbaharui persetujuan",
   "consentRenewNote": "Persetujuan akan tamat tidak lama lagi. Memperbaharui sekarang memastikan pemantauan diteruskan tanpa gangguan.",
-  "consentRegrantNotice": "Sahkan bahawa anda ialah ibu bapa atau penjaga anak ini.",
+  "consentRegrantNotice": "Tandakan kedua-dua kotak untuk memberikan persetujuan semula.",
   "consentWithdrawAction": "Tarik balik persetujuan",
   "consentWithdrawOnlyOwner": "Hanya pemilik keluarga boleh menarik balik persetujuan.",
   "consentWithdrawUnavailable": "Tiada rekod persetujuan aktif untuk ditarik balik.",

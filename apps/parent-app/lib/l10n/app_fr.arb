@@ -1521,7 +1521,7 @@
   "consentGrantBusy": "Enregistrement…",
   "consentRenewTitle": "Renouveler le consentement",
   "consentRenewNote": "Le consentement expire bientôt. Renouvelez-le maintenant pour que la surveillance se poursuive sans interruption.",
-  "consentRegrantNotice": "Confirmez que vous êtes le parent ou le représentant légal de cet enfant.",
+  "consentRegrantNotice": "Cochez les deux cases pour donner à nouveau votre consentement.",
   "consentWithdrawAction": "Retirer le consentement",
   "consentWithdrawOnlyOwner": "Seule la personne responsable de la famille peut retirer le consentement.",
   "consentWithdrawUnavailable": "Il n’y a aucun consentement actif à retirer.",

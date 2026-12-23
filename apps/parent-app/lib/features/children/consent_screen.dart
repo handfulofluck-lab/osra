@@ -557,11 +557,15 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
           child: FilledButton(
             key: const ValueKey('consentGrantConfirm'),
             onPressed: _busy || !_affirmed || !_childAgreed ? null : _submit,
-            child: Text(_busy
-                ? l10n.consentGrantBusy
-                : widget.renewal
-                    ? l10n.consentRenewTitle
-                    : l10n.consentGrantAction),
+            child: Text(
+              _busy
+                  ? l10n.consentGrantBusy
+                  : widget.renewal
+                      ? l10n.consentRenewTitle
+                      : l10n.consentGrantAction,
+              // At a large text size this breaks into two lines.
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       ],

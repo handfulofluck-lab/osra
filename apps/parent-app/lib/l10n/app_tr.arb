@@ -725,7 +725,7 @@
   "consentGrantBusy": "Kaydediliyor…",
   "consentRenewTitle": "Onayı yenile",
   "consentRenewNote": "Onayın süresi yakında doluyor. Şimdi yenilemek izlemenin kesintisiz devam etmesini sağlar.",
-  "consentRegrantNotice": "Bu çocuğun ebeveyni veya velisi olduğunuzu onaylayın.",
+  "consentRegrantNotice": "Yeniden onay vermek için iki kutuyu da işaretleyin.",
   "consentWithdrawAction": "Onayı geri çek",
   "consentWithdrawOnlyOwner": "Yalnızca aile sahibi onayı geri çekebilir.",
   "consentWithdrawUnavailable": "Geri çekilecek etkin bir onay kaydı yok.",

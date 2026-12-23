@@ -2877,7 +2877,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'حدّد المربعين لمنح الموافقة مجددًا.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';

@@ -2732,7 +2732,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirmez que vous êtes le parent ou le représentant légal de cet enfant.';
+      'Cochez les deux cases pour donner à nouveau votre consentement.';
 
   @override
   String get consentWithdrawAction => 'Retirer le consentement';

@@ -725,7 +725,7 @@
   "consentGrantBusy": "Menyimpan…",
   "consentRenewTitle": "Perpanjang persetujuan",
   "consentRenewNote": "Persetujuan segera berakhir. Perpanjang sekarang agar pemantauan tetap berjalan tanpa jeda.",
-  "consentRegrantNotice": "Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.",
+  "consentRegrantNotice": "Centang kedua kotak untuk memberikan persetujuan lagi.",
   "consentWithdrawAction": "Cabut persetujuan",
   "consentWithdrawOnlyOwner": "Hanya pemilik keluarga yang dapat mencabut persetujuan.",
   "consentWithdrawUnavailable": "Tidak ada catatan persetujuan aktif yang dapat dicabut.",
