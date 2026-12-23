@@ -52,6 +52,17 @@ public enum ProtectionEnd {
         // Last: without the permission iOS may refuse to clear the shields.
         if kind == .final { giveUpPermission() }
     }
+
+    /// #2024: a pause of the family's plan that counts (`RuleStore.isLate`) lets go of the phone in the same way, also
+    /// when the server's `unlock` never arrives. A ring goes on. False when the answer says no pause. Saved after the
+    /// release, which clears the store. Only the first answer of a pause releases, so a later one cannot make a sync
+    /// that already has the new rules throw them away.
+    static func followPause(_ rules: RuleSet, _ identity: AgentIdentity) -> Bool {
+        guard rules.service == "paused" else { return false }
+        if !isOff(identity) { release(identity, kind: .pause, stopRing: false) }
+        RuleStore.save(rules)
+        return true
+    }
 }
 
 /// Asks the server from the activity extension, which iOS runs without the app, so the end does not depend on a push or
@@ -66,7 +77,9 @@ enum ProtectionCheck {
     static func run(client: RuleSyncClient) async {
         guard let identity = AgentIdentityStore.load() else { return }
         do {
-            _ = try await client.fetch(for: identity)
+            let rules = try await client.fetch(for: identity)
+            guard AgentIdentityStore.load() == identity, !RuleStore.isLate(rules) else { return }
+            _ = ProtectionEnd.followPause(rules, identity)
         } catch RuleSyncClient.SyncError.protectionEnded(let kind) {
             ProtectionEnd.release(identity, kind: kind, stopRing: false)
         } catch {

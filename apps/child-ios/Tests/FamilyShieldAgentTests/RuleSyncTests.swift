@@ -306,6 +306,57 @@ final class RuleSyncTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: "apps.blockedBundleIdentifiers"), ["com.example.blocked"])
     }
 
+    // MARK: - The family's plan (#2024)
+
+    /// One sync with these fields in the server's answer; says whether the answer was applied.
+    private func sync(_ service: String?, _ version: Int?, blocked: String = "com.example.own") async throws -> Bool {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(rulesJSON.utf8)) as? [String: Any])
+        if let service { json["service"] = service }
+        if let version { json["serviceVersion"] = version }
+        let block: [[String: String]] = blocked.isEmpty ? [] : [["packageId": blocked, "appName": "x", "action": "block"]]
+        json["appRules"] = block
+        StubProtocol.response = (200, try JSONSerialization.data(withJSONObject: json))
+        var applied = false
+        _ = await RuleSyncer.syncNow(client: stubbedClient, refreshHelplines: false, apply: { _ in applied = true },
+                                     reportApplied: { _, _ in 202 })
+        return applied
+    }
+
+    // Mutants: read a missing or unknown value as "running"; ignore "running" with a lower version; keep the highest
+    // version on "running", which hides the current pause for good; leave the pause behind for the next pairing.
+    func testAnswersCountByTheirVersion() async throws {
+        defer { ProtectionEnd.resumed() }
+        pair()
+        _ = try await sync(nil, nil)
+        XCTAssertFalse(RuleStore.servicePaused())
+        _ = try await sync("paused", 5, blocked: "")
+        XCTAssertTrue(RuleStore.servicePaused())
+        _ = try await sync(nil, nil)
+        _ = try await sync("something_new", 9)
+        XCTAssertTrue(RuleStore.servicePaused())
+        _ = try await sync("running", 4)
+        XCTAssertFalse(RuleStore.servicePaused())
+        _ = try await sync("paused", 5, blocked: "")
+        XCTAssertTrue(RuleStore.servicePaused())
+        AgentIdentityStore.clear()
+        XCTAssertFalse(RuleStore.servicePaused())
+        pair()
+        _ = try await sync("paused", 1, blocked: "")
+        XCTAssertTrue(RuleStore.servicePaused(), "another family counts from the start")
+    }
+
+    // Mutant: drop the isLate return, or refuse only the flag.
+    func testALatePausedAnswerIsThrownAwayWithItsEmptyRules() async throws {
+        pair()
+        _ = try await sync("running", 6)
+        for version in [5, 6, nil] {
+            let applied = try await sync("paused", version, blocked: "")
+            XCTAssertFalse(applied)
+            XCTAssertFalse(RuleStore.servicePaused())
+            XCTAssertEqual(RuleStore.blockedApps(), ["com.example.own"])
+        }
+    }
+
     // Mutants: save after apply, omit the fetch, or cap the stored list to the pause policy limit.
     func testFetchesHelplineExclusionsBeforeApplyingRules() async throws {
         pair()

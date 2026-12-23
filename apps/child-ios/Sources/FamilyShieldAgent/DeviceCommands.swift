@@ -75,7 +75,8 @@ public enum CommandAction: Equatable {
     /// Refused while protection is off. What lets go of the phone always runs.
     var needsProtection: Bool {
         switch self {
-        case .shield, .ring, .locateNow, .bonusTime: return true
+        case .ring: return !RuleStore.servicePaused() // #2024: ringing goes on while the plan is paused
+        case .shield, .locateNow, .bonusTime: return true
         case .syncRules, .consentRevoked, .stopRing, .unshield, .unsupported: return false
         }
     }

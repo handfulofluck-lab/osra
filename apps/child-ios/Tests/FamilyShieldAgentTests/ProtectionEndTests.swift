@@ -227,6 +227,51 @@ final class ProtectionEndTests: XCTestCase {
         XCTAssertEqual(reasons, Array(repeating: "protection_ended", count: 3))
     }
 
+    // MARK: - The family's plan is paused (#2024)
+
+    private func plan(_ service: String, _ version: Int) -> Data {
+        var json = try! JSONSerialization.jsonObject(with: Data(rulesJSON.utf8)) as! [String: Any]
+        json["service"] = service
+        json["serviceVersion"] = version
+        return try! JSONSerialization.data(withJSONObject: json)
+    }
+
+    /// Mutants: release after saving, which forgets the pause; release at every paused answer; refuse the ring; let a
+    /// lock through; call `resumed()` for a paused answer.
+    func testAPlanPauseLetsGoOnceKeepsRingingAndEndsWithTheRules() async {
+        let commands = [["id": "c1", "type": "rules_updated"], ["id": "c2", "type": "lock"], ["id": "c3", "type": "ring"]]
+        answer(commands: commands, rules: (200, plan("paused", 1)))
+        let ring = FakeRingCommands()
+        let result = await drain(ring: ring)
+        XCTAssertEqual(result.refused, ["lock"])
+        XCTAssertEqual(ring.startedIds, ["c3"])
+        XCTAssertEqual(ring.consentWithdrawalCalls, 0)
+        XCTAssertTrue(RuleStore.servicePaused())
+        XCTAssertEqual(shieldsCleared, 1)
+        _ = await sync(apply: { _ in XCTFail("nothing is applied in a pause") })
+        XCTAssertEqual(shieldsCleared, 1)
+
+        answer(commands: [["id": "c4", "type": "lock"]], rules: (200, plan("running", 2)))
+        let after = await drain()
+        XCTAssertEqual(after.handled, ["lock"])
+        XCTAssertTrue(hasRules)
+        XCTAssertFalse(RuleStore.servicePaused())
+    }
+
+    /// Mutant: throw the answer away as before; follow a late one.
+    func testTheExtensionFollowsAPlanPauseThatCounts() async {
+        StubProtocol.response = (200, plan("running", 6))
+        _ = await sync()
+        StubProtocol.response = (200, plan("paused", 5))
+        await ProtectionCheck.run(client: rulesClient)
+        XCTAssertFalse(RuleStore.servicePaused())
+        XCTAssertTrue(hasRules)
+        StubProtocol.response = (200, plan("paused", 7))
+        await ProtectionCheck.run(client: rulesClient)
+        XCTAssertTrue(RuleStore.servicePaused())
+        XCTAssertEqual(shieldsCleared, 1)
+    }
+
     func testWhenProtectionStartsAgainTheRulesComeFirstAndALockWorks() async {
         ProtectionEnd.release(identity, kind: .pause)
         answer(commands: [["id": "c1", "type": "lock"]], rules: (200, Data(rulesJSON.utf8)))

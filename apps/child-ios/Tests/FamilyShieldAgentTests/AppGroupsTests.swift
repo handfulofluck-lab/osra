@@ -105,6 +105,18 @@ final class AppGroupsTests: XCTestCase {
         XCTAssertTrue(list.isBlockedByParentApp(id: games, serverBlocked: [games.lowercased()]))
     }
 
+    // #2024. Mutant: drop the servicePaused guard.
+    func testNoGroupIsShieldedWhileThePlanIsPaused() throws {
+        defer { RuleStore.clear() }
+        var list = AppGroupList<FakeSelection>()
+        let games = try XCTUnwrap(list.add(label: "Games", selection: FakeSelection(apps: ["g"]), blocked: true))
+        UserDefaults(suiteName: AgentIdentityStore.suiteName)?.set(true, forKey: RuleStore.Keys.servicePaused)
+        XCTAssertEqual(list.blockedSelections(alsoBlocked: [games.lowercased()]), [])
+        XCTAssertTrue(list.groups[0].blocked, "the parent's choice stays")
+        RuleStore.clear()
+        XCTAssertEqual(list.blockedSelections, [FakeSelection(apps: ["g"])])
+    }
+
     func testTheTwoBlocksAddUpAndTheServerNeverLiftsThePhones() throws {
         var list = AppGroupList<FakeSelection>()
         let games = try XCTUnwrap(list.add(label: "Games", selection: FakeSelection(apps: ["g"]), blocked: true))
