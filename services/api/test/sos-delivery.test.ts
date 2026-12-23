@@ -70,6 +70,7 @@ import {
   readSosDeliveryMetadata,
   resetSosDeliveryFallbackState,
   setSosPhoneResolver,
+  sosSmsHourlyCap,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
 import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
@@ -432,6 +433,89 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const afterConcurrentAck = await runSosReminderSweep(new Date("2026-11-29T00:04:05.000Z"));
     expect(afterConcurrentAck.pushed).toHaveLength(0);
     expect(push.sent).toHaveLength(1);
+  });
+
+  /** An SOS at 00:00 that nobody dismisses, swept every 30 seconds until `untilMinute` like the real job. */
+  async function sweepSos(untilMinute: number, dismissedAtMinute = Infinity) {
+    const start = Date.parse("2026-11-29T00:00:00.000Z");
+    let minute = 0;
+    const row = {
+      id: "sos-long-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date(start),
+      metadata: initialSosMetadata({}, new Date(start).toISOString(), VALID_UUID_1) as Record<string, unknown>,
+      child: { familyId: "fam-1", displayName: "Lina Haddad" },
+    };
+    prismaMock.alert.findMany.mockImplementation(async (args: { where: { createdAt: { gte: Date } } }) =>
+      minute < dismissedAtMinute && row.createdAt >= args.where.createdAt.gte ? [{ ...row }] : [],
+    );
+    prismaMock.alert.updateMany.mockImplementation(async (args: { data: { metadata: Record<string, unknown> } }) => {
+      row.metadata = args.data.metadata;
+      return { count: 1 };
+    });
+    prismaMock.alert.findUnique.mockImplementation(async () => ({ ...row }));
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date(start) },
+    ]);
+    const pushMinutes: number[] = [];
+    const followUps: string[] = [];
+    for (; minute <= untilMinute; minute += 0.5) {
+      const run = await runSosReminderSweep(new Date(start + minute * 60_000));
+      for (const _ of run.pushed) pushMinutes.push(minute);
+      for (const f of run.followUps) followUps.push(`${f.channel}${f.attempt}@${minute}`);
+    }
+    return { pushMinutes, followUps };
+  }
+
+  // Mutant: keep the old 12-alert or 60-minute stop, or the 2-minute pace after the first hour.
+  it("repeats the app alert every 2 minutes for an hour, then every 15 minutes until 24 hours (#2027)", async () => {
+    const { pushMinutes } = await sweepSos(25 * 60);
+    expect(pushMinutes.slice(0, 30)).toEqual(Array.from({ length: 30 }, (_, i) => (i + 1) * 2));
+    expect(pushMinutes.slice(30)).toEqual(Array.from({ length: 92 }, (_, i) => 60 + (i + 1) * 15));
+  });
+
+  // Mutant: drop the follow-up claim, reuse the first message's key, or send both channels each time.
+  it("sends 3 emails over 30 minutes and 2 texts 5 minutes apart for each SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date() },
+    ]);
+    await dispatchSosOutOfBandChannels("fam-1", { id: "sos-long-1", childId: "child-1", category: "sos", metadata: {} }, "Lina Haddad");
+    const { followUps } = await sweepSos(120);
+    expect(followUps).toEqual(["sms2@5", "email2@15", "email3@30"]);
+    expect(sms.sent).toHaveLength(2);
+    expect(sms.sent.every((m) => m.purpose === "sos")).toBe(true);
+    expect(email.sent.map((m) => m.idempotencyKey)).toEqual([
+      "sos-email:sos-long-1:p-1",
+      "sos-email:sos-long-1:p-1:2",
+      "sos-email:sos-long-1:p-1:3",
+    ]);
+  });
+
+  it("stops every channel once a parent dismisses the SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    const { pushMinutes, followUps } = await sweepSos(60, 5);
+    expect(pushMinutes).toEqual([2, 4]);
+    expect(followUps).toEqual([]);
+    expect(email.sent).toHaveLength(0);
+    expect(sms.sent).toHaveLength(0);
+  });
+
+  it("does not let a setting raise the family's 10 texts an hour (#2027)", async () => {
+    expect(sosSmsHourlyCap({})).toBe(10);
+    expect(sosSmsHourlyCap({ SOS_SMS_HOURLY_CAP_PER_FAMILY: "50" })).toBe(10);
   });
 
   /**
