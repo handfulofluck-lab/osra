@@ -811,12 +811,7 @@ export async function socialRoutes(app: FastifyInstance) {
         parentId,
         verdict: parsed.data.verdict,
         modelVersion: event.modelVersion,
-        lang: event.lang,
         topCategory: event.topCategory,
-        topScore: event.topScore,
-        cutoff: event.cutoff,
-        path: event.path,
-        severity: event.severity,
       });
       feedbackRow = await prisma.socialEventFeedback.findUniqueOrThrow({
         where,

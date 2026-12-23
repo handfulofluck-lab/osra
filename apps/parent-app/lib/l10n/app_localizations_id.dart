@@ -4439,6 +4439,10 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'Anda melihat cuplikan singkat, bukan seluruh percakapan.';
+
+  @override
   String get p15CanBeWrong =>
       'Kemungkinan risiko — pemeriksaan otomatis bisa saja keliru.';
 

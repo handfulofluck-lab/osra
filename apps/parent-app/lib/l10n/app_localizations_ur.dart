@@ -4449,6 +4449,10 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get alertExcerptLimit =>
+      'آپ ایک مختصر اقتباس دیکھ رہے ہیں، پوری گفتگو نہیں۔';
+
+  @override
   String get p15CanBeWrong => 'ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔';
 
   @override

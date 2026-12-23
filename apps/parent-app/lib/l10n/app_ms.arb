@@ -1145,6 +1145,7 @@
   "timeRequestDecidedAt": "Diputuskan {time}",
   "homeTimeRequestGrantedSnack": "Memberikan {child} tambahan {minutes} minit",
   "homeTimeRequestDeclinedSnack": "Permintaan {child} ditolak",
+  "alertExcerptLimit": "Anda melihat petikan ringkas, bukan keseluruhan perbualan.",
   "p15CanBeWrong": "Kemungkinan kebimbangan — semakan automatik mungkin tersilap.",
   "p15PreviewLoadFailed": "Tidak dapat memuatkan pratonton. Semak sambungan anda dan cuba lagi.",
   "p15ActionsHeader": "Perkara yang boleh anda lakukan",

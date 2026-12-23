@@ -1145,6 +1145,7 @@
   "timeRequestDecidedAt": "Diputuskan {time}",
   "homeTimeRequestGrantedSnack": "Memberikan tambahan {minutes} menit untuk {child}",
   "homeTimeRequestDeclinedSnack": "Menolak permintaan {child}",
+  "alertExcerptLimit": "Anda melihat cuplikan singkat, bukan seluruh percakapan.",
   "p15CanBeWrong": "Kemungkinan risiko — pemeriksaan otomatis bisa saja keliru.",
   "p15PreviewLoadFailed": "Tidak dapat memuat pratinjau. Periksa koneksi Anda dan coba lagi.",
   "p15ActionsHeader": "Yang dapat Anda lakukan",

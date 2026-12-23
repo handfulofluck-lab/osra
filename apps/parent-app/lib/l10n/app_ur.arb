@@ -1145,6 +1145,7 @@
   "timeRequestDecidedAt": "فیصلہ: {time}",
   "homeTimeRequestGrantedSnack": "{child} کو {minutes} مزید منٹ دیے گئے",
   "homeTimeRequestDeclinedSnack": "{child} کی درخواست مسترد کر دی گئی",
+  "alertExcerptLimit": "آپ ایک مختصر اقتباس دیکھ رہے ہیں، پوری گفتگو نہیں۔",
   "p15CanBeWrong": "ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔",
   "p15PreviewLoadFailed": "پیش نظارہ لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "p15ActionsHeader": "آپ کیا کر سکتے ہیں",
