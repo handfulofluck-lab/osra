@@ -20,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.regex.Pattern
@@ -47,6 +48,10 @@ class BlockEscapeInstrumentedTest {
     private var lastBlockActivity: BlockActivity? = null
     private val touchedTargetPackages = mutableSetOf<String>()
 
+    /** #741/#1879: on failure only, say in which order Home, the raise and the block screen ran. */
+    @get:Rule
+    val blockOrder = BlockEventOrder(instrumentation) { touchedTargetPackages }
+
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
@@ -72,6 +77,7 @@ class BlockEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        blockOrder.endOfTest()
         // Clear AppBlocker's 2s per-package debounce and finish any open BlockActivity so
         // consecutive AB01 tests never inherit debounce state or a stale singleTask overlay.
         runCatching {
