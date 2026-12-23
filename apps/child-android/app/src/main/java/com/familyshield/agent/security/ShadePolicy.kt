@@ -60,12 +60,62 @@ object ShadePolicy {
     /** #741 AL01: state-checked dismissals after the FINAL pulse, per shade episode (about 8 s more). */
     const val MAX_SHADE_FOLLOWUPS = 8
 
+    /** #741 AL01 / osra-security#161: slower ongoing watch after the single Home fallback. */
+    const val SHADE_FOLLOWUP_INTERVAL_MS = 1_000L
+    const val SHADE_SLOW_FOLLOWUP_MS = 2_500L
+
+    /** #741 AL01 / osra-security#161: post-Home Lock re-raise verification delays. */
+    const val SHADE_POST_HOME_RECHECK_1_MS = 200L
+    const val SHADE_POST_HOME_RECHECK_2_MS = 450L
+
     /**
      * After the fixed pulses, dismiss again only while the shade still holds focus, Lock is on, no call
-     * is ringing, and the episode's budget is not spent. The budget keeps it bounded, never a loop.
+     * is ringing, and either the initial 8-step budget is not spent or a single Home fallback has already
+     * run in this episode (one Home per episode, then keep looking more slowly until Lock has focus).
      */
-    fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
-        shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
+    fun shouldFollowUp(
+        locked: Boolean,
+        callRinging: Boolean,
+        shadeFocused: Boolean,
+        followUpsDone: Int,
+        homeFallbacksDone: Int = 0,
+    ): Boolean =
+        shouldRecheck(locked, callRinging) && shadeFocused &&
+            (followUpsDone < MAX_SHADE_FOLLOWUPS || homeFallbacksDone >= MAX_SHADE_HOME_FALLBACKS)
+
+    fun followUpDelayMs(followUpsDone: Int): Long =
+        if (followUpsDone < MAX_SHADE_FOLLOWUPS) SHADE_FOLLOWUP_INTERVAL_MS else SHADE_SLOW_FOLLOWUP_MS
+
+    /**
+     * #741 AL01 / osra-security#161: immediately after Home fallback fires, raise LockActivity
+     * only while Lock is still active and every protected-screen veto is clear.
+     */
+    fun shouldRaiseLockAfterShadeHome(
+        locked: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        locked && !keyguardLocked && !sosShowing && !inCall && !pinGateShowing && !alarmRinging
+
+    /**
+     * #741 AL01 / osra-security#161: after raising Lock right after Home, check again shortly
+     * afterwards and raise once more if a late-landing Home buried LockActivity.
+     */
+    fun shouldRecheckRaiseLockAfterShadeHome(
+        lockHasFocus: Boolean,
+        shadeFocused: Boolean,
+        locked: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        (!lockHasFocus || shadeFocused) &&
+            shouldRaiseLockAfterShadeHome(locked, keyguardLocked, sosShowing, inCall, pinGateShowing, alarmRinging)
 
     /**
      * #741 AL01 E06 (hosted emulator, #1873 at b92123ce): after the immediate dismissals raced SystemUI's own expand
@@ -166,9 +216,10 @@ object ShadePolicy {
         pinGateShowing: Boolean,
         alarmRinging: Boolean,
         homeFallbacksDone: Int = 0,
+        hasPanelMarker: Boolean = false,
     ): Boolean =
-        followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
-            !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS && homeFallbacksDone == 0 &&
+        followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && hasPanelMarker &&
+            lockShowing && !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS && homeFallbacksDone == 0 &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
 
     /** #741 / osra-security#161: API 34 only until device evidence covers another Android version. */

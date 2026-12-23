@@ -225,7 +225,7 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("shadeFocused = systemUiFocused || lockUnfocused"))
         assertTrue(followUp.contains("followUpsDone = shadeFollowUps"))
         assertTrue(followUp.contains("shadeFollowUps += 1"))
-        assertTrue(followUp.contains("ringRecheckHandler.postDelayed(task, SHADE_FOLLOWUP_MS)"))
+        assertTrue(followUp.contains("ringRecheckHandler.postDelayed(task, ShadePolicy.followUpDelayMs(shadeFollowUps))"))
         // A new shade episode gets a fresh budget only when no chain is running, on both trigger paths.
         assertEquals(3, source.split("if (shadeFollowUp == null) shadeFollowUps = 0").size - 1)
         // E06: Lock's own focus loss starts the chain without an immediate dismiss, and only while locked
@@ -265,6 +265,7 @@ class ShadePolicyTest {
             pinGate: Boolean = false,
             alarm: Boolean = false,
             homeFallbacks: Int = 0,
+            hasPanelMarker: Boolean = true,
         ) = ShadePolicy.shouldResyncShade(
             followUpsDone = followUps,
             dismissed = dismissed,
@@ -277,9 +278,12 @@ class ShadePolicyTest {
             pinGateShowing = pinGate,
             alarmRinging = alarm,
             homeFallbacksDone = homeFallbacks,
+            hasPanelMarker = hasPanelMarker,
         )
         assertTrue(resync())
         assertTrue(resync(followUps = 5, done = 1))
+        // osra-security#161 / AO02: never open the panel behind a non-shade system dialog.
+        assertFalse("no resync expand when panel marker is absent (AO02)", resync(hasPanelMarker = false))
         // Ahmed 7988687523 point 3: once Home fallback ran in an episode, no further re-sync may reopen the shade.
         assertFalse("no re-sync after Home fallback in the same episode", resync(followUps = 5, done = 1, homeFallbacks = 1))
         assertFalse("the first follow-up only dismisses", resync(followUps = 1))
@@ -362,8 +366,10 @@ class ShadePolicyTest {
         assertTrue(followUp.contains("ShadePolicy.shouldResyncShade("))
         assertTrue(followUp.contains("dismissed = dismissed"))
         assertTrue(followUp.contains("focusedShadeWindow = focusedShadeWindow"))
-        assertTrue(followUp.contains("it.type == AccessibilityWindowInfo.TYPE_SYSTEM"))
-        assertTrue(followUp.contains("focused?.root?.packageName"))
+        assertTrue(followUp.contains("hasPanelMarker = hasPanelMarker"))
+        assertTrue(followUp.contains("readFocusedShadePanelMarker()"))
+        assertTrue(followUp.contains("focused.type == AccessibilityWindowInfo.TYPE_SYSTEM"))
+        assertTrue(followUp.contains("root.packageName?.toString()"))
         assertTrue(followUp.contains("resyncsDone = shadeResyncs"))
         assertTrue(followUp.contains("homeFallbacksDone = shadeHomeFallbacks"))
         assertTrue(followUp.contains("sosShowing = SosActivity.isShowing"))
@@ -575,7 +581,7 @@ class ShadePolicyTest {
     @Test
     fun `AL01 E06 - release build hard-pins Home fallback off and service wires every fresh gate`() {
         // Mutant: enabling SHADE_HOME_FALLBACK_ENABLED in release or dropping BuildConfig.DEBUG / positive gates
-        // must fail this test immediately (Ahmed 7986436863 & 7988687523).
+        // must fail this test immediately (osra-security#161).
         val gradle = source("apps/child-android/app/build.gradle.kts")
         val defaultBlock = gradle.substringAfter("defaultConfig {").substringBefore("signingConfigs {")
         assertTrue(
@@ -614,6 +620,90 @@ class ShadePolicyTest {
         assertTrue(homeBlock.contains("performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },"))
         assertTrue(homeBlock.contains("ShadePolicy.isPanelMarker(id)"))
         assertTrue(homeBlock.contains("acquired.forEach { runCatching { it.recycle() } }"))
+        assertTrue(homeBlock.contains("if (homeSent) onShadeHomeFallbackDispatched()"))
+        assertTrue(service.contains("cancelPostHomeLockRechecks()"))
+        assertTrue(service.contains("ShadePolicy.shouldRaiseLockAfterShadeHome("))
+        assertTrue(service.contains("ShadePolicy.shouldRecheckRaiseLockAfterShadeHome("))
+        assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_LOCK_RAISE"))
+        assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_OK"))
+        assertTrue(service.contains("E06ShadeDiagnostics.TraceSlot.POST_HOME_RECHECK_RAISE"))
+    }
+
+    @Test
+    fun `AL01 E06 - post-Home slow watch keeps looking until Lock has focus and immediate raise plus recheck obey every veto`() {
+        // Mutants (osra-security#161):
+        // - Stopping follow-ups at MAX_SHADE_FOLLOWUPS after Home fallback ran -> post-Home slow watch assertion fails.
+        // - Keeping fast 1s cadence past MAX_SHADE_FOLLOWUPS -> followUpDelayMs assertion fails.
+        // - Dropping any veto in shouldRaiseLockAfterShadeHome or raising when Lock already holds focus -> fails below.
+        assertTrue(
+            "after Home fallback ran, keep watching slowly while Lock lacks focus",
+            ShadePolicy.shouldFollowUp(
+                locked = true,
+                callRinging = false,
+                shadeFocused = true,
+                followUpsDone = ShadePolicy.MAX_SHADE_FOLLOWUPS + 5,
+                homeFallbacksDone = 1,
+            ),
+        )
+        assertFalse(
+            "slow watch stops immediately once Lock regains focus",
+            ShadePolicy.shouldFollowUp(
+                locked = true,
+                callRinging = false,
+                shadeFocused = false,
+                followUpsDone = ShadePolicy.MAX_SHADE_FOLLOWUPS + 5,
+                homeFallbacksDone = 1,
+            ),
+        )
+        assertFalse(
+            "slow watch stops when Lock ends",
+            ShadePolicy.shouldFollowUp(
+                locked = false,
+                callRinging = false,
+                shadeFocused = true,
+                followUpsDone = ShadePolicy.MAX_SHADE_FOLLOWUPS + 5,
+                homeFallbacksDone = 1,
+            ),
+        )
+        assertEquals(ShadePolicy.SHADE_FOLLOWUP_INTERVAL_MS, ShadePolicy.followUpDelayMs(0))
+        assertEquals(ShadePolicy.SHADE_FOLLOWUP_INTERVAL_MS, ShadePolicy.followUpDelayMs(ShadePolicy.MAX_SHADE_FOLLOWUPS - 1))
+        assertEquals(ShadePolicy.SHADE_SLOW_FOLLOWUP_MS, ShadePolicy.followUpDelayMs(ShadePolicy.MAX_SHADE_FOLLOWUPS))
+        assertTrue(ShadePolicy.SHADE_SLOW_FOLLOWUP_MS > ShadePolicy.SHADE_FOLLOWUP_INTERVAL_MS)
+
+        // Immediate post-Home Lock raise obeys every veto.
+        assertTrue(ShadePolicy.shouldRaiseLockAfterShadeHome(true, false, false, false, false, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(false, false, false, false, false, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(true, true, false, false, false, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(true, false, true, false, false, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(true, false, false, true, false, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(true, false, false, false, true, false))
+        assertFalse(ShadePolicy.shouldRaiseLockAfterShadeHome(true, false, false, false, false, true))
+
+        // Post-Home recheck skips raise once Lock holds focus and shade is closed; re-raises if Lock was buried.
+        assertFalse(
+            "no redundant raise when Lock already has focus and shade is closed",
+            ShadePolicy.shouldRecheckRaiseLockAfterShadeHome(
+                lockHasFocus = true, shadeFocused = false,
+                locked = true, keyguardLocked = false, sosShowing = false,
+                inCall = false, pinGateShowing = false, alarmRinging = false,
+            ),
+        )
+        assertTrue(
+            "late-landing Home buried Lock -> re-raise once more",
+            ShadePolicy.shouldRecheckRaiseLockAfterShadeHome(
+                lockHasFocus = false, shadeFocused = false,
+                locked = true, keyguardLocked = false, sosShowing = false,
+                inCall = false, pinGateShowing = false, alarmRinging = false,
+            ),
+        )
+        assertFalse(
+            "SOS opening during post-Home recheck blocks re-raise",
+            ShadePolicy.shouldRecheckRaiseLockAfterShadeHome(
+                lockHasFocus = false, shadeFocused = false,
+                locked = true, keyguardLocked = false, sosShowing = true,
+                inCall = false, pinGateShowing = false, alarmRinging = false,
+            ),
+        )
     }
 
     private fun source(relative: String): String {

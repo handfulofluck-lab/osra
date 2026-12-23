@@ -69,6 +69,9 @@ object E06ShadeDiagnostics {
         RESYNC_DISMISS,
         PANEL_COLLAPSE,
         HOME_FALLBACK,
+        POST_HOME_LOCK_RAISE,
+        POST_HOME_RECHECK_OK,
+        POST_HOME_RECHECK_RAISE,
         LAUNCHER_SEEN,
         LOCK_FOCUS_REGAINED,
     }

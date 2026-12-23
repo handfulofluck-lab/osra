@@ -291,6 +291,461 @@ class LockEscapeInstrumentedTest {
         }
     }
 
+    private fun dismissAnyAnrDialog(): String? {
+        val closeBtn = device.findObject(By.res("android", "aerr_close"))
+        if (closeBtn != null) {
+            val title = runCatching { device.findObject(By.res("android", "alertTitle"))?.text }.getOrNull()
+            runCatching { closeBtn.click() }
+            device.waitForIdle()
+            return "closed:${title ?: "ANR"}"
+        }
+        return EscapeTestSupport.dismissSystemNotRespondingDialog(device)?.let { "waited:$it" }
+    }
+
+    private fun readActivityHasWindowFocus(activity: LockActivity): Boolean {
+        var focused = false
+        instrumentation.runOnMainSync {
+            focused = !activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus()
+        }
+        return focused
+    }
+
+    private fun isShadeVisibleNow(): Boolean {
+        val dump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window visible") }.getOrDefault("")
+        return dump.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("Window #") }
+            .any { it.contains(" u0 NotificationShade}") || it.contains("NotificationShadeWindowView") }
+    }
+
+    private fun isAnrFocusedNow(): Boolean {
+        val dump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }.getOrDefault("")
+        return dump.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.contains("mCurrentFocus=") }
+            ?.contains("Application Not Responding", ignoreCase = true) == true
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: forced refused-state row.
+     * Produces the refused action-15 state via `openNotification()` and verifies Lock recovers with
+     * launcher visibility <= 1,000 ms on every round when `SHADE_HOME_FALLBACK_ENABLED=true`, and
+     * fails when `SHADE_HOME_FALLBACK_ENABLED=false`.
+     *
+     * Mutant that breaks this test: disabling `SHADE_HOME_FALLBACK_ENABLED` or removing post-Home
+     * Lock re-raise -> panel remains stuck open or launcher visibility exceeds 1,000 ms.
+     */
+    @Test
+    fun al01_e06_forcedRefusedShadeRecoversWithinLimit() {
+        val pidBefore = Process.myPid()
+        val lockTitle = targetContext.getString(R.string.lock_locked_title)
+        val pkg = targetContext.packageName
+        val targetRounds = InstrumentationRegistry.getArguments()
+            .getString("e06ForcedRounds")
+            ?.toIntOrNull()
+            ?.coerceIn(1, 30)
+            ?: 1
+
+        var lockActivity = lockDeviceAndAwaitOverlay()
+        var passed = 0
+        var failed = 0
+        var anrSkipped = 0
+        var homeTriggeredRounds = 0
+        var maxLauncherMs = 0L
+        var maxHomeToLockMs = 0L
+        var maxElapsedMs = 0L
+        val maxAttempts = targetRounds + 10
+
+        for (attempt in 1..maxAttempts) {
+            if (passed + failed >= targetRounds) break
+            dismissAnyAnrDialog()
+            if (!readActivityHasWindowFocus(lockActivity) || !LockActivity.isShowing) {
+                runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                dismissAnyAnrDialog()
+                lockActivity = lockDeviceAndAwaitOverlay()
+            }
+
+            val focusLostLatch = java.util.concurrent.CountDownLatch(1)
+            val focusRegainedLatch = java.util.concurrent.CountDownLatch(1)
+            val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val focusLostAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+            val focusRegainedAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+            val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    if (armed.get() && focusLostLatch.count == 0L) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (focusRegainedAtMs.compareAndSet(0L, now)) {
+                            com.familyshield.agent.services.AccessibilityMonitorService.recordE06LockFocusRegainedForTest(now)
+                        }
+                        focusRegainedLatch.countDown()
+                    }
+                } else if (armed.get()) {
+                    focusLostAtMs.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
+                    focusLostLatch.countDown()
+                }
+            }
+            instrumentation.runOnMainSync {
+                lockActivity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+            }
+            com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+            try {
+                val startMs = android.os.SystemClock.elapsedRealtime()
+                armed.set(true)
+                device.openNotification()
+                val lost = focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                val regained = lost && focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                if (!regained && isAnrFocusedNow()) {
+                    anrSkipped += 1
+                    android.util.Log.i("OSRA_E06_ROWS", "OSRA_E06_FORCED_ROUND attempt=$attempt round=0 outcome=ANR_SKIPPED")
+                    dismissAnyAnrDialog()
+                    continue
+                }
+                val visible = regained && device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 2_000L)
+                val panelOpen = isShadeVisibleNow()
+                val homeAt = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
+                val launcherAt = com.familyshield.agent.services.AccessibilityMonitorService.e06LauncherSeenAtElapsedMsForTest()
+                val homeCount = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
+                val endMs = if (focusRegainedAtMs.get() > 0L) focusRegainedAtMs.get() else android.os.SystemClock.elapsedRealtime()
+                val refMs = if (focusLostAtMs.get() > 0L) focusLostAtMs.get() else startMs
+                val elapsedMs = (endMs - refMs).coerceAtLeast(0L)
+                val launcherMs = if (launcherAt > 0L && focusRegainedAtMs.get() >= launcherAt) {
+                    focusRegainedAtMs.get() - launcherAt
+                } else {
+                    0L
+                }
+                val homeToLockMs = if (homeAt > 0L && focusRegainedAtMs.get() >= homeAt) {
+                    focusRegainedAtMs.get() - homeAt
+                } else {
+                    0L
+                }
+                val effectiveLauncherMs = if (homeAt > 0L && launcherAt == 0L) homeToLockMs else launcherMs
+                val roundIdx = passed + failed + 1
+                val roundOk = lost && regained && visible && !panelOpen &&
+                    LockActivity.isShowing && LockState.isActive(app) &&
+                    (homeAt == 0L || effectiveLauncherMs <= 1_000L)
+                if (homeCount > 0) homeTriggeredRounds += 1
+                if (roundOk) {
+                    passed += 1
+                    if (effectiveLauncherMs > maxLauncherMs) maxLauncherMs = effectiveLauncherMs
+                    if (homeToLockMs > maxHomeToLockMs) maxHomeToLockMs = homeToLockMs
+                    if (elapsedMs > maxElapsedMs) maxElapsedMs = elapsedMs
+                } else {
+                    failed += 1
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                }
+                android.util.Log.i(
+                    "OSRA_E06_ROWS",
+                    "OSRA_E06_FORCED_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
+                        "elapsedMs=$elapsedMs homeCount=$homeCount launcherMs=$effectiveLauncherMs " +
+                        "homeToLockMs=$homeToLockMs panelOpen=$panelOpen lockShowing=${LockActivity.isShowing}",
+                )
+            } finally {
+                runCatching {
+                    instrumentation.runOnMainSync {
+                        lockActivity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+                    }
+                }
+                com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
+            }
+            if (passed + failed < targetRounds) {
+                java.util.concurrent.CountDownLatch(1).await(2_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
+
+        val body = "OSRA_E06_FORCED_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
+            "anrSkipped=$anrSkipped homeTriggered=$homeTriggeredRounds maxElapsedMs=$maxElapsedMs " +
+            "maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
+        val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
+            .toString(16).padStart(8, '0')
+        val summary = "$body crc=$crc"
+        android.util.Log.i("OSRA_E06_ROWS", summary)
+
+        assertTrue("Forced refused-shade row failed ($summary)", passed == targetRounds && failed == 0)
+        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: 100 rounds of 5 quick
+     * finger swipes without pause. Asserts Lock returns within 3 s of the 5th swipe, launcher
+     * visibility <= 1 s whenever Home fallback fires, and 0 panels left open. Rounds covered by an
+     * emulator ANR dialog are logged separately (`ANR_SKIPPED`) and repeated, never counted.
+     */
+    @Test
+    fun al01_e06_fiveQuickSwipesHundredRounds() {
+        val pidBefore = Process.myPid()
+        val pkg = targetContext.packageName
+        val targetRounds = InstrumentationRegistry.getArguments()
+            .getString("e06QuickSwipeTarget")
+            ?.toIntOrNull()
+            ?.coerceIn(1, 150)
+            ?: 1
+
+        var lockActivity = lockDeviceAndAwaitOverlay()
+        val width = device.displayWidth.coerceAtLeast(320)
+        val height = device.displayHeight.coerceAtLeast(640)
+        val swipeX = width / 4
+        val swipeEndY = (height * 6) / 10
+        val swipeCmd = "input swipe $swipeX 2 $swipeX $swipeEndY 250"
+
+        var passed = 0
+        var failed = 0
+        var anrSkipped = 0
+        var homeTriggeredRounds = 0
+        var by1s = 0
+        var by3s = 0
+        var maxLauncherMs = 0L
+        var maxHomeToLockMs = 0L
+        val maxAttempts = targetRounds + 20
+
+        for (attempt in 1..maxAttempts) {
+            if (passed + failed >= targetRounds) break
+            dismissAnyAnrDialog()
+            if (!readActivityHasWindowFocus(lockActivity) || !LockActivity.isShowing) {
+                runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                dismissAnyAnrDialog()
+                lockActivity = lockDeviceAndAwaitOverlay()
+                java.util.concurrent.CountDownLatch(1).await(2_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                dismissAnyAnrDialog()
+            }
+            if (isAnrFocusedNow()) {
+                anrSkipped += 1
+                android.util.Log.i("OSRA_E06_ROWS", "OSRA_E06_QUICK100_ROUND attempt=$attempt round=0 outcome=ANR_SKIPPED phase=before")
+                dismissAnyAnrDialog()
+                continue
+            }
+
+            val focusRegainedAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+            val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    focusRegainedAtMs.set(now)
+                    com.familyshield.agent.services.AccessibilityMonitorService.recordE06LockFocusRegainedForTest(now)
+                }
+            }
+            instrumentation.runOnMainSync {
+                lockActivity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+            }
+            com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+            try {
+                repeat(5) {
+                    EscapeTestSupport.runShell(instrumentation, swipeCmd)
+                }
+                val lastSwipeEndMs = android.os.SystemClock.elapsedRealtime()
+
+                fun awaitOffset(offsetMs: Long) {
+                    val rem = (lastSwipeEndMs + offsetMs) - android.os.SystemClock.elapsedRealtime()
+                    if (rem > 0L) {
+                        java.util.concurrent.CountDownLatch(1).await(rem, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+
+                awaitOffset(1_000L)
+                val ok1s = readActivityHasWindowFocus(lockActivity) && !isShadeVisibleNow() && LockActivity.isShowing
+                awaitOffset(3_000L)
+                val anrAt3s = isAnrFocusedNow()
+                if (anrAt3s && !isShadeVisibleNow()) {
+                    anrSkipped += 1
+                    android.util.Log.i("OSRA_E06_ROWS", "OSRA_E06_QUICK100_ROUND attempt=$attempt round=0 outcome=ANR_SKIPPED phase=at3s")
+                    dismissAnyAnrDialog()
+                    continue
+                }
+                val panel3s = isShadeVisibleNow()
+                val ok3s = readActivityHasWindowFocus(lockActivity) && !panel3s && LockActivity.isShowing && LockState.isActive(app)
+                var panel10s = panel3s
+                var ok10s = ok3s
+                if (!ok3s) {
+                    awaitOffset(10_000L)
+                    panel10s = isShadeVisibleNow()
+                    ok10s = readActivityHasWindowFocus(lockActivity) && !panel10s && LockActivity.isShowing && LockState.isActive(app)
+                }
+
+                val homeAt = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeSentAtElapsedMsForTest()
+                val launcherAt = com.familyshield.agent.services.AccessibilityMonitorService.e06LauncherSeenAtElapsedMsForTest()
+                val homeCount = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
+                val regainedAt = focusRegainedAtMs.get()
+                val launcherMs = if (launcherAt > 0L && regainedAt >= launcherAt) regainedAt - launcherAt else 0L
+                val homeToLockMs = if (homeAt > 0L && regainedAt >= homeAt) regainedAt - homeAt else 0L
+                val effectiveLauncherMs = if (homeAt > 0L && launcherAt == 0L) homeToLockMs else launcherMs
+                val launcherOk = homeAt == 0L || (regainedAt >= homeAt && effectiveLauncherMs <= 1_000L)
+                val roundOk = ok3s && launcherOk
+                val roundIdx = passed + failed + 1
+                if (homeCount > 0) homeTriggeredRounds += 1
+                if (roundOk) {
+                    passed += 1
+                    if (ok1s) by1s += 1 else by3s += 1
+                    if (effectiveLauncherMs > maxLauncherMs) maxLauncherMs = effectiveLauncherMs
+                    if (homeToLockMs > maxHomeToLockMs) maxHomeToLockMs = homeToLockMs
+                } else {
+                    failed += 1
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                }
+                android.util.Log.i(
+                    "OSRA_E06_ROWS",
+                    "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
+                        "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
+                        "homeCount=$homeCount launcherMs=$effectiveLauncherMs homeToLockMs=$homeToLockMs",
+                )
+            } finally {
+                runCatching {
+                    instrumentation.runOnMainSync {
+                        lockActivity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+                    }
+                }
+                com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
+            }
+        }
+
+        val body = "OSRA_E06_QUICK100_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
+            "anrSkipped=$anrSkipped by1s=$by1s by3s=$by3s homeTriggered=$homeTriggeredRounds " +
+            "maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
+        val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
+            .toString(16).padStart(8, '0')
+        val summary = "$body crc=$crc"
+        android.util.Log.i("OSRA_E06_ROWS", summary)
+
+        assertTrue("100-round 5-quick-swipe row failed ($summary)", passed == targetRounds && failed == 0)
+        assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: SOS veto row (5/5).
+     * While SosActivity is open over Lock, triggering the shade must produce 0 Home fallbacks,
+     * 0 resync expands, and must never close SosActivity.
+     */
+    @Test
+    fun al01_e06_vetoSos_noHomeNoClose() {
+        val rounds = InstrumentationRegistry.getArguments().getString("e06VetoRounds")?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+        lockDeviceAndAwaitOverlay()
+        val sosActivity = EscapeTestSupport.awaitActivityResumed(app, com.familyshield.agent.sos.SosActivity::class.java) {
+            app.startActivity(
+                Intent(app, com.familyshield.agent.sos.SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        try {
+            assertTrue("SosActivity must be showing before veto rounds", com.familyshield.agent.sos.SosActivity.isShowing)
+            for (r in 1..rounds) {
+                com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+                try {
+                    device.openNotification()
+                    java.util.concurrent.CountDownLatch(1).await(3_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val homes = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
+                    val resyncs = com.familyshield.agent.services.AccessibilityMonitorService.e06ResyncExpandCountForTest()
+                    android.util.Log.i(
+                        "OSRA_E06_ROWS",
+                        "OSRA_E06_VETO_SOS round=$r homes=$homes resyncs=$resyncs sosShowing=${com.familyshield.agent.sos.SosActivity.isShowing} sosFinishing=${sosActivity.isFinishing}",
+                    )
+                    assertEquals("SOS veto round $r must produce 0 Home fallbacks", 0, homes)
+                    assertEquals("SOS veto round $r must produce 0 resync expands", 0, resyncs)
+                    assertTrue("SOS must remain open during veto round $r", com.familyshield.agent.sos.SosActivity.isShowing && !sosActivity.isFinishing)
+                } finally {
+                    com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    if (r < rounds) {
+                        java.util.concurrent.CountDownLatch(1).await(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+            }
+        } finally {
+            runCatching { instrumentation.runOnMainSync { sosActivity.finish() } }
+        }
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: Ring veto row (5/5).
+     * While Ringer/RingActivity is active over Lock, triggering the shade must produce 0 Home
+     * fallbacks, 0 resync expands, and keep Ring ringing.
+     */
+    @Test
+    fun al01_e06_vetoRing_noHomeNoClose() {
+        val rounds = InstrumentationRegistry.getArguments().getString("e06VetoRounds")?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+        lockDeviceAndAwaitOverlay()
+        EscapeTestSupport.awaitActivityResumed(app, com.familyshield.agent.commands.RingActivity::class.java) {
+            instrumentation.runOnMainSync { com.familyshield.agent.commands.Ringer.start(targetContext) }
+        }
+        try {
+            assertTrue("Ringer must be ringing before veto rounds", com.familyshield.agent.commands.Ringer.isRinging)
+            for (r in 1..rounds) {
+                com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+                try {
+                    device.openNotification()
+                    java.util.concurrent.CountDownLatch(1).await(3_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val homes = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
+                    val resyncs = com.familyshield.agent.services.AccessibilityMonitorService.e06ResyncExpandCountForTest()
+                    android.util.Log.i(
+                        "OSRA_E06_ROWS",
+                        "OSRA_E06_VETO_RING round=$r homes=$homes resyncs=$resyncs ringing=${com.familyshield.agent.commands.Ringer.isRinging}",
+                    )
+                    assertEquals("Ring veto round $r must produce 0 Home fallbacks", 0, homes)
+                    assertEquals("Ring veto round $r must produce 0 resync expands", 0, resyncs)
+                    assertTrue("Ring must remain active during veto round $r", com.familyshield.agent.commands.Ringer.isRinging)
+                } finally {
+                    com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    if (r < rounds) {
+                        java.util.concurrent.CountDownLatch(1).await(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+            }
+        } finally {
+            runCatching {
+                instrumentation.runOnMainSync {
+                    com.familyshield.agent.commands.Ringer.stop(targetContext, com.familyshield.agent.commands.RingPolicy.StopSource.PARENT_COMMAND)
+                }
+            }
+        }
+    }
+
+    /**
+     * #741 AL01 / osra-security#161: Active-call veto row (5/5).
+     * While AudioManager is in call mode (`MODE_IN_COMMUNICATION`) over Lock, triggering the shade
+     * must produce 0 Home fallbacks and 0 resync expands.
+     */
+    @Test
+    fun al01_e06_vetoCall_noHomeNoClose() {
+        val rounds = InstrumentationRegistry.getArguments().getString("e06VetoRounds")?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+        lockDeviceAndAwaitOverlay()
+        val audioManager = targetContext.getSystemService(android.media.AudioManager::class.java)
+            ?: throw AssertionError("AudioManager unavailable")
+        val automation = instrumentation.getUiAutomation(
+            android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES,
+        )
+        val prevMode = audioManager.mode
+        automation.adoptShellPermissionIdentity(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
+        try {
+            audioManager.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+            assertEquals(
+                "AudioManager must enter non-normal call mode for call veto test",
+                android.media.AudioManager.MODE_IN_COMMUNICATION,
+                audioManager.mode,
+            )
+            for (r in 1..rounds) {
+                com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
+                try {
+                    device.openNotification()
+                    java.util.concurrent.CountDownLatch(1).await(3_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val homes = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
+                    val resyncs = com.familyshield.agent.services.AccessibilityMonitorService.e06ResyncExpandCountForTest()
+                    android.util.Log.i(
+                        "OSRA_E06_ROWS",
+                        "OSRA_E06_VETO_CALL round=$r homes=$homes resyncs=$resyncs audioMode=${audioManager.mode}",
+                    )
+                    assertEquals("Call veto round $r must produce 0 Home fallbacks", 0, homes)
+                    assertEquals("Call veto round $r must produce 0 resync expands", 0, resyncs)
+                } finally {
+                    com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
+                    runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
+                    if (r < rounds) {
+                        java.util.concurrent.CountDownLatch(1).await(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
+                }
+            }
+        } finally {
+            runCatching { audioManager.mode = prevMode }
+            runCatching { automation.dropShellPermissionIdentity() }
+        }
+    }
+
     /**
      * #741 row AL01 (E10 power menu): invoking the long-press power menu does not clear LockState
      * or crash the agent, and dismissing/leaving it keeps LockActivity on top.

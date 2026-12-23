@@ -729,6 +729,37 @@ class ExtractE06MultiLineTests(unittest.TestCase):
         ).encode("utf-8")
         self.assertEqual(mod.extract_e06_diag_bytes(bad_raw, expected_nonce=NONCE_A), [])
 
+    def test_post_home_lock_raise_and_recheck_slots_accepted(self) -> None:
+        # Mutant: drop POST_HOME_LOCK_RAISE / POST_HOME_RECHECK_* from ALLOWED_SLOTS -> fails RED.
+        records = [
+            "role=H1 t=114 seq=1 slot=LOCK_FOCUS_LOST locked=true ringing=false postCallFocus=UNREADABLE",
+            "role=H2 t=2380 seq=2 slot=HOME_FALLBACK locked=true ringing=false postCallHasAction15=false homeReturned=true postCallFocus=OTHER_APP",
+            "role=H3 t=2395 seq=3 slot=POST_HOME_LOCK_RAISE locked=true ringing=false postCallFocus=OTHER_APP",
+            "role=H4 t=2595 seq=4 slot=POST_HOME_RECHECK_RAISE locked=true ringing=false postCallFocus=OTHER_APP",
+            "role=H5 t=2845 seq=5 slot=POST_HOME_RECHECK_OK locked=true ringing=false postCallFocus=OWN_APP",
+            "role=H6 t=2860 seq=6 slot=LOCK_FOCUS_REGAINED locked=true ringing=false postCallFocus=OWN_APP",
+        ]
+        crc = mod.compute_frame_crc32_hex(records)
+        header = (
+            f"I/OsraE06Trace: AL01_E06_DIAG v=1 run={NONCE_A} part=0/7 "
+            "outcome=PASS openRequested=true elapsedMs=2860 traceState=EVENTS "
+            "timeline=UNKNOWN postPkg=OWN_APP focus=LOCK_ACTIVITY focusedAppIsLock=true "
+            "shadeVisibleInWm=false lockIsShowing=true lockStateActive=true "
+            f"serviceRunning=true keyguardLocked=false headCount=6 droppedMiddle=0 tailCount=0 total=6 crc={crc}"
+        )
+        raw = "\n".join(
+            [header]
+            + [
+                f"I/OsraE06Trace: AL01_E06_DIAG v=1 run={NONCE_A} part={i}/7 {rec}"
+                for i, rec in enumerate(records, start=1)
+            ]
+        ).encode("utf-8")
+        out = mod.extract_e06_diag_bytes(raw, expected_nonce=NONCE_A)
+        self.assertEqual(len(out), 7)
+        self.assertIn("slot=POST_HOME_LOCK_RAISE", out[3])
+        self.assertIn("slot=POST_HOME_RECHECK_RAISE", out[4])
+        self.assertIn("slot=POST_HOME_RECHECK_OK", out[5])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
