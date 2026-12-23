@@ -67,6 +67,11 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// The store's reference itself, encrypted (`secretVault.ts`), only to ask the store again (#815). Never logged,
+  /// returned or used to find a row. Open it with `openStoreRef`, which ties it to this row's hash.
+  storeRefEnc    String?   @map("store_ref_enc")
+  /// Not before this time is the store asked about this row again.
+  nextCheckAt    DateTime? @map("next_check_at") @db.Timestamptz(3)
   /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
   /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
   periodRefHash  String?   @map("period_ref") @db.Char(64)

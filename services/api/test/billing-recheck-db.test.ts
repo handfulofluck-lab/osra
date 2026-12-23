@@ -1,0 +1,239 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "../src/lib/billing/google.js";
+import { decryptSecret, encryptSecret } from "../src/lib/secretVault.js";
+
+/**
+ * #815: a lost store notice is repaired by asking Google again, on a real Postgres. Runs on the loopback, trust-only
+ * osra_test_* database CI provides, in its own schema. Synthetic families and references, and a stand-in for Google.
+ */
+const execFileAsync = promisify(execFile);
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "billing_recheck_815";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The re-check tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+target?.searchParams.set("schema", SCHEMA);
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const url = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
+  url.searchParams.set("schema", "billing_recheck_815");
+  return { prisma: new PrismaClient({ datasources: { db: { url: url.toString() } } }) };
+});
+
+const { prisma } = await import("../src/db.js");
+const { entitlement, grantEntitlement, openStoreRef, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { MAX_PER_RUN, runBillingRecheck, startBillingRecheckScheduler } = await import("../src/jobs/billingRecheck.js");
+
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+let n = 0;
+let now: Date;
+let familyId: string;
+let says: Record<string, Partial<VerifiedPurchase> | Error | (() => Promise<void>)>;
+let asked: string[];
+let acknowledged: string[] = [];
+let log: ReturnType<typeof vi.fn>;
+
+const at = (ms: number) => new Date(now.getTime() + ms);
+const newFamily = async () => (await prisma.family.create({ data: { name: "Re-check Test", region: "EU" } })).id;
+const play: PlayClient = {
+  verifySubscription: async (token) => {
+    asked.push(token);
+    const answer = says[token];
+    if (answer instanceof Error) throw answer;
+    if (typeof answer === "function") await answer();
+    return {
+      familyIdFromObfuscatedAccountId: null, state: "active", storeRef: token, expiryTime: at(29 * DAY).toISOString(),
+      productId: "family.monthly", linkedStoreRef: null, autoRenews: true, acknowledgementState: "acknowledged",
+      ...(typeof answer === "function" ? {} : answer),
+    };
+  },
+  acknowledgeSubscription: async (token) => { acknowledged.push(token); },
+};
+const purchase = (storeRef: string, expiresAt: Date, extra: object = {}) => ({
+  familyId, source: "google_play" as const, productId: "family.monthly", expiresAt: expiresAt.toISOString(), autoRenews: true,
+  storeRef, effectiveAt: at(-120 * DAY).toISOString(), cause: "test", ...extra,
+});
+const stored = (state: "active" | "grace" | "on_hold" | "paused", expiresAt: Date, extra: object = {}, ref = "token-1") =>
+  grantEntitlement({ ...purchase(ref, expiresAt, extra), state });
+const run = () => runBillingRecheck(play, () => now, log);
+const row = (id = familyId) => prisma.familyPurchase.findFirstOrThrow({ where: { familyId: id } });
+const plan = async () => (await entitlement(familyId)).plan;
+/** What the job may touch besides the plan. */
+const withoutClock = async () => ({ ...(await row()), nextCheckAt: null });
+
+describeDatabase("asking Google again about a purchase whose notice got lost (real Postgres)", () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const windows = process.platform === "win32";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    await execFileAsync(
+      windows ? process.env.ComSpec ?? "cmd.exe" : "pnpm",
+      windows ? ["/d", "/s", "/c", "pnpm.cmd", ...args] : args,
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, DATABASE_URL: target!.toString() }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+
+  beforeEach(async () => {
+    await prisma.family.deleteMany();
+    n++;
+    now = new Date();
+    says = {};
+    asked = [];
+    log = vi.fn();
+    familyId = await newFamily();
+  });
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    await prisma.$disconnect();
+  });
+
+  it.each(["grace", "on_hold", "paused", "active"] as const)("gives the plan back to a family in %s that paid", async (state) => {
+    await stored(state, at(-2 * HOUR));
+    expect(await run()).toEqual({ asked: 1, repaired: 1, unchanged: 0, unresolved: 0 });
+    expect(await plan()).toBe("family");
+    expect(await row()).toMatchObject({ status: "active", cause: "recheck", nextCheckAt: null });
+    expect(await run()).toMatchObject({ asked: 0 });
+  });
+
+  it("ends a plan only when Google says it ended", async () => {
+    await stored("grace", at(-2 * HOUR));
+    says["token-1"] = { state: "expired", expiryTime: at(-2 * HOUR).toISOString(), autoRenews: false };
+    expect(await run()).toMatchObject({ repaired: 1 });
+    expect(await plan()).toBeNull();
+    expect(await row()).toMatchObject({ status: "expired" });
+  });
+
+  it.each([
+    ["Google is down", new PlayUnavailable("verify_status_500"), "verify_status_500"],
+    ["Google refuses our access", new PlayUnavailable("verify_credentials_refused_403"), "verify_credentials_refused_403"],
+    ["the network fails, saying what was sent", new PlayUnavailable("transport:GET /tokens/token-1"), "transport"],
+    ["Google does not know the purchase", new PurchaseRejected("verify_status_404"), "verify_status_404"],
+    ["something else breaks, saying what was sent", new Error("failed for token-1"), "error"],
+  ])("changes nothing when %s, and never logs the reference", async (_name, error, reason) => {
+    await stored("grace", at(-2 * HOUR));
+    const before = await withoutClock();
+    says["token-1"] = error;
+    expect(await run()).toEqual({ asked: 1, repaired: 0, unchanged: 0, unresolved: 1 });
+    expect(await withoutClock()).toEqual(before);
+    expect(await plan()).toBe("family");
+    expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", { familyId, ref: before.storeRefHash, reason });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("token-1");
+  });
+
+  it("lets a notice that arrives during the question win", async () => {
+    await stored("on_hold", at(-2 * HOUR));
+    says["token-1"] = async () => {
+      await revokeEntitlement({ ...purchase("token-1", at(-2 * HOUR), { effectiveAt: at(1000).toISOString() }), state: "expired" });
+    };
+    await run();
+    expect(await row()).toMatchObject({ status: "expired", cause: "test" });
+    expect(await plan()).toBeNull();
+  });
+
+  it("acknowledges a payment Google still waits to hear about", async () => {
+    acknowledged = [];
+    await stored("on_hold", at(-2 * HOUR));
+    says["token-1"] = { acknowledgementState: "pending" };
+    await run();
+    expect(acknowledged).toEqual(["token-1"]);
+  });
+
+  it("keeps the reference encrypted, and refuses one that does not open or belongs to another row", async () => {
+    await stored("grace", at(-2 * HOUR));
+    const good = await row();
+    expect(good.storeRefEnc).toMatch(/^enc1:/);
+    expect(good.storeRefEnc).not.toContain("token-1");
+    expect(openStoreRef(good)).toBe("token-1");
+    for (const storeRefEnc of ["enc1:broken", "token-1", encryptSecret("token-of-another-family")]) {
+      await prisma.familyPurchase.update({ where: { id: good.id }, data: { storeRefEnc, nextCheckAt: null } });
+      expect(await run()).toEqual({ asked: 0, repaired: 0, unchanged: 0, unresolved: 1 });
+      expect(await row()).toMatchObject({ status: "grace", storeRefEnc });
+    }
+    expect(asked).toEqual([]);
+    expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", expect.objectContaining({ reason: "reference_unreadable" }));
+    // The next notice writes it anew.
+    await stored("active", at(DAY), { effectiveAt: now.toISOString() });
+    expect(decryptSecret((await row()).storeRefEnc)).toBe("token-1");
+  });
+
+  it("asks after 1, 2, 4, 8 and 16 hours of silence, then once a day, and stops after 100 days", async () => {
+    const paidUntil = at(0);
+    await stored("on_hold", paidUntil);
+    says["token-1"] = { state: "on_hold", expiryTime: paidUntil.toISOString() };
+    const hours: number[] = [];
+    const start = now;
+    for (let hour = 0; hour <= 102 * 24; hour += hour < 72 ? 0.5 : 12) {
+      now = new Date(start.getTime() + hour * HOUR);
+      if ((await run()).asked) hours.push(hour);
+    }
+    expect(hours.slice(0, 8)).toEqual([1, 2, 4, 8, 16, 32, 56, 84]);
+    expect(hours.at(-1)).toBeLessThan(100 * 24);
+    expect(hours.length).toBeLessThanOrEqual(105);
+    expect((await row()).status).toBe("on_hold");
+  }, 120_000);
+
+  it("leaves alone what needs no question", async () => {
+    await stored("active", at(DAY));
+    await stored("active", at(-2 * HOUR), { autoRenews: false }, "token-2");
+    await stored("active", at(-HOUR / 2), {}, "token-3");
+    await stored("grace", at(-101 * DAY), {}, "token-4");
+    await stored("grace", at(-2 * HOUR), { source: "app_store" }, "token-5");
+    expect(await run()).toEqual({ asked: 0, repaired: 0, unchanged: 0, unresolved: 0 });
+    expect(await prisma.familyPurchase.count({ where: { source: "app_store", storeRefEnc: { not: null } } })).toBe(0);
+  });
+
+  it("asks about a purchase that another family's purchase replaced, instead of ending it unasked", async () => {
+    const first = familyId;
+    await stored("active", at(10 * DAY));
+    familyId = await newFamily();
+    await grantEntitlement({ ...purchase("token-2", at(30 * DAY)), state: "active", replacesStoreRef: "token-1", effectiveAt: at(-1000).toISOString() });
+    expect((await row(first)).status).toBe("active");
+    says["token-1"] = { state: "expired", expiryTime: at(-1000).toISOString() };
+    expect(await run()).toMatchObject({ asked: 1, repaired: 1 });
+    expect(asked).toEqual(["token-1"]);
+    expect((await row(first)).status).toBe("expired");
+    expect(await plan()).toBe("family");
+  });
+
+  it("asks once when two servers run at the same time", async () => {
+    await stored("grace", at(-2 * HOUR));
+    const runs = await Promise.all([run(), run(), run()]);
+    expect(asked).toEqual(["token-1"]);
+    expect(runs.reduce((sum, r) => sum + r.asked, 0)).toBe(1);
+  });
+
+  it("stops asking for this run after three failures in a row, and is limited per run", async () => {
+    for (let i = 0; i < 6; i++) {
+      await stored("grace", at(-2 * HOUR), {}, `token-${i}`);
+      says[`token-${i}`] = new PlayUnavailable("verify_status_503");
+    }
+    expect(await run()).toMatchObject({ asked: 3, unresolved: 3 });
+    // The ones not asked yet come first next time.
+    const firstThree = [...asked];
+    asked = [];
+    await run();
+    expect(asked.some((token) => firstThree.includes(token))).toBe(false);
+    expect(MAX_PER_RUN).toBe(100);
+  });
+
+  it("stays off unless it is switched on", () => {
+    const interval = vi.spyOn(globalThis, "setInterval");
+    startBillingRecheckScheduler({});
+    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "1" });
+    startBillingRecheckScheduler({ PLAY_RECHECK_ENABLED: "true", JOBS_ENABLED: "0" });
+    expect(interval).not.toHaveBeenCalled();
+    interval.mockRestore();
+  });
+});
