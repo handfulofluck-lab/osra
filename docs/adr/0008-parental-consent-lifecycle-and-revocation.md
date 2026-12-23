@@ -123,6 +123,10 @@ both limits apply on the birthday itself, in the family's time zone. Without a u
 anywhere on Earth, that keeps the child safe. A child stored before then without a date stays closed until a parent
 enters it. The consent record keeps only the age group on the day of consent.
 
+A corrected date that would close the child is first answered 409 `birth_date_closes_child`, and nothing is written.
+The family owner can send it again with `confirmEndsProtection`. Then it is saved, the child is closed and the other
+parents get a `protection_ended` alert, because SOS stops too. A closed child cannot be opened this way.
+
 ## Amendment 2026-12-23 (#1374): the parent also confirms the child's agreement
 
 In every country a new consent record needs a second confirmation: the parent explained OSRA to the child and the child

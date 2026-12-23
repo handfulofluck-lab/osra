@@ -67,6 +67,8 @@ const ChildPatchSchema = z.object({
   // Refused rather than ignored, so nobody believes a year on its own was saved.
   birthYear: z.never().optional(),
   avatarUrl: z.string().url().nullable().optional(),
+  // #1372: the owner's answer to "Is this date right?" for a date that ends protection.
+  confirmEndsProtection: z.literal(true).optional(),
 });
 
 type AuthedUser = { sub: string; familyId: string };
@@ -375,7 +377,8 @@ export async function familyRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
     const { sub: parentId } = req.user as AuthedUser;
-    const result = await updateChildProfile({ childId: id, parentId, data: parsed.data });
+    const { confirmEndsProtection, ...data } = parsed.data;
+    const result = await updateChildProfile({ childId: id, parentId, data, confirmEndsProtection });
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     return result.child;
   });

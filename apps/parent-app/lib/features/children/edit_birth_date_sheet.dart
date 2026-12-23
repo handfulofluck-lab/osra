@@ -39,7 +39,13 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
   String? _refusal;
   bool _busy = false;
 
-  Future<void> _save() async {
+  /// The server refused this date because it ends OSRA for the child. The owner is asked before it is sent again.
+  bool _asking = false;
+
+  /// Unknown while the family has not loaded; the server then answers for the role.
+  bool get _isOwner => (ref.read(familyProvider).valueOrNull?.parent.role ?? 'owner') == 'owner';
+
+  Future<void> _save({bool confirmed = false}) async {
     final l10n = context.l10n;
     final date = _date;
     if (date == null) {
@@ -59,14 +65,18 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
       _refusal = null;
     });
     try {
-      await ref.read(apiClientProvider).raw.patch('/v1/family/children/${widget.child.id}', data: {'birthDate': dayKey(date)});
+      await ref.read(apiClientProvider).raw.patch('/v1/family/children/${widget.child.id}', data: {
+        'birthDate': dayKey(date),
+        if (confirmed) 'confirmEndsProtection': true,
+      });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _refusal = birthDateSaveError(l10n, e);
+        _asking = !confirmed && _isOwner && _errorCode(e) == 'birth_date_closes_child';
+        _refusal = _asking ? null : birthDateSaveError(l10n, e);
       });
     }
   }
@@ -82,57 +92,93 @@ class _EditBirthDateSheetState extends ConsumerState<EditBirthDateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.editBirthDateTitle, style: theme.textTheme.titleLarge),
-          const SizedBox(height: AppSpace.sm),
-          Text(l10n.editBirthDateNote, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: AppSpace.xxl),
-          BirthDateField(
-            key: const ValueKey('editBirthDateField'),
-            value: _date,
-            enabled: !_busy,
-            showHelp: false,
-            errorText: _error,
-            onChanged: (date) => setState(() {
-              _date = date;
-              _error = null;
-              _refusal = null;
-            }),
-          ),
-          if (_refusal case final refusal?) ...[
-            const SizedBox(height: AppSpace.md),
-            Semantics(
-              liveRegion: true,
-              child: SelectableText(
-                refusal,
-                key: const ValueKey('editBirthDateRefusal'),
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+          if (_asking)
+            ..._question(l10n, theme)
+          else ...[
+            Text(l10n.editBirthDateTitle, style: theme.textTheme.titleLarge),
+            const SizedBox(height: AppSpace.sm),
+            Text(l10n.editBirthDateNote, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: AppSpace.xxl),
+            BirthDateField(
+              key: const ValueKey('editBirthDateField'),
+              value: _date,
+              enabled: !_busy,
+              showHelp: false,
+              errorText: _error,
+              onChanged: (date) => setState(() {
+                _date = date;
+                _error = null;
+                _refusal = null;
+              }),
+            ),
+            if (_refusal case final refusal?) ...[
+              const SizedBox(height: AppSpace.md),
+              Semantics(
+                liveRegion: true,
+                child: SelectableText(
+                  refusal,
+                  key: const ValueKey('editBirthDateRefusal'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                ),
               ),
+            ],
+            const SizedBox(height: AppSpace.lg),
+            FilledButton(
+              key: const ValueKey('editBirthDateSave'),
+              onPressed: _busy ? null : _save,
+              child: Text(l10n.save),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: Text(l10n.cancel),
             ),
           ],
-          const SizedBox(height: AppSpace.lg),
-          FilledButton(
-            key: const ValueKey('editBirthDateSave'),
-            onPressed: _busy ? null : _save,
-            child: Text(l10n.save),
-          ),
-          const SizedBox(height: AppSpace.sm),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
         ],
       ),
     );
   }
+
+  List<Widget> _question(AppLocalizations l10n, ThemeData theme) => [
+        Semantics(
+          liveRegion: true,
+          header: true,
+          child: Text(l10n.endOsraTitle, key: const ValueKey('endOsraQuestion'), style: theme.textTheme.titleLarge),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+          l10n.endOsraBody(birthDateText(context, _date!), firstStrongIsolate(widget.child.displayName)),
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: AppSpace.xxl),
+        FilledButton(
+          key: const ValueKey('endOsraBack'),
+          onPressed: _busy ? null : () => setState(() => _asking = false),
+          child: Text(l10n.goBack, textAlign: TextAlign.center),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        TextButton(
+          key: const ValueKey('endOsraConfirm'),
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          onPressed: _busy ? null : () => _save(confirmed: true),
+          child: Text(l10n.endOsraConfirm, textAlign: TextAlign.center),
+        ),
+      ];
+}
+
+Object? _errorCode(Object error) {
+  final body = error is DioException ? error.response?.data : null;
+  return body is Map ? body['error'] : null;
 }
 
 const _supportEmail = 'support@osratech.com';
 
 /// The sentence for a refused change. It never says which age rule applies.
 String birthDateSaveError(AppLocalizations l10n, Object error) {
-  final body = error is DioException ? error.response?.data : null;
-  if (body is Map && body['error'] == 'birth_date_locked') return l10n.editBirthDateLocked(ltrIsolate(_supportEmail));
-  if (body is Map && body['error'] == 'birth_date_closes_child') return l10n.editBirthDateWouldEnd;
+  final code = _errorCode(error);
+  if (code == 'birth_date_locked') return l10n.editBirthDateLocked(ltrIsolate(_supportEmail));
+  // A parent who is not the owner, or whose role changed since the app loaded it.
+  if (code == 'birth_date_closes_child' || code == 'owner_role_required') return l10n.editBirthDateWouldEnd;
   // The gate that runs before the edit answers for the same child.
   if (childNotAvailableText(l10n, error) != null) return l10n.editBirthDateLocked(ltrIsolate(_supportEmail));
   return friendlyErrorText(l10n, error, () => l10n.saveFailed);

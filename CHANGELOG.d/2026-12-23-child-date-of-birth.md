@@ -5,5 +5,6 @@
   to be updated.
 - The consent record keeps the age group on the day of consent. The date itself stays out of logs, analytics, AI
   prompts and the child's phone.
-- A corrected date that would end protection is refused and changes nothing. The parent reads why, and can check the
-  date or remove the child.
+- A corrected date that would end protection is refused at first and changes nothing, so a typing mistake cannot switch
+  it off. The app then asks the family owner whether the date is right and says that OSRA, with SOS, ends for the child.
+  Only the owner can confirm it, and the other parents get an alert that they cannot turn off.

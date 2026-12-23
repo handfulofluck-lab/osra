@@ -1533,8 +1533,44 @@ abstract class AppLocalizations {
   /// No description provided for @editBirthDateWouldEnd.
   ///
   /// In en, this message translates to:
-  /// **'This date would end OSRA for this child, so it wasn\'t saved. Check the date, or remove the child if you no longer want to use OSRA.'**
+  /// **'This date would end OSRA for this child, so it wasn\'t saved. Check the date. Only the family owner can confirm it.'**
   String get editBirthDateWouldEnd;
+
+  /// No description provided for @endOsraTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this date right?'**
+  String get endOsraTitle;
+
+  /// No description provided for @endOsraBody.
+  ///
+  /// In en, this message translates to:
+  /// **'With {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop, and the other parents are told. You can\'t change the date back in the app.'**
+  String endOsraBody(String date, String child);
+
+  /// No description provided for @endOsraConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for this child'**
+  String get endOsraConfirm;
+
+  /// No description provided for @goBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Go back'**
+  String get goBack;
+
+  /// No description provided for @alertTitleProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection has ended'**
+  String get alertTitleProtectionEnded;
+
+  /// No description provided for @alertBodyProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s phones.'**
+  String alertBodyProtectionEnded(String who, String child);
 
   /// No description provided for @p04AddTitle.
   ///

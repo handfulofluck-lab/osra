@@ -1,9 +1,12 @@
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { raiseAlertOnce } from "./alerts.js";
 import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
+/** Set when a confirmed date closed the child: the names the notice to the other parents needs. */
+export type ProtectionEnded = { familyId: string; childName: string; actorName: string };
 export type ChildProfileResult = { ok: true; child: Child } | { ok: false; status: 403 | 404 | 409; error: string };
 
 /**
@@ -12,25 +15,28 @@ export type ChildProfileResult = { ok: true; child: Child } | { ok: false; statu
  *   a child who has turned 18), a date that would open it is refused, so an edit cannot skip the block. The
  *   mistaken case goes to support. A child added before the date was asked for has none; the first date is
  *   accepted when it falls in the birth year already stored.
- * - It never closes the gate either. A typing mistake must not end rules, Lock, location and SOS, and the consent
- *   check on the route would then refuse the correction as well.
+ * - It closes the gate only when the family's owner confirms it. A typing mistake must not end rules, Lock,
+ *   location and SOS, and the consent check on the route would then refuse the correction as well. But a parent who
+ *   says the child really is that age must be believed. So the first try is refused and changes nothing, and the
+ *   same date with `confirmEndsProtection` is saved. The other parents are told, because SOS stops too.
  * - Who changed it, from what and to what is stored in the same transaction.
  * - Every age rule reads the stored date on each request, so nothing else holds an old age on the server. The
  *   phones are told to fetch their rules again.
  */
 export async function updateChildProfile(input: {
-  childId: string; parentId: string; data: ChildProfileUpdate;
+  childId: string; parentId: string; data: ChildProfileUpdate; confirmEndsProtection?: boolean;
 }): Promise<ChildProfileResult> {
-  const { childId, parentId, data } = input;
+  const { childId, parentId, data, confirmEndsProtection = false } = input;
   const outcome = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     // Two edits at once are judged one after the other, each against the date the other left.
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
+    let ended: ProtectionEnded | null = null;
     const dateChanged = newDate !== undefined && newDate.getTime() !== before.birthDate?.getTime();
     if (dateChanged) {
       const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
@@ -39,7 +45,14 @@ export async function updateChildProfile(input: {
         return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
       }
       if (childGate(newDate, signals) !== null) {
-        return { ok: false as const, status: 409 as const, error: "birth_date_closes_child" };
+        if (!confirmEndsProtection) return { ok: false as const, status: 409 as const, error: "birth_date_closes_child" };
+        const parent = await tx.parent.findUnique({ where: { id: parentId }, select: { role: true, displayName: true, email: true } });
+        if (parent?.role !== "owner") return { ok: false as const, status: 403 as const, error: "owner_role_required" };
+        ended = {
+          familyId: before.familyId,
+          childName: before.displayName.trim() || "Child",
+          actorName: (parent.displayName ?? "").trim() || parent.email,
+        };
       }
       await tx.childBirthYearChange.create({
         data: {
@@ -53,9 +66,27 @@ export async function updateChildProfile(input: {
       where: { id: childId },
       data: newDate === undefined ? data : { ...data, birthYear: newDate.getUTCFullYear() },
     });
-    return { ok: true as const, child, dateChanged };
+    return { ok: true as const, child, dateChanged, ended };
   });
   if (!outcome.ok) return outcome;
   if (outcome.dateChanged) await publishChildRules(childId, "birth_date_changed");
+  if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);
   return { ok: true, child: outcome.child };
+}
+
+/** The change is already stored, so a failed notice is logged and never undoes it. It says neither the date nor the rule. */
+async function tellOtherParents(childId: string, parentId: string, ended: ProtectionEnded): Promise<void> {
+  const { familyId, childName, actorName } = ended;
+  await raiseAlertOnce({
+    childId,
+    familyId,
+    severity: "critical",
+    category: "tamper",
+    title: "OSRA protection has ended",
+    body: `${actorName} confirmed a date of birth that ends OSRA for ${childName}. Rules, Lock, location, alerts and SOS no longer work on ${childName}'s phones.`,
+    bodyKey: "alertBodyProtectionEnded",
+    params: { who: actorName, child: childName },
+    metadata: { type: "protection_ended" },
+    excludeParentId: parentId,
+  }).catch((err: unknown) => console.error(`[childProfile] protection_ended alert failed child=${childId}`, err));
 }
