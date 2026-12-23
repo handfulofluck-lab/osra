@@ -367,6 +367,9 @@ jobs:
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
         run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
 
+      - name: The store upload key stays in one job on main, and signs nothing it should not (#741)
+        run: node --test scripts/check-store-signing.mjs
+
       - name: The staging Parent APK proof is synthetic-only and never a public artifact
         # The build helper also runs on the private channel with real configuration. CI proves the
         # same command with synthetic inputs only; the checker rejects a new public APK artifact,
