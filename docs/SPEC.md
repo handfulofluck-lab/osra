@@ -877,10 +877,13 @@ Eligible: plan "family"; manage_on is the store, or null for a finite grant.
 
 Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
 store grace is over) and `paused` give none until the store takes a payment, and nothing is unpaired (Karim,
-23 December 2026). A purchase is acknowledged to the store only once it has granted the plan. A `refunded`
+23 December 2026). A purchase is acknowledged to the store only when the store reports it on now and its own
+stored row gives the family the plan; the verify route answers that stored state, `expired` for a purchase
+whose expiry is past or missing. A `refunded`
 purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
 a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
-plan change; `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
+never grants again even if it expires in between or is first seen after its replacement. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
 ```

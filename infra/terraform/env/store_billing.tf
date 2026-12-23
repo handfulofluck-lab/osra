@@ -54,15 +54,14 @@ locals {
       { name = "APPLE_IAP_ALLOW_SANDBOX", value = tostring(var.apple_iap.allow_sandbox) },
     ],
   )
-  # Staging may already have a role for SMS or WhatsApp; the task can carry only one.
-  billing_role_needed = var.play_billing != null && !local.staging_api_task_enabled
-  api_task_role_arn = (
-    local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn :
-    local.billing_role_needed ? aws_iam_role.api_billing[0].arn : null
-  )
+  # A task carries one role. Google can recognise whichever it has: production's e-mail role, or staging's SMS
+  # and WhatsApp role. Only a stack with neither gets one of its own.
+  existing_api_task_role_arn = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : local.production_api_task_role_arn
+  billing_role_needed        = var.play_billing != null && !local.staging_api_task_enabled && local.production_api_task_role_arn == null
+  api_task_role_arn          = local.billing_role_needed ? aws_iam_role.api_billing[0].arn : local.existing_api_task_role_arn
 }
 
-# An identity with no AWS permission at all: it exists so that Google can recognise the API.
+# An identity with no AWS permission at all, for a stack without another role: Google recognises the API by it.
 resource "aws_iam_role" "api_billing" {
   count = local.billing_role_needed ? 1 : 0
 

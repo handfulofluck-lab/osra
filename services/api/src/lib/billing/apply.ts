@@ -13,8 +13,8 @@ export type BillingLog = (event: string, fields?: Record<string, unknown>) => vo
  * Report a verified purchase through the seam, choosing the half its state belongs to.
  *
  * The seam's types make the choice impossible to get wrong: [revokeEntitlement] accepts only the states
- * that end a purchase. Answers the state the family ends up with, which is `refunded` when the store took
- * the money back earlier, whatever it reports now.
+ * that end a purchase. Answers the state this purchase was stored with, not the one the store just reported: a
+ * refunded, replaced, elapsed or already newer purchase is answered as what it is.
  */
 export async function applyPurchase(
   source: EntitlementSource,
@@ -36,19 +36,17 @@ export async function applyPurchase(
     cause,
   };
   if (isRevoking(purchase.state)) {
-    await revokeEntitlement({ ...base, state: purchase.state });
-    return purchase.state;
+    return (await revokeEntitlement({ ...base, state: purchase.state })).state;
   }
   const outcome = await grantEntitlement({ ...base, state: purchase.state, replacesStoreRef: purchase.linkedStoreRef });
   if (outcome.result === "refunded") {
     log("billing.refunded_purchase_refused", { familyId, cause });
-    return "refunded";
   }
   if (outcome.duplicateOf) {
     // Karim, 18 December 2026: a double payment is recorded internally only. No refund, no extra notice.
     log("billing.duplicate_family_plan", { familyId, source, other: outcome.duplicateOf });
   }
-  return purchase.state;
+  return outcome.state;
 }
 
 /**

@@ -1,15 +1,16 @@
 import { prismaMock } from "./helpers.js";
 
-/** An in-memory `family_purchases` and `refunded_purchases`, so billing rows run the real entitlement store. */
+/** An in-memory `family_purchases` with its refunded and replaced records, so billing rows run the real entitlement store. */
 export type Row = Record<string, any>;
 export interface PurchaseTables {
   rows: Row[];
   refunded: Row[];
+  replaced: Row[];
 }
 
 /** One family, `fam-1`, with the given store account id. Assign `rows` to replace the table. */
 export function installPurchaseTables(accountId: string): PurchaseTables {
-  const t: PurchaseTables = { rows: [], refunded: [] };
+  const t: PurchaseTables = { rows: [], refunded: [], replaced: [] };
   const key = (where: Row) => where.source_storeRefHash as { source: string; storeRefHash: string };
   const byKey = (table: Row[], where: Row) =>
     table.find((r) => r.source === key(where).source && r.storeRefHash === key(where).storeRefHash) ?? null;
@@ -33,6 +34,13 @@ export function installPurchaseTables(accountId: string): PurchaseTables {
   prismaMock.refundedPurchase.findUnique.mockImplementation(async ({ where }: Row) => byKey(t.refunded, where));
   prismaMock.refundedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
     if (!byKey(t.refunded, where)) t.refunded.push(create);
+    return create;
+  });
+  const replacedRow = (where: Row) => t.replaced.find((r) =>
+    Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;
+  prismaMock.replacedPurchase.findUnique.mockImplementation(async ({ where }: Row) => replacedRow(where));
+  prismaMock.replacedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
+    if (!replacedRow(where)) t.replaced.push(create);
     return create;
   });
   prismaMock.family.findUnique.mockImplementation(async ({ where }: Row) =>

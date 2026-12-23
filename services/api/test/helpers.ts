@@ -52,6 +52,7 @@ export const MOCKED_MODELS = [
   "familyInvite",
   "familyPurchase",
   "refundedPurchase",
+  "replacedPurchase",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",

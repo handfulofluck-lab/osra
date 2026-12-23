@@ -159,15 +159,15 @@ function refusal(reply: FastifyReply, log: Log, err: unknown) {
 
 /**
  * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
- * would take away a plan the family has paid for over a retryable fault. Only a purchase that was just
- * granted is acknowledged, so an unpaid or refunded one never is.
+ * would take away a plan the family has paid for over a retryable fault. Acknowledging tells Play the plan was
+ * delivered, so it needs both: Play says the purchase is on now, and it is what gives this family its plan.
  *
  * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
  * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
  * tell Play we delivered the purchase.
  */
 async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending" || !isGranting(applied)) return;
+  if (purchase.acknowledgementState !== "pending" || !isGranting(purchase.state) || !isGranting(applied)) return;
   try {
     await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
     log(`billing.${path}.acknowledged`, { productId: purchase.productId });

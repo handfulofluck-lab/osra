@@ -64,6 +64,8 @@ resource "aws_ecs_task_definition" "api" {
         var.secrets_out_of_band ? [{ name = "DATABASE_TLS_VERIFY", value = "required" }] : [],
         var.app_public_url != "" ? [{ name = "APP_PUBLIC_URL", value = var.app_public_url }] : [],
         var.email_provider != "" ? [{ name = "EMAIL_PROVIDER", value = var.email_provider }] : [],
+        # The SES client reads its region from here; it must be the region of base's e-mail identity.
+        var.environment == "production" && var.email_provider == "ses" ? [{ name = "AWS_REGION", value = var.region }] : [],
         var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
         # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
         # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.

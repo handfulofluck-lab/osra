@@ -307,8 +307,8 @@ Nothing here is a secret and no key file is created at any point. If a page offe
 key, stop: this setup does not use one. Do staging first, then production with its own pool.
 
 **1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the stack's
-`api_task_role_arn` output. The role appears once `play_billing` is set, so its name is known before: it is
-`<name prefix>-api-billing`, or staging's existing `<name prefix>-api-task`.
+`api_task_role_arn` output: production's e-mail role `osra-production-api-task`, or staging's SMS and WhatsApp
+role. Only a stack with neither gets `<name prefix>-api-billing`, once `play_billing` is set.
 
 ```bash
 gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
@@ -675,6 +675,24 @@ without backups.
    connects as `osra_api` with `DATABASE_TLS_VERIFY=required` and Prisma's verifying TLS form.
 8. **Service phase:** `OSRA_PROD_PHASE=service`, plan, read, apply: creates the service or rolls it onto the new task
    definition.
+
+### E-mail (production, `base/email.tf`)
+
+The API sends as `osratech.com` through SES in eu-central-1. Once, in this order:
+
+1. Set `email_domain = "osratech.com"` in `base/production.tfvars`, then plan and apply base (steps 4 and 5).
+2. `terraform -chdir=base output email_dkim_records` prints three CNAMEs. Add them to the `osratech.com` zone in the
+   management account. Only add: the zone already holds staging's three DKIM records, `_dmarc` and
+   `bounce.osratech.com`, and none of those change. The bounce name here is `bounce.api.osratech.com`, in our own zone.
+3. Wait until SES has verified the domain (usually minutes):
+   `aws sesv2 get-email-identity --email-identity osratech.com --query '[VerifiedForSendingStatus,DkimAttributes.Status,MailFromAttributes.MailFromDomainStatus]'`
+4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
+5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
+   (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
+   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+
+The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
+before AWS would review the account: bounces above 3% and complaints above 0.05%.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
