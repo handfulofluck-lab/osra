@@ -308,12 +308,14 @@ resource "aws_ecs_task_definition" "ai_engine" {
       hostPort      = local.ai_engine_port
       protocol      = "tcp"
     }]
-    environment = [
+    environment = concat([
       { name = "OSRA_DEPLOYMENT_SCOPE", value = "production" },
       { name = "OSRA_AI_RELEASE", value = var.ai_engine.release },
       { name = "OSRA_AI_RELEASE_SHA256", value = var.ai_engine.release_sha256 },
       { name = "OSRA_AI_RELEASE_BUCKET", value = data.terraform_remote_state.base.outputs.ai_release_bucket },
-    ]
+      ], var.ai_engine.approval_sha256 == "" ? [] : [
+      { name = "OSRA_AI_APPROVAL_SHA256", value = var.ai_engine.approval_sha256 },
+    ])
     # Healthy means every released language passed its controls on the real models (ADR-0077 D3).
     healthCheck = {
       command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:${local.ai_engine_port}/health/ready', timeout=4).close()"]
@@ -340,10 +342,11 @@ resource "aws_ecs_task_definition" "ai_engine" {
 resource "aws_ecs_service" "ai_engine" {
   count = local.ai_engine_enabled ? 1 : 0
 
-  name                  = local.ai_engine_name
-  cluster               = aws_ecs_cluster.main.id
-  task_definition       = aws_ecs_task_definition.ai_engine[0].arn
-  desired_count         = var.ai_engine.tasks
+  name            = local.ai_engine_name
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.ai_engine[0].arn
+  # Without an approval the engine refuses to serve, so only the one-off proof task runs.
+  desired_count         = var.ai_engine.approval_sha256 == "" ? 0 : var.ai_engine.tasks
   launch_type           = "FARGATE"
   platform_version      = "1.4.0"
   wait_for_steady_state = true

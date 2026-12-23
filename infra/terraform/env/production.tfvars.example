@@ -99,6 +99,7 @@ backup_offsite_copy_enabled = false
 #   image_digest           = "sha256:<64 hex>"
 #   release                = "release-<id>.json"
 #   release_sha256         = "<64 hex>"
+#   approval_sha256        = "<64 hex>" # leave out until the release is approved: then no task serves it
 #   serving_config_sha256  = "<64 hex>"
 #   accepted_config_sha256 = ["<64 hex>"]
 # }

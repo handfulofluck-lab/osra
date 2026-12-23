@@ -687,10 +687,15 @@ every released language has passed its controls. In this order:
 1. Set `ai_engine_enabled = true` in `base/production.tfvars`, then plan and apply base.
 2. Copy each archive the release record names to the `ai_release_bucket` output, under the exact key in the record.
 3. Publish the image: `gh workflow run ai-engine-publish.yml`. Its summary prints the digest.
-4. Set `ai_engine` in `env/production.tfvars`, plan, review and apply.
-5. Check the task that runs: `aws ecs describe-task-definition --task-definition osra-production-ai-engine >
-   engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json --account <12 digits>`.
-   Run it at the released commit: it reads the release record there and fails unless all four approvals are in it.
+4. Set `ai_engine` in `env/production.tfvars` without `approval_sha256`, plan, review and apply. No task serves yet.
+5. Prove the release: run the task definition once, in the same subnets and security group, with the command
+   `python -m production_scoring`. It prints one JSON line and exits.
+6. Get the four reviews and store the approval file, as `services/ai-engine/releases/README.md` describes.
+7. Set `approval_sha256`, plan and review. Before the apply, open all four review comments and check who wrote them,
+   in which role and for which subject digest. No script does this yet.
+8. Apply, then check the task that runs, at the released commit: `aws ecs describe-task-definition --task-definition
+   osra-production-ai-engine > engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json
+   --approval approval.json --account <12 digits>`. It fails if the approval names another record or image.
 
 **Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
 until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
