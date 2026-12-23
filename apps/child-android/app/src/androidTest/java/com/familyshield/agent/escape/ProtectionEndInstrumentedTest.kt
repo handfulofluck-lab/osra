@@ -124,6 +124,12 @@ class ProtectionEndInstrumentedTest {
     }
 
     /** The proof that matters to the child: an ordinary app opens and stays open. */
+    /** A second raise right after the first asks the consent state again, so an end during it would prove nothing. */
+    private fun assertBlockScreenStays() = assertFalse(
+        "the block screen must be up, and stay up, before protection ends",
+        device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L) ?: false,
+    )
+
     private fun assertPhoneIsFree() {
         assertFalse("no manual lock is left", LockState.isActive(app))
         assertTrue(
@@ -165,6 +171,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
+        assertBlockScreenStays()
         end()
         assertPhoneIsFree()
     }
@@ -179,6 +186,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
+        assertBlockScreenStays()
         end()
         assertPhoneIsFree()
     }
