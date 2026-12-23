@@ -33,6 +33,7 @@ import com.familyshield.agent.enforcement.BedtimeLockPolicy
 import com.familyshield.agent.enforcement.BlockRaiseCheck
 import com.familyshield.agent.enforcement.BlockRaiseCheckPolicy
 import com.familyshield.agent.enforcement.BlockRaisePolicy
+import com.familyshield.agent.enforcement.LateEventRead
 import com.familyshield.agent.enforcement.BlockScreenExit
 import com.familyshield.agent.enforcement.BypassAlertFloor
 import com.familyshield.agent.enforcement.EssentialPackages
@@ -338,6 +339,14 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01/AB05: the raise to check once, as package and monotonic time ([raiseAgainIfLost]). */
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
+
+    /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
+    private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
+    private var lateEvent: LateEvent? = null
+    private val lateEventRead = Runnable { readLateEventAgain() }
+
+    /** Set by an instrumented test only, to stand for an Android that names no window. */
+    private var snapshotForTest: ((WindowSnapshot) -> WindowSnapshot)? = null
 
     /** osra-security#186: numbers our own Home decisions in the block trace. */
     private var homeSeq = 0
@@ -1194,7 +1203,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun raiseDeferred(raise: BlockRaisePolicy.PendingRaise) {
         raiseBlockOrTimeLimit(raise.pkg, raise.blocked, raise.window)
         if (raise.layout != WindowLayout.NORMAL) return
-        blockRaisePolicy.noteRaised(raise.pkg, System.currentTimeMillis())
+        blockRaisePolicy.noteRaised(raise.pkg, System.currentTimeMillis(), SystemClock.elapsedRealtime())
         raiseToCheck = raise.pkg to SystemClock.elapsedRealtime()
         main.removeCallbacks(raiseCheck)
         main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)
@@ -1203,6 +1212,47 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun cancelRaiseCheck() {
         main.removeCallbacks(raiseCheck)
         raiseToCheck = null
+    }
+
+    /** #741 AB01: start the reads for [pkg]. Further events for it neither restart nor add to them. */
+    private fun startLateEventReads(pkg: String) {
+        if (lateEvent?.pkg == pkg) return
+        endLateEventReads("replaced")
+        lateEvent = LateEvent(pkg, SystemClock.elapsedRealtime())
+        Log.i(BLOCK_TRACE_TAG, "hold start")
+        main.postDelayed(lateEventRead, LateEventRead.READ_EVERY_MS)
+    }
+
+    /** Every end is logged with its reason, so no wait can end without a decision (Ahmed, osra-security#186). */
+    private fun endLateEventReads(why: String) {
+        main.removeCallbacks(lateEventRead)
+        val late = lateEvent ?: return
+        lateEvent = null
+        Log.i(BLOCK_TRACE_TAG, "hold end=$why reads=${late.reads} after=${SystemClock.elapsedRealtime() - late.sinceMs}")
+    }
+
+    /** #741 AB01: one more read of the windows for a late event, and the decision it leads to. */
+    private fun readLateEventAgain() {
+        val late = lateEvent ?: return
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) {
+            endLateEventReads("cancelled")
+            return
+        }
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        val snapshot = windowSnapshot()
+        late.reads++
+        val result = LateEventRead.decide(snapshot, late.pkg, packageName, packageFacts.homePackages(), late.reads)
+        if (result == LateEventRead.Result.READ_AGAIN) {
+            main.postDelayed(lateEventRead, LateEventRead.READ_EVERY_MS)
+            return
+        }
+        endLateEventReads(result.word)
+        when (result) {
+            LateEventRead.Result.NAMED, LateEventRead.Result.OTHER, LateEventRead.Result.UNREADABLE ->
+                enforceVisibleBlocks(snapshot, snapshot.activePackage ?: late.pkg, windowsReadAgain = true)
+            else -> Unit // our screen or the launcher is in front, and the running check stays
+        }
     }
 
     /** #741 AB01/AB05: one check, one extra raise, no Home; [BlockRaiseCheckPolicy] holds every condition. */
@@ -1266,6 +1316,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         main.removeCallbacks(deferredRaise)
         blockRaisePolicy.clearPendingRaise()
         cancelRaiseCheck()
+        endLateEventReads("cancelled")
     }
 
     /**
@@ -1278,7 +1329,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * Returns true when this call sent Home and deferred the raise, so the caller does not advance that
      * raise in the same event (#741 AB01: that Home cannot have landed yet).
      */
-    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?): Boolean {
+    private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?, windowsReadAgain: Boolean = false): Boolean {
         // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
         if (requiredGrantsIncompleteForPairedDevice()) {
             pipCover.update(null)
@@ -1296,6 +1347,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             nowMs = System.currentTimeMillis(),
             sosShowing = sosShowing,
             elapsedMs = SystemClock.elapsedRealtime(),
+            windowsReadAgain = windowsReadAgain,
         )
         if (found == null) {
             pipCover.update(null)
@@ -1320,8 +1372,13 @@ class AccessibilityMonitorService : AccessibilityService() {
             blockRaisePolicy.retargetPending(pkg, decision == RuleRepository.Decision.BLOCK, verdict.reason)
                 ?.let(media::onRaise) // #444 C4: the first app's media still pauses
         }
+        if (step.readAgain) {
+            startLateEventReads(pkg)
+            return false
+        }
         var homeDeferred = false
         if (step.goHome) {
+            endLateEventReads("replaced") // this Home is the decision
             // osra-security#186: the event-order trace needs our own Home decisions. Fixed words only, never a package.
             val source = if (snapshot.activePackage == active) "window" else "event"
             val seq = ++homeSeq
@@ -1534,7 +1591,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 runCatching { window.recycle() }
             }
         }
-        return WindowSnapshot(active, visible)
+        val snapshot = WindowSnapshot(active, visible)
+        return snapshotForTest?.invoke(snapshot) ?: snapshot
     }
 
     /**
