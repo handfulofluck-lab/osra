@@ -1,4 +1,5 @@
-// osra#2016, notifications off: the three pages a parent sees, at 320 px with 200 % text, in English and Arabic.
+// osra#2016, notifications off: the three pages a parent sees, at 320 px with 200 % text, in English and Arabic,
+// light and dark.
 // Every run checks that nothing overflows. To save the pictures for the UI/UX Bureau, set a folder:
 //   OSRA_FRAME_DIR=build/frames-notifications flutter test test/notifications_off_frames_test.dart
 import 'package:familyshield_parent/api/models.dart';
@@ -81,33 +82,36 @@ void main() {
   };
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
-    for (final MapEntry(key: name, value: (page, height)) in pages.entries) {
-      testWidgets('$name ${locale.languageCode}', (tester) async {
-        tester.view.devicePixelRatio = 2;
-        tester.view.physicalSize = Size(640, height * 2);
-        addTearDown(tester.view.reset);
-        await tester.pumpWidget(ProviderScope(
-          overrides: [apiClientProvider.overrideWithValue(api())],
-          child: MaterialApp.router(
-            debugShowCheckedModeBanner: false,
-            theme: withFrameFonts(AppTheme.light),
-            locale: locale,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
-              child: RepaintBoundary(key: const ValueKey('frameRoot'), child: child!),
+    for (final dark in const [false, true]) {
+      for (final MapEntry(key: name, value: (page, height)) in pages.entries) {
+        final frame = '${locale.languageCode}-$name${dark ? '-dark' : ''}';
+        testWidgets(frame, (tester) async {
+          tester.view.devicePixelRatio = 2;
+          tester.view.physicalSize = Size(640, height * 2);
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(api())],
+            child: MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+                child: RepaintBoundary(key: const ValueKey('frameRoot'), child: child!),
+              ),
+              routerConfig: GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => page())]),
             ),
-            routerConfig: GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => page())]),
-          ),
-        ));
-        for (var i = 0; i < 20; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        expect(tester.takeException(), isNull);
-        await maybeCaptureFrame(tester, '${locale.languageCode}-$name.png');
-        await tester.pumpWidget(const SizedBox());
-      });
+          ));
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(tester.takeException(), isNull);
+          await maybeCaptureFrame(tester, '$frame.png');
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
     }
   }
 }
