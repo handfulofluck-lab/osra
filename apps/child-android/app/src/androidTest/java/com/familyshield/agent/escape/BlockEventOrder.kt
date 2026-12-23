@@ -58,24 +58,46 @@ class BlockEventOrder(
         private val UID = Regex("""from uid (\d+)""")
         private val COMPONENT = Regex("""cmp=([^\s}]+)""")
 
+        /**
+         * Android 14's own codes for why a screen was finished, destroyed or its task removed. Only an exact
+         * match is printed; anything else becomes [OTHER], because some codes carry component names.
+         */
+        private val FINISH_REASONS = setOf(
+            "app-request", "recent-task-trimmed", "remove-task", "remove-root-task", "remove-package-task",
+            "clear-task-all", "clear-task-stack", "clear-task-top", "stop-no-history", "resume-no-history",
+            "force-stop", "proc died without state saved",
+        )
+        private val DESTROY_REASONS = setOf(
+            "app-req", "finish-imm:idle", "finish-imm:finishIfPossible", "finish-imm:activityPausedLocked",
+            "removeImmediately", "stop-config", "stop-except",
+        )
+        private val TASK_REASONS = setOf("recent-task-trimmed", "remove-task", "remove-root-task", "removeTask")
+        private const val OTHER = "other"
+
         /** Where each event keeps its activity token, task id, component and reason; -1 when it has none. */
-        private class Fields(val token: Int, val task: Int, val component: Int, val reason: Int)
+        private class Fields(
+            val token: Int,
+            val task: Int,
+            val component: Int,
+            val reason: Int = -1,
+            val knownReasons: Set<String> = emptySet(),
+        )
 
         private val EVENTS = mapOf(
-            "wm_create_activity" to Fields(1, 2, 3, -1),
-            "wm_new_intent" to Fields(1, 2, 3, -1),
-            "wm_restart_activity" to Fields(1, 2, 3, -1),
-            "wm_resume_activity" to Fields(1, 2, 3, -1),
-            "wm_pause_activity" to Fields(1, -1, 2, 4),
-            "wm_stop_activity" to Fields(1, -1, 2, -1),
-            "wm_finish_activity" to Fields(1, 2, 3, 4),
-            "wm_destroy_activity" to Fields(1, 2, 3, 4),
-            "wm_on_create_called" to Fields(0, -1, 1, 2),
-            "wm_on_resume_called" to Fields(0, -1, 1, 2),
-            "wm_on_paused_called" to Fields(0, -1, 1, 2),
-            "wm_on_stop_called" to Fields(0, -1, 1, 2),
-            "wm_on_destroy_called" to Fields(0, -1, 1, 2),
-            "wm_task_removed" to Fields(-1, 0, -1, 3),
+            "wm_create_activity" to Fields(1, 2, 3),
+            "wm_new_intent" to Fields(1, 2, 3),
+            "wm_restart_activity" to Fields(1, 2, 3),
+            "wm_resume_activity" to Fields(1, 2, 3),
+            "wm_pause_activity" to Fields(1, -1, 2),
+            "wm_stop_activity" to Fields(1, -1, 2),
+            "wm_finish_activity" to Fields(1, 2, 3, 4, FINISH_REASONS),
+            "wm_destroy_activity" to Fields(1, 2, 3, 4, DESTROY_REASONS),
+            "wm_on_create_called" to Fields(0, -1, 1),
+            "wm_on_resume_called" to Fields(0, -1, 1),
+            "wm_on_paused_called" to Fields(0, -1, 1),
+            "wm_on_stop_called" to Fields(0, -1, 1),
+            "wm_on_destroy_called" to Fields(0, -1, 1),
+            "wm_task_removed" to Fields(-1, 0, -1, 3, TASK_REASONS),
         )
 
         private fun label(component: String, targets: Set<String>): String? = when {
@@ -127,8 +149,11 @@ class BlockEventOrder(
                 val who = entry.parts.getOrNull(fields.token)?.let { byToken[it] }
                     ?: entry.parts.getOrNull(fields.task)?.takeIf { fields.token == -1 }?.let { byTask[it] }
                     ?: return@mapNotNull null
-                val reason = entry.parts.getOrNull(fields.reason).orEmpty()
-                    .filter { it.isLetterOrDigit() || it in " _-:" }.take(40)
+                val reason = when {
+                    fields.reason < 0 -> ""
+                    entry.parts.getOrNull(fields.reason).orEmpty() in fields.knownReasons -> entry.parts[fields.reason]
+                    else -> OTHER
+                }
                 "$at ${entry.tag.removePrefix("wm_")} $who $reason".trim()
             }
             if (out.isEmpty()) return "no matching events"

@@ -34,11 +34,29 @@ class BlockEventOrderInstrumentedTest {
         )
         val order = BlockEventOrder.summarize(lines, emptySet(), startMs = 100_000, endMs = 100_800)
         assertEquals(
-            "+100 start block uid=10190 | +110 create_activity block#1 | +200 on_resume_called block#1 RESUME_ACTIVITY | " +
+            "+100 start block uid=10190 | +110 create_activity block#1 | +200 on_resume_called block#1 | " +
                 "+250 start home uid=1000 | +400 task_removed block#1 recent-task-trimmed",
             order,
         )
         assertFalse("Screens outside the test must never be named", order.contains("private"))
+    }
+
+    /** Mutant: printing a reason Android did not define, which can carry another app's component name. */
+    @Test
+    fun unknownReasonsBecomeAFixedWord() {
+        val block = "com.osratech.child/com.familyshield.agent.enforcement.BlockActivity"
+        fun order(tag: String, text: String) = BlockEventOrder.summarize(
+            sequenceOf("  100.100  500  520 I wm_create_activity: [0,77,12,$block,NULL,NULL,NULL,0]", "  100.200  500  520 I $tag: $text"),
+            emptySet(), startMs = 100_000, endMs = 101_000,
+        ).substringAfter(" | ")
+        val odd = "synthetic.unlisted/.DemoActivity"
+        assertEquals("+200 finish_activity block#1 other", order("wm_finish_activity", "[0,77,12,$block,$odd]"))
+        assertEquals("+200 destroy_activity block#1 other", order("wm_destroy_activity", "[0,77,12,$block,$odd]"))
+        assertEquals("+200 task_removed block#1 other", order("wm_task_removed", "[12,12,0,removeLastChild $odd]"))
+        assertEquals("+200 on_stop_called block#1", order("wm_on_stop_called", "[77,$block,$odd,1]"))
+        assertEquals("+200 finish_activity block#1 app-request", order("wm_finish_activity", "[0,77,12,$block,app-request]"))
+        assertEquals("+200 destroy_activity block#1 finish-imm:idle", order("wm_destroy_activity", "[0,77,12,$block,finish-imm:idle]"))
+        assertEquals("+200 task_removed block#1 remove-task", order("wm_task_removed", "[12,12,0,remove-task]"))
     }
 
     /** Mutants: swallowing the failure, dropping its cause, or running the test body twice. */
