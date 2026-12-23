@@ -75,8 +75,8 @@ resource "terraform_data" "production_guard" {
     precondition {
       # Google would have to trust the API's own role, and the API has no route to Google. The exit service gets its
       # own role and the purchase calls first (#637, #685).
-      condition     = var.play_billing == null
-      error_message = "production: play_billing must stay unset until the exit service makes the Google Play calls (#637, #685)."
+      condition     = var.play_billing == null || var.closed_exit
+      error_message = "production: play_billing needs closed_exit: only the exit service may sign in to Google Play (#637, #685)."
     }
     precondition {
       condition     = var.alb_deletion_protection

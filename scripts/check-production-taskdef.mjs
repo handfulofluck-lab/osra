@@ -74,7 +74,7 @@ const REQUIRED_LAUNCH = {
   APPLE_IAP_APP_ID: (v) => (/^[1-9]\d{5,14}$/.test(v) ? null : 'must be the numeric Apple ID from App Store Connect'),
 };
 const LAUNCH_SECRETS = ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON'];
-const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID'];
+const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL'];
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
@@ -812,7 +812,7 @@ function selftest() {
   const behindSender = goodTask();
   setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
   for (const name of ['APNS_KEY_P8', 'FCM_SERVICE_ACCOUNT_JSON']) dropSecret(behindSender, name);
-  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID']) dropEnv(behindSender, name);
+  for (const name of ['APNS_KEY_ID', 'APNS_TEAM_ID', 'APNS_BUNDLE_ID', 'PLAY_WIF_PROVIDER', 'PLAY_SERVICE_ACCOUNT_EMAIL']) dropEnv(behindSender, name);
   say(checkTaskDefinition(behindSender).findings.length === 0, 'an API without push keys is complete when a push sender holds them');
   setEnv(behindSender, 'OSRA_PUSH_SENDER_URL', 'http://proxy.example.com:3128');
   const outside = checkTaskDefinition(behindSender).findings;
@@ -820,7 +820,7 @@ function selftest() {
   const keyLeft = goodTask();
   setEnv(keyLeft, 'OSRA_PUSH_SENDER_URL', 'http://exit.osra-production.internal:3128');
   const kept = checkTaskDefinition(keyLeft).findings;
-  say(kept.length === 5 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys left in the API next to a push sender are refused');
+  say(kept.length === 7 && kept.every((f) => f.includes('belongs to the push sender only')), 'push keys and the Google Play sign-in left in the API next to a push sender are refused');
 
   // --pre-launch waives the LAUNCH group and nothing else.
   const pre = goodTask();

@@ -357,6 +357,13 @@ treat it as opening live purchases:
 **5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
 With one missing, that store's routes answer 503 and everything else works.
 
+**6. Production goes through the closed exit** (#637, #815). `play_billing` is refused there without `closed_exit`.
+- Google's provider must trust the **exit's** role, not the API's: `ROLE_NAME` in part 1 is the last part of the env
+  output `exit_task_role_arn`, `osra-production-exit-billing`. That role has no AWS permission.
+- Asking Apple needs `key = { key_id, issuer_id }` in `apple_iap`, and the key file as the value of the base secret
+  `osra-production/apple-iap-key`. Write that value before applying `key`, or the exit does not start and **no push
+  leaves either**. Only the exit can read it.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image
@@ -781,8 +788,27 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
 and nothing else: no write and no list. Without it no task starts.
 
-**Adding a call to another provider,** such as store billing, means adding a named operation to the sender, with its own
-fixed address and fields. There is no general tunnel.
+**Store payments go the same way** (`services/api/src/egress/stores.ts`, #815). `POST /store` takes one of four questions
+and, but for the third, the purchase it is about. No address, header, product or text is accepted:
+
+| Question | What the exit does | What goes back |
+|---|---|---|
+| `google_check` | Reads that purchase at Google | State, period, expiry, product, family reference, replaced purchase, renewal, confirmation |
+| `google_confirm` | Reads it, and confirms it only if Google says it is paid and unconfirmed. The product comes from Google | Done or refused |
+| `google_keys` | Fetches Google's public signing keys, at most every 5 minutes. Without them the API would refuse every Google notice | The keys |
+| `apple_check` | Asks Apple for that purchase's status | The same fields as `google_check` |
+
+The Google sign-in and the Apple key are in the exit's task only. No answer, or no exit, reads as "the store did not
+answer": the plan stays as it is. The log holds the store, the question, the decision and a fixed reason, never the
+purchase. Alarms: `osra-production-exit-store-failed` over 5 in 5 minutes, `-store-volume-burst` over 250 in 5 minutes,
+`-store-volume-hour` over 500 in an hour. A refused question rings `osra-production-exit-refused`.
+
+What stays open: a taken-over API can ask about any purchase of our own apps. The purchase field holds up to 4,096
+letters, digits and `._~-`, so small pieces of data could reach Google in it, but only as a purchase nobody made. The
+exit also gains two things worth stealing, the Google sign-in and the Apple key, and it runs the API's image.
+
+**Adding a call to another provider** means adding a named operation to the sender, with its own fixed address and
+fields. There is no general tunnel.
 
 It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
 few minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.

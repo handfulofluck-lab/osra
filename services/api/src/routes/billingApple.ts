@@ -17,6 +17,8 @@ import {
   type AppStoreClientOptions,
   type AppStorePurchase,
 } from "../lib/billing/apple.js";
+import { appStoreThroughExit } from "../lib/billing/storeExit.js";
+import type { VerifiedPurchase } from "../lib/billing/google.js";
 import { applyPurchase, effectiveAt, refundAppStorePurchase, type BillingLog } from "../lib/billing/apply.js";
 import { PurchaseAlreadyOwned, PurchaseRejected, assertPurchaseBelongsToFamily } from "../lib/billing/google.js";
 import { createRedisSeenMessages, type SeenMessages } from "../lib/billing/rtdn.js";
@@ -51,9 +53,14 @@ function clientFromEnv(): AppStoreClient | null {
   return options && createAppStoreClient(options);
 }
 
-/** For the re-check job (#815). Null without the key, which production refuses (`check-production-taskdef.mjs`). */
-export function statusReaderFromEnv(): ReturnType<typeof createAppStoreStatusReader> | null {
+/**
+ * For the re-check job (#815). Production's API asks through the closed exit, which alone holds the key
+ * (`check-production-taskdef.mjs`). Elsewhere null without the key.
+ */
+export function statusReaderFromEnv(): ((storeRef: string) => Promise<VerifiedPurchase>) | null {
   const options = optionsFromEnv();
+  const exit = process.env.OSRA_PUSH_SENDER_URL;
+  if (options && exit) return appStoreThroughExit(exit);
   const { APPLE_IAP_KEY_P8: privateKey, APPLE_IAP_KEY_ID: keyId, APPLE_IAP_ISSUER_ID: issuerId } = process.env;
   if (!options || !privateKey || !keyId || !issuerId) return null;
   return createAppStoreStatusReader(options, { privateKey, keyId, issuerId });
