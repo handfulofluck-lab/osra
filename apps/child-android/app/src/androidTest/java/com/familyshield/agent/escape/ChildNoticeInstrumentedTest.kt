@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
@@ -107,13 +108,13 @@ class ChildNoticeInstrumentedTest {
         text(app.getString(R.string.c01_next_label))
         assertFalse("the first page on screen is enough", entry.agentSettings().childNoticeWaiting())
         assertTrue("Chat Check starts", entry.ruleRepository().socialMonitoringEnabled("whatsapp"))
-        repeat(TEEN_PAGES - 1) { text(app.getString(R.string.c01_next_label)).click() }
+        repeat(TEEN_PAGES - 1) { tap(app.getString(R.string.c01_next_label)) }
         assertNotNull(
             "a teen gets the teen page",
             device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith("As you get older")), TIMEOUT),
         )
         EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) {
-            text(app.getString(R.string.c01_close)).click()
+            tap(app.getString(R.string.c01_close))
         }
         assertFalse("both parts are recorded as displayed", ChildNoticeStore.isDue(app, teen = true))
 
@@ -193,12 +194,12 @@ class ChildNoticeInstrumentedTest {
                 device.waitForIdle()
                 saveFrame("child-notice-$tag-page$page-320-200")
                 val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.c01_next_label
-                val button = text(activity.getString(label))
+                text(activity.getString(label))
                 if (page < TEEN_PAGES) {
-                    button.click()
+                    tap(activity.getString(label))
                 } else {
                     saveFrame("child-notice-$tag-page$page-end-320-200")
-                    EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) { button.click() }
+                    EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) { tap(activity.getString(label)) }
                 }
             }
         }
@@ -221,6 +222,20 @@ class ChildNoticeInstrumentedTest {
         val directory = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         val shot = instrumentation.uiAutomation.takeScreenshot() ?: return
         File(directory, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Taps [text]. A page change replaces the button between finding and tapping it, so a stale one is found again. */
+    private fun tap(text: String) {
+        repeat(3) {
+            try {
+                text(text).click()
+                device.waitForIdle()
+                return
+            } catch (_: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        text(text).click()
     }
 
     /** Finds [text], scrolling to it when it is below the fold. */
