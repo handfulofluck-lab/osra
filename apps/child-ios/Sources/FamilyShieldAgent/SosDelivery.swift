@@ -180,12 +180,48 @@ public enum SosPendingStore {
     }
 
     public static func save(_ records: [SosRecord]) {
-        guard !records.isEmpty else { return clear() }
+        guard !records.isEmpty else { return remove() }
         guard let data = try? JSONEncoder().encode(records) else { return }
         defaults?.set(data, forKey: key)
     }
 
+    /// The pairing went or a new one came. Set by the host app: what iOS was already given must go too.
+    static var onCleared: (() -> Void)?
+
     public static func clear() {
-        defaults?.removeObject(forKey: key)
+        remove()
+        onCleared?()
     }
+
+    private static func remove() { defaults?.removeObject(forKey: key) }
+}
+
+/// The body of each SOS that iOS was given to send. It holds the position, so it must not outlive its SOS.
+struct SosUploadFiles {
+    let folder: URL?
+
+    static let app = SosUploadFiles(folder: try? FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+
+    func url(_ key: String) -> URL? { folder?.appendingPathComponent(Self.name(key)) }
+
+    func remove(_ key: String) {
+        if let file = url(key) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    func removeAll(except keys: Set<String>) {
+        let kept = Set(keys.map(Self.name))
+        for file in all where !kept.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// True before the first unlock after a restart. The saved list then reads as empty, so nothing may be judged by it.
+    var areLocked: Bool { all.contains { (try? Data(contentsOf: $0)) == nil } }
+
+    private var all: [URL] {
+        guard let folder, let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil) else { return [] }
+        return files.filter { $0.lastPathComponent.hasPrefix("sos-") && $0.pathExtension == "json" }
+    }
+
+    private static func name(_ key: String) -> String { key.replacingOccurrences(of: ":", with: "-") + ".json" }
 }
