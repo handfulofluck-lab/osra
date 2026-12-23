@@ -2995,6 +2995,19 @@ run "production_closed_exit_is_the_only_way_out" {
     )
     error_message = "the exit's own name must resolve, the proof's end date no longer applies, and a refusal or a missing exit rings"
   }
+  assert {
+    condition = (
+      toset([for f in aws_flow_log.blocked : f.subnet_id]) == toset(concat(aws_subnet.private[*].id, aws_subnet.ai_engine[*].id)) &&
+      alltrue([for f in aws_flow_log.blocked : f.traffic_type == "REJECT"]) &&
+      startswith(aws_vpc.main.cidr_block, "10.20.") && strcontains(aws_cloudwatch_log_metric_filter.blocked[0].pattern, "dst != \"10.20.*\"") &&
+      aws_cloudwatch_metric_alarm.blocked[0].threshold == 0
+    )
+    error_message = "a task that tries an outside address directly must be logged and ring"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.exit_volume["burst"].threshold == 100 && aws_cloudwatch_metric_alarm.exit_volume["hour"].threshold == 400
+    error_message = "an unusual number of pushes must ring"
+  }
 }
 
 run "closed_exit_needs_the_private_aws_endpoints" {

@@ -19,7 +19,7 @@ export interface SenderLogEntry {
   event: "push";
   provider: "google" | "apple" | "unknown";
   decision: "sent" | "refused" | "failed";
-  reason?: "not_push" | "malformed" | "token" | "message" | "not_configured" | "too_many" | "dead_token" | "provider";
+  reason?: "not_http" | "not_push" | "malformed" | "token" | "message" | "not_configured" | "too_many" | "dead_token" | "provider";
 }
 
 export interface SenderOptions {
@@ -93,6 +93,16 @@ export function createSender(options: SenderOptions): Server {
       .finally(() => {
         inFlight -= 1;
       });
+  });
+  // Node answers these by itself and calls no handler, so without this a stranger's attempt would leave no trace.
+  server.on("clientError", (err: NodeJS.ErrnoException, socket) => {
+    if (err.code !== "ECONNRESET") log({ event: "push", provider: "unknown", decision: "refused", reason: "not_http" });
+    if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
+    else socket.destroy();
+  });
+  server.on("connect", (_req, socket) => {
+    log({ event: "push", provider: "unknown", decision: "refused", reason: "not_push" });
+    socket.end("HTTP/1.1 405 Method Not Allowed\r\nconnection: close\r\n\r\n");
   });
   server.requestTimeout = 5_000; // for receiving a request; sending the push may take longer
   server.headersTimeout = 5_000;

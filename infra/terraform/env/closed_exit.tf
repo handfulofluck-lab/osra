@@ -265,6 +265,8 @@ resource "aws_cloudwatch_log_metric_filter" "exit" {
   for_each = var.closed_exit ? {
     refused = { metric = "ExitRefused", pattern = "{ $.decision = \"refused\" }" }
     failed  = { metric = "ExitFailed", pattern = "{ $.decision = \"failed\" && $.reason = \"provider\" }" }
+    # Everything that left the network, delivered or not: a made-up token reaches Google or Apple as well.
+    volume = { metric = "PushesOut", pattern = "{ $.event = \"push\" && $.decision != \"refused\" }" }
   } : {}
 
   name           = "${local.exit_name}-${each.key}"
@@ -298,6 +300,29 @@ resource "aws_cloudwatch_metric_alarm" "exit" {
   ok_actions          = local.alarm_actions
 }
 
+# A taken-over API could send valid pushes to many phones, or many to one, and use the token or the delivery id to pass
+# out small pieces of data. Nothing is held back here: a cap could silence an SOS, and limits are Karim's decision.
+# The numbers fit the closed beta. Raise them in a reviewed change when real traffic comes near.
+resource "aws_cloudwatch_metric_alarm" "exit_volume" {
+  for_each = var.closed_exit ? {
+    burst = { period = 300, threshold = 100, text = "5 minutes" }
+    hour  = { period = 3600, threshold = 400, text = "an hour" }
+  } : {}
+
+  alarm_name          = "${local.exit_name}-volume-${each.key}"
+  alarm_description   = "More than ${each.value.threshold} pushes left in ${each.value.text}, more than the closed beta should need. Compare with the API's own push lines: if they do not match, treat the API as taken over."
+  namespace           = aws_cloudwatch_log_metric_filter.exit["volume"].metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.exit["volume"].metric_transformation[0].name
+  statistic           = "Sum"
+  period              = each.value.period
+  evaluation_periods  = 1
+  threshold           = each.value.threshold
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}
+
 # With no exit running nothing is logged, so the two alarms above stay quiet. ECS reports CPU only for running tasks.
 resource "aws_cloudwatch_metric_alarm" "exit_down" {
   count = var.closed_exit ? 1 : 0
@@ -313,6 +338,104 @@ resource "aws_cloudwatch_metric_alarm" "exit_down" {
   threshold           = 1
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}
+
+# --- A direct attempt to leave rings ------------------------------------------------------------------
+# The exit never sees a task that tries the internet directly. The network refuses it, and this log records it, for a
+# listed name's address and a raw address alike. A name that is not listed is refused earlier, by the DNS filter, which
+# has its own log and alarm (dns_allow_list.tf). A record holds addresses and ports, no content.
+
+resource "aws_cloudwatch_log_group" "blocked" {
+  count = var.closed_exit ? 1 : 0
+
+  name              = "/vpc/${local.name_prefix}-blocked"
+  retention_in_days = local.audit_retention
+}
+
+resource "aws_iam_role" "blocked_log" {
+  count = var.closed_exit ? 1 : 0
+
+  name = "${local.name_prefix}-blocked-log"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "vpc-flow-logs.amazonaws.com" }
+      Condition = { StringEquals = { "aws:SourceAccount" = local.ai_engine_account } }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "blocked_log" {
+  count = var.closed_exit ? 1 : 0
+
+  name = "write"
+  role = aws_iam_role.blocked_log[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+      Resource = "${aws_cloudwatch_log_group.blocked[0].arn}:*"
+    }]
+  })
+}
+
+# The API's subnets and the AI service's: neither has a reason to call an address outside.
+resource "aws_flow_log" "blocked" {
+  for_each = var.closed_exit ? {
+    api-0 = aws_subnet.private[0].id
+    api-1 = aws_subnet.private[1].id
+    ai-0  = aws_subnet.ai_engine[0].id
+    ai-1  = aws_subnet.ai_engine[1].id
+  } : {}
+
+  subnet_id                = each.value
+  traffic_type             = "REJECT"
+  log_destination_type     = "cloud-watch-logs"
+  log_destination          = aws_cloudwatch_log_group.blocked[0].arn
+  iam_role_arn             = aws_iam_role.blocked_log[0].arn
+  max_aggregation_interval = 60
+  log_format               = "$${srcaddr} $${dstaddr} $${dstport} $${protocol} $${action} $${flow-direction} $${interface-id} $${start}"
+
+  tags = {
+    Name = "${local.name_prefix}-blocked-${each.key}"
+  }
+
+  depends_on = [aws_iam_role_policy.blocked_log]
+}
+
+resource "aws_cloudwatch_log_metric_filter" "blocked" {
+  count = var.closed_exit ? 1 : 0
+
+  name           = "${local.name_prefix}-direct-attempt"
+  log_group_name = aws_cloudwatch_log_group.blocked[0].name
+  # 10.20.* is this VPC (network.tf). Checked with AWS's own filter test (README).
+  pattern = "[src, dst != \"10.20.*\", port, protocol, action = \"REJECT\", direction = \"egress\", interface, start]"
+
+  metric_transformation {
+    name      = "DirectAttempts"
+    namespace = "OSRA/${local.name_prefix}"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "blocked" {
+  count = var.closed_exit ? 1 : 0
+
+  alarm_name          = "${local.name_prefix}-direct-attempt"
+  alarm_description   = "A task in the API's or the AI service's subnets tried to reach an address outside the network and was refused. Log: ${aws_cloudwatch_log_group.blocked[0].name}."
+  namespace           = aws_cloudwatch_log_metric_filter.blocked[0].metric_transformation[0].namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.blocked[0].metric_transformation[0].name
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
 }

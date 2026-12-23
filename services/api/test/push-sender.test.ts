@@ -1,11 +1,12 @@
 import { generateKeyPairSync } from "node:crypto";
-import type { AddressInfo, Server } from "node:net";
+import { connect, type AddressInfo, type Server } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSender, type SenderLogEntry, type SenderOptions } from "../src/egress/sender.js";
 import { ApnsProvider, type ApnsTransport } from "../src/lib/push/apns.js";
+import * as messages from "../src/lib/push/messages.js";
 import { FcmProvider } from "../src/lib/push/fcm.js";
 import {
-  buildDeviceRingMessage, buildDeviceWakeMessage, buildParentAlertMessage, getPushProviders, setPushProviders,
+  buildDeviceRingMessage, buildDeviceWakeMessage, buildParentAlertMessage, getPushProviders, sendPush, setPushProviders,
 } from "../src/lib/push/notify.js";
 import { RemotePushProvider } from "../src/lib/push/remote.js";
 import type { PushMessage, PushPlatform } from "../src/lib/push/types.js";
@@ -98,6 +99,26 @@ describe("the push sender sends OSRA's own messages", () => {
   });
 });
 
+describe("a new push message cannot be forgotten", () => {
+  it("has every builder in the table above", () => {
+    const builders = Object.entries(messages).filter(([name]) => name.startsWith("build")).map(([name]) => name).sort();
+    expect(builders, "add the new builder to REAL, and to knownMessage in lib/push/messages.ts").toEqual(
+      ["buildDeviceRingMessage", "buildDeviceWakeMessage", "buildParentAlertMessage"],
+    );
+  });
+
+  it("is not sent in any environment without an entry in the list", async () => {
+    const send = vi.fn(async () => ({ ok: true as const }));
+    const complain = vi.spyOn(console, "error").mockImplementation(() => {});
+    const forgotten: PushMessage = { data: { w: "2" }, dataOnly: true, priority: "high" };
+    expect(await sendPush({ platform: "android", send }, FCM_TOKEN, forgotten)).toMatchObject({ ok: false, invalidToken: false });
+    expect(send).not.toHaveBeenCalled();
+    expect(complain).toHaveBeenCalledOnce();
+    complain.mockRestore();
+    for (const [, platform, message] of REAL) expect((await sendPush({ platform, send }, "t", message)).ok).toBe(true);
+  });
+});
+
 describe("the push sender refuses everything else", () => {
   const wake = buildDeviceWakeMessage();
   const alert = buildParentAlertMessage("ios");
@@ -134,6 +155,30 @@ describe("the push sender refuses everything else", () => {
     expect((await fetch(`${url}/other`, { method: "POST" })).status).toBe(404);
     expect(wire).toEqual([]);
     expect(log.map((entry) => entry.reason)).toEqual(["malformed", "not_push", "not_push"]);
+  });
+
+  it.each<[string, string, SenderLogEntry["reason"]]>([
+    ["a TLS greeting", "\x16\x03\x01\x02\x00\x01", "not_http"],
+    ["words", "a child's words\r\n\r\n", "not_http"],
+    ["a tunnel", "CONNECT example.com:443 HTTP/1.1\r\nhost: example.com:443\r\n\r\n", "not_push"],
+    ["headers that are too long", `GET /health HTTP/1.1\r\nx: ${"x".repeat(40_000)}\r\n\r\n`, "not_http"],
+  ])("counts %s as refused, although it is not a valid request", async (_name, bytes, reason) => {
+    const socket = connect(Number(new URL(url).port), "127.0.0.1");
+    socket.on("error", () => {});
+    const closed = new Promise((done) => socket.on("close", done));
+    socket.resume();
+    socket.write(bytes, "latin1");
+    await closed;
+    expect(log).toEqual([{ event: "push", provider: "unknown", decision: "refused", reason }]);
+    expect(wire).toEqual([]);
+  });
+
+  it("does not count a caller that only hangs up", async () => {
+    const socket = connect(Number(new URL(url).port), "127.0.0.1");
+    await new Promise((done) => socket.on("connect", done));
+    socket.destroy();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(log).toEqual([]);
   });
 
   it("a push over the limit, and takes the next one when a place is free", async () => {

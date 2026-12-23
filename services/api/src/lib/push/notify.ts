@@ -2,9 +2,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
-import { buildDeviceRingMessage, buildDeviceWakeMessage, buildParentAlertMessage, sosDeliveryId } from "./messages.js";
+import { buildDeviceRingMessage, buildDeviceWakeMessage, buildParentAlertMessage, knownMessage, sosDeliveryId } from "./messages.js";
 import { remoteProviders } from "./remote.js";
-import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
+import type { PushMessage, PushPlatform, PushProvider, PushResult } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 import { deviceDisplayName } from "../deviceDisplayName.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
@@ -76,6 +76,16 @@ export function getPushProviders(): Map<PushPlatform, PushProvider> {
   if (apns) providers.push(new ApnsProvider(apns));
   registry = new Map(providers.map((p) => [p.platform, p]));
   return registry;
+}
+
+/**
+ * Every push leaves through here, in every environment. Production's push sender refuses a message that is not on its
+ * list, so the same check runs in tests and on staging: a forgotten entry fails there first, not only in production.
+ */
+export async function sendPush(provider: PushProvider, token: string, message: PushMessage): Promise<PushResult> {
+  if (knownMessage(provider.platform, message)) return provider.send(token, message);
+  console.error("[push] not sent: this message has no entry in knownMessage (lib/push/messages.ts)");
+  return { ok: false, invalidToken: false, reason: "message not on the push list" };
 }
 
 /**
@@ -429,7 +439,7 @@ export async function notifyParentsOfAlert(
           levelByParent.get(t.parentId) ?? "alert",
         );
         try {
-          const result = await provider.send(t.token, message);
+          const result = await sendPush(provider, t.token, message);
           if (result.ok) {
             outcome.delivered += 1;
             console.info(`[push] parent alert send outcome=sent platform=${platformLabel} provider=${provider.platform}`);
@@ -575,7 +585,7 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
     }
 
     const message = buildDeviceMessageForCommand(device.platform, commandType);
-    const result = await provider.send(device.pushToken, message);
+    const result = await sendPush(provider, device.pushToken, message);
     const sent = `provider=${provider.platform} priority=${message.priority}`;
     if (result.ok) {
       console.info(`${tag} sent ${sent} messageId=${result.messageId ?? "unreported"}`);
@@ -710,7 +720,7 @@ export async function notifyRevokedDeviceWake(target: RevokedDeviceWakeTarget): 
       return { ...outcome, skipped: "unsupported_platform" };
     }
     const message = buildDeviceWakeMessage();
-    const result = await provider.send(target.pushToken, message);
+    const result = await sendPush(provider, target.pushToken, message);
     const sent = `provider=${provider.platform} priority=${message.priority}`;
     if (result.ok) {
       console.info(`${tag} sent ${sent} messageId=${result.messageId ?? "unreported"}`);

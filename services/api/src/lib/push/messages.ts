@@ -5,7 +5,7 @@ import type { PushMessage, PushPlatform } from "./types.js";
 /**
  * Every message OSRA may push, built here and nowhere else. No database and no network, so the push sender
  * (src/egress/sender.ts) can compare what the API asks for with this list and refuse the rest. A new message must
- * also be added to knownMessage below and to test/push-sender.test.ts, or production refuses to send it.
+ * also be added to knownMessage below. Until then no environment sends it (sendPush in notify.ts), and the tests fail.
  */
 
 interface AlertIdentity {

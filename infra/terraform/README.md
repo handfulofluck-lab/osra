@@ -695,8 +695,31 @@ through a small service of our own, `osra-production-exit`: two tasks from the A
 push keys, and the API then holds none.
 
 A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
-logged. Counts are the metrics `ExitRefused` and `ExitFailed`. The resolver's own query log (`env/dns_allow_list.tf`)
-does hold looked-up names. It is a separate log and needs its own review.
+logged. A request that is not valid HTTP counts as refused too. The resolver's own query log
+(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+
+**What catches an attempt to get out:**
+
+| Attempt by an API task | What stops it | Log | Alarm |
+|---|---|---|---|
+| Direct connection to a listed name, such as `fcm.googleapis.com` | The name resolves, then the security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| Direct connection to a raw address, any port | The security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| A name that is not listed | The DNS filter answers that it does not exist | `/aws/vendedlogs/route53/osra-production` | `osra-production-dns-blocked` |
+| Anything but one of OSRA's messages, sent to the push sender | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
+| Another account's S3 bucket | The endpoint policy refuses | None: a gateway endpoint keeps no log | None |
+| Very many valid pushes | Nothing. They are sent | `/ecs/osra-production-exit` | `osra-production-exit-volume-burst` over 100 in 5 minutes, `-hour` over 400 in an hour |
+
+**What remains open, for acceptance on #637:**
+
+- A taken-over API can still choose the device token and, for some messages, a delivery id in the shape of a UUID.
+  That is a narrow way out: to our own Firebase project, to Apple, or to a phone the attacker controls whose token
+  is valid for our apps. A few hundred pushes an hour stay under the alarm. The token field holds up to 4,096
+  characters, so small pieces of data could leave in it.
+- The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
+  contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
+  reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
+  the tokens that pass through.
+- An attempt on another account's S3 bucket is refused but not seen.
 
 **The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
@@ -711,10 +734,11 @@ few minutes, so do it while the API runs no tasks. Without it, the guard refuses
 **Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
 and security group, and a `node` command. Post the results on #637:
 
-1. Direct connections to `1.1.1.1:443` and to an address that `fcm.googleapis.com` resolves to, both time out.
+1. Direct connections to `1.1.1.1:443`, to `1.1.1.1:53` and to `fcm.googleapis.com:443` time out, over IPv4 and IPv6,
+   and a lookup of `example.com` fails. The table's two logs show them, and the two alarms ring.
 2. The API's running task definition holds no push key (`node scripts/check-production-taskdef.mjs`).
 3. The sender answers 400 to a push with a title of the caller's own and to one with an extra data field, and 404 to
-   any other path. `CONNECT example.com:443` gets no tunnel.
+   any other path. `CONNECT example.com:443` gets 405, and bytes that are not HTTP get 400.
 4. The alarm `osra-production-exit-refused` rang for step 3.
 5. A real alert reaches an Android and an iPhone parent, a wake and a ring reach a child iPhone, the API starts from its
    secrets, and one e-mail goes out.
