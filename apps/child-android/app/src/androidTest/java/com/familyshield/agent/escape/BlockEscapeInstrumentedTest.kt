@@ -1,6 +1,5 @@
 package com.familyshield.agent.escape
 
-import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -224,7 +223,7 @@ class BlockEscapeInstrumentedTest {
                 if (activity !is BlockActivity) return
                 app.unregisterActivityLifecycleCallbacks(this)
                 Thread {
-                    if (instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
+                    if (EscapeTestSupport.pressHomeNow(instrumentation)) {
                         homeSent.countDown()
                     }
                 }.start()
@@ -324,7 +323,7 @@ class BlockEscapeInstrumentedTest {
         val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must cover ${target.packageName} reopened from Recents " +
-                "(AB01/E03; currentPkg=${device.currentPackageName}, finishing=${blockActivity.isFinishing})",
+                "(AB01/E03; currentPkg=${device.currentPackageName}, front=${EscapeTestSupport.frontWindowKind(instrumentation)}, finishing=${blockActivity.isFinishing})",
             visible,
         )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
