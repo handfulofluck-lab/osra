@@ -23,7 +23,7 @@ for _ in $(seq 1 60); do
 done
 echo "READY $ready"
 [ $ready = yes ] || exit 1
-end=$((SECONDS + 2400))
+end=$((SECONDS + 3000))
 n=0
 bad=0
 while [ $SECONDS -lt $end ]; do
