@@ -21,6 +21,14 @@ object ChildUxFlags {
     @Volatile
     var miuiLockBackstopEnabled: Boolean = false
 
+    /**
+     * osra-security#161: default-off switch for the strip over the status bar while Lock is in front, Xiaomi phones
+     * only ([com.familyshield.agent.security.StatusBarStripPolicy]). Turning it on needs Ahmed's ruling after rows
+     * on a real Xiaomi.
+     */
+    @Volatile
+    var xiaomiStatusBarStripEnabled: Boolean = false
+
     /** C-02 Time's up / blocked screen; when false, [com.familyshield.agent.enforcement.BlockActivity] renders the legacy fallback. */
     @Volatile
     var c02BlockedScreenEnabled: Boolean = true
