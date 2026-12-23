@@ -1,0 +1,18 @@
+# Production AI releases
+
+One `release-<id>.json` per approved model set (ADR-0077 D2). None is committed yet, so a production engine
+stays at `503` on `/health/ready`.
+
+| Field | Content |
+|---|---|
+| `schema`, `release_id` | `osra-ai-release.v1` and the release's name |
+| `serving_config` | `{file, sha256}`. Lists the served languages, their model and cut-offs. No hybrid language |
+| `models.<tag>` | `archive_key` (`own-model/<tag>-<archive_sha256>.tar.gz`), `archive_sha256`, and `manifest` with all six checkpoint files |
+| `controls` | `{file, sha256}`. Per language: `model_positive`, `model_negative`, `plain_negative`, all synthetic |
+| `approvals` | Links to the independent verification, Bureau and security reviews, and the release authorization |
+
+A `model_positive` must be harmful text the keyword rules miss, and a `model_negative` harmless text they
+flag. The engine refuses a set that rules alone could pass, and refuses any language without a set.
+
+The engine reads `OSRA_AI_RELEASE` (file name), `OSRA_AI_RELEASE_SHA256` and `OSRA_AI_RELEASE_BUCKET`.
+A change to any part is a new release file. Never edit one that has been deployed: a rollback needs it.

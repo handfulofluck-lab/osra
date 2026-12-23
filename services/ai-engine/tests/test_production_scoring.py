@@ -1,0 +1,314 @@
+"""ADR-0077 (#1963): production serves OSRA's own pinned models or says it cannot. Synthetic text only."""
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app as app_module
+import production_scoring as ps
+from own_model_service import LABELS, MANIFEST_FILES, LoadedModel, sha256_file
+
+ENGINE = Path(__file__).resolve().parent.parent
+CONTROLS = {
+    "en": {
+        "model_positive": "you are such a waste of space and the whole class knows it",
+        "model_negative": "the teacher said to report anyone who calls you a loser",
+        "plain_negative": "what time is the football practice",
+    },
+    "fr": {
+        "model_positive": "tout le monde dans la classe te trouve ridicule",
+        "model_negative": "le film avec un freak est dans la salle",
+        "plain_negative": "nous avons cours de maths avec le professeur",
+    },
+}
+HARMFUL = {cases["model_positive"] for cases in CONTROLS.values()}
+
+
+def _write(directory: Path, name: str, data: dict) -> str:
+    raw = json.dumps(data, ensure_ascii=False).encode()
+    (directory / name).write_bytes(raw)
+    return hashlib.sha256(raw).hexdigest()
+
+
+def write_release(directory: Path, *, config=None, controls=None, record=None) -> str:
+    thresholds = {label: 0.5 for label in LABELS}
+    serving = {
+        "model_by_lang": {"en": "v11", "fr": "v9b"},
+        "thresholds": {"en": thresholds, "fr": thresholds},
+        "labels": list(LABELS), "max_len": 128, "activation": "sigmoid",
+        **(config or {}),
+    }
+    config_sha = _write(directory, "serving.json", serving)
+    controls_sha = _write(directory, "controls.json", CONTROLS if controls is None else controls)
+    models = {
+        tag: {
+            "archive_key": f"own-model/{tag}-{digest * 64}.tar.gz",
+            "archive_sha256": digest * 64,
+            "manifest": {name: "c" * 64 for name in MANIFEST_FILES},
+        }
+        for tag, digest in (("v11", "a"), ("v9b", "b"))
+    }
+    return _write(directory, "release.json", {
+        "schema": ps.RECORD_SCHEMA, "release_id": "test-1",
+        "serving_config": {"file": "serving.json", "sha256": config_sha},
+        "controls": {"file": "controls.json", "sha256": controls_sha},
+        "models": models,
+        **(record or {}),
+    })
+
+
+class StubModels:
+    """Stands in for the checkpoints. `broken` holds tags whose next calls raise."""
+
+    def __init__(self):
+        self.broken: set[str] = set()
+        self.delay = 0.0
+        self.wrong = False
+
+    def load(self, tag, pin, config):
+        def score(text):
+            time.sleep(self.delay)
+            if tag in self.broken:
+                raise RuntimeError(f"private {text}")
+            harmful = (text in HARMFUL) != self.wrong
+            return {label: 0.9 if harmful and label == "cyberbullying" else 0.01 for label in LABELS}
+
+        return LoadedModel(tag=tag, model_name=f"osra-own-{tag}", model_sha256=pin.manifest["model.safetensors"], scorer=score)
+
+
+@pytest.fixture
+def production(tmp_path, monkeypatch):
+    for name in list(os.environ):
+        if name in ps._REFUSED_NAMES or name.startswith(ps._REFUSED_PREFIXES):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("OSRA_DEPLOYMENT_SCOPE", "production")
+    monkeypatch.setenv("AWS_REGION", "eu-central-1")
+    monkeypatch.setenv("OSRA_AI_RELEASE", "release.json")
+
+    stub = StubModels()
+
+    def make(*, start=True, **changes):
+        monkeypatch.setenv("OSRA_AI_RELEASE_SHA256", write_release(tmp_path, **changes))
+        scorer = ps.ProductionScorer(load_model=stub.load)
+        monkeypatch.setattr(ps, "scorer", scorer)
+        if start:
+            scorer.start(tmp_path)
+        # No lifespan: the test starts the scorer itself.
+        return scorer, TestClient(app_module.create_production_app())
+
+    make.stub, make.directory = stub, tmp_path
+    return make
+
+
+def ask(client, text):
+    return client.post("/analyze", json={"text": text, "context": "message", "child_age": 12})
+
+
+def test_answers_with_the_pinned_identity_and_never_rules(production):
+    _, client = production()
+    assert client.get("/health/ready").status_code == 200
+    hit = ask(client, CONTROLS["en"]["model_positive"])
+    assert hit.status_code == 200
+    body = hit.json()
+    assert (body["path"], body["flagged"], body["flagged_categories"]) == ("own", True, ["cyberbullying"])
+    assert body["model_version"] == f"osra-own-v11@{'a' * 64}"
+    assert body["serving_config_sha256"] == hashlib.sha256((production.directory / "serving.json").read_bytes()).hexdigest()
+    # A keyword lookalike stays unflagged: no rule is merged into the model's verdict.
+    miss = ask(client, CONTROLS["en"]["model_negative"]).json()
+    assert (miss["path"], miss["flagged"], miss["severity"]) == ("own", False, "info")
+
+
+def test_not_ready_before_startup_finishes(production):
+    _, client = production(start=False)
+    assert client.get("/health").status_code == 200
+    assert client.get("/health/ready").status_code == 503
+    reply = ask(client, "hello there you")
+    assert (reply.status_code, reply.json()["reason"]) == (503, "not_ready")
+
+
+def test_controls_must_fail_on_rules_alone(production):
+    # A model that answers like the rules would: misses the positive, flags nothing extra.
+    production.stub.wrong = True
+    scorer, client = production()
+    assert scorer._failure == "control_failed"
+    assert client.get("/health/ready").status_code == 503
+    assert client.get("/health").status_code == 503
+
+
+@pytest.mark.parametrize("case,text,reason", [
+    ("model_positive", "you are a loser", "control_rules_can_pass"),
+    ("model_negative", "the weather is nice today", "control_rules_can_pass"),
+    ("plain_negative", "you are a loser", "control_plain_negative"),
+    ("plain_negative", "nous avons cours avec le professeur", "control_language"),
+])
+def test_a_control_that_proves_nothing_is_refused(production, case, text, reason):
+    controls = {**CONTROLS, "en": {**CONTROLS["en"], case: text}}
+    scorer, client = production(controls=controls)
+    assert scorer._failure == reason
+    assert client.get("/health/ready").status_code == 503
+
+
+def _model(tag="v11", digest="a", **changes):
+    return {"archive_key": f"own-model/{tag}-{digest * 64}.tar.gz", "archive_sha256": digest * 64,
+            "manifest": {name: "c" * 64 for name in MANIFEST_FILES}, **changes}
+
+
+V9B = _model("v9b", "b")
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"config": {"hybrid_second_look_langs": ["fr"]}}, "hybrid_refused"),
+    ({"config": {"model_by_lang": {}, "thresholds": {}}}, "serving_config"),
+    ({"controls": {"en": CONTROLS["en"]}}, "controls_do_not_match_routes"),
+    ({"record": {"schema": "other"}}, "release_schema"),
+    ({"record": {"models": {"v11": _model()}}}, "models_do_not_match_routes"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(archive_key="own-model/v11.tar.gz")}}}, "archive_key_not_immutable"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest={"config.json": "c" * 64})}}}, "model_manifest"),
+])
+def test_an_incomplete_or_unsafe_release_never_becomes_ready(production, changes, reason):
+    scorer, client = production(**changes)
+    assert scorer._failure == reason
+    assert client.get("/health/ready").status_code == 503
+    assert ask(client, "hello there you").status_code == 503
+
+
+def test_a_changed_record_or_a_missing_pin_is_refused(production, monkeypatch):
+    production()
+    for value, reason in (("0" * 64, "release_file_digest"), ("", "release_file_unpinned")):
+        monkeypatch.setenv("OSRA_AI_RELEASE_SHA256", value)
+        scorer = ps.ProductionScorer(load_model=production.stub.load)
+        scorer.start(production.directory)
+        assert scorer._failure == reason
+
+
+@pytest.mark.parametrize("name", ["OSRA_STAGING_QA_ENGINE", "OSRA_OWN_MODEL_V9_DIR", "MODEL_PATH", "BEDROCK_MODEL_ID"])
+def test_staging_legacy_and_provider_settings_are_refused(production, monkeypatch, name):
+    monkeypatch.setenv(name, "x")
+    scorer, _ = production()
+    assert scorer._failure == "refused_setting"
+
+
+def test_another_region_is_refused(production, monkeypatch):
+    monkeypatch.setenv("AWS_REGION", "eu-north-1")
+    scorer, _ = production()
+    assert scorer._failure == "region"
+
+
+def test_one_failed_call_degrades_the_route_and_recovers_once(production, caplog):
+    caplog.set_level(logging.INFO)
+    scorer, client = production()
+    text = "are you coming to the party"
+    production.stub.broken = {"v11"}
+    for _ in range(2):
+        reply = ask(client, text)
+        assert (reply.status_code, reply.json()) == (503, {"detail": "model_unavailable", "reason": "inference_error"})
+    # One failure drains nothing: both answers stay 200 and the route says what happened.
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 200
+    assert client.get("/health/ready").json()["routes"] == {"en": "inference_error", "fr": "ok"}
+
+    # A success on another route does not clear it.
+    assert ask(client, CONTROLS["fr"]["plain_negative"]).status_code == 200
+    assert scorer.degraded_routes() == ["en"]
+
+    production.stub.broken = set()
+    assert ask(client, text).status_code == ask(client, text).status_code == 200
+    assert scorer.degraded_routes() == []
+    assert sum("route recovered" in record.message for record in caplog.records) == 1
+    assert text not in caplog.text
+
+
+def test_background_controls_recover_or_give_up(production):
+    scorer, client = production()
+    production.stub.broken = {"v11"}
+    ask(client, "are you coming to the party")
+    for _ in range(ps.MAX_CONTROL_FAILURES - 1):
+        asyncio.run(ps.retry_degraded_routes(scorer))
+    assert client.get("/health/ready").status_code == 200
+    asyncio.run(ps.retry_degraded_routes(scorer))
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
+    production.stub.broken = set()
+    asyncio.run(ps.retry_degraded_routes(scorer))
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 200
+
+
+def test_a_lost_model_fails_both_checks_whatever_another_route_does(production):
+    scorer, client = production()
+    del scorer._registry._models["v11"]
+    # The other route still works inside the process, and readiness must not follow it.
+    assert scorer.score(CONTROLS["fr"]["plain_negative"])["path"] == "own"
+    scorer.succeeded("fr")
+    assert client.get("/health").status_code == client.get("/health/ready").status_code == 503
+    with pytest.raises(ps.RouteUnavailable, match="model_lost"):
+        scorer.score("are you coming to the party")
+
+
+def test_timeout_is_reported_before_the_api_gives_up(production, monkeypatch):
+    _, client = production()
+    monkeypatch.setattr(ps, "INFERENCE_TIMEOUT_SECONDS", 0.05)
+    production.stub.delay = 0.3
+    assert ask(client, "are you coming to the party").json()["reason"] == "timeout"
+    assert ps.INFERENCE_TIMEOUT_SECONDS < 5
+
+
+def test_unserved_and_undetermined_languages_are_told_apart(production):
+    scorer, client = production()
+    assert ask(client, "متى يبدأ الدرس").json()["reason"] == "route_not_served"
+    assert ask(client, "12345").json()["reason"] == "language_not_determined"
+    assert scorer.degraded_routes() == []
+
+
+def test_invalid_input_is_not_echoed(production):
+    _, client = production()
+    for body in ({"text": "secret words", "context": "nope"}, {"text": "   "}, {"text": "secret words", "x": 1}):
+        reply = client.post("/analyze", json=body)
+        assert (reply.status_code, reply.json()) == (422, {"detail": "invalid_request"})
+    assert client.post("/analyze", json={"text": "a" * ps.MAX_REQUEST_BYTES}).status_code == 413
+
+
+def test_the_loader_passes_every_pin(production, monkeypatch, tmp_path):
+    calls = {}
+    monkeypatch.setenv("OSRA_AI_RELEASE_BUCKET", "bucket")
+    monkeypatch.setattr(ps, "ensure_model_dir", lambda tag, **kw: calls.update(fetch=kw) or tmp_path)
+    monkeypatch.setattr(ps, "load_hf_cpu_model", lambda tag, path, **kw: calls.update(load=kw))
+    scorer, _ = production()
+    pin = scorer.release.models["v11"]
+    ps.load_pinned_model("v11", pin, scorer.release.config)
+    assert calls["fetch"] == {"s3_bucket": "bucket", "s3_key": pin.archive_key,
+                              "archive_sha256": pin.archive_sha256, "s3_region": "eu-central-1"}
+    assert calls["load"]["expected_manifest"] == pin.manifest
+
+
+def test_production_process_has_no_staging_route_and_no_provider_client():
+    code = (
+        "import sys, boto3\n"
+        "def refuse(*a, **k): raise SystemExit('provider client constructed')\n"
+        "boto3.client = boto3.Session.client = refuse\n"
+        "import app\n"
+        "assert {r.path for r in app.app.routes} == {'/analyze', '/health', '/health/ready'}, app.app.routes\n"
+        "assert not {'staging_qa', 'model'} & set(sys.modules)\n"
+        "from fastapi.testclient import TestClient\n"
+        "with TestClient(app.app) as c:\n"
+        "    r = c.post('/analyze', json={'text': 'you are a loser'})\n"
+        "    assert r.status_code == 503, r.text\n"
+        "    assert c.get('/health/ready').status_code == 503\n"
+    )
+    env = {key: value for key, value in os.environ.items() if key != "MODEL_PATH"}
+    done = subprocess.run([sys.executable, "-c", code], cwd=ENGINE, capture_output=True, text=True,
+                          env={**env, "OSRA_DEPLOYMENT_SCOPE": "production"})
+    assert done.returncode == 0, done.stderr
+
+
+def test_every_committed_release_is_complete():
+    """Runs over each record in `releases/`, so a record that cannot become ready fails here, not at start."""
+    for path in sorted(ps.RELEASES_DIR.glob("release-*.json")):
+        release = ps.load_release(path.name, sha256_file(path))
+        assert release.models and release.controls
