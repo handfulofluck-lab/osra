@@ -21,10 +21,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -46,14 +53,16 @@ data class DisclosureCopy(
     val notNow: String,
 )
 
-/** From this text size both buttons scroll after the text, so they never squeeze it off a small screen. */
-internal const val DISCLOSURE_SCROLL_BUTTONS_FONT_SCALE = 1.5f
-
-internal fun disclosureButtonsScroll(fontScale: Float): Boolean = fontScale >= DISCLOSURE_SCROLL_BUTTONS_FONT_SCALE
+/**
+ * True when the part with the line for parents and both buttons would take more than a third of the screen. It then
+ * scrolls after the text, so it never squeezes the text off a small screen or at a large text size.
+ */
+internal fun disclosureFooterScrolls(footerHeight: Int, screenHeight: Int): Boolean = footerHeight * 3 > screenHeight
 
 /**
  * The one prominent-disclosure layout (#442). Both choices always sit together, in the same place, so neither is
- * easier to find than the other.
+ * easier to find than the other. The line that says who may agree stands right above them, so it is in view whenever
+ * they are (UI/UX Bureau, 23 Dec).
  */
 @Composable
 fun DisclosureScreen(
@@ -63,12 +72,15 @@ fun DisclosureScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
-    val buttonsScroll = disclosureButtonsScroll(LocalDensity.current.fontScale)
+    val configuration = LocalConfiguration.current
+    var footerScrolls by remember(configuration) { mutableStateOf(false) }
+    var screenHeight by remember(configuration) { mutableIntStateOf(0) }
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.page)
             .systemBarsPadding()
+            .onSizeChanged { screenHeight = it.height }
             .padding(horizontal = OsraTokens.spaces.lg, vertical = OsraTokens.spaces.md),
         verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
     ) {
@@ -99,10 +111,23 @@ fun DisclosureScreen(
                 }
             }
             copy.closing?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
-            copy.whoAgrees?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, palette.ink) }
-            if (buttonsScroll) Choices(copy, onAgree, onNotNow)
+            if (footerScrolls) Footer(copy, onAgree, onNotNow)
         }
-        if (!buttonsScroll) Choices(copy, onAgree, onNotNow)
+        if (!footerScrolls) {
+            var footerHeight by remember(configuration) { mutableIntStateOf(0) }
+            Footer(copy, onAgree, onNotNow, Modifier.onSizeChanged { footerHeight = it.height })
+            LaunchedEffect(footerHeight, screenHeight) {
+                if (screenHeight > 0 && disclosureFooterScrolls(footerHeight, screenHeight)) footerScrolls = true
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(copy: DisclosureCopy, onAgree: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md)) {
+        copy.whoAgrees?.let { Paragraph(it, MaterialTheme.typography.bodyLarge, OsraTheme.LocalOsraPalette.current.ink) }
+        Choices(copy, onAgree, onNotNow)
     }
 }
 
