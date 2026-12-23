@@ -139,10 +139,13 @@ class LockEscapeInstrumentedTest {
 
     /**
      * #741 row AL01 (E06/E07 notification shade): expanding the notification shade while locked
-     * must be collapsed by AccessibilityMonitorService (ShadePolicy) with LockActivity back on top.
+     * must actually take focus from LockActivity and then be collapsed by AccessibilityMonitorService
+     * (ShadePolicy) with LockActivity regaining focus on top.
      *
-     * Mutant that breaks this test: disabling ShadePolicy.shouldCollapse or GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE
-     * while LockState is active.
+     * Mutants that break this test:
+     * 1. Omitting or dropping openNotification() so the shade never takes focus from LockActivity.
+     * 2. Disabling ShadePolicy.shouldCollapse or GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE while
+     *    LockState is active so LockActivity never regains focus.
      */
     @Test
     fun al01_e06_notificationShadeCollapsesAndStaysLocked() {
@@ -150,25 +153,53 @@ class LockEscapeInstrumentedTest {
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val pkg = targetContext.packageName
 
-        lockDeviceAndAwaitOverlay()
+        val lockActivity = lockDeviceAndAwaitOverlay()
 
         val runNonce = com.familyshield.agent.security.E06ShadeDiagnostics.normalizeRunNonce(
             InstrumentationRegistry.getArguments().getString(
                 com.familyshield.agent.security.E06ShadeDiagnostics.ARG_E06_RUN_NONCE,
             ),
         )
+        val initialFocusLatch = java.util.concurrent.CountDownLatch(1)
+        val focusLostLatch = java.util.concurrent.CountDownLatch(1)
+        val focusRegainedLatch = java.util.concurrent.CountDownLatch(1)
+        val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) {
+                initialFocusLatch.countDown()
+                if (armed.get() && focusLostLatch.count == 0L) {
+                    focusRegainedLatch.countDown()
+                }
+            } else if (armed.get()) {
+                focusLostLatch.countDown()
+            }
+        }
+        instrumentation.runOnMainSync {
+            lockActivity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+            if (lockActivity.hasWindowFocus()) {
+                initialFocusLatch.countDown()
+            }
+        }
         com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
         try {
+            assertTrue(
+                "LockActivity must hold window focus before opening notification shade (AL01/E06)",
+                initialFocusLatch.await(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS),
+            )
             // Use UiDevice.openNotification() (GLOBAL_ACTION_NOTIFICATIONS) so SystemUI emits the real
             // user-gesture window transition that AccessibilityMonitorService / ShadePolicy collapses.
             val startMs = android.os.SystemClock.elapsedRealtime()
+            armed.set(true)
             val openRequested = device.openNotification()
-            device.waitForIdle()
-            val lockVisibleAfterShade = device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 8_000L)
+            val shadeTookFocus = focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val focusRegained = shadeTookFocus &&
+                focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val lockVisibleAfterShade = focusRegained &&
+                device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)
             val elapsedMs = (android.os.SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
             val snapshot = com.familyshield.agent.services.AccessibilityMonitorService.e06TraceSnapshotForTest()
             val serviceBound = snapshot != null
-            if (!lockVisibleAfterShade) {
+            if (!shadeTookFocus || !lockVisibleAfterShade) {
                 val summary = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.classifySafe(
                     ownPackage = pkg,
                     openRequested = openRequested,
@@ -200,9 +231,12 @@ class LockEscapeInstrumentedTest {
                     summary = summary,
                     trace = snapshot,
                 )
-                throw AssertionError(
-                    "LockActivity must remain visible / return after notification shade expansion ($failLine)",
-                )
+                val reason = if (!shadeTookFocus) {
+                    "Notification shade never took focus from LockActivity after openNotification()"
+                } else {
+                    "LockActivity must remain visible / return after notification shade expansion"
+                }
+                throw AssertionError("$reason ($failLine)")
             }
             assertTrue("LockState must stay active after notification shade", LockState.isActive(app))
             assertTrue("LockActivity must remain showing after shade collapse", LockActivity.isShowing)
@@ -231,6 +265,11 @@ class LockEscapeInstrumentedTest {
                 android.util.Log.i("OsraE06Trace", line)
             }
         } finally {
+            runCatching {
+                instrumentation.runOnMainSync {
+                    lockActivity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+                }
+            }
             com.familyshield.agent.services.AccessibilityMonitorService.disableAndResetE06TraceForTest()
         }
     }
