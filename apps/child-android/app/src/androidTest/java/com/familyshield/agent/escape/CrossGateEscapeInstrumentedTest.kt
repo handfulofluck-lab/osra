@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.regex.Pattern
@@ -50,6 +51,10 @@ class CrossGateEscapeInstrumentedTest {
     private var rulesVersionCounter = 1
     private var lastBlockActivity: BlockActivity? = null
     private val touchedTargetPackages = mutableSetOf<String>()
+
+    /** #741/#1879: on failure only, say in which order Home, the raise and the block screen ran. */
+    @get:Rule
+    val blockOrder = BlockEventOrder(instrumentation) { touchedTargetPackages }
 
     @Before
     fun setUp() {
@@ -77,6 +82,7 @@ class CrossGateEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        blockOrder.endOfTest()
         runCatching { Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching {
