@@ -1141,6 +1141,15 @@
     }
   },
   "alertChildLabel": "الطفل: {name}",
+  "alertSosPressedWhen": "تم الضغط على زر الاستغاثة {when}.",
+  "@alertSosPressedWhen": {
+    "description": "#2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "alertSosLocationMinutes": "{n, plural, =1{سُجّل آخر موقع قبل دقيقة. اضغط لعرضه.} =2{سُجّل آخر موقع قبل دقيقتين. اضغط لعرضه.} few{سُجّل آخر موقع قبل {n} دقائق. اضغط لعرضه.} many{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.} other{سُجّل آخر موقع قبل {n} دقيقة. اضغط لعرضه.}}",
   "@alertSosLocationHours": {
     "description": "Arabic Language Bureau, #743. Notification body for a fix an hour or more old; says «more than», hours rounded down.",

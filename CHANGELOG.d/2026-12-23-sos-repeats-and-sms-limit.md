@@ -1,0 +1,12 @@
+- **API — an SOS keeps calling until a parent dismisses it, and texts have a monthly limit (`#2027`):** Karim approved every number on 23 Dec 2026.
+  - The app alert repeats every 2 minutes for the first hour, then every 15 minutes until 24 hours. Before, it stopped after 11 repeats, about 22 minutes.
+  - The times count from the SOS itself: 30 repeats in the first hour and 91 more, the last one 23 hours and 45 minutes after the SOS.
+  - Each repeat first reads whether the SOS is still open. If that fails, it tries again for 10 minutes; then the team is alarmed that a parent missed a repeat.
+  - Each parent gets up to 3 SOS emails (at once, after 15 and after 30 minutes) and, once SOS texts are switched on, 2 texts 5 minutes apart.
+  - All texts together stop at an estimated US$100 a month. Everything except SOS stops at $75. The operators are warned at $25, $50 and $75.
+  - A setting can no longer raise the 10 texts per family an hour, or repeat the alert faster than every 2 minutes.
+  - When the $100 is used up, the first SOS text refused that month raises its own alarm to the team.
+  - The monthly count is one row in Postgres, shared by all servers, so the limit also holds while Redis is down.
+  - **What changes on deploy, even with SOS texts off:** SOS emails go out in one language once it is known (#2036), the app alert repeats for up to 24 hours, a second and third email follow after 15 and 30 minutes, and sign-in codes by SMS stop at $75 a month. An SOS raised before the deploy keeps its old, short repeats, so it does not start ringing again.
+  - **Known limit:** while Redis is down, the app repeats and the later emails and texts do not go out. The first alert, email and text still do, and the team is alarmed at the first repeat that is held up.
+  - On Android the SOS notification starts with when the SOS was pressed ("SOS pressed at 14:05."), so a late or repeated one is not taken for a new SOS. The iPhone notification keeps its general text. In the app both show the time.

@@ -5622,6 +5622,12 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{Last location: {coords}, more than 1 hour ago} other{Last location: {coords}, more than {n} hours ago}}'**
   String alertSosWhereHours(int n, String coords);
 
+  /// #2027: first sentence of the SOS notification, so that a late or repeated one is not taken for a new SOS. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime.
+  ///
+  /// In en, this message translates to:
+  /// **'SOS pressed {when}.'**
+  String alertSosPressedWhen(String when);
+
   /// #672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.
   ///
   /// In en, this message translates to:

@@ -1,15 +1,20 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 const fakeRedisStore = new Map<string, string>();
+async function redisGet(key: string): Promise<string | null> {
+  return fakeRedisStore.get(key) ?? null;
+}
+async function redisSet(key: string, value: string, ...args: unknown[]): Promise<string | null> {
+  if (args.includes("NX") && fakeRedisStore.has(key)) return null;
+  fakeRedisStore.set(key, value);
+  return "OK";
+}
 const fakeRedis = {
-  get: vi.fn(async (key: string) => fakeRedisStore.get(key) ?? null),
-  set: vi.fn(async (key: string, value: string, ...args: unknown[]) => {
-    const hasNx = args.includes("NX");
-    if (hasNx && fakeRedisStore.has(key)) return null;
-    fakeRedisStore.set(key, value);
-    return "OK";
-  }),
+  get: vi.fn(redisGet),
+  set: vi.fn(redisSet),
   incr: vi.fn(async (key: string) => {
     const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
     fakeRedisStore.set(key, String(next));
@@ -70,9 +75,15 @@ import {
   readSosDeliveryMetadata,
   resetSosDeliveryFallbackState,
   setSosPhoneResolver,
+  sosSmsHourlyCap,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
-import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
+import {
+  SOS_REPEAT_BLOCKED_EVENT,
+  SOS_REPEAT_MISSED_EVENT,
+  resetSosReminderStateForTest,
+  runSosReminderSweep,
+} from "../src/jobs/sosReminder.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
@@ -139,6 +150,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     process.env.SOS_SMS_ENABLED = "true";
     delete process.env.SOS_SMS_HOURLY_CAP_PER_FAMILY;
     delete process.env.SOS_REMINDER_INTERVAL_SECONDS;
+    resetSosReminderStateForTest();
     delete process.env.SOS_REMINDER_MAX_ATTEMPTS;
     delete process.env.SOS_REMINDER_MAX_WINDOW_MINUTES;
     process.env.INTERNAL_HMAC_SECRET = "sos-test-secret";
@@ -395,6 +407,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     };
 
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
     prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.parent.findMany.mockResolvedValue([{ id: "p-1", sessionVersion: 0 }]);
     prismaMock.parentPushToken.findMany.mockResolvedValue([
@@ -428,10 +441,226 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       metadata: nextSosReminderMetadata(initialMeta, "2026-11-29T00:02:00.000Z", VALID_UUID_2),
     };
     prismaMock.alert.findMany.mockResolvedValue([seq2Row]);
+    prismaMock.alert.findUnique.mockResolvedValueOnce(seq2Row).mockResolvedValue({ ...seq2Row, acknowledged: true });
     prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
     const afterConcurrentAck = await runSosReminderSweep(new Date("2026-11-29T00:04:05.000Z"));
     expect(afterConcurrentAck.pushed).toHaveLength(0);
     expect(push.sent).toHaveLength(1);
+  });
+
+  /** An SOS at 00:00 that nobody dismisses, swept every 30 seconds until `untilMinute` like the real job. */
+  type SweepOptions = {
+    dismissedAt?: number;
+    raisedBeforeDeploy?: boolean;
+    offsetSeconds?: number;
+    /** The server does not run in these minutes. */
+    down?: (minute: number) => boolean;
+    /** Redis refuses in these minutes. */
+    redisDown?: (minute: number) => boolean;
+    /** What the fresh read right before a repeat finds. */
+    read?: (minute: number) => "open" | "dismissed" | "held" | "gone" | "fails";
+  };
+  async function sweepSos(untilMinute: number, options: SweepOptions = {}) {
+    const { dismissedAt = Infinity, offsetSeconds = 0, down = () => false, redisDown = () => false, read = () => "open" } = options;
+    const start = Date.parse("2026-11-29T00:00:00.000Z");
+    let minute = 0;
+    const row = {
+      id: "sos-long-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date(start),
+      metadata: initialSosMetadata({}, new Date(start).toISOString(), VALID_UUID_1) as Record<string, unknown>,
+      child: { familyId: "fam-1", displayName: "Lina Haddad" },
+    };
+    if (options.raisedBeforeDeploy) delete row.metadata.sosPlan;
+    prismaMock.alert.findMany.mockImplementation(async (args: { where: { createdAt: { gte: Date } } }) =>
+      minute < dismissedAt && row.createdAt >= args.where.createdAt.gte ? [{ ...row }] : [],
+    );
+    prismaMock.alert.updateMany.mockImplementation(async (args: { data: { metadata: Record<string, unknown> } }) => {
+      row.metadata = args.data.metadata;
+      return { count: 1 };
+    });
+    prismaMock.alert.findUnique.mockImplementation(async () => {
+      const found = read(minute);
+      if (found === "fails") throw new Error("read_failed");
+      return found === "gone" ? null : { ...row, acknowledged: found === "dismissed", heldDuringSetup: found === "held" };
+    });
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date(start) },
+    ]);
+    const missed: string[] = [];
+    const blocked: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      const event = JSON.parse(String(line));
+      if (event.event === SOS_REPEAT_BLOCKED_EVENT) {
+        expect(Object.keys(event)).toEqual(["event", "channel", "dueMinute"]);
+        blocked.push(`${event.channel}:${event.dueMinute}@${minute}`);
+        return;
+      }
+      expect(event.event).toBe(SOS_REPEAT_MISSED_EVENT);
+      missed.push(`${event.channel}:${event.dueMinute}@${minute}`);
+    });
+    const pushMinutes: number[] = [];
+    const followUps: string[] = [];
+    for (let ms = offsetSeconds * 1000; ms <= untilMinute * 60_000; ms += 30_000) {
+      minute = ms / 60_000;
+      if (down(minute)) continue;
+      if (redisDown(minute)) {
+        fakeRedis.get.mockRejectedValueOnce(new Error("redis_down"));
+        fakeRedis.set.mockRejectedValueOnce(new Error("redis_down"));
+      }
+      const run = await runSosReminderSweep(new Date(start + ms));
+      fakeRedis.get.mockReset().mockImplementation(redisGet);
+      fakeRedis.set.mockReset().mockImplementation(redisSet);
+      for (const _ of run.pushed) pushMinutes.push(minute);
+      for (const f of run.followUps) followUps.push(`${f.channel}${f.attempt}@${minute}`);
+    }
+    return { pushMinutes, followUps, missed, blocked };
+  }
+
+  // Mutants: count from the last repeat (a late sweep then moves every later one), or start one after 24 hours.
+  it.each([0, 15, 29])(
+    "repeats the app alert 30 times in the first hour and 91 times until 23:45 h, with the timer %i s off (#2027)",
+    async (offsetSeconds) => {
+      const { pushMinutes, missed } = await sweepSos(25 * 60, { offsetSeconds });
+      const dueMinutes = pushMinutes.map((minute) => Math.round(minute - offsetSeconds / 60));
+      expect(dueMinutes.slice(0, 30)).toEqual(Array.from({ length: 30 }, (_, i) => (i + 1) * 2));
+      expect(dueMinutes.slice(30)).toEqual(Array.from({ length: 91 }, (_, i) => 60 + (i + 1) * 15));
+      expect(missed).toEqual([]);
+    },
+  );
+
+  // Mutant: send one alert for each time that was missed, or move the later ones.
+  it("sends one app alert for all the times missed in an outage (#2027)", async () => {
+    const { pushMinutes } = await sweepSos(95, { down: (m) => (m > 54 && m < 59) || (m > 70 && m < 87) });
+    expect(pushMinutes.slice(26)).toEqual([54, 59, 60, 87, 90]);
+  });
+
+  // Mutant: fall back to the row the sweep began with when the fresh read finds nothing or fails.
+  it.each([
+    ["is still open", "open", ["sms2@5", "email2@15", "email3@30"], 15],
+    ["was dismissed", "dismissed", [], 2],
+    ["is held", "held", [], 2],
+    ["is gone", "gone", [], 2],
+    ["cannot be read", "fails", [], 2],
+  ] as const)("repeats only what a fresh read allows: the SOS %s (#2027)", async (_what, found, followUps, pushes) => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    const run = await sweepSos(31, { read: (minute) => (minute < 5 ? "open" : found) });
+    expect(run.followUps).toEqual(followUps);
+    expect(run.pushMinutes).toHaveLength(pushes);
+    expect([sms.sent.length, email.sent.length]).toEqual(found === "open" ? [1, 2] : [0, 0]);
+    if (found !== "fails") expect(run.missed).toEqual([]);
+  });
+
+  // Mutant: claim before the read, and the attempt is lost; or keep trying after the parent dismissed it.
+  it("tries again after a failed read, once, and only if the SOS is still open (#2027)", async () => {
+    const open = await sweepSos(12, { read: (m) => (m >= 5 && m < 8 ? "fails" : "open") });
+    expect(open.followUps).toEqual(["sms2@8"]);
+    expect(open.pushMinutes).toEqual([2, 4, 8, 10, 12]);
+    expect(open.missed).toEqual([]);
+    fakeRedisStore.clear();
+    const dismissed = await sweepSos(12, { read: (m) => (m < 5 ? "open" : m < 8 ? "fails" : "dismissed") });
+    expect(dismissed.followUps).toEqual([]);
+    expect(dismissed.pushMinutes).toEqual([2, 4]);
+  });
+
+  // Mutant: try for longer than 10 minutes, or drop an attempt without telling anyone.
+  it("drops a repeat 10 minutes after its due time, alarms once, and still sends the next one (#2027)", async () => {
+    const early = await sweepSos(20, { read: (m) => (m >= 5 && m <= 15.5 ? "fails" : "open") });
+    expect(early.followUps).toEqual(["email2@16"]);
+    expect(early.missed).toEqual(["sms:5@15", "app:6@16"]);
+    expect(early.pushMinutes).toEqual([2, 4, 16, 18, 20]);
+    fakeRedisStore.clear();
+    const late = await sweepSos(95, { read: (m) => (m >= 75 && m < 86 ? "fails" : "open") });
+    expect(late.pushMinutes.slice(29)).toEqual([60, 90]);
+    expect(late.missed).toEqual(["app:75@85"]);
+  });
+
+  // Mutant: stay silent while Redis is away, report every sweep, or report when no repeat is due.
+  it("tells the team while Redis holds the repeats up, at most every 10 minutes (#2027)", async () => {
+    const run = await sweepSos(30, { redisDown: (m) => m >= 4.5 && m < 27 });
+    expect(run.blocked).toEqual(["sms:5@5", "app:14@15", "app:24@25"]);
+    expect(run.pushMinutes).toEqual([2, 4, 27, 28, 30]);
+    // The text was due at 5 and is too late at 27; the email due at 15 is too late as well.
+    expect(run.missed).toEqual(["sms:5@27", "email:15@27"]);
+    expect(run.followUps).toEqual(["email3@30"]);
+    fakeRedisStore.clear();
+    expect((await sweepSos(1.5, { redisDown: () => true })).blocked).toEqual([]);
+  });
+
+  // Mutant: wait for Redis without a limit. The sweep would hang, and nobody would be told.
+  it("does not hang with a Redis that never answers (#2027)", async () => {
+    await sweepSos(0);
+    resetSosReminderStateForTest();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+    fakeRedis.get.mockReturnValueOnce(new Promise(() => undefined));
+    const run = await runSosReminderSweep(new Date("2026-11-29T00:02:00.000Z"));
+    expect(run.pushed).toEqual([]);
+    expect(lines).toEqual([JSON.stringify({ event: SOS_REPEAT_BLOCKED_EVENT, channel: "app", dueMinute: 2 })]);
+  });
+
+  it("the alarms match the events the job writes (#2027)", () => {
+    const tf = readFileSync(
+      fileURLToPath(new URL("../../../infra/terraform/env/sos_repeat_alarms.tf", import.meta.url)),
+      "utf8",
+    );
+    for (const event of [SOS_REPEAT_MISSED_EVENT, SOS_REPEAT_BLOCKED_EVENT]) {
+      expect(tf).toContain(`{ $.event = \\"${event}\\" }`);
+    }
+  });
+
+  // Mutant: give the 24-hour plan to every open SOS. An SOS from yesterday would ring again after the deploy.
+  it("keeps the old, short repeats for an SOS raised before the deploy (#2027)", async () => {
+    const { pushMinutes, followUps } = await sweepSos(25 * 60, { raisedBeforeDeploy: true });
+    expect(pushMinutes).toEqual(Array.from({ length: 11 }, (_, i) => (i + 1) * 2));
+    expect(followUps).toEqual([]);
+  });
+
+  // Mutant: drop the follow-up claim, reuse the first message's key, or send both channels each time.
+  it("sends 3 emails over 30 minutes and 2 texts 5 minutes apart for each SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "p1@example.invalid", role: "owner", permissions: [], phoneNumber: "+971501112233", phoneVerifiedAt: new Date() },
+    ]);
+    await dispatchSosOutOfBandChannels("fam-1", { id: "sos-long-1", childId: "child-1", category: "sos", metadata: {} }, "Lina Haddad");
+    const { followUps } = await sweepSos(120);
+    expect(followUps).toEqual(["sms2@5", "email2@15", "email3@30"]);
+    expect(sms.sent).toHaveLength(2);
+    expect(sms.sent.every((m) => m.purpose === "sos")).toBe(true);
+    expect(email.sent.map((m) => m.idempotencyKey)).toEqual([
+      "sos-email:sos-long-1:p-1",
+      "sos-email:sos-long-1:p-1:2",
+      "sos-email:sos-long-1:p-1:3",
+    ]);
+  });
+
+  it("stops every channel once a parent dismisses the SOS (#2027)", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    const { pushMinutes, followUps } = await sweepSos(60, { dismissedAt: 5 });
+    expect(pushMinutes).toEqual([2, 4]);
+    expect(followUps).toEqual([]);
+    expect(email.sent).toHaveLength(0);
+    expect(sms.sent).toHaveLength(0);
+  });
+
+  it("does not let a setting raise the family's 10 texts an hour (#2027)", async () => {
+    expect(sosSmsHourlyCap({})).toBe(10);
+    expect(sosSmsHourlyCap({ SOS_SMS_HOURLY_CAP_PER_FAMILY: "50" })).toBe(10);
   });
 
   /**
@@ -626,6 +855,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       child: { familyId: "fam-1", displayName: "Lina" },
     };
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
     const outageSweep = await runSosReminderSweep(new Date("2026-11-29T00:05:00.000Z"));
     expect(outageSweep.pushed).toHaveLength(0);
 
@@ -690,16 +920,18 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     };
 
     prismaMock.alert.findMany.mockResolvedValue([activeRow]);
-    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
-    // Simulate Parent A acknowledging AFTER updateMany and BEFORE notifyParentsOfAlert runs:
-    prismaMock.alert.findUnique.mockResolvedValue({ acknowledged: true });
-
+    // Parent A dismisses after the fresh read: the conditional write finds nothing, and the next read says why.
+    prismaMock.alert.findUnique.mockResolvedValueOnce(activeRow).mockResolvedValueOnce({ ...activeRow, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 0 });
     const sweep = await runSosReminderSweep(new Date("2026-11-29T00:03:00.000Z"));
-    // Push was suppressed by the post-publish ack re-check.
     expect(sweep.pushed).toHaveLength(0);
     expect(push.sent).toHaveLength(0);
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
 
-    // Capture the minimal in-flight `sos_reminder` event that left before ack settled.
+    // Capture the minimal event of a repeat that was already on its way when the SOS was dismissed.
+    prismaMock.alert.findUnique.mockResolvedValue(activeRow);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    await runSosReminderSweep(new Date("2026-11-29T00:04:00.000Z"));
     expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
     const [, publishedEvent] = vi.mocked(publishFamilyEvent).mock.calls[0];
     expect(publishedEvent.type).toBe("sos_reminder");
