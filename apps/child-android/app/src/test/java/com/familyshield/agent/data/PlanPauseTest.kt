@@ -96,6 +96,8 @@ class PlanPauseTest {
         assertEquals("a collector restarts after a pause, as after a withdrawal", 1L, state.pauseEpoch())
         state.onPollStatus(200)
         assertTrue(state.isPaused())
+        state.onPollStatus(503)
+        assertFalse("a failed poll does not turn the pause into a withdrawal, which would open removal", state.isWithdrawn())
         state.onService("running", 2)
         assertFalse(state.isPaused())
         assertTrue(state.resumedAtMs() > 0)
