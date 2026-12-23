@@ -325,6 +325,7 @@ class RuleRepository @Inject constructor(
                 return@withLock cached
             }
             consent.onPollStatus(200)
+            if (consent.isLate(updated.service, updated.serviceVersion)) return@withLock cached
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.

@@ -48,17 +48,19 @@ object ConsentPolicy {
 }
 
 /**
- * #2024: whether the family's plan pauses the service, and the newest version this phone has seen. "running" always
- * counts; "paused" only with a higher version, so an old answer that arrives late cannot switch protection off. A
- * server that does not send the field changes nothing.
+ * #2024: whether the family's plan pauses the service, and the version of the last answer that counted. "running"
+ * always counts; "paused" only with a higher version, so an old answer that arrives late cannot switch protection off.
+ * A server that does not send the field changes nothing.
  */
 data class PlanPause(val paused: Boolean = false, val version: Int = 0) {
-    fun after(service: String?, serviceVersion: Int?): PlanPause {
-        return when (service) {
-            "running" -> PlanPause(false, maxOf(version, serviceVersion ?: 0))
-            "paused" -> if (serviceVersion != null && serviceVersion > version) PlanPause(true, serviceVersion) else this
-            else -> this
-        }
+    /** A "paused" answer that is not newer. Its rules are empty, so all of it is thrown away, not only this field. */
+    fun isLate(service: String?, serviceVersion: Int?): Boolean =
+        service == "paused" && !paused && (serviceVersion == null || serviceVersion <= version)
+
+    fun after(service: String?, serviceVersion: Int?): PlanPause = when {
+        isLate(service, serviceVersion) -> this
+        service == "running" || service == "paused" -> PlanPause(service == "paused", serviceVersion ?: version)
+        else -> this
     }
 }
 
@@ -116,6 +118,9 @@ class ConsentState @Inject constructor(
 
     /** True only while consent is withdrawn. What must outlast a plan pause asks this one. */
     fun isWithdrawn(): Boolean = withdrawn
+
+    /** True for a rules answer that must not be used at all, see [PlanPause.isLate]. */
+    fun isLate(service: String?, serviceVersion: Int?): Boolean = plan.isLate(service, serviceVersion)
 
     /** Applies the two fields of a rules answer. */
     @Synchronized

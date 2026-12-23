@@ -19,7 +19,7 @@ import org.mockito.Mockito
  * #2024: the phone stops and starts with the family's plan. What a green run does not mean: that a real phone released
  * a lock or sent an SOS during a pause. Those are phone rows.
  *
- * Mutants: accept "paused" without a higher version; ignore "running" with an old version; treat a missing field as
+ * Mutants: accept "paused" without a higher version; keep the empty rules of a late "paused"; treat a missing field as
  * "running"; let a 2xx poll end a plan pause; let a plan pause count as withdrawn consent; keep the pause for a new
  * pairing; apply an answer from an earlier pairing; leave a countdown running.
  */
@@ -43,7 +43,8 @@ class PlanPauseTest {
         val running = paused.after("running", 4)
         assertEquals(PlanPause(false, 4), running)
         assertEquals("a late answer cannot pause again", running, running.after("paused", 3))
-        assertEquals("running counts with an old version, and the newest stays known", PlanPause(false, 4), PlanPause(true, 4).after("running", 0))
+        assertEquals("a late running answer does not hide the pause for good", paused, paused.after("running", 2).after("paused", 3))
+        assertEquals("running without a version keeps the known one", PlanPause(false, 3), paused.after("running", null))
         assertEquals(PlanPause(true, 5), running.after("paused", 5))
     }
 
@@ -55,6 +56,25 @@ class PlanPauseTest {
             assertEquals(now, now.after("paused", null))
         }
     }
+
+    @Test
+    fun `a late paused answer is thrown away with its empty rules`() = runBlocking {
+        val api = Mockito.mock(ApiService::class.java)
+        val state = state()
+        val own = RuleSetDto(rulesVersion = 2, service = "running", serviceVersion = 6)
+        Mockito.`when`(settings.childId()).thenReturn("child-1")
+        Mockito.`when`(api.getRules("child-1")).thenReturn(own)
+        val rules = repository(api, state)
+        rules.refresh()
+        Mockito.`when`(api.getRules("child-1")).thenReturn(RuleSetDto(service = "paused", serviceVersion = 5))
+        assertEquals(own, rules.refresh())
+        assertEquals(own, rules.cachedRules())
+        assertFalse(state.isPaused())
+    }
+
+    private fun repository(api: ApiService, state: ConsentState) = RuleRepository(
+        api, settings, moshi, Mockito.mock(BlocklistStore::class.java), null, state, Mockito.mock(PackageFacts::class.java),
+    )
 
     @Test
     fun `an older server's rules say nothing about the plan`() {
@@ -113,9 +133,7 @@ class PlanPauseTest {
         val state = state()
         Mockito.`when`(settings.childId()).thenReturn("child-1")
         Mockito.`when`(api.getRules("child-1")).thenReturn(RuleSetDto(service = "paused", serviceVersion = 1))
-        val rules = RuleRepository(
-            api, settings, moshi, Mockito.mock(BlocklistStore::class.java), null, state, Mockito.mock(PackageFacts::class.java),
-        )
+        val rules = repository(api, state)
         rules.refresh()
         assertTrue(state.isPaused())
         assertEquals(RuleRepository.Decision.ALLOW, rules.evaluate("com.example.blocked"))
