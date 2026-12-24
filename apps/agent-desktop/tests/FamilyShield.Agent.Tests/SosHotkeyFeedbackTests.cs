@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Drawing;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
+using System.Windows.Forms;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -99,6 +102,42 @@ public sealed class SosHotkeyFeedbackTests
     }
 
     [Fact]
+    public void OkButtonUsesWhiteTextOnTheDarkCardWithEnoughContrastAndKeepsAVisibleFocusFrame()
+    {
+        // #2032 UI/UX Bureau (8030141065): the OK button's text was black on dark blue in the pictures.
+        var look = OnSta(() =>
+        {
+            var type = typeof(SosHotkey).GetNestedType("SosToastForm", BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("SosToastForm not found.");
+            using var form = (Form)Activator.CreateInstance(type,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, binder: null,
+                args: new object?[] { new SosFeedback(SosOutcome.sent) }, culture: null)!;
+            var button = form.Controls.OfType<Button>().Single();
+            var defaultBorder = button.FlatAppearance.BorderSize;
+            button.GetType().GetMethod("OnGotFocus", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(button, [EventArgs.Empty]);
+            var focusedBorder = button.FlatAppearance.BorderSize;
+            button.GetType().GetMethod("OnLostFocus", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(button, [EventArgs.Empty]);
+            var lostBorder = button.FlatAppearance.BorderSize;
+            return (button.ForeColor, button.BackColor, button.FlatStyle, button.FlatAppearance.BorderColor,
+                defaultBorder, focusedBorder, lostBorder);
+        });
+
+        Assert.Equal(SosHotkey.ToastButtonTextColor, look.ForeColor);
+        Assert.Equal(Color.White, look.ForeColor);
+        Assert.Equal(SosHotkey.ToastButtonColor, look.BackColor);
+        var contrast = Contrast(look.ForeColor, look.BackColor);
+        Assert.True(contrast >= 4.5, $"OK button text contrast is {contrast:F2} : 1 (needs at least 4.5 : 1)");
+        Assert.Equal(FlatStyle.Flat, look.FlatStyle);
+        Assert.Equal(SosHotkey.ToastButtonBorderColor, look.BorderColor);
+        Assert.True(Contrast(look.BorderColor, look.BackColor) >= 3.0, "the button frame is visible on the card");
+        Assert.Equal(1, look.defaultBorder);
+        Assert.Equal(2, look.focusedBorder); // the frame is thicker while the button has the keyboard focus
+        Assert.Equal(1, look.lostBorder);
+    }
+
+    [Fact]
     public async Task SosMessageCarriesThePressOnBothClocksAndTheFixCapturedAtTheTap()
     {
         var fix = new SosFix(25.2769, 55.2962, 12.5, DateTimeOffset.UtcNow.AddSeconds(-30));
@@ -168,6 +207,39 @@ public sealed class SosHotkeyFeedbackTests
         await WaitUntil(() => sink.Messages.Count >= 1);
         await Task.Delay(250);
         Assert.Equal(TrayMessageKind.sos, Assert.Single(sink.Messages).Kind);
+    }
+
+    private static T OnSta<T>(Func<T> action)
+    {
+        T result = default!;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try { result = action(); }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error is not null) throw new AggregateException(error);
+        return result;
+    }
+
+    /// <summary>WCAG relative-luminance contrast ratio of two colours.</summary>
+    private static double Contrast(Color first, Color second)
+    {
+        static double Luminance(Color c)
+        {
+            static double Channel(int value)
+            {
+                var s = value / 255.0;
+                return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        }
+        var a = Luminance(first);
+        var b = Luminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
     }
 
     private static async Task WaitUntil(Func<bool> condition, TimeSpan? timeout = null)

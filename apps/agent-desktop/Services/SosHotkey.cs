@@ -26,6 +26,14 @@ public sealed class SosHotkey : BackgroundService
     private const uint WmHotkey = 0x0312;
     private static readonly IntPtr HwndMessage = new(-3); // HWND_MESSAGE
 
+    // #2032 UI/UX Bureau (8030141065): the toast card is one fixed dark palette; the OK button is white
+    // text on the card colour (contrast well over 4.5 : 1) with a visible white frame, thicker while it has
+    // the keyboard focus. A test row checks the two colours.
+    internal static readonly Color ToastCardColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+    internal static readonly Color ToastButtonColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+    internal static readonly Color ToastButtonTextColor = Color.White;
+    internal static readonly Color ToastButtonBorderColor = Color.White;
+
     private readonly ILogger<SosHotkey> _log;
     private readonly ITrayCommandSink? _sink;
     private readonly ITrayLocationSource? _location;
@@ -398,7 +406,7 @@ public sealed class SosHotkey : BackgroundService
             Width = 380;
             var body = FeedbackBody(result);
             Height = string.IsNullOrEmpty(body) ? 150 : 230;
-            BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
+            BackColor = ToastCardColor;
             AgentStrings.ApplyFormDirection(this);
 
             var titleLabel = new Label
@@ -419,7 +427,21 @@ public sealed class SosHotkey : BackgroundService
                 Text = body,
                 Visible = !string.IsNullOrEmpty(body),
             };
-            var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
+            var okButton = new Button
+            {
+                Text = AgentStrings.SosToastOk(),
+                Dock = DockStyle.Bottom,
+                Height = 34,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = ToastButtonColor,
+                ForeColor = ToastButtonTextColor,
+            };
+            okButton.FlatAppearance.BorderColor = ToastButtonBorderColor;
+            okButton.FlatAppearance.BorderSize = 1;
+            okButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(0x2E, 0x3B, 0x5A);
+            okButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(0x14, 0x1D, 0x30);
+            okButton.GotFocus += (_, _) => okButton.FlatAppearance.BorderSize = 2;
+            okButton.LostFocus += (_, _) => okButton.FlatAppearance.BorderSize = 1;
             okButton.Click += (_, __) => Close();
 
             Controls.Add(bodyLabel);

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- #2032: opens the SOS toast window on the CI machine and captures the real screen, so the UI/UX and
+       Arabic Bureaus can see what the window really shows (not a drawing of it). Test tooling only. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\FamilyShield.Agent.csproj" />
+  </ItemGroup>
+</Project>

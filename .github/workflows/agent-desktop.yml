@@ -52,6 +52,16 @@ jobs:
               throw "Missing required artifact file: $name"
             }
           }
+      - name: Capture the SOS toast windows from the real screen
+        run: |
+          dotnet run --project tests/SosToastCapture -c Debug -- en sent artifacts/sos-toast-screenshots/en-sent.png
+          dotnet run --project tests/SosToastCapture -c Debug -- en queued artifacts/sos-toast-screenshots/en-queued.png
+          dotnet run --project tests/SosToastCapture -c Debug -- ar sent artifacts/sos-toast-screenshots/ar-sent.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OSRA.Windows-SOS-toast
+          path: apps/agent-desktop/artifacts/sos-toast-screenshots
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: OSRA.Windows-W1-unsigned
