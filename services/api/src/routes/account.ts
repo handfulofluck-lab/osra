@@ -16,6 +16,7 @@ import {
   issueDeletionLink,
 } from "../lib/accountDeletionLink.js";
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
+import { CODE_PATTERN } from "../lib/digits.js";
 import { accountDeletionEmail } from "../lib/email/templates.js";
 import { BUTTON, DANGER, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
@@ -160,7 +161,7 @@ function confirmPage(token: string, who: { owner: boolean; mfa: boolean }, error
       ? en ? "Delete the family and all its data" : "حذف العائلة وكل بياناتها"
       : en ? "Delete my account" : "حذف حسابي";
     const mfa = who.mfa
-      ? `<label style="display:block">${en ? "Authenticator code" : "رمز تطبيق المصادقة"}<input name="mfaCode" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>`
+      ? `<label style="display:block">${en ? "Authenticator code" : "رمز تطبيق المصادقة"}<input name="mfaCode" required inputmode="numeric" pattern="${CODE_PATTERN}" maxlength="7" autocomplete="one-time-code" style="${INPUT}"></label>`
       : "";
     return `<form method="post" action="/v1/account/delete/confirm">
       <input type="hidden" name="token" value="${esc(token)}">

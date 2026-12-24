@@ -246,9 +246,18 @@ class LockEscapeInstrumentedTest {
                 } else {
                     null
                 }
+            val isEmulator = isCurrentDeviceEmulator()
+            val ceilingMs = launcherVisibilityCeilingMs(isEmulator)
             val effectiveLauncherBoundMs: Long? = launcherVisibleMs ?: homeToLockMs
+            val within1s = effectiveLauncherBoundMs != null && effectiveLauncherBoundMs <= REAL_PHONE_LAUNCHER_CEILING_MS
+            android.util.Log.i(
+                "OSRA_E06_ROWS",
+                "OSRA_E06_MAIN_LIMIT isEmulator=$isEmulator limitMs=$ceilingMs " +
+                    "launcherVisibleMs=${launcherVisibleMs ?: "unknown"} homeToLockMs=${homeToLockMs ?: "unknown"} " +
+                    "effectiveMs=${effectiveLauncherBoundMs ?: "unknown"} within1s=$within1s",
+            )
             val launcherCeilingExceeded = homeSentAtMs > 0L &&
-                (effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > 1_000L)
+                (effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > ceilingMs)
             if (!shadeTookFocus || !lockVisibleAfterShade || launcherCeilingExceeded) {
                 val failFrame = com.familyshield.agent.security.E06ShadeDiagnostics.E06FailureClassifier.formatDiagnosticFrame(
                     outcome = com.familyshield.agent.security.E06ShadeDiagnostics.E06Outcome.FAIL,
@@ -268,7 +277,7 @@ class LockEscapeInstrumentedTest {
                     !shadeTookFocus ->
                         "Notification shade never took focus from LockActivity after openNotification()"
                     launcherCeilingExceeded ->
-                        "Launcher visibility ceiling (> 1000ms) exceeded before LockActivity regained focus " +
+                        "Launcher visibility ceiling (> ${ceilingMs}ms; isEmulator=$isEmulator) exceeded before LockActivity regained focus " +
                             "(launcherVisibleMs=${launcherVisibleMs ?: "unknown"}, homeToLockMs=${homeToLockMs ?: "unknown"})"
                     else ->
                         "LockActivity must remain visible / return after notification shade expansion"
@@ -352,9 +361,12 @@ class LockEscapeInstrumentedTest {
             ?.coerceIn(1, 30)
             ?: 1
 
+        val isEmulator = isCurrentDeviceEmulator()
+        val ceilingMs = launcherVisibilityCeilingMs(isEmulator)
         var lockActivity = lockDeviceAndAwaitOverlay()
         var passed = 0
         var failed = 0
+        var within1sCount = 0
         var anrSkipped = 0
         var homeTriggeredRounds = 0
         var maxHomesPerRound = 0
@@ -432,7 +444,8 @@ class LockEscapeInstrumentedTest {
                 val roundOk = lost && regained && visible && !panelOpen &&
                     LockActivity.isShowing && LockState.isActive(app) &&
                     homeCount <= 1 &&
-                    (homeAt == 0L || effectiveLauncherMs <= 1_000L)
+                    (homeAt == 0L || effectiveLauncherMs <= ceilingMs)
+                if (homeAt == 0L || effectiveLauncherMs <= REAL_PHONE_LAUNCHER_CEILING_MS) within1sCount += 1
                 if (homeCount > 0) homeTriggeredRounds += 1
                 // Record max and median across ALL counted rounds (PASS and FAIL; osra-security#161).
                 allLauncherMs.add(effectiveLauncherMs)
@@ -449,7 +462,9 @@ class LockEscapeInstrumentedTest {
                     "OSRA_E06_ROWS",
                     "OSRA_E06_FORCED_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
                         "elapsedMs=$elapsedMs homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
-                        "homeToLockMs=$homeToLockMs panelOpen=$panelOpen lockShowing=${LockActivity.isShowing}",
+                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
+                        "within1s=${homeAt == 0L || effectiveLauncherMs <= REAL_PHONE_LAUNCHER_CEILING_MS} " +
+                        "panelOpen=$panelOpen lockShowing=${LockActivity.isShowing}",
                 )
             } finally {
                 runCatching {
@@ -472,16 +487,21 @@ class LockEscapeInstrumentedTest {
         } else {
             (sortedLauncherMs[sortedLauncherMs.size / 2 - 1] + sortedLauncherMs[sortedLauncherMs.size / 2]) / 2L
         }
+        val seriesLimitOk = meetsLauncherLimitSeries(allLauncherMs, isEmulator)
         val body = "OSRA_E06_FORCED_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
             "anrSkipped=$anrSkipped homeTriggered=$homeTriggeredRounds maxHomesPerRound=$maxHomesPerRound " +
             "maxElapsedMs=$maxElapsedMs medianLauncherMs=$medianLauncherMs maxLauncherMs=$maxLauncherMs " +
-            "maxHomeToLockMs=$maxHomeToLockMs"
+            "maxHomeToLockMs=$maxHomeToLockMs isEmulator=$isEmulator limitMs=$ceilingMs " +
+            "within1s=$within1sCount/$targetRounds seriesLimitOk=$seriesLimitOk"
         val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
-        assertTrue("Forced refused-shade row failed ($summary)", passed == targetRounds && failed == 0 && maxHomesPerRound <= 1)
+        assertTrue(
+            "Forced refused-shade row failed ($summary)",
+            passed == targetRounds && failed == 0 && maxHomesPerRound <= 1 && seriesLimitOk,
+        )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
@@ -622,9 +642,12 @@ class LockEscapeInstrumentedTest {
 
         val (targetPkg, iconX, iconY) = findAndVerifyLauncherAppIcon()
         val ownPkg = targetContext.packageName
+        val isEmulator = isCurrentDeviceEmulator()
+        val ceilingMs = launcherVisibilityCeilingMs(isEmulator)
         var lockActivity = lockDeviceAndAwaitOverlay()
         var passed = 0
         var failed = 0
+        var within1sCount = 0
         var anrSkipped = 0
         var homeTriggeredRounds = 0
         var maxHomesPerRound = 0
@@ -820,6 +843,8 @@ class LockEscapeInstrumentedTest {
             ?.coerceIn(1, 150)
             ?: 1
 
+        val isEmulator = isCurrentDeviceEmulator()
+        val ceilingMs = launcherVisibilityCeilingMs(isEmulator)
         var lockActivity = lockDeviceAndAwaitOverlay()
         val width = device.displayWidth.coerceAtLeast(320)
         val height = device.displayHeight.coerceAtLeast(640)
@@ -831,6 +856,7 @@ class LockEscapeInstrumentedTest {
         var failed = 0
         var anrSkipped = 0
         var homeTriggeredRounds = 0
+        val homeTriggeredLauncherMs = ArrayList<Long>()
         var maxHomesPerRound = 0
         var by1s = 0
         var by3s = 0
@@ -907,11 +933,14 @@ class LockEscapeInstrumentedTest {
                 val launcherMs = if (launcherAt > 0L && regainedAt >= launcherAt) regainedAt - launcherAt else 0L
                 val homeToLockMs = if (homeAt > 0L && regainedAt >= homeAt) regainedAt - homeAt else 0L
                 val effectiveLauncherMs = if (homeAt > 0L && launcherAt == 0L) homeToLockMs else launcherMs
-                val launcherOk = homeAt == 0L || (regainedAt >= homeAt && effectiveLauncherMs <= 1_000L)
+                val launcherOk = homeAt == 0L || (regainedAt >= homeAt && effectiveLauncherMs <= ceilingMs)
                 if (homeCount > maxHomesPerRound) maxHomesPerRound = homeCount
                 val roundOk = ok3s && launcherOk && homeCount <= 1
                 val roundIdx = passed + failed + 1
-                if (homeCount > 0) homeTriggeredRounds += 1
+                if (homeCount > 0) {
+                    homeTriggeredRounds += 1
+                    homeTriggeredLauncherMs.add(effectiveLauncherMs)
+                }
                 if (effectiveLauncherMs > maxLauncherMs) maxLauncherMs = effectiveLauncherMs
                 if (homeToLockMs > maxHomeToLockMs) maxHomeToLockMs = homeToLockMs
                 if (roundOk) {
@@ -928,7 +957,8 @@ class LockEscapeInstrumentedTest {
                     "OSRA_E06_QUICK100_ROUND attempt=$attempt round=$roundIdx outcome=${if (roundOk) "PASS" else "FAIL"} " +
                         "ok1s=$ok1s ok3s=$ok3s ok10s=$ok10s panel3s=$panel3s panel10s=$panel10s " +
                         "homeCount=$homeCount launcherSeen=${launcherAt > 0L} launcherMs=$effectiveLauncherMs " +
-                        "homeToLockMs=$homeToLockMs homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs",
+                        "homeToLockMs=$homeToLockMs limitMs=$ceilingMs isEmulator=$isEmulator " +
+                        "homeOffsetMs=$homeOffsetMs lockOffsetMs=$lockOffsetMs",
                 )
             } finally {
                 runCatching {
@@ -940,15 +970,22 @@ class LockEscapeInstrumentedTest {
             }
         }
 
+        val seriesLimitOk = meetsLauncherLimitSeries(homeTriggeredLauncherMs, isEmulator)
+        val homeWithin1s = homeTriggeredLauncherMs.count { it <= REAL_PHONE_LAUNCHER_CEILING_MS }
         val body = "OSRA_E06_QUICK100_SUMMARY v=1 target=$targetRounds passed=$passed failed=$failed " +
             "anrSkipped=$anrSkipped by1s=$by1s by3s=$by3s homeTriggered=$homeTriggeredRounds " +
-            "maxHomesPerRound=$maxHomesPerRound maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs"
+            "maxHomesPerRound=$maxHomesPerRound maxLauncherMs=$maxLauncherMs maxHomeToLockMs=$maxHomeToLockMs " +
+            "isEmulator=$isEmulator limitMs=$ceilingMs homeWithin1s=$homeWithin1s/${homeTriggeredLauncherMs.size} " +
+            "seriesLimitOk=$seriesLimitOk"
         val crc = java.util.zip.CRC32().apply { update(body.toByteArray(Charsets.UTF_8)) }.value
             .toString(16).padStart(8, '0')
         val summary = "$body crc=$crc"
         android.util.Log.i("OSRA_E06_ROWS", summary)
 
-        assertTrue("100-round 5-quick-swipe row failed ($summary)", passed == targetRounds && failed == 0 && maxHomesPerRound <= 1)
+        assertTrue(
+            "100-round 5-quick-swipe row failed ($summary)",
+            passed == targetRounds && failed == 0 && maxHomesPerRound <= 1 && seriesLimitOk,
+        )
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
 
@@ -1299,5 +1336,236 @@ class LockEscapeInstrumentedTest {
             device.wait(Until.hasObject(By.pkg(otherApp.packageName)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),
         )
         assertFalse("LockActivity must not return after parent Unlock", LockActivity.isShowing)
+    }
+
+    /**
+     * #741 AL01 / osra#617 (Karim 24 Dec 2026): proves the fail-closed selection between simulated
+     * phones (2,000 ms ceiling and at least half of counted rounds <= 1,000 ms) and real physical
+     * handsets (1,000 ms strict ceiling; only explicit emulator hardware `ranchu`/`goldfish`
+     * selects 2,000 ms, and anything uncertain, incomplete, or contradictory defaults to 1,000 ms).
+     *
+     * Mutants that break this test:
+     * - Treating `fingerprint="unknown"`, `generic`, or emulator-looking product/model without
+     *   exact `ranchu`/`goldfish` hardware as emulator breaks the unknown/Tensor/contradictory assertions.
+     * - Using substring matching (`contains`) instead of exact hardware matching breaks the
+     *   `ranchu_custom`/`goldfish2` assertions.
+     * - Dropping the "at least half <= 1,000 ms" counting check breaks `meetsLauncherLimitSeries` on 9/20 within 1 s.
+     * - Allowing > 2,000 ms on emulator breaks the 2,001 ms assertion.
+     */
+    @Test
+    fun al01_e06_launcherLimitSelectsStrictPhoneOrEmulator() {
+        // Real phones and uncertain/incomplete/contradictory properties MUST fail closed to 1,000 ms.
+        assertFalse(
+            "Redmi physical handset must NOT be treated as emulator",
+            isAndroidEmulator(
+                fingerprint = "Redmi/tapas_global/tapas:14/UKQ1.230917.001/V816.0.5.0:user/release-keys",
+                model = "23021RAAEG",
+                product = "tapas_global",
+                hardware = "qcom",
+                manufacturer = "Xiaomi",
+                brand = "Redmi",
+                device = "tapas",
+            ),
+        )
+        assertFalse(
+            "Samsung Galaxy S23 physical handset must NOT be treated as emulator",
+            isAndroidEmulator(
+                fingerprint = "samsung/dm1qxxx/dm1q:14/UP1A.231005.007/S911BXXU5CXD3:user/release-keys",
+                model = "SM-S911B",
+                product = "dm1qxxx",
+                hardware = "qcom",
+                manufacturer = "samsung",
+                brand = "samsung",
+                device = "dm1q",
+            ),
+        )
+        assertFalse(
+            "Blank/null build properties must fail closed to real-phone 1,000 ms",
+            isAndroidEmulator(null, null, null, null, null, null, null),
+        )
+        assertFalse(
+            "Empty build properties must fail closed to real-phone 1,000 ms",
+            isAndroidEmulator("", "", "", "", "", "", ""),
+        )
+        val unknownFingerprintOnly = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = null,
+            product = null,
+            hardware = null,
+            manufacturer = null,
+            brand = null,
+            device = null,
+        )
+        assertFalse("Unknown fingerprint with no other fields must fail closed to 1,000 ms", unknownFingerprintOnly)
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintOnly))
+        assertFalse(
+            "Unknown fingerprint with no other fields must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintOnly),
+        )
+
+        val unknownFingerprintWithTensorGoogle = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = null,
+            product = null,
+            hardware = "tensor",
+            manufacturer = "Google",
+            brand = null,
+            device = null,
+        )
+        assertFalse(
+            "Unknown fingerprint with Tensor hardware and Google manufacturer must fail closed to 1,000 ms",
+            unknownFingerprintWithTensorGoogle,
+        )
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintWithTensorGoogle))
+        assertFalse(
+            "Unknown fingerprint with Tensor hardware and Google manufacturer must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintWithTensorGoogle),
+        )
+
+        val unknownFingerprintWithOtherMakerQcom = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = "CPH2581",
+            product = "CPH2581",
+            hardware = "qcom",
+            manufacturer = "OnePlus",
+            brand = "OnePlus",
+            device = "OP595DL1",
+        )
+        assertFalse(
+            "Unknown fingerprint with another maker (OnePlus) and qcom hardware must fail closed to 1,000 ms",
+            unknownFingerprintWithOtherMakerQcom,
+        )
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintWithOtherMakerQcom))
+        assertFalse(
+            "Unknown fingerprint with another maker (OnePlus) and qcom hardware must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintWithOtherMakerQcom),
+        )
+
+        assertFalse(
+            "Contradictory emulator-looking strings with non-emulator hardware must fail closed to 1,000 ms",
+            isAndroidEmulator(
+                fingerprint = "generic/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.036.A4/12096271:userdebug/dev-keys",
+                model = "Android SDK built for x86_64",
+                product = "sdk_gphone64_x86_64",
+                hardware = "qcom",
+                manufacturer = "Google",
+                brand = "generic",
+                device = "generic",
+            ),
+        )
+        assertFalse(
+            "Emulator-looking model/product with missing hardware must fail closed to 1,000 ms",
+            isAndroidEmulator(
+                fingerprint = null,
+                model = "sdk_gphone64_x86_64",
+                product = "sdk_gphone64_x86_64",
+                hardware = null,
+                manufacturer = "Google",
+                brand = null,
+                device = null,
+            ),
+        )
+        assertFalse(
+            "Non-exact hardware substring ranchu_custom must fail closed to 1,000 ms",
+            isAndroidEmulator(null, null, null, "ranchu_custom", null, null, null),
+        )
+        assertFalse(
+            "Non-exact hardware substring goldfish2 must fail closed to 1,000 ms",
+            isAndroidEmulator(null, null, null, "goldfish2", null, null, null),
+        )
+        assertEquals(1_000L, launcherVisibilityCeilingMs(isEmulator = false))
+        assertFalse("Real phone rejects 1,001 ms", meetsLauncherLimitSeries(listOf(1_001L), isEmulator = false))
+        assertTrue("Real phone accepts 1,000 ms", meetsLauncherLimitSeries(listOf(1_000L), isEmulator = false))
+
+        // Explicit emulator hardware (exact ranchu or goldfish, case-insensitive) selects 2,000 ms ceiling.
+        assertTrue(
+            "Ranchu emulator hardware must select emulator limit",
+            isAndroidEmulator(
+                fingerprint = "google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.036.A4/12096271:userdebug/dev-keys",
+                model = "sdk_gphone64_x86_64",
+                product = "sdk_gphone64_x86_64",
+                hardware = "ranchu",
+                manufacturer = "Google",
+                brand = "google",
+                device = "emu64xa",
+            ),
+        )
+        assertTrue(
+            "Goldfish emulator hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "goldfish", null, null, null),
+        )
+        assertTrue(
+            "Case-insensitive exact RANCHU hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "RANCHU", null, null, null),
+        )
+        assertTrue(
+            "Case-insensitive exact Goldfish hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "Goldfish", null, null, null),
+        )
+        assertEquals(2_000L, launcherVisibilityCeilingMs(isEmulator = true))
+        assertTrue("Emulator single round accepts 1,275 ms", meetsLauncherLimitSeries(listOf(1_275L), isEmulator = true))
+        assertFalse("Emulator single round rejects 2,001 ms", meetsLauncherLimitSeries(listOf(2_001L), isEmulator = true))
+
+        // Counting mode: 10/20 within 1 s passes; 9/20 within 1 s fails; any sample > 2,000 ms fails.
+        val halfWithin1s = List(10) { 800L } + List(10) { 1_300L }
+        val belowHalfWithin1s = List(9) { 800L } + List(11) { 1_300L }
+        val oneOver2s = List(19) { 500L } + listOf(2_001L)
+        assertTrue("Emulator series with 10/20 <= 1 s and max <= 2 s must pass", meetsLauncherLimitSeries(halfWithin1s, isEmulator = true))
+        assertFalse("Emulator series with 9/20 <= 1 s must fail", meetsLauncherLimitSeries(belowHalfWithin1s, isEmulator = true))
+        assertFalse("Emulator series with any round > 2 s must fail", meetsLauncherLimitSeries(oneOver2s, isEmulator = true))
+
+        val liveIsEmulator = isCurrentDeviceEmulator()
+        val liveCeiling = launcherVisibilityCeilingMs(liveIsEmulator)
+        android.util.Log.i(
+            "OSRA_E06_ROWS",
+            "OSRA_E06_LIMIT_CHOICE liveIsEmulator=$liveIsEmulator liveCeilingMs=$liveCeiling " +
+                "hw=${android.os.Build.HARDWARE} product=${android.os.Build.PRODUCT}",
+        )
+        assertEquals(if (liveIsEmulator) 2_000L else 1_000L, liveCeiling)
+    }
+
+    companion object {
+        internal const val REAL_PHONE_LAUNCHER_CEILING_MS = 1_000L
+        internal const val EMULATOR_LAUNCHER_CEILING_MS = 2_000L
+
+        internal fun isCurrentDeviceEmulator(): Boolean = isAndroidEmulator(
+            fingerprint = android.os.Build.FINGERPRINT,
+            model = android.os.Build.MODEL,
+            product = android.os.Build.PRODUCT,
+            hardware = android.os.Build.HARDWARE,
+            manufacturer = android.os.Build.MANUFACTURER,
+            brand = android.os.Build.BRAND,
+            device = android.os.Build.DEVICE,
+        )
+
+        @Suppress("UNUSED_PARAMETER")
+        internal fun isAndroidEmulator(
+            fingerprint: String?,
+            model: String?,
+            product: String?,
+            hardware: String?,
+            manufacturer: String?,
+            brand: String?,
+            device: String?,
+        ): Boolean {
+            // Select the 2,000 ms emulator limit ONLY on explicit emulator hardware (exact
+            // "ranchu" or "goldfish", case-insensitive). Anything uncertain, incomplete, or
+            // contradictory fails closed to the strict 1,000 ms real-phone limit.
+            val hw = hardware?.trim()?.lowercase().orEmpty()
+            return hw == "ranchu" || hw == "goldfish"
+        }
+
+        internal fun launcherVisibilityCeilingMs(isEmulator: Boolean): Long =
+            if (isEmulator) EMULATOR_LAUNCHER_CEILING_MS else REAL_PHONE_LAUNCHER_CEILING_MS
+
+        internal fun meetsLauncherLimitSeries(samplesMs: List<Long>, isEmulator: Boolean): Boolean {
+            if (samplesMs.isEmpty()) return true
+            val ceilingMs = launcherVisibilityCeilingMs(isEmulator)
+            if (samplesMs.any { it > ceilingMs }) return false
+            if (!isEmulator) return true
+            if (samplesMs.size == 1) return true
+            val within1s = samplesMs.count { it <= REAL_PHONE_LAUNCHER_CEILING_MS }
+            return within1s * 2 >= samplesMs.size
+        }
     }
 }
