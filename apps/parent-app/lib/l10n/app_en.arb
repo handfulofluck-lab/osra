@@ -182,15 +182,48 @@
   "internetResumeUnconfirmed": "Resume not confirmed",
   "internetConfirmAll": "Confirmed on all devices",
   "internetConfirmCount": "Confirmed on {done} of {total} devices",
-  "@internetConfirmCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "@internetConfirmCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "internetExcluded": "{device} is not included",
-  "@internetExcluded": {"placeholders": {"device": {"type": "String"}}},
+  "@internetExcluded": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetUnavailable": "{device} has not confirmed yet",
-  "@internetUnavailable": {"placeholders": {"device": {"type": "String"}}},
+  "@internetUnavailable": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetWaitingOn": "Waiting for {device} to confirm",
-  "@internetWaitingOn": {"placeholders": {"device": {"type": "String"}}},
+  "@internetWaitingOn": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "internetNotConfirmed": "{device} did not confirm",
-  "@internetNotConfirmed": {"placeholders": {"device": {"type": "String"}}},
+  "@internetNotConfirmed": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "pauseInternetTitle": "Pause internet for {name}?",
   "@pauseInternetTitle": {
     "placeholders": {
@@ -3077,8 +3110,12 @@
   "homeRecordedOfLimit": "{used} recorded · Limit {limit}",
   "@homeRecordedOfLimit": {
     "placeholders": {
-      "used": { "type": "String" },
-      "limit": { "type": "String" }
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
     }
   },
   "homeRecordedOnly": "{used} recorded",
@@ -3271,10 +3308,18 @@
   "insightsRingRecordedOnly": "{used} recorded",
   "insightsRingLimitOnly": "Limit {limit}",
   "@insightsRingRecordedOnly": {
-    "placeholders": { "used": { "type": "String" } }
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
   },
   "@insightsRingLimitOnly": {
-    "placeholders": { "limit": { "type": "String" } }
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
   },
   "insightsAttributedToApps": "Time attributed to apps",
   "insightsAttributedCenterCaption": "across apps",
@@ -3287,28 +3332,45 @@
   "insightsTrendDayPointA11y": "{date}, {amount} recorded",
   "@insightsTrendDayPointA11y": {
     "placeholders": {
-      "date": { "type": "String" },
-      "amount": { "type": "String" }
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
     }
   },
-
   "@insightsBreakdownHeaderA11y": {
     "placeholders": {
-      "basis": { "type": "String" },
-      "total": { "type": "String" }
+      "basis": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "@insightsAppShareA11y": {
     "placeholders": {
-      "app": { "type": "String" },
-      "amount": { "type": "String" },
-      "pct": { "type": "int" }
+      "app": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
     }
   },
   "@insightsTrendRecordedPeakAndAvg": {
     "placeholders": {
-      "peak": { "type": "String" },
-      "avg": { "type": "String" }
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
     }
   },
   "insightsCategoriesTitle": "Time by category",
@@ -4505,5 +4567,245 @@
   "setupMonitoringInAppSearchLoadFailed": "Could not load the current search setting.",
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
+  },
+  "planTitle": "Family plan",
+  "@planTitle": {
+    "description": "Settings row and title of the family plan screen."
+  },
+  "planIntro": "One plan covers every child and device in your family.",
+  "@planIntro": {
+    "description": "What the plan covers."
+  },
+  "planActive": "Your family plan is active.",
+  "@planActive": {
+    "description": "The plan is running."
+  },
+  "planRenewsOn": "Renews on {date}",
+  "@planRenewsOn": {
+    "description": "Next automatic payment.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "12 January 2027"
+      }
+    }
+  },
+  "planEndsOn": "Ends on {date}",
+  "@planEndsOn": {
+    "description": "The plan will not renew.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "12 January 2027"
+      }
+    }
+  },
+  "planAppStoreName": "the App Store",
+  "@planAppStoreName": {
+    "description": "Apple’s store as it reads inside a sentence (\"in the App Store\"). It fills {store} in the other plan strings. Keep the brand App Store in Latin letters."
+  },
+  "planGrace": "Your last payment didn’t go through. Update your payment method in {store} soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planGrace": {
+    "description": "Renewal payment failed; service still runs for a short time. Warning before a pause.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planGraceCoParent": "The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.",
+  "@planGraceCoParent": {
+    "description": "Same moment as planGrace, for a parent who is not the family owner and cannot change the payment."
+  },
+  "planOnHold": "OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in {store} to start again. The devices stay paired.",
+  "@planOnHold": {
+    "description": "Service is paused because the renewal payment failed. Nothing is unpaired.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planOnHoldCoParent": "OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.",
+  "@planOnHoldCoParent": {
+    "description": "Same moment as planOnHold, for a parent who is not the family owner."
+  },
+  "planPaused": "OSRA is paused because the subscription is paused in {store}. Your children’s devices are not protected. Resume the subscription there to start again.",
+  "@planPaused": {
+    "description": "The parent paused the subscription in the store.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planPausedCoParent": "OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.",
+  "@planPausedCoParent": {
+    "description": "Same moment as planPaused, for a parent who is not the family owner."
+  },
+  "planPending": "Your payment is still being processed by {store}. The plan starts when it goes through.",
+  "@planPending": {
+    "description": "First payment has not cleared yet.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planEnding": "Your family plan ends on {date}. After that, OSRA stops protecting your children’s devices.",
+  "@planEnding": {
+    "description": "Warning in the last 7 days of a plan that will not renew.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "January 12, 2027"
+      }
+    }
+  },
+  "planEnded": "Your family plan has ended. Your children’s devices are not protected.",
+  "@planEnded": {
+    "description": "The family had a plan and it ended."
+  },
+  "planNone": "Your family does not have a plan yet.",
+  "@planNone": {
+    "description": "The family never had a plan."
+  },
+  "planUnknown": "This version of the app can’t show your plan. Update the OSRA app.",
+  "@planUnknown": {
+    "description": "The app cannot read the plan status, usually because it is out of date."
+  },
+  "planMonthly": "Monthly",
+  "@planMonthly": {
+    "description": "Name of the monthly choice."
+  },
+  "planYearly": "Yearly",
+  "@planYearly": {
+    "description": "Name of the yearly choice."
+  },
+  "planPricePerMonth": "{price} per month",
+  "@planPricePerMonth": {
+    "description": "Price as the store formats it, per month.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "$4.99"
+      }
+    }
+  },
+  "planPricePerYear": "{price} per year",
+  "@planPricePerYear": {
+    "description": "Price as the store formats it, per year.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "$49.99"
+      }
+    }
+  },
+  "planSubscribe": "Subscribe",
+  "@planSubscribe": {
+    "description": "Button that opens the store purchase sheet."
+  },
+  "planResubscribe": "Subscribe again",
+  "@planResubscribe": {
+    "description": "Same button for a family whose plan ended."
+  },
+  "planAutoRenewNote": "The subscription renews automatically until you cancel. You can cancel at any time in {store}.",
+  "@planAutoRenewNote": {
+    "description": "Renewal terms next to the price. Both stores require this.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planTermsLink": "Terms of use",
+  "@planTermsLink": {
+    "description": "Link to the terms of use."
+  },
+  "planPrivacyLink": "Privacy policy",
+  "@planPrivacyLink": {
+    "description": "Link to the privacy policy."
+  },
+  "planRestore": "Restore purchases",
+  "@planRestore": {
+    "description": "Button that looks for a purchase already made. Never charges."
+  },
+  "planRestoreNone": "No purchase was found for this store account.",
+  "@planRestoreNone": {
+    "description": "Restore found nothing."
+  },
+  "planManage": "Manage in {store}",
+  "@planManage": {
+    "description": "Button that opens the subscription page of the store.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planUpdatePayment": "Update payment",
+  "@planUpdatePayment": {
+    "description": "Button on the warning that a payment failed."
+  },
+  "planOtherStore": "This plan was bought in {store} and is managed there.",
+  "@planOtherStore": {
+    "description": "Bought on the other kind of phone. No link to a payment page.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "App Store"
+      }
+    }
+  },
+  "planOwnerOnly": "Only the family owner can subscribe or change the plan.",
+  "@planOwnerOnly": {
+    "description": "Shown to a parent who is not the family owner."
+  },
+  "planConfirmEmail": "Confirm your email address first, then subscribe. You have not been charged.",
+  "@planConfirmEmail": {
+    "description": "Asked before any money is taken."
+  },
+  "planStoreUnavailable": "We can’t reach {store} right now. Try again later.",
+  "@planStoreUnavailable": {
+    "description": "The store cannot sell right now.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planPurchaseFailed": "That didn’t work. If you see a payment in {store}, tap Restore purchases.",
+  "@planPurchaseFailed": {
+    "description": "The store reported a failed purchase or restore.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "example": "Google Play"
+      }
+    }
+  },
+  "planConfirming": "Your payment went through and we are still confirming it. Do not pay again.",
+  "@planConfirming": {
+    "description": "Paid in the store, not yet confirmed by our server."
+  },
+  "planCheckAgain": "Check again",
+  "@planCheckAgain": {
+    "description": "Button beside planConfirming."
+  },
+  "planOtherFamily": "This purchase belongs to another family account.",
+  "@planOtherFamily": {
+    "description": "The store account already pays for a different family."
+  },
+  "planLoadFailed": "Couldn’t load your plan.",
+  "@planLoadFailed": {
+    "description": "The plan could not be read from the server."
   }
 }

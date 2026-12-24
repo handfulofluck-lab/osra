@@ -13,6 +13,7 @@ import '../../providers/notification_levels_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../plan/family_plan.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
 
@@ -381,6 +382,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
           ),
         ]),
         group(l10n.settingsGroupAccount, [
+          if (ref.watch(planEnabledProvider))
+            row(
+              key: const ValueKey('settingsRow-plan'),
+              label: l10n.planTitle,
+              icon: Icons.workspace_premium_outlined,
+              onTap: () => context.push('/settings/plan'),
+            ),
           row(
             key: const ValueKey('settingsRow-about'),
             label: l10n.appAboutThisApp,

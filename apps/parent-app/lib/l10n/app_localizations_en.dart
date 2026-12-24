@@ -6649,4 +6649,159 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get planTitle => 'Family plan';
+
+  @override
+  String get planIntro =>
+      'One plan covers every child and device in your family.';
+
+  @override
+  String get planActive => 'Your family plan is active.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renews on $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Ends on $date';
+  }
+
+  @override
+  String get planAppStoreName => 'the App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Your last payment didn’t go through. Update your payment method in $store soon, or OSRA will pause and stop protecting your children’s devices.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.';
+
+  @override
+  String planOnHold(String store) {
+    return 'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in $store to start again. The devices stay paired.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.';
+
+  @override
+  String planPaused(String store) {
+    return 'OSRA is paused because the subscription is paused in $store. Your children’s devices are not protected. Resume the subscription there to start again.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.';
+
+  @override
+  String planPending(String store) {
+    return 'Your payment is still being processed by $store. The plan starts when it goes through.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Your family plan ends on $date. After that, OSRA stops protecting your children’s devices.';
+  }
+
+  @override
+  String get planEnded =>
+      'Your family plan has ended. Your children’s devices are not protected.';
+
+  @override
+  String get planNone => 'Your family does not have a plan yet.';
+
+  @override
+  String get planUnknown =>
+      'This version of the app can’t show your plan. Update the OSRA app.';
+
+  @override
+  String get planMonthly => 'Monthly';
+
+  @override
+  String get planYearly => 'Yearly';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price per month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price per year';
+  }
+
+  @override
+  String get planSubscribe => 'Subscribe';
+
+  @override
+  String get planResubscribe => 'Subscribe again';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'The subscription renews automatically until you cancel. You can cancel at any time in $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Terms of use';
+
+  @override
+  String get planPrivacyLink => 'Privacy policy';
+
+  @override
+  String get planRestore => 'Restore purchases';
+
+  @override
+  String get planRestoreNone => 'No purchase was found for this store account.';
+
+  @override
+  String planManage(String store) {
+    return 'Manage in $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Update payment';
+
+  @override
+  String planOtherStore(String store) {
+    return 'This plan was bought in $store and is managed there.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Only the family owner can subscribe or change the plan.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirm your email address first, then subscribe. You have not been charged.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'We can’t reach $store right now. Try again later.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'That didn’t work. If you see a payment in $store, tap Restore purchases.';
+  }
+
+  @override
+  String get planConfirming =>
+      'Your payment went through and we are still confirming it. Do not pay again.';
+
+  @override
+  String get planCheckAgain => 'Check again';
+
+  @override
+  String get planOtherFamily =>
+      'This purchase belongs to another family account.';
+
+  @override
+  String get planLoadFailed => 'Couldn’t load your plan.';
 }

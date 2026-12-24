@@ -11,6 +11,8 @@ import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../app_messenger.dart';
 import '../../l10n/l10n.dart';
+import '../plan/family_plan.dart';
+import '../plan/plan_screen.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckAccessibleUndoWindow, kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -589,6 +591,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              const PlanBanner(),
               if (showAlertsOff)
                 const AlertsOffBanner(
                   margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
@@ -2715,6 +2718,13 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      if (ref.watch(planEnabledProvider))
+        (
+          const ValueKey('homeSettingsPlan'),
+          Icons.workspace_premium_outlined,
+          l10n.planTitle,
+          () => context.push('/settings/plan'),
+        ),
       (
         const ValueKey('homeSettingsPermissions'),
         Icons.fact_check_outlined,
