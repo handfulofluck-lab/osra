@@ -35,8 +35,7 @@ export interface PinUnlockDevice {
  * Each id counts once: a repeat after a lost answer must not end a Lock sent since.
  *
  * While the server didn't know, the phone took newer Locks and ran none of them. They wait again with all their tries,
- * once for each new report. A repeated report renews only one that no report has renewed yet, so a phone that can't
- * run one isn't asked for ever.
+ * each at most once per report, so a phone that can't run one isn't asked for ever.
  */
 export async function recordPinUnlock(
   device: PinUnlockDevice,
@@ -73,12 +72,15 @@ export async function recordPinUnlock(
       where: { deviceId: device.id, type: { in: Object.values(ENDS) }, status: "delivered", createdAt: { gte: opened }, expiresAt: { gt: now } },
       select: { id: true, result: true },
     });
-    // An unconfirmed command has a `result` only from here.
-    const again = skipped.filter(({ result }) => !alert.deduplicated || result === null);
-    await tx.deviceCommand.updateMany({
-      where: { id: { in: again.map(({ id }) => id) }, status: "delivered" },
-      data: { status: "pending", attempts: 0, deliveredAt: null, result: { pinReport: report.id } },
-    });
+    for (const { id, result } of skipped) {
+      // Every report that renewed this command, not only the last: a late copy of an earlier one can still arrive.
+      const renewedBy = (result as { pinReports?: string[] } | null)?.pinReports ?? [];
+      if (renewedBy.includes(report.id)) continue;
+      await tx.deviceCommand.updateMany({
+        where: { id, status: "delivered" },
+        data: { status: "pending", attempts: 0, deliveredAt: null, result: { pinReports: [...renewedBy, report.id] } },
+      });
+    }
     if (alert.deduplicated) return alert;
 
     for (const [ending, type] of Object.entries(ENDS)) {

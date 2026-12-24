@@ -209,6 +209,35 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(2);
   });
 
+  /** Mutant: a repeat renews only what no report has renewed -> the second report's answer got lost, and so does the Lock. */
+  it.each(["lock", "pause", "pause_internet"])("a repeated report renews a %s once that only another report has renewed", async (type) => {
+    const d = await device(60);
+    const [first, second] = [randomUUID(), randomUUID()];
+    await unlock(d, 30, second);
+    await enqueueDeviceCommand(d.id, type);
+    await skipUntilGivenUp(d.id, type);
+    await unlock(d, 40, first);
+    await skipUntilGivenUp(d.id, type);
+    await unlock(d, 30, second);
+    await skipUntilGivenUp(d.id, type);
+    await unlock(d, 30, second);
+    await unlock(d, 40, first);
+    expect(await poll(d.id)).toEqual([]);
+  });
+
+  it("the same report twice at the same time renews a Lock once", async () => {
+    const d = await device(60);
+    const id = randomUUID();
+    await enqueueDeviceCommand(d.id, "lock");
+    await skipUntilGivenUp(d.id, "lock");
+    await Promise.all([unlock(d, 30, id), unlock(d, 30, id)]);
+    const [row] = await prisma.deviceCommand.findMany({ where: { deviceId: d.id, type: "lock" } });
+    expect(row.result).toEqual({ pinReports: [id] });
+    await skipUntilGivenUp(d.id, "lock");
+    await unlock(d, 30, id);
+    expect(await poll(d.id)).toEqual([]);
+  });
+
   /** Mutants: leave the older one open -> two minutes later the phone closes, or opens, again; do it one way only. */
   const pairs = [["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]];
   it.each([...pairs, ...pairs.map(([held, ending]) => [ending, held])])(
