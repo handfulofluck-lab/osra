@@ -13,6 +13,7 @@ s=s.replace('SosActivity.isOpenOrOpening','SosActivity.isShowing').replace('serv
 open(p,'w').write(s)
 E
 fi
+[ "$1" = fast ] && sed -i "s/DIALER_CHECK_MS = 250L/DIALER_CHECK_MS = 100L/" app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt
 ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --console=plain -q || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
@@ -23,7 +24,7 @@ E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
-  other) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen ;;
+  other|fast) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#anotherAppWithoutATap ;;
   aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
 esac
 while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
