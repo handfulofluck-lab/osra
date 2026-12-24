@@ -241,7 +241,7 @@ no child's account was named, or the daemon doesn't answer, it is shown.
 
 During a Lock or a bedtime the daemon adds up the time in which the child's screen isn't covered. At two minutes the
 parent gets one alert for that Lock or bedtime ("The lock screen isn't showing"), and the report to the parent says so
-until it ends. An alert without internet waits and is sent once.
+until it ends. The alert also covers short returns and a restart, and without internet it waits and is sent once.
 
 | Test-Mac row | Expect |
 |---|---|
