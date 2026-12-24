@@ -7,8 +7,8 @@ import { updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
-import { checkConsentRecord } from "../lib/consent.js";
-import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
+import { checkActiveConsent, checkConsentRecord } from "../lib/consent.js";
+import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
   FAMILY_PREVIEW_SELECT,
@@ -461,6 +461,8 @@ export async function familyRoutes(app: FastifyInstance) {
       return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
     }
     const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
+    // A new start never brings an old command back. While protection runs, waiting commands are left alone.
+    if (!(await checkActiveConsent(id)).active) await expireCommandsBeforeNewStart(id);
     const consent = await prisma.consentRecord.create({
       data: {
         childId: id,
@@ -537,6 +539,8 @@ export async function familyRoutes(app: FastifyInstance) {
         data: { revokedAt: now },
       });
     });
+    // A Lock or Pause that still waits must not reach a phone whose protection has ended.
+    await expireEndedCommands(id);
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {
       // Best-effort signal; the 428 on the agent's next poll is the authoritative stop.

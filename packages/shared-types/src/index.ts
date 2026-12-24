@@ -74,6 +74,7 @@ export const ALERT_BODY_KEYS = [
   // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
   "alertBodyTimeZoneCheck",
   "alertBodyUnpairedByParentPin",
+  "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
   "alertBodyRingPinStopped",

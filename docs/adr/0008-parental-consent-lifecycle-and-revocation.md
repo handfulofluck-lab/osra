@@ -126,3 +126,15 @@ enters it. The consent record keeps only the age group on the day of consent.
 A corrected date that would close the child is first answered 409 `birth_date_closes_child`, and nothing is written.
 The family owner can send it again with `confirmEndsProtection`. Then it is saved, the child is closed and the other
 parents get a `protection_ended` alert, because SOS stops too. A closed child cannot be opened this way.
+
+## Amendment 2026-12-24: the device is told when protection has really ended
+
+A 428 alone only pauses a device. When the owner withdrew consent, the signed-in read of the rules or the commands also
+answers `protectionEnded: true` and `endKind`. The device then releases what it holds. `final` means that protection has
+ended for good, `pause` that it is expected back. Consent that was never given, has expired or belongs to another region
+comes without the mark, and so does a 428 to any upload.
+
+The commands read stays a 428 while protection is off, because installed agents resume collection after any successful
+read. The safe commands (`SAFE_DIRECTION_COMMANDS`) travel in it as `releaseCommands`: claimed, once, and none after its
+time. A device gets them only when it asks with `release=1`; for an older build they stay waiting. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
+200 from the rules means that protection is back.
