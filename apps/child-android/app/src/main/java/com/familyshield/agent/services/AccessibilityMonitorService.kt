@@ -2675,12 +2675,19 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /**
      * Android tells us that the phone is unlocked a moment before the screen that was in front is back. If that is SOS,
-     * the child must see it again and not Lock, so we look again when its time is over.
+     * the child must see it again and not Lock, so we look again when its time is over. That is for SOS only: with
+     * Home or another app in front the wait ends, and their own events never wait.
      */
     private fun waitsForSosAfterDark(): Boolean {
         if (isDarkOrLocked()) return false
         val remainingMs = SosActivity.comesBackWithinMs()
         if (remainingMs == 0L) return false
+        val inFront = windowSnapshot().activePackage
+        if (!inFront.isNullOrBlank() && inFront != packageName && inFront != "com.android.systemui") {
+            Log.i(TAG, "no wait for SOS after dark: $inFront is in front")
+            SosActivity.endWaitAfterDark()
+            return false
+        }
         main.removeCallbacks(sosHoldOver)
         main.postDelayed(sosHoldOver, remainingMs)
         return true
