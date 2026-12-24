@@ -1,16 +1,14 @@
 package com.familyshield.agent.services
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
-import com.familyshield.agent.network.dto.LocationPingBatchDto
-import com.familyshield.agent.network.dto.LocationPingDto
 import dagger.hilt.android.EntryPointAccessors
-import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.withLock
 
@@ -35,19 +33,12 @@ class PendingPingWorker(
                 val pending = dao.all()
                 if (pending.isEmpty()) return Result.success()
                 try {
-                    deps.apiService().postLocationPings(
-                        LocationPingBatchDto(
-                            pending.map {
-                                LocationPingDto(
-                                    lat = it.lat,
-                                    lng = it.lng,
-                                    accuracyM = it.accuracyM,
-                                    timestamp = Instant.ofEpochMilli(it.timestamp).toString(),
-                                )
-                            },
-                        ),
+                    PingUpload.send(
+                        items = pending.map(PingUpload::fromStore),
+                        post = { deps.apiService().postLocationPings(it) },
+                        onSent = { part -> dao.deleteByIds(part.mapNotNull { it.storedId }) },
+                        log = { Log.i(TAG, it) },
                     )
-                    dao.clear()
                     Result.success()
                 } catch (e: Exception) {
                     if (runAttemptCount < 3) Result.retry() else Result.failure()
@@ -61,6 +52,9 @@ class PendingPingWorker(
     companion object {
         /** Unique work name for the periodic pending-ping flush. */
         const val WORK_NAME: String = "pending_ping_flush"
+
+        /** The same tag as the service, so one filter shows every upload. */
+        private const val TAG = "LocationService"
 
         /**
          * Enqueues a 30-min flush job. No network constraint and UPDATE, not KEEP (#1658): an empty queue returns

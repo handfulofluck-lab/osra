@@ -136,6 +136,59 @@ class LocationServiceCadenceWiringTest {
         assertTrue(locate.contains("runCatching { flushPings() }"))
     }
 
+    /** #1867 mutant: queue every fix again and one cached fix is sent ten times, each time as if it were news. */
+    @Test
+    fun `a fix that is not newer never reaches the buffer`() {
+        val onLocation = body("private fun onLocation(")
+        val check = onLocation.indexOf("if (!LocationFreshnessPolicy.isNewer(newestFixTakenMs, takenAt)) return@synchronized false")
+        assertTrue(check >= 0)
+        assertTrue("the check comes before the buffer", check < onLocation.indexOf("memoryPings.add(ping)"))
+    }
+
+    /** #1867 mutant: drop the call from the loop and nothing on the phone ever asks for a newer fix. */
+    @Test
+    fun `the loop asks for a fresh fix when the newest one is old, never while consent is paused`() {
+        assertTrue(onStart.contains("runCatching { askForFreshFixIfStale() }"))
+        val ask = body("private fun askForFreshFixIfStale()")
+        assertTrue(ask.contains("consentState.isPaused()"))
+        assertTrue(ask.contains("LocationFreshnessPolicy.refreshDue(newest, serviceStartedElapsedMs, lastFreshAskElapsedMs, failedFreshAsks, now)"))
+        assertTrue(body("private suspend fun freshBalancedFix()").contains(".setMaxUpdateAgeMillis(LocationFreshnessPolicy.MAX_UPDATE_AGE_MS)"))
+    }
+
+    /** #1867 mutant: put back `startUpdates(STATIONARY_INTERVAL_MS)` and every command slows a walking phone to 5 minutes. */
+    @Test
+    fun `a start command keeps the interval of a phone on the move`() {
+        assertTrue(onStart.contains("startUpdates(intervalMs)"))
+        assertFalse(onStart.contains("startUpdates(STATIONARY_INTERVAL_MS)"))
+    }
+
+    /** #1867: a cached fix the server already has is not queued again, so an empty flush must not read as a failed one. */
+    @Test
+    fun `locate_now counts a fix the server already has as uploaded`() {
+        val locate = body("private suspend fun locateNowOnce(")
+        assertTrue(locate.contains("val uploaded = flushed || (fresh ?: cached)?.let(::isOnServer) == true"))
+    }
+
+    /** #1867 mutant: post everything in one request again and the server refuses it above 500, every time. */
+    @Test
+    fun `both upload paths send in parts and drop only what was sent`() {
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/PendingPingWorker.kt").readText()
+        for (path in listOf(body("suspend fun flushPings()"), worker)) {
+            assertTrue(path.contains("PingUpload.send("))
+            assertTrue(path.contains("deleteByIds(part.mapNotNull { it.storedId })"))
+            assertFalse(path.contains("LocationPingBatchDto("))
+        }
+        assertTrue("a failure keeps the unsent part", body("suspend fun flushPings()").contains("insertAll(unsent.map {"))
+    }
+
+    /** #1867: the log says when and how exact, never where. */
+    @Test
+    fun `no log line in the location service carries a coordinate`() {
+        val lines = Regex("""Log\.[a-z]\((?:[^()]|\([^()]*\))*\)""").findAll(source).map { it.value }.toList()
+        assertTrue(lines.any { it.contains("fix: taken=") })
+        assertTrue(lines.none { it.contains("lat") || it.contains("lng") || it.contains("longitude") })
+    }
+
     @Test
     fun `the service poll passes a pending revocation into the due rule`() {
         // Mutant: leave the due rule at 600 s and UnlinkPolicy expires the first answer instead of confirming it.

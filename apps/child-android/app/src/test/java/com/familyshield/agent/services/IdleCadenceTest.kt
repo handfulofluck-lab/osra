@@ -168,8 +168,9 @@ class IdleCadenceTest {
         paused: Boolean = false,
         since: Long? = 0L,
         stored: Boolean = false,
+        lastUpload: Long? = 0L,
         now: Long,
-    ) = IdleCadence.shouldFlushPings(moving, paused, since, stored, now)
+    ) = IdleCadence.shouldFlushPings(moving, paused, since, stored, lastUpload, now)
 
     /** Mutant: flush whenever anything is buffered (the old rule) and the 5-minute case flushes. */
     @Test
@@ -177,6 +178,45 @@ class IdleCadenceTest {
         assertFalse(flush(now = 5 * minute))
         assertFalse(flush(now = 10 * minute - 1))
         assertTrue(flush(now = 10 * minute))
+    }
+
+    /** Mutant: drop the `lastUploadMs == null` branch and a restarted phone keeps its first position for 10 minutes. */
+    @Test
+    fun `the first position after a start goes up on the next tick`() {
+        assertTrue(flush(since = 60_000L, lastUpload = null, now = 61_000L))
+        assertFalse("nothing buffered is still nothing to send", flush(since = null, lastUpload = null, now = 61_000L))
+    }
+
+    /**
+     * #1867: one hour of a still phone, a fix every 5 minutes, one tick a minute. Mutant: count from the
+     * oldest ping only (the old rule) and the newest position the server has gets 15 minutes old.
+     */
+    @Test
+    fun `the server's newest position stays under 12 minutes, at one request per 10 minutes`() {
+        for (tickPhase in 0L until minute step 5_000L) {
+            var since: Long? = null
+            var lastUpload: Long? = null
+            var newestFix = 0L
+            var serverFix: Long? = null
+            var oldest = 0L
+            var uploads = 0
+            for (now in 0L..60 * minute step 1_000L) {
+                if (now % (5 * minute) == 0L) {
+                    newestFix = now
+                    if (since == null) since = now
+                }
+                if (now % minute != tickPhase) continue
+                serverFix?.let { oldest = maxOf(oldest, now - it) }
+                if (flush(since = since, lastUpload = lastUpload, now = now)) {
+                    serverFix = newestFix
+                    since = null
+                    lastUpload = now
+                    uploads++
+                }
+            }
+            assertTrue("tick phase $tickPhase: oldest position $oldest ms", oldest < 12 * minute)
+            assertTrue("tick phase $tickPhase: $uploads uploads in an hour", uploads <= 7)
+        }
     }
 
     @Test
