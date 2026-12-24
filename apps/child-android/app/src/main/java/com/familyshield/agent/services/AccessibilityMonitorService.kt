@@ -71,6 +71,7 @@ import com.familyshield.agent.security.TamperScreen
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.security.E06ShadeDiagnostics
 import com.familyshield.agent.security.ShadePolicy
+import com.familyshield.agent.security.SystemDialogPolicy
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.social.SocialCapture
@@ -271,7 +272,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 E06: panel re-syncs in this shade episode and the pending dismiss; see [ShadePolicy.shouldResyncShade]. */
     private var shadeResyncs = 0
     private var shadeHomeFallbacks = 0
+    private var shadeDialogHomeCloses = 0
     private var shadeResyncDismiss: Runnable? = null
+    private var shadeDialogCheck: Runnable? = null
     private var shadePostHomeRecheck1: Runnable? = null
     private var shadePostHomeRecheck2: Runnable? = null
     private var shadePostHomeRecheck3: Runnable? = null
@@ -819,6 +822,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFollowUp = null
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeDialogCheck = null
         cancelPostHomeLockRechecks()
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
         ringWindowExpiry = null
@@ -933,6 +938,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                 lastClassByPkg.remove(ShadePolicy.SHADE_PACKAGE)
             } else {
                 lastClassByPkg[ShadePolicy.SHADE_PACKAGE] = nextSystemUi
+            }
+            if (eventPkg == ShadePolicy.SHADE_PACKAGE &&
+                (LockState.isActive(this) || isEffectiveLockActive()) &&
+                !SystemDialogPolicy.isExcludedSystemUiClass(event.className?.toString())
+            ) {
+                scheduleSystemDialogCheck()
             }
         }
         // osra-security#7: before the own-window return below, which our gate's events take.
@@ -1788,6 +1799,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             if (!go) return@Runnable
             if (shadeFollowUps == 0) shadeResyncs = 0 // a new shade episode
             if (shadeFollowUps == 0) shadeHomeFallbacks = 0
+            if (shadeFollowUps == 0) shadeDialogHomeCloses = 0
             shadeFollowUps += 1
             val dismissed = performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             val e06FollowUpGen = if (BuildConfig.DEBUG) e06TraceBuffer.currentGeneration() else 0L
@@ -1828,6 +1840,9 @@ class AccessibilityMonitorService : AccessibilityService() {
                     "hasPanelMarker=$hasPanelMarker audioModeNormal=$audioModeNormal " +
                     "inCall=$inCall resync=$resync",
             )
+            if (focusedShadeWindow && !hasPanelMarker) {
+                handleSystemDialogOverLock()
+            }
             if (resync) {
                 shadeResyncs += 1
                 if (BuildConfig.DEBUG) e06ResyncExpandCount += 1
@@ -2152,9 +2167,128 @@ class AccessibilityMonitorService : AccessibilityService() {
         shadeFollowUp = null
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeDialogCheck = null
         shadeFollowUps = 0
         shadeResyncs = 0
         shadeHomeFallbacks = 0
+        shadeDialogHomeCloses = 0
+    }
+
+    /**
+     * #741 AO02 / osra-security#161: schedule a single coalesced check when a non-excluded
+     * SystemUI window takes focus over Lock so connectivity (`InternetDialog`) and unrecognized
+     * system dialogs close promptly without expanding the notification panel.
+     */
+    private fun scheduleSystemDialogCheck() {
+        shadeDialogCheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        val task = Runnable {
+            shadeDialogCheck = null
+            handleSystemDialogOverLock()
+        }
+        shadeDialogCheck = task
+        ringRecheckHandler.postDelayed(task, SystemDialogPolicy.DIALOG_CHECK_DELAY_MS)
+    }
+
+    /**
+     * #741 AO02 / osra-security#161: inspect the currently focused SystemUI window fresh (all
+     * acquired nodes recycled in `finally`) and execute [SystemDialogPolicy.decide]:
+     * - recognized battery dialogs wait without Home (`WAIT_BATTERY_DIALOG`),
+     * - dialogs with a reviewed close button dismiss without Home (`CLICK_SAFE_DISMISS`),
+     * - unrecognized SystemUI dialogs close once via bounded Home + post-Home Lock raise
+     *   (`CLOSE_VIA_HOME`) when enabled and every veto is clear.
+     */
+    private fun handleSystemDialogOverLock() {
+        val focused = runCatching { windows.firstOrNull { it.isFocused } }.getOrNull() ?: return
+        val acquired = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val root = runCatching { focused.root }.getOrNull() ?: return
+            acquired.add(root)
+            val isSystemType = runCatching { focused.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull()
+            val focusedPkg = runCatching { root.packageName?.toString() }.getOrNull()
+            val windowTitle = runCatching { focused.title?.toString() }.getOrNull()
+            val windowClass = lastClassByPkg[ShadePolicy.SHADE_PACKAGE]
+            var hasPanelMarker = false
+            val viewIds = HashSet<String>()
+            var safeDismissNode: AccessibilityNodeInfo? = null
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val id = runCatching { node.viewIdResourceName }.getOrNull()
+                if (id != null) {
+                    viewIds.add(id)
+                    if (ShadePolicy.isPanelMarker(id)) {
+                        hasPanelMarker = true
+                    }
+                    if (safeDismissNode == null &&
+                        SystemDialogPolicy.isSafeDismissButton(id) &&
+                        runCatching { node.isClickable && node.isEnabled }.getOrDefault(false)
+                    ) {
+                        safeDismissNode = node
+                    }
+                }
+                val kids = runCatching { node.childCount }.getOrDefault(0)
+                for (i in 0 until kids) {
+                    if (acquired.size >= SystemDialogPolicy.MAX_DIALOG_SCAN_NODES) break
+                    runCatching { node.getChild(i) }.getOrNull()?.let {
+                        acquired.add(it)
+                        queue.add(it)
+                    }
+                }
+            }
+            val locked = isEffectiveLockActive()
+            val keyguardLocked = shadeKeyguardLocked()
+            val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())
+            val buildEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG
+            val action = SystemDialogPolicy.decide(
+                SystemDialogPolicy.Snapshot(
+                    focusedPackage = focusedPkg,
+                    focusedIsSystemType = isSystemType,
+                    focusedWindowClass = windowClass,
+                    focusedWindowTitle = windowTitle,
+                    hasPanelMarker = hasPanelMarker,
+                    safeDismissButtonPresent = safeDismissNode != null,
+                    viewIds = viewIds,
+                    locked = locked,
+                    lockShowing = LockActivity.isShowing,
+                    keyguardLocked = keyguardLocked,
+                    sosShowing = SosActivity.isShowing,
+                    inCall = inCall,
+                    pinGateShowing = GuardGateState.showing,
+                    alarmRinging = Ringer.isRinging,
+                    homeFallbackBuildEnabled = buildEnabled,
+                    dialogHomeClosesDone = shadeDialogHomeCloses,
+                ),
+            )
+            when (action) {
+                SystemDialogPolicy.Action.NONE -> Unit
+                SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG -> {
+                    noteShade("sysDialog=waitBattery")
+                }
+                SystemDialogPolicy.Action.CLICK_SAFE_DISMISS -> {
+                    val clicked = runCatching {
+                        safeDismissNode?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                    }.getOrDefault(false)
+                    noteShade("sysDialog=safeDismiss clicked=$clicked")
+                    if (!clicked && buildEnabled && shadeDialogHomeCloses < SystemDialogPolicy.MAX_DIALOG_HOME_CLOSES) {
+                        shadeDialogHomeCloses += 1
+                        if (BuildConfig.DEBUG) e06HomeFallbackCount += 1
+                        val sent = performGlobalAction(GLOBAL_ACTION_HOME)
+                        if (sent) onShadeHomeFallbackDispatched()
+                        noteShade("sysDialog=homeAfterClickFail sent=$sent")
+                    }
+                }
+                SystemDialogPolicy.Action.CLOSE_VIA_HOME -> {
+                    shadeDialogHomeCloses += 1
+                    if (BuildConfig.DEBUG) e06HomeFallbackCount += 1
+                    val sent = performGlobalAction(GLOBAL_ACTION_HOME)
+                    if (sent) onShadeHomeFallbackDispatched()
+                    noteShade("sysDialog=home sent=$sent")
+                }
+            }
+        } finally {
+            acquired.forEach { runCatching { it.recycle() } }
+        }
     }
 
     /**
