@@ -96,6 +96,11 @@ public sealed class LocalRuleStore : IDisposable
     private bool _servicePaused;
     private int _serviceVersion;
     private bool _protectionEnded;
+    private DnsFilterTable? _filterTable;
+    private string? _filterTableHost;
+
+    /// <summary>Raised after a change that the web filter must follow at once. Never raised while the store is locked.</summary>
+    internal event Action? FilterChanged;
 
     /// <summary>Latest synced rule set snapshot; null before the first successful sync.</summary>
     public RuleSetSnapshot? Current
@@ -103,7 +108,7 @@ public sealed class LocalRuleStore : IDisposable
         get { lock (_gate) return _current; }
     }
 
-    /// <summary>True while the internet is paused (Feature #11): the proxy sinkholes everything except allowedDomains.</summary>
+    /// <summary>True while the internet is paused (Feature #11): no name resolves except helplines and OSRA's own server.</summary>
     public bool Paused
     {
         get { lock (_gate) return _paused; }
@@ -119,7 +124,7 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>
-    /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the proxy gate and
+    /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the web filter and
     /// persisted in the agent_state table (NOT the ruleset JSON blob) so a rule re-sync cannot
     /// wipe a parent's pause decision and a restart keeps it. Also refreshes status.json.
     /// </summary>
@@ -128,6 +133,7 @@ public sealed class LocalRuleStore : IDisposable
         EnsureOpen();
         lock (_gate)
         {
+            _filterTable = null;
             _paused = paused;
             using var cmd = _db!.CreateCommand();
             cmd.CommandText = """
@@ -137,7 +143,8 @@ public sealed class LocalRuleStore : IDisposable
             cmd.Parameters.AddWithValue("$v", paused ? "1" : "0");
             cmd.ExecuteNonQuery();
         }
-        AgentStatus.Write(paused, HttpsInterception.IsActive, _statusPath);
+        AgentStatus.Write(paused, _statusPath);
+        FilterChanged?.Invoke();
     }
 
     /// <summary>The server said that protection has ended. Saved, so a restart without a network keeps it.</summary>
@@ -164,8 +171,10 @@ public sealed class LocalRuleStore : IDisposable
             _current = null;
             _paused = false;
             _protectionEnded = true;
+            _filterTable = null;
         }
-        AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+        AgentStatus.Write(false, _statusPath);
+        FilterChanged?.Invoke();
         return true;
     }
 
@@ -322,13 +331,15 @@ public sealed class LocalRuleStore : IDisposable
             _servicePaused = servicePaused;
             _serviceVersion = serviceVersion;
             _protectionEnded = false;
+            _filterTable = null;
             if (servicePaused && _paused)
             {
                 _paused = false;
                 internetResumed = true;
             }
         }
-        if (internetResumed) AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+        if (internetResumed) AgentStatus.Write(false, _statusPath);
+        FilterChanged?.Invoke();
         return true;
     }
 
@@ -404,7 +415,9 @@ public sealed class LocalRuleStore : IDisposable
                 }
             }
             tx.Commit();
+            _filterTable = null;
         }
+        FilterChanged?.Invoke();
     }
 
     /// <summary>Blocklist category for a running process name (exact, case-insensitive), or null when not listed.</summary>
@@ -425,21 +438,47 @@ public sealed class LocalRuleStore : IDisposable
     /// <summary>True when the process name appears in the synced blocklist pack apps (exact, case-insensitive).</summary>
     public bool IsBlockedApp(string processName) => LookupAppCategory(processName) is not null;
 
-    /// <summary>True when the host (or its URL) must be blocked under the synced rule set.</summary>
-    public bool ShouldBlock(string host, string url)
+    /// <summary>
+    /// The web filter's rules as one table, built once after each change so that a DNS question needs no database.
+    /// <paramref name="apiHost"/> stays open during an internet pause, so the parent's "resume" can arrive.
+    /// </summary>
+    internal DnsFilterTable FilterTable(string? apiHost)
     {
-        var rs = Current;
-        if (rs is null || string.IsNullOrWhiteSpace(host) || ServicePaused) return false;
-        // #1811: alert-only helplines are never blocked, even if listed in blockedDomains or a category.
-        if (MatchHelpline(host, url) is not null) return false;
-        if (rs.AllowedDomains.Any(d => DomainMatches(host, d))) return false;
-        // NOTE: blocked domains are matched exactly and by suffix (parent-domain match covers subdomains);
-        // category blocking is evaluated via LookupCategory against the synced blockedCategories list.
-        if (rs.BlockedDomains.Any(d => DomainMatches(host, d))) return true;
-        var category = LookupCategory(host);
-        return category is not null &&
-               rs.BlockedCategories.Contains(category, StringComparer.OrdinalIgnoreCase);
+        EnsureOpen();
+        lock (_gate)
+        {
+            if (_filterTable is not null && _filterTableHost == apiHost) return _filterTable;
+            _filterTableHost = apiHost;
+            if (_servicePaused || _protectionEnded) return _filterTable = DnsFilterTable.Open;
+            var blockedCategories = (_current?.BlockedCategories ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // The parent's own list comes from the rule set itself; 'custom' rows are its copy.
+            return _filterTable = new DnsFilterTable(
+                paused: _paused,
+                safeSearch: _current?.SafeSearchEnforced ?? false,
+                youtubeMode: _current?.YoutubeRestrictedMode,
+                allowed: _current?.AllowedDomains,
+                blocked: _current?.BlockedDomains,
+                categoryDomains: Pairs("SELECT domain, category FROM blocklist_domains WHERE category <> 'custom'")
+                    .Where(row => blockedCategories.Contains(row.Value)),
+                helplines: Pairs("SELECT domain, service_id FROM helpline_domains"),
+                apiHost: apiHost);
+        }
     }
+
+    private List<KeyValuePair<string, string>> Pairs(string sql)
+    {
+        using var command = _db!.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        var rows = new List<KeyValuePair<string, string>>();
+        while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1)));
+        return rows;
+    }
+
+    internal void WriteStatus() => AgentStatus.Write(Paused, _statusPath);
+
+    /// <summary>True when the web filter closes this host now.</summary>
+    internal bool ShouldBlock(string host) => FilterTable(null).Decide(host).Action is DnsAction.Sink or DnsAction.NxDomain;
 
     /// <summary>#1811: returns the matched helpline serviceId for a host/URL, or null when not a helpline.</summary>
     public string? MatchHelpline(string? host, string? url)
@@ -847,7 +886,8 @@ public sealed class LocalRuleStore : IDisposable
                 _servicePaused = false;
                 _serviceVersion = 0;
                 _protectionEnded = false;
-                AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
+                _filterTable = null;
+                AgentStatus.Write(false, _statusPath);
             }
             return new EnrollmentBoundaryResult(kind, outcome);
         }

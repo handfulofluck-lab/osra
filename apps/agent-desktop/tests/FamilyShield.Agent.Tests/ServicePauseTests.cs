@@ -51,7 +51,7 @@ public sealed class ServicePauseTests : IDisposable
         Assert.False(store.Sync(Empty(6)));
         Assert.False(store.Sync(new RuleSetDto { Service = "paused" }));
         Assert.False(store.ServicePaused);
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
     }
 
     [Fact]
@@ -78,14 +78,14 @@ public sealed class ServicePauseTests : IDisposable
 
         store.Sync(Rules("paused", 1));
         Use();
-        Assert.False(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.False(store.ShouldBlock("bad.example"));
         Assert.Null(store.MatchHelpline("help.example", null));
         Assert.Empty(store.GetUnuploadedTelemetry().Urls);
         Assert.Equal(0, store.MinutesUsedToday());
 
         store.Sync(Rules("running", 2));
         Use();
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
         Assert.NotNull(store.MatchHelpline("help.example", null));
         Assert.Single(store.GetUnuploadedTelemetry().Urls);
         Assert.Equal(5, store.MinutesUsedToday());

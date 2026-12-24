@@ -195,7 +195,7 @@ public sealed class AgentLocalization1148Tests
             ("ScreenTimeEnforcer.cs", ["\"Bedtime active.", "\"Screen time limit reached."]),
             ("TrayCommandRouter.cs", ["\"OSRA — Locked\"", "\"OSRA — Paused\"", "\"This PC was locked", "\"This PC was paused", "\"Wind-down: screen locked.\""]),
             ("SosHotkey.cs", ["\"SOS sent to your parent\"", "\"Couldn't send the SOS. Trying again.\"", "\"Sending SOS to your parent…\"", "\"OSRA SOS\""]),
-            ("WebFilterProxy.cs", ["Blocked by OSRA"]),
+            (Path.Combine("WebFilter", "WebFilterService.cs"), ["Blocked by OSRA"]),
         };
 
         foreach (var (file, forbidden) in checks)

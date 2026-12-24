@@ -10,7 +10,7 @@ namespace FamilyShield.Agent.Tests;
 /// Mutants:
 /// - Mark `_sentByDay` before `postAsync` completes → `FailedPostDoesNotConsumeDayFlagAndRetriesOnNextVisit` fails.
 /// - Omit `finally { _inFlight.TryRemove }` → `ThrowingPostReleasesInFlightAndRetries` fails.
-/// - Revert `WebFilterProxy.RaiseHelplineAlert` to pre-POST `_sentHelplinesByDay.TryAdd` → wiring test fails.
+/// - Revert `WebFilterService.ObserveAsync` to pre-POST `_sentHelplinesByDay.TryAdd` → wiring test fails.
 /// </summary>
 public sealed class HelplineFollowUp1827Tests
 {
@@ -274,13 +274,13 @@ public sealed class HelplineFollowUp1827Tests
     }
 
     [Fact]
-    public void WebFilterProxyWiresRaiseHelplineAlertThroughHelplineAlertTracker()
+    public void WebFilterServiceWiresHelplineAlertsThroughHelplineAlertTracker()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         string? source = null;
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "Services", "WebFilterProxy.cs");
+            var candidate = Path.Combine(dir.FullName, "Services", "WebFilter", "WebFilterService.cs");
             if (File.Exists(candidate))
             {
                 source = File.ReadAllText(candidate);
@@ -289,7 +289,7 @@ public sealed class HelplineFollowUp1827Tests
             dir = dir.Parent;
         }
         Assert.NotNull(source);
-        Assert.Contains("_helplineTracker.TrySendOnceAsync(", source, StringComparison.Ordinal);
+        Assert.Contains("_helplines.TrySendOnceAsync(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("_sentHelplinesByDay", source, StringComparison.Ordinal);
     }
 }

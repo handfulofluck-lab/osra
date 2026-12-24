@@ -1,65 +1,15 @@
 using System.Net.NetworkInformation;
-using Microsoft.Win32;
 
 namespace FamilyShield.Agent.Services;
 
 /// <summary>
-/// Pure helpers behind the Feature #19 tamper (proxy disabled) and #20 VPN-detection checks.
-/// The registry/process-facing parts are thin seams so the decisions stay unit-testable.
+/// Pure helpers behind the Feature #20 VPN check. A change to the web filter itself is noticed by
+/// <see cref="WebFilterService"/>, which also repairs it.
 /// </summary>
 public static class TamperChecks
 {
-    /// <summary>The explicit proxy the agent installs while WebFilterProxy is bound.</summary>
-    public const string ExpectedProxyServer = "127.0.0.1:8877";
-
-    /// <summary>Normalized WinINET proxy settings; ProxyEnable is null when the value is missing.</summary>
-    public readonly record struct ProxySettings(bool? ProxyEnable, string? ProxyServer);
-
     /// <summary>A network interface reduced to the fields the VPN heuristic needs.</summary>
     public readonly record struct VpnInterfaceInfo(string Name, string Description, bool IsUp);
-
-    /// <summary>
-    /// Production reader for a single HKCU Internet Settings value (Feature #19). NOTE: reading
-    /// never throws — a locked/missing key yields null, which the decision treats as "tampered
-    /// when the proxy should be running" only alongside the other signals.
-    /// </summary>
-    public static readonly Func<string, object?> RegistryReader = name =>
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
-            return key?.GetValue(name);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    };
-
-    /// <summary>Reads ProxyEnable/ProxyServer through the injected reader seam (tests substitute a fake map).</summary>
-    public static ProxySettings ReadProxySettings(Func<string, object?> readValue)
-    {
-        var enableRaw = readValue("ProxyEnable");
-        // NOTE: ProxyEnable is normally a DWORD; tolerate string "1"/"0" (some tools write strings).
-        bool? enable = enableRaw switch
-        {
-            int i => i == 1,
-            string s => s.Trim() == "1",
-            _ => null,
-        };
-        var server = readValue("ProxyServer") as string;
-        return new ProxySettings(enable, server);
-    }
-
-    /// <summary>
-    /// Feature #19 decision: alert only when the agent proxy is actually running (WebFilterProxy
-    /// bound) while the WinINET proxy is disabled or repointed — i.e. the child turned it off.
-    /// A non-running proxy means the agent itself reverted it, which is not tampering.
-    /// </summary>
-    public static bool ShouldAlertProxyDisabled(bool proxyRunning, ProxySettings settings) =>
-        proxyRunning &&
-        (settings.ProxyEnable != true ||
-         !string.Equals(settings.ProxyServer?.Trim(), ExpectedProxyServer, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Production interface enumeration (Feature #20): name/description/up of every NIC.</summary>
     public static IReadOnlyList<VpnInterfaceInfo> ListInterfaces()

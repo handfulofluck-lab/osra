@@ -1,0 +1,219 @@
+using System.Net;
+using System.Net.Sockets;
+using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace FamilyShield.Agent.Tests;
+
+/// <summary>#624: what the filter decides for a name, and the DNS messages it writes. The rules match Android's.</summary>
+public sealed class WebFilterTableTests
+{
+    private static DnsFilterTable Table(bool paused = false, bool safeSearch = false, string? youtube = "off") => new(
+        paused, safeSearch, youtube,
+        allowed: ["good.bad.example", "school.example"],
+        blocked: ["bad.example", "*.star.example.", "UPPER.example", "حظر.example"],
+        categoryDomains: [new("casino.example", "Gambling"), new("school.example", "gambling")],
+        helplines: [new("childline.example", "childline")],
+        apiHost: "api.osratech.com");
+
+    // Mutants: match by plain ending (notbad.example); match only the exact name; block before allow.
+    [Theory]
+    [InlineData("bad.example", "Sink", "blocked_domain")]
+    [InlineData("WWW.Bad.Example.", "Sink", "blocked_domain")]
+    [InlineData("notbad.example", "Forward", "")]
+    [InlineData("good.bad.example", "Forward", "")]
+    [InlineData("a.good.bad.example", "Forward", "")]
+    [InlineData("star.example", "Sink", "blocked_domain")]
+    [InlineData("upper.example", "Sink", "blocked_domain")]
+    [InlineData("xn--sgbiu.example", "Sink", "blocked_domain")]
+    [InlineData("m.casino.example", "Sink", "category:gambling")]
+    [InlineData("school.example", "Forward", "")]
+    [InlineData("other.example", "Forward", "")]
+    [InlineData("", "Forward", "")]
+    public void Decides(string name, string action, string reason)
+    {
+        var decision = Table().Decide(name);
+        Assert.Equal((action, reason), (decision.Action.ToString(), decision.Reason));
+    }
+
+    // Mutants: let the allowed list open during a pause; pause helplines; pause OSRA's own server, so "resume" never arrives.
+    [Fact]
+    public void APauseClosesAllButHelplinesAndOsrasOwnServer()
+    {
+        var table = Table(paused: true);
+        Assert.Equal(DnsAction.NxDomain, table.Decide("other.example").Action);
+        Assert.Equal(DnsAction.NxDomain, table.Decide("school.example").Action);
+        Assert.Equal(DnsAction.NxDomain, table.Decide("www.osratech.com").Action);
+        Assert.Equal(DnsAction.Forward, table.Decide("api.osratech.com").Action);
+        Assert.Equal(new DnsDecision(DnsAction.Forward, Reason: "helpline", HelplineId: "childline"),
+            table.Decide("www.childline.example"));
+    }
+
+    // Mutant: ask the block list before the helplines.
+    [Fact]
+    public void AHelplineStaysOpenWhenItIsAlsoBlocked()
+    {
+        var table = new DnsFilterTable(blocked: ["childline.example"], helplines: [new("childline.example", "childline")]);
+        Assert.Equal(DnsAction.Forward, table.Decide("childline.example").Action);
+    }
+
+    // Mutants: rewrite mail.google.com; drop one engine; swap the two YouTube levels; ignore the SafeSearch default.
+    [Theory]
+    [InlineData("www.google.com", "forcesafesearch.google.com")]
+    [InlineData("google.co.uk", "forcesafesearch.google.com")]
+    [InlineData("www.google.ae", "forcesafesearch.google.com")]
+    [InlineData("mail.google.com", null)]
+    [InlineData("google.example.com", null)]
+    [InlineData("www.bing.com", "strict.bing.com")]
+    [InlineData("duckduckgo.com", "safe.duckduckgo.com")]
+    [InlineData("www.youtube.com", "restrict.youtube.com")]
+    [InlineData("forcesafesearch.google.com", null)]
+    public void SafeSearchAnswersWithTheEnginesOwnHost(string name, string? target)
+    {
+        var decision = Table(safeSearch: true, youtube: null).Decide(name);
+        Assert.Equal(target, decision.Target);
+        Assert.Equal(target is null ? DnsAction.Forward : DnsAction.Rewrite, decision.Action);
+    }
+
+    [Fact]
+    public void YouTubeFollowsItsOwnLevelAndABlockBeatsIt()
+    {
+        Assert.Equal("restrictmoderate.youtube.com", Table(youtube: "moderate").Decide("m.youtube.com").Target);
+        Assert.Equal(DnsAction.Forward, Table(safeSearch: true, youtube: "off").Decide("m.youtube.com").Action);
+        // #825. Mutant: rewrite, or open the enforcement host, before the block.
+        var blocked = new DnsFilterTable(youtubeMode: "strict", blocked: ["youtube.com"]);
+        Assert.Equal(DnsAction.Sink, blocked.Decide("www.youtube.com").Action);
+        Assert.Equal(DnsAction.Sink, blocked.Decide("restrict.youtube.com").Action);
+    }
+
+    // Mutant: forward the name, and Firefox switches its own encrypted DNS on.
+    [Fact]
+    public void FirefoxIsToldToStayOnTheComputersDns() =>
+        Assert.Equal(DnsAction.NxDomain, DnsFilterTable.Open.Decide("use-application-dns.net").Action);
+
+    // Mutant: a constant fingerprint, and a site the parent opens stays closed in Windows' saved answers.
+    [Fact]
+    public void TheFingerprintFollowsTheRulesNotTheirOrder()
+    {
+        var one = new DnsFilterTable(blocked: ["a.example", "b.example"]);
+        Assert.Equal(one.Fingerprint, new DnsFilterTable(blocked: ["b.example", "a.example"]).Fingerprint);
+        Assert.NotEqual(one.Fingerprint, new DnsFilterTable(blocked: ["a.example"]).Fingerprint);
+        Assert.NotEqual(one.Fingerprint, new DnsFilterTable(allowed: ["a.example", "b.example"]).Fingerprint);
+        Assert.NotEqual(one.Fingerprint, new DnsFilterTable(paused: true, blocked: ["a.example", "b.example"]).Fingerprint);
+    }
+
+    // ---- The messages ----
+
+    private static readonly byte[] Real = [93, 184, 216, 34];
+
+    private static async Task<byte[]> Ask(DnsFilterTable table, string name, int type = DnsMessage.TypeA,
+        Func<byte[], IPAddress, byte[]?>? upstream = null, List<DnsDecision>? seen = null)
+    {
+        using var resolver = new DnsResolver(() => table, () => [IPAddress.Parse("192.0.2.1"), IPAddress.Parse("192.0.2.2")],
+            d => seen?.Add(d), NullLogger.Instance, 0,
+            (query, server, _, _) => Task.FromResult((upstream ?? ((q, _) => AnswerFor(q, Real)))(query, server)));
+        return (await resolver.AnswerAsync(DnsMessage.Query(0x1234, name, type), tcp: false, CancellationToken.None))!;
+    }
+
+    /// <summary>A server that answers any question with one address.</summary>
+    private static byte[] AnswerFor(byte[] query, byte[] address)
+    {
+        var sink = DnsMessage.Sink(query, DnsMessage.ParseQuestion(query)!);
+        address.CopyTo(sink, sink.Length - address.Length);
+        return sink;
+    }
+
+    // Mutants: forward a blocked name; answer it with another type's record; a long time to live.
+    [Fact]
+    public async Task ABlockedNameGoesNowhere()
+    {
+        var answer = await Ask(Table(), "bad.example", upstream: (_, _) => throw new InvalidOperationException("must not be asked"));
+        Assert.Equal(new byte[] { 0x12, 0x34 }, answer[..2]);
+        Assert.Equal(new byte[4], Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
+        Assert.Equal(5, answer[^7]); // seconds to live, low byte
+        var six = await Ask(Table(), "bad.example", DnsMessage.TypeAaaa);
+        Assert.Equal(new byte[16], Assert.Single(DnsMessage.Addresses(six, DnsMessage.TypeAaaa)));
+        // Type 65 could carry the real address.
+        var https = await Ask(Table(), "bad.example", DnsMessage.TypeHttps);
+        Assert.Equal((DnsMessage.NoError, 0), (DnsMessage.ResponseCode(https), https[7]));
+        Assert.Equal(DnsMessage.NameError, DnsMessage.ResponseCode(await Ask(Table(paused: true), "other.example")));
+    }
+
+    // Mutant: answer SafeSearch with the unprotected address when the enforcement host cannot be found.
+    [Fact]
+    public async Task ARewriteCarriesTheEnforcementHostsAddressOrFails()
+    {
+        var asked = new List<string>();
+        var answer = await Ask(Table(safeSearch: true), "www.google.com", upstream: (q, _) =>
+        {
+            asked.Add(DnsMessage.ParseQuestion(q)!.Name);
+            return AnswerFor(q, [216, 239, 38, 120]);
+        });
+        Assert.Equal(["forcesafesearch.google.com"], asked);
+        Assert.Equal(new byte[] { 216, 239, 38, 120 }, Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
+        Assert.Equal(2, answer[7]); // the CNAME and the address
+
+        var failed = await Ask(Table(safeSearch: true), "www.google.com", upstream: (_, _) => null);
+        Assert.Equal(DnsMessage.ServerFailure, DnsMessage.ResponseCode(failed));
+        var https = await Ask(Table(safeSearch: true), "www.google.com", DnsMessage.TypeHttps);
+        Assert.Equal(0, https[7]);
+    }
+
+    // Mutants: stop at the first server; accept an answer to another question.
+    [Fact]
+    public async Task TheNextServerIsAskedWhenOneIsSilentOrAnswersSomethingElse()
+    {
+        var answer = await Ask(DnsFilterTable.Open, "other.example", upstream: (q, server) =>
+            server.ToString() == "192.0.2.1"
+                ? AnswerFor(DnsMessage.Query(0x1234, "evil.example", DnsMessage.TypeA), [6, 6, 6, 6])
+                : AnswerFor(q, Real));
+        Assert.Equal(Real, Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
+    }
+
+    [Fact]
+    public void DamagedMessagesAreNotQuestions()
+    {
+        var good = DnsMessage.Query(1, "a.example", DnsMessage.TypeA);
+        for (var length = 0; length < good.Length; length++) Assert.Null(DnsMessage.ParseQuestion(good.AsSpan(0, length)));
+        good[2] |= 0x80; // an answer
+        Assert.Null(DnsMessage.ParseQuestion(good));
+    }
+
+    // Mutant: tell the observer nothing, or tell it about every ordinary site.
+    [Fact]
+    public async Task OnlyBlockedSitesAndHelplinesAreNoticed()
+    {
+        var seen = new List<DnsDecision>();
+        await Ask(Table(), "other.example", seen: seen);
+        Assert.Empty(seen);
+        await Ask(Table(), "bad.example", seen: seen);
+        await Ask(Table(), "childline.example", seen: seen);
+        Assert.Equal(["blocked_domain", "helpline"], seen.Select(d => d.Reason));
+    }
+
+    // The real sockets on a free port. Mutants: listen on every network; answer only one of UDP and TCP.
+    [Fact]
+    public async Task TheResolverAnswersOnThisComputerOverUdpAndTcp()
+    {
+        using var resolver = new DnsResolver(() => Table(), () => [], _ => { }, NullLogger.Instance, port: 0);
+        resolver.Start();
+        Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
+
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, resolver.BoundPort);
+        var query = DnsMessage.Query(7, "bad.example", DnsMessage.TypeA);
+        await tcp.GetStream().WriteAsync(new byte[] { 0, (byte)query.Length }.Concat(query).ToArray());
+        var header = new byte[2];
+        await tcp.GetStream().ReadExactlyAsync(header);
+        var answer = new byte[header[0] << 8 | header[1]];
+        await tcp.GetStream().ReadExactlyAsync(answer);
+        Assert.Equal(new byte[4], Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
+
+        // A second copy cannot take the port, and that is an error, not a silent start.
+        using var second = new DnsResolver(() => Table(), () => [], _ => { }, NullLogger.Instance, resolver.BoundPort);
+        Assert.ThrowsAny<SocketException>(second.Start);
+        resolver.Dispose();
+        Assert.False(resolver.Probe(TimeSpan.FromMilliseconds(300)));
+    }
+}

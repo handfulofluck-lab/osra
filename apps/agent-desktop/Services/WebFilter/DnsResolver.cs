@@ -1,0 +1,317 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+
+namespace FamilyShield.Agent.Services;
+
+/// <summary>The local resolver as the controller sees it; tests use a fake.</summary>
+internal interface IDnsServer : IDisposable
+{
+    /// <summary>Takes port 53 on this computer only. Throws when another program has it.</summary>
+    void Start();
+
+    /// <summary>True when a question sent through the real socket comes back in time.</summary>
+    bool Probe(TimeSpan timeout);
+}
+
+/// <summary>
+/// DNS for this computer, on 127.0.0.1 and ::1 only. It answers what the family's rules decide and passes the rest to
+/// the network's own servers. The asked names are never written to a log, a file or an alert.
+/// </summary>
+internal sealed class DnsResolver : IDnsServer
+{
+    /// <summary>Answered here, without the network, so a lost connection never looks like a broken resolver.</summary>
+    internal const string ProbeName = "osra-filter-check.invalid";
+
+    private const int MaxParallelQuestions = 256;
+    private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan TcpIdle = TimeSpan.FromSeconds(10);
+
+    private readonly Func<DnsFilterTable> _table;
+    private readonly Func<IReadOnlyList<IPAddress>> _upstreams;
+    private readonly Action<DnsDecision> _observe;
+    private readonly ILogger _log;
+    private readonly int _port;
+    private readonly Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>> _exchange;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly SemaphoreSlim _slots = new(MaxParallelQuestions);
+    private readonly List<IDisposable> _sockets = [];
+    private int _boundPort;
+
+    public DnsResolver(
+        Func<DnsFilterTable> table,
+        Func<IReadOnlyList<IPAddress>> upstreams,
+        Action<DnsDecision> observe,
+        ILogger log,
+        int port = 53,
+        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
+    {
+        _table = table;
+        _upstreams = upstreams;
+        _observe = observe;
+        _log = log;
+        _port = port;
+        _exchange = exchange ?? Exchange;
+    }
+
+    internal int BoundPort => _boundPort;
+
+    public void Start()
+    {
+        try
+        {
+            Listen(IPAddress.Loopback, _port);
+            if (Socket.OSSupportsIPv6)
+            {
+                try
+                {
+                    Listen(IPAddress.IPv6Loopback, _boundPort);
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressNotAvailable
+                    or SocketError.AddressFamilyNotSupported)
+                {
+                    _log.LogInformation("IPv6 is off on this computer; the filter answers on IPv4 only");
+                }
+            }
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public bool Probe(TimeSpan timeout)
+    {
+        try
+        {
+            // A plain blocking socket: it must work when the thread pool is what has stopped.
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            socket.ReceiveTimeout = (int)timeout.TotalMilliseconds;
+            socket.Connect(IPAddress.Loopback, _boundPort);
+            var query = DnsMessage.Query(Random.Shared.Next(ushort.MaxValue), ProbeName, DnsMessage.TypeA);
+            socket.Send(query);
+            var buffer = new byte[512];
+            var length = socket.Receive(buffer);
+            return DnsMessage.Answers(buffer.AsSpan(0, length), query, DnsMessage.ParseQuestion(query)!)
+                && DnsMessage.ResponseCode(buffer) == DnsMessage.NoError;
+        }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>One question, one answer; null when the message is not a question at all.</summary>
+    internal async Task<byte[]?> AnswerAsync(byte[] query, bool tcp, CancellationToken ct)
+    {
+        if (DnsMessage.ParseQuestion(query) is not { } question) return null;
+        if (question.Name.Equals(ProbeName, StringComparison.OrdinalIgnoreCase)) return DnsMessage.Sink(query, question);
+        var decision = _table().Decide(question.Name);
+        if (decision.Reason.Length > 0 && question.Type is DnsMessage.TypeA or DnsMessage.TypeAaaa) _observe(decision);
+        switch (decision.Action)
+        {
+            case DnsAction.Sink:
+                return DnsMessage.Sink(query, question);
+            case DnsAction.NxDomain:
+                return DnsMessage.Empty(query, question, DnsMessage.NameError);
+            case DnsAction.Rewrite when question.Type is DnsMessage.TypeA or DnsMessage.TypeAaaa:
+            {
+                var ask = DnsMessage.Query(Random.Shared.Next(ushort.MaxValue), decision.Target!, question.Type);
+                var answer = await AskUpstreamAsync(ask, tcp: false, ct);
+                // No answer for the enforcement host is a failure. The unprotected address is never the way out.
+                return answer is null || DnsMessage.ResponseCode(answer) != DnsMessage.NoError
+                    ? DnsMessage.Empty(query, question, DnsMessage.ServerFailure)
+                    : DnsMessage.Rewrite(query, question, decision.Target!, DnsMessage.Addresses(answer, question.Type));
+            }
+            case DnsAction.Rewrite:
+                // Type 65 can carry the real address, so it gets an empty answer.
+                return DnsMessage.Empty(query, question, DnsMessage.NoError);
+            default:
+                return await AskUpstreamAsync(query, tcp, ct)
+                    ?? DnsMessage.Empty(query, question, DnsMessage.ServerFailure);
+        }
+    }
+
+    private async Task<byte[]?> AskUpstreamAsync(byte[] query, bool tcp, CancellationToken ct)
+    {
+        var question = DnsMessage.ParseQuestion(query)!;
+        byte[]? refused = null;
+        foreach (var server in _upstreams())
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(UpstreamTimeout);
+            try
+            {
+                var answer = await _exchange(query, server, tcp, timeout.Token);
+                if (answer is null || !DnsMessage.Answers(answer, query, question)) continue;
+                if (DnsMessage.ResponseCode(answer) is DnsMessage.NoError or DnsMessage.NameError) return answer;
+                refused ??= answer;
+            }
+            catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException
+                && !ct.IsCancellationRequested)
+            {
+                // The next server.
+            }
+        }
+        return refused;
+    }
+
+    private static async Task<byte[]?> Exchange(byte[] query, IPAddress server, bool tcp, CancellationToken ct)
+    {
+        using var socket = new Socket(server.AddressFamily, tcp ? SocketType.Stream : SocketType.Dgram,
+            tcp ? ProtocolType.Tcp : ProtocolType.Udp);
+        // Connected, so only this server can answer, from a new random port each time.
+        await socket.ConnectAsync(new IPEndPoint(server, 53), ct);
+        if (tcp)
+        {
+            using var stream = new NetworkStream(socket);
+            await WriteFramedAsync(stream, query, ct);
+            return await ReadFramedAsync(stream, ct);
+        }
+        await socket.SendAsync(query, ct);
+        var question = DnsMessage.ParseQuestion(query)!;
+        var buffer = new byte[ushort.MaxValue];
+        while (true)
+        {
+            var length = await socket.ReceiveAsync(buffer, ct);
+            if (DnsMessage.Answers(buffer.AsSpan(0, length), query, question)) return buffer[..length];
+        }
+    }
+
+    private void Listen(IPAddress address, int port)
+    {
+        var udp = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = true };
+        _sockets.Add(udp);
+        if (OperatingSystem.IsWindows())
+        {
+            // SIO_UDP_CONNRESET off: a client that went away must not end the receive loop.
+            udp.IOControl(unchecked((int)0x9800000C), [0, 0, 0, 0], null);
+        }
+        udp.Bind(new IPEndPoint(address, port));
+        if (_boundPort == 0) _boundPort = ((IPEndPoint)udp.LocalEndPoint!).Port;
+
+        var tcp = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        _sockets.Add(tcp);
+        tcp.Bind(new IPEndPoint(address, _boundPort));
+        tcp.Listen(64);
+
+        _ = Task.Run(() => ServeUdpAsync(udp));
+        _ = Task.Run(() => ServeTcpAsync(tcp));
+    }
+
+    private async Task ServeUdpAsync(Socket socket)
+    {
+        var buffer = new byte[4096];
+        var any = new IPEndPoint(socket.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Any : IPAddress.IPv6Any, 0);
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                var received = await socket.ReceiveFromAsync(buffer, SocketFlags.None, any, _stop.Token);
+                var query = buffer[..received.ReceivedBytes];
+                await _slots.WaitAsync(_stop.Token);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (await AnswerAsync(query, tcp: false, _stop.Token) is { } answer)
+                            await socket.SendToAsync(answer, SocketFlags.None, received.RemoteEndPoint, _stop.Token);
+                    }
+                    catch (Exception ex) when (ex is SocketException or ObjectDisposedException or OperationCanceledException)
+                    {
+                        // The asker has gone, or the filter stops.
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogError("A DNS question failed: {Error}", ex.GetType().Name);
+                    }
+                    finally
+                    {
+                        _slots.Release();
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
+            {
+                return;
+            }
+            catch (SocketException)
+            {
+                await Task.Delay(50);
+            }
+        }
+    }
+
+    private async Task ServeTcpAsync(Socket listener)
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                var client = await listener.AcceptAsync(_stop.Token);
+                await _slots.WaitAsync(_stop.Token);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var stream = new NetworkStream(client, ownsSocket: true);
+                        while (true)
+                        {
+                            using var idle = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                            idle.CancelAfter(TcpIdle);
+                            if (await ReadFramedAsync(stream, idle.Token) is not { } query) return;
+                            if (await AnswerAsync(query, tcp: true, _stop.Token) is not { } answer) return;
+                            await WriteFramedAsync(stream, answer, _stop.Token);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException
+                        or OperationCanceledException)
+                    {
+                        // The asker has gone, or the filter stops.
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogError("A DNS question failed: {Error}", ex.GetType().Name);
+                    }
+                    finally
+                    {
+                        _slots.Release();
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
+            {
+                return;
+            }
+            catch (SocketException)
+            {
+                await Task.Delay(50);
+            }
+        }
+    }
+
+    private static async Task WriteFramedAsync(Stream stream, byte[] message, CancellationToken ct)
+    {
+        var framed = new byte[message.Length + 2];
+        BinaryPrimitives.WriteUInt16BigEndian(framed, (ushort)message.Length);
+        message.CopyTo(framed, 2);
+        await stream.WriteAsync(framed, ct);
+    }
+
+    private static async Task<byte[]?> ReadFramedAsync(Stream stream, CancellationToken ct)
+    {
+        var header = new byte[2];
+        if (await stream.ReadAtLeastAsync(header, 2, throwOnEndOfStream: false, ct) < 2) return null;
+        var message = new byte[BinaryPrimitives.ReadUInt16BigEndian(header)];
+        await stream.ReadExactlyAsync(message, ct);
+        return message;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        foreach (var socket in _sockets) socket.Dispose();
+        _sockets.Clear();
+    }
+}

@@ -86,7 +86,7 @@ function Get-ExpectedPayload {
     param([string]$Root)
     $prefix = (Resolve-Path -Path $Root).Path.TrimEnd('\')
     return @(Get-ChildItem -Path $prefix -Recurse -File |
-        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' -and $_.Name -ne 'reset-proxy.bat' } |
+        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' } |
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
