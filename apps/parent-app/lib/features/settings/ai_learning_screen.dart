@@ -185,6 +185,9 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
         // The words or the offer changed while the screen was open. Read them again; a new text needs a new tick.
         ref.invalidate(provider);
         _ticked = false;
+      } else if (action == 'withdraw') {
+        // Two choices can end here, one after the other. The first may be saved already, so ask what is left.
+        ref.invalidate(provider);
       }
       setState(() {
         _saving = false;

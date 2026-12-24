@@ -55,6 +55,7 @@ void main() {
     WidgetTester tester, {
     required FakeRoute get,
     FakeRoute? post,
+    FakeRoute? put,
     String start = aiLearningRoute,
     Locale locale = const Locale('en'),
     Size size = const Size(400, 9000),
@@ -65,7 +66,7 @@ void main() {
       'GET /v1/family/privacy': (_) => {'retention': {'alertDays': 365}},
       'GET $_path': get,
       'POST $_path': post ?? (_) => {'state': 'ok'},
-      'PUT $_oldPath': (_) => {'granted': false},
+      'PUT $_oldPath': put ?? (_) => {'granted': false},
     });
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -184,6 +185,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.calls('PUT', _oldPath), hasLength(1));
     expect(client.calls('POST', _path).single.body['action'], 'withdraw');
+  });
+
+  // Mutants: keep the old answer after the failure, and the old choice is taken back twice; say it is saved anyway.
+  testWidgets('half a turning off: the screen shows what is left, and the next tap takes back only that', (tester) async {
+    var oldYes = true, newYes = true, online = false;
+    final client = await pump(
+      tester,
+      get: (_) => _answer(state: newYes ? 'consented' : 'withdrawn', earlier: oldYes ? 'signup-v1' : null),
+      put: (_) {
+        oldYes = false;
+        return {'granted': false};
+      },
+      post: (_) {
+        if (!online) return const FakeHttpError(503, {'error': 'unavailable'});
+        newYes = false;
+        return {'state': 'withdrawn'};
+      },
+    );
+    await tester.tap(turnOff);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('aiLearningError')), findsOneWidget);
+    expect(client.calls('GET', _path), hasLength(2));
+    expect(find.text('On. You can change this at any time.'), findsOneWidget);
+    expect(find.text('home'), findsNothing);
+
+    online = true;
+    await tester.tap(turnOff);
+    await tester.pumpAndSettle();
+    expect(client.calls('PUT', _oldPath), hasLength(1));
+    expect(client.calls('POST', _path), hasLength(2));
+    expect([oldYes, newYes], [false, false]);
+    expect(find.text('home'), findsOneWidget);
   });
 
   // Mutant: remove `ensureVisible`, and the line stays above the visible part.
