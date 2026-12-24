@@ -294,20 +294,8 @@ variable "api_requests_per_target" {
   }
 }
 
-variable "api_deployment_maximum_percent" {
-  description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
-  type        = number
-  default     = 200
-
-  validation {
-    # The service keeps 100% healthy and ECS rounds down: below 150 a service of 2 tasks could never start a new one.
-    condition     = var.api_deployment_maximum_percent >= 150 && var.api_deployment_maximum_percent <= 200
-    error_message = "api_deployment_maximum_percent must be between 150 and 200."
-  }
-}
-
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056) and from the connections its database allows (production.tfvars.example)."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
   type        = number
   default     = 4
 

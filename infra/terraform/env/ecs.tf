@@ -344,7 +344,7 @@ resource "aws_ecs_service" "api" {
 
   health_check_grace_period_seconds  = 60
   deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = var.api_deployment_maximum_percent
+  deployment_maximum_percent         = 200
 
   # Roll back automatically when a new task definition never becomes healthy.
   deployment_circuit_breaker {
