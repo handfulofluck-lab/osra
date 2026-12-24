@@ -891,6 +891,22 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleTimeZoneCheck => 'Ailenin saat dilimini kontrol edin';
 
   @override
+  String get alertTitleProtectionOnAgain => 'OSRA koruması yeniden açık';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Ailenin saat dilimi değiştirildi ve OSRA $child için yeniden çalışıyor. Her cihazın korunduğunu kontrol edin.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA bu iPhone’u henüz korumuyor. Üzerinde OSRA Kids’i açın ve Ekran Süresi’ne yeniden izin verin.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA bu cihazı henüz korumuyor. Üzerinde OSRA Kids’i açın ve internete bağlı olduğunu kontrol edin.';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return '$zone saat dilimiyle OSRA $child için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.';
   }
@@ -3452,6 +3468,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Uyarı';
+
+  @override
+  String get alertPushTitleGeneric => 'OSRA uyarısı';
 
   @override
   String get alertPushBodyGeneric =>

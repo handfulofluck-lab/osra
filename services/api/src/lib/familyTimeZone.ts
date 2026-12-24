@@ -1,10 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { checkActiveConsent } from "./consent.js";
 import { raiseAlertOnce, type RaiseAlertInput } from "./alerts.js";
 import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
-import { childGate, isUsUnder13, type MarketSignals } from "./marketGate.js";
+import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
+import { childGate, closedByTimeZone, isUsUnder13, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -21,18 +23,12 @@ export type NamedChild = { id: string; displayName: string };
 
 const named = ({ id, displayName }: NamedChild): NamedChild => ({ id, displayName: displayName.trim() || "Child" });
 
-/** Whether the zone alone closes this child: without it the child would be open. */
-function closedByZone(birthDate: Date | null, family: MarketSignals): boolean {
-  return childGate(birthDate, family) !== null
-    && childGate(birthDate, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
-}
-
 /** The children whose protection stopped with a filled zone that the owner has not answered yet. */
 export function awaitingTimeZoneAnswer(
   children: ReadonlyArray<GateChild>, family: MarketSignals,
 ): NamedChild[] {
   if (family.timezoneSource !== "device") return [];
-  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByZone(c.birthDate, family)).map(named);
+  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByTimeZone(c.birthDate, family)).map(named);
 }
 
 export type TimeZoneResult =
@@ -77,7 +73,7 @@ export async function chooseFamilyTimeZone(input: {
     if (opening.length > 0) {
       await tx.child.updateMany({
         where: { id: { in: opening.map((c) => c.id) } },
-        data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null },
+        data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: new Date() },
       });
     }
     // A child the US rule no longer covers is not waiting for consent any more, also if the family moves back.
@@ -87,11 +83,15 @@ export async function chooseFamilyTimeZone(input: {
     if (changed.length > 0) {
       await tx.ruleSet.updateMany({ where: { childId: { in: changed } }, data: { rulesVersion: { increment: 1 } } });
     }
-    return { ok: true as const, family, closing: closing.map(named), changed };
+    return { ok: true as const, family, closing: closing.map(named), opening: opening.map(named), changed };
   });
   if (!outcome.ok) return outcome;
+  // Commands from before an end never act after it, and none of them comes back with a new start.
+  for (const { id } of outcome.closing) await expireEndedCommands(id);
+  for (const { id } of outcome.opening) await expireCommandsBeforeNewStart(id);
   for (const childId of outcome.changed) await publishQuietly(childId);
   if (outcome.closing.length > 0) await tellConfirmed(familyId, outcome.closing, parentId);
+  if (outcome.opening.length > 0) await tellOnAgain(familyId, outcome.opening);
   const { id, timezoneSource } = outcome.family;
   return { ok: true, family: { id, timezone: outcome.family.timezone, timezoneSource } };
 }
@@ -114,7 +114,10 @@ export async function fillFamilyTimeZone(familyId: string, timezone: string): Pr
     const closed = family ? awaitingTimeZoneAnswer(family.children, family) : [];
     if (closed.length === 0) return;
     await prisma.ruleSet.updateMany({ where: { childId: { in: closed.map((c) => c.id) } }, data: { rulesVersion: { increment: 1 } } });
-    for (const { id } of closed) await publishQuietly(id);
+    for (const { id } of closed) {
+      await expireEndedCommands(id);
+      await publishQuietly(id);
+    }
     await askToCheck(familyId, closed, timezone);
   } catch (err) {
     console.error(`[familyTimeZone] follow-up of the filled zone failed family=${familyId}`, err);
@@ -122,7 +125,7 @@ export async function fillFamilyTimeZone(familyId: string, timezone: string): Pr
 }
 
 async function publishQuietly(childId: string): Promise<void> {
-  await publishChildRules(childId, "timezone_changed")
+  await publishChildRules(childId)
     .catch((err: unknown) => console.error(`[familyTimeZone] rules notice failed child=${childId}`, err));
 }
 
@@ -136,7 +139,7 @@ function zoneLabel(timezone: string): string {
 }
 
 /** A failed notice is logged and never undoes the change. */
-async function notify(familyId: string, child: NamedChild, alert: Pick<RaiseAlertInput, "title" | "body" | "bodyKey" | "params" | "metadata" | "excludeParentId">): Promise<void> {
+async function notify(familyId: string, child: NamedChild, alert: Pick<RaiseAlertInput, "title" | "body" | "bodyKey" | "params" | "metadata" | "excludeParentId"> & { severity?: RaiseAlertInput["severity"] }): Promise<void> {
   await raiseAlertOnce({ childId: child.id, familyId, severity: "critical", category: "tamper", ...alert })
     .catch((err: unknown) => console.error(`[familyTimeZone] alert failed child=${child.id}`, err));
 }
@@ -161,6 +164,25 @@ async function tellConfirmed(familyId: string, children: NamedChild[], ownerId: 
       excludeParentId: ownerId,
     });
     for (const { email } of others) await mail(id, timeZoneProtectionEndedEmail(email, { childName: displayName }));
+  }
+}
+
+/**
+ * The owner put the zone right. Every parent was told that OSRA had stopped, so every parent hears that it is back.
+ * Not for a child whose consent is missing: there protection stays off.
+ */
+async function tellOnAgain(familyId: string, children: NamedChild[]): Promise<void> {
+  for (const child of children) {
+    const on = await checkActiveConsent(child.id).then((r) => r.active).catch(() => false);
+    if (!on) continue;
+    await notify(familyId, child, {
+      severity: "info",
+      title: "OSRA protection is on again",
+      body: `The family's time zone was changed, and OSRA works for ${child.displayName} again. Check that each device is protected.`,
+      bodyKey: "alertBodyProtectionOnAgain",
+      params: { child: child.displayName },
+      metadata: { type: "protection_on_again" },
+    });
   }
 }
 

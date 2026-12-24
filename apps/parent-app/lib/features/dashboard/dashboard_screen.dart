@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../children/awaiting_restart_notice.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -404,13 +405,18 @@ class ChildCard extends ConsumerWidget {
                     const SizedBox(height: AppSpace.xs),
                     LiveActivityChip(childId: child.id, activity: live),
                   ],
+                  for (final d in devices.where((d) => d.awaitingRestart))
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
                   const SizedBox(height: AppSpace.sm),
                   Wrap(
                     spacing: AppSpace.sm,
                     runSpacing: AppSpace.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (device != null)
+                      if (device != null && !device.awaitingRestart)
                         Chip(
                           visualDensity: VisualDensity.compact,
                           avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, device.status)),

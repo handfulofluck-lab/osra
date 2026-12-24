@@ -1,15 +1,16 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { updateChildProfile } from "../lib/childProfile.js";
+import { childForParent, updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
+import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { awaitingRestart } from "../lib/deviceRestart.js";
+import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { consentDueAt } from "../lib/unconfirmedChild.js";
-import { checkConsentRecord } from "../lib/consent.js";
-import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
   FAMILY_PREVIEW_SELECT,
@@ -56,6 +57,8 @@ const ChildCreateSchema = z.object({
   displayName: z.string().min(1).max(80),
   // #1372: required. A body with only a year (an older app) is refused, because the date is never guessed.
   birthDate: BirthDateSchema,
+  // Refused rather than ignored, as in an edit: a year next to the date could contradict it.
+  birthYear: z.never().optional(),
   avatarUrl: z.string().url().optional(),
   // Inline VPC payload: when present the child is created together with its
   // ConsentRecord in one transaction (the app's consent-first add-child flow).
@@ -71,6 +74,14 @@ const ChildPatchSchema = z.object({
   // #1372: the owner's answer to "Is this date right?" for a date that ends protection.
   confirmEndsProtection: z.literal(true).optional(),
 });
+
+/**
+ * A child stored before #1372 has no date, and the gate keeps such a child closed. Entering the date is the way out,
+ * so this one edit needs a valid consent record but not an open gate. `updateChildProfile` decides whether it opens.
+ */
+const bringsMissingDate = (req: FastifyRequest): boolean =>
+  (req as unknown as { child?: { birthDate?: Date | null } }).child?.birthDate === null
+  && typeof (req.body as { birthDate?: unknown } | null)?.birthDate === "string";
 
 type AuthedUser = { sub: string; familyId: string };
 
@@ -138,6 +149,9 @@ export async function familyRoutes(app: FastifyInstance) {
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const now = new Date();
+    // Only a child whose protection was off before can have a device that isn't protected yet.
+    const restarted = family.children.filter((c) => c.protectionRestartedAt != null).map((c) => c.id);
+    const running = restarted.length > 0 ? await protectionRunningSince(restarted, now) : null;
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
@@ -171,9 +185,8 @@ export async function familyRoutes(app: FastifyInstance) {
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
         const {
           usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt,
-          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy,
-          consentDueAt: _consentDueAt, ...child
-        } = c;
+          ...child
+        } = childForParent(c);
         return {
           ...child,
           screenTimeTodayMinutes,
@@ -191,6 +204,7 @@ export async function familyRoutes(app: FastifyInstance) {
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
             setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+            ...(running?.has(c.id) && awaitingRestart(d, c.protectionRestartedAt) ? { awaitingRestart: true } : {}),
           })),
         };
       }),
@@ -348,7 +362,7 @@ export async function familyRoutes(app: FastifyInstance) {
         });
         return { child, consent };
       });
-      return reply.code(201).send(created);
+      return reply.code(201).send({ ...created, child: childForParent(created.child) });
     }
 
     // Strict gate (spec §12.5): without inline consent there is no ConsentRecord
@@ -363,6 +377,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const child = (req as unknown as { child: { id?: string } }).child;
     const childId = child?.id;
     if (!childId) return child;
+    const shown = childForParent(child);
     // Issue #475: the parent app needs both halves of "the phone has this change", so they travel with
     // the child rather than as a second round trip the screens could forget.
     const [ruleSet, devices] = await Promise.all([
@@ -370,7 +385,7 @@ export async function familyRoutes(app: FastifyInstance) {
       prisma.device.findMany({ where: { childId }, select: { appliedRulesVersion: true } }),
     ]);
     return {
-      ...child,
+      ...shown,
       rulesVersion: ruleSet?.rulesVersion ?? null,
       // The MINIMUM of the children's devices, because the warning is about a phone that is behind: with
       // two handsets, one having the change is not enough. Null when no device has ever reported, which
@@ -387,7 +402,7 @@ export async function familyRoutes(app: FastifyInstance) {
    * #1372: it also decides the age gate, so a change is checked, recorded and sent to the phones
    * (`updateChildProfile`).
    */
-  app.patch("/children/:id", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ model: "child" }), requireConsent({ param: "id" })] }, async (req, reply) => {
+  app.patch("/children/:id", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ model: "child" }), requireConsent({ param: "id", bringsMissingDate })] }, async (req, reply) => {
     const parsed = ChildPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
@@ -398,7 +413,7 @@ export async function familyRoutes(app: FastifyInstance) {
       const { status, error, otherParents } = result;
       return reply.code(status).send(otherParents === undefined ? { error } : { error, otherParents });
     }
-    return result.child;
+    return childForParent(result.child);
   });
 
   /**
@@ -470,6 +485,12 @@ export async function familyRoutes(app: FastifyInstance) {
       return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
     }
     const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
+    // A new start never brings an old command back. While protection runs, waiting commands are left alone.
+    if (!(await checkActiveConsent(id)).active) {
+      await expireCommandsBeforeNewStart(id);
+      // First the time, then the consent: if the consent isn't stored, protection stays off and the time means nothing.
+      await prisma.child.update({ where: { id }, data: { protectionRestartedAt: new Date() } });
+    }
     const consent = await prisma.consentRecord.create({
       data: {
         childId: id,
@@ -546,6 +567,8 @@ export async function familyRoutes(app: FastifyInstance) {
         data: { revokedAt: now },
       });
     });
+    // A Lock or Pause that still waits must not reach a phone whose protection has ended.
+    await expireEndedCommands(id);
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {
       // Best-effort signal; the 428 on the agent's next poll is the authoritative stop.

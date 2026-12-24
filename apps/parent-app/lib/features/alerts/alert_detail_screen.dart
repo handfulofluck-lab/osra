@@ -14,6 +14,7 @@ import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
+import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
@@ -174,6 +175,7 @@ String formatGeneralAlertBody(
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
+    'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -268,6 +270,9 @@ String formatGeneralAlertBody(
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
+    case 'alertBodyProtectionOnAgain':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyProtectionOnAgain(firstStrongIsolate(child));
     case 'alertBodyTimeZoneCheck':
       final child = stringParam('child');
       final zone = stringParam('zone');
@@ -617,6 +622,13 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// detail screen stays mounted so a subsequent loading/error/stale reload never
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
+
+  @override
+  void initState() {
+    super.initState();
+    final opened = widget.initialAlert;
+    if (opened != null) noteAlertsSeen([opened]);
+  }
 
   @override
   void didUpdateWidget(covariant AlertDetailScreen oldWidget) {
