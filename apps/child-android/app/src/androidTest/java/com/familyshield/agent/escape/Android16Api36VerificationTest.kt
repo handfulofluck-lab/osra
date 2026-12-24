@@ -139,7 +139,7 @@ class Android16Api36VerificationTest {
         }
         val landedHome = device.wait(Until.hasObject(By.pkg(launcherPkg)), 5_000L)
         val afterPkg = device.currentPackageName
-        val focus = EscapeTestSupport.windowFocusSummary(instrumentation)
+        val focus = EscapeTestSupport.focusSummary(instrumentation)
         Log.i(TAG, "CLAIM1A_SETTINGS_GUARD landedHome=$landedHome afterPkg=$afterPkg launcher=$launcherPkg focus=$focus")
         assertTrue("Back on settings PIN gate must land on Home (afterPkg=$afterPkg launcher=$launcherPkg focus=$focus)", landedHome)
         assertFalse("Back on settings PIN gate must NOT reveal Settings ($focus)", afterPkg == "com.android.settings")
@@ -180,7 +180,7 @@ class Android16Api36VerificationTest {
         }
         val landedHome = device.wait(Until.hasObject(By.pkg(launcherPkg)), 5_000L)
         val afterPkg = device.currentPackageName
-        val focus = EscapeTestSupport.windowFocusSummary(instrumentation)
+        val focus = EscapeTestSupport.focusSummary(instrumentation)
         Log.i(TAG, "CLAIM1B_INAPP_GUARD landedHome=$landedHome afterPkg=$afterPkg launcher=$launcherPkg focus=$focus")
         assertTrue("Back on in-app PIN gate must land on Home (afterPkg=$afterPkg launcher=$launcherPkg focus=$focus)", landedHome)
         assertFalse("Back on in-app PIN gate must NOT stay in app ($focus)", afterPkg == ownPkg)
@@ -210,7 +210,7 @@ class Android16Api36VerificationTest {
             stillAlive = !ring.isFinishing && !ring.isDestroyed
         }
         val stillVisible = device.hasObject(By.pkg(ownPkg).text(ringTitle))
-        val focus = EscapeTestSupport.windowFocusSummary(instrumentation)
+        val focus = EscapeTestSupport.focusSummary(instrumentation)
         Log.i(TAG, "CLAIM2_RING stillAlive=$stillAlive stillVisible=$stillVisible focus=$focus")
         assertTrue("RingActivity must not finish on Android 16 Back ($focus)", stillAlive)
         assertTrue("RingActivity title must remain visible after Back ($focus)", stillVisible)
