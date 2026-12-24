@@ -96,6 +96,11 @@
   "phoneChangedBody2": "Jika itu Anda, tidak perlu tindakan apa pun. Jika Anda tidak melakukan perubahan ini, segera atur ulang kata sandi Anda.",
   "childDeletedFallbackChild": "Anak Anda",
   "childDeletedFallbackActor": "Pemilik keluarga",
+  "helpRequestSubjectNamed": "{childName} meminta bantuan",
+  "helpRequestSubjectGeneric": "Anak Anda meminta bantuan",
+  "helpRequestBody1": "Anak Anda mengirim pesan lewat “Minta bantuan” di OSRA Kids. Ini bukan SOS.",
+  "helpRequestBody2": "Demi privasi, pesan tidak ditampilkan di email ini. Anda dapat membacanya di aplikasi OSRA Parent.",
+  "helpRequestCta": "Buka OSRA",
   "childDeletedSubject": "{child} telah dihapus dari keluarga OSRA Anda",
   "childDeletedTitle": "{child} telah dihapus",
   "childDeletedBody": "{who} telah menghapus {child} dari keluarga Anda di OSRA. Data {child} telah dihapus dan ponselnya tidak lagi dilindungi. Jika ini terjadi karena kesalahan, {who} dapat menambahkan {child} kembali dan memasangkan ponselnya.",
@@ -110,5 +115,11 @@
   "servicePauseOffline": "{device} offline sejak {when}. Jika terkunci, perangkat tetap terkunci sampai online lagi.",
   "servicePauseSos": "SOS tetap berfungsi di {device} saat online.",
   "servicePauseCtaPayment": "Perbarui pembayaran",
-  "servicePauseCtaStorePaused": "Buka langganan"
+  "servicePauseCtaStorePaused": "Buka langganan",
+  "protectionEndedTitle": "Perlindungan OSRA telah berakhir",
+  "protectionEndedBody": "{who} mengonfirmasi tanggal lahir yang mengakhiri OSRA untuk {child}. Aturan, Kunci, lokasi, peringatan, dan SOS tidak lagi berfungsi di perangkat {child}.",
+  "timeZoneEndedBody": "Dengan zona waktu keluarga, OSRA berakhir untuk {child}. Aturan, Kunci, lokasi, peringatan, dan SOS tidak lagi berfungsi di perangkat {child}.",
+  "timeZoneCheckTitle": "Periksa zona waktu keluarga",
+  "timeZoneCheckOwnerBody": "Dengan zona waktu {zone}, OSRA telah berhenti untuk {child}. Apakah zona waktu ini benar? Buka aplikasi OSRA untuk menjawab.",
+  "timeZoneCheckBody": "Dengan zona waktu keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta untuk memeriksanya."
 }

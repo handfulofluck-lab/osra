@@ -106,10 +106,12 @@ describe("the Play Developer API client", () => {
       packageName: PACKAGE,
       getAccessToken: async () => "t",
       transport: async () => {
-        throw new Error("ECONNRESET");
+        throw new Error("ECONNRESET at /tokens/secret-token");
       },
     });
-    await expect(offline.verifySubscription("t")).rejects.toBeInstanceOf(PlayUnavailable);
+    await expect(offline.verifySubscription("secret-token")).rejects.toBeInstanceOf(PlayUnavailable);
+    // The reason is logged, and the address asked carries the purchase token.
+    await expect(offline.verifySubscription("secret-token")).rejects.toMatchObject({ reason: "transport" });
   });
 });
 
