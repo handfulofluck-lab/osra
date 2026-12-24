@@ -146,6 +146,7 @@ describe("parental consent revocation and gate enforcement (spec §12.5, ADR-000
         expiresAt: true,
         revokedAt: true,
         thirdPartySharing: true,
+        ageGroup: true,
       },
     });
     await app.close();
