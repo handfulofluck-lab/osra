@@ -171,6 +171,7 @@ public enum RuleStore {
         static let syncedAt = "rules.syncedAt"
         static let appliedRulesVersion = "rules.appliedVersion"
         static let blockedGroupIds = "rules.blockedGroupIds"
+        static let applyOwed = "rules.applyOwed"
     }
 
     /// One routine, with its days already in Foundation's weekday numbering.
@@ -257,6 +258,10 @@ public enum RuleStore {
         defaults?.set(version, forKey: Keys.appliedRulesVersion)
     }
 
+    /// The stored rules are not in force, because the last apply failed (`ScreenTimeStart`).
+    static func applyOwed() -> Bool { defaults?.bool(forKey: Keys.applyOwed) ?? false }
+    static func setApplyOwed(_ owed: Bool) { defaults?.set(owed, forKey: Keys.applyOwed) }
+
     /// Removes every synced rule: on unpairing, and when the server answers 428 (consent withdrawn).
     public static func clear() {
         #if os(iOS)
@@ -271,7 +276,7 @@ public enum RuleStore {
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.bedtimeSkippedFrom, Keys.bedtimeSkippedUntil,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
-                    Keys.appliedRulesVersion, Keys.blockedGroupIds] {
+                    Keys.appliedRulesVersion, Keys.blockedGroupIds, Keys.applyOwed] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -429,9 +434,11 @@ public enum RuleSyncer {
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
                     try applying(rules)
+                    RuleStore.setApplyOwed(false)
                     RuleStore.setAppliedRulesVersion(rules.effectiveRulesVersion)
                     _ = await reportApplied(identity, rules.effectiveRulesVersion)
                 } catch {
+                    RuleStore.setApplyOwed(true)
                     logger.error("rules \(rules.effectiveRulesVersion) stored but not applied: \(String(describing: error), privacy: .public)")
                 }
             }
