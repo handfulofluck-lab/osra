@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -381,7 +382,7 @@ class LockActivity : ComponentActivity() {
         }
     }
 
-    /** "Back at 07:00" or "Tomorrow at 07:00" for bedtime, in the block screen's words; null for a parent's lock. */
+    /** "Back at 07:00" or "Back tomorrow at 07:00" for bedtime, in the block screen's words; null for a parent's lock. */
     private fun bedtimeBackAt(mode: String): String? {
         if (mode != MODE_BEDTIME) return null
         // A lock screen without the time is fine; a lock screen that fails to open is not.
@@ -555,6 +556,8 @@ private fun OverlayScreen(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
     ) {
         val viewportHeight = maxHeight
+        // A 92 dp tile breaks "Calculator" inside the word from about 130 % text, so the apps become a list there.
+        val appsAsList = LocalDensity.current.fontScale >= 1.3f || maxWidth < 292.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -606,7 +609,7 @@ private fun OverlayScreen(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(spaces.md))
-                    alwaysAllowedApps.chunked(3).forEach { rowApps ->
+                    alwaysAllowedApps.chunked(if (appsAsList) 1 else 3).forEach { rowApps ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -614,6 +617,7 @@ private fun OverlayScreen(
                             rowApps.forEach { app ->
                                 AllowedAppIconTile(
                                     app = app,
+                                    asRow = appsAsList,
                                     onClick = { onOpenAllowedApp(app.packageId) },
                                 )
                             }
@@ -696,6 +700,7 @@ private fun OverlayScreen(
 @Composable
 private fun AllowedAppIconTile(
     app: AlwaysAllowedShortcut,
+    asRow: Boolean,
     onClick: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -705,54 +710,70 @@ private fun AllowedAppIconTile(
         1.dp,
         if (palette.cardBorder == OsraTheme.Transparent) palette.border else palette.cardBorder,
     )
+    val picture: @Composable () -> Unit = {
+        if (app.icon != null) {
+            Image(
+                bitmap = app.icon,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(radii.control)),
+            )
+        } else {
+            val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(radii.control))
+                    .background(palette.tint),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.primary,
+                )
+            }
+        }
+    }
+    val name: @Composable (Modifier, TextAlign) -> Unit = { nameModifier, align ->
+        Text(
+            text = app.label,
+            modifier = nameModifier,
+            style = MaterialTheme.typography.labelMedium.copy(
+                textDirection = TextDirection.Unspecified,
+            ),
+            color = palette.ink,
+            textAlign = align,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
     Surface(
-        modifier = Modifier
-            .width(92.dp)
-            .heightIn(min = 92.dp)
+        modifier = (if (asRow) Modifier.fillMaxWidth() else Modifier.width(92.dp).heightIn(min = 92.dp))
             .clip(tileShape)
             .clickable(role = Role.Button, onClick = onClick),
         shape = tileShape,
         color = palette.card,
         border = tileBorder,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (app.icon != null) {
-                Image(
-                    bitmap = app.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(radii.control)),
-                )
-            } else {
-                val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(radii.control))
-                        .background(palette.tint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.primary,
-                    )
-                }
+        if (asRow) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                picture()
+                name(Modifier.weight(1f), TextAlign.Start)
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = app.label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    textDirection = TextDirection.Unspecified,
-                ),
-                color = palette.ink,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                picture()
+                Spacer(modifier = Modifier.height(6.dp))
+                name(Modifier, TextAlign.Center)
+            }
         }
     }
 }

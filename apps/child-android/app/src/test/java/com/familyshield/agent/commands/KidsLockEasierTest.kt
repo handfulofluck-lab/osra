@@ -20,6 +20,7 @@ import java.time.ZonedDateTime
  * - M2: swap or drop one of the three help buttons, or take away its 48 dp -> `the help buttons ...` fails.
  * - M3: let the larger picture push the help buttons down -> `the bigger picture takes its room ...` fails.
  * - M4: drop the letter or the "bedtime is active" line -> `a missing icon or time never leaves a hole` fails.
+ * - M5: say only "Tomorrow at", or put the old tiles back at large text -> `large text and the return line ...` fails.
  */
 class KidsLockEasierTest {
 
@@ -79,6 +80,24 @@ class KidsLockEasierTest {
         assertTrue("bedtime without a time", overlay.contains("text = backAt ?: stringResource(subtitle)"))
         assertTrue("an app without an icon shows its letter", block.contains("text = monogram"))
         assertTrue("the return time is optional", block.contains("comesBack = !copy.backAtValue.isNullOrBlank()"))
+    }
+
+    @Test
+    fun `large text and the return line stay readable for a child`() {
+        val back = mapOf(
+            "" to "Back", "-ar" to "يعود", "-fr" to "Retour", "-tr" to "Yeniden", "-ur" to "دوبارہ",
+            "-in" to "Kembali", "-ms" to "Kembali",
+        )
+        for ((language, word) in back) {
+            val strings = source("src/main/res/values$language/strings.xml")
+            for (key in listOf("c02_back_at_today", "c02_back_at_tomorrow")) {
+                val text = strings.substringAfter("name=\"$key\">").substringBefore("<")
+                assertTrue("$language $key says it comes back: $text", text.contains(word) && text.contains("%1\$s"))
+            }
+        }
+        assertTrue(overlay.contains("appsAsList = LocalDensity.current.fontScale >= 1.3f"))
+        assertTrue(overlay.contains("asRow = appsAsList"))
+        assertTrue(block.contains("if (compactLayout) Arrangement.Top else Arrangement.SpaceBetween"))
     }
 
     @Test

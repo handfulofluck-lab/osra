@@ -386,8 +386,8 @@
     <string name="c02_subtitle_paused_internet">İnternet şu anda duraklatıldı.</string>
     <string name="c02_subtitle_blocked">Bu uygulama aile kuralların gereği engellendi.</string>
     <string name="c02_back_again_label">Yeniden açılış</string>
-    <string name="c02_back_at_today">Bugün saat %1$s</string>
-    <string name="c02_back_at_tomorrow">Yarın saat %1$s</string>
+    <string name="c02_back_at_today">Yeniden açılış: bugün saat %1$s</string>
+    <string name="c02_back_at_tomorrow">Yeniden açılış: yarın saat %1$s</string>
     <string name="c02_still_open_label">Senin için hâlâ açık</string>
     <string name="c02_messages_and_calls">Mesajlar ve aramalar</string>
     <string name="c02_always_open_pill">Her zaman açık</string>

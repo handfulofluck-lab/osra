@@ -233,7 +233,7 @@ object BlockExplainPolicy {
             !bedtimeActive &&
             !schoolActive
 
-        // Only show "Back at HH:mm" (today) or "Tomorrow at HH:mm" (tomorrow). A contiguous chain
+        // Only show "Back at HH:mm" (today) or "Back tomorrow at HH:mm" (tomorrow). A contiguous chain
         // extending past tomorrow omits the card rather than printing the wrong day (Codex #1188 P2).
         val visibleBackAt = backAt?.takeIf { !it.toLocalDate().isAfter(local.toLocalDate().plusDays(1)) }
 

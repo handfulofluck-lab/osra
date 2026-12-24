@@ -760,7 +760,6 @@ class BlockActivity : ComponentActivity() {
             appIcon = appIcon(request.packageId),
             headline = getString(R.string.c02_paused_title, isolatedApp),
             subtitle = subtitle,
-            backAgainLabel = getString(R.string.c02_back_again_label),
             backAtValue = backAtValue,
             stillOpenLabel = getString(R.string.c02_still_open_label),
             stillOpenApps = stillOpenRows,

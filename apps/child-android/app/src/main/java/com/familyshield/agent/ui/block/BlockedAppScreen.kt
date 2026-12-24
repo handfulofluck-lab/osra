@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +80,6 @@ data class BlockedAppCopy(
     val appIcon: ImageBitmap? = null,
     val headline: String,
     val subtitle: String,
-    val backAgainLabel: String,
     val backAtValue: String?,
     val stillOpenLabel: String,
     val stillOpenApps: List<StillOpenAppUi>,
@@ -165,7 +163,8 @@ fun BlockedAppScreen(
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = viewportHeight)
                     .padding(horizontal = spaces.lg, vertical = spaces.lg),
-                verticalArrangement = Arrangement.SpaceBetween,
+                // Large text scrolls: the buttons then follow the card directly instead of sitting at the bottom edge.
+                verticalArrangement = if (compactLayout) Arrangement.Top else Arrangement.SpaceBetween,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,13 +237,10 @@ fun BlockedAppScreen(
                             color = palette.ink,
                             textAlign = TextAlign.Center,
                         )
-                        // Shown only when a deterministic return time exists. TalkBack hears "Back again" first.
+                        // Shown only when a deterministic return time exists; the sentence itself says "back", so TalkBack reads it as it is.
                         if (!copy.backAtValue.isNullOrBlank()) {
                             Text(
                                 text = copy.backAtValue,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "${copy.backAgainLabel} ${copy.backAtValue}"
-                                },
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     textDirection = TextDirection.Unspecified,
                                 ),
