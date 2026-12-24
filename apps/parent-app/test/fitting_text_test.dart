@@ -330,10 +330,8 @@ void main() {
         width: 320,
         scale: 2,
       );
-      final chip = tester.getRect(find.byType(Chip));
-      final text = tester.getRect(find.text('Two words'));
-      // Breaks when the margins go back to the chip: where only they no longer fit, it is one line too low.
-      expect(chip.top <= text.top && chip.bottom >= text.bottom, isTrue, reason: 'width $width: $chip $text');
+      // Breaks when the margins go back to the chip: where only they no longer fit, the second line is cut off.
+      expect(cut(tester), isEmpty, reason: 'width $width');
     }
   });
 }
