@@ -1720,7 +1720,7 @@
   "alertTitlePermissionMissing": "Bir izin eksik",
   "alertBodyPermissionMissing": "OSRA'nın {childName} adlı çocuğunuzun telefonunda şuna ihtiyacı var: {steps}. İzin vermek için o telefonda OSRA Kids'i açın.",
   "alertTitlePhoneBlockedScreen": "Telefon bir OSRA ekranını engelledi",
-  "alertBodyPhoneBlockedScreen": "Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapattı. O telefonda OSRA Kids'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.",
+  "alertBodyPhoneBlockedScreen": "Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapladı. O telefonda OSRA Kids'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.",
   "alertTitleDeviceReplaced": "Bir cihaz yeniden bağlandı",
   "alertTitleComputerPartNotStarted": "OSRA'nın bir bölümü bilgisayarda başlatılamadı",
   "alertBodyComputerPartNotStarted": "OSRA'nın bir bölümü bilgisayarda başlatılamadı. Bir kilit veya sınır etkinse ve bu durum devam ederse OSRA, korumayı sürdürmek için bilgisayarı kilitler.",

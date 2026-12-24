@@ -6297,7 +6297,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyRestrictionNotSaved =>
-      'OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Il ou elle s’applique toujours, et OSRA continue d’essayer de l’enregistrer.';
+      'OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Ce verrouillage ou cette limite s’applique toujours, et OSRA continue d’essayer de l’enregistrer.';
 
   @override
   String get changePasswordMenu => 'Modifier le mot de passe';

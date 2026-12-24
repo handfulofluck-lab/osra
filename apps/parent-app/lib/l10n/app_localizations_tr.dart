@@ -6199,7 +6199,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyPhoneBlockedScreen =>
-      'Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapattı. O telefonda OSRA Kids\'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.';
+      'Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapladı. O telefonda OSRA Kids\'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.';
 
   @override
   String get alertTitleDeviceReplaced => 'Bir cihaz yeniden bağlandı';

@@ -3795,7 +3795,7 @@
   "alertTitleComputerLocked": "OSRA a verrouillé l’ordinateur",
   "alertBodyComputerLocked": "Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.",
   "alertTitleRestrictionNotSaved": "Un verrouillage ou une limite n’a pas pu être enregistré sur l’ordinateur",
-  "alertBodyRestrictionNotSaved": "OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Il ou elle s’applique toujours, et OSRA continue d’essayer de l’enregistrer.",
+  "alertBodyRestrictionNotSaved": "OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Ce verrouillage ou cette limite s’applique toujours, et OSRA continue d’essayer de l’enregistrer.",
   "childLocationAtPlace": "À {place}",
   "childLocationNearPlace": "Près de {place}",
   "changePasswordMenu": "Modifier le mot de passe",
