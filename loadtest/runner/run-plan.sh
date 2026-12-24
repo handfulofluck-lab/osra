@@ -34,7 +34,8 @@ for v in CLUSTER API_TASKDEF K6_TASKDEF SUBNETS API_SG K6_SG LOG_GROUP DEADLINE_
 done
 DEADLINE_EPOCH=$(date -u -d "${DEADLINE_UTC}Z" +%s) || { echo "runner: bad DEADLINE_UTC '$DEADLINE_UTC'" >&2; exit 2; }
 K6_REF=${K6_REF:-main}
-LOCAL_LOG=/tmp/progress.log
+TMP=${TMPDIR:-/tmp}
+LOCAL_LOG=$TMP/progress.log
 : >"$LOCAL_LOG"
 
 now() { date -u +%s; }
@@ -138,8 +139,8 @@ api_ready() {
     IFS= read -r line <&3 && [[ $line == "HTTP/1."?" 200"* ]]' probe "${hostport%%:*}" "$([[ $hostport == *:* ]] && echo "${hostport##*:}" || echo 80)" 2>/dev/null
 }
 
-db_state() { # "status zone", empty when AWS does not answer
-  aws rds describe-db-instances --db-instance-identifier "$RDS_ID" \
+db_state() { # "status zone", empty when AWS does not answer. One short try: the watch on the API waits for it.
+  AWS_MAX_ATTEMPTS=1 aws --cli-connect-timeout 3 --cli-read-timeout 5 rds describe-db-instances --db-instance-identifier "$RDS_ID" \
     --query 'DBInstances[0].[DBInstanceStatus,AvailabilityZone]' --output text 2>/dev/null | tr '\t' ' ' || true
 }
 
@@ -157,8 +158,10 @@ drill_evidence() { # $1 = request epoch; sets UNHEALTHY and POOLS, empty when un
 # Forces the failover and watches the database's status and the API once a second. All times are what this task saw,
 # in UTC. `api_after_db_s` is the number the runbook's goal is about; it is 0 when the API was back first, which can
 # happen because RDS reports `available` a little after the database takes connections again.
+# A call can take seconds, so both ends are taken where they cannot shorten that number: an answer of the API counts
+# from when it arrived, the database's return from when it was asked.
 failover_drill() { # $1 = step label
-  local label=$1 i t state status zone_before zone_after requested limit seen_away="" db_at="" degraded_at="" ok_since="" misses=0
+  local label=$1 i t asked state status zone_before zone_after requested limit seen_away="" db_at="" degraded_at="" ok_since="" misses=0
   local next_db=0 recovered="" after_db="" verdict reason
   if [ -z "${API_URL:-}" ] || [ -z "${RDS_ID:-}" ]; then
     outcome "$label" failover inconclusive reason=not_configured; return
@@ -180,19 +183,21 @@ failover_drill() { # $1 = step label
   limit=$((requested + DRILL_LIMIT_S))
   [ "$limit" -le $((DEADLINE_EPOCH - 60)) ] || limit=$((DEADLINE_EPOCH - 60))
   while :; do
-    t=$(now)
-    [ "$t" -lt "$limit" ] || break
+    [ "$(now)" -lt "$limit" ] || break
     if api_ready; then
+      t=$(now)
+      [ "$t" -lt "$limit" ] || break
       [ -n "$ok_since" ] || ok_since=$t
     else
+      t=$(now)
       misses=$((misses + 1)); ok_since=""
       [ -n "$degraded_at" ] || { degraded_at=$t; log "FAILOVER: the API misses its first answer"; }
     fi
     if [ -z "$db_at" ] && [ "$t" -ge "$next_db" ]; then
-      next_db=$((t + 3)); state=$(db_state); status=${state%% *}
+      asked=$(now); next_db=$((asked + 3)); state=$(db_state); status=${state%% *}
       # RDS still says `available` for some seconds after the request: only a return counts.
       if [ -n "$status" ] && [ "$status" != available ]; then seen_away=1
-      elif [ "$status" = available ] && [ -n "$seen_away" ]; then db_at=$t; log "FAILOVER: $RDS_ID available again"; fi
+      elif [ "$status" = available ] && [ -n "$seen_away" ]; then db_at=$asked; log "FAILOVER: $RDS_ID available again"; fi
     fi
     if [ -n "$db_at" ]; then
       if [ -n "$degraded_at" ] && [ -n "$ok_since" ] && [ $((t - ok_since)) -ge "$STEADY_S" ]; then recovered=$ok_since; break; fi
@@ -244,8 +249,8 @@ metrics() { # $1 = step label, $2 = start epoch. ALB p95 / 5xx, API and RDS CPU 
         aws cloudwatch get-metric-statistics --namespace AWS/NATGateway --metric-name "$m" --dimensions Name=NatGatewayId,Value="$nat"           --start-time "$s" --end-time "$e" --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text | sed "s/^/nat_$m /"
       done
     done
-  } >/tmp/metrics.txt 2>&1
-  put /tmp/metrics.txt "$1.metrics.txt"
+  } >"$TMP/metrics.txt" 2>&1
+  put "$TMP/metrics.txt" "$1.metrics.txt"
 }
 
 k6_run() { # $1 = label, $2 = scenario, $3 = families, $4 = generators, $5 = K=V,K=V
@@ -283,15 +288,15 @@ k6_collect() { # $1 = label, $2 = start epoch, $3 = generators asked for, rest =
   shift 3
   local arns=("$@")
   out=$(wait_tasks "${arns[@]}")
-  printf '%s\n' "$out" >/tmp/"$label".exit
-  put /tmp/"$label".exit "$label.exitcodes.txt"
+  printf '%s\n' "$out" >"$TMP/$label.exit"
+  put "$TMP/$label.exit" "$label.exitcodes.txt"
   # The k6 summaries stay in their own streams (k6/k6/<task id>); `loadtest.sh results` copies them out.
   log "$label generators: $(for a in "${arns[@]}"; do printf '%s ' "${a##*/}"; done)"
   metrics "$label" "$started"
   # k6 exits 99 when a threshold fails: that is a result, not a runner error.
   log "END $label: exit codes $(printf '%s\n' "$out" | awk '{print $2}' | sort | uniq -c | tr -s ' \n' ' ')"
-  crossed=$(awk '$2 == 99 { n++ } END { print n + 0 }' /tmp/"$label".exit)
-  other=$(awk '$2 != 0 && $2 != 99 { n++ } END { print n + 0 }' /tmp/"$label".exit)
+  crossed=$(awk '$2 == 99 { n++ } END { print n + 0 }' "$TMP/$label.exit")
+  other=$(awk '$2 != 0 && $2 != 99 { n++ } END { print n + 0 }' "$TMP/$label.exit")
   outcome "$label" run "$([ "$other" -eq 0 ] && [ "${#arns[@]}" -eq "$gens" ] && echo ok || echo failed)" \
     generators="${#arns[@]}" wanted="$gens" thresholds_crossed="$crossed" ended_early="$other"
 }

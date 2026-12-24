@@ -59,7 +59,9 @@ Every step except `sleep` ends with a line `OUTCOME {json}`: `ok`, `failed`, `re
 `inconclusive`. The last line and the exit code give the whole plan: 0 passed, 1 not passed, 3 inconclusive. The
 `failover` line carries, in UTC, the request, the database available again, the API's first missed answer and its
 recovery (the first good `/health/ready` of a full minute without a miss), and `api_after_db_s`, which must be at
-most 120. It also counts the load balancer's `unhealthy` events and the pools the API replaced itself, which tells a
+most 120. An answer counts from when it arrived, the database from when it was asked, so a slow call never makes that
+number smaller. The database is asked about every three seconds, so the number can be a few seconds too small. The
+line also counts the load balancer's `unhealthy` events and the pools the API replaced itself, which tells a
 self-repair from ECS replacing stuck tasks. When the API is not ready before the drill, no failover is forced. When
 the database was never seen away or the API never missed an answer, the drill is inconclusive, not passed. Latency
 and traffic back at normal are read from the `metrics.txt` lines of the background run (one point a minute).

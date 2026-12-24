@@ -3,7 +3,8 @@
 //
 // Mutants, each caught below: count the first `available` as the database's return; take the API's first good answer
 // as recovery instead of a steady minute; let a refused or skipped step end with exit 0; force the failover although
-// the API was not ready before.
+// the API was not ready before; take the API's answer from when it was asked, or the database's from when it arrived;
+// count an answer that arrives after the watch has ended.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,14 +28,23 @@ exec "$REAL_DATE" -u -d "@$(cat "$F/clock")" "\${@: -1}"`,
 [ -f "$F/rebooted" ] || exit "$API_BEFORE"
 t=$(( $(cat "$F/clock") - $(cat "$F/rebooted") ))
 for w in $API_BAD; do [ "$t" -ge "\${w%-*}" ] && [ "$t" -lt "\${w#*-}" ] && exit 1; done
+# API_SLOW "from:seconds": the first good answer asked for at or after \`from\` takes that long.
+if [ -n "$API_SLOW" ] && [ "$t" -ge "\${API_SLOW%:*}" ] && [ ! -f "$F/slow" ]; then
+  touch "$F/slow"; echo $(( $(cat "$F/clock") + \${API_SLOW#*:} )) >"$F/clock"
+fi
 exit 0`,
-  aws: `echo "$1 $2" >>"$F/calls"
+  aws: `while [ "\${1#--cli-}" != "$1" ]; do shift 2; done
+echo "$1 $2" >>"$F/calls"
 case "$1 $2" in
   "rds describe-db-instances")
     [ -f "$F/rebooted" ] || { printf 'available\\tzone-a\\n'; exit; }
     t=$(( $(cat "$F/clock") - $(cat "$F/rebooted") ))
     if [ "$t" -ge "\${DB_AWAY%-*}" ] && [ "$t" -lt "\${DB_AWAY#*-}" ]; then printf 'rebooting\\tzone-a\\n'
-    elif [ "$t" -lt "\${DB_AWAY#*-}" ]; then printf 'available\\tzone-a\\n'; else printf 'available\\tzone-b\\n'; fi ;;
+    elif [ "$t" -lt "\${DB_AWAY#*-}" ]; then printf 'available\\tzone-a\\n'
+    else
+      printf 'available\\tzone-b\\n'
+      [ -f "$F/db-back" ] || { touch "$F/db-back"; echo $(( $(cat "$F/clock") + DB_SLOW )) >"$F/clock"; }
+    fi ;;
   "rds reboot-db-instance") [ -z "$REFUSE" ] || { echo denied >&2; exit 254; }; cp "$F/clock" "$F/rebooted" ;;
   "ecs run-task") echo "arn:task/one" ;;
   "ecs describe-tasks") case "$*" in *length*) echo 0 ;; *) printf 'arn:task/one\\t%s\\tdone\\n' "$K6_EXIT" ;; esac ;;
@@ -54,10 +64,10 @@ async function run(plan, env = {}) {
     writeFileSync(join(dir, "calls"), "");
     const child = spawn("bash", ["-c", readFileSync(RUNNER, "utf8")], {
       env: {
-        PATH: `${dir}:${process.env.PATH}`, F: dir, REAL_DATE: "/bin/date", REAL_TIMEOUT: "/usr/bin/timeout",
+        PATH: `${dir}:${process.env.PATH}`, F: dir, TMPDIR: dir, REAL_DATE: "/bin/date", REAL_TIMEOUT: "/usr/bin/timeout",
         CLUSTER: "c", API_TASKDEF: "a", K6_TASKDEF: "k", SUBNETS: "s", API_SG: "g", K6_SG: "g", LOG_GROUP: "l", SERVICE: "svc",
         RDS_ID: "db", API_URL: "http://lb.test", RUN_ID: "R1", PLAN: plan, DEADLINE_UTC: "2026-12-01T14:00:00",
-        API_BEFORE: "0", API_BAD: "", DB_AWAY: "10-90", K6_EXIT: "0", REFUSE: "", REAL_PROBE: "", ...env,
+        API_BEFORE: "0", API_BAD: "", API_SLOW: "", DB_SLOW: "0", DB_AWAY: "10-90", K6_EXIT: "0", REFUSE: "", REAL_PROBE: "", ...env,
       },
     });
     let out = "";
@@ -100,6 +110,24 @@ test("recovered later than two minutes after the database: not passed", async ()
   assert.equal(r.code, 1);
   assert.deepEqual([r.drill.outcome, r.drill.reason], ["failed", "recovered_too_late"]);
   assert.ok(r.drill.api_after_db_s > 200);
+});
+
+test("a slow first good answer counts from when it arrived, not from when it was asked", async () => {
+  const r = await drill({ API_BAD: "10-209", API_SLOW: "209:4" });
+  assert.deepEqual([r.code, r.drill.outcome, r.drill.reason], [1, "failed", "recovered_too_late"]);
+  assert.equal(r.drill.api_recovered_at, at(2 + 213));
+});
+
+test("a slow answer about the database does not shorten the API's time", async () => {
+  const r = await drill({ API_BAD: "10-214", DB_SLOW: "6" });
+  near(r.drill.db_available_at, 90);
+  assert.deepEqual([r.code, r.drill.outcome, r.drill.reason], [1, "failed", "recovered_too_late"]);
+});
+
+test("an answer that arrives after the watch has ended does not complete the steady minute", async () => {
+  // The watch ends at 10:04:24, 262 s after the request; the answer asked for at 259 s arrives at 263 s.
+  const r = await drill({ API_BAD: "12-200", API_SLOW: "259:4", DEADLINE_UTC: "2026-12-01T10:05:24" });
+  assert.deepEqual([r.code, r.drill.outcome, r.drill.reason], [1, "timed_out", "api_not_back"]);
 });
 
 test("one good answer between misses is not recovery", async () => {
