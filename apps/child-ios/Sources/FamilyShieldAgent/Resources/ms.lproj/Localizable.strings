@@ -63,7 +63,7 @@
 "pin_new_field" = "PIN baharu (4-8 digit)";
 "pin_repeat_field" = "Ulang PIN";
 "pin_save" = "Simpan PIN";
-"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau menggandingkan telefon ini semula.";
+"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau memautkan telefon ini semula.";
 "pin_set_footer" = "Untuk ibu bapa sahaja. PIN melindungi kumpulan apl dan penggandingan semula pada telefon ini. Ia kekal pada telefon ini dan tidak pernah dihantar ke mana-mana.";
 "pin_mismatch" = "Kedua-dua PIN tidak sama.";
 "pin_save_failed" = "PIN tidak dapat disimpan. Cuba lagi.";
