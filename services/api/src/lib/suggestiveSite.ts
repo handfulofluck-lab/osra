@@ -114,7 +114,6 @@ async function modelSuggestsAdultSite(domain: string, childId: string, deviceId:
     const analysis = await analyzeContentCapture({
       text: domain,
       context: "web",
-      childAge: undefined,
       familyId: child.familyId,
       timeZone,
       qa,

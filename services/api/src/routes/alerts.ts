@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Alert } from "@prisma/client";
 import { z } from "zod";
+import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
@@ -38,6 +39,7 @@ import { guardianPermissions, requireFamily, requireGuardianRead, requireParent,
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
+import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
@@ -106,7 +108,7 @@ const InternalAlertSchema = z.object({
   attemptCount: z.number().int().min(1).max(10_000).optional(),
 });
 
-type AuthedUser = { familyId: string };
+type AuthedUser = { sub: string; familyId: string };
 
 function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
   switch (reason) {
@@ -170,7 +172,10 @@ export async function alertsRoutes(app: FastifyInstance) {
     const items = located.map((item) =>
       withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
     );
-    return { items, meta: { total, page: query.page, limit: query.limit } };
+    // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
+    // is no "Ask for help" message for this parent, and is absent while the feature is off.
+    const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
+    return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
   /**
@@ -329,7 +334,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       if ((transitioned?.count ?? 0) > 0) {
         shouldBroadcastAck = true;
-        const { sub } = req.user as AuthedUser & { sub?: string };
+        const { sub } = req.user as Partial<AuthedUser>;
         const parent = sub
           ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
           : null;
@@ -484,6 +489,11 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") {
         return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
       }
+    }
+
+    // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
+    if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
+      return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
     }
 
     if (auth.device) {

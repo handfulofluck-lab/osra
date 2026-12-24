@@ -504,7 +504,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get childNameLabel => 'اسم الطفل';
 
   @override
-  String get birthYearLabel => 'سنة الميلاد';
+  String get birthDateLabel => 'تاريخ الميلاد';
+
+  @override
+  String get birthDateHelp =>
+      'تعتمد قواعد العمر في تطبيق أسرة على هذا التاريخ.';
+
+  @override
+  String get birthDateRequired =>
+      'اختر تاريخ ميلاد طفلك. تطبيق أسرة مخصّص للأطفال دون 18 عامًا.';
+
+  @override
+  String get birthDateMissing => 'تاريخ الميلاد غير مُدخل';
 
   @override
   String get childFallback => 'الطفل';
@@ -534,8 +545,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get editRules => 'تعديل القواعد';
 
   @override
-  String bornYear(int year) {
-    return 'مواليد $year';
+  String bornOn(String date) {
+    return 'تاريخ الميلاد: $date';
   }
 
   @override
@@ -860,11 +871,95 @@ class AppLocalizationsAr extends AppLocalizations {
       'حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.';
 
   @override
-  String get p04AgeLabel => 'العمر';
+  String get editBirthDateTitle => 'تصحيح تاريخ الميلاد';
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'أدخل عمرًا من $min إلى $max.';
+  String get editBirthDateNote =>
+      'تعتمد قواعد العمر في تطبيق أسرة على هذا التاريخ، لذلك قد يؤدي تغييره إلى تشغيل ميزات أو إيقافها. يحتفظ التطبيق بسجل لهذا التغيير.';
+
+  @override
+  String editBirthDateLocked(String email) {
+    return 'لا يمكن تغيير تاريخ الميلاد هذا هنا. راسلنا على $email للمساعدة.';
+  }
+
+  @override
+  String get editBirthDateWouldEnd =>
+      'هذا التاريخ يُنهي استخدام تطبيق أسرة لهذا الطفل، لذلك لم يُحفظ. تحقّق من التاريخ. مدير العائلة فقط يمكنه تأكيده.';
+
+  @override
+  String get endOsraTitle => 'هل هذا التاريخ صحيح؟';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return 'مع تاريخ الميلاد $date، ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها. لا يمكنك إعادة التاريخ السابق من التطبيق.';
+  }
+
+  @override
+  String get endOsraZoneTitle => 'هل هذه المنطقة الزمنية صحيحة؟';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'مع المنطقة الزمنية $zone، ينتهي استخدام تطبيق أسرة لـ$children. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'إنهاء استخدام تطبيق أسرة لـ$child';
+  }
+
+  @override
+  String get endOsraConfirmChildren =>
+      'إنهاء استخدام تطبيق أسرة لهؤلاء الأطفال';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'تحقّق من المنطقة الزمنية للعائلة';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'عادت حماية تطبيق أسرة';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'تم تغيير المنطقة الزمنية للعائلة، وعاد تطبيق أسرة إلى العمل لـ$child. تحقّق من أن كل جهاز محمي.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'تطبيق أسرة لا يحمي جهاز آيفون هذا بعد. افتح تطبيق أسرة للأطفال عليه، واسمح له مرة أخرى بالوصول إلى «مدة استخدام الجهاز».';
+
+  @override
+  String get awaitingRestartDevice =>
+      'تطبيق أسرة لا يحمي هذا الجهاز بعد. افتح تطبيق أسرة للأطفال عليه وتأكد من اتصاله بالإنترنت.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'مع المنطقة الزمنية $zone، توقّف تطبيق أسرة عن العمل لـ$child. هل هذه المنطقة الزمنية صحيحة؟ افتح تطبيق أسرة للإجابة.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'مع المنطقة الزمنية للعائلة، توقّف تطبيق أسرة عن العمل لـ$child. طُلب من مدير العائلة التحقّق منها.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'مع المنطقة الزمنية للعائلة، ينتهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
+  }
+
+  @override
+  String get endOsraOthersTold => 'سيُبلَّغ أولياء الأمور الآخرون.';
+
+  @override
+  String get endOsraConfirm => 'إنهاء استخدام تطبيق أسرة لهذا الطفل';
+
+  @override
+  String get goBack => 'رجوع';
+
+  @override
+  String get alertTitleProtectionEnded => 'انتهت حماية تطبيق أسرة';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return 'تم تأكيد تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child بقرار من $who. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
   }
 
   @override
@@ -2557,21 +2652,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'أدخل اسم طفلك وسنة ميلاده، ثم اختر الطريقة التي قدّمت بها موافقة الوالدين. لا يمكن إضافة الطفل قبل تسجيل الموافقة.';
+      'أدخل اسم طفلك وتاريخ ميلاده، ثم اختر الطريقة التي قدّمت بها موافقة الوالدين. لا يمكن إضافة الطفل قبل تسجيل الموافقة.';
 
   @override
   String get onboardingChildNameRequired => 'أدخل اسم طفلك.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'أدخل سنة ميلاد بين 1900 وهذا العام.';
 
   @override
   String get onboardingAddChildContinue => 'إضافة الطفل والمتابعة';
 
   @override
   String get onboardingChildPrivacy =>
-      'يُخزَّن اسم طفلك وسنة ميلاده على خادم عائلتك. يُستخدمان فقط للحماية والتقارير.';
+      'يُخزَّن اسم طفلك وتاريخ ميلاده على خادم عائلتك. يُستخدم الاسم فقط للحماية والتقارير. ويُستخدم تاريخ الميلاد فقط لتطبيق قواعد العمر ولإنهاء الحماية عندما يبلغ طفلك سن الرشد.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2587,7 +2678,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'تعذّرت إضافة هذا الطفل. تحقّق من الاسم وسنة الميلاد ثم حاول مرة أخرى.';
+      'تعذّرت إضافة هذا الطفل. تحقّق من الاسم وتاريخ الميلاد ثم حاول مرة أخرى.';
 
   @override
   String get onboardingChildFailed =>
@@ -3555,6 +3646,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'تنبيه';
+
+  @override
+  String get alertPushTitleGeneric => 'تنبيه من تطبيق أسرة';
 
   @override
   String get alertPushBodyGeneric =>
@@ -6993,4 +7087,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'تعذّر تحميل إعداد البحث الحالي.';
+
+  @override
+  String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
+
+  @override
+  String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
 }
