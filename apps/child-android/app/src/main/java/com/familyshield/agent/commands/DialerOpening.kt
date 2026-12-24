@@ -7,15 +7,25 @@ package com.familyshield.agent.commands
  */
 class DialerOpening {
     @Volatile private var tappedAtMs: Long? = null
+    @Volatile private var openedAtMs: Long? = null
 
     fun tapped(nowElapsedMs: Long) {
         tappedAtMs = nowElapsedMs
+        openedAtMs = nowElapsedMs
     }
 
     /** The dialer is in front, so from here on the normal rule for the dialer applies. */
     fun seen() {
         tappedAtMs = null
     }
+
+    /** The child went on from the dialer to something else. */
+    fun left() {
+        openedAtMs = null
+    }
+
+    /** How long ago the dialer was opened from here, or null when there was none or the child left it. */
+    fun sinceOpenedMs(nowElapsedMs: Long): Long? = openedAtMs?.let { nowElapsedMs - it }?.takeIf { it >= 0L }
 
     /** What is left of the wait, or 0 when there is none. */
     fun remainingMs(nowElapsedMs: Long): Long {
