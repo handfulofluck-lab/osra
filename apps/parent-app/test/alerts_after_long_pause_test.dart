@@ -80,6 +80,9 @@ class SignInServer implements HttpClientAdapter {
   final loggedOut = <String>[];
   bool accountSignedOut = false;
 
+  /// An answer to a renewal instead of the usual one, given before (`usesToken` false) or after the token is used.
+  ({int status, Object? body, bool usesToken})? renewalAnswer;
+
   /// Runs in the middle of a renewal, before (`true`) or after the token is used up.
   FutureOr<void> Function(bool before)? onRenewal;
 
@@ -123,6 +126,13 @@ class SignInServer implements HttpClientAdapter {
     if (options.path == '/v1/auth/token/refresh') {
       final token = (options.data as Map)['refreshToken'] as String;
       renewals.add(token);
+      final answer = renewalAnswer;
+      ResponseBody given() => answer!.body == null
+          ? ResponseBody.fromString('<html>', answer.status, headers: {
+              Headers.contentTypeHeader: ['text/html']
+            })
+          : _json(answer.status, answer.body!);
+      if (answer != null && !answer.usesToken) return given();
       await onRenewal?.call(true);
       if (used.contains(token)) {
         accountSignedOut = true;
@@ -133,6 +143,7 @@ class SignInServer implements HttpClientAdapter {
       }
       used.add(token);
       await onRenewal?.call(false);
+      if (answer != null) return given();
       return _json(200, {'token': jwt(), 'refreshToken': refreshToken()});
     }
     return accepts(options.headers['Authorization'] as String?)
@@ -289,6 +300,37 @@ void main() {
       });
     });
 
+    // Mutant: read an error of the storage as "signed out".
+    test('a storage that cannot be read is heard, an SOS as an SOS', () {
+      fakeAsync((time) {
+        Future<String?> broken() => Future.error(PlatformException(code: 'keystore'));
+        final other = push(time, refused, readJwt: broken);
+        final sos = push(time, refused, sos: true, readJwt: broken);
+        final stuck = push(time, refused, readJwt: () => Completer<String?>().future);
+        time.elapse(const Duration(minutes: 1));
+        expect(other.shown.map((r) => r.title), [en.alertPushTitleGeneric]);
+        expect(sos.shown.map((r) => r.title), [en.alertTitleSos]);
+        expect(stuck.shown.map((r) => r.title), [en.alertPushTitleGeneric]);
+        for (final shade in [other, sos, stuck]) {
+          expect(shade.heardAt.single, lessThan(const Duration(seconds: 10)));
+        }
+      });
+    });
+
+    test('a storage that works at the second try brings the alert itself', () {
+      fakeAsync((time) {
+        var tries = 0;
+        final shade = push(
+          time,
+          (_) async => AlertFetchOk([alertOf('a')]),
+          readJwt: () async =>
+              tries++ == 0 ? throw PlatformException(code: 'keystore') : 'sign-in',
+        );
+        time.elapse(const Duration(minutes: 1));
+        expect(shade.shown.map((r) => r.alertId), ['a']);
+      });
+    });
+
     test('with the app open, the wake waits for the app to renew', () {
       fakeAsync((time) {
         var jwt = 'old';
@@ -375,6 +417,23 @@ void main() {
       calls.clear();
       await FlutterLocalNotifier.dismissUnreadNotices();
       expect(calls.where((c) => c.method == 'cancel'), hasLength(2));
+    });
+
+    test('a damaged sign-in record is heard, and no record is silent',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      FlutterSecureStorage.setMockInitialValues(
+          {'parent_session_pair_v1': 'damaged'});
+      final server = SignInServer(DateTime.now());
+      expect(await (await buildWake(httpClientAdapter: server)).run(sos: true),
+          WakeOutcome.failed);
+      expect(shown().map((r) => r['title']), [en.alertTitleSos]);
+      calls.clear();
+      FlutterSecureStorage.setMockInitialValues({});
+      expect(await (await buildWake(httpClientAdapter: server)).run(sos: true),
+          WakeOutcome.signedOut);
+      expect(shown(), isEmpty);
     });
 
     test('only an app on the screen answers a notice or marks an alert as seen',
@@ -510,6 +569,46 @@ void main() {
       expect(refusals, 1);
       expect(await store.readAccess(0), isNull);
     });
+
+    // Mutant: put the token back after every 4xx and every 503.
+    for (final (status, error) in [
+      (503, 'temporarily_unavailable'),
+      (400, 'invalid_input'),
+    ]) {
+      test('$status $error may come after the token was used: it is not sent again',
+          () async {
+        server.now = server.now.add(const Duration(days: 2));
+        server.renewalAnswer =
+            (status: status, body: {'error': error}, usesToken: true);
+        await open().renewSessionIfOld();
+        server.renewalAnswer = null;
+        server.now = server.now.add(const Duration(hours: 2));
+        await open().renewSessionIfOld();
+        expect(server.renewals, hasLength(1));
+        expect(server.accountSignedOut, isFalse);
+        expect(await signInWorks(), isTrue);
+        expect(refusals, 0);
+      });
+    }
+
+    for (final (status, body) in [
+      (429, {'error': 'rate_limited'}),
+      (503, {'error': 'overloaded'}),
+      (503, null),
+    ]) {
+      test('$status ${body?['error'] ?? 'of the balancer'} leaves the token unused: it works later',
+          () async {
+        server.now = server.now.add(const Duration(days: 2));
+        server.renewalAnswer = (status: status, body: body, usesToken: false);
+        await open().renewSessionIfOld();
+        server.renewalAnswer = null;
+        await open().renewSessionIfOld();
+        expect(server.renewals, hasLength(2));
+        expect(server.used, hasLength(1));
+        expect(server.accountSignedOut, isFalse);
+        expect(await signInWorks(), isTrue);
+      });
+    }
 
     test('the app is closed in the middle: the token is not sent again',
         () async {

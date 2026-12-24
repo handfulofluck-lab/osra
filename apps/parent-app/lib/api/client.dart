@@ -201,11 +201,17 @@ class ApiClient {
     return null;
   }
 
-  /// Whether a failed renewal certainly left the refresh token unused: the connection never opened, or the server
-  /// answered with a refusal, which it sends before it uses the token (503 is the balancer's "no server").
+  /// Whether a failed renewal certainly left the refresh token unused: the connection never opened, or the answer
+  /// is one that is given before the server looks at the token: too many requests, `overloaded`, or a 503 of the
+  /// balancer, which has no body of ours. The server uses the token before it reads the parent, so every other
+  /// answer, `temporarily_unavailable` and `invalid_input` included, may come after it was used.
   static bool _leftTokenUnused(DioException e) {
     final status = e.response?.statusCode;
-    if (status != null) return (status >= 400 && status < 500) || status == 503;
+    if (status != null) {
+      final body = e.response?.data;
+      return status == 429 ||
+          (status == 503 && (body is! Map || body['error'] == 'overloaded'));
+    }
     return e.type == DioExceptionType.connectionTimeout ||
         (e.type == DioExceptionType.connectionError && e.error is SocketException);
   }

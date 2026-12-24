@@ -54,27 +54,26 @@ Map<String, Object?>? _decodePair(String? raw) {
   }
 }
 
+/// The stored sign-in for a background wake, or null when nobody is signed in on this phone. Throws when the
+/// storage cannot be read or its record makes no sense: that does not mean signed out (osra#2088).
 Future<String?> readSessionAccessToken(
   FlutterSecureStorage storage, {
   int? expectedGeneration,
 }) async {
-  try {
-    final raw = await storage.read(key: _sessionPairKey);
-    if (raw != null) {
-      final pair = _decodePair(raw);
-      if (pair == null ||
-          pair.isEmpty ||
-          (expectedGeneration != null &&
-              pair['generation'] != expectedGeneration)) {
-        return null;
-      }
-      return pair['access'] as String?;
+  final raw = await storage.read(key: _sessionPairKey);
+  if (raw != null) {
+    final pair = _decodePair(raw);
+    if (pair == null || pair.isEmpty) {
+      throw StateError('session_storage_unreadable');
     }
-    if (expectedGeneration != null && expectedGeneration != 0) return null;
-    return await storage.read(key: 'jwt');
-  } catch (_) {
-    return null;
+    if (expectedGeneration != null &&
+        pair['generation'] != expectedGeneration) {
+      return null;
+    }
+    return pair['access'] as String?;
   }
+  if (expectedGeneration != null && expectedGeneration != 0) return null;
+  return storage.read(key: 'jwt');
 }
 
 class SessionTokenStore {

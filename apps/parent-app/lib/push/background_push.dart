@@ -104,7 +104,8 @@ class AlertPresentationClaimer {
 /// One background wake: read the session, read the alerts, show what is new.
 ///
 /// Plan (§5 of the #360 decision):
-/// 1. read `jwt` — no session, no fetch, no notification;
+/// 1. read `jwt` — no session, no fetch, no notification. A storage that cannot
+///    be read is not "no session": [unreadNotice] is posted;
 /// 2. `GET /v1/alerts?ack=false` — 401 ends the read, never refreshes. When the
 ///    page cannot be read, [unreadNotice] is posted within [noticeAfter]: a push
 ///    to a signed-in phone is never silent (osra#2088);
@@ -124,6 +125,7 @@ const kWakeRetryPauses = [
   Duration(seconds: 2),
 ];
 const kWakeLevelsTimeout = Duration(seconds: 3);
+const kWakeStorageTimeout = Duration(seconds: 2);
 
 Future<bool> _sessionAlwaysCurrent() async => true;
 
@@ -230,13 +232,25 @@ class BackgroundAlertWake {
     final notice = unreadNotice;
     if (notice == null) return;
     try {
-      final jwt = await readJwt();
-      if (jwt == null || jwt.isEmpty || !await _current()) return;
+      final stored = await _storedSignIn();
+      if (stored.signedOut || !await _current()) return;
       final row = notice(sos: sos);
       await notifier.show(row);
       if (!await _current()) await notifier.dismiss(row);
     } catch (_) {
       // The plugin refused; there is no other way to reach the parent from here.
+    }
+  }
+
+  /// The stored sign-in. `jwt` null with `signedOut` false means that the storage could not be read.
+  Future<({String? jwt, bool signedOut})> _storedSignIn() async {
+    try {
+      final jwt = await readJwt().timeout(kWakeStorageTimeout);
+      return jwt == null || jwt.isEmpty
+          ? (jwt: null, signedOut: true)
+          : (jwt: jwt, signedOut: false);
+    } catch (_) {
+      return (jwt: null, signedOut: false);
     }
   }
 
@@ -252,14 +266,18 @@ class BackgroundAlertWake {
 
   /// [sos]: the push says it is an SOS (`s: "1"`), which picks the words of the unread notice.
   Future<WakeOutcome> run({bool sos = false}) async {
-    String? jwt;
-    try {
-      jwt = await readJwt();
-    } catch (_) {
-      jwt = null;
+    var stored = await _storedSignIn();
+    if (stored.jwt == null && !stored.signedOut && unreadNotice != null) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      stored = await _storedSignIn();
     }
-    if (jwt == null || jwt.isEmpty) return WakeOutcome.signedOut;
+    if (stored.signedOut) return WakeOutcome.signedOut;
     if (!await _current()) return WakeOutcome.superseded;
+    final jwt = stored.jwt;
+    if (jwt == null) {
+      await _postUnreadNotice(sos);
+      return WakeOutcome.failed;
+    }
 
     final reading = _read(jwt);
     var announced = false;
