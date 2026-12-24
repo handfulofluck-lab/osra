@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,13 +10,15 @@ using Microsoft.Win32;
 
 // #624, only for run-windows-web-filter.ps1 on a disposable runner: writes a family's rules into the service's own
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
-// a change of the family's plan (#2024) also <paused|running> <version>.
+// a change of the family's plan (#2024) also <paused|running|ended> <version>.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
-// tries to take a port, "ask" asks a DNS server, and "rule" puts the filter's firewall rule in place around this program.
+// tries to take a port, "ask" asks a DNS server, "rule" puts the filter's firewall rule in place around this program, and
+// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
 if (args is ["listen", var address, var time]) return Ports.Listen(address, int.Parse(time));
 if (args is ["ask", var server, var name]) return Load.AskOnce(server, name);
+if (args is ["api", var certificate]) return await Api.Run(certificate);
 if (args is ["rule", var time2])
 {
     var firewall = new WfpFirewall(NullLogger.Instance);
@@ -30,6 +34,7 @@ store.Initialize();
 if (store.CommittedEnrollmentId() != args[1]) store.CommitEnrollmentBoundary(args[1], hasFractionalCarry: false);
 var stored = store.Sync(new RuleSetDto
 {
+    LocalProtectionEnded = args.Length == 6 && args[4] == "ended",
     Service = args.Length == 6 ? args[4] : null,
     ServiceVersion = args.Length == 6 ? int.Parse(args[5]) : null,
     WebFilter = new WebFilterRuleDto
@@ -201,6 +206,59 @@ internal static class Load
             bytes.AddRange(Encoding.ASCII.GetBytes(label));
         }
         return [.. bytes, 0, 0, 1, 0, 1];
+    }
+}
+
+/// <summary>
+/// Takes alerts and refuses everything else, so that the rules in the store stay. Runs until it is stopped.
+/// </summary>
+internal static class Api
+{
+    public static async Task<int> Run(string thumbprint)
+    {
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        using var certificate = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false)[0];
+        var listener = new TcpListener(IPAddress.Loopback, 443);
+        listener.Start();
+        Console.WriteLine("api=ready");
+        while (true)
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            try
+            {
+                using var limit = new CancellationTokenSource(5000);
+                await using var tls = new SslStream(client.GetStream());
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, limit.Token);
+                await Answer(tls, limit.Token);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"failed: {ex.GetType().Name}");
+            }
+        }
+    }
+
+    private static async Task Answer(Stream stream, CancellationToken stop)
+    {
+        var text = "";
+        var buffer = new byte[8192];
+        var end = -1;
+        var length = 0;
+        while (end < 0 || text.Length < end + 4 + length)
+        {
+            var read = await stream.ReadAsync(buffer, stop);
+            if (read == 0) break;
+            text += Encoding.Latin1.GetString(buffer, 0, read);
+            if (end >= 0 || (end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal)) < 0) continue;
+            var header = text[..end].Split("\r\n").FirstOrDefault(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+            if (header is not null) length = int.Parse(header.Split(':')[1]);
+        }
+        var alert = text.StartsWith("POST /v1/alerts/internal ", StringComparison.Ordinal);
+        if (alert) Console.WriteLine($"alert={text[(end + 4)..]}");
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(alert
+            ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+            : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
     }
 }
 

@@ -1,5 +1,6 @@
 using System.Security.Principal;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace FamilyShield.Agent.Services;
 
@@ -66,7 +67,18 @@ public sealed class DesktopCapabilitiesStore
 
     private JsonElement? _current;
 
-    public JsonElement? Current() => _current?.Clone();
+    /// <summary>
+    /// The tray's report. The tray cannot know whether the filter runs, but the service does, so the parent never sees a
+    /// web filter that is off as working. "pause_internet" stays: the server refuses a command for a feature that is
+    /// "unavailable", and this report may be five minutes old by then.
+    /// </summary>
+    public JsonElement? Current(bool filterRunning)
+    {
+        if (_current is not { } report || filterRunning) return _current?.Clone();
+        var changed = JsonNode.Parse(report.GetRawText())!;
+        changed["features"]!["web_filter"] = "unavailable";
+        return JsonSerializer.SerializeToElement(changed);
+    }
 
     public void Update(JsonElement report)
     {

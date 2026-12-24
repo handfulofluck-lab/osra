@@ -30,6 +30,7 @@ internal sealed class WebFilterService : BackgroundService
     private DateTime _lastTamperAlertUtc = DateTime.MinValue;
     private DateTime _lastFailedAlertUtc = DateTime.MinValue;
     private volatile bool _stoppedAnswering;
+    private volatile bool _failedAlertLost;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
         : this(log, store, api, config, null, null)
@@ -113,7 +114,7 @@ internal sealed class WebFilterService : BackgroundService
             {
                 _lastTamperAlertUtc = now;
                 _log.LogWarning("The web filter's settings were changed; they are back in place");
-                PostTamper("critical", "Web filter was bypassed",
+                _ = PostTamper("critical", "Web filter was bypassed",
                     "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled");
             }
         }
@@ -130,10 +131,18 @@ internal sealed class WebFilterService : BackgroundService
         Quietly(_controller.Suspend);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        if (now - _lastFailedAlertUtc < AlertInterval) return;
+        // One that did not arrive does not count: right after a start there may be no network yet.
+        if (now - _lastFailedAlertUtc < AlertInterval && !_failedAlertLost) return;
         _lastFailedAlertUtc = now;
-        PostTamper("warning", "Web filter failed to start",
-            "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed");
+        _failedAlertLost = false;
+        _ = TellFilterIsOff();
+    }
+
+    private async Task TellFilterIsOff()
+    {
+        if (!await PostTamper("warning", "Web filter failed to start",
+                "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed"))
+            _failedAlertLost = true;
     }
 
     /// <summary>
@@ -245,11 +254,12 @@ internal sealed class WebFilterService : BackgroundService
         };
     }
 
-    private void PostTamper(string severity, string title, string body, string type)
+    /// <summary>False when it did not reach the server.</summary>
+    private async Task<bool> PostTamper(string severity, string title, string body, string type)
     {
-        if (_store.ServicePaused) return; // #2024: the pause can begin while a check runs, and then there is no filter to miss
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
-        _ = _api.PostAlert(new AlertDto
+        if (_store.ServicePaused) return true; // #2024: the pause can begin while a check runs, and then there is no filter to miss
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return true;
+        return await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,

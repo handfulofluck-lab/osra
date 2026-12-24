@@ -76,7 +76,11 @@ A filter for the whole computer sits in the path of everything the family does o
 - **Negative:** a filter by name cannot see a path, so a helpline that shares a site with other pages cannot be told apart.
 - **Negative:** a page that is already open can stay open until the browser drops its connection.
 - **Negative:** if the network's own servers do not answer, a question goes to Cloudflare or Google, as on Android.
-- **Negative:** another program that already uses port 53 on this computer keeps the filter off, and the parent is told.
+- **Negative:** another program that already uses port 53 on this computer keeps the filter off, and the parent is told. An
+  alert that does not arrive is sent again a minute later, and the device's page shows the web filter as not available.
+- **For support:** while OSRA is on the computer, a program in an ordinary account that wants port 53 for itself, such as a
+  developer's own DNS server, is refused (13). It works again when OSRA is removed. An administrator can still run one, but
+  then the filter is off.
 - **Changed for families:** a pause also closes the sites on the allowed list, as on Android.
 - **Negative:** after the third restart, one more crash within a day leaves the service stopped until the computer restarts, and the computer is
   unfiltered. The parent hears of it as "Device stopped reporting", 30 to 35 minutes after the last contact

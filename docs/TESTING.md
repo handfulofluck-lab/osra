@@ -972,9 +972,14 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   them don't delay the filter;
 - four kinds of very many DNS questions from the child's account, and a program that takes the whole processor, one minute
   each: the blocked site stays closed;
-- port 53 belongs to the service: a program in the child's account cannot take it while the filter runs, is stopped or has
-  crashed, and can again when the plan is paused or OSRA is removed. When an administrator's program has it, websites open,
+- port 53 belongs to the service: a program in the child's account cannot take it, on four addresses, while the filter runs,
+  is stopped or has crashed. It can again when the plan is paused, protection has ended or OSRA is removed, also when the
+  service was dead or stopped at that moment. When an administrator's program has it, websites open,
   the service's log names the program, and the filter comes on by itself afterwards;
+- after ten crashes Windows still has one rule for the port for IPv4 and one for IPv6, and with OSRA dead a site opens for the
+  child;
+- a program of the child has the port at the first installation: websites open, and the parent's alert arrives even though
+  OSRA's server could not be reached at first. A small server on the runner takes the alert;
 - the firewall rule lets only the service through, and only in its own account;
 - Windows' connection sharing, only where the machine has a second connection; the log says `NOT TESTED` otherwise;
 - a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;

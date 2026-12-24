@@ -138,6 +138,24 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Single(_api.Alerts);
     }
 
+    // Another program can hold the port at the first start, when there may be no network either. Mutants: count an alert
+    // that did not arrive; send it again after it did.
+    [Fact]
+    public void AnAlertThatDidNotArriveIsSentAgainAtTheNextTry()
+    {
+        _filter.Server.Fails = new InvalidOperationException("in use");
+        _api.Offline = true;
+        _service.Tick(Now);
+        _service.Tick(Now.AddMinutes(2));
+        Assert.Equal(2, _api.Alerts.Count);
+        _api.Offline = false;
+        _service.Tick(Now.AddMinutes(4));
+        Assert.Equal(3, _api.Alerts.Count);
+        _service.Tick(Now.AddMinutes(6));
+        Assert.Equal(3, _api.Alerts.Count);
+        Assert.All(_api.Alerts, alert => Assert.Equal("proxy_failed", alert.Metadata!["type"]));
+    }
+
     // Mutants: no alert; an alert at every check; the words of the old proxy.
     [Fact]
     public void ABypassIsRepairedAndToldOnceAnHour()
@@ -316,11 +334,12 @@ public sealed class WebFilterServiceTests : IDisposable
     private sealed class FakeApi() : ApiClient(new HttpClient(), new AgentConfig())
     {
         public List<AlertDto> Alerts { get; } = [];
+        public bool Offline { get; set; }
 
         public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
         {
             Alerts.Add(alert);
-            return Task.FromResult(true);
+            return Task.FromResult(!Offline);
         }
     }
 }
