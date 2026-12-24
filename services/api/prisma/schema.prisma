@@ -32,6 +32,7 @@ model Family {
   alerts    Alert[]
   purchases FamilyPurchase[]
   replacedPurchases ReplacedPurchase[]
+  charges FamilyCharge[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -145,6 +146,35 @@ model ReplacedPurchase {
   @@id([source, storeRefHash, familyId])
   @@index([familyId])
   @@map("replaced_purchases")
+}
+
+/// #1477: what the store charged for one paid period of a family with a US child under 13, and the email to the owner
+/// about it. `verdict`: `unread` until the store answered, `counts` for real money taken after the notice, else why it
+/// does not count (`jobs/usChildCharges.ts`). The store's references are hashed, its order number is encrypted.
+model FamilyCharge {
+  id            String    @id @default(uuid())
+  familyId      String    @map("family_id")
+  source        String
+  storeRefHash  String    @map("store_ref") @db.Char(64)
+  periodRefHash String    @map("period_ref") @db.Char(64)
+  verdict       String    @default("unread")
+  productId     String?   @map("product_id")
+  amount        String?
+  currency      String?   @db.Char(3)
+  chargedAt     DateTime? @map("charged_at") @db.Timestamptz(3)
+  orderRefEnc   String?   @map("order_ref_enc")
+  emailedAt     DateTime? @map("emailed_at") @db.Timestamptz(3)
+  messageId     String?   @map("message_id")
+  tries         Int       @default(0)
+  /// Null once there is nothing left to do.
+  nextTryAt     DateTime? @map("next_try_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  family        Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@unique([source, periodRefHash])
+  @@index([familyId])
+  @@index([nextTryAt])
+  @@map("family_charges")
 }
 
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
@@ -398,6 +428,7 @@ model Child {
   usageLocalDays AppUsageLocalDaily[]
   usageTelemetryWindows UsageTelemetryWindow[]
   helpRequests HelpRequest[]
+  usConsents UsChildConsent[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
   /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
@@ -1051,6 +1082,30 @@ model ConsentRecord {
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
+}
+
+/// #1477: one opening of the consent notice for a US child under 13, by the family's owner. `noticeHash` is the hash of
+/// the exact text. The consent counts once `confirmedAt` is set, in the transaction that stores its `ConsentRecord`.
+/// The newest row without `withdrawnAt` is the current one. Rules: `lib/usChildConsent.ts`.
+model UsChildConsent {
+  id              String    @id @default(uuid())
+  childId         String    @map("child_id")
+  parentId        String    @map("parent_id")
+  noticeVersion   String    @map("notice_version")
+  noticeHash      String    @map("notice_hash") @db.Char(64)
+  openedAt        DateTime  @map("opened_at") @db.Timestamptz(3)
+  noticeEmailedAt DateTime? @map("notice_emailed_at") @db.Timestamptz(3)
+  noticeMessageId String?   @map("notice_message_id")
+  agreedAt        DateTime? @map("agreed_at") @db.Timestamptz(3)
+  withdrawnAt     DateTime? @map("withdrawn_at") @db.Timestamptz(3)
+  confirmedAt     DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  /// The `FamilyCharge` and the `ConsentRecord` it was completed with. Plain ids: this row is proof of its own.
+  chargeId        String?   @map("charge_id")
+  consentRecordId String?   @map("consent_record_id")
+  child           Child     @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@index([childId, withdrawnAt])
+  @@map("us_child_consents")
 }
 
 /// ADR-0060 (#1683): one row per build a device has reported, written only when the build changes (in the same

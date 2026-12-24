@@ -97,6 +97,62 @@ describe("the API gets the same answers through the exit as directly", () => {
   });
 });
 
+describe("what Google charged for a purchase (#1477)", () => {
+  const ORDER = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.osratech.parent/orders/GPA.1";
+  const paid = (over: object = {}) => ({
+    orderId: "GPA.1", purchaseToken: TOKEN, state: "PROCESSED", createTime: "2027-01-01T10:00:00.123456Z",
+    total: { currencyCode: "USD", units: "5", nanos: 490_000_000 }, buyerAddress: { buyerPostcode: "10001" }, ...over,
+  });
+  const answers = (order: () => Response, sub: object = {}) => {
+    google = (target) => (target.includes("/orders/") ? order() : Response.json(subscription(sub)));
+  };
+  const line = (over: object) => ({ lineItems: [{ productId: "family.monthly", expiryTime: "2027-02-01T00:00:00Z", latestSuccessfulOrderId: "GPA.1", ...over }] });
+
+  it("reads the latest order, and passes on the amount, not the buyer", async () => {
+    answers(() => Response.json(paid()));
+    const charge = await playThroughExit(url).readCharge(TOKEN);
+    expect(charge).toEqual({ ref: "GPA.1", amount: "5.49", currency: "USD", chargedAt: "2027-01-01T10:00:00.123Z", state: "paid", trial: false, test: false });
+    expect(await direct().readCharge(TOKEN)).toEqual(charge);
+    expect(wire[1]).toEqual({ url: ORDER, method: "GET" });
+    expect(await (await post({ ask: "google_charge", purchase: TOKEN })).text()).not.toMatch(/buyer|10001/);
+    expect(log.at(-1)).toEqual({ event: "store", store: "google", ask: "google_charge", decision: "answered" });
+  });
+
+  // Mutants: each mapping. Money we don't have, a test and a trial must never look like a payment.
+  it.each([
+    ["a pending order", { state: "PENDING" }, {}, { state: "waiting" }],
+    ["a cancelled order", { state: "CANCELED" }, {}, { state: "refunded" }],
+    ["a refund on its way", { state: "PENDING_REFUND" }, {}, { state: "refunded" }],
+    ["a partly refunded order", { state: "PARTIALLY_REFUNDED" }, {}, { state: "refunded" }],
+    ["a refunded order", { state: "REFUNDED" }, {}, { state: "refunded" }],
+    ["nothing charged", { total: { currencyCode: "USD" } }, {}, { amount: "0" }],
+    ["a free trial", {}, line({ offerPhase: { freeTrial: {} } }), { trial: true }],
+    ["a licence tester's purchase", {}, { testPurchase: {} }, { test: true }],
+  ])("%s", async (_name, order, sub, expected) => {
+    answers(() => Response.json(paid(order)), sub);
+    expect(await playThroughExit(url).readCharge(TOKEN)).toMatchObject(expected);
+  });
+
+  it.each([
+    ["an order of another purchase", () => Response.json(paid({ purchaseToken: "other" })), "order_of_another_purchase"],
+    ["another order", () => Response.json(paid({ orderId: "GPA.2" })), "order_of_another_purchase"],
+    ["a state we don't know", () => Response.json(paid({ state: "SOMETHING_NEW" })), "unknown_order_state"],
+    ["no currency", () => Response.json(paid({ total: { units: "5" } })), "unreadable_order"],
+    ["no time", () => Response.json(paid({ createTime: undefined })), "unreadable_order"],
+    ["no order at Google", () => new Response("{}", { status: 404 }), "order_status_404"],
+    ["Google being down", () => new Response("{}", { status: 503 }), "order_status_503"],
+  ])("does not guess with %s", async (_name, order, reason) => {
+    answers(order);
+    await expect(playThroughExit(url).readCharge(TOKEN)).rejects.toMatchObject({ reason });
+  });
+
+  it("does not ask for an order the purchase doesn't have", async () => {
+    answers(() => Response.json(paid()), line({ latestSuccessfulOrderId: undefined }));
+    await expect(playThroughExit(url).readCharge(TOKEN)).rejects.toMatchObject({ reason: "no_order" });
+    expect(wire).toHaveLength(1);
+  });
+});
+
 describe("confirming a purchase to Google", () => {
   const ACK = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.osratech.parent/purchases/subscriptions/family.monthly/tokens/${TOKEN}:acknowledge`;
 
@@ -114,7 +170,7 @@ describe("confirming a purchase to Google", () => {
   });
 });
 
-describe("the exit answers four fixed questions and nothing else", () => {
+describe("the exit answers five fixed questions and nothing else", () => {
   it.each([
     ["an unknown question", { ask: "google_refund", purchase: TOKEN }, "malformed"],
     ["no question", { purchase: TOKEN }, "malformed"],
@@ -125,6 +181,8 @@ describe("the exit answers four fixed questions and nothing else", () => {
     ["a path in the purchase", { ask: "google_check", purchase: "GPA.1/../orders:refund" }, "purchase"],
     ["a sentence as the purchase", { ask: "google_check", purchase: "a child's words" }, "purchase"],
     ["no purchase", { ask: "google_check" }, "purchase"],
+    ["an order instead of a purchase", { ask: "google_charge", purchase: TOKEN, order: "GPA.1" }, "malformed"],
+    ["a path in the purchase of a charge", { ask: "google_charge", purchase: "GPA.1/../orders:refund" }, "purchase"],
     ["a purchase that is too long", { ask: "google_check", purchase: "a".repeat(4097) }, "purchase"],
     ["words for Apple", { ask: "apple_check", purchase: "hello" }, "purchase"],
   ])("refuses %s, asks no store and logs nothing of it", async (_name, body, reason) => {

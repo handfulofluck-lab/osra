@@ -145,3 +145,23 @@ set 30 days ahead. `jobs/unconfirmedChildDeletion.ts` deletes the child when tha
   switch have no date, and what happens to them is decided when it is switched on.
 - **A child who becomes US under 13 later gets no date.** The child may have used OSRA before, and that information is kept
   for the normal periods.
+
+## Amendment 2026-12-24 (#1477): how the parent of a US child under 13 consents
+
+Off by default. A payment through the store, together with a notice of each charge, is the method in 16 C.F.R.
+§312.5(b)(2)(ii) (Karim, 24 December 2026; the legal text is not signed). The rules are in
+`services/api/src/lib/usChildConsent.ts`, the charges in `jobs/usChildCharges.ts`.
+
+- **Four steps, in this order:** the owner opens the notice for this child and we email it; they agree to exactly that
+  text; the store charges them; we email what was charged. Then one transaction stores a `ConsentRecord` with the method
+  `store_payment_notice`, which no app can send, and the age gate opens. Withdrawing revokes that record like any other.
+- **The store says what was charged, never the app.** Only money taken after the first agreement counts. A trial, a test,
+  a refund and an earlier payment don't. A family that already pays waits for its next renewal, because the store does not
+  sell the plan twice.
+- **One charge for every child, one notice and agreement for each.** The plan it paid for must still be on.
+- **The switch.** In production a reviewed constant (`US_UNDER_13_PAIRING_RELEASED`) and the signed text
+  (`SIGNED_US_CONSENT_TEXT`), both missing now. Elsewhere `US_CHILD_CONSENT_ENABLED=1` with a placeholder text.
+  Alternative rejected: a setting in production too. A wrong setting would open these children without a legal text.
+- **A child who becomes US under 13 later** is closed as before, and the same four steps open the child again.
+- **Known limits.** Apple reports the price without US sales tax, and a transaction number instead of the order number on
+  its receipt. A charge whose plan ends before the store answered is recorded as `missed` and logged, not emailed.

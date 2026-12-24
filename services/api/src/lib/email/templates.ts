@@ -162,7 +162,7 @@ function catalogFor(lang: EmailLanguage): EmailCatalog {
   return CATALOGS[lang];
 }
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
@@ -206,7 +206,7 @@ function ltrIsolatedPart(value: string): { text: string; html: string } {
   return { text: `\u2066${value}\u2069`, html: `<bdi>${esc(value)}</bdi>` };
 }
 
-function interpolateText(template: string, vars: Record<string, string>): string {
+export function interpolateText(template: string, vars: Record<string, string>): string {
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match,
   );

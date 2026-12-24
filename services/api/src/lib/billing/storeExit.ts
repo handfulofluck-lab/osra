@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppStoreUnavailable } from "./apple.js";
+import { StoreCharge } from "./charge.js";
 import { PlayUnavailable, PurchaseRejected, type BillingTransport, type PlayClient, type VerifiedPurchase } from "./google.js";
 
 /**
@@ -7,13 +8,14 @@ import { PlayUnavailable, PurchaseRejected, type BillingTransport, type PlayClie
  * to Google or Apple and holds nothing that opens a store. It names a store and a purchase, and nothing else: no
  * address, no header, no text and no product. The other half is `src/egress/stores.ts`.
  */
-export const ASKS = ["google_check", "google_confirm", "google_keys", "apple_check"] as const;
+export const ASKS = ["google_check", "google_confirm", "google_charge", "google_keys", "apple_check"] as const;
 export type StoreAsk = (typeof ASKS)[number];
 
 /** What a purchase may look like. Checked before sending as well, so a parent's nonsense never reaches the exit. */
 export const PURCHASE_SHAPE: Record<Exclude<StoreAsk, "google_keys">, RegExp> = {
   google_check: /^[A-Za-z0-9._~-]{1,4096}$/,
   google_confirm: /^[A-Za-z0-9._~-]{1,4096}$/,
+  google_charge: /^[A-Za-z0-9._~-]{1,4096}$/,
   apple_check: /^(sandbox:)?\d{1,20}$/,
 };
 
@@ -28,12 +30,13 @@ export const PurchaseAnswer = z.object({
   linkedStoreRef: z.string().nullable(),
   autoRenews: z.boolean(),
   acknowledgementState: z.enum(["pending", "acknowledged", "unknown"]),
+  charge: StoreCharge.optional(),
 });
 
 /** A reason is one of our own fixed words, so nothing the caller or a store wrote travels in it. */
 const Reason = z.string().regex(/^[a-z0-9_]{1,80}$/);
 const Refusal = z.union([z.object({ rejected: Reason }), z.object({ unavailable: Reason })]);
-const Answer = z.union([z.object({ purchase: PurchaseAnswer }), z.object({ confirmed: z.literal(true) }), z.object({ keys: z.array(z.object({ kid: z.string(), kty: z.string(), n: z.string(), e: z.string() })) }), Refusal]);
+const Answer = z.union([z.object({ purchase: PurchaseAnswer }), z.object({ confirmed: z.literal(true) }), z.object({ charge: StoreCharge }), z.object({ keys: z.array(z.object({ kid: z.string(), kty: z.string(), n: z.string(), e: z.string() })) }), Refusal]);
 
 /** Longer than the exit's own calls to a store together, or an answer would be lost on the way back. */
 const TIMEOUT_MS = 45_000;
@@ -74,6 +77,11 @@ export function playThroughExit(url: string, fetchImpl: BillingTransport = fetch
     // The product is not sent: the exit reads it from Google.
     acknowledgeSubscription: async (token) => {
       await ask(url, "google_confirm", token, playDown, fetchImpl);
+    },
+    readCharge: async (token) => {
+      const answer = await ask(url, "google_charge", token, playDown, fetchImpl);
+      if (!("charge" in answer)) throw playDown("exit_answer");
+      return answer.charge;
     },
   };
 }

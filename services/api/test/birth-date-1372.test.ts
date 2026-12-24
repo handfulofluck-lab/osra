@@ -133,6 +133,8 @@ describe("the date stays with the parent (#1372)", () => {
       "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/familyTimeZone.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
       // Deletes a US child under 13 without consent. Waits for Ahmed's yes on that pull request.
       "lib/unconfirmedChild.ts",
+      // The parent's consent for a US child under 13 (#1477): only the age rule. Waits for Ahmed's yes as well.
+      "lib/usChildConsent.ts",
       "routes/family.ts",
     ]);
   });

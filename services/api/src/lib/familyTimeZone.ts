@@ -4,7 +4,7 @@ import { raiseAlertOnce, type RaiseAlertInput } from "./alerts.js";
 import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
-import { childGate, isUsUnder13, type MarketSignals } from "./marketGate.js";
+import { childGateWith, isUsUnder13, STORED_CONSENT_SELECT, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -15,16 +15,16 @@ import { publishChildRules } from "./ruleSync.js";
  * - The server fills an unset zone once from the owner's phone. The zone counts at once, but nobody has confirmed
  *   anything, so the end is not confirmed, every parent is told, and the owner is asked until they answer.
  */
-const CHILD_SELECT = { id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true } as const;
+const CHILD_SELECT = { id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true, consents: { select: STORED_CONSENT_SELECT } } as const;
 type GateChild = Prisma.ChildGetPayload<{ select: typeof CHILD_SELECT }>;
 export type NamedChild = { id: string; displayName: string };
 
 const named = ({ id, displayName }: NamedChild): NamedChild => ({ id, displayName: displayName.trim() || "Child" });
 
 /** Whether the zone alone closes this child: without it the child would be open. */
-function closedByZone(birthDate: Date | null, family: MarketSignals): boolean {
-  return childGate(birthDate, family) !== null
-    && childGate(birthDate, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
+function closedByZone(child: Pick<GateChild, "birthDate" | "consents">, family: MarketSignals): boolean {
+  return childGateWith(child, family) !== null
+    && childGateWith(child, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
 }
 
 /** The children whose protection stopped with a filled zone that the owner has not answered yet. */
@@ -32,7 +32,7 @@ export function awaitingTimeZoneAnswer(
   children: ReadonlyArray<GateChild>, family: MarketSignals,
 ): NamedChild[] {
   if (family.timezoneSource !== "device") return [];
-  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByZone(c.birthDate, family)).map(named);
+  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByZone(c, family)).map(named);
 }
 
 export type TimeZoneResult =
@@ -58,8 +58,8 @@ export async function chooseFamilyTimeZone(input: {
     const closing: GateChild[] = [];
     const opening: GateChild[] = [];
     for (const child of before.children) {
-      const wasOpen = childGate(child.birthDate, before) === null;
-      const staysOpen = childGate(child.birthDate, after) === null;
+      const wasOpen = childGateWith(child, before) === null;
+      const staysOpen = childGateWith(child, after) === null;
       if (!staysOpen && (wasOpen || awaiting.has(child.id))) closing.push(child);
       if (staysOpen && !wasOpen) opening.push(child);
     }

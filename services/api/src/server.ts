@@ -16,6 +16,7 @@ import { digestRoutes } from "./routes/digests.js";
 import { socialRoutes } from "./routes/social.js";
 import { contentRoutes } from "./routes/content.js";
 import { inviteRoutes } from "./routes/invites.js";
+import { usConsentRoutes } from "./routes/usConsent.js";
 import { linkPageRoutes } from "./routes/linkPages.js";
 import { insightsRoutes } from "./routes/insights.js";
 import { meRoutes } from "./routes/me.js";
@@ -30,6 +31,7 @@ import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
 import { startUnconfirmedChildDeletionScheduler } from "./jobs/unconfirmedChildDeletion.js";
+import { startUsChildChargesScheduler } from "./jobs/usChildCharges.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -175,6 +177,8 @@ await app.register(authRoutes, {
 await app.register(blocklistRoutes, { prefix: "/v1/blocklists" });
 await app.register(familyRoutes, { prefix: "/v1/family" });
 await app.register(inviteRoutes, { prefix: "/v1/family" });
+// #1477: the parent's consent for a US child under 13. Answers "not available" until the step is on.
+await app.register(usConsentRoutes, { prefix: "/v1/family" });
 await app.register(deviceRoutes, { prefix: "/v1/devices" });
 await app.register(rulesRoutes, { prefix: "/v1/rules" });
 await app.register(controlsRoutes, { prefix: "/v1/controls" });
@@ -218,6 +222,8 @@ startUsageRollupScheduler();
 startHelpRequestPurgeScheduler();
 // #1372: a US child under 13 is deleted when the parent's consent does not come (off unless US_CONSENT_DELETION_ENABLED=1).
 startUnconfirmedChildDeletionScheduler();
+// #1477: what the stores charged families with such a child, and the email about it. Off until the consent step is on.
+startUsChildChargesScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.

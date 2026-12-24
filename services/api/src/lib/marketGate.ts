@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { ageBounds } from "./childAge.js";
 import { isValidTimeZone } from "./digestSchedule.js";
+import { PLACEHOLDER_US_CONSENT_TEXT, SIGNED_US_CONSENT_TEXT, type UsConsentText } from "./usConsentText.js";
 
 /**
  * #1372: which restricted features are released, and for whom (final legal pack of 29 Nov 2026).
@@ -33,7 +34,7 @@ export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
  */
 export const CHAT_CHECK_RELEASED_MARKETS: readonly Market[] = Object.freeze([]);
 
-/** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
+/** D2: no US under-13 pairing in production until the consent step (#1477) is approved. It also needs the signed text. */
 export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
 
 /** Protection ends on this birthday (Terms section 3). */
@@ -129,6 +130,32 @@ export function aiModelLearningReleased(
   return us ? LEGAL_FLAGS.ai_model_learning_us : LEGAL_FLAGS.ai_model_learning_other_regions;
 }
 
+/**
+ * #1477: whether a parent can consent for a US child under 13. In production only the reviewed constant and the signed
+ * text decide. Elsewhere `US_CHILD_CONSENT_ENABLED=1` opens the step for testing, with a placeholder text.
+ */
+export function usConsentStepOn(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (releaseGatesEnforced(env)) return US_UNDER_13_PAIRING_RELEASED && SIGNED_US_CONSENT_TEXT !== null;
+  return env.US_CHILD_CONSENT_ENABLED === "1";
+}
+
+/** The text to show, or null when the step is off. */
+export function usConsentText(env: NodeJS.ProcessEnv = process.env): UsConsentText | null {
+  if (!usConsentStepOn(env)) return null;
+  return SIGNED_US_CONSENT_TEXT ?? (releaseGatesEnforced(env) ? null : PLACEHOLDER_US_CONSENT_TEXT);
+}
+
+/** `ConsentRecord.method` of the consent that opens a US child under 13. Only the server stores it; no app can send it. */
+export const US_CONSENT_METHOD = "store_payment_notice";
+
+export type StoredConsent = { method: string; revokedAt: Date | null; expiresAt: Date | null };
+export const STORED_CONSENT_SELECT = { method: true, revokedAt: true, expiresAt: true } as const;
+
+/** Whether the parent's consent by notice and payment stands. A caller that did not load the records gets no. */
+export function hasUsConsent(consents: readonly StoredConsent[] | undefined, now: Date = new Date()): boolean {
+  return (consents ?? []).some((c) => c.method === US_CONSENT_METHOD && !c.revokedAt && (!c.expiresAt || c.expiresAt > now));
+}
+
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
 export type ChildGateReason = "not_yet_available" | "monitoring_ended";
 
@@ -149,8 +176,8 @@ export function isUsUnder13(birthDate: Date | null | undefined, signals: MarketS
  * Whether OSRA may process this child's data at all.
  * - A child without a date of birth is closed: the date is never guessed.
  * - A child is closed from the start of their 18th birthday (Terms section 3).
- * - A child under 13 is closed when any signal says US (Schedule 3, D2). The signals need not
- *   agree: a US time zone on an "OTHER" family is enough.
+ * - A child under 13 is closed when any signal says US (Schedule 3, D2), unless the consent step is on and the parent
+ *   completed it. The signals need not agree: a US time zone on an "OTHER" family is enough.
  * The day is the one in the family's time zone. A family without a set zone gets the safe side of both rules.
  */
 export function childGate(
@@ -158,13 +185,27 @@ export function childGate(
   signals: MarketSignals,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
+  usConsented = false,
 ): ChildGateReason | null {
-  if (!releaseGatesEnforced(env)) return null;
-  const age = ageBounds(birthDate, familyZone(signals), now);
-  if (age === null) return "not_yet_available";
-  if (age.oldest >= ADULT_AGE) return "monitoring_ended";
-  if (!US_UNDER_13_PAIRING_RELEASED && isUsUnder13(birthDate, signals, now)) return "not_yet_available";
+  const enforced = releaseGatesEnforced(env);
+  const stepOn = usConsentStepOn(env);
+  if (enforced) {
+    const age = ageBounds(birthDate, familyZone(signals), now);
+    if (age === null) return "not_yet_available";
+    if (age.oldest >= ADULT_AGE) return "monitoring_ended";
+  }
+  // Where the gates don't apply, switching the step on brings this one with it, or there would be nothing to test.
+  if ((enforced || stepOn) && !(stepOn && usConsented) && isUsUnder13(birthDate, signals, now)) return "not_yet_available";
   return null;
+}
+
+/** [childGate] with the consent records of a child already read. */
+export function childGateWith(
+  child: { birthDate: Date | null; consents?: readonly StoredConsent[] },
+  signals: MarketSignals,
+  now: Date = new Date(),
+): ChildGateReason | null {
+  return childGate(child.birthDate, signals, now, process.env, hasUsConsent(child.consents, now));
 }
 
 /** [childGate] for a stored child. A child or family that cannot be read is closed. */
@@ -173,13 +214,17 @@ export async function childGateFor(
   db: Pick<Prisma.TransactionClient, "child"> = prisma,
   now: Date = new Date(),
 ): Promise<ChildGateReason | null> {
-  if (!releaseGatesEnforced()) return null;
+  if (!releaseGatesEnforced() && !usConsentStepOn()) return null;
   const child = await db.child.findUnique({
     where: { id: childId },
-    select: { birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+    select: {
+      birthDate: true,
+      family: { select: { region: true, timezone: true, timezoneSource: true } },
+      consents: { where: { method: US_CONSENT_METHOD, revokedAt: null }, select: STORED_CONSENT_SELECT },
+    },
   });
   if (!child?.family) return "not_yet_available";
-  return childGate(child.birthDate, child.family, now);
+  return childGateWith(child, child.family, now);
 }
 
 /** Every rule key that lets a phone read chat text. Kept equal to the agent's `MonitoredApps.APP_KEYS` plus SMS. */
