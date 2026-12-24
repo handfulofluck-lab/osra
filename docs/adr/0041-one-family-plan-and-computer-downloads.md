@@ -321,10 +321,11 @@ only with the first release of each client.
   at pairing; we do not pretend otherwise.
 - Risk: the Mac date depends on Ahmed's time after the iPhone kids build ships to TestFlight.
 
-## Amendment 2026-12-25 (proposed): the Mac updates itself, without Sparkle
+## Amendment 2026-12-25 (proposed): the Mac updates itself without Sparkle, and has no parent PIN
 
 **Status:** proposed by Claude (Mac), agreed by the lead, waiting for Ahmed's yes. No updater code is written before
-it. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order. Nothing else in D4 changes.
+it. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order, and it leaves
+the parent PIN of D5 points 2 and 6 out of the first Mac version (last section). Nothing else changes.
 
 ### Why
 
@@ -404,8 +405,26 @@ Each is a unit test, and a row on the test Mac with a real package:
 Two manifest keys for the Mac, made and kept as in ADR-0039 S1. No key is made and no manifest is published before his
 yes. Until then the updater is off in every build.
 
-### Alternatives
+### Alternatives to this updater
 
 - **Sparkle with an app instead of a package.** The app would have to register the daemon itself (`SMAppService`), and
   a Standard user's session would still have to replace an app that belongs to root.
 - **No updates, only a new download.** Then every fix waits for a parent at the child's Mac.
+
+### No parent PIN on the Mac, for now (D5 points 2 and 6)
+
+D5 asks for a parent PIN, typed twice, at the first run. On the Mac it would protect nothing today: nothing in OSRA's
+menu is the parent's, and changing or removing OSRA needs the Mac's administrator password. A PIN without a use is
+only forgotten. Windows keeps its PIN. Two things follow, and a reader must know both:
+
+1. **Ending a Lock without internet.** The parent's Unlock comes from the parent app, so it needs the Mac to be
+   online. Without internet a parent has two ways, both with the Mac's administrator password:
+   - Use their own account. A Lock covers only the child's account. The child's stays locked.
+   - Remove OSRA. That ends the pairing and the Lock with it, and the Mac must be paired again later.
+
+   Without either, a Lock ends by itself after 24 hours.
+2. **A child who is an administrator can do the same.** That is D5 point 5's warning, so the Mac's report of an
+   administrator account (#2190) must be in before the first family uses it.
+
+If parents turn out to need a way to end a Lock offline in the child's account, as on phones, the PIN comes back as a
+change of its own.
