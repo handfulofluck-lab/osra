@@ -3603,11 +3603,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get grantNotificationListener => 'Bildirim erişimi';
 
   @override
-  String get grantNotifications => 'OSRA Kids notifications';
+  String get grantNotifications => 'OSRA Kids bildirimleri';
 
   @override
   String phoneSetupOffSince(String time) {
-    return 'Off since $time';
+    return '$time itibarıyla kapalı';
   }
 
   @override
@@ -6095,11 +6095,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aboutDeviceAppKids => 'OSRA Kids';
 
   @override
-  String get alertTitleNotificationsOff => 'OSRA Kids notifications are off';
+  String get alertTitleNotificationsOff => 'OSRA Kids bildirimleri kapalı';
 
   @override
   String get alertBodyNotificationsOff =>
-      'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.';
+      'OSRA Kids, bildirimleri kapalı olduğu için çocuğunuzun telefonunda bildirimini gösteremiyor. O telefonda OSRA Kids’i açın ve bildirimleri açın.';
 
   @override
   String get alertTitleBatteryExemptionLost => 'Pil ayarı dikkat gerektiriyor';
