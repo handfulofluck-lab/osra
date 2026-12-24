@@ -185,6 +185,15 @@ object LockEnforcementPolicy {
             .none { it != "com.android.systemui" && it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
     }
 
+    /** A dialer or a call is on the screen, also behind the notification panel. */
+    fun hasCallOrEmergencyWindow(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): Boolean =
+        (snapshot.windows.map { it.packageName } + snapshot.activePackage).any { pkg ->
+            !pkg.isNullOrBlank() &&
+                pkg != ownPackage &&
+                pkg != "com.android.systemui" &&
+                isEmergencyOrSystemExempt(pkg, facts)
+        }
+
     /** The active window is a dialer or a call. The system UI is exempt from Lock too, but it is no dialer. */
     fun isDialerInFront(snapshot: WindowSnapshot, facts: PackageFacts): Boolean {
         val active = snapshot.activePackage ?: return false
@@ -338,14 +347,7 @@ object LockEnforcementPolicy {
         if (callRinging || inCall || alarmRinging || protectedOwnScreenShowing) return false
         val active = snapshot.activePackage
         if (active == ownPackage && ownWindowClass in PROTECTED_OWN_CLASSES) return false
-        val hasCallOrEmergencyWindow = snapshot.windows.any { window ->
-            val pkg = window.packageName
-            !pkg.isNullOrBlank() &&
-                pkg != ownPackage &&
-                pkg != "com.android.systemui" &&
-                isEmergencyOrSystemExempt(pkg, facts)
-        }
-        if (hasCallOrEmergencyWindow) return false
+        if (hasCallOrEmergencyWindow(snapshot, ownPackage, facts)) return false
         if (shouldReraise(mode, snapshot, ownPackage, facts, alwaysAllowedPackages, ownWindowClass)) {
             return true
         }

@@ -90,6 +90,17 @@ class DialerOpeningTest {
     }
 
     @Test
+    fun `a dialer behind the notification panel is on the screen too`() {
+        fun visible(active: String?, vararg windows: String) = LockEnforcementPolicy.hasCallOrEmergencyWindow(
+            WindowSnapshot(active, windows.map { VisibleWindow(it) }), OWN, facts,
+        )
+        assertTrue(visible("com.android.systemui", "com.android.systemui", DIALER))
+        assertTrue(visible(DIALER))
+        assertFalse(visible("com.android.systemui", "com.android.systemui", OWN))
+        assertFalse(visible(null))
+    }
+
+    @Test
     fun `background recovery waits too, with the service and without it`() {
         for (service in listOf(true, false)) {
             val state = LockRecoveryPolicy.State(

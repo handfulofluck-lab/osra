@@ -103,6 +103,7 @@ const FORBIDDEN = {
   // live. Turning it on means removing this line in its own reviewed change, with that evidence.
   SITE_NAMES_ENABLED: 'site names stay off until the privacy notice and the Play form are live (Karim, 2026-11-16)',
   HELP_REQUESTS_ENABLED: '"Ask for help" messages stay off until the Parent app part has shipped and the review is done (#2031 / ADR-0081)',
+  CRITICAL_REPEAT_ENABLED: 'repeats of an unread critical alert stay off until they are tried on the test server with a real phone (#2088; Karim agreed the times on 24 Dec 2026)',
   SUGGESTIVE_SITE_ALERTS_ENABLED: 'suggestive site alerts stay off until the #1817 disclosure and release review',
   // #1305 F1: ADR-0059 box 2 (the AI-training opt-in at sign-up) is parked by counsel's amendment (A2/A8) until
   // its evidence exists, so production serves box 1 only. Offering it there means removing this line in its own
@@ -711,6 +712,7 @@ function selftest() {
     ['the device-silence test override', (t) => setEnv(t, 'DEVICE_SILENT_ALLOW_TIGHT', '1'), 'DEVICE_SILENT_ALLOW_TIGHT: not allowed'],
     ['the site-name switch before the notice is live', (t) => setEnv(t, 'SITE_NAMES_ENABLED', 'true'), 'SITE_NAMES_ENABLED: not allowed'],
     ['Ask for help messages before the Parent app has them', (t) => setEnv(t, 'HELP_REQUESTS_ENABLED', '1'), 'HELP_REQUESTS_ENABLED: not allowed'],
+    ['repeats of a critical alert before the test with a real phone', (t) => setEnv(t, 'CRITICAL_REPEAT_ENABLED', '1'), 'CRITICAL_REPEAT_ENABLED: not allowed'],
     ['suggestive site alerts before the disclosure review', (t) => setEnv(t, 'SUGGESTIVE_SITE_ALERTS_ENABLED', 'true'), 'SUGGESTIVE_SITE_ALERTS_ENABLED: not allowed'],
     ['iPhone push key missing at launch', (t) => dropSecret(t, 'APNS_KEY_P8'), 'APNS_KEY_P8: missing (needed at launch'],
     ['Play package missing at launch', (t) => dropEnv(t, 'PLAY_PACKAGE_NAME'), 'PLAY_PACKAGE_NAME: missing (needed at launch'],
