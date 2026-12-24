@@ -367,8 +367,10 @@ class EmergencyScreensInstrumentedTest {
                     }
                 },
                 panelOpen = {
-                    // One look with only the panel in sight. The service then looks again by itself.
-                    instrumentation.runOnMainSync { deliver("android", "com.android.systemui", "android.widget.FrameLayout") }
+                    // The panel covers the dialer before the service looks for the first time. From then on it looks by itself.
+                    assertTrue(inFront("the panel is open"), eventually { panelInFront() })
+                    val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
+                    instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
                 meanwhile = { listen(events) },
             )
