@@ -112,12 +112,18 @@ def test_gambling_alone_is_never_critical():
 @pytest.mark.parametrize("score,flagged", [(0.75, True), (0.65, False)])
 def test_eight_class_reply_passes_the_receipt_check_end_to_end(armed_env, monkeypatch, tmp_path, score, flagged):
     # Mutant: leaving the seven labels in `staging_own_model.score_cpu` drops every eight-class reply.
+    # Mutant: answering `parts_read`/`parts_total` as 1/1 in the receipt hides that a long text was read in part.
     import asyncio
     from time import monotonic
 
     import staging_own_model as own
 
-    registry = _mixed_registry(tmp_path, v11_scores=_zero_probs(gambling=score))
+    cfg = svc.load_serving_config(_write_mixed_config(tmp_path), expected_sha256=None)
+    registry = svc.OwnModelRegistry(config=cfg, models={
+        "v11": svc.LoadedModel("v11", "osra-own-v11", "c" * 64, lambda _t: svc.PartScores(
+            _zero_probs(gambling=score), parts_read=3, parts_total=9)),
+        "v9": svc.LoadedModel("v9", "osra-own-v9", "a" * 64, lambda _t: _zero_probs()),
+    })
     monkeypatch.setattr(svc, "_registry", registry)
     monkeypatch.setenv("OSRA_OWN_MODEL_REGION", "eu-north-1")
     for tag, digest in (("V9", "a"), ("V9B", "b"), ("V11", "c")):
@@ -131,6 +137,7 @@ def test_eight_class_reply_passes_the_receipt_check_end_to_end(armed_env, monkey
     english = run(APPROVED_TEXT)
     assert set(english["categories"]) == set(svc.LABELS_WITH_GAMBLING)
     assert english["flagged_categories"] == (["gambling"] if flagged else [])
+    assert (english["parts_read"], english["parts_total"]) == (3, 9)
     turkish = run(TURKISH_TEXT)
     assert turkish["model"] == "v9" and set(turkish["categories"]) == set(svc.LABELS)
 
