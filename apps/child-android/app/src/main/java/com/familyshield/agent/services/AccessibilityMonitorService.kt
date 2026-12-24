@@ -1264,6 +1264,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         raiseToCheck = raise.pkg to SystemClock.elapsedRealtime()
         main.removeCallbacks(raiseCheck)
         main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)
+        lookWhenSpacingIsOver()
+    }
+
+    private fun lookWhenSpacingIsOver() {
         main.removeCallbacks(lookAfterRaise)
         main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AFTER_RAISE_MS)
     }
@@ -1274,6 +1278,8 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun lookForBlockedApp() {
         if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) return
+        // Lock, a ring and the PIN page have the screen first, as with any event.
+        if (isEffectiveLockActive() || Ringer.isRinging || GuardGateState.showing) return
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         val snapshot = windowSnapshot()
@@ -1476,6 +1482,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 main.postDelayed(deferredRaise, BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS)
             } else {
                 raiseBlockOrTimeLimit(pkg, blocked, verdict.reason)
+                if (layout == WindowLayout.NORMAL) lookWhenSpacingIsOver()
             }
         }
         if (step.reportBypass) {
