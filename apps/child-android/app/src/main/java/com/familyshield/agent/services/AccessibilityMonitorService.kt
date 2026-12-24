@@ -3210,6 +3210,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         lastReraiseMs = System.currentTimeMillis()
+        Log.i(TAG, "Lock starts, own look: ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -3289,7 +3290,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
         if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) {
-            opening.seen()
+            opening.seen(SystemClock.elapsedRealtime())
             if (remainingMs > 0L) {
                 // The child can leave the dialer at once, and with the panel open Android may not tell us.
                 Log.i(TAG, "the dialer is in front, one more look when the wait would be over")
@@ -3301,7 +3302,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) {
             if (!dialerBehindPanel(snapshot)) return false
             main.removeCallbacks(dialerCheck)
-            main.postDelayed(dialerCheck, DIALER_BEHIND_CHECK_MS)
+            main.postDelayed(dialerCheck, DIALER_CHECK_MS)
             return true
         }
         main.removeCallbacks(dialerCheck)
@@ -3309,31 +3310,38 @@ class AccessibilityMonitorService : AccessibilityService() {
         return true
     }
 
-    /** The child pulled the notification panel over the dialer that was opened from here. */
+    /** The child pulled the notification panel over a call, or over the dialer that was opened from here. */
     private fun dialerBehindPanel(snapshot: WindowSnapshot): Boolean {
+        if (LockEnforcementPolicy.isOnlyPanelInSight(snapshot)) {
+            val inCall = runCatching {
+                getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+            }.getOrDefault(false)
+            if (inCall || calls.isRinging() || shadeAudioModeNormal() == false) return true
+        }
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         val sinceOpenedMs = opening.sinceOpenedMs(SystemClock.elapsedRealtime()) ?: return false
-        val lastResumed = lastResumedApp(sinceOpenedMs)
+        val resumed = lastResumedApp(sinceOpenedMs)
+        // Android reports with a delay. An older report about our own screen says nothing once the dialer was seen after it.
+        val lastResumed = resumed?.first?.takeUnless { it == packageName && opening.seenSince(resumed.second) }
         val lastReported = lastSeenMsByPkg.filterKeys {
             it != "com.android.systemui" && it != com.familyshield.agent.enforcement.EssentialPackages.FRAMEWORK_PACKAGE
         }.maxByOrNull { it.value }?.key
         val behind = LockEnforcementPolicy.isDialerBehindPanel(snapshot, packageName, packageFacts, lastResumed, lastReported)
-        if (behind) {
-            Log.i(TAG, "the dialer is open behind the panel, usage access: ${lastResumed != null}")
-        } else if (lastResumed != null) {
-            opening.left()
-        }
+        if (!behind && lastResumed != null) opening.left()
         return behind
     }
 
-    /** The app whose screen Android opened last in this time, or null when Android does not say. */
-    private fun lastResumedApp(withinMs: Long): String? = runCatching {
+    /** The app whose screen Android opened last in this time and when (monotonic clock), or null when Android does not say. */
+    private fun lastResumedApp(withinMs: Long): Pair<String, Long>? = runCatching {
         val now = System.currentTimeMillis()
+        val elapsed = SystemClock.elapsedRealtime()
         val events = getSystemService(android.app.usage.UsageStatsManager::class.java)?.queryEvents(now - withinMs, now + 1_000L)
         val event = android.app.usage.UsageEvents.Event()
-        var last: String? = null
+        var last: Pair<String, Long>? = null
         while (events?.getNextEvent(event) == true) {
-            if (event.eventType == com.familyshield.agent.security.UnboundTamperPolicy.EVENT_ACTIVITY_RESUMED) last = event.packageName
+            if (event.eventType == com.familyshield.agent.security.UnboundTamperPolicy.EVENT_ACTIVITY_RESUMED) {
+                last = event.packageName to elapsed - (now - event.timeStamp)
+            }
         }
         last
     }.getOrNull()
@@ -3419,6 +3427,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         lockBackstopCover.remove()
         lastReraiseMs = now
+        Log.i(TAG, "Lock starts, event: ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}, own window known: ${ownWindowClass in LockEnforcementPolicy.LOCK_EXEMPT_OWN_CLASSES}")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -3539,7 +3548,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     companion object {
         private const val SOS_RECHECK_MS = 500L
         private const val DIALER_CHECK_MS = 250L
-        private const val DIALER_BEHIND_CHECK_MS = 1_000L
         private const val SOS_LEFT_CHECK_MS = 100L
         private const val SOS_LEFT_LOOK_MS = 3_000L
         private const val SNAPSHOT_AGE_MS = 100L
