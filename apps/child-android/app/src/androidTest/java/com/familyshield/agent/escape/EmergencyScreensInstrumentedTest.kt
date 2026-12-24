@@ -374,22 +374,12 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun aCallDuringTheWaitWithThePanelOpenGetsNoHome() {
         val audio = app.getSystemService(android.media.AudioManager::class.java)
-        // Android takes the call mode back from a normal app within a second, so the test asks for it as the phone app would.
-        val shell = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
-        fun mode(wanted: Int) {
-            shell.adoptShellPermissionIdentity(android.Manifest.permission.MODIFY_PHONE_STATE)
-            try {
-                audio.mode = wanted
-            } finally {
-                shell.dropShellPermissionIdentity()
-            }
-        }
         try {
             noHomeOfOursDuringTheWait(sosStays = false, isUp = { audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION }) {
-                mode(android.media.AudioManager.MODE_IN_COMMUNICATION)
+                callMode(audio, true)
             }
         } finally {
-            mode(android.media.AudioManager.MODE_NORMAL)
+            callMode(audio, false)
         }
     }
 
