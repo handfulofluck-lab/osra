@@ -36,7 +36,18 @@ class BirthDateField extends ConsumerStatefulWidget {
 
   /// Off where the screen already says what the date is for.
   final bool showHelp;
-  const BirthDateField({super.key, required this.value, required this.onChanged, this.errorText, this.enabled = true, this.showHelp = true});
+
+  /// Needed inside an [AlertDialog]; see [FittingLabel.width].
+  final double? width;
+  const BirthDateField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.errorText,
+    this.enabled = true,
+    this.showHelp = true,
+    this.width,
+  });
 
   @override
   ConsumerState<BirthDateField> createState() => _BirthDateFieldState();
@@ -75,6 +86,7 @@ class _BirthDateFieldState extends ConsumerState<BirthDateField> {
           child: FittingLabel(
             label: l10n.birthDateLabel,
             iconsInField: 1,
+            width: widget.width,
             builder: (context, label) => InputDecorator(
               isEmpty: value == null,
               isFocused: _focused,
