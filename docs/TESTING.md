@@ -318,7 +318,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
