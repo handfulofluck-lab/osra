@@ -79,6 +79,8 @@ class PlanScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Off: nothing is asked of the server or the store, however the screen was opened.
+    if (!ref.watch(planEnabledProvider)) return const SizedBox.shrink();
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.planTitle)),

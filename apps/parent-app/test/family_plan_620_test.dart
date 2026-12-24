@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:familyshield_parent/app.dart' show appRoutes;
 import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/plan_controller.dart';
 import 'package:familyshield_parent/features/plan/plan_screen.dart';
 import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -9,6 +11,7 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
@@ -27,6 +30,7 @@ class FakeStore implements StoreBilling {
   final List<(PlanPeriod, String)> buys = [];
   final List<String> finished = [];
   int restores = 0;
+  int offersAsked = 0;
   int managed = 0;
 
   /// What this store account already owns: `restore` hands it over.
@@ -44,7 +48,11 @@ class FakeStore implements StoreBilling {
   @override
   Stream<List<StorePurchase>> get purchases => _out.stream;
   @override
-  Future<List<PlanOffer>> offers() async => onSale;
+  Future<List<PlanOffer>> offers() async {
+    offersAsked++;
+    return onSale;
+  }
+
   @override
   Future<bool> buy(PlanOffer offer, {required String accountId}) async {
     buys.add((offer.period, accountId));
@@ -341,6 +349,52 @@ void main() {
       expect(rig.billing.buys, isEmpty);
     });
 
+    testWidgets('while the server has not answered about a restored purchase, nothing can be bought',
+        (tester) async {
+      final answer = Completer<Object?>();
+      final rig = _Rig(plan: _plan('none'))
+        ..verify = (() => FakeDeferred(answer.future))
+        ..billing.owned = const [
+          StorePurchase(status: StorePurchaseStatus.restored, proof: 'first'),
+          StorePurchase(status: StorePurchaseStatus.restored, proof: 'second'),
+        ];
+      await rig.pump(tester);
+      expect(rig.reports, hasLength(1));
+      expect(_enabled(tester, _buy), isFalse);
+      expect(_enabled(tester, _key('planBuy-yearly')), isFalse);
+      await tester.tap(_buy, warnIfMissed: false);
+      await _settle(tester);
+      expect(rig.billing.buys, isEmpty);
+
+      // Refused for good, both of them: now the family may buy.
+      rig.verify = () => const FakeHttpError(400);
+      answer.complete(const FakeHttpError(400));
+      await _settle(tester);
+      expect(rig.reports, hasLength(2));
+      expect(_enabled(tester, _buy), isTrue);
+      await _tap(tester, _buy);
+      expect(rig.billing.buys, hasLength(1));
+    });
+
+    testWidgets('an earlier payment that turns up after the tap stops the new purchase', (tester) async {
+      final answer = Completer<Object?>();
+      final rig = _Rig(plan: _plan('none'))..verify = () => FakeDeferred(answer.future);
+      await rig.pump(tester);
+      await tester.ensureVisible(_buy);
+      await tester.tap(_buy);
+      rig.billing.report(StorePurchaseStatus.restored, proof: 'earlier');
+      await _settle(tester);
+      expect(rig.reports.single.body['purchaseToken'], 'earlier');
+      expect(rig.billing.buys, isEmpty);
+      expect(_enabled(tester, _buy), isFalse);
+
+      rig.serverPlan = _plan('active', on: 'google_play', renews: true);
+      answer.complete({'state': 'active'});
+      await _settle(tester);
+      expect(find.text(_l10n(tester).planActive), findsOneWidget);
+      expect(rig.billing.buys, isEmpty);
+    });
+
     testWidgets('finds nothing, says so, and never opens a purchase', (tester) async {
       final rig = _Rig(plan: _plan('none'));
       await rig.pump(tester);
@@ -545,6 +599,51 @@ void main() {
       expect(_key('planBanner'), findsNothing);
       expect(rig.api.requests, isEmpty);
       expect(rig.billing.restores, 0);
+    });
+
+    testWidgets('with the feature off the plan screen asks for nothing and sells nothing', (tester) async {
+      final rig = _Rig(plan: _plan('none'));
+      await rig.pump(tester, enabled: false);
+      expect(_buy, findsNothing);
+      final scope = ProviderScope.containerOf(tester.element(find.byType(PlanScreen)));
+      final controller = scope.read(planControllerProvider.notifier);
+      await controller.buy(rig.billing.onSale.first);
+      await controller.restore();
+      await _settle(tester);
+      expect(rig.api.requests, isEmpty);
+      expect(rig.billing.offersAsked, 0);
+      expect(rig.billing.restores, 0);
+      expect(rig.billing.buys, isEmpty);
+    });
+
+    testWidgets('a link to the plan screen opens Settings while the feature is off', (tester) async {
+      for (final enabled in [false, true]) {
+        final route = appRoutes.whereType<GoRoute>().singleWhere((route) => route.path == '/settings/plan');
+        final router = GoRouter(initialLocation: '/settings/plan', routes: [
+          route,
+          GoRoute(path: '/settings', builder: (_, __) => const Text('settings', key: ValueKey('settingsStub'))),
+        ]);
+        addTearDown(router.dispose);
+        final rig = _Rig(plan: _plan('none'));
+        await tester.pumpWidget(ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            apiClientProvider.overrideWithValue(rig.api),
+            storeBillingProvider.overrideWithValue(rig.billing),
+            planEnabledProvider.overrideWithValue(enabled),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ));
+        await _settle(tester);
+        expect(_key('settingsStub'), enabled ? findsNothing : findsOneWidget);
+        expect(_buy, enabled ? findsOneWidget : findsNothing);
+        expect(rig.api.requests, enabled ? isNotEmpty : isEmpty);
+      }
     });
   });
 
