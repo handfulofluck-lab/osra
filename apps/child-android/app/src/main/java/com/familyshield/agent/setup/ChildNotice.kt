@@ -7,7 +7,10 @@ import android.content.Context
  * unchanged in `res/raw/child_notice.txt` (4.1) and `res/raw/child_notice_teen.txt` (4.2); a new wording is a new
  * file and a new [VERSION]. The approval lets a passage be published only when its feature is
  * live, so 4.1 stands here without message alerts, the messages around an alert, Windows and Mac, and "Ask for help".
- * A feature stays off until its passage is back in this file. A translation is added as `raw-<language>/` only once it has been approved.
+ * A feature stays off until its passage is back in this file. 
+ * A translation is OSRA's checked draft in `raw-<language>/`: both files, the same
+ * paragraphs in the same order. The screen says that it is a draft and keeps the approved English one tap away
+ * (approval page, point 5).
  */
 object ChildNotice {
     /** Date of the pack the text comes from. */

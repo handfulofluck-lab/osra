@@ -16,6 +16,8 @@ import org.junit.Test
  * - Change one character of either text file -> [the words are the approved words] fails.
  * - Drop, reorder or repeat a paragraph in `pages` -> [the pages hold every paragraph once and in order] fails.
  * - Always add the teen page, or never -> [the teen page comes last and only for a teen] fails.
+ * - Add one translated file without the other, drop one of its paragraphs, or lose a number -> [every translation...] fails.
+ * - Show a translation without the draft line or without the way to the English text -> [a translation says...] fails.
  * - Ignore the teen page in `isDue` -> [the notice is due until...] fails.
  * - Remove the Child home row or the clear on re-pair -> [Child home reopens it...] fails.
  */
@@ -53,6 +55,32 @@ class ChildNoticeTest {
     }
 
     @Test
+    fun `every translation has both files, every paragraph and every number`() {
+        val folders = locate("src/main/res").listFiles { file -> file.name.startsWith("raw-") }.orEmpty()
+        for (folder in folders) {
+            for ((name, english) in listOf("child_notice.txt" to notice, "child_notice_teen.txt" to teen)) {
+                val file = File(folder, name)
+                assertTrue("${folder.name}/$name is missing", file.exists())
+                val translated = ChildNotice.paragraphs(file.readText())
+                val original = ChildNotice.paragraphs(english)
+                assertEquals("${folder.name}/$name", original.size, translated.size)
+                original.zip(translated).forEachIndexed { index, (from, to) ->
+                    assertEquals("${folder.name}/$name, paragraph ${index + 1}", numbers(from), numbers(to))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a translation says that it is a draft and keeps the English text on the same page`() {
+        val screen = locate("$main/setup/ChildNoticeActivity.kt").readText()
+        assertTrue(screen.contains("note = if (pages === approved) null else getString(R.string.child_notice_draft)"))
+        assertTrue(screen.contains("onOtherLanguage = { inEnglish = !inEnglish }"))
+        val layout = locate("$main/ui/disclosure/DisclosureScreen.kt").readText()
+        assertTrue(layout.contains("copy.note?.let { Paragraph(") && layout.contains("onClick = onOtherLanguage"))
+    }
+
+    @Test
     fun `the notice is due until this version, and the teen page for a teen, was displayed`() {
         val now = ChildNotice.VERSION
         assertTrue(ChildNotice.isDue(null, null, teen = false))
@@ -78,6 +106,10 @@ class ChildNoticeTest {
         val settings = locate("$main/data/AgentSettings.kt").readText()
         assertTrue(settings.substringAfter("suspend fun clearPairing()").contains("ChildNoticeStore.clear(context)"))
     }
+
+    /** The numbers in [text], in any script's digits, in ascending order: word order differs between languages. */
+    private fun numbers(text: String): List<Int> =
+        Regex("\\p{Nd}+").findAll(text).map { it.value.toInt() }.sorted().toList()
 
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

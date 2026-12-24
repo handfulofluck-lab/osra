@@ -1,9 +1,8 @@
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
-import { ageBounds } from "./childAge.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
-import { chatCheckAvailability, closeChatCheckSwitches, familyZone } from "./marketGate.js";
+import { chatCheckAvailability, closeChatCheckSwitches, needsTeenNotice } from "./marketGate.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
@@ -140,15 +139,6 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 }
 
 /**
- * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2), from the 13th
- * birthday in the family's time zone. Without a set zone it starts when that day has come everywhere. The phone gets
- * this answer, never the date.
- */
-export function needsTeenNotice(birthDate: Date | null | undefined, timeZone: string | null, now = new Date()): boolean {
-  return (ageBounds(birthDate, timeZone, now)?.youngest ?? 0) >= 13;
-}
-
-/**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
  * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
@@ -161,7 +151,6 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     // ADR-0076: the family preview switch and its version ride the lookup this projection already makes.
     select: {
       familyId: true,
-      birthDate: true,
       family: { select: { ...FAMILY_PREVIEW_SELECT, region: true, timezone: true, timezoneSource: true } },
     },
   });
@@ -193,7 +182,7 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
-    ...(needsTeenNotice(child?.birthDate, familyZone(child?.family ?? noSignals)) ? { teenNotice: true } : {}),
+    ...(child && await needsTeenNotice(childId) ? { teenNotice: true } : {}),
     // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
     ...familyPreviewState(child?.family),
     ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),

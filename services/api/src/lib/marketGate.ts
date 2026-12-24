@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { ageBounds } from "./childAge.js";
+import { ageBounds, ageGroup } from "./childAge.js";
 import { isValidTimeZone } from "./digestSchedule.js";
 
 /**
@@ -182,6 +182,19 @@ export async function childGateFor(
   });
   if (!child?.family) return "not_yet_available";
   return childGate(child.birthDate, child.family, now);
+}
+
+/**
+ * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2), from the 13th birthday in the
+ * family's time zone. Without a set zone it starts when that day has come everywhere. The answer goes to the phone in
+ * its rules; the date stays here.
+ */
+export async function needsTeenNotice(childId: string, now: Date = new Date()): Promise<boolean> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { birthDate: true, family: { select: { timezone: true, timezoneSource: true } } },
+  });
+  return child?.family ? ageGroup(child.birthDate, familyZone(child.family), now) === "13_to_17" : false;
 }
 
 /**

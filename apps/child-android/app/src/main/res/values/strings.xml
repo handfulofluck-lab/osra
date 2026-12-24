@@ -623,4 +623,5 @@
     <string name="disclosure_web_filter_intro">OSRA Kids sets up a VPN on this phone to check website names and block unsafe sites. The check happens on this phone. Your web traffic doesn\'t go through OSRA\'s servers. OSRA can tell your parent when this phone tries to reach a blocked site or a help or crisis service. For a help or crisis service, the alert includes its name.</string>
     <string name="child_notice_title">About OSRA and your privacy</string>
     <string name="child_notice_subtitle">What the app does on this phone</string>
+    <string name="child_notice_draft">This translation is a draft. The approved text is in English.</string>
 </resources>

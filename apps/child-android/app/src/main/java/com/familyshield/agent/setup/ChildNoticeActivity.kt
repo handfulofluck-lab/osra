@@ -2,6 +2,8 @@ package com.familyshield.agent.setup
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextDirection
@@ -22,6 +25,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.ui.disclosure.DisclosureCopy
 import com.familyshield.agent.ui.disclosure.DisclosureScreen
 import com.familyshield.agent.ui.theme.OsraTheme
+import java.util.Locale
 
 /**
  * #1374: shows the child the notice of the legal pack, on the disclosure layout (#442). It asks for nothing: the
@@ -32,7 +36,8 @@ class ChildNoticeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val teen = intent.getBooleanExtra(EXTRA_TEEN, false)
-        val pages = ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen)
+        val approved = noticePages(englishResources(), teen)
+        val translated = noticePages(resources, teen).takeIf { it != approved }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Up to Android 14 the theme paints both bars black, which hides the dark icons of the light page.
         @Suppress("DEPRECATION")
@@ -47,6 +52,8 @@ class ChildNoticeActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
             var page by rememberSaveable { mutableIntStateOf(0) }
+            var inEnglish by rememberSaveable { mutableStateOf(false) }
+            val pages = translated?.takeUnless { inEnglish } ?: approved
             val last = page == pages.lastIndex
             LaunchedEffect(page) {
                 ChildNoticeStore.recordDisplayed(this@ChildNoticeActivity, teenPage = teen && last)
@@ -54,8 +61,8 @@ class ChildNoticeActivity : ComponentActivity() {
             }
             BackHandler(enabled = page > 0) { page -= 1 }
             OsraTheme.OsraTheme(darkTheme = darkTheme) {
-                // A new page starts at the top.
-                key(page) {
+                // A new page, or the other language, starts at the top.
+                key(page, inEnglish) {
                     DisclosureScreen(
                         copy = DisclosureCopy(
                             title = getString(R.string.child_notice_title),
@@ -65,18 +72,31 @@ class ChildNoticeActivity : ComponentActivity() {
                             whoAgrees = null,
                             agree = getString(if (last) R.string.c01_close else R.string.c01_next_label),
                             notNow = getString(if (page == 0) R.string.c01_close else R.string.setup_back),
-                            // English words also on a right-to-left phone, until a translation is approved.
-                            wordsDirection = TextDirection.Ltr,
+                            // English words run left to right also on a right-to-left phone.
+                            wordsDirection = if (pages === approved) TextDirection.Ltr else TextDirection.Unspecified,
+                            note = if (pages === approved) null else getString(R.string.child_notice_draft),
+                            otherLanguage = when {
+                                translated == null -> null
+                                inEnglish -> resources.configuration.locales[0].let { it.getDisplayLanguage(it) }
+                                else -> Locale.ENGLISH.getDisplayLanguage(Locale.ENGLISH)
+                            },
                         ),
                         onAgree = { if (last) finish() else page += 1 },
                         onNotNow = { if (page == 0) finish() else page -= 1 },
+                        onOtherLanguage = { inEnglish = !inEnglish },
                     )
                 }
             }
         }
     }
 
-    private fun raw(@RawRes id: Int): String = resources.openRawResource(id).bufferedReader().use { it.readText() }
+    private fun englishResources(): Resources =
+        createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.ENGLISH) }).resources
+
+    private fun noticePages(from: Resources, teen: Boolean): List<List<String>> {
+        fun raw(@RawRes id: Int) = from.openRawResource(id).bufferedReader().use { it.readText() }
+        return ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen)
+    }
 
     companion object {
         private const val EXTRA_TEEN = "teen"

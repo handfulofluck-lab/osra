@@ -10,7 +10,8 @@ vi.mock("ioredis", async () => {
   return { Redis: MockRedis };
 });
 
-import { filterAgentRules, needsTeenNotice } from "../src/lib/ruleSync.js";
+import { needsTeenNotice } from "../src/lib/marketGate.js";
+import { filterAgentRules } from "../src/lib/ruleSync.js";
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
@@ -26,12 +27,18 @@ describe("teen page of the child notice (#1374)", () => {
     ["no zone: the day has come everywhere", "2013-12-25", null, "2026-12-25T12:00:00Z", true],
     ["born on 29 February", "2012-02-29", "Asia/Dubai", "2025-02-28T21:00:00Z", true],
     ["the 13th year, before the birthday", "2013-12-31", "Asia/Dubai", "2026-01-01T10:00:00Z", false],
-  ])("%s", (_name, birth, zone, now, expected) => {
-    expect(needsTeenNotice(day(birth), zone, new Date(now))).toBe(expected);
+    ["on the 18th birthday the page is gone", "2008-12-24", "Asia/Dubai", "2026-12-24T10:00:00Z", false],
+  ])("%s", async (_name, birth, timezone, now, expected) => {
+    prismaMock.child.findUnique.mockResolvedValue({
+      birthDate: day(birth), family: { timezone: timezone ?? "UTC", timezoneSource: timezone ? "parent" : "default" },
+    });
+    expect(await needsTeenNotice("child-1", new Date(now))).toBe(expected);
   });
 
-  it("without a date of birth there is no teen page", () => {
-    expect([needsTeenNotice(null, "Asia/Dubai"), needsTeenNotice(undefined, null)]).toEqual([false, false]);
+  it("without a date of birth, or without the child, there is no teen page", async () => {
+    prismaMock.child.findUnique.mockResolvedValueOnce({ birthDate: null, family: { timezone: "Asia/Dubai", timezoneSource: "parent" } });
+    prismaMock.child.findUnique.mockResolvedValueOnce(null);
+    expect([await needsTeenNotice("child-1"), await needsTeenNotice("child-1")]).toEqual([false, false]);
   });
 
   // Mutants: send the date or the year along; pass the column's default zone as if a parent had set it.
