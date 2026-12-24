@@ -25,6 +25,9 @@ export type SuspendedState = "pending" | "on_hold" | "paused";
 export type RevokingState = "expired" | "revoked" | "refunded" | "superseded" | "abandoned";
 export type EntitlementState = GrantingState | SuspendedState | RevokingState;
 
+/** A purchase's row as it was read before the store was asked about it. */
+export type RowSeen = Pick<FamilyPurchase, "status" | "lastVerifiedAt" | "nextCheckAt">;
+
 interface EntitlementChangeCore {
   familyId: string;
   productId: string;
@@ -44,6 +47,12 @@ interface EntitlementChangeCore {
   /** The earlier of the server's clock and the store's effective time, supplied by the caller. */
   effectiveAt: string;
   cause: string;
+  /**
+   * Only for an answer to our own question (#815): it counts only while the row is still as it was seen. A notice
+   * that arrived meanwhile wins by having changed the row, because its store time can lie before the question.
+   * `null`: there was no row.
+   */
+  ifStill?: RowSeen | null;
 }
 
 interface Applying {
@@ -87,6 +96,14 @@ export class PurchaseBoundElsewhere extends Error {
   constructor() {
     super("purchase_already_bound");
     this.name = "PurchaseBoundElsewhere";
+  }
+}
+
+/** A refund judged by the store's answer, but the row has moved on since. Nothing was written: ask the store again. */
+export class AnswerOvertaken extends Error {
+  constructor() {
+    super("answer_overtaken");
+    this.name = "AnswerOvertaken";
   }
 }
 
@@ -241,6 +258,11 @@ async function decideRefund(
   return true;
 }
 
+/** Whether a notice changed the row after the store was asked about it. */
+const overtaken = (seen: RowSeen | null | undefined, row: RowSeen | null): boolean =>
+  seen !== undefined && (row?.status !== seen?.status || row?.lastVerifiedAt.getTime() !== seen?.lastVerifiedAt.getTime() ||
+    row?.nextCheckAt?.getTime() !== seen?.nextCheckAt?.getTime());
+
 type Coverage = "covers" | "ended" | "missing_expiry" | "recovery_ceiling";
 
 /** Whether one purchase gives its family the plan at `now`. The one rule for reading, answering and acknowledging. */
@@ -307,6 +329,9 @@ class PrismaEntitlementStore implements EntitlementStore {
       let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
+      if (overtaken(change.ifStill, existing)) {
+        return { result: "unchanged", state: existing ? reportedState(existing) : change.state };
+      }
       if (change.replacesStoreRef) {
         across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
@@ -362,7 +387,7 @@ class PrismaEntitlementStore implements EntitlementStore {
           : {}),
         ...periodData(change),
         // An answer that only repeats what we knew restarts nothing, or the asking would never stop (#815).
-        ...(change.cause === "recheck" && existing?.status === state && existing.expiresAt?.getTime() === (change.expiresAt ? Date.parse(change.expiresAt) : undefined)
+        ...(change.cause === "recheck" && existing?.status === state && existing.expiresAt?.getTime() === expiresAt?.getTime()
           ? {}
           : { storeNewsAt: effectiveAt, nextCheckAt: null }),
         // While the refund stands the row only remembers what else the store said.
@@ -429,8 +454,9 @@ class PrismaEntitlementStore implements EntitlementStore {
     // One transaction for the memory and the row: a verify running at the same moment either sees the
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
-      const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
+      const stands = await decideRefund(tx, change, false, effectiveAt);
       if (!existing) return null;
       if (change.rememberOnly) return existing.familyId;
       const order = periodOrder(change, existing);

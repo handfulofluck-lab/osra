@@ -54,7 +54,9 @@ function clientFromEnv(): AppStoreClient | null {
 /** For the re-check job (#815). Null without the key, which production refuses (`check-production-taskdef.mjs`). */
 export function statusReaderFromEnv(): ReturnType<typeof createAppStoreStatusReader> | null {
   const options = optionsFromEnv();
-  const { APPLE_IAP_KEY_P8: privateKey, APPLE_IAP_KEY_ID: keyId, APPLE_IAP_ISSUER_ID: issuerId } = process.env;
+  const privateKey = process.env.APPLE_IAP_KEY_P8;
+  const keyId = process.env.APPLE_IAP_KEY_ID?.trim();
+  const issuerId = process.env.APPLE_IAP_ISSUER_ID?.trim();
   if (!options || !privateKey || !keyId || !issuerId) return null;
   return createAppStoreStatusReader(options, { privateKey, keyId, issuerId });
 }
