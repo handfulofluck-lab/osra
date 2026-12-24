@@ -3,6 +3,8 @@ package com.familyshield.agent.escape
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,12 +26,14 @@ import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -184,8 +188,8 @@ class ChildNoticeInstrumentedTest {
         // 1080 px at 540 dpi is 320 dp wide.
         EscapeTestSupport.runShell(instrumentation, "wm density 540")
         EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 2.0")
-        val words = ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen = true)
-        for (tag in listOf("en", "ar")) {
+        // French is the longest translation, Urdu runs right to left. Arabic has no translation yet and shows English.
+        for (tag in listOf("en", "ar", "fr", "ur")) {
             setAppLocale(tag)
             val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
                 app.startActivity(
@@ -193,6 +197,7 @@ class ChildNoticeInstrumentedTest {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
             }
+            val words = pages(activity.resources, teen = true)
             for (page in 1..TEEN_PAGES) {
                 savePage("child-notice-$tag-page$page-320-200", words[page - 1].first())
                 val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.c01_next_label
@@ -203,6 +208,35 @@ class ChildNoticeInstrumentedTest {
                     EscapeTestSupport.awaitActivityDestroyed(app, ChildNoticeActivity::class.java) { tap(activity.getString(label)) }
                 }
             }
+        }
+    }
+
+    /** Mutants: leave out the draft line, the button, or the way back; jump to another page on the change. */
+    @Test
+    fun aTranslationSaysThatItIsADraftAndEnglishIsOneTapAway() {
+        val english = pages(app.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) }).resources, teen = false)
+        for (tag in listOf("fr", "tr", "ur", "id", "ms")) {
+            setAppLocale(tag)
+            val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+                app.startActivity(
+                    ChildNoticeActivity.intent(app, teen = false)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+            }
+            val translated = pages(activity.resources, teen = false)
+            assertNotEquals(tag, english[1].first(), translated[1].first())
+            val draft = activity.getString(R.string.child_notice_draft)
+            text(draft)
+            tap(activity.getString(R.string.c01_next_label))
+            startsWith(translated[1].first())
+            text(draft)
+            saveFrame("child-notice-$tag-page2-draft")
+            tap("English")
+            startsWith(english[1].first())
+            assertFalse("$tag: English is the approved text", device.hasObject(By.pkg(ownPkg).text(draft)))
+            val locale = Locale.forLanguageTag(tag)
+            tap(locale.getDisplayLanguage(locale))
+            startsWith(translated[1].first())
         }
     }
 
@@ -236,13 +270,20 @@ class ChildNoticeInstrumentedTest {
         saveFrame("child-notice-en-page1-dark")
     }
 
-    private fun raw(id: Int): String = app.resources.openRawResource(id).bufferedReader().use { it.readText() }
+    private fun pages(from: Resources, teen: Boolean): List<List<String>> {
+        fun raw(id: Int) = from.openRawResource(id).bufferedReader().use { it.readText() }
+        return ChildNotice.pages(raw(R.raw.child_notice), raw(R.raw.child_notice_teen), teen)
+    }
+
+    private fun startsWith(words: String) {
+        val start = words.take(24)
+        assertNotNull("'$start' is on screen", device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith(start)), TIMEOUT))
+    }
 
     /** Saves a page from its top to its end, one frame for each screen of it: `-a`, `-b` and so on. */
     private fun savePage(name: String, firstWords: String) {
         // A resumed activity can still be blank, so the first frame waits for the page's own words.
-        val start = firstWords.take(24)
-        assertNotNull("'$start' is on screen", device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith(start)), TIMEOUT))
+        startsWith(firstWords)
         val page = UiScrollable(UiSelector().scrollable(true))
         runCatching { page.scrollToBeginning(MAX_FRAMES) }
         var last: Bitmap? = null
@@ -293,7 +334,7 @@ class ChildNoticeInstrumentedTest {
 
     private companion object {
         const val TEST_DEVICE_ID = "test-device-1374"
-        const val TEEN_PAGES = 5
+        const val TEEN_PAGES = 6
         const val MAX_FRAMES = 12
 
         /** Slow enough that the page stops where the finger stops, so no line is skipped between two frames. */

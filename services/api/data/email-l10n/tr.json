@@ -96,7 +96,18 @@
   "phoneChangedBody2": "Bunu siz yaptıysanız herhangi bir işlem yapmanız gerekmez. Bu değişikliği siz yapmadıysanız şifrenizi hemen sıfırlayın.",
   "childDeletedFallbackChild": "Çocuğunuz",
   "childDeletedFallbackActor": "Aile sahibi",
+  "helpRequestSubjectNamed": "{childName} yardım istedi",
+  "helpRequestSubjectGeneric": "Çocuğunuz yardım istedi",
+  "helpRequestBody1": "Çocuğunuz OSRA Kids’teki “Yardım iste” ile size bir mesaj gönderdi. Bu bir SOS değildir.",
+  "helpRequestBody2": "Gizlilik için mesaj bu e-postada yer almaz. Mesajı OSRA Parent uygulamasında okuyabilirsiniz.",
+  "helpRequestCta": "OSRA’yı aç",
   "childDeletedSubject": "{child} OSRA ailenizden kaldırıldı",
   "childDeletedTitle": "{child} kaldırıldı",
-  "childDeletedBody": "{who}, {child} adlı çocuğu OSRA ailenizden kaldırdı. {child} adlı çocuğun verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} adlı çocuğu yeniden ekleyip telefonlarını eşleştirebilir."
+  "childDeletedBody": "{who}, {child} adlı çocuğu OSRA ailenizden kaldırdı. {child} adlı çocuğun verileri silindi ve telefonları artık korunmuyor. Bu bir hataysa {who}, {child} adlı çocuğu yeniden ekleyip telefonlarını eşleştirebilir.",
+  "protectionEndedTitle": "OSRA koruması sona erdi",
+  "protectionEndedBody": "{who}, {child} için OSRA’yı sona erdiren bir doğum tarihini onayladı. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
+  "timeZoneEndedBody": "Ailenin saat dilimiyle OSRA {child} için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık {child} adlı çocuğun cihazlarında çalışmıyor.",
+  "timeZoneCheckTitle": "Ailenin saat dilimini kontrol edin",
+  "timeZoneCheckOwnerBody": "{zone} saat dilimiyle OSRA {child} için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.",
+  "timeZoneCheckBody": "Ailenin saat dilimiyle OSRA {child} için durdu. Aile sahibinden bunu kontrol etmesi istendi."
 }

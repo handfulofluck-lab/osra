@@ -2,6 +2,8 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { chatCheckAvailability, closeChatCheckSwitches, needsTeenNotice } from "./marketGate.js";
+import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { normalizeE164Phone } from "./sms/index.js";
@@ -137,14 +139,6 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 }
 
 /**
- * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2). Only the birth year is known, so
- * the page starts on 1 January of the year the child turns 13. The phone gets this answer, never the year.
- */
-export function needsTeenNotice(birthYear: number | null | undefined, now = new Date()): boolean {
-  return typeof birthYear === "number" && now.getUTCFullYear() - birthYear >= 13;
-}
-
-/**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
  * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
@@ -152,7 +146,21 @@ export function needsTeenNotice(birthYear: number | null | undefined, now = new 
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
   const ruleSet = { ...agentSchoolHours(agentBedtime(input)) };
   delete ruleSet.socialMonitoringOrigin;
-  const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true, birthYear: true } });
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    // ADR-0076: the family preview switch and its version ride the lookup this projection already makes.
+    select: {
+      familyId: true,
+      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true, timezone: true, timezoneSource: true } },
+    },
+  });
+  // #1372: where Chat Check is not released the phone is told to read no chat app and no message preview, whatever
+  // the parent stored.
+  const noSignals = { region: null, timezone: null, timezoneSource: null };
+  const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
+  if (!chatCheckOpen) {
+    Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
@@ -174,7 +182,10 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
-    ...(needsTeenNotice(child?.birthYear) ? { teenNotice: true } : {}),
+    ...(child && await needsTeenNotice(childId) ? { teenNotice: true } : {}),
+    // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
+    ...familyPreviewState(child?.family),
+    ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);
@@ -237,6 +248,7 @@ export function toApiRuleSet(row: Record<string, unknown>) {
     socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
       ? "seeded"
       : row.socialMonitoringOrigin === "submitted" ? "submitted" : "unknown",
+    incomingPreviews: readPreviewMap(row.incomingPreviews) as Record<string, boolean>,
     contactAllowlist: (row.contactAllowlist as string[]) ?? [],
     updatedAt: row.updatedAt,
     // Issue #475: the version the parent app compares against what the device has applied. Older rows
@@ -281,6 +293,30 @@ export async function publishChildRules(childId: string, reason = "rules_changed
     // can tell it apart from an older adult save (the coalescer also fills it in when a caller has none).
     await enqueueDeviceCommand(id, "rules_updated", typeof row.rulesVersion === "number" ? { reason, rulesVersion: row.rulesVersion } : { reason });
   }
+}
+
+/**
+ * ADR-0076 (#1981): the family preview switch changed. Tell every device of every child, including a child that is
+ * still on default rules, without writing any child's rules or version. One failed phone does not stop the others.
+ */
+export async function publishFamilyPreviewChange(familyId: string): Promise<void> {
+  const children = await prisma.child.findMany({
+    where: { familyId },
+    select: { id: true, ruleSet: true, devices: { select: { id: true } } },
+  });
+  const results = await Promise.allSettled(children.map(async ({ id: childId, ruleSet, devices }) => {
+    const rules = ruleSet
+      ? toApiRuleSet(ruleSet as unknown as Record<string, unknown>)
+      : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
+    const sent = await Promise.allSettled([
+      ...devices.map(({ id }) => enqueueDeviceCommand(id, "rules_updated", { reason: "incoming_previews_changed" })),
+      filterAgentRules(childId, rules).then((api) => publishJson(`child:${childId}:rules`, api)),
+    ]);
+    const failed = sent.find((r) => r.status === "rejected");
+    if (failed) throw (failed as PromiseRejectedResult).reason;
+  }));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw (failed as PromiseRejectedResult).reason;
 }
 
 /**

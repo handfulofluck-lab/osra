@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +54,10 @@ data class DisclosureCopy(
     val notNow: String,
     /** Direction of the intro, points and closing, for words that may not be in the phone's language. */
     val wordsDirection: TextDirection = TextDirection.Unspecified,
+    /** A line under the title about the words themselves, such as that a translation is a draft. */
+    val note: String? = null,
+    /** The label that shows the same words in the other language. Null where there is only one. */
+    val otherLanguage: String? = null,
 )
 
 /**
@@ -72,6 +77,7 @@ fun DisclosureScreen(
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
     modifier: Modifier = Modifier,
+    onOtherLanguage: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val configuration = LocalConfiguration.current
@@ -99,6 +105,16 @@ fun DisclosureScreen(
                 color = palette.ink,
                 modifier = Modifier.semantics { heading() },
             )
+            copy.note?.let { Paragraph(it, MaterialTheme.typography.bodyMedium, palette.ink) }
+            copy.otherLanguage?.let {
+                TextButton(
+                    onClick = onOtherLanguage,
+                    modifier = Modifier.defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    colors = ButtonDefaults.textButtonColors(contentColor = palette.primary),
+                ) {
+                    Text(text = it, style = MaterialTheme.typography.labelLarge)
+                }
+            }
             Paragraph(copy.intro, MaterialTheme.typography.bodyLarge, palette.ink, direction = copy.wordsDirection)
             copy.points.forEach { point ->
                 Row(horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm)) {

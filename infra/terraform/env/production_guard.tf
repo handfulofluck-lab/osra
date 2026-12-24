@@ -19,8 +19,8 @@ resource "terraform_data" "production_guard" {
       error_message = "production: staging_sms must be null (SMS simulator and email mirror are staging-only)."
     }
     precondition {
-      condition     = var.db_backup_retention_days >= 7
-      error_message = "production: db_backup_retention_days must be 7 or more."
+      condition     = var.db_backup_retention_days == 14
+      error_message = "production: db_backup_retention_days must be exactly 14 (the published backup period, legal pack Schedule 5.1)."
     }
     precondition {
       condition     = var.db_deletion_protection
@@ -79,6 +79,10 @@ resource "terraform_data" "production_guard" {
     precondition {
       condition     = local.https_enabled && local.dns_record_enabled
       error_message = "production: base must provide a certificate and a hosted zone (HTTPS only)."
+    }
+    precondition {
+      condition     = !var.api_service_enabled || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
+      error_message = "production: the team's proof ended on 2 January 2027 (#637, 7987766708). The API may run again only behind the closed exit, or after a new ruling."
     }
     precondition {
       condition     = startswith(var.region, "eu-")

@@ -488,7 +488,17 @@ class AppLocalizationsMs extends AppLocalizations {
   String get childNameLabel => 'Nama anak';
 
   @override
-  String get birthYearLabel => 'Tahun lahir';
+  String get birthDateLabel => 'Tarikh lahir';
+
+  @override
+  String get birthDateHelp => 'Peraturan umur OSRA menggunakan tarikh ini.';
+
+  @override
+  String get birthDateRequired =>
+      'Pilih tarikh lahir anak anda. OSRA adalah untuk kanak-kanak bawah 18 tahun.';
+
+  @override
+  String get birthDateMissing => 'Tarikh lahir belum diisi';
 
   @override
   String get childFallback => 'Anak';
@@ -518,8 +528,8 @@ class AppLocalizationsMs extends AppLocalizations {
   String get editRules => 'Edit peraturan';
 
   @override
-  String bornYear(int year) {
-    return 'Lahir $year';
+  String bornOn(String date) {
+    return 'Lahir $date';
   }
 
   @override
@@ -843,11 +853,94 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tandakan kotak untuk mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
-  String get p04AgeLabel => 'Umur';
+  String get editBirthDateTitle => 'Betulkan tarikh lahir';
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Masukkan umur dari $min hingga $max.';
+  String get editBirthDateNote =>
+      'Peraturan umur OSRA menggunakan tarikh ini, jadi perubahan boleh menghidupkan atau mematikan ciri. OSRA menyimpan rekod perubahan ini.';
+
+  @override
+  String editBirthDateLocked(String email) {
+    return 'Tarikh lahir ini tidak boleh diubah di sini. Tulis ke $email untuk bantuan.';
+  }
+
+  @override
+  String get editBirthDateWouldEnd =>
+      'Tarikh ini akan menamatkan OSRA untuk anak ini, jadi ia tidak disimpan. Semak tarikh itu. Hanya pemilik keluarga boleh mengesahkannya.';
+
+  @override
+  String get endOsraTitle => 'Adakah tarikh ini betul?';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return 'Dengan tarikh lahir $date, OSRA tamat untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS semuanya berhenti. Anda tidak boleh menukar kembali tarikh itu dalam apl.';
+  }
+
+  @override
+  String get endOsraZoneTitle => 'Adakah zon masa ini betul?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'Dengan zon masa $zone, OSRA tamat untuk $children. Peraturan, Kunci, lokasi, amaran dan SOS semuanya berhenti.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'Tamatkan OSRA untuk $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'Tamatkan OSRA untuk anak-anak ini';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'Semak zon masa keluarga';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'Perlindungan OSRA aktif semula';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Zon masa keluarga telah ditukar, dan OSRA berfungsi semula untuk $child. Semak sama ada setiap peranti dilindungi.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA belum melindungi iPhone ini. Buka OSRA Kids padanya dan benarkan Masa Skrin semula.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA belum melindungi peranti ini. Buka OSRA Kids padanya dan semak sama ada ia disambungkan ke internet.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'Dengan zon masa $zone, OSRA telah berhenti untuk $child. Adakah zon masa ini betul? Buka apl OSRA untuk menjawab.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Dengan zon masa keluarga, OSRA telah berhenti untuk $child. Pemilik keluarga diminta menyemaknya.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'Dengan zon masa keluarga, OSRA tamat untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti $child.';
+  }
+
+  @override
+  String get endOsraOthersTold => 'Ibu bapa lain dimaklumkan.';
+
+  @override
+  String get endOsraConfirm => 'Tamatkan OSRA untuk anak ini';
+
+  @override
+  String get goBack => 'Kembali';
+
+  @override
+  String get alertTitleProtectionEnded => 'Perlindungan OSRA telah tamat';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return '$who mengesahkan tarikh lahir yang menamatkan OSRA untuk $child. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti $child.';
   }
 
   @override
@@ -2388,21 +2481,17 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'Masukkan nama dan tahun lahir anak anda. Pilih cara anda memberikan persetujuan ibu bapa — pelayan memerlukan persetujuan sebelum anak boleh ditambah.';
+      'Masukkan nama dan tarikh lahir anak anda. Pilih cara anda memberikan persetujuan ibu bapa — pelayan memerlukan persetujuan sebelum anak boleh ditambah.';
 
   @override
   String get onboardingChildNameRequired => 'Masukkan nama anak anda.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'Masukkan tahun lahir antara 1900 hingga tahun ini.';
 
   @override
   String get onboardingAddChildContinue => 'Tambah anak dan teruskan';
 
   @override
   String get onboardingChildPrivacy =>
-      'Nama dan tahun lahir anak anda disimpan pada pelayan keluarga anda. Ia digunakan untuk perlindungan dan laporan sahaja.';
+      'Nama dan tarikh lahir anak anda disimpan pada pelayan keluarga anda. Nama digunakan untuk perlindungan dan laporan sahaja. Tarikh lahir digunakan hanya untuk menggunakan peraturan umur dan menamatkan perlindungan apabila anak anda menjadi dewasa.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2418,7 +2507,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'Pelayan tidak dapat menambah anak ini. Semak nama dan tahun lahir, kemudian cuba lagi.';
+      'Pelayan tidak dapat menambah anak ini. Semak nama dan tarikh lahir, kemudian cuba lagi.';
 
   @override
   String get onboardingChildFailed =>
@@ -3392,6 +3481,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Amaran';
+
+  @override
+  String get alertPushTitleGeneric => 'Amaran OSRA';
 
   @override
   String get alertPushBodyGeneric =>
@@ -6715,4 +6807,11 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuatkan tetapan carian semasa.';
+
+  @override
+  String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA tidak lagi tersedia untuk anak ini.';
 }

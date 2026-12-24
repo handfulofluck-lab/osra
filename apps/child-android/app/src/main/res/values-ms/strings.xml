@@ -89,7 +89,7 @@
     <string name="c05_checks_messages_title">Teks dalam apl sembang, media sosial dan video</string>
     <string name="c05_checks_messages_subtitle">OSRA menyemak mesej baharu dan teks lain pada skrin, melainkan ibu bapa anda mematikannya. Jika sesuatu kelihatan berisiko, ibu bapa anda boleh melihat bahagian awal teks tersebut.</string>
     <string name="c05_checks_searches_title">Carian</string>
-    <string name="c05_checks_searches_subtitle">Dalam pelayar, dan dalam apl lain jika aktif dalam tetapan ibu bapa anda. Tidak pernah pada peta, perbankan, kesihatan, atau talian bantuan.</string>
+    <string name="c05_checks_searches_subtitle">Dalam pelayar dan beberapa apl, serta dalam apl lain jika aktif dalam tetapan ibu bapa anda. Tidak pernah pada peta, perbankan, kesihatan, atau talian bantuan.</string>
     <string name="c05_roadmap_heading">Seterusnya</string>
     <string name="c05_roadmap_step_1">1 · Benarkan beberapa perkara, satu demi satu. Setiap satunya diterangkan sebabnya.</string>
     <string name="c05_roadmap_step_2">2 · Sambungkan telefon anda dengan kod ibu bapa anda.</string>
@@ -506,7 +506,8 @@
     <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang apl ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
     <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
     <string name="child_notice_title">Tentang OSRA dan privasi anda</string>
-    <string name="child_notice_subtitle">Perkara yang dilakukan aplikasi pada telefon ini</string>
+    <string name="child_notice_subtitle">Perkara yang dilakukan apl pada telefon ini</string>
+    <string name="child_notice_draft">Terjemahan ini ialah draf. Teks yang diluluskan adalah dalam bahasa Inggeris.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan teruskan</string>
     <string name="disclosure_who_agrees">Jika anda ibu bapa, anda boleh membaca ini dan bersetuju semasa menyediakan telefon ini. Jika ini telefon anda, tanya ibu bapa anda jika ada yang kurang jelas.</string>

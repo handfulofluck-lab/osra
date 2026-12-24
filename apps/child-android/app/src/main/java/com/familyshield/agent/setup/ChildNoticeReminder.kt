@@ -27,7 +27,7 @@ object ChildNoticeReminder {
             )
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(R.string.child_notice_title))
             .setContentText(context.getString(R.string.child_notice_subtitle))
             .setAutoCancel(true)
