@@ -126,7 +126,15 @@ internal object EscapeTestSupport {
             .map { it.trim() }
             .take(4)
             .joinToString(" | ")
+            .let { if ("mCurrentFocus=null" in it) "$it | ${allWindows(instrumentation)}" else it }
     }.getOrDefault("unavailable")
+
+    /** No window has the focus: what there is, from top to bottom, and the activity on top. */
+    private fun allWindows(instrumentation: Instrumentation): String {
+        val windows = runShell(instrumentation, "dumpsys window windows").lineSequence().filter { "Window #" in it }
+        val top = runShell(instrumentation, "dumpsys activity activities").lineSequence().filter { "topResumedActivity" in it }
+        return (windows + top).map { it.trim() }.joinToString(" | ")
+    }
 
     /**
      * Grants SYSTEM_ALERT_WINDOW, enables Location (so LocationOffBlockActivity never intercepts),
@@ -390,6 +398,12 @@ internal class LocalRulesServer : Closeable {
     @Volatile
     var alertsOffline: Boolean = false
 
+    /** The body of every pairing request. The parent's Allow follows at once. */
+    val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** The body of every telemetry report. */
+    val telemetryBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -409,7 +423,7 @@ internal class LocalRulesServer : Closeable {
                             contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                         }
                     }
-                    var requestBody = ""
+                    var posted = ""
                     if (contentLength > 0) {
                         val buf = CharArray(contentLength)
                         var read = 0
@@ -418,18 +432,28 @@ internal class LocalRulesServer : Closeable {
                             if (n <= 0) break
                             read += n
                         }
-                        requestBody = String(buf, 0, read)
+                        posted = String(buf, 0, read)
                     }
+                    if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
+                    val claim = requestLine.contains("/v1/devices/pair/claim ")
+                    val poll = requestLine.contains("/v1/devices/pair/claims/$PAIRING_CLAIM_ID/poll")
+                    if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
                         if (alertsOffline) return@use
                         if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
-                        alertBodies.add(requestBody)
+                        alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    val body = when {
+                        claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
+                        poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        else -> """{"ok":true}"""
+                    }
+                    val status = if (claim) "202 Accepted" else if (poll) "201 Created" else "200 OK"
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
+                        append("HTTP/1.1 $status\r\n")
                         append("Content-Type: application/json\r\n")
                         append("Content-Length: ${bodyBytes.size}\r\n")
                         append("Connection: close\r\n\r\n")
@@ -452,9 +476,14 @@ internal class LocalRulesServer : Closeable {
         runCatching { socket.close() }
         runCatching { thread.join(2_000L) }
     }
+
+    companion object {
+        const val PAIRING_CLAIM_ID = "claim-442"
+        const val PAIRED_DEVICE_ID = "test-device-paired"
+    }
 }
 
-private open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+internal open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) = Unit

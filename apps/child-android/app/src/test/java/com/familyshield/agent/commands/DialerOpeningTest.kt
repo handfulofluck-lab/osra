@@ -118,6 +118,17 @@ class DialerOpeningTest {
     }
 
     @Test
+    fun `a dialer that was in front is looked at once more when the wait would be over`() {
+        val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
+        val service = File(main, "java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
+        val seen = service.substringAfter("private fun waitsForDialer(").substringAfter("isDialerInFront(").substringBefore("return false")
+        assertTrue(seen.contains("opening.seen()"))
+        assertTrue(seen.contains("main.postDelayed(dialerCheck, remainingMs)"))
+        val asked = service.substringAfter("private fun waitsForDialer(").substringBefore("isDialerInFront(")
+        assertTrue("what is left is read before the wait ends", asked.contains("opening.remainingMs("))
+    }
+
+    @Test
     fun `every Home of the block path asks for SOS right before it is sent`() {
         val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
         val service = File(main, "java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
