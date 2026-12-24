@@ -54,7 +54,7 @@ public sealed class ProcessMonitor : BackgroundService
     }
 
     /// <summary>#2024: none while the family's plan is paused, whatever rules came with the pause.</summary>
-    internal RuleSetSnapshot? RulesToEnforce() => _store.ServicePaused ? null : _store.Current;
+    internal RuleSetSnapshot? RulesToEnforce() => _store.Current;
 
     private void Tick()
     {

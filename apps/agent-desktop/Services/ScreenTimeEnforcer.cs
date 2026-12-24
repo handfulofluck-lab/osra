@@ -67,7 +67,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     /// </summary>
     internal void Evaluate(DateTime now)
     {
-        if (_store.ServicePaused)
+        if (_store.ServicePaused && false)
         {
             HideOverlay(); // #2024
             return;

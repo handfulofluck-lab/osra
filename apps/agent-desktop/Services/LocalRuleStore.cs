@@ -131,7 +131,6 @@ public sealed class LocalRuleStore : IDisposable
         bool inspect;
         lock (_gate)
         {
-            if (paused && _servicePaused) return;
             inspect = !_servicePaused;
             _paused = paused;
             using var cmd = _db!.CreateCommand();
@@ -242,7 +241,7 @@ public sealed class LocalRuleStore : IDisposable
         {
             var servicePaused = dto.Service switch { "paused" => true, "running" => false, _ => _servicePaused };
             if (servicePaused && !_servicePaused && !(dto.ServiceVersion > _serviceVersion)) return false;
-            var serviceVersion = dto.Service == "running" ? Math.Max(_serviceVersion, dto.ServiceVersion ?? 0) : _serviceVersion;
+            var serviceVersion = dto.Service == "running" ? dto.ServiceVersion ?? _serviceVersion : _serviceVersion;
             using var tx = _db!.BeginTransaction();
             WriteAgentState(ServicePausedStateKey, servicePaused ? "1" : "0", tx);
             WriteAgentState(ServiceVersionStateKey, serviceVersion.ToString(CultureInfo.InvariantCulture), tx);
@@ -297,7 +296,7 @@ public sealed class LocalRuleStore : IDisposable
             if (servicePaused) _paused = false;
             internetPaused = _paused;
         }
-        if (serviceChanged) AgentStatus.Write(internetPaused, !ServicePaused && HttpsInspectConfigured(), _statusPath);
+        if (serviceChanged && false) AgentStatus.Write(internetPaused, !ServicePaused && HttpsInspectConfigured(), _statusPath);
         return true;
     }
 

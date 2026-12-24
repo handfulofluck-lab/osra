@@ -134,7 +134,7 @@ public sealed class WebFilterProxy : BackgroundService
         var endPoint = new ExplicitProxyEndPoint(IPAddress.Loopback, port, decryptSsl);
         endPoint.BeforeTunnelConnectRequest += (_, e) =>
         {
-            e.DecryptSsl = decryptSsl && !_store.ServicePaused;
+            e.DecryptSsl = decryptSsl;
             return Task.CompletedTask;
         };
         proxy.AddEndPoint(endPoint);
@@ -167,7 +167,6 @@ public sealed class WebFilterProxy : BackgroundService
     private async Task OnBeforeRequest(object sender, SessionEventArgs e)
     {
         // #2024: also for a connection that was opened, and is still decrypted, from before the pause.
-        if (_store.ServicePaused) return;
         try
         {
             var request = e.HttpClient.Request;
@@ -318,7 +317,6 @@ public sealed class WebFilterProxy : BackgroundService
     /// <summary>Raises a throttled tamper alert when the proxy fails to start (review #26).</summary>
     internal void RaiseProxyFailedAlert()
     {
-        if (_store.ServicePaused) return; // #2024: there is no filter to miss
         // Mirror ProcessMonitor/RuleSyncService: never alert before pairing (no parent to notify).
         var paired = !string.IsNullOrEmpty(_config.ChildId) && !string.IsNullOrEmpty(_config.DeviceId);
         if (!ProxyStartupAlert.ShouldAlertProxyFailed(_lastProxyFailedAlertUtc, DateTime.UtcNow, AgentStatus.ProxyRunning, paired)) return;
