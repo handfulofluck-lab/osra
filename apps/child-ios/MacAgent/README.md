@@ -336,10 +336,11 @@ maintainer.
 4. A launchd job of its own (`osra-agent install-update`) gives the file to macOS's `installer` and waits five minutes for
    the new daemon. If that fails it starts what is installed. A version is tried three times, at least a day apart. A lost
    connection uses up no try.
-5. A reason from a fixed list goes into the next heartbeat as `updateProblem`, each at most once a day. The server does not
-   store it yet.
+5. How the last check ended goes to the server with every normal report, in the `update` block that Android sends too
+   (ADR-0060): the time, the result, one word from a fixed list for a failure, and the build. The server needs #2200 before
+   the first key is in a build: without it, it refuses a Mac's whole report when it finds the block.
 
-`latest.json`, signed offline and never in CI:
+`latest.json`, written and signed offline by `scripts/sign-update-manifest.mjs` (#2201), never in CI:
 
 ```json
 { "schema": 1, "platform": "macos", "keyId": "…", "version": "0.2.0", "build": 2,
@@ -355,7 +356,7 @@ maintainer.
 | The same with a site blocked and a video playing | the site stays blocked; write down how long no app was closed, and whether macOS asked anybody about the web filter |
 | Offer it during a Lock, at bedtime, during an SOS | `event=update_waits` with the reason, and nothing changes on the screen |
 | Press SOS at the moment the job starts | it goes out after the restart |
-| Offer a package that is signed by another team, one without a ticket, and one with an old daemon inside | `wrong_signer`, `not_notarised`, `wrong_contents`; the file is gone |
+| Offer a package that is signed by another team, one without a ticket, and one with an old daemon inside | `wrong_signer`, `not_notarised`, `wrong_contents` in the log and in the team's lookup; the file is gone |
 | As a **standard** user, open the updates folder | refused |
 | Switch the Mac off while `installer` works | after the start the daemon runs and is paired; it tries again a day later |
 | An unsigned build with a test key | `no_team` |

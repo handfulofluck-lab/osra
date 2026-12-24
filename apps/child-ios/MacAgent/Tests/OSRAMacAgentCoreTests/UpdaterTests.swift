@@ -156,21 +156,30 @@ final class UpdaterTests: XCTestCase {
         XCTAssertFalse(UpdatePolicy.mayTry(memory, now: clock + 365 * UpdatePolicy.day))
     }
 
-    // Mutant: the same word in every heartbeat; one word that keeps another one back.
-    func testTheServerHearsEachReasonOnceADay() {
+    // Mutant: a word the server doesn't know (it would store `other`), or a report while updates are off, which a server
+    // without #2200 refuses whole.
+    func testTheReportSpeaksTheServersWords() async throws {
+        // `UPDATE_FAILURE_CODES` in packages/shared-types.
+        XCTAssertEqual(Set(UpdateProblem.allCases.map(\.rawValue)), [
+            "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
+            "bad_hash", "no_team", "wrong_signer", "not_notarised", "wrong_package", "wrong_contents", "installer_failed",
+            "not_started", "interrupted",
+        ])
+        var report = MacCapabilityReport()
+        XCTAssertNil(report.json["update"])
+        report.update = UpdateReport(at: clock, result: .failed, problem: .wrongSigner, build: 2)
+        let update = try XCTUnwrap(report.json["update"] as? [String: Any])
+        XCTAssertEqual(update as NSDictionary, ["channel": "stable", "lastCheckAt": "2027-01-01T12:00:00Z",
+                                                "lastResult": "failed", "failureCode": "wrong_signer", "build": 2])
+
         var memory = UpdateMemory()
-        XCTAssertNil(memory.problemToTell(now: clock))
-        memory.problem = .expired
-        XCTAssertEqual(memory.problemToTell(now: clock), .expired)
-        memory.told(.expired, now: clock)
-        memory.problem = .expired
-        XCTAssertNil(memory.problemToTell(now: clock + UpdatePolicy.day - 1))
-        XCTAssertEqual(memory.problemToTell(now: clock + UpdatePolicy.day), .expired)
-        memory.problem = .cutOff
-        XCTAssertEqual(memory.problemToTell(now: clock), .cutOff)
-        let body = HeartbeatClient.body(report: MacCapabilityReport(), updateProblem: .cutOff)
-        XCTAssertEqual(body["updateProblem"] as? String, "cut_off")
-        XCTAssertNil(HeartbeatClient.body(report: MacCapabilityReport())["updateProblem"])
+        memory.last = report.update
+        try folder.prepare()
+        try folder.save(memory)
+        let off = await makeUpdater(FakeMac(), channel: UpdateChannel(keys: [:], folder: "/mac/")).report()
+        XCTAssertNil(off)
+        let on = await makeUpdater(FakeMac()).report()
+        XCTAssertEqual(on, report.update)
     }
 
     // MARK: - The whole way
@@ -212,6 +221,7 @@ final class UpdaterTests: XCTestCase {
         await updater.look()
         XCTAssertEqual(mac.calls, ["ask", "download", "check", "install"])
         XCTAssertEqual(folder.loadMemory().installing?.build, 2)
+        XCTAssertEqual(folder.loadMemory().last, UpdateReport(at: clock, result: .downloaded, build: 2))
         clock += 60
         await updater.look()
         XCTAssertEqual(mac.calls.count, 4)
@@ -226,8 +236,8 @@ final class UpdaterTests: XCTestCase {
         offer(mac)
         await updater.look()
         XCTAssertEqual(mac.calls, ["ask"])
-        let problem = await updater.problemToTell()
-        XCTAssertNil(problem)
+        let report = await updater.report()
+        XCTAssertEqual(report, UpdateReport(at: clock, result: .upToDate))
     }
 
     // Mutant: asking for the moment only before the checks, so an SOS pressed during them meets a restart.
@@ -261,8 +271,8 @@ final class UpdaterTests: XCTestCase {
         await updater.look()
         XCTAssertEqual(mac.calls, ["ask", "download", "download", "check"])
         XCTAssertEqual(folder.loadMemory().tries, 1)
-        let problem = await updater.problemToTell()
-        XCTAssertEqual(problem, .wrongSigner)
+        let report = await updater.report()
+        XCTAssertEqual(report, UpdateReport(at: clock, result: .failed, problem: .wrongSigner, build: 2))
     }
 
     // Mutant: a daemon that never strikes the entry out, so its own job calls it dead.
@@ -275,6 +285,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertNotNil(folder.loadMemory().installing)
         await makeUpdater(FakeMac(), build: 2).started()
         XCTAssertNil(folder.loadMemory().installing)
+        XCTAssertEqual(folder.loadMemory().last, UpdateReport(at: clock, result: .installed, build: 2))
     }
 
     // Mutant: waiting for ever for a job that a power cut has ended.
@@ -290,7 +301,7 @@ final class UpdaterTests: XCTestCase {
         clock += 1
         await updater.look()
         XCTAssertNil(folder.loadMemory().installing)
-        XCTAssertEqual(folder.loadMemory().problem, .interrupted)
+        XCTAssertEqual(folder.loadMemory().last?.problem, .interrupted)
         XCTAssertEqual(folder.loadMemory().tries, 1)
     }
 

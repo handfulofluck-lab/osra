@@ -1,17 +1,17 @@
 import CryptoKit
 import Foundation
 
-/// Why an update was refused or failed. The word is the log's and the server's: nothing else about it leaves the Mac
-/// (ADR-0041, amendment of 2026-12-25, U5).
+/// Why an update was refused or failed. The word is the log's and the server's (`UPDATE_FAILURE_CODES` in
+/// `packages/shared-types`), where one reason has one name on every kind of device.
 enum UpdateProblem: String, Codable, CaseIterable, Error {
     case badSignature = "bad_signature"
     case badManifest = "bad_manifest"
     case wrongPlatform = "wrong_platform"
-    case expired
-    case older
-    case badAddress = "bad_address"
-    case cutOff = "cut_off"
-    case wrongFile = "wrong_file"
+    case expired = "expired_manifest"
+    case older = "stale_manifest"
+    case badAddress = "bad_url"
+    case cutOff = "download"
+    case wrongFile = "bad_hash"
     case noTeam = "no_team"
     case wrongSigner = "wrong_signer"
     case notNotarised = "not_notarised"
@@ -22,17 +22,39 @@ enum UpdateProblem: String, Codable, CaseIterable, Error {
     case interrupted
 }
 
+/// How the last check for an update ended. It goes to the server with the normal report (ADR-0060 decision 6, ADR-0041's
+/// amendment U5) and holds no path and no name. Only the newest one is kept.
+struct UpdateReport: Codable, Equatable {
+    enum Result: String, Codable { case upToDate = "up_to_date", downloaded, installed, failed }
+
+    var at: Date
+    var result: Result
+    var problem: UpdateProblem?
+    /// The build it is about, when a signed manifest named one.
+    var build: Int?
+
+    var json: [String: Any] {
+        var json: [String: Any] = ["channel": UpdateChannel.builtIn.name, "lastCheckAt": ISO8601DateFormatter().string(from: at),
+                                   "lastResult": result.rawValue]
+        json["failureCode"] = problem?.rawValue
+        json["build"] = build
+        return json
+    }
+}
+
 /// Where this build looks for updates and whose word it takes.
 struct UpdateChannel {
     /// The public halves of the two manifest keys by `keyId`, 64 hexadecimal digits each. Without a key the updater is
     /// off. The keys wait for the maintainer (ADR-0041, amendment, "What it needs from the maintainer").
     var keys: [String: String]
     var folder: String
+    /// The server's word for it (ADR-0057).
+    var name = "production"
 
     #if OSRA_PRODUCTION_SERVER
     static let builtIn = UpdateChannel(keys: [:], folder: "/mac/")
     #else
-    static let builtIn = UpdateChannel(keys: [:], folder: "/mac/staging/")
+    static let builtIn = UpdateChannel(keys: [:], folder: "/mac/staging/", name: "stable")
     #endif
 
     static let host = "osratech.com"

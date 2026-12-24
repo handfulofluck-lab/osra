@@ -221,9 +221,11 @@ extension AgentLoop.Dependencies {
             let hasFailed = await cover?.hasFailed ?? false
             let snapshot = PolicySnapshotStore().read()
             let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
-            return MacCapabilityReport(filterStatus: status,
-                                       childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)),
-                                       isMenuSilent: isSilent || hasFailed)
+            var report = MacCapabilityReport(filterStatus: status,
+                                             childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)),
+                                             isMenuSilent: isSilent || hasFailed)
+            report.update = await updater?.report()
+            return report
         }
         var reported: [String: String]?
         return AgentLoop.Dependencies(
@@ -237,16 +239,12 @@ extension AgentLoop.Dependencies {
             syncRules: { await AgentRuntime.syncRules(log: log).summary },
             heartbeat: { identity in
                 let report = await makeReport()
-                let problem = await updater?.problemToTell()
                 let status = await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
                                                        confirm: { await usage?.sent($0) },
                                                        refuse: { await usage?.refused($0) }) {
-                    await HeartbeatClient().send(identity, report: report, usage: $0, updateProblem: problem)
+                    await HeartbeatClient().send(identity, report: report, usage: $0)
                 }
-                if status == 202 {
-                    reported = report.features
-                    if let problem { await updater?.told(problem) }
-                }
+                if status == 202 { reported = report.features }
                 return status
             },
             isReportOutdated: {

@@ -53,7 +53,7 @@ public actor Updater {
     func started() {
         guard let installing = memory.installing, installing.build <= environment.build else { return }
         memory.installing = nil
-        memory.problem = nil
+        memory.last = UpdateReport(at: environment.now(), result: .installed, build: environment.build)
         environment.log(save() ? "event=updated build=\(environment.build)" : "event=update_save_failed")
     }
 
@@ -80,6 +80,8 @@ public actor Updater {
                 if let problem = await environment.download(wanted) { return downloadFailed(problem, now: now) }
             }
             held = wanted.sha256
+            memory.last = UpdateReport(at: now, result: .downloaded, build: wanted.build)
+            save()
         }
         guard await mayStart(wanted) else { return }
         if let problem = await environment.check(wanted) {
@@ -91,13 +93,8 @@ public actor Updater {
         await install(wanted)
     }
 
-    /// The word for the next heartbeat.
-    func problemToTell() -> UpdateProblem? { memory.problemToTell(now: environment.now()) }
-
-    func told(_ problem: UpdateProblem) {
-        memory.told(problem, now: environment.now())
-        save()
-    }
+    /// For the normal report; nil while updates are off.
+    func report() -> UpdateReport? { environment.channel.isOn ? memory.last : nil }
 
     private func ask() async {
         guard let answer = await environment.fetch() else { return }
@@ -107,6 +104,7 @@ public actor Updater {
                                                    channel: environment.channel, now: now)
             let before = memory
             try memory.take(manifest, now: now)
+            if manifest.build <= environment.build { memory.last = UpdateReport(at: now, result: .upToDate) }
             // What can't be remembered isn't used: an older manifest could follow it.
             guard memory == before || save() else {
                 memory = before
@@ -117,7 +115,7 @@ public actor Updater {
         } catch {
             // What was wanted before is still signed and still the newest.
             let problem = error as? UpdateProblem ?? .badManifest
-            memory.problem = problem
+            memory.last = UpdateReport(at: now, result: .failed, problem: problem)
             save()
             environment.log("event=update_refused reason=\(problem.rawValue)")
         }
@@ -158,7 +156,7 @@ public actor Updater {
         guard problem == .cutOff else { return fail(problem) }
         // A bad connection says nothing about the package, so it uses up no try.
         nextDownload = now.addingTimeInterval(60 * 60)
-        memory.problem = problem
+        memory.last = UpdateReport(at: now, result: .failed, problem: problem, build: memory.newestBuild)
         save()
         environment.log("event=update_failed reason=\(problem.rawValue)")
     }

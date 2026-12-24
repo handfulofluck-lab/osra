@@ -10,9 +10,8 @@ struct UpdateMemory: Codable, Equatable {
     /// Tries that ended with a refused package or a failed install, for the newest manifest only.
     var tries = 0
     var lastTry = Date.distantPast
-    /// What the server should hear once.
-    var problem: UpdateProblem?
-    var problemToldAt: [String: Date] = [:]
+    /// What the server hears.
+    var last: UpdateReport?
     /// The job that installs is at work, or was when the Mac was switched off.
     var installing: Installing?
 
@@ -37,19 +36,7 @@ struct UpdateMemory: Codable, Equatable {
     mutating func failed(_ problem: UpdateProblem, now: Date) {
         tries += 1
         lastTry = now
-        self.problem = problem
-    }
-
-    /// One word per reason, at most once a day.
-    func problemToTell(now: Date) -> UpdateProblem? {
-        guard let problem else { return nil }
-        let last = problemToldAt[problem.rawValue] ?? .distantPast
-        return now.timeIntervalSince(last) >= UpdatePolicy.day ? problem : nil
-    }
-
-    mutating func told(_ problem: UpdateProblem, now: Date) {
-        problemToldAt[problem.rawValue] = now
-        if self.problem == problem { self.problem = nil }
+        last = UpdateReport(at: now, result: .failed, problem: problem, build: newestBuild)
     }
 }
 
