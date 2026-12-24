@@ -64,6 +64,7 @@ export const ALERT_BODY_KEYS = [
   "alertBodyAppUninstalled",
   "alertBodyProtectionRemovedForUninstall",
   "alertBodyUnpairedByParentPin",
+  "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
   "alertBodyRingPinStopped",
