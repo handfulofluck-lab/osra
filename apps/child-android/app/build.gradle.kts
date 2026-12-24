@@ -122,10 +122,10 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
-    // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
-    // tested; it warns and builds.
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    // targetSdk 36: Play refuses new apps and updates below it since 31 Aug 2026
+    // (developer.android.com/google/play/requirements/target-sdk). API 36 needs AGP 8.9.1 or newer.
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
     defaultConfig {
         // Play identity, decided by Karim on 2026-10-29 (decision 2B): this is what an installed app
         // reports, and Play freezes it forever once anything is uploaded — internal testing included.
@@ -135,7 +135,7 @@ android {
         // value, so the agent cannot stop recognising itself.
         applicationId = "com.osratech.child"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Play refuses a second upload under a versionCode it already has, so the number must rise with every
         // published build. CI sets `OSRA_VERSION_CODE` from its own run number, which only ever increases; the

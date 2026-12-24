@@ -43,7 +43,7 @@ class TamperGuardLandsHomeWiringTest {
     fun `every way out without the PIN goes Home`() {
         val back = gate.substringAfter("back.setOnClickListener", missingDelimiterValue = "").substringBefore("\n", missingDelimiterValue = "")
         assertTrue("Go back", back.contains("goHome()"))
-        val hardware = gate.substringAfter("override fun onBackPressed()", missingDelimiterValue = "").substringBefore("}", missingDelimiterValue = "")
+        val hardware = gate.substringAfter("override fun handleOnBackPressed()", missingDelimiterValue = "").substringBefore("}", missingDelimiterValue = "")
         assertTrue("hardware back", hardware.contains("goHome()"))
         assertTrue("the fifth wrong PIN", gate.contains("if (attempts >= MAX_ATTEMPTS) goHome()"))
         // The only finish() outside goHome is the verified-PIN path.
@@ -51,6 +51,26 @@ class TamperGuardLandsHomeWiringTest {
         assertEquals("one finish() before goHome, after a verified PIN", 1, Regex("""\bfinish\(\)""").findAll(outsideGoHome).count())
         val verified = gate.substringAfter("if (pinStore.verify(entered)) {").substringBefore("} else {")
         assertTrue(verified.contains("finish()"))
+    }
+
+    /**
+     * Android 16 doesn't call `onBackPressed()` for an app that targets API 36. Mutants: move the gate's Back into
+     * an `onBackPressed` override, or drop the ring screen's callback → this test.
+     */
+    @Test
+    fun `Back works without onBackPressed`() {
+        assertFalse("the PIN gate", gate.contains("override fun onBackPressed()"))
+        assertTrue("the PIN gate", gate.contains("onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true)"))
+        val ring = sourceFile("app/src/main/java/com/familyshield/agent/commands/RingActivity.kt")
+        assertTrue("the ring screen", ring.contains("onBackInvokedDispatcher.registerOnBackInvokedCallback("))
+    }
+
+    /** Mutant: drop the property → Android 16 may put these screens in split screen on a tablet or open fold. */
+    @Test
+    fun `wide screens keep the no-split rule on Android 16`() {
+        val entry = manifest.substringAfter("android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY", missingDelimiterValue = "")
+            .substringBefore("/>", missingDelimiterValue = "")
+        assertTrue(entry.contains("android:value=\"true\""))
     }
 
     @Test

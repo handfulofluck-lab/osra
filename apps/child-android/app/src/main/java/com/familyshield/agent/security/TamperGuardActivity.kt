@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import com.familyshield.agent.R
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -49,6 +50,14 @@ open class TamperGuardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Back is the same as "Go back": never a way through. A dispatcher callback, because Android 16 no longer
+        // calls onBackPressed() for an app that targets it, and its default would only close this screen and
+        // show the protected one underneath.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                goHome()
+            }
+        })
         val reason = intent.getStringExtra(EXTRA_REASON) ?: REASON_SETTINGS
         // Plan 1.7 (found on the Flip4, TR-17): the ring screen sits over the lock screen, so the PIN gate it
         // opens must too — otherwise the keyguard comes up instead and the parent cannot stop the ring.
@@ -302,12 +311,6 @@ open class TamperGuardActivity : ComponentActivity() {
         lockoutRefresh?.let { handler.removeCallbacks(it) }
         lockoutRefresh = null
         super.onDestroy()
-    }
-
-    /** Hardware back is the same as "Go back": never a way through. */
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        goHome()
     }
 
     private fun goHome() {
