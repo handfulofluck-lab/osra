@@ -5695,6 +5695,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids bir telefonda güncellendi.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids bir telefonda $build numaralı sürüme güncellendi.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
     return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
   }
@@ -5853,8 +5858,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Telefon OSRA Kids uygulamasını otomatik olarak güncelleyemedi. O telefonda OSRA Kids uygulamasını açın ve güncelleme talimatlarını izleyin.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Telefon, OSRA Kids’in $build numaralı sürümünü kendi başına yükleyemedi. O telefonda OSRA Kids’i açın ve Yüklemeye devam et’e dokunun.';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'O telefonda OSRA Kids bildirimleri kapalı. Güncellemeye devam etmek için o telefonda OSRA Kids uygulamasını açın.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'O telefonda OSRA Kids bildirimleri kapalı, bu yüzden $build numaralı sürüm bekliyor. OSRA Kids’i orada açın ve Yüklemeye devam et’e dokunun.';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>

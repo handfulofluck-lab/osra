@@ -2492,6 +2492,16 @@ exact failure codes and the non-blocking broadcast row, and both `testFullDebugU
 method sends the client header. Device proof remains the ADR-0060 over-the-air row on the Redmi and
 Flip4, not a claim from these JVM tests.
 
+### Update alerts that name the build (#1799)
+
+A refused update (`update_blocked` with `targetBuild`) names the waiting build and the child phone's own
+button, `full_update_guide_continue`; if that button's text changes, change the seven
+`alertBodyUpdateBlockedVersioned` and `alertBodyUpdateNotificationsBlockedVersioned` lines too. The
+`replaced` alert carries `metadata.build`. A missing or unusable number keeps the older wording. Run
+`flutter test test/update_blocked_1704_test.dart test/update_blocked_frames_1704_test.dart` in the parent
+app and `vitest run test/update-blocked-1704.test.ts` in the API; the API file also covers closing
+`update_blocked` and `update_overdue` alerts once the phone reports the build.
+
 ## Which build is a device on (ADR-0060, #1683)
 
 The server keeps each device's current build, the previous one, when it changed, and the last 50 builds

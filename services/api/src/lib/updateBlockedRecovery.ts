@@ -2,11 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 
 /**
- * #1704: clears open `update_blocked` alerts for a Child Full Android device once authenticated
- * telemetry reports a running build >= the alert's `targetBuild`.
+ * #1704: clears open `update_blocked` and `update_overdue` alerts for a Child Full Android device once
+ * authenticated telemetry reports a running build >= the alert's `targetBuild`. Both say the phone still
+ * needs the update, and they share one row per build, so either wording is untrue after the update.
  *
- * Only `category: "update_declined"` rows whose `metadata.type === "update_blocked"` and
- * `targetBuild <= reportedBuild` are cleared (never `update_declined` user declines or tamper
+ * Only `category: "update_declined"` rows of those two types with `targetBuild <= reportedBuild` are cleared (never `update_declined` user declines or tamper
  * alerts). Stamps `metadata.resolvedByBuild` and `metadata.resolvedAt` alongside `acknowledged: true`
  * so the parent no longer sees an actionable "Update needed" alert after the phone has updated.
  */
@@ -44,7 +44,7 @@ export async function clearOpenUpdateBlockedAlertsForBuild(
       row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
         ? (row.metadata as Record<string, unknown>)
         : null;
-    if (!meta || meta.type !== "update_blocked") continue;
+    if (!meta || (meta.type !== "update_blocked" && meta.type !== "update_overdue")) continue;
     const targetBuild = parsePositiveTargetBuild(meta.targetBuild);
     // Clear when targetBuild is known and reached (or if a legacy row lacked targetBuild).
     if (targetBuild !== null && reportedBuild < targetBuild) continue;

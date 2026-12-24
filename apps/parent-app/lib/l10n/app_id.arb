@@ -1485,6 +1485,14 @@
   "alertBodyGrooming": "Kemungkinan grooming terdeteksi. Buka OSRA untuk meninjaunya.",
   "alertBodyTamper": "Perlindungan OSRA memerlukan perhatian Anda. Buka OSRA untuk meninjau apa yang terjadi.",
   "alertBodyAgentUpdated": "OSRA Kids diperbarui di sebuah ponsel.",
+  "alertBodyAgentUpdatedVersioned": "OSRA Kids diperbarui ke versi {build} di sebuah ponsel.",
+  "@alertBodyAgentUpdatedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDeviceReplaced": "{newModel} yang baru dipasangkan menggantikan pendaftaran {replacedModel} sebelumnya dan mencabut aksesnya. Jika Anda tidak memasangkan ulang ponsel ini, periksa perangkat anak Anda.",
   "alertBodyVpnDetected": "VPN yang dapat melewati perlindungan OSRA terdeteksi.",
   "alertBodyAppFirstUsed": "{app} dibuka untuk pertama kali di ponsel {child}.",
@@ -1548,7 +1556,23 @@
   },
   "alertTitleUpdateBlockedGeneric": "OSRA Kids perlu diperbarui di ponsel anak Anda",
   "alertBodyUpdateBlocked": "Ponsel tidak dapat memperbarui OSRA Kids secara otomatis. Buka OSRA Kids di ponsel tersebut dan ikuti petunjuk pembaruan.",
+  "alertBodyUpdateBlockedVersioned": "Ponsel tidak dapat memasang OSRA Kids versi {build} dengan sendirinya. Buka OSRA Kids di ponsel tersebut dan ketuk Lanjutkan pemasangan.",
+  "@alertBodyUpdateBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateNotificationsBlocked": "Notifikasi OSRA Kids dinonaktifkan di ponsel tersebut. Buka OSRA Kids di sana untuk melanjutkan pembaruan.",
+  "alertBodyUpdateNotificationsBlockedVersioned": "Notifikasi OSRA Kids dinonaktifkan di ponsel tersebut, jadi versi {build} sedang menunggu. Buka OSRA Kids di sana dan ketuk Lanjutkan pemasangan.",
+  "@alertBodyUpdateNotificationsBlockedVersioned": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyUpdateVerificationRefused": "Android memblokir pembaruan OSRA Kids saat verifikasi. Buka OSRA Kids di ponsel tersebut untuk memeriksa pembaruan.",
   "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
   "playProtectPairingCardBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA Kids aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.",

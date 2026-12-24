@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
@@ -76,20 +77,7 @@ open class PackageReplacedReceiver : BroadcastReceiver() {
         runCatching { com.familyshield.agent.services.PendingPingWorker.schedule(context) }
         runCatching { ChildUpdateSchedule.schedule(context) }
         runCatching {
-            api.postInternalAlert(
-                AlertDto(
-                    childId = childId,
-                    deviceId = deviceId,
-                    severity = "info",
-                    category = "tamper",
-                    title = "Agent updated",
-                    body = "OSRA agent was reinstalled/updated",
-                    metadata = mapOf("type" to "replaced"),
-                    // #1305 Item 30 (Ahmed 7298977662): key on PackageInfo.lastUpdateTime so duplicate
-                    // broadcasts for the same update dedupe while a new update mints a new key.
-                    dedupeKey = TamperAlertDedupe.packageReplacedKey(deviceId, lastUpdateMs),
-                ),
-            )
+            api.postInternalAlert(replacedAlert(childId, deviceId, lastUpdateMs))
         }
         onGenuinePackageReplaced(context, settings)
     }
@@ -106,3 +94,23 @@ open class PackageReplacedReceiver : BroadcastReceiver() {
         const val TAG = "PackageReplacedReceiver"
     }
 }
+
+/** The informational "updated" alert for the parent, sent only after a genuine package replacement. */
+internal fun replacedAlert(
+    childId: String,
+    deviceId: String?,
+    lastUpdateMs: Long,
+    build: Int = BuildConfig.VERSION_CODE,
+) = AlertDto(
+    childId = childId,
+    deviceId = deviceId,
+    severity = "info",
+    category = "tamper",
+    title = "Agent updated",
+    body = "OSRA agent was reinstalled/updated",
+    // #1799: the new build number, so the parent reads which build is installed now.
+    metadata = mapOf("type" to "replaced", "build" to build.toString()),
+    // #1305 Item 30 (Ahmed 7298977662): key on PackageInfo.lastUpdateTime so duplicate
+    // broadcasts for the same update dedupe while a new update mints a new key.
+    dedupeKey = TamperAlertDedupe.packageReplacedKey(deviceId, lastUpdateMs),
+)

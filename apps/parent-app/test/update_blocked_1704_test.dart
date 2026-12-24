@@ -17,7 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const locales = ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'];
 
-  Alert makeBlockedAlert({bool withBodyKey = true, String reason = 'system_blocked'}) => Alert(
+  Alert makeBlockedAlert({
+    bool withBodyKey = true,
+    String reason = 'system_blocked',
+    Object? targetBuild = 1788,
+  }) => Alert(
         id: 'alert-blk-1704',
         childId: 'child-1',
         deviceId: 'dev-1',
@@ -30,7 +34,7 @@ void main() {
         createdAt: DateTime.utc(2026, 12, 12, 4, 0),
         metadata: {
           'type': 'update_blocked',
-          'targetBuild': 1788,
+          if (targetBuild != null) 'targetBuild': targetBuild,
           'reason': reason,
           if (withBodyKey) 'bodyKey': 'alertBodyUpdateBlocked',
           'bodyParams': {'childName': 'Zayd'},
@@ -66,14 +70,14 @@ void main() {
       expect(genericTitle, l10n.alertTitleUpdateBlockedGeneric, reason: '$code generic title fallback');
 
       final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
-      expect(body, l10n.alertBodyUpdateBlocked, reason: code);
+      expect(body, l10n.alertBodyUpdateBlockedVersioned(ltrIsolate('1788')), reason: code);
 
       final legacyBody = formatGeneralAlertBody(makeBlockedAlert(withBodyKey: false), l10n: l10n, localeName: code);
-      expect(legacyBody, l10n.alertBodyUpdateBlocked, reason: '$code fallback without bodyKey');
+      expect(legacyBody, body, reason: '$code fallback without bodyKey');
 
       if (code != 'en') {
         expect(title, isNot(en.alertTitleUpdateBlocked(firstStrongIsolate('Zayd'))), reason: '$code translated title');
-        expect(body, isNot(en.alertBodyUpdateBlocked), reason: '$code translated body');
+        expect(body, isNot(en.alertBodyUpdateBlockedVersioned(ltrIsolate('1788'))), reason: '$code translated body');
       }
       titles.add(title);
       bodies.add(body);
@@ -88,7 +92,7 @@ void main() {
     for (final code in locales) {
       final l10n = lookupAppLocalizations(Locale(code));
       for (final (reason, expected) in [
-        ('notifications_blocked', l10n.alertBodyUpdateNotificationsBlocked),
+        ('notifications_blocked', l10n.alertBodyUpdateNotificationsBlockedVersioned(ltrIsolate('1788'))),
         ('verification_refused', l10n.alertBodyUpdateVerificationRefused),
       ]) {
         final alert = makeBlockedAlert(reason: reason);
@@ -104,7 +108,52 @@ void main() {
       final l10n = lookupAppLocalizations(Locale(code));
       final visible = VisibleAlert.from(alert, l10n: l10n, isEnglish: code == 'en');
       expect(visible.title, l10n.alertTitleUpdateBlocked(firstStrongIsolate('Zayd')), reason: code);
-      expect(visible.body, l10n.alertBodyUpdateBlocked, reason: code);
+      expect(visible.body, l10n.alertBodyUpdateBlockedVersioned(ltrIsolate('1788')), reason: code);
+    }
+  });
+
+  test('#1799 a missing or unusable build number keeps the older wording', () {
+    // Mutant: format any targetBuild -> the parent reads "build null" or "build 0".
+    for (final code in locales) {
+      final l10n = lookupAppLocalizations(Locale(code));
+      for (final bad in <Object?>[null, '', 'abc', 0, -5, '0', 17.5, '17 88']) {
+        for (final (reason, expected) in [
+          ('system_blocked', l10n.alertBodyUpdateBlocked),
+          ('notifications_blocked', l10n.alertBodyUpdateNotificationsBlocked),
+        ]) {
+          final alert = makeBlockedAlert(reason: reason, targetBuild: bad);
+          expect(formatGeneralAlertBody(alert, l10n: l10n, localeName: code), expected, reason: '$code $bad');
+          expect(VisibleAlert.from(alert, l10n: l10n, isEnglish: code == 'en').body, expected, reason: '$code $bad');
+        }
+      }
+    }
+  });
+
+  test('#1799 the update notice names the installed build when the phone sent it', () {
+    for (final code in locales) {
+      final l10n = lookupAppLocalizations(Locale(code));
+      Alert updated(Map<String, dynamic> extra) => Alert(
+            id: 'alert-upd-1799',
+            childId: 'child-1',
+            deviceId: 'dev-1',
+            severity: 'info',
+            category: 'tamper',
+            title: 'Agent updated',
+            body: 'OSRA agent was reinstalled/updated',
+            acknowledged: false,
+            createdAt: DateTime.utc(2026, 12, 24, 4, 0),
+            metadata: {'type': 'replaced', 'bodyKey': 'alertBodyAgentUpdated', ...extra},
+          );
+      expect(
+        formatGeneralAlertBody(updated({'build': '1800'}), l10n: l10n, localeName: code),
+        l10n.alertBodyAgentUpdatedVersioned(ltrIsolate('1800')),
+        reason: code,
+      );
+      expect(
+        formatGeneralAlertBody(updated({}), l10n: l10n, localeName: code),
+        l10n.alertBodyAgentUpdated,
+        reason: code,
+      );
     }
   });
 }

@@ -5711,6 +5711,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
+  String alertBodyAgentUpdatedVersioned(String build) {
+    return 'OSRA Kids telah dikemas kini kepada versi $build pada sebuah telefon.';
+  }
+
+  @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
     return '$newModel yang baru digandingkan menggantikan pendaftaran $replacedModel sebelumnya dan membatalkan aksesnya. Jika anda tidak menggandingkan semula telefon ini, semak peranti anak anda.';
   }
@@ -5868,8 +5873,18 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon tidak dapat mengemas kini OSRA Kids secara automatik. Buka OSRA Kids pada telefon itu dan ikut arahan kemas kini.';
 
   @override
+  String alertBodyUpdateBlockedVersioned(String build) {
+    return 'Telefon tidak dapat memasang OSRA Kids versi $build dengan sendirinya. Buka OSRA Kids pada telefon itu dan ketik Teruskan pemasangan.';
+  }
+
+  @override
   String get alertBodyUpdateNotificationsBlocked =>
       'Pemberitahuan OSRA Kids dimatikan pada telefon itu. Buka OSRA Kids di situ untuk meneruskan kemas kini.';
+
+  @override
+  String alertBodyUpdateNotificationsBlockedVersioned(String build) {
+    return 'Pemberitahuan OSRA Kids dimatikan pada telefon itu, jadi versi $build sedang menunggu. Buka OSRA Kids di situ dan ketik Teruskan pemasangan.';
+  }
 
   @override
   String get alertBodyUpdateVerificationRefused =>

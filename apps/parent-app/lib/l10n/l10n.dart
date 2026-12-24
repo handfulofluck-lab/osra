@@ -42,14 +42,42 @@ const serverAlertCategories = <String>[
   'helpline_visit',
 ];
 
+/// A build number from alert metadata (the phone sends text, the server a number), in Western digits
+/// and isolated for right-to-left text. Null when it is not a positive whole number.
+String? updateBuildLabel(Object? raw) {
+  final text = switch (raw) {
+    int() => '$raw',
+    String() => raw.trim(),
+    _ => '',
+  };
+  return RegExp(r'^[1-9][0-9]{0,9}$').hasMatch(text) ? ltrIsolate(text) : null;
+}
+
 /// Human labels for values that cross the API boundary. Unknown values fall
 /// back to the raw API value rather than disappearing.
 extension AppLocalizationsLabels on AppLocalizations {
-  String blockedUpdateBody(Object? reason) => switch (reason) {
-        'notifications_blocked' => alertBodyUpdateNotificationsBlocked,
-        'verification_refused' => alertBodyUpdateVerificationRefused,
-        _ => alertBodyUpdateBlocked,
-      };
+  /// #1799: with a known [targetBuild] the parent reads which build is waiting and which button to
+  /// tap. Rows without a build number keep the older wording.
+  String blockedUpdateBody(Object? reason, {Object? targetBuild}) {
+    final build = updateBuildLabel(targetBuild);
+    return switch (reason) {
+      'notifications_blocked' => build == null
+          ? alertBodyUpdateNotificationsBlocked
+          : alertBodyUpdateNotificationsBlockedVersioned(build),
+      'verification_refused' => alertBodyUpdateVerificationRefused,
+      _ => build == null
+          ? alertBodyUpdateBlocked
+          : alertBodyUpdateBlockedVersioned(build),
+    };
+  }
+
+  /// #1799: the information row after an update, naming the installed build when the phone sent it.
+  String agentUpdatedBody(Object? build) {
+    final label = updateBuildLabel(build);
+    return label == null
+        ? alertBodyAgentUpdated
+        : alertBodyAgentUpdatedVersioned(label);
+  }
 
   /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
   /// and keeps chat-message wording for messaging apps.

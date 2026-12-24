@@ -403,6 +403,27 @@ describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
     expect(notifyParentsOfAlert).toHaveBeenCalledTimes(1);
   });
 
+  it("clears an open update_overdue alert once the phone runs that build, but not before", async () => {
+    const now = new Date("2026-12-24T04:00:00.000Z");
+    prismaMock.alert.findMany.mockResolvedValue([
+      { id: "old-1788", metadata: { type: "update_overdue", installedBuild: 1719, targetBuild: 1788 } },
+    ]);
+    prismaMock.alert.update.mockResolvedValue({ id: "old-1788" });
+
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1787, now)).toBe(0);
+    expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1788, now)).toBe(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "old-1788" },
+        data: expect.objectContaining({
+          acknowledged: true,
+          metadata: expect.objectContaining({ type: "update_overdue", resolvedByBuild: 1788 }),
+        }),
+      }),
+    );
+  });
+
   it("clears only open update_blocked alerts whose targetBuild <= reportedBuild, leaving declines and newer targets open", async () => {
     const now = new Date("2026-12-12T04:00:00.000Z");
     prismaMock.alert.findMany.mockResolvedValue([
