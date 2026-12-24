@@ -225,15 +225,20 @@ void main() {
   for (final locale in AppLocalizations.supportedLocales) {
     for (final (width, scale, dark) in [(390.0, 1.0, false), (320.0, 2.0, true)]) {
       testWidgets('frame ${locale.languageCode} ${width.toInt()} x$scale', (tester) async {
-        await pump(tester, full, locale: locale, width: width, textScale: scale, dark: dark);
-        final name = '${locale.languageCode}-${width.toInt()}';
-        await maybeCaptureFrame(tester, 'rules-list-$name.png');
-        for (final section in RulesSection.values) {
-          await openRule(tester, section);
-          expect(tester.takeException(), isNull, reason: section.name);
-          if (section == RulesSection.limits) await maybeCaptureFrame(tester, 'rules-limit-$name.png');
-          await backToRules(tester);
-          expect(tester.takeException(), isNull, reason: 'list after ${section.name}');
+        debugDisableShadows = false;
+        try {
+          await pump(tester, full, locale: locale, width: width, textScale: scale, dark: dark);
+          final name = '${locale.languageCode}-${width.toInt()}';
+          await maybeCaptureFrame(tester, 'rules-list-$name.png');
+          for (final section in RulesSection.values) {
+            await openRule(tester, section);
+            expect(tester.takeException(), isNull, reason: section.name);
+            if (section == RulesSection.limits) await maybeCaptureFrame(tester, 'rules-limit-$name.png');
+            await backToRules(tester);
+            expect(tester.takeException(), isNull, reason: 'list after ${section.name}');
+          }
+        } finally {
+          debugDisableShadows = true;
         }
       });
     }

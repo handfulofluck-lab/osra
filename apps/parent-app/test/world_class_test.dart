@@ -100,7 +100,8 @@ void main() {
 
       // Social section chips.
       await tapInsightsRow(tester, insightsSocialRow);
-      Finder chip(String text) => find.widgetWithText(Chip, text);
+      Finder chip(String text) =>
+          find.descendant(of: find.byType(Wrap), matching: find.text(text));
       expect(chip('2 social concerns'), findsOneWidget);
       expect(chip('7 calls'), findsOneWidget);
       expect(chip('15 SMS'), findsOneWidget);

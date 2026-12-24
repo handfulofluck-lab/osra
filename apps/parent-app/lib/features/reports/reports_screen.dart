@@ -1078,24 +1078,53 @@ class _SocialSection extends StatelessWidget {
       spacing: AppSpace.sm,
       runSpacing: AppSpace.xs,
       children: [
-        Chip(
-          visualDensity: VisualDensity.compact,
-          avatar: const Icon(Icons.flag_outlined, size: 14),
-          label: Text(l10n.socialConcerns(summary.socialConcerns),
-              softWrap: true, maxLines: 3),
+        _CountPill(
+          icon: Icons.flag_outlined,
+          label: l10n.socialConcerns(summary.socialConcerns),
         ),
-        Chip(
-          visualDensity: VisualDensity.compact,
-          avatar: const Icon(Icons.call_outlined, size: 14),
-          label:
-              Text(l10n.callsCount(summary.calls), softWrap: true, maxLines: 3),
+        _CountPill(
+          icon: Icons.call_outlined,
+          label: l10n.callsCount(summary.calls),
         ),
-        Chip(
-          visualDensity: VisualDensity.compact,
-          avatar: const Icon(Icons.sms_outlined, size: 14),
-          label: Text(l10n.smsCount(summary.sms), softWrap: true, maxLines: 3),
+        _CountPill(
+          icon: Icons.sms_outlined,
+          label: l10n.smsCount(summary.sms),
         ),
       ],
+    );
+  }
+}
+
+/// A count with its icon. Unlike a `Chip` its text wraps, so a long language is not
+/// cut at large text sizes.
+class _CountPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _CountPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs,
+      ),
+      decoration: BoxDecoration(
+        border: Border.all(color: tokens.border),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: tokens.primary),
+          const SizedBox(width: AppSpace.sm),
+          Flexible(
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+          ),
+        ],
+      ),
     );
   }
 }
