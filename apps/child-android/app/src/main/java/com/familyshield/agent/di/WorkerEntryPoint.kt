@@ -41,9 +41,6 @@ interface WorkerEntryPoint {
     /** One command fetch-and-dispatch pass (§14.2, #319) — shared by the poll worker and the push wake. */
     fun commandPoller(): CommandPoller
 
-    /** Runs parent commands, and lets go of the phone when protection has ended. */
-    fun commandDispatcher(): com.familyshield.agent.commands.CommandDispatcher
-
     /** DataStore-backed settings. */
     fun agentSettings(): AgentSettings
 

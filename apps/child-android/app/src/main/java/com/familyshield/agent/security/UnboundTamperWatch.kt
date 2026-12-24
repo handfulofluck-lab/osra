@@ -97,7 +97,7 @@ object UnboundTamperWatch {
             val deviceId = settings.deviceIdSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
             val pinConfigured = entry.parentPinStore().isConfigured()
-            val removalReleased = entry.consentState().removalReleased()
+            val consentPaused = entry.consentState().isPaused()
             val canOverlay = Settings.canDrawOverlays(appContext)
             val hasUsage = hasUsageAccess(appContext)
 
@@ -106,7 +106,7 @@ object UnboundTamperWatch {
                 unlinkPending = unlinkPending,
                 setupCompletedOnce = setupCompleted,
                 pinConfigured = pinConfigured,
-                consentPaused = removalReleased,
+                consentPaused = consentPaused,
                 accessibilityBound = AccessibilityMonitorService.isRunning,
                 canDrawOverlays = canOverlay,
                 usageAccessGranted = hasUsage,

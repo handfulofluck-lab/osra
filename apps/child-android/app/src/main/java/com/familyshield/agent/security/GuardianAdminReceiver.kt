@@ -62,7 +62,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             val unlinkPending = settings.unlinkPendingSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, settings.deviceIdSync())
             val pinConfigured = entry.parentPinStore().isConfigured()
-            val removalReleased = entry.consentState().removalReleased()
+            val consentPaused = entry.consentState().isPaused()
             val nowMs = System.currentTimeMillis()
             val suppressed = GuardDebouncePolicy.suppress(
                 nowMs = nowMs,
@@ -78,7 +78,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                     unlinkPending = unlinkPending,
                     setupCompletedOnce = setupCompleted,
                     pinConfigured = pinConfigured,
-                    consentPaused = removalReleased,
+                    consentPaused = consentPaused,
                     nowMs = nowMs,
                     graceUntilMs = TamperState.graceUntil(appContext),
                     sanctionedUntilMs = TamperState.sanctionedRemovalUntil(appContext),

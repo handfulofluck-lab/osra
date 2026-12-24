@@ -1120,6 +1120,7 @@
   "alertTitleAppFirstUsed": "استُخدم تطبيق جديد لأول مرة",
   "alertTitleUnknownContact": "تواصل من جهة غير معروفة",
   "alertTitleGeneric": "تنبيه",
+  "alertPushTitleGeneric": "تنبيه من تطبيق أسرة",
   "alertPushBodyGeneric": "افتح تطبيق أسرة لمشاهدة التفاصيل\nحماية لعائلتك بكل الأوقات",
   "@alertSosWhereMinutes": {
     "description": "#672, Arabic Language Bureau: the SOS fix named with its coordinates and its age (whole line per plural case). The coordinates are inserted wrapped in LRI/PDI by the app.",

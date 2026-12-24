@@ -1942,6 +1942,7 @@
   "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
+  "alertPushTitleGeneric": "OSRA alert",
   "alertPushBodyGeneric": "Open OSRA to see the details.\nProtecting your family at all times.",
   "alertSosWhereMinutes": "{n, plural, =1{Last location: {coords}, 1 min ago} other{Last location: {coords}, {n} min ago}}",
   "@alertSosWhereMinutes": {

@@ -73,13 +73,4 @@ class CommandPollAckCapabilityTest {
         assertTrue(ack.type == Int::class.javaPrimitiveType)
         assertEquals("v1/devices/{id}/commands", cadence.getAnnotation(GET::class.java)?.value)
     }
-
-    /** Mutant: drop the parameter, and the server never hands this phone the Unlock while protection is off. */
-    @Test
-    fun `only the poll that reads the refusal asks for the release commands`() {
-        fun asks(name: String) = ApiService::class.java.declaredMethods.first { it.name == name }
-            .parameters.any { it.getAnnotation(Query::class.java)?.value == "release" }
-        assertTrue(asks("getCommandsWithCadence"))
-        assertTrue("getCommands throws the body away, so it must not claim them", !asks("getCommands"))
-    }
 }
