@@ -105,7 +105,6 @@ describe("geofence transitions on POST /v1/location/ping", () => {
     prismaMock.geofence.findMany.mockResolvedValue([HOME_FENCE]);
     // Previous ping was outside the fence (~1 km away).
     prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.72, lng: -74.006 });
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-2" });
     prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
 
     const res = await app.inject({
@@ -141,7 +140,6 @@ describe("geofence transitions on POST /v1/location/ping", () => {
     prismaMock.geofence.findMany.mockResolvedValue([HOME_FENCE]);
     // Previous ping was inside the fence; the new one is far outside.
     prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.7128, lng: -74.006 });
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-2" });
     prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
 
     const res = await app.inject({
@@ -174,7 +172,6 @@ describe("geofence transitions on POST /v1/location/ping", () => {
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([{ ...HOME_FENCE, notifyOnExit: false }]);
     prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.7128, lng: -74.006 }); // inside
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-2" });
 
     // Inside -> outside, but notifyOnExit=false.
     const res = await app.inject({
@@ -220,7 +217,6 @@ describe("geofence baseline and stale-gap rule (issue #243)", () => {
     wireRedis().publish.mockClear();
     prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD_ID });
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-new" });
     prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
   });
 
@@ -452,7 +448,6 @@ describe("school-geofence routine auto-apply (Feature #23)", () => {
     prismaMock.geofence.findMany.mockResolvedValue([{ ...HOME_FENCE, routineId: "routine-school" }]);
     // Previous ping was outside the fence; the new one is inside (school arrival).
     prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.72, lng: -74.006 });
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-2" });
     prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
     prismaMock.ruleSet.findUnique.mockResolvedValue(flatRuleSet());
     prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }, { id: "dev-2" }]);
@@ -485,7 +480,6 @@ describe("school-geofence routine auto-apply (Feature #23)", () => {
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([HOME_FENCE]); // no routineId
     prismaMock.locationPing.findFirst.mockResolvedValue({ lat: 40.72, lng: -74.006 });
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-2" });
     prismaMock.alert.create.mockResolvedValue({ id: "alert-1" });
 
     const res = await app.inject({
@@ -534,7 +528,7 @@ describe("location ping validation & auth", () => {
       });
       expect(res.statusCode).toBe(400);
     }
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -542,7 +536,6 @@ describe("location ping validation & auth", () => {
     const app = await buildApp(locationRoutes, "/v1/location");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-edge" });
 
     const res = await app.inject({
       method: "POST",
@@ -570,7 +563,7 @@ describe("location ping validation & auth", () => {
       payload: { childId: CHILD_ID, deviceId: DEVICE_ID, lat: 40.7128, lng: -74.006, accuracyM: 5 },
     });
     expect(badSig.statusCode).toBe(401);
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -578,7 +571,6 @@ describe("location ping validation & auth", () => {
     const app = await buildApp(locationRoutes, "/v1/location");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-hmac" });
 
     const raw = JSON.stringify({ childId: CHILD_ID, deviceId: DEVICE_ID, lat: 40.7128, lng: -74.006, accuracyM: 5 });
     const res = await app.inject({
@@ -588,7 +580,7 @@ describe("location ping validation & auth", () => {
       payload: raw,
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json().ping.id).toBe("ping-hmac");
+    expect(res.json().ping.id).toBe("ping-1");
     await app.close();
   });
 
@@ -612,7 +604,7 @@ describe("location ping validation & auth", () => {
       payload: { childId: CHILD_ID, deviceId: DEVICE_ID, lat: 40.7128, lng: -74.006, accuracyM: 5 },
     });
     expect(foreign.statusCode).toBe(403);
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 });
@@ -893,7 +885,6 @@ describe("geofence CRUD", () => {
     const app = await buildApp(locationRoutes, "/v1/location");
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-batch-1" });
 
     const res = await app.inject({
       method: "POST",
