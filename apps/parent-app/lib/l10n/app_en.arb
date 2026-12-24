@@ -207,7 +207,7 @@
       }
     }
   },
-  "pauseInternetBody": "Educational apps keep working.",
+  "pauseInternetBody": "Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working.",
   "internetRetryPause": "Send pause to all devices again",
   "internetRetryResume": "Send resume to all devices again",
   "resumeInternetBody": "Saved app and website rules still apply.",
@@ -3795,9 +3795,9 @@
   "@alertTitleAgentUpdated": {
     "description": "Tamper alert metadata.type 'replaced': the OSRA agent was reinstalled or updated. Informational, not an attack (Karim, 23 Nov)."
   },
-  "alertTitleDeviceSilent": "A phone stopped reporting",
+  "alertTitleDeviceSilent": "A device stopped reporting",
   "@alertTitleDeviceSilent": {
-    "description": "Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed)."
+    "description": "Tamper alert metadata.type 'device_silent': the phone, tablet or computer has not checked in for a while (off, offline, or OSRA removed)."
   },
   "alertTitleProtectionOff": "OSRA's protection was turned off",
   "@alertTitleProtectionOff": {

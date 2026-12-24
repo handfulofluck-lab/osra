@@ -442,7 +442,8 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Eğitim uygulamaları çalışmaya devam eder.';
+  String get pauseInternetBody =>
+      'İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder.';
 
   @override
   String get internetRetryPause => 'Duraklatmayı tüm cihazlara tekrar gönder';
@@ -5620,7 +5621,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleDeviceSilent =>
-      'Bir telefon bildirim göndermeyi durdurdu';
+      'Bir cihaz bildirim göndermeyi durdurdu';
 
   @override
   String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';

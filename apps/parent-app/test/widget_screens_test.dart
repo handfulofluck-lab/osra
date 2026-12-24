@@ -531,7 +531,7 @@ void main() {
       await tester.tap(find.descendant(of: alexCard, matching: find.text('Internet')));
       await tester.pumpAndSettle();
       expect(find.text('Pause internet for Alex?'), findsOneWidget);
-      expect(find.text('Educational apps keep working.'), findsOneWidget);
+      expect(find.text(lookupAppLocalizations(const Locale('en')).pauseInternetBody), findsOneWidget);
 
       await tester.tap(find.text('Pause'));
       await flushFakeHttp(tester);

@@ -441,7 +441,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Educational apps keep working.';
+  String get pauseInternetBody =>
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';
@@ -5591,7 +5592,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids was updated on a phone';
 
   @override
-  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+  String get alertTitleDeviceSilent => 'A device stopped reporting';
 
   @override
   String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';

@@ -874,7 +874,17 @@ void main() {
       }
       expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA Kids was updated on a phone');
       expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A phone stopped reporting');
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A device stopped reporting');
+    });
+
+    // Mutants: rename the list in one language and leave the old name in this sentence; bring back a promise about
+    // "educational apps", which no device keeps.
+    test('the pause question names the "Always allowed" list as the app does, in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        expect(l10n.pauseInternetBody, contains(l10n.alwaysAllowed), reason: locale.languageCode);
+      }
+      expect(lookupAppLocalizations(const Locale('en')).pauseInternetBody, isNot(contains('Educational')));
     });
 
     /// The drift guard for the blocking finding: the fixture, the mapping and

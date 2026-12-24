@@ -417,7 +417,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
       // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
       // number they will act on. The window goes in the metadata, where the test and the audit read it.
-      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the device switched off.`,
       bodyKey: "alertBodyDeviceSilent",
       params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
       metadata: {
