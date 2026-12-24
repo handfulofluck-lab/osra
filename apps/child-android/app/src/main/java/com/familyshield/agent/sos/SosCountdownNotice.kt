@@ -1,5 +1,6 @@
 package com.familyshield.agent.sos
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -19,12 +20,13 @@ internal object SosCountdownNotice {
 
     private const val TAG = "SosCountdownNotice"
     private const val CHANNEL = "countdown"
-    private const val NOTIFICATION_ID = 7303
+    internal const val NOTIFICATION_ID = 7303
     private const val EXTRA_KEY = "key"
 
-    fun show(context: Context, dedupeKey: String?) {
-        if (dedupeKey == null) return
-        runCatching { notify(context.applicationContext, dedupeKey) }
+    /** Shown for as long as the countdown still runs, [remainingMs], and not a moment longer. */
+    fun show(context: Context, dedupeKey: String?, remainingMs: Long) {
+        if (dedupeKey == null || remainingMs <= 0L) return
+        runCatching { notify(context.applicationContext, dedupeKey, remainingMs) }
             .onFailure { Log.w(TAG, "countdown notice could not be shown (${it.javaClass.simpleName})") }
     }
 
@@ -32,7 +34,7 @@ internal object SosCountdownNotice {
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
 
-    private fun notify(context: Context, dedupeKey: String) {
+    private fun notify(context: Context, dedupeKey: String, remainingMs: Long) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -60,17 +62,23 @@ internal object SosCountdownNotice {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setOngoing(true)
-                .setTimeoutAfter(SosStateMachine.DEFAULT_COUNTDOWN_MS)
+                .setTimeoutAfter(remainingMs)
                 .setContentIntent(open)
-                .addAction(0, context.getString(R.string.sos_cancel), cancel)
+                .addAction(
+                    NotificationCompat.Action.Builder(0, context.getString(R.string.sos_cancel), cancel)
+                        .setAuthenticationRequired(true).build(),
+                )
                 .build(),
         )
     }
 
     class CancelReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // Only on the unlocked phone: whoever holds a locked one can't stop it.
+            if (context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
             remove(context)
-            SosCountdown.cancelFromNotice(context, intent.getStringExtra(EXTRA_KEY))
+            val pending = goAsync()
+            SosCountdown.cancelFromNotice(context, intent.getStringExtra(EXTRA_KEY)) { pending.finish() }
         }
     }
 }

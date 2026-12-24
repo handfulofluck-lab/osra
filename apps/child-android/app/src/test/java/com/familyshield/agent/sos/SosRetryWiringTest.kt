@@ -96,7 +96,7 @@ class SosRetryWiringTest {
     @Test
     fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
-        assertTrue(resumed.contains("finish()"))
+        assertTrue(resumed.contains("closeSos()"))
         assertTrue(resumed.contains("startCountdown()"))
         val countdown = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosCountdown.kt")
         assertTrue("every press has its own status", countdown.contains("val progress = SosDeliveryProgress()"))
@@ -128,10 +128,25 @@ class SosRetryWiringTest {
     }
 
     @Test
+    fun `cancel wins until the alert leaves, and never after it`() {
+        val early = SosCountdown.Press(1L)
+        assertTrue(early.cancel())
+        assertTrue("a cancelled press is not sent", !early.leave())
+        val late = SosCountdown.Press(1L)
+        assertTrue(late.leave())
+        assertTrue("a sent press is not cancelled", !late.cancel())
+        assertTrue(sendSos.indexOf("press.leave()") in 0 until sendSos.indexOf("SosRetryWorker.enqueue("))
+        val unpair = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt").substringAfter("suspend fun clearPairing()")
+        assertTrue(unpair.indexOf("SosCountdown.unpaired(context)") in 0 until unpair.indexOf("SECURE_DEVICE_TOKEN, null"))
+    }
+
+    @Test
     fun `the countdown notice mentions no SOS and stays off the locked screen`() {
         val notice = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosCountdownNotice.kt")
         assertTrue(notice.contains("VISIBILITY_SECRET"))
         assertTrue(notice.contains("setSound(null, null)"))
+        assertTrue("Cancel only on the unlocked phone",
+            notice.contains("setAuthenticationRequired(true)") && notice.contains("isKeyguardLocked != false) return"))
         for (dir in listOf("values", "values-ar", "values-fr", "values-tr", "values-ur", "values-in", "values-ms")) {
             val words = Regex("name=\"sos_countdown_notice\">(.*?)<").find(sourceFile("app/src/main/res/$dir/strings.xml"))
             assertTrue(dir, words != null && !words.groupValues[1].contains("SOS", ignoreCase = true))

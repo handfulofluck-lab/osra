@@ -111,7 +111,7 @@ class SosActivity : ComponentActivity() {
                         SosScreen(
                             progress = press?.progress ?: remember { SosDeliveryProgress() },
                             onSos = ::startCountdown,
-                            onCancel = { SosCountdown.cancel(this) },
+                            onCancel = { SosCountdown.cancel(this, untilItLeaves = true) },
                             onRetry = { press?.retry?.invoke() },
                             onClose = ::closeSos,
                         )
@@ -181,7 +181,8 @@ class SosActivity : ComponentActivity() {
             markedVisible = false
             onStoppedVisible()
         }
-        if (SosCountdown.isCounting && !isShowing) SosCountdownNotice.show(this, SosCountdown.press?.dedupeKey)
+        val counting = SosCountdown.state.value as? SosStateMachine.State.Counting
+        if (counting != null && !isShowing) SosCountdownNotice.show(this, SosCountdown.press?.dedupeKey, counting.remainingMs)
     }
 
     override fun onDestroy() {
@@ -215,6 +216,8 @@ class SosActivity : ComponentActivity() {
             val fix = lastKnownFix()
             Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
             val alert = alertFor(press, fix)
+            // Cancelled in the last moment, or the phone was unpaired meanwhile.
+            if (press.dedupeKey.let { it != null && it != alert.dedupeKey } || !press.leave()) return@launch
             withContext(Dispatchers.Main.immediate) {
                 press.retry = {
                     if (delivery.retry()) scope.launch { deliver(alert, press.atMs, delivery) }

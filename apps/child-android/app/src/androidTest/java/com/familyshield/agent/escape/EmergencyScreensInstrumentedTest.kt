@@ -3,10 +3,12 @@ package com.familyshield.agent.escape
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.os.Parcel
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -26,11 +28,21 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.VisibleWindow
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.location.LocationOffBlockActivity
+import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.ring.RingActivity
+import com.familyshield.agent.ring.RingPolicy
+import com.familyshield.agent.ring.Ringer
+import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosCountdown
+import com.familyshield.agent.sos.SosCountdownNotice
+import com.familyshield.agent.sos.SosDeliveryPolicy
 import com.familyshield.agent.sos.SosPendingStore
+import com.familyshield.agent.sos.SosRetryWorker
+import com.familyshield.agent.sos.SosStateMachine
 import com.familyshield.agent.sos.SosTileService
 import com.familyshield.agent.vpn.UrlCategoryGuard
 import dagger.hilt.android.EntryPointAccessors
@@ -44,7 +56,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,7 +144,7 @@ class EmergencyScreensInstrumentedTest {
         }
         try {
             val home = device.launcherPackageName
-            whenPaused(LocationOffBlockActivity::class.java) { deliver(home, home, "android.widget.FrameLayout") }
+            whenPaused(LocationOffBlockActivity::class.java) { deliver(app.packageName, home, "android.widget.FrameLayout") }
             tap(R.string.lock_emergency_call)
             assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
             assertFalse(inFront("our screen over the dialer"), device.wait(Until.hasObject(By.pkg(app.packageName)), 5_000L) == true)
@@ -371,6 +382,9 @@ class EmergencyScreensInstrumentedTest {
                 },
         ) { inFront("Cancel in the notification") }
         assertNotNull(device.findObject(By.pkg(systemUi).text(app.getString(R.string.sos_countdown_notice))))
+        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
+        assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+        assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
         cancel.click()
         // The saved press would go out ten seconds after it.
         SystemClock.sleep(14_000L)
@@ -379,29 +393,93 @@ class EmergencyScreensInstrumentedTest {
         device.pressHome()
     }
 
+    @Test
+    fun anSosArrivesUnderARing() {
+        try {
+            arrivesOnce {
+                EscapeTestSupport.awaitActivityResumed(app, RingActivity::class.java) {
+                    instrumentation.runOnMainSync { Ringer.start(app) }
+                }
+            }
+        } finally {
+            Ringer.stop(app, RingPolicy.StopSource.PARENT_COMMAND)
+        }
+    }
+
+    @Test
+    fun anSosArrivesUnderThePinScreen() {
+        EscapeTestSupport.seedParentCode(app)
+        arrivesOnce {
+            EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
+                app.startActivity(
+                    Intent(app, TamperGuardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(TamperGuardActivity.EXTRA_REASON, TamperGuardActivity.REASON_SETTINGS),
+                )
+            }
+        }
+    }
+
+    /** "Cancel" wins as long as the alert is still on the phone, also when the countdown has just ended. */
+    @Test
+    fun cancelAtTheEndOfTheCountdownStillWins() {
+        openSosAndPress()
+        val end = SystemClock.elapsedRealtime() + 8_000L
+        // The first moment after the countdown, on the thread that ends it.
+        var cancelled = false
+        while (!cancelled && SystemClock.elapsedRealtime() < end) {
+            instrumentation.runOnMainSync {
+                if (SosCountdown.state.value == SosStateMachine.State.Fired) {
+                    cancelled = SosCountdown.cancel(app, untilItLeaves = true)
+                    check(cancelled) { "the alert had left already" }
+                }
+            }
+        }
+        assertTrue("the countdown ended", cancelled)
+        SystemClock.sleep(8_000L)
+        assertEquals("no alert", 0, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+    }
+
+    @Test
+    fun unpairingDeletesASavedPress() {
+        openSosAndPress()
+        assertTrue("the press is saved", eventually { SosPendingStore.pending(app).size == 1 })
+        runBlocking { entry.agentSettings().clearPairing() }
+        SystemClock.sleep(14_000L)
+        assertEquals("no alert", 0, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+    }
+
     /**
-     * The app is ended during the countdown: the saved press is sent when it runs again. This test ends with the app's
-     * process, so `scripts/check-sos-after-kill.sh` runs it twice. In a normal run it is skipped, and the script is the
-     * one that fails.
+     * What is saved at the press is enough: without its countdown the alert goes out by itself, once.
+     *
+     * `scripts/check-sos-after-kill.sh` proves the same with the app killed or the phone restarted. It passes the
+     * address of a server that outlives this process, and the script counts what arrives there.
      */
     @Test
-    fun aSavedPressIsSentAfterTheAppWasEnded() {
-        val args = InstrumentationRegistry.getArguments()
-        assumeTrue(args.containsKey("dieDuringCountdown") || args.containsKey("afterTheKill"))
-        if (args.containsKey("dieDuringCountdown")) {
-            openSosAndPress()
-            SystemClock.sleep(1_000L)
-            check(SosPendingStore.pending(app).size == 1) { "the press is not saved" }
-            assertEquals(0, alerts())
-            Log.i("OsraSosKill", "killed during the countdown")
-            Process.killProcess(Process.myPid())
+    fun aSavedPressIsSentWithoutItsCountdown() {
+        val outside = InstrumentationRegistry.getArguments().getString("alertServer")
+        if (outside == null) {
+            val pressedAt = System.currentTimeMillis()
+            val alert = AlertDto(
+                childId = CHILD_ID, deviceId = DEVICE_ID, severity = "critical", category = "sos", title = "SOS", body = "SOS",
+                metadata = SosDeliveryPolicy.tappedAtMetadata(pressedAt),
+                dedupeKey = SosDeliveryPolicy.dedupeKey(DEVICE_ID, pressedAt),
+            )
+            assertTrue(runBlocking { SosRetryWorker.hold(app, alert, pressedAt) })
+            val end = SystemClock.elapsedRealtime() + 40_000L
+            while (alerts() == 0 && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+            assertEquals("one alert", 1, alerts())
+            assertTrue("nothing is left of the press", eventually { SosPendingStore.pending(app).isEmpty() })
+            return
         }
-        val end = SystemClock.elapsedRealtime() + 60_000L
-        while (alerts() == 0 && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
-        assertEquals("the saved press arrives", 1, alerts())
-        SystemClock.sleep(12_000L)
-        assertEquals("one alert", 1, alerts())
-        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+        runBlocking { assertTrue(entry.agentSettings().savePairing(outside, "test-jwt-emergency", DEVICE_ID, CHILD_ID)) }
+        openSosAndPress()
+        check(eventually { SosPendingStore.pending(app).size == 1 }) { "the press is not saved" }
+        check(SosCountdown.isCounting) { "the countdown is over" }
+        Log.i("OsraSosKill", "counting and saved")
+        if (InstrumentationRegistry.getArguments().containsKey("restart")) SystemClock.sleep(60_000L) // The script restarts the phone.
+        Process.killProcess(Process.myPid())
     }
 
     /** One press, one alert with the time of the press, whatever happens to the screen. */
@@ -516,22 +594,8 @@ class EmergencyScreensInstrumentedTest {
         val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
         event.packageName = pkg
         event.className = windowClass
-        service.onAccessibilityEvent(sealed(event))
+        service.onAccessibilityEvent(event)
         hook().set(service, null)
-    }
-
-    /** The system hands events over sealed, and only then can the service ask for their source. The seal is written first. */
-    private fun sealed(event: AccessibilityEvent): AccessibilityEvent {
-        val parcel = Parcel.obtain()
-        try {
-            event.writeToParcel(parcel, 0)
-            parcel.setDataPosition(0)
-            parcel.writeInt(1)
-            parcel.setDataPosition(0)
-            return AccessibilityEvent.CREATOR.createFromParcel(parcel)
-        } finally {
-            parcel.recycle()
-        }
     }
 
     private fun readAs(snapshot: ((WindowSnapshot) -> WindowSnapshot)?) =

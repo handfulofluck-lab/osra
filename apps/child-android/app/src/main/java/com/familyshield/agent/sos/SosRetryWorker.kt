@@ -173,6 +173,9 @@ class SosRetryWorker(
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
         }
 
+        /** The pairing this SOS belongs to is gone. */
+        internal fun giveUp(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = false)
+
         /** A fast try delivered the SOS: stop the queue for this tap. */
         fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
 
