@@ -19,6 +19,7 @@ import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.whilePairedAs
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
@@ -88,14 +89,17 @@ class CommandDispatcher @Inject constructor(
      * #1305 Item 27: executes the command and awaits its ack inline so background pollers
      * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
      * and yield their wake-lock before the HTTP `POST /ack` completes.
+     *
+     * [askedWith] is the pairing the commands were read with. On another pairing the command neither runs nor is acked.
      */
     suspend fun dispatchAndAck(
         type: String,
         data: Map<String, String>,
         commandId: String? = null,
         issuedAtIso: String? = null,
+        askedWith: String?,
     ) {
-        val outcome = executeCommand(type, data, commandId, issuedAtIso)
+        val outcome = settings.whilePairedAs(askedWith) { executeCommand(type, data, commandId, issuedAtIso) } ?: return
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
         val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
         ackSender.sendOnce(id, ack)

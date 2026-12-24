@@ -312,6 +312,7 @@ class RuleRepository @Inject constructor(
      * DataStore and (re)subscribes to the FCM rules topic. Returns the cached set on failure.
      */
     suspend fun refresh(): RuleSetDto? {
+        val asked = settings.pairingGenerationSync()
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
             val updated = try {
@@ -322,23 +323,26 @@ class RuleRepository @Inject constructor(
                 // ADR-0008 §3: a 428 here means consent was withdrawn — pause, keep the cached rules dormant.
                 val refused = e as? retrofit2.HttpException
                 if (refused != null) {
-                    consent.onReadRefused(refused.code(), runCatching { refused.response()?.errorBody()?.string() }.getOrNull())
+                    val body = runCatching { refused.response()?.errorBody()?.string() }.getOrNull()
+                    settings.whilePairedAs(asked) { consent.onReadRefused(refused.code(), body) ?: Unit }
                 }
                 return@withLock cached
             }
-            consent.onRulesRead()
-            // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
-            // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
-            // the paired-empty case returns null so RulesSyncWorker retries.
-            val persisted = runCatching {
-                settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
-            }.isSuccess
-            if (!persisted) return@withLock cached
-            cached = updated
-            synchronized(diskLoadLock) {
+            settings.whilePairedAs(asked) {
+                consent.onRulesRead()
+                // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
+                // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
+                // the paired-empty case returns null so RulesSyncWorker retries.
+                val persisted = runCatching {
+                    settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
+                }.isSuccess
+                if (!persisted) return@withLock cached
                 cached = updated
-                diskLoadAttempted = true
-            }
+                synchronized(diskLoadLock) {
+                    cached = updated
+                    diskLoadAttempted = true
+                }
+            } ?: return@withLock cached // the rules of an earlier pairing: neither a yes nor rules for this one
             // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
             // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
             // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
@@ -351,8 +355,11 @@ class RuleRepository @Inject constructor(
             // from observing a stale pack. `BlocklistStore.refresh` already rethrows CancellationException and
             // swallows ordinary failures itself, so it is called directly rather than inside `runCatching`.
             blocklist.refresh(updated.webFilter.blockedCategories)
-            runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
-            runCatching { FirebaseMessaging.getInstance().subscribeToTopic("child:$childId:rules") }
+            // The pack above came over the network, so the phone may have been paired again since.
+            settings.whilePairedAs(asked) {
+                runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
+                runCatching { FirebaseMessaging.getInstance().subscribeToTopic("child:$childId:rules") }
+            }
             rulesChangedListeners.forEach { runCatching { it() } }
             updated
         }

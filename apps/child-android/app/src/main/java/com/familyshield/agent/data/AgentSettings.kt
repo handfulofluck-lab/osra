@@ -18,6 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 
 private val Context.familyShieldDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "familyshield_settings",
@@ -371,7 +372,7 @@ class AgentSettings @Inject constructor(
      * cache or DataStore — when the encrypted store is unreadable or the write does not read back, so a broken store
      * can never report the phone paired in memory.
      */
-    suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
+    suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean = PairingGeneration.changes.withLock {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
         secure.putString(KEY_UPDATE_TEST_DEVICE, null)
@@ -413,11 +414,11 @@ class AgentSettings @Inject constructor(
         tokenLoaded = true
         tokenUnreadableAttemptMs = Long.MIN_VALUE
         pairingGeneration.advance()
-        return true
+        true
     }
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
-    suspend fun clearPairing() {
+    suspend fun clearPairing(): Unit = PairingGeneration.changes.withLock {
         // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
         // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
         // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.
@@ -848,11 +849,15 @@ class AgentSettings @Inject constructor(
     /** How protection ended, or null while it runs or is only paused. Read once per process by [ConsentState]. */
     fun protectionEndSync(): String? = runBlocking { read(KEY_PROTECTION_END) }
 
-    /** Stores the end together with the pause, so a restart can never find one without the other. */
-    suspend fun saveProtectionEnd(kind: String) {
+    /**
+     * Stores the end together with the pause and its counter, so a restart can never find one without the others. An old
+     * counter would hide this pause from the upload after it, and screen time from the pause would be sent.
+     */
+    suspend fun saveProtectionEnd(kind: String, pauseEpoch: Long) {
         store.edit {
             it[KEY_PROTECTION_END] = kind
             it[KEY_CONSENT_PAUSED] = "1"
+            it[KEY_CONSENT_PAUSE_EPOCH] = pauseEpoch.toString()
         }
     }
 

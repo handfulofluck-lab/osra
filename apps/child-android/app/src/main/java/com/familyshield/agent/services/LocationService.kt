@@ -31,6 +31,7 @@ import com.familyshield.agent.push.PushTokenUploadPolicy
 import com.familyshield.agent.commands.LocateFix
 import com.familyshield.agent.data.ConsentPolicy
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.whilePairedAs
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.TamperAlertDedupe
@@ -565,12 +566,13 @@ class LocationService : Service() {
 
     /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
     private suspend fun pollCommandsOnce() {
+        val asked = settings.pairingGenerationSync()
         val deviceId = settings.deviceId() ?: return
         try {
             val response = commandPoller.fetchCommands(deviceId)
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
-            if (commandPoller.onPollAnswer(response)) return
+            if (commandPoller.onPollAnswer(response, asked)) return
             if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
             // #383: a token the server cleared is re-sent from here, because this poll is the one that
             // runs on a paired phone (the worker skips its own while this service is up).
@@ -587,7 +589,7 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts, askedWith = asked)
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -597,7 +599,7 @@ class LocationService : Service() {
             throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
         } catch (e: Exception) {
             serverPollMs = IdleCadence.DEFAULT_POLL_MS // no answer to go by: back to 60 s
-            consentState.onPollFailure(e) // ADR-0008 §3: 428 = consent withdrawn, pause collection
+            settings.whilePairedAs(asked) { consentState.onPollFailure(e) } // ADR-0008 §3: 428 = consent withdrawn, pause collection
             // Issue #260: a 428 is the *expected* answer while consent is withdrawn, and ConsentState
             // already logs the transition once. Logging the whole HttpException stack every 60 seconds
             // buried the lines that mattered in a phone log that was read during a real investigation.

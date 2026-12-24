@@ -18,6 +18,16 @@ class PairingSettingsWiringTest {
         assertTrue(clear.indexOf("pairingGeneration.advance()") > clear.indexOf("tokenLoaded = true"))
     }
 
+    /** Mutant: save or clear without the lock, and an old answer can take effect in the middle of a new pairing. */
+    @Test
+    fun `a pairing is saved and cleared while no answer takes effect`() {
+        val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
+        for (name in listOf("savePairing", "clearPairing")) {
+            val signature = source.substringAfter("suspend fun $name(").substringBefore("\n")
+            assertTrue(name, signature.endsWith("= PairingGeneration.changes.withLock {"))
+        }
+    }
+
     @Test
     fun `settings exposes the current generation and listener registration`() {
         val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()

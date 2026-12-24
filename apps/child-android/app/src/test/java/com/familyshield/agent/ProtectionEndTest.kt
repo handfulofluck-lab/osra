@@ -96,7 +96,24 @@ class ProtectionEndTest {
         assertTrue(consent.isPaused())
         assertTrue(consent.removalReleased())
         assertEquals(listOf(Kind.FINAL), released)
-        Mockito.verify(settings).saveProtectionEnd("FINAL")
+        Mockito.verify(settings).saveProtectionEnd("FINAL", 1L)
+    }
+
+    /** Mutant: store the old counter. The phone then starts again as "already paused" and never counts this pause. */
+    @Test
+    fun `the end is stored together with its count, once for each pause`() = quietly {
+        val stored = mutableListOf<Long>()
+        Mockito.doAnswer { stored += it.getArgument<Long>(1); Unit }
+            .`when`(settings).saveProtectionEnd(Mockito.anyString(), Mockito.anyLong())
+        val consent = state()
+        consent.onReadRefused(428, finalEnd)
+        assertEquals(1L, consent.pauseEpoch())
+        consent.onReadRefused(428, finalEnd)
+        consent.onRulesRead()
+        consent.onPollStatus(428)
+        consent.onReadRefused(428, finalEnd)
+        assertEquals("what is stored is what the running app counts", listOf(1L, 1L, 2L), stored)
+        assertEquals(2L, consent.pauseEpoch())
     }
 
     @Test

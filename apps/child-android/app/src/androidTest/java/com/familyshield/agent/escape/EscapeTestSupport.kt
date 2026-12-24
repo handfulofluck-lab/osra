@@ -386,6 +386,22 @@ internal class LocalRulesServer : Closeable {
     @Volatile
     var silent: Boolean = false
 
+    /** What the commands read answers. */
+    @Volatile
+    var commandsJsonBody: String = "[]"
+
+    /** An answer that is ready on the server and still on its way: [asked] falls when it is ready, [release] sends it. */
+    class LateAnswer(val path: String) {
+        val asked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+    }
+
+    @Volatile
+    private var late: LateAnswer? = null
+
+    /** The next signed-in read of [path] gets its answer decided at once and sent only after [LateAnswer.release]. */
+    fun holdNext(path: String): LateAnswer = LateAnswer(path).also { late = it }
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
 
     /** The body of every pairing request. The parent's Allow follows at once. */
@@ -440,7 +456,7 @@ internal class LocalRulesServer : Closeable {
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
                         poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
-                        isRead -> "[]"
+                        isRead -> commandsJsonBody
                         else -> """{"ok":true}"""
                     }
                     val status = when {
@@ -448,6 +464,12 @@ internal class LocalRulesServer : Closeable {
                         claim -> "202 Accepted"
                         poll -> "201 Created"
                         else -> "200 OK"
+                    }
+                    val held = late?.takeIf { isRead && requestLine.contains(it.path) }
+                    if (held != null) {
+                        late = null
+                        held.asked.countDown()
+                        held.release.await(20, TimeUnit.SECONDS)
                     }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {

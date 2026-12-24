@@ -111,12 +111,14 @@ class ConsentState @Inject constructor(
      * The signed-in read of the rules or commands was refused. Every 428 pauses. One with the server's mark is stored
      * first and released after, so a phone that dies in between finishes at its next start. A marked answer releases
      * every time, because it is a state and the release changes nothing on a phone that already let go.
+     *
+     * Call it, and [onRulesRead], inside [whilePairedAs]: an answer to an earlier pairing must not reach this one.
      */
     suspend fun onReadRefused(httpStatus: Int, body: String?): ProtectionEnd.Answer? {
         val answer = ProtectionEnd.parse(httpStatus, body) ?: return null
         val kind = answer.kind
         if (kind != null) {
-            settings.saveProtectionEnd(kind.name)
+            settings.saveProtectionEnd(kind.name, epochOncePaused())
             ended = kind
         }
         onPollStatus(httpStatus)
@@ -135,6 +137,10 @@ class ConsentState @Inject constructor(
 
     /** Counts observed withdrawals; unchanged since the last one is what tells a harvest to reset. */
     fun pauseEpoch(): Long = pauseEpoch
+
+    /** What [pauseEpoch] will be once this phone is paused. [set] counts only when it was not paused before. */
+    @Synchronized
+    private fun epochOncePaused(): Long = if (paused) pauseEpoch else pauseEpoch + 1
 
     /** When the phone learned consent was granted again; the watermarks restart from here. */
     fun resumedAtMs(): Long = resumedAtMs
