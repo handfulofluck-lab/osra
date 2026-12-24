@@ -63,7 +63,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 const { prisma } = await import("../src/db.js");
 const { incompleteDedupeKey, legacyIncompleteDedupeKey } = await import("../src/lib/deviceSetup.js");
 const { storeAlertOnce } = await import("../src/lib/alerts.js");
-const { AWAIT_REPORT, completeDeviceSetupIfReady, raisePhoneSetupNotice, runDeviceSetupCheck, SETUP_WINDOW_OPEN, withSetupOpen } = await import("../src/lib/deviceSetupTransitions.js");
+const { alertMissingPermissionsFromReport, AWAIT_REPORT, completeDeviceSetupIfReady, raisePhoneSetupNotice, runDeviceSetupCheck, SETUP_WINDOW_OPEN, withSetupOpen } = await import("../src/lib/deviceSetupTransitions.js");
 // A completed pairing's late notice is either dropped or kept queued on the phone (osra-security#82); never an alert.
 const NOT_AN_ALERT = [null, "await_report"];
 
@@ -274,6 +274,39 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     expect(rows[0].lastActivityAt).toEqual(raisedAt);
     expect(rows[0]).toMatchObject({ id: legacy.id, dedupeKey: legacyIncompleteDedupeKey(device.id, pairedAt), acknowledged: false });
     expect((await deviceNow(device.id)).setupCompletedAt?.getTime()).toBe(completedAt.getTime());
+  });
+
+  // A report carries no time of its own, so the last one stored is the phone's state. Whichever that is, the permission
+  // that stays missing gives one notice: at once, or with the next report when "granted" was stored last.
+  // Mutant: taking a decision from the request's own report instead of the locked row.
+  it.each([
+    ["missing", "granted"],
+    ["granted", "missing"],
+  ])("two reports at the same moment, stored %s then %s: one notice in all", async (...stored) => {
+    const { device, transition, pairedAt } = await pairing(new Date(Date.now() - 30 * 60_000), "granted");
+    for (const state of stored) await prisma.device.update({ where: { id: device.id }, data: { capabilities: caps(state) } });
+    const handle = (state: string) => alertMissingPermissionsFromReport({ ...transition, pairedAt }, caps(state), new Date());
+    await Promise.all(stored.map(handle));
+    const pushes = () => sent.events.filter((event) => event === "push").length;
+    expect(pushes()).toBe(stored[1] === "missing" ? 1 : 0);
+    await prisma.device.update({ where: { id: device.id }, data: { capabilities: caps("missing") } });
+    await handle("missing");
+    await handle("missing");
+    expect(pushes()).toBe(1);
+    expect(await noticeRows(device.id)).toHaveLength(1);
+  });
+
+  // Mutant: two handlers of the same report both see the permission as new.
+  it("the same change reported twice at the same moment gives one new notice", async () => {
+    const { device, transition, pairedAt } = await pairing(new Date(Date.now() - 30 * 60_000), "missing");
+    const handle = (state: string) => alertMissingPermissionsFromReport({ ...transition, pairedAt }, caps(state), new Date());
+    await handle("missing");
+    await prisma.device.update({ where: { id: device.id }, data: { capabilities: caps("granted") } });
+    await handle("granted");
+    await prisma.device.update({ where: { id: device.id }, data: { capabilities: caps("missing") } });
+    await Promise.all([handle("missing"), handle("missing"), handle("missing")]);
+    expect(sent.events.filter((event) => event === "push")).toHaveLength(2);
+    expect((await noticeRows(device.id))[0].metadata).toMatchObject({ openMissing: ["notification_listener"], pushDeliverySeq: 2 });
   });
 
   it("stale retry: kept queued until a report after it shows every grant, then dropped; nothing written", async () => {
