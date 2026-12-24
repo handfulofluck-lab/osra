@@ -270,7 +270,7 @@ jobs:
       # Mac step (ii), #775: the OSRA Agent daemon, its own package inside this folder (`MacAgent/`). Same job,
       # same path lists (`apps/child-ios/**` covers it), same concurrency group: no new runner and no new trigger.
       - name: Check the launchd job description
-        run: plutil -lint apps/child-ios/MacAgent/launchd/com.osratech.agent.plist
+        run: plutil -lint apps/child-ios/MacAgent/launchd/*.plist
 
       # Mac step (iii), #988: the filter's bundle description and entitlements are linted here for the same reason
       # the launchd plist is — a typo in either is invisible until a signed Mac refuses to load the extension.
