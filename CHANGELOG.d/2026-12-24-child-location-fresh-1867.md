@@ -9,5 +9,9 @@
 - A phone that lies still sends its positions every 10 minutes instead of about every 15.
 - After a long time without internet, the phone sends its saved positions in parts, the newest first. The server refuses
   more than 500 at once, so before, every upload could fail from then on.
+- A new pairing starts with nothing remembered and nothing waiting, so "Locate now" is answered only when the position
+  has arrived for this pairing.
+- When consent is paused during an upload, the rest isn't sent. It is deleted, also after a very short pause, and a
+  position from the pause that arrives late is refused.
 - The phone's log says when each position was taken, how exact it is and whether it was sent. It never says where.
 - Tested with unit tests only. The walk with a real phone and the battery use are still to be measured.

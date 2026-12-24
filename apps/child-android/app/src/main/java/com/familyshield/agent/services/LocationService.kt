@@ -23,8 +23,6 @@ import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
-import com.familyshield.agent.data.db.FamilyShieldDatabase
-import com.familyshield.agent.data.db.PendingPingEntity
 import com.familyshield.agent.commands.CommandDispatcher
 import com.familyshield.agent.commands.CommandPoller
 import com.familyshield.agent.push.PushTokenUploadPolicy
@@ -34,7 +32,6 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.location.FixPoint
 import com.familyshield.agent.location.LocationFreshnessPolicy
-import com.familyshield.agent.location.MotionTracker
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.TamperAlertDedupe
 import com.familyshield.agent.security.TamperState
@@ -62,8 +59,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 
 /**
@@ -89,18 +84,16 @@ class LocationService : Service() {
 
     @Inject lateinit var api: ApiService
     @Inject lateinit var settings: AgentSettings
-    @Inject lateinit var db: FamilyShieldDatabase
     @Inject lateinit var dispatcher: CommandDispatcher
     @Inject lateinit var consentState: ConsentState
     // #383: the service's own poll is the one that runs while the app is foregrounded, so the token
     // step has to happen here too — the worker skips its poll while this service runs.
     @Inject lateinit var commandPoller: CommandPoller
     @Inject lateinit var usage: UsageReporter
+    @Inject lateinit var positions: PositionUploads
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var fused: com.google.android.gms.location.FusedLocationProviderClient
-    private val pingLock = Any()
-    private val memoryPings = ArrayList<LocationPingDto>()
     private val accessibilityOffReceiver = AccessibilityOffReceiver()
 
     /** #1658 Part B (item 4): foreground stall-watchdog monotonic timestamps. */
@@ -147,21 +140,6 @@ class LocationService : Service() {
 
     /** #353: the server's poll interval from the last answer; [IdleCadence.DEFAULT_POLL_MS] until then. */
     @Volatile private var serverPollMs = IdleCadence.DEFAULT_POLL_MS
-
-    /** #353: when the oldest ping now in [memoryPings] was buffered (elapsedRealtime); guarded by [pingLock]. */
-    private var bufferedSinceMs: Long? = null
-
-    /** #1867: when the newest fix we queued was taken (ms since boot); guarded by [pingLock]. */
-    private var newestFixTakenMs: Long? = null
-
-    /** #1867: every fix taken up to here is on the server; guarded by [pingLock]. */
-    private var uploadedThroughMs: Long? = null
-
-    /** #1867: guarded by [pingLock]. */
-    private val motion = MotionTracker()
-
-    /** #1867: when a ping upload last succeeded (elapsedRealtime). */
-    @Volatile private var lastPingUploadElapsedMs: Long? = null
 
     /** #1867: the service's own requests for a fresh fix; only the flush loop starts one. */
     @Volatile private var lastFreshAskElapsedMs: Long? = null
@@ -433,15 +411,12 @@ class LocationService : Service() {
         nowWallMs = System.currentTimeMillis(),
     )
 
-    /** #1867: true when an upload that succeeded covered this fix. */
-    private fun isOnServer(location: Location): Boolean {
-        val takenAt = takenAtMs(location)
-        return synchronized(pingLock) { uploadedThroughMs?.let { takenAt <= it } == true }
-    }
+    /** #1867: true when the server has this position, or a newer one, from this pairing. */
+    private fun isOnServer(location: Location): Boolean = positions.isOnServer(takenAtMs(location))
 
     /**
      * Queues one ping and adapts the update interval to whether the phone moves. Returns false for a fix
-     * that is not newer than the last one (#1867): one cached fix used to be sent up to ten times.
+     * that is not queued: not newer than the last one (#1867), or from a consent pause ([PositionUploads.add]).
      */
     private fun onLocation(location: Location): Boolean {
         val takenAt = takenAtMs(location)
@@ -451,23 +426,16 @@ class LocationService : Service() {
             accuracyM = location.accuracy,
             timestamp = Instant.ofEpochMilli(location.time).toString(),
         )
-        var moving = false
-        val queued = synchronized(pingLock) {
-            if (!LocationFreshnessPolicy.isNewer(newestFixTakenMs, takenAt)) return@synchronized false
-            newestFixTakenMs = takenAt
-            if (memoryPings.isEmpty()) bufferedSinceMs = SystemClock.elapsedRealtime()
-            memoryPings.add(ping)
-            moving = motion.onFix(
-                FixPoint(
-                    takenAtMs = takenAt,
-                    lat = location.latitude,
-                    lng = location.longitude,
-                    accuracyM = location.accuracy,
-                    speedMps = if (location.hasSpeed()) location.speed else null,
-                ),
-            )
-            true
-        }
+        val (queued, moving) = positions.add(
+            FixPoint(
+                takenAtMs = takenAt,
+                lat = location.latitude,
+                lng = location.longitude,
+                accuracyM = location.accuracy,
+                speedMps = if (location.hasSpeed()) location.speed else null,
+            ),
+            ping,
+        )
         val ageS = (SystemClock.elapsedRealtime() - takenAt) / 1000L
         Log.i(
             TAG,
@@ -487,7 +455,7 @@ class LocationService : Service() {
     private fun askForFreshFixIfStale() {
         if (freshAskRunning || consentState.isPaused() || !hasLocationPermission() || !isSystemLocationEnabled(this)) return
         val now = SystemClock.elapsedRealtime()
-        val newest = synchronized(pingLock) { newestFixTakenMs }
+        val newest = positions.newestTakenMs()
         if (!LocationFreshnessPolicy.refreshDue(newest, serviceStartedElapsedMs, lastFreshAskElapsedMs, failedFreshAsks, now)) return
         lastFreshAskElapsedMs = now
         freshAskRunning = true
@@ -544,85 +512,34 @@ class LocationService : Service() {
     }
 
     /**
-     * Uploads memory + Room pings; on failure persists the memory batch into Room.
+     * Uploads everything that waits ([PositionUploads.flush]).
      *
-     * Issue #231 review: returns **true only when the POST succeeded** — i.e. the batch that holds
-     * the caller's point is on the server. It returns false when consent is paused (the pings are
-     * discarded, never uploaded), when there was nothing to upload, and when the POST threw (the
-     * batch is buffered in Room). `locateNowOnce` uses this to withhold the `ok` ack; the periodic
-     * flush ignores it, because Room is the durable retry for that path.
-     *
-     * #1867: more than 500 pings go up in parts, newest first ([PingUpload]). A part that is on the server
-     * is dropped at once, so a failure after it keeps only what is still unsent.
+     * Issue #231 review: returns **true only when all of it is on the server**, so the batch with the caller's point
+     * too. It returns false when consent is paused (the pings are discarded, never uploaded), when there was nothing
+     * to upload, and when the upload failed (the rest waits in Room). `locateNowOnce` uses this to withhold the `ok`
+     * ack; the periodic flush ignores it, because Room is the durable retry for that path.
      */
-    suspend fun flushPings(): Boolean = FLUSH_MUTEX.withLock {
-        if (consentState.isPaused()) {
-            // ADR-0008 §3: withdrawal stops collection — discard, do not buffer for later upload.
-            synchronized(pingLock) {
-                memoryPings.clear()
-                bufferedSinceMs = null
-                newestFixTakenMs = null
-                motion.reset()
-            }
-            runCatching { db.pendingPingDao().clear() }
-            return@withLock false
-        }
-        val (mem, newestTaken) = synchronized(pingLock) { ArrayList(memoryPings) to newestFixTakenMs }
-        val unsent = ArrayList(mem)
-        val all = mem.map(PingUpload::fromMemory) + db.pendingPingDao().all().map(PingUpload::fromStore)
-        if (all.isEmpty()) return@withLock false
-        try {
-            PingUpload.send(
-                items = all,
-                post = { api.postLocationPings(it) },
-                onSent = { part ->
-                    lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-                    lastPingUploadElapsedMs = SystemClock.elapsedRealtime()
-                    val fromMemory = part.filter { it.storedId == null }.map { it.ping }
-                    unsent.removeAll(fromMemory)
-                    dropBuffered(fromMemory)
-                    db.pendingPingDao().deleteByIds(part.mapNotNull { it.storedId })
-                },
-                log = { Log.i(TAG, it) },
-            )
-            synchronized(pingLock) { if (newestTaken != null) uploadedThroughMs = newestTaken }
-            // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
-            // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
-            runCatching { settings.recordLocationFix(System.currentTimeMillis()) }
-            true
-        } catch (e: CancellationException) {
-            throw e // NOTE: never swallow coroutine cancellation
-        } catch (e: Exception) {
-            db.pendingPingDao().insertAll(unsent.map {
-                PendingPingEntity(lat = it.lat, lng = it.lng, accuracyM = it.accuracyM, timestamp = Instant.parse(it.timestamp).toEpochMilli())
-            })
-            dropBuffered(unsent)
-            false
-        }
-    }
-
-    /**
-     * Removes an uploaded (or Room-persisted) batch from memory. A ping that arrived during the
-     * upload stays, and its batch age restarts now, which can only delay that one ping's flush by
-     * the length of the upload.
-     */
-    private fun dropBuffered(sent: List<LocationPingDto>) {
-        synchronized(pingLock) {
-            memoryPings.removeAll(sent)
-            bufferedSinceMs = if (memoryPings.isEmpty()) null else SystemClock.elapsedRealtime()
-        }
+    suspend fun flushPings(): Boolean {
+        val before = positions.lastUploadMs()
+        val outcome = positions.flush()
+        val last = positions.lastUploadMs()
+        if (last != null && last != before) lastSuccessfulHttpElapsedMs = last
+        if (outcome != PositionUploads.Outcome.UPLOADED) return false
+        // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
+        // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
+        runCatching { settings.recordLocationFix(System.currentTimeMillis()) }
+        return true
     }
 
     /** #353: the flush rule from [IdleCadence.shouldFlushPings], fed with this service's state. */
     private suspend fun shouldFlushNow(): Boolean {
-        val since = synchronized(pingLock) { bufferedSinceMs }
-        val stored = runCatching { db.pendingPingDao().all().isNotEmpty() }.getOrDefault(false)
+        val stored = runCatching { positions.hasStored() }.getOrDefault(false)
         return IdleCadence.shouldFlushPings(
             moving = intervalMs == MOVING_INTERVAL_MS,
             paused = consentState.isPaused(),
-            bufferedSinceMs = since,
+            bufferedSinceMs = positions.bufferedSinceMs(),
             hasStoredBatch = stored,
-            lastUploadMs = lastPingUploadElapsedMs,
+            lastUploadMs = positions.lastUploadMs(),
             nowMs = SystemClock.elapsedRealtime(),
         )
     }
@@ -1019,13 +936,6 @@ class LocationService : Service() {
         @Volatile
         var isServiceRunning: Boolean = false
             internal set
-
-        /**
-         * Serializes ping flushes across LocationService and PendingPingWorker (same process):
-         * without it, concurrent flushes could upload duplicates or delete freshly persisted
-         * pings from Room before they were sent.
-         */
-        internal val FLUSH_MUTEX: Mutex = Mutex()
 
         /** #1454 item 2: checks whether the system Location switch is turned on. */
         internal fun isSystemLocationEnabled(context: android.content.Context): Boolean {

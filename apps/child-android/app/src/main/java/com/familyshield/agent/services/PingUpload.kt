@@ -40,15 +40,23 @@ internal object PingUpload {
     fun parts(items: List<Item>): List<List<Item>> =
         items.sortedByDescending { Instant.parse(it.ping.timestamp) }.chunked(MAX_PINGS_PER_REQUEST)
 
-    /** Throws the first failure; the parts sent before it have already been reported to [onSent]. */
+    /** The pairing or the consent these positions belong to ended between two parts. */
+    class PeriodEnded : Exception()
+
+    /**
+     * Throws the first failure; the parts sent before it have already been reported to [onSent]. [mayGoOn] is asked
+     * before every request, and a no ends the upload with [PeriodEnded].
+     */
     suspend fun send(
         items: List<Item>,
+        mayGoOn: () -> Boolean,
         post: suspend (LocationPingBatchDto) -> Unit,
         onSent: suspend (List<Item>) -> Unit,
         nowWallMs: () -> Long = System::currentTimeMillis,
         log: (String) -> Unit,
     ) {
         for (part in parts(items)) {
+            if (!mayGoOn()) throw PeriodEnded()
             try {
                 post(LocationPingBatchDto(part.map { it.ping }))
             } catch (e: CancellationException) {

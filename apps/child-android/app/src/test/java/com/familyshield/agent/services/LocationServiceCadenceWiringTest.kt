@@ -1,6 +1,7 @@
 package com.familyshield.agent.services
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,13 +123,6 @@ class LocationServiceCadenceWiringTest {
         assertTrue("a failed batch in Room is retried", rule.contains("hasStoredBatch = stored"))
     }
 
-    /** Mutant: stamp `bufferedSinceMs` on every ping and a stationary batch never ages to 10 minutes. */
-    @Test
-    fun `the batch age starts with the first ping into an empty buffer`() {
-        val onLocation = body("private fun onLocation(")
-        assertTrue(onLocation.contains("if (memoryPings.isEmpty()) bufferedSinceMs = SystemClock.elapsedRealtime()"))
-    }
-
     /** locate_now is a parent waiting on a map: it must not wait for the 10-minute batch. */
     @Test
     fun `locate_now still flushes at once`() {
@@ -136,13 +130,19 @@ class LocationServiceCadenceWiringTest {
         assertTrue(locate.contains("runCatching { flushPings() }"))
     }
 
-    /** #1867 mutant: queue every fix again and one cached fix is sent ten times, each time as if it were news. */
+    /** #1867 mutant: keep a second buffer or a second way up, and the rules of [PositionUploadsTest] don't hold for it. */
     @Test
-    fun `a fix that is not newer never reaches the buffer`() {
-        val onLocation = body("private fun onLocation(")
-        val check = onLocation.indexOf("if (!LocationFreshnessPolicy.isNewer(newestFixTakenMs, takenAt)) return@synchronized false")
-        assertTrue(check >= 0)
-        assertTrue("the check comes before the buffer", check < onLocation.indexOf("memoryPings.add(ping)"))
+    fun `positions are queued and sent only through PositionUploads`() {
+        assertTrue(body("private fun onLocation(").contains("positions.add("))
+        assertTrue(body("suspend fun flushPings()").contains("positions.flush()"))
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/PendingPingWorker.kt").readText()
+        assertTrue(worker.contains("positionUploads().flush()"))
+        val main = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt").parentFile!!.parentFile!!
+        val others = main.walk().filter { it.extension == "kt" }.filter { file ->
+            val text = file.readText()
+            text.contains("postLocationPings(") || text.contains("pendingPingDao()")
+        }.map { it.name }.toSet()
+        assertEquals(setOf("PositionUploads.kt", "ApiService.kt", "FamilyShieldDatabase.kt", "StorageModule.kt"), others)
     }
 
     /** #1867 mutant: drop the call from the loop and nothing on the phone ever asks for a newer fix. */
@@ -167,18 +167,6 @@ class LocationServiceCadenceWiringTest {
     fun `locate_now counts a fix the server already has as uploaded`() {
         val locate = body("private suspend fun locateNowOnce(")
         assertTrue(locate.contains("val uploaded = flushed || (fresh ?: cached)?.let(::isOnServer) == true"))
-    }
-
-    /** #1867 mutant: post everything in one request again and the server refuses it above 500, every time. */
-    @Test
-    fun `both upload paths send in parts and drop only what was sent`() {
-        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/PendingPingWorker.kt").readText()
-        for (path in listOf(body("suspend fun flushPings()"), worker)) {
-            assertTrue(path.contains("PingUpload.send("))
-            assertTrue(path.contains("deleteByIds(part.mapNotNull { it.storedId })"))
-            assertFalse(path.contains("LocationPingBatchDto("))
-        }
-        assertTrue("a failure keeps the unsent part", body("suspend fun flushPings()").contains("insertAll(unsent.map {"))
     }
 
     /** #1867: the log says when and how exact, never where. */

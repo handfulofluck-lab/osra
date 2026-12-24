@@ -1,0 +1,240 @@
+package com.familyshield.agent.services
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.db.FamilyShieldDatabase
+import com.familyshield.agent.data.db.PendingPingDao
+import com.familyshield.agent.data.db.PendingPingEntity
+import com.familyshield.agent.location.FixPoint
+import com.familyshield.agent.location.LocationFreshnessPolicy
+import com.familyshield.agent.location.MotionTracker
+import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.network.dto.LocationPingDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Whose positions these are: one pairing, between two consent pauses. A position never leaves the phone in another
+ * period than the one it was collected in, and what we remember about earlier positions ends with it.
+ */
+data class CollectionPeriod(val pairing: String?, val pauseEpoch: Long)
+
+/** The name of the period that the rows in `pending_pings` belong to; null when nothing was noted yet. */
+interface StoredPingOwner {
+    var name: String?
+}
+
+/**
+ * The positions that wait for an upload, in memory and in Room, and the only way they go up (#1867). `LocationService`
+ * and `PendingPingWorker` share this one object, so both follow the same rules:
+ *  - a position that is not newer than the last one is not queued;
+ *  - when consent is paused, nothing more is sent and everything that waits is discarded (ADR-0008 §3), also in the
+ *    middle of an upload and also when the pause was so short that nobody looked during it;
+ *  - a new pairing starts with nothing remembered and nothing waiting.
+ */
+@Singleton
+class PositionUploads internal constructor(
+    private val period: () -> CollectionPeriod,
+    /** Survives a restart, unlike [period]. Null while the phone is unpaired or its keys can't be read. */
+    private val ownerName: () -> String?,
+    private val paused: () -> Boolean,
+    /** Wall clock; 0 when consent never came back after a pause. */
+    private val resumedAtMs: () -> Long,
+    private val dao: PendingPingDao,
+    private val storedOwner: StoredPingOwner,
+    private val post: suspend (LocationPingBatchDto) -> Unit,
+    private val nowMs: () -> Long,
+    private val nowWallMs: () -> Long,
+    private val log: (String) -> Unit,
+) {
+    @Inject constructor(
+        @ApplicationContext context: Context,
+        settings: AgentSettings,
+        consent: ConsentState,
+        db: FamilyShieldDatabase,
+        api: ApiService,
+    ) : this(
+        period = { CollectionPeriod(settings.pairingGenerationSync(), consent.pauseEpoch()) },
+        ownerName = { settings.enrollmentKeySync()?.let { "$it/${consent.pauseEpoch()}" } },
+        paused = consent::isPaused,
+        resumedAtMs = consent::resumedAtMs,
+        dao = db.pendingPingDao(),
+        storedOwner = PreferencesOwner(context),
+        post = { api.postLocationPings(it) },
+        nowMs = SystemClock::elapsedRealtime,
+        nowWallMs = System::currentTimeMillis,
+        log = { Log.i(TAG, it) },
+    )
+
+    enum class Outcome {
+        /** Everything that waited is on the server. */
+        UPLOADED,
+
+        /** Nothing waited. */
+        NOTHING,
+
+        /** The period ended (a pause or another pairing): what waited is gone. */
+        DISCARDED,
+
+        /** What did not arrive is kept for the next try. */
+        FAILED,
+    }
+
+    data class Added(val queued: Boolean, val moving: Boolean)
+
+    /** What we remember about one period; replaced as a whole when the period changes. Guarded by [lock]. */
+    private class Memory(val period: CollectionPeriod) {
+        val pings = ArrayList<LocationPingDto>()
+        val motion = MotionTracker()
+
+        /** #353: when the oldest ping now in [pings] was buffered. */
+        var bufferedSinceMs: Long? = null
+
+        /** When the newest fix we queued was taken (ms since boot), and its ping. */
+        var newestTakenMs: Long? = null
+        var newestPing: LocationPingDto? = null
+
+        /** A position at least this new is on the server. */
+        var uploadedThroughMs: Long? = null
+        var lastUploadMs: Long? = null
+    }
+
+    private val lock = Any()
+    private var memory = Memory(period())
+
+    /** Without it two uploads could send the same rows twice, or delete rows that were just saved. */
+    private val flushMutex = Mutex()
+
+    private inline fun <T> withMemory(block: (Memory) -> T): T = synchronized(lock) {
+        val now = period()
+        if (paused() || memory.period != now) memory = Memory(now)
+        block(memory)
+    }
+
+    /**
+     * Queues one position unless collection is paused, the position was taken before consent came back, or we already
+     * have one at least as new: one cached fix used to be sent up to ten times.
+     */
+    fun add(fix: FixPoint, ping: LocationPingDto): Added = withMemory { memory ->
+        val refused = paused() || takenBeforeResume(fix.takenAtMs) ||
+            !LocationFreshnessPolicy.isNewer(memory.newestTakenMs, fix.takenAtMs)
+        if (refused) return@withMemory Added(queued = false, moving = memory.motion.moving)
+        memory.newestTakenMs = fix.takenAtMs
+        memory.newestPing = ping
+        if (memory.pings.isEmpty()) memory.bufferedSinceMs = nowMs()
+        memory.pings.add(ping)
+        Added(queued = true, moving = memory.motion.onFix(fix))
+    }
+
+    /** Compares ages, not clock times, so a phone whose clock was set back keeps sending positions. */
+    private fun takenBeforeResume(takenAtMs: Long): Boolean {
+        val resumedAgoMs = nowWallMs() - resumedAtMs()
+        return resumedAgoMs >= 0L && nowMs() - takenAtMs > resumedAgoMs
+    }
+
+    fun newestTakenMs(): Long? = withMemory { it.newestTakenMs }
+
+    fun bufferedSinceMs(): Long? = withMemory { it.bufferedSinceMs }
+
+    fun lastUploadMs(): Long? = withMemory { it.lastUploadMs }
+
+    /** True when the server has this position, or a newer one, from this pairing. */
+    fun isOnServer(takenAtMs: Long): Boolean = withMemory { memory -> memory.uploadedThroughMs?.let { takenAtMs <= it } == true }
+
+    suspend fun hasStored(): Boolean = dao.all().isNotEmpty()
+
+    /** Uploads everything that waits, newest first, in parts the server accepts ([PingUpload]). */
+    suspend fun flush(): Outcome = flushMutex.withLock {
+        val started = period()
+        if (paused()) return@withLock discard()
+        val owner = ownerName() ?: return@withLock Outcome.FAILED // not paired, or the keys can't be read right now
+        val waiting = withMemory { ArrayList(it.pings) }
+        val unsent = ArrayList(waiting)
+        val all = waiting.map(PingUpload::fromMemory) + storedFor(owner).map(PingUpload::fromStore)
+        if (all.isEmpty()) return@withLock Outcome.NOTHING
+        try {
+            PingUpload.send(
+                items = all,
+                mayGoOn = { isStill(started) },
+                post = post,
+                onSent = { part ->
+                    val fromMemory = part.filter { it.storedId == null }.map { it.ping }
+                    unsent.removeAll(fromMemory)
+                    noteSent(started, part.map { it.ping }, fromMemory)
+                    dao.deleteByIds(part.mapNotNull { it.storedId })
+                },
+                nowWallMs = nowWallMs,
+                log = log,
+            )
+            if (isStill(started)) Outcome.UPLOADED else discard()
+        } catch (e: CancellationException) {
+            throw e // NOTE: never swallow coroutine cancellation
+        } catch (e: Exception) {
+            if (!isStill(started)) return@withLock discard()
+            storedOwner.name = owner // before the rows: a pause from here on makes them someone else's
+            dao.insertAll(
+                unsent.map {
+                    PendingPingEntity(lat = it.lat, lng = it.lng, accuracyM = it.accuracyM, timestamp = Instant.parse(it.timestamp).toEpochMilli())
+                },
+            )
+            withMemory { it.drop(unsent) }
+            Outcome.FAILED
+        }
+    }
+
+    /** The flag as well as the counter: a withdrawal sets the flag first ([ConsentState]). */
+    private fun isStill(started: CollectionPeriod): Boolean = !paused() && period() == started
+
+    private suspend fun discard(): Outcome {
+        withMemory { } // forgets what belongs to a period that is over
+        // When this fails, the rows still carry the name of their old period and go at the next upload.
+        runCatching { dao.clear() }.onFailure { if (it is CancellationException) throw it }
+        return Outcome.DISCARDED
+    }
+
+    /** Rows without a name were saved by an app version that didn't write one; they count as ours. */
+    private suspend fun storedFor(owner: String): List<PendingPingEntity> {
+        val saved = storedOwner.name
+        if (saved != null && saved != owner) dao.clear()
+        if (saved != owner) storedOwner.name = owner
+        return dao.all()
+    }
+
+    private fun noteSent(started: CollectionPeriod, sent: List<LocationPingDto>, fromMemory: List<LocationPingDto>) = withMemory { memory ->
+        if (memory.period != started) return@withMemory
+        memory.lastUploadMs = nowMs()
+        memory.drop(fromMemory)
+        // The newest is in the first part, so an old part that keeps failing can't hold back the answer to "Locate now".
+        if (memory.newestPing in sent) memory.uploadedThroughMs = memory.newestTakenMs
+    }
+
+    /** A ping that arrived during the upload stays, and its batch age restarts now. */
+    private fun Memory.drop(sent: List<LocationPingDto>) {
+        pings.removeAll(sent)
+        bufferedSinceMs = if (pings.isEmpty()) null else nowMs()
+    }
+
+    private class PreferencesOwner(context: Context) : StoredPingOwner {
+        private val preferences by lazy { context.getSharedPreferences("position_uploads", Context.MODE_PRIVATE) }
+        override var name: String?
+            get() = preferences.getString("owner", null)
+            set(value) {
+                // commit, because the rows are written right after it.
+                check(preferences.edit().putString("owner", value).commit()) { "owner of the stored positions not saved" }
+            }
+    }
+
+    private companion object {
+        /** The same tag as the service, so one filter shows every upload. */
+        const val TAG = "LocationService"
+    }
+}

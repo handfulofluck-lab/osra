@@ -33,7 +33,7 @@ class PingUploadTest {
     }
 
     private fun send(items: List<PingUpload.Item>, server: Server, sent: MutableList<PingUpload.Item>, log: MutableList<String> = mutableListOf()) =
-        runBlocking { PingUpload.send(items, { server.accept(it) }, { sent += it }, { start + 100_000_000L }, { log += it }) }
+        runBlocking { PingUpload.send(items, { true }, { server.accept(it) }, { sent += it }, { start + 100_000_000L }, { log += it }) }
 
     /** Mutant: send everything in one request (the old code) and the server refuses it. */
     @Test

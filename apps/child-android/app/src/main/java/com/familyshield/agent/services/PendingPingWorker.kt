@@ -1,7 +1,6 @@
 package com.familyshield.agent.services
 
 import android.content.Context
-import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -10,7 +9,7 @@ import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
 
 /** Flushes Room-persisted location pings to the backend whenever the network is available. */
 class PendingPingWorker(
@@ -18,32 +17,18 @@ class PendingPingWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
-    /** Uploads all pending pings; retries on failure so nothing is dropped. */
+    /** Uploads what waits; retries on failure so nothing is dropped. A pause discards it ([PositionUploads.flush]). */
     override suspend fun doWork(): Result {
         return try {
             val deps = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-            val dao = deps.database().pendingPingDao()
-            // NOTE: shares LocationService.FLUSH_MUTEX so a concurrent service flush cannot upload
-            // the same rows twice or clear rows this worker has not sent.
-            LocationService.FLUSH_MUTEX.withLock {
-                if (deps.consentState().isPaused()) {
-                    dao.clear() // ADR-0008 §3: withdrawal stops collection; buffered pings are discarded
-                    return Result.success()
-                }
-                val pending = dao.all()
-                if (pending.isEmpty()) return Result.success()
-                try {
-                    PingUpload.send(
-                        items = pending.map(PingUpload::fromStore),
-                        post = { deps.apiService().postLocationPings(it) },
-                        onSent = { part -> dao.deleteByIds(part.mapNotNull { it.storedId }) },
-                        log = { Log.i(TAG, it) },
-                    )
-                    Result.success()
-                } catch (e: Exception) {
-                    if (runAttemptCount < 3) Result.retry() else Result.failure()
-                }
+            val failed = try {
+                deps.positionUploads().flush() == PositionUploads.Outcome.FAILED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                true
             }
+            if (!failed) Result.success() else if (runAttemptCount < 3) Result.retry() else Result.failure()
         } finally {
             com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
@@ -52,9 +37,6 @@ class PendingPingWorker(
     companion object {
         /** Unique work name for the periodic pending-ping flush. */
         const val WORK_NAME: String = "pending_ping_flush"
-
-        /** The same tag as the service, so one filter shows every upload. */
-        private const val TAG = "LocationService"
 
         /**
          * Enqueues a 30-min flush job. No network constraint and UPDATE, not KEEP (#1658): an empty queue returns

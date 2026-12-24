@@ -1,6 +1,7 @@
 package com.familyshield.agent.services
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -8,8 +9,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.location.FixPoint
 import com.familyshield.agent.location.LocationCadencePolicy
-import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.location.LocationFreshnessPolicy
 import com.familyshield.agent.network.dto.LocationPingDto
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -18,6 +20,7 @@ import dagger.hilt.android.EntryPointAccessors
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -75,21 +78,33 @@ class LocationFallbackWorker(
             return Outcome.NOT_DUE
         }
         val fix = withTimeoutOrNull(FIX_BUDGET_MS) { currentLocation() } ?: return retryOrGiveUp()
+        // Through the shared queue (#2166 review): a pause that began while we waited for the fix discards it there.
+        val taken = LocationFreshnessPolicy.takenAtMs(
+            fixElapsedNanos = fix.elapsedRealtimeNanos,
+            fixWallMs = fix.time,
+            nowMs = SystemClock.elapsedRealtime(),
+            nowWallMs = System.currentTimeMillis(),
+        )
         return try {
-            deps.apiService().postLocationPings(
-                LocationPingBatchDto(
-                    listOf(
-                        LocationPingDto(
-                            lat = fix.latitude,
-                            lng = fix.longitude,
-                            accuracyM = fix.accuracy,
-                            timestamp = Instant.ofEpochMilli(fix.time).toString(),
-                        ),
-                    ),
+            deps.positionUploads().add(
+                FixPoint(taken, fix.latitude, fix.longitude, fix.accuracy, if (fix.hasSpeed()) fix.speed else null),
+                LocationPingDto(
+                    lat = fix.latitude,
+                    lng = fix.longitude,
+                    accuracyM = fix.accuracy,
+                    timestamp = Instant.ofEpochMilli(fix.time).toString(),
                 ),
             )
-            settings.recordLocationFix(System.currentTimeMillis())
-            Outcome.UPLOADED
+            when (deps.positionUploads().flush()) {
+                PositionUploads.Outcome.UPLOADED -> {
+                    settings.recordLocationFix(System.currentTimeMillis())
+                    Outcome.UPLOADED
+                }
+                PositionUploads.Outcome.DISCARDED -> Outcome.PAUSED
+                PositionUploads.Outcome.NOTHING, PositionUploads.Outcome.FAILED -> retryOrGiveUp()
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             retryOrGiveUp()
         }

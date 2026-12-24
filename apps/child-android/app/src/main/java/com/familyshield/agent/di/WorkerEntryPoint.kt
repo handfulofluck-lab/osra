@@ -35,6 +35,9 @@ interface WorkerEntryPoint {
     /** Room database (DAOs). */
     fun database(): FamilyShieldDatabase
 
+    /** The positions that wait for an upload, shared with the location service (#1867). */
+    fun positionUploads(): com.familyshield.agent.services.PositionUploads
+
     /** Retrofit API. */
     fun apiService(): ApiService
 
