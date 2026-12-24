@@ -87,6 +87,11 @@ foreach ($required in @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')) {
     }
 }
 
+# WiX v5 resolves the harvested Files glob against the publish directory; an absolute path with
+# backslashes avoids a mixed-separator or relative-path glob silently matching nothing (#625).
+$PublishDir = (Resolve-Path -Path $PublishDir).Path
+$OutputDir = (Resolve-Path -Path $OutputDir).Path
+
 $msiName = "OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi"
 $msiPath = Join-Path $OutputDir $msiName
 
