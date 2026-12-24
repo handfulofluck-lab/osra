@@ -948,8 +948,8 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(outcome.smsSkippedNoPhone).toBe(1);
   });
 
-  /** Mutant: ignore `language`, drop it from the select, or put the map link in a text to Turkey. */
-  it("writes the SOS email and text in the parent's own language, and sends no link to a Turkish number", async () => {
+  /** Mutant: ignore `language`, drop it from the select, or put the map link in a text to Turkey or Malaysia. */
+  it("writes the SOS email and text in the parent's own language, and sends no link to a Turkish or Malaysian number", async () => {
     const sms = new CaptureSmsSender();
     const email = new CaptureEmailSender();
     setSmsSender(sms);
@@ -958,6 +958,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     const rows: Array<Record<string, unknown>> = [
       { ...verified, id: "fr", email: "fr@example.invalid", phoneNumber: "+33612345678", language: "fr" },
       { ...verified, id: "tr", email: "tr@example.invalid", phoneNumber: "+905321234567", language: "tr" },
+      { ...verified, id: "my", email: "my@example.invalid", phoneNumber: "+60123456789", language: "ms" },
       { ...verified, id: "none", email: "none@example.invalid", phoneNumber: "+971501112233", language: null },
     ];
     prismaMock.parent.findMany.mockImplementation(async (args: { select: Record<string, boolean> }) =>
@@ -969,12 +970,16 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       "Lina",
     );
     const text = (to: string) => sms.sent.find((m) => m.to === to)!.body;
+    const mailText = (to: string) => email.sent.find((m) => m.to === to)!.text;
     const link = "https://maps.google.com/?q=25.11000,55.20000";
     expect(text("+33612345678")).toMatch(
       /^SOS OSRA : Lina a besoin d'aide\. Position \(\d\d:\d\d UTC\) : https:\S+ Ouvrez OSRA maintenant\.$/,
     );
     expect(text("+33612345678")).toContain(link);
     expect(text("+905321234567")).toBe("OSRA SOS: Lina yardım istiyor. Yerini görmek için OSRA’yı açın.");
+    expect(text("+60123456789")).toMatch(/^OSRA SOS: Lina memerlukan bantuan\. .*OSRA/);
+    expect(text("+60123456789")).not.toContain("http");
+    expect(mailText("my@example.invalid")).toContain(link);
     expect(text("+971501112233").split("\n")).toHaveLength(2);
     const mail = (to: string) => email.sent.find((m) => m.to === to)!;
     expect(mail("fr@example.invalid").subject).toBe("SOS OSRA : \u2068Lina\u2069 a besoin d’aide");
