@@ -212,24 +212,47 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun aCallDuringTheWaitWithThePanelOpenGetsNoHome() {
         val audio = app.getSystemService(android.media.AudioManager::class.java)
+        // Android takes the call mode back from an app that plays nothing, so this call plays silence.
+        val silence = android.media.AudioTrack.Builder()
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION).build())
+            .setAudioFormat(
+                android.media.AudioFormat.Builder().setSampleRate(8_000).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(16_000)
+            .build()
+        silence.write(ShortArray(8_000), 0, 8_000)
+        silence.setLoopPoints(0, 8_000, -1)
         try {
-            noHomeOfOursDuringTheWait(sosStays = false) { audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION }
+            noHomeOfOursDuringTheWait(sosStays = false, isUp = { audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION }) {
+                silence.play()
+                audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+            }
         } finally {
             audio.mode = android.media.AudioManager.MODE_NORMAL
+            silence.release()
         }
     }
 
-    private fun noHomeOfOursDuringTheWait(sosStays: Boolean, comesUp: () -> Unit) {
+    private fun noHomeOfOursDuringTheWait(sosStays: Boolean, isUp: () -> Boolean = { true }, comesUp: () -> Unit) {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.pressHomeNow(instrumentation)
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
         SystemClock.sleep(1_000L)
+        val cameUp = System.currentTimeMillis() - begin
         comesUp()
-        SystemClock.sleep(4_000L)
+        var notUp: Long? = null
+        repeat(40) {
+            SystemClock.sleep(100L)
+            if (notUp == null && !isUp()) notUp = System.currentTimeMillis() - begin
+        }
         val homes = homesSince(begin)
-        report("vetoed", "sos=$sosStays homes=$homes ours=${logSince(begin).count { "Home first, then Lock" in it.second }}")
+        val log = logSince(begin)
+        report("vetoed", "sos=$sosStays cameUp=$cameUp notUp=$notUp ours=${log.count { "Home first, then Lock" in it.second }} ${drawing(log, begin)}")
+        assertTrue("it was there the whole time, or this proves nothing: gone after $notUp ms", notUp == null)
         assertEquals("only the child's own Home", 1, homes)
         if (sosStays) assertTrue(inFront("SOS is in front"), SosActivity.isResumed)
     }
@@ -305,7 +328,10 @@ class EmergencyScreensInstrumentedTest {
         // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
         val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
         report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} ${drawing(log, tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
-        if (dialerUp && !home) return null
+        if (dialerUp && !home) {
+            assertEquals("no Home on a dialer behind the panel", 0, homesSince(begin))
+            return null
+        }
         if (lockSince == null && dialerCameLast(log)) return null
         assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
         return lockSince!! - tapped - DialerOpening.LIMIT_MS

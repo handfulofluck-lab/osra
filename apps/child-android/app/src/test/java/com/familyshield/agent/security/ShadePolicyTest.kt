@@ -797,6 +797,7 @@ class ShadePolicyTest {
         for (veto in listOf(
             "SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG", "emergencyScreenOpen()", "callBlocksShadeResync(", "GuardGateState.showing",
             "Ringer.isRinging", "shadeKeyguardLocked()", "isEffectiveLockActive()", "onShadeHomeFallbackDispatched()",
+            "!LockEnforcementPolicy.hasCallOrEmergencyWindow(windowSnapshot(),",
         )) assertTrue(veto, body.contains(veto))
         assertEquals("one caller", 1, service.split("if (afterDialerWait && homeBeforeLock()) return").size - 1)
         val check = service.substringAfter("private val dialerCheck = Runnable {").substringBefore("\n    }")

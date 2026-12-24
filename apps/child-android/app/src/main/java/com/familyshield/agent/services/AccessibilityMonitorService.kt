@@ -3235,15 +3235,17 @@ class AccessibilityMonitorService : AccessibilityService() {
             apiLevel = Build.VERSION.SDK_INT,
             readFocusedShadeAndMarker = { readFocusedShadePanelMarker() },
             readMayRaiseLock = {
-                Log.i(TAG, "the panel is open when the wait is over")
-                ShadePolicy.shouldRaiseLockAfterShadeHome(
-                    locked = isEffectiveLockActive(),
-                    keyguardLocked = shadeKeyguardLocked(),
-                    sosShowing = emergencyScreenOpen(),
-                    inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()),
-                    pinGateShowing = GuardGateState.showing,
-                    alarmRinging = Ringer.isRinging,
-                )
+                Log.i(TAG, "the panel is open when the wait is over, audio mode normal: ${shadeAudioModeNormal()}")
+                // The windows are read again here: a dialer that came up behind the panel gets no Home.
+                !LockEnforcementPolicy.hasCallOrEmergencyWindow(windowSnapshot(), packageName, packageFacts) &&
+                    ShadePolicy.shouldRaiseLockAfterShadeHome(
+                        locked = isEffectiveLockActive(),
+                        keyguardLocked = shadeKeyguardLocked(),
+                        sosShowing = emergencyScreenOpen(),
+                        inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()),
+                        pinGateShowing = GuardGateState.showing,
+                        alarmRinging = Ringer.isRinging,
+                    )
             },
             performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
         ) == true
