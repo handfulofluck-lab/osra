@@ -102,7 +102,6 @@ final class SosScreenshotsTests: XCTestCase {
                                      childId: "c", familyId: "f", hmacSecret: "h", childName: language == "ar" ? "سارة" : "Sara")
         for (name, well, open) in [("well", true, false), ("fix", false, false), ("parent", true, true)] {
             let synced = now.addingTimeInterval(well ? -300 : -7200)
-            let screenTime = ScreenTimeRow.of(well ? .approved : .denied)
             let page = NavigationStack {
                 Form {
                     SosHomeSection(sos: SosController()) {}
@@ -111,19 +110,23 @@ final class SosScreenshotsTests: XCTestCase {
                                    syncing: false, syncFailed: !well) {}
                     }
                     Section {
-                        GrantLine(title: L10n.tr("screen_time"), value: screenTime.value, icon: "hourglass",
-                                  fix: well ? nil : screenTime.footer)
+                        ScreenTimeGrantRows(row: ScreenTimeRow.of(well ? .approved : .denied)) {}
                     }
                     Section {
-                        GrantLine(title: L10n.tr("location"), value: L10n.tr(well ? "location_always" : "location_off"),
-                                  icon: "location", fix: well ? nil : L10n.tr("location_footer"))
+                        LocationGrantRows(grant: well ? .background : .noAccess, action: well ? .hidden : .openSettings) {}
                     }
                     ParentSettingsSection(identity: identity, isOpen: .constant(open)) {}
                 }
                 .navigationTitle(L10n.tr("pair_section_title"))
                 .toolbar { OsraMarkToolbarItem() }
             }
-            try await captureLooks(page.tint(BrandColors.primary), to: "\(directory)/kids-\(language)-home-\(name)")
+            let path = "\(directory)/kids-\(language)-home-\(name)"
+            try await captureLooks(page.tint(BrandColors.primary), to: path)
+            // The rest of the page, at both sizes.
+            guard name != "well" else { continue }
+            try await capture(page.tint(BrandColors.primary), scrolledToEnd: true, to: "\(path)-end.png")
+            try await capture(page.tint(BrandColors.primary).environment(\.dynamicTypeSize, .accessibility3),
+                              scrolledToEnd: true, to: "\(path)-large-text-end.png")
         }
     }
 

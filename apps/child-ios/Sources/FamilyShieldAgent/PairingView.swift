@@ -179,18 +179,12 @@ public struct AgentRootView: View {
                             }
                             #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
                             Section {
-                                GrantLine(title: L10n.tr("screen_time"), value: screenTime.row.value, icon: "hourglass",
-                                          fix: screenTime.row.showsButton ? screenTime.row.footer : nil)
-                                    .accessibilityIdentifier(A11yID.statusScreenTime)
-                                if screenTime.row.showsButton {
-                                    Button(ScreenTimeRow.buttonTitle) {
-                                        Task {
-                                            // Approved: fetch and apply the parent's rules now, not at the next open.
-                                            if await screenTime.request() { _ = await RuleSyncer.syncNow() }
-                                            await LocationController.shared.reportGrant()
-                                        }
+                                ScreenTimeGrantRows(row: screenTime.row) {
+                                    Task {
+                                        // Approved: fetch and apply the parent's rules now, not at the next open.
+                                        if await screenTime.request() { _ = await RuleSyncer.syncNow() }
+                                        await LocationController.shared.reportGrant()
                                     }
-                                    .accessibilityIdentifier(A11yID.statusScreenTimeButton)
                                 }
                                 if let error = screenTime.errorMessage {
                                     Text(error).foregroundStyle(.red)
@@ -219,15 +213,9 @@ public struct AgentRootView: View {
                                 }
                             }
                             Section {
-                                GrantLine(title: L10n.tr("location"), value: Self.label(locationGrant), icon: "location",
-                                          fix: locationGrant == .background ? nil : L10n.tr("location_footer"))
-                                    .accessibilityIdentifier(A11yID.statusLocation)
-                                if let title = locationAction.buttonTitle {
-                                    Button(title) {
-                                        LocationController.shared.requestPermission()
-                                        locationAction = LocationController.shared.permissionAction
-                                    }
-                                    .accessibilityIdentifier(A11yID.statusLocationButton)
+                                LocationGrantRows(grant: locationGrant, action: locationAction) {
+                                    LocationController.shared.requestPermission()
+                                    locationAction = LocationController.shared.permissionAction
                                 }
                             }
                             // ADR-0037, as on Android: re-pairing needs the parent PIN.
@@ -347,14 +335,6 @@ public struct AgentRootView: View {
         pinConfigured = ParentPinStore.isConfigured
     }
 
-    private static func label(_ grant: LocationGrant) -> String {
-        switch grant {
-        case .background: return L10n.tr("location_always")
-        case .whileInUse: return L10n.tr("location_while_in_use")
-        case .noAccess: return L10n.tr("location_off")
-        }
-    }
-
     /// #880: the only route back from a refusal. Nothing else in the app may re-ask once iOS has been told no.
     private static func openSettings() {
         #if os(iOS)
@@ -411,6 +391,48 @@ struct PairedCard: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+    }
+}
+
+/// Screen Time on the home page: the line and, while iOS has not allowed it, the button that asks.
+/// The design pictures draw this same view, so they show the button a child sees.
+struct ScreenTimeGrantRows: View {
+    let row: ScreenTimeRow
+    let onTurnOn: () -> Void
+
+    var body: some View {
+        GrantLine(title: L10n.tr("screen_time"), value: row.value, icon: "hourglass",
+                  fix: row.showsButton ? row.footer : nil)
+            .accessibilityIdentifier(A11yID.statusScreenTime)
+        if row.showsButton {
+            Button(ScreenTimeRow.buttonTitle, action: onTurnOn)
+                .accessibilityIdentifier(A11yID.statusScreenTimeButton)
+        }
+    }
+}
+
+/// Location on the home page, the same way.
+struct LocationGrantRows: View {
+    let grant: LocationGrant
+    let action: LocationPermissionAction
+    let onFix: () -> Void
+
+    var body: some View {
+        GrantLine(title: L10n.tr("location"), value: value, icon: "location",
+                  fix: grant == .background ? nil : L10n.tr("location_footer"))
+            .accessibilityIdentifier(A11yID.statusLocation)
+        if let title = action.buttonTitle {
+            Button(title, action: onFix)
+                .accessibilityIdentifier(A11yID.statusLocationButton)
+        }
+    }
+
+    private var value: String {
+        switch grant {
+        case .background: return L10n.tr("location_always")
+        case .whileInUse: return L10n.tr("location_while_in_use")
+        case .noAccess: return L10n.tr("location_off")
+        }
     }
 }
 

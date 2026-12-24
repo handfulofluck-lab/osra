@@ -27,8 +27,8 @@ final class KidsHomeEasierTests: XCTestCase {
         let form = try position(of: "Form {", in: page)
         let sos = try position(of: "SosHomeSection(sos: sos)", in: page)
         XCTAssertEqual(page[form..<sos].trimmingCharacters(in: .whitespacesAndNewlines), "Form {", "nothing sits above SOS")
-        let order = try ["SosHomeSection(sos: sos)", "HelpHomeSection(help: help)", "PairedCard(", "L10n.tr(\"screen_time\")",
-                         "L10n.tr(\"location\")", "ParentSettingsSection(identity:"].map { try position(of: $0, in: page) }
+        let order = try ["SosHomeSection(sos: sos)", "HelpHomeSection(help: help)", "PairedCard(", "ScreenTimeGrantRows(row: screenTime.row)",
+                         "LocationGrantRows(grant: locationGrant, action: locationAction)", "ParentSettingsSection(identity:"].map { try position(of: $0, in: page) }
         XCTAssertEqual(order, order.sorted())
     }
 
