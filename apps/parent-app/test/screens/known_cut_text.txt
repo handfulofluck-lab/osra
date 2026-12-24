@@ -9,11 +9,6 @@ ar | 320-200 | alerts | shortened | هاتف Omar يعمل بإصدار قديم
 ar | 320-200 | alerts-requests | shortened | طلب من Maya لاستخدام roblox
 ar | 320-200 | child-reports | boxTooSmall | تنبيهان من وسائل التواصل الاجتماعي
 ar | 320-200 | child-reports.iphone | boxTooSmall | تنبيهان من وسائل التواصل الاجتماعي
-ar | 320-200 | child-rules.app-picker | hidden | Maya
-ar | 320-200 | child-rules.app-picker | hidden | التطبيقات المثبتة
-ar | 320-200 | child-rules.app-picker | shortened | البحث في التطبيقات
-ar | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ar | 320-200 | child-rules.app-picker | wordBroken | messenger
 ar | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ar | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ar | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -47,10 +42,6 @@ en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
 en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
-en | 320-200 | child-rules.app-picker | hidden | Installed apps
-en | 320-200 | child-rules.app-picker | hidden | Maya
-en | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-en | 320-200 | child-rules.app-picker | wordBroken | messenger
 en | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 en | 320-200 | child-rules.apps-tab | hidden | Limit (minutes/day)
 en | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -109,12 +100,6 @@ fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-reports | boxTooSmall | # messages préoccupants
 fr | 320-200 | child-reports.iphone | boxTooSmall | # messages préoccupants
-fr | 320-200 | child-rules.app-picker | boxTooSmall | Afficher les applications système
-fr | 320-200 | child-rules.app-picker | hidden | Maya
-fr | 320-200 | child-rules.app-picker | shortened | Applications installées
-fr | 320-200 | child-rules.app-picker | shortened | Rechercher des applications
-fr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-fr | 320-200 | child-rules.app-picker | wordBroken | messenger
 fr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 fr | 320-200 | child-rules.apps-tab | shortened | Limite (minutes/jour)
 fr | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -228,11 +213,6 @@ id | 320-200 | child-reports | boxTooSmall | # hal mengkhawatirkan
 id | 320-200 | child-reports | wordBroken | Pencarian YouTube diwajibkan menggunakan SafeSearch
 id | 320-200 | child-reports.iphone | boxTooSmall | # hal mengkhawatirkan
 id | 320-200 | child-reports.iphone | wordBroken | Pencarian YouTube diwajibkan menggunakan SafeSearch
-id | 320-200 | child-rules.app-picker | boxTooSmall | Tampilkan aplikasi sistem
-id | 320-200 | child-rules.app-picker | hidden | Aplikasi terpasang
-id | 320-200 | child-rules.app-picker | hidden | Maya
-id | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-id | 320-200 | child-rules.app-picker | wordBroken | messenger
 id | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 id | 320-200 | child-rules.routines-tab | wordBroken | Homework
 id | 320-200 | child-social | shortened | Unknown number
@@ -309,11 +289,6 @@ ms | 320-200 | child-pair.expired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
-ms | 320-200 | child-rules.app-picker | boxTooSmall | Tunjukkan apl sistem
-ms | 320-200 | child-rules.app-picker | hidden | Apl dipasang
-ms | 320-200 | child-rules.app-picker | hidden | Maya
-ms | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ms | 320-200 | child-rules.app-picker | wordBroken | messenger
 ms | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ms | 320-200 | child-rules.routines-tab | wordBroken | Homework
 ms | 320-200 | child-screen-time | wordBroken | Hari persekolahan
@@ -398,11 +373,6 @@ tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
-tr | 320-200 | child-rules.app-picker | boxTooSmall | Sistem uygulamalarını göster
-tr | 320-200 | child-rules.app-picker | hidden | Maya
-tr | 320-200 | child-rules.app-picker | hidden | Yüklü uygulamalar
-tr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-tr | 320-200 | child-rules.app-picker | wordBroken | messenger
 tr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 tr | 320-200 | child-rules.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
 tr | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -459,10 +429,6 @@ ur | 320-200 | alerts | shortened | محفوظ شدہ مقام کے قریب آ�
 ur | 320-200 | alerts | shortened | کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔
 ur | 320-200 | alerts-requests | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
 ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹائپ کریں
-ur | 320-200 | child-rules.app-picker | hidden | Maya
-ur | 320-200 | child-rules.app-picker | hidden | انسٹال شدہ ایپس
-ur | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ur | 320-200 | child-rules.app-picker | wordBroken | messenger
 ur | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ur | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ur | 320-200 | child-rules.routines-tab | wordBroken | Homework
