@@ -150,10 +150,6 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
-    if (type === "lock_screen_missing") {
-      const model = typeof input.metadata?.model === "string" ? input.metadata.model.trim() : "";
-      if (model) return { bodyKey: "alertBodyLockScreenMissing", params: { model } };
-    }
     if (type === "protection_removed_for_uninstall") {
       return { bodyKey: "alertBodyProtectionRemovedForUninstall", params: {} };
     }

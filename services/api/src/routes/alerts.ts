@@ -38,6 +38,7 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { computerNameInSentence } from "../lib/deviceDisplayName.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
@@ -669,6 +670,19 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // #628: a computer could not put up the lock screen. The server names it, so nothing the computer says
+    // about itself reaches the parent.
+    const lockScreenMissingOn =
+      category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
+        ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
+        : null;
+    if (lockScreenMissingOn !== null) {
+      acceptedMetadata = { type: "lock_screen_missing" };
+      effectiveTitle = "The lock screen isn't showing";
+      effectiveBody = `OSRA can't show the lock screen on ${lockScreenMissingOn || "the computer"} right now and keeps trying. An error can cause this too. Please check the computer yourself.`;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -755,7 +769,9 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : lockScreenMissingOn
+                ? { bodyKey: "alertBodyLockScreenMissing" as const, params: { model: lockScreenMissingOn } }
+                : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

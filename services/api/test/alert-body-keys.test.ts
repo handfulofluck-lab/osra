@@ -332,19 +332,6 @@ describe("alert localization defaults (#1148)", () => {
     expect(data.body).toBe("English compatibility body");
   });
 
-  // Mutant: the parent reads "Protection tampered with" and not which computer, or a missing name stops the alert.
-  it.each([
-    [{ type: "lock_screen_missing", model: "Mac (Mac14,2)" }, "alertBodyLockScreenMissing", { model: "Mac (Mac14,2)" }],
-    [{ type: "lock_screen_missing" }, "alertBodyTamper", {}],
-  ])("names the computer whose lock screen is missing: %j", async (metadata, bodyKey, bodyParams) => {
-    await raiseAlertOnce({
-      childId: "child-1", familyId: "fam-1", severity: "warning", category: "tamper",
-      title: "The lock screen isn't showing", body: "English compatibility body", metadata,
-    });
-    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
-    expect(data.metadata).toMatchObject({ bodyKey, bodyParams });
-  });
-
   it("derives device-replacement params only from server metadata", async () => {
     await raiseAlertOnce({
       childId: "child-1", familyId: "fam-1", severity: "warning", category: "tamper",
