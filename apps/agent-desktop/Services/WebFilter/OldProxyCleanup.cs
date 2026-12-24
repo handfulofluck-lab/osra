@@ -14,7 +14,8 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
     private const string Internet = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
     private const string UserRoots = @"Software\Microsoft\SystemCertificates\Root\Certificates";
     private const string MachineRoots = @"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates";
-    private static readonly string[] OldSubjects = ["CN=OSRA Test Root", "CN=FamilyShield Test Root"];
+    internal const string LegacyRootSubject = "CN=FamilyShield Test Root";
+    private static readonly string[] OldSubjects = ["CN=OSRA Test Root", LegacyRootSubject];
 
     public void Run()
     {

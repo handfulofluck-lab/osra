@@ -275,7 +275,7 @@ public sealed class WebFilterSettingsTests
     // Mutants: remove every root; match a part of the name.
     [Theory]
     [InlineData("CN=OSRA Test Root", true)]
-    [InlineData("CN=FamilyShield Test Root", true)]
+    [InlineData(OldProxyCleanup.LegacyRootSubject, true)]
     [InlineData("CN=OSRA Test Root 2", false)]
     [InlineData("CN=Some Company Root", false)]
     public void OnlyOsrasOldRootCertificateIsRemoved(string subject, bool removed)
