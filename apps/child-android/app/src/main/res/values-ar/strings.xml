@@ -85,7 +85,7 @@
     <string name="accessibility_service_label">أسرة للأطفال</string>
     <string name="accessibility_description">يستخدم تطبيق أسرة للأطفال خدمة إمكانية الوصول لحظر التطبيقات، وتطبيق حدود وقت الشاشة، وحماية إعداداته، وفحص عمليات البحث والنصوص الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك هذا الفحص.</string>
     <string name="device_admin_label">الرقابة الأبوية من تطبيق أسرة للأطفال</string>
-    <string name="device_admin_description">يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويمنع إزالة التطبيق دون رمز PIN للوالدين.</string>
+    <string name="device_admin_description">يتيح لتطبيق أسرة للأطفال قفل الجهاز، ويساعد على منع إزالة التطبيق. وإذا كان رمز PIN للوالدين معيّنًا، يُطلب قبل إيقاف الحماية من داخل التطبيق.</string>
     <string name="wipe_detected_notice">مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك لم يعد محميًا. اطلب من والدك أو والدتك إقرانه مرة أخرى.</string>
     <string name="pairing_secure_store_failed">تعذّر على تطبيق أسرة للأطفال حفظ الإقران بأمان على هذا الهاتف، لذلك لم يصبح محميًا بعد. أعد تشغيله ثم أقرنه مرة أخرى. إذا تكرّرت المشكلة، راسلنا على support@osratech.com.</string>
     <!-- #473/#496: the block screen names the window holding the app. Karim approved 2026-10-31 15:30Z (Q10).
@@ -204,7 +204,7 @@
     <string name="c05_grant_overlay_why">يعرض شاشتَي القفل والإيقاف المؤقت فوق التطبيقات الأخرى.</string>
     <string name="c05_grant_overlay_button">السماح بالعرض فوق التطبيقات</string>
     <string name="c05_grant_device_admin_title">مسؤول الجهاز</string>
-    <string name="c05_grant_device_admin_why">يمنع إزالة تطبيق أسرة للأطفال دون موافقة أهلك.</string>
+    <string name="c05_grant_device_admin_why">يساعد على منع إزالة تطبيق أسرة للأطفال، ويتيح لأهلك قفل الجهاز.</string>
     <string name="c05_grant_device_admin_button">تفعيل مسؤول الجهاز</string>
     <string name="c05_grant_web_filter_title">تصفية المواقع</string>
     <string name="c05_grant_web_filter_why">تحظر المواقع غير الآمنة وتُبقي البحث آمنًا.</string>
@@ -225,7 +225,7 @@
     <string name="c05_grant_notification_button">السماح بالوصول إلى الإشعارات</string>
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
-    <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تقتصر الحماية على التنبيه.</string>
+    <string name="setup_protect_body">في الشاشة التالية، فعّل «مسؤول الجهاز» لتطبيق أسرة للأطفال. يتيح ذلك لأهلك قفل الجهاز عن بُعد، ويساعد على منع إزالة التطبيق. وإذا كان رمز PIN للوالدين معيّنًا، يُطلب قبل إيقاف الحماية من داخل التطبيق. ومن دون هذه الصلاحية، يظل بإمكان التطبيق تنبيه أهلك إلى محاولات إزالته.</string>
     <string name="setup_activate_admin">تفعيل مسؤول الجهاز</string>
     <string name="setup_skip">التخطي الآن</string>
     <string name="setup_try_activate_again">إعادة محاولة التفعيل</string>
@@ -252,7 +252,7 @@
     <string name="status_paired_title">هذا الجهاز مقترن</string>
     <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
     <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
-    <string name="status_protection_admin">✓ الحماية: مسؤول الجهاز (إلغاء التثبيت يتطلب رمز PIN للوالدين)</string>
+    <string name="status_protection_admin">✓ مسؤول الجهاز مفعّل</string>
     <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
@@ -292,7 +292,7 @@
     <string name="onboarding_grant_overlay_title">الظهور فوق التطبيقات الأخرى</string>
     <string name="onboarding_grant_overlay_why">يعرض شاشات القفل والإيقاف المؤقت ورمز PIN فوق أي تطبيق مفتوح.</string>
     <string name="onboarding_grant_device_admin_title">مسؤول الجهاز</string>
-    <string name="onboarding_grant_device_admin_why">يمنع إلغاء تثبيت التطبيق دون رمز PIN للوالدين، ويتيح قفل الجهاز من تطبيق الوالدين.</string>
+    <string name="onboarding_grant_device_admin_why">يساعد على منع إزالة التطبيق، ويتيح لوليّ الأمر قفل الجهاز.</string>
     <string name="onboarding_grant_web_filter_title">تصفية المواقع (السماح بشبكة VPN)</string>
     <string name="onboarding_grant_web_filter_why">تحظر المواقع والفئات، وتفرض البحث الآمن، وتجعل إيقاف الإنترنت يعمل فعلًا.</string>
     <string name="onboarding_grant_location_title">الموقع (السماح طوال الوقت)</string>
@@ -619,7 +619,7 @@
     <string name="oem_hint_samsung_accessibility">سامسونج: الإعدادات › إمكانية الوصول › التطبيقات المثبتة › «أسرة للأطفال» ← تفعيل. إذا توقفت الخدمة من تلقاء نفسها، فأضف «أسرة للأطفال» إلى قائمة التطبيقات التي لا تُوضع في السكون (الإعدادات › البطارية › حدود استخدام الخلفية).</string>
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>
     <string name="oem_hint_coloros_battery">نظام ColorOS: افتح إعدادات البطارية والتطبيقات لتطبيق «أسرة للأطفال»، واسمح بالنشاط في الخلفية وبالتشغيل التلقائي.</string>
-    <string name="device_admin_add_explanation">يحتاج تطبيق أسرة للأطفال إلى صلاحية مسؤول الجهاز لمنع إزالة التطبيق ولقفل الجهاز عندما يطلب أهلك ذلك.</string>
+    <string name="device_admin_add_explanation">تساعد صلاحية مسؤول الجهاز على حماية تطبيق أسرة للأطفال من الإزالة، وتتيح له قفل الشاشة عندما يطلب أهلك ذلك.</string>
     <string name="device_admin_disable_warning">إلغاء صلاحية مسؤول الجهاز لتطبيق أسرة للأطفال يوقف حماية الرقابة الأبوية على هذا الجهاز، وسيُبلَّغ أهلك بذلك.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. Each sentence is a claim about the app: check it against the code before changing it. -->
     <string name="disclosure_agree">أوافق وأتابع</string>
