@@ -173,7 +173,7 @@ the child logs out or the Mac restarts.
 
 On a Mac that belongs to no family the OSRA menu opens a window: the 6-digit code from the parent app and the child's
 account on this Mac. The daemon claims the code, waits for the parent's Allow, and proves the secret before it says
-"Paired" (below, "The secret proof").
+"Paired" (above, "The secret proof").
 
 - It proposes the standard account that is on the screen, or the only one there is. An administrator can be chosen; the
   window then says what that means.
