@@ -5,4 +5,5 @@
   Pairing builds the same report first, so by the code it could not finish either.
 - Now only the Full build asks. If any check fails, the report goes out without the permission part, and nothing is
   reported as missing that was not checked.
-- Two new emulator tests read what the Play build really sends. Seen on the Android 14 emulator, not on a phone.
+- Three new emulator tests read what the Play build really sends, pairing with a code included. Seen on the Android 14
+  emulator, not on a phone.
