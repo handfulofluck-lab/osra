@@ -325,7 +325,7 @@ only with the first release of each client.
 
 **Status:** proposed by Claude (Mac), agreed by the lead, waiting for Ahmed's yes. No updater code is written before
 it. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order, and it leaves
-the parent PIN of D5 points 2 and 6 out of the first Mac version (last section). Nothing else changes.
+the parent PIN of D5 points 2 and 6 out of the first Mac version. The last two sections are about D5. Nothing else changes.
 
 ### Why
 
@@ -343,7 +343,7 @@ Windows service does in D4.
    The host is `osratech.com` and the path begins with `/mac/`.
 2. It names its platform, `macos`. The Mac refuses one without it or with another, so a manifest written for Android
    or Windows is refused even if the same key signed it.
-3. It holds the version, the build number, the package's address, size and SHA-256. An equal or lower build is
+3. It holds the version, the build number, whether it is urgent, and the package's address, size and SHA-256. An equal or lower build is
    refused, and so is a manifest older than the newest one this Mac ever accepted.
 4. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
 
@@ -360,7 +360,10 @@ Windows service does in D4.
 ### U3: Protection stays
 
 1. No update starts during a Lock or bedtime, or while an SOS counts down, is being sent or is waiting. The daemon asks
-   again at its next cycle.
+   again at its next cycle. **There is a limit to waiting for bedtime**, because a Mac that is only switched on then would never update:
+   7 days after the Mac first saw the version, or 24 hours if the signed manifest calls it urgent (a security fix). After
+   that it installs during bedtime too, and the screen may be uncovered for the seconds in which the menu restarts. A
+   Lock ends by itself within 24 hours, so an update waits for it every time, and always for an SOS.
 2. `installer` runs as a launchd job of its own. As a child of the daemon it would end when the package restarts the
    daemon.
 3. The web filter is a process of its own and keeps the last rules on disk while the daemon restarts. Lock, bedtime,
@@ -397,6 +400,7 @@ Each is a unit test, and a row on the test Mac with a real package:
 | A download that is cut off | refused, tried again later |
 | Another file put in its place between check and install | a Standard user can't open the folder; the row tries it |
 | An update during a Lock, during bedtime and during an SOS | it waits |
+| An urgent one, 24 hours later, still at bedtime | it installs; the time without a cover is measured and recorded |
 | `installer` fails, or power is lost during it | the Mac is protected after the restart, still paired, and tries again a day later |
 | An update from N to N+1 with a site blocked and a video playing | the site stays blocked; the gap in app blocking is measured and recorded |
 
@@ -410,6 +414,11 @@ yes. Until then the updater is off in every build.
 - **Sparkle with an app instead of a package.** The app would have to register the daemon itself (`SMAppService`), and
   a Standard user's session would still have to replace an app that belongs to root.
 - **No updates, only a new download.** Then every fix waits for a parent at the child's Mac.
+
+### Who may pair (D5 point 2)
+
+Installing needs an administrator of the Mac. Pairing afterwards does not: it needs the code from the parent app and the
+parent's Allow, so it works in the child's account as well. A Mac that belongs to a family can't be paired again there.
 
 ### No parent PIN on the Mac, for now (D5 points 2 and 6)
 
