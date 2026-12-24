@@ -153,12 +153,31 @@ describe("the owner's answer to a filled zone", () => {
   // Mutants: leave the old confirmation in place; forget to tell the phone that protection is back.
   it.each(["device", "parent"])("the right zone opens the child again without a new pairing (zone set by: %s)", async (source) => {
     stored(US_ZONE, source, [{ ...layla, protectionEndConfirmedAt: source === "parent" ? new Date() : null }]);
+    prismaMock.child.findUnique.mockResolvedValue({ ...layla, family: { region: "OTHER", timezone: DUBAI, timezoneSource: "parent" } });
     expect((await choose({ timezone: DUBAI })).statusCode).toBe(200);
     expect(prismaMock.child.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ["c-young"] } },
-      data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null },
+      data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: expect.any(Date) },
     });
     expect(prismaMock.ruleSet.updateMany).toHaveBeenCalledWith({ where: { childId: { in: ["c-young"] } }, data: { rulesVersion: { increment: 1 } } });
+    // Every parent, the owner too, sees that it is on again. Mutants: tell nobody; leave out the owner.
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatchObject({
+      childId: "c-young", severity: "info", title: "OSRA protection is on again",
+      metadata: { type: "protection_on_again", bodyKey: "alertBodyProtectionOnAgain", bodyParams: { child: "Layla" } },
+    });
+    // No command from before comes back. Mutant: open the child without the clean-up.
+    expect(prismaMock.deviceCommand.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ device: { childId: "c-young" } }), data: { status: "expired" },
+    }));
+  });
+
+  // Mutant: announce protection that isn't there.
+  it("without consent the right zone opens the gate, but nobody is told that protection is on", async () => {
+    prismaMock.consentRecord.findFirst.mockResolvedValue(null);
+    stored(US_ZONE, "device", [layla]);
+    prismaMock.child.findUnique.mockResolvedValue({ ...layla, family: { region: "OTHER", timezone: DUBAI, timezoneSource: "parent" } });
+    expect((await choose({ timezone: DUBAI })).statusCode).toBe(200);
     expect(alerts()).toEqual([]);
   });
 
