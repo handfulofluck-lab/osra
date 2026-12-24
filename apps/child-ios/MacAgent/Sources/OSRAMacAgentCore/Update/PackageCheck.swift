@@ -64,9 +64,9 @@ struct PackageCheck {
     /// The team in `pkgutil --check-signature`: the first certificate of a chain that ends at Apple.
     static func installerTeam(_ output: String) -> String? {
         guard output.contains("Status: signed by a developer certificate issued by Apple for distribution") else { return nil }
-        let first = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("1. ") }
+        let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         // The end of the line counts: a company's name may have brackets of its own.
-        guard let first, first.hasPrefix("1. Developer ID Installer: "),
+        guard let first = lines.first(where: { $0.hasPrefix("1. ") }), first.hasPrefix("1. Developer ID Installer: "),
               let end = first.range(of: #" \([A-Z0-9]{10}\)$"#, options: .regularExpression) else { return nil }
         return String(first[end].dropFirst(2).dropLast())
     }

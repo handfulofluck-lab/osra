@@ -206,7 +206,7 @@ final class UpdaterTests: XCTestCase {
     }
 
     private func offer(_ mac: FakeMac, _ changes: [String: Any?] = [:]) {
-        let json = json(changes)
+        let json = self.json(changes)
         mac.answer = (json, sign(json))
         clock += Updater.restAfterStart
     }
@@ -350,7 +350,7 @@ final class UpdaterTests: XCTestCase {
         memory.installing = UpdateMemory.Installing(build: 2, sha256: Data(SHA256.hash(data: Data("hello".utf8))).hex, startedAt: clock)
         try folder.save(memory)
         var calls: [String] = []
-        let folder = folder!
+        let folder = self.folder!
         let job = UpdateJob(folder: folder, run: { program, arguments in
             calls.append(([(program as NSString).lastPathComponent] + arguments.prefix(1)).joined(separator: " "))
             return Command.Result(status: program == "/usr/sbin/installer" ? status : 0, output: "")

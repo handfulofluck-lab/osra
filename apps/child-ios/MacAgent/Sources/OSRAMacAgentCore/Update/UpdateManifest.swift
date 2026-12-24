@@ -125,8 +125,8 @@ struct UpdateManifest: Codable, Equatable {
         return manifest
     }
 
-    private static func isSigned(_ json: Data, by key: String, _ signature: Data) -> Bool {
-        guard let raw = Data(hex: key), let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw) else { return false }
+    private static func isSigned(_ json: Data, by hex: String, _ signature: Data) -> Bool {
+        guard let raw = Data(hex: hex), let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw) else { return false }
         return key.isValidSignature(signature, for: json)
     }
 }

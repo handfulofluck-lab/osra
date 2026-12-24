@@ -8,9 +8,9 @@ struct UnansweredPress {
     var load: () -> Date?
     var save: (Date?) -> Void
 
-    static let live = UnansweredPress(load: { UserDefaults.standard.object(forKey: key) as? Date }, save: { date in
+    static let live = UnansweredPress(load: { UserDefaults.standard.object(forKey: UnansweredPress.key) as? Date }, save: { date in
         // Nil removes it.
-        UserDefaults.standard.set(date, forKey: key)
+        UserDefaults.standard.set(date, forKey: UnansweredPress.key)
     })
     private static let key = "sos.unansweredPress"
 }

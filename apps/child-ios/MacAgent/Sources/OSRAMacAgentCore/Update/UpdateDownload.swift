@@ -45,19 +45,20 @@ enum UpdateDownload {
         return configuration
     }
 
-    private class NoRedirects: NSObject, URLSessionTaskDelegate {
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
         }
     }
 
-    /// URLSession calls it on one queue, so its state needs no lock.
-    private final class Writer: NoRedirects, URLSessionDataDelegate, @unchecked Sendable {
+    /// URLSession calls it on one queue, so its state needs no lock. Not a kind of `NoRedirects`: Objective-C would not see
+    /// the optional methods that only a subclass has.
+    private final class Writer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         private let file: FileHandle
         private let manifest: UpdateManifest
         private let done: (UpdateProblem?) -> Void
-        private var hash = SHA256()
+        private var digest = SHA256()
         private var size = 0
         private var problem: UpdateProblem?
 
@@ -65,6 +66,11 @@ enum UpdateDownload {
             self.file = file
             self.manifest = manifest
             self.done = done
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -81,14 +87,14 @@ enum UpdateDownload {
             } else if (try? file.write(contentsOf: data)) == nil {
                 problem = .cutOff
             } else {
-                hash.update(data: data)
+                digest.update(data: data)
             }
             if problem != nil { dataTask.cancel() }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             if problem == nil, error != nil || size < manifest.size { problem = .cutOff }
-            if problem == nil, Data(hash.finalize()).hex != manifest.sha256 { problem = .wrongFile }
+            if problem == nil, Data(digest.finalize()).hex != manifest.sha256 { problem = .wrongFile }
             done(problem)
         }
     }

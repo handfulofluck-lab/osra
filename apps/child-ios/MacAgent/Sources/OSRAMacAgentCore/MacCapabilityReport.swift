@@ -31,8 +31,8 @@ public struct MacCapabilityReport: Equatable {
     public var isMenuSilent: Bool
     /// Whether the signed rows for Lock and for usage have passed. None has, so every build says `unavailable`.
     var isMenuProven = false
-    /// How the last check for an update ended ; nil while updates are off. A server that does not
-    /// know it from a Mac yet would refuse the whole report.
+    /// How the last check for an update ended; nil while updates are off. A server that does not know it from a
+    /// Mac yet would refuse the whole report.
     var update: UpdateReport?
 
     public init(version: String = "0.1.0",
