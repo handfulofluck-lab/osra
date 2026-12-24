@@ -20,7 +20,7 @@ OSRA Parental Control
 Screen time, app limits, web filter, location and safety alerts for your child
 ```
 
-**Full description** (3157 of 4000)
+**Full description** (3086 of 4000)
 
 ```
 OSRA is a parental control app for families. Use it on your phone to set rules for your child's Android phone and see how they are doing. It works with OSRA Kids, which you install on your child's phone.
@@ -44,7 +44,7 @@ WHAT YOU CAN DO
 WHAT OSRA DOES NOT DO ON GOOGLE PLAY
 • It does not read SMS, call logs or the content of notifications.
 • This child app is for Android. The iPhone child app works differently, through Apple's Screen Time, and does less (see the privacy policy).
-• It does not hide. Your child sees the OSRA icon and a notification on their phone while OSRA Kids is running. If notifications are turned off on the phone, you are told right away.
+• It does not hide. Your child sees the OSRA icon and a notification on their phone while OSRA Kids is running.
 
 PRIVACY
 • You confirm that you are the child's parent or guardian before adding them. You can withdraw consent at any time, and monitoring pauses.
@@ -67,7 +67,7 @@ PRIVACY
 وقت الشاشة وحدود التطبيقات وتصفية المواقع وموقع الهاتف وتنبيهات الأمان لطفلك
 ```
 
-**Full description** (3001 of 4000)
+**Full description** (2949 of 4000)
 
 ```
 تطبيق أسرة تطبيق رقابة أبوية للعائلات. استخدمه على هاتفك لتضع القواعد لهاتف طفلك الذي يعمل بنظام أندرويد ولتطمئن عليه. ويعمل مع تطبيق أسرة للأطفال الذي تثبّته على هاتف طفلك.
@@ -91,7 +91,7 @@ PRIVACY
 ما الذي لا يفعله تطبيق أسرة في نسخة متجر جوجل بلاي؟
 • لا يقرأ الرسائل النصية (SMS) ولا سجل المكالمات ولا محتوى الإشعارات.
 • تطبيق أسرة للأطفال هذا مخصّص لهواتف أندرويد. أما على آيفون، فيعمل تطبيق أسرة للأطفال بطريقة مختلفة، من خلال «مدة استخدام الجهاز» من آبل، ويقدّم ميزات أقل (راجع سياسة الخصوصية).
-• لا يختبئ: يرى طفلك أيقونة تطبيق أسرة للأطفال على هاتفه، وإشعارًا ما دام التطبيق يعمل. وإذا أُوقفت الإشعارات على الهاتف، يصلك تنبيه فورًا.
+• لا يختبئ: يرى طفلك أيقونة تطبيق أسرة للأطفال على هاتفه، وإشعارًا ما دام التطبيق يعمل.
 
 الخصوصية
 • تؤكّد أنك وليّ أمر الطفل قبل إضافته، ويمكنك سحب موافقتك في أي وقت فتتوقف المراقبة.
@@ -114,7 +114,7 @@ OSRA Kids – Parental Control
 Install on your child's Android phone to apply the rules you set in OSRA.
 ```
 
-**Full description** (3732 of 4000)
+**Full description** (3655 of 4000)
 
 ```
 OSRA Kids is the part of OSRA that runs on your child's Android phone. A parent or legal guardian installs it, pairs it with the OSRA parent app by scanning a QR code, and sets the rules from their own phone. It is made only for parents supervising their own children.
@@ -135,7 +135,7 @@ WHAT IT USES ON THE PHONE
 • Device admin: lets the parent lock the phone and helps prevent removal. When set, the parent PIN protects the in-app option to turn off protection.
 • Location "allow all the time", usage access and display over other apps.
 
-The OSRA Kids icon stays in the app list, and the app shows a notification while it is running. If notifications are turned off on the phone, the parent is told right away.
+The OSRA Kids icon stays in the app list, and the app shows a notification while it is running.
 
 SOS: the child can send an SOS alert to their parent from a quick-settings tile.
 
@@ -158,7 +158,7 @@ If this is your phone: your parent or guardian set up OSRA to help keep you safe
 ثبّته على هاتف طفلك (أندرويد) لتطبيق القواعد التي تضعها في تطبيق أسرة.
 ```
 
-**Full description** (3684 of 4000)
+**Full description** (3624 of 4000)
 
 ```
 تطبيق أسرة للأطفال هو الجزء من تطبيق أسرة الذي يعمل على هاتف طفلك بنظام أندرويد. يثبّته أحد الوالدين أو الوصي القانوني، ثم يقرنه بتطبيق أسرة للوالدين بمسح رمز QR، ويضع القواعد من هاتفه. وهو مخصّص لأولياء الأمور فقط، للإشراف على أبنائهم.
@@ -179,7 +179,7 @@ If this is your phone: your parent or guardian set up OSRA to help keep you safe
 • مسؤول الجهاز: ليتمكن وليّ الأمر من قفل الهاتف، وللمساعدة على منع إزالة التطبيق. وإذا عيّن وليّ الأمر رمز PIN للوالدين، يُطلب هذا الرمز قبل إيقاف الحماية من داخل التطبيق.
 • إذن الموقع الجغرافي «السماح طوال الوقت»، والوصول إلى بيانات الاستخدام، والعرض فوق التطبيقات الأخرى.
 
-تبقى أيقونة تطبيق أسرة للأطفال في قائمة التطبيقات، ويعرض التطبيق إشعارًا ما دام يعمل. وإذا أُوقفت الإشعارات على الهاتف، يُبلَّغ وليّ الأمر فورًا.
+تبقى أيقونة تطبيق أسرة للأطفال في قائمة التطبيقات، ويعرض التطبيق إشعارًا ما دام يعمل.
 
 الاستغاثة: يستطيع الطفل أن يرسل تنبيه استغاثة إلى وليّ أمره من لوحة الإعدادات السريعة.
 
@@ -202,7 +202,7 @@ OSRA – Contrôle parental
 Temps d’écran, limites d’applis, filtre web, position et alertes de sécurité
 ```
 
-**Full description** (3841 of 4000)
+**Full description** (3757 of 4000)
 
 ```
 OSRA est une appli de contrôle parental pour les familles. Utilisez-la sur votre téléphone pour définir les règles du téléphone Android de votre enfant et suivre son activité. Elle fonctionne avec OSRA Kids, installée sur le téléphone de votre enfant.
@@ -226,7 +226,7 @@ CE QUE VOUS POUVEZ FAIRE
 CE QU’OSRA NE FAIT PAS SUR GOOGLE PLAY
 • Elle ne lit pas les SMS, les journaux d’appels ni le contenu des notifications.
 • Cette appli enfant est pour Android. Sur iPhone, OSRA Kids fonctionne différemment, via Temps d’écran d’Apple, avec moins de fonctions (voir la politique de confidentialité).
-• Elle ne se cache pas : votre enfant voit l’icône d’OSRA Kids et une notification sur son téléphone quand l’appli fonctionne. Si les notifications sont désactivées sur le téléphone, vous êtes prévenu aussitôt.
+• Elle ne se cache pas : votre enfant voit l’icône d’OSRA Kids et une notification sur son téléphone quand l’appli fonctionne.
 
 CONFIDENTIALITÉ
 • Vous confirmez être le parent ou tuteur légal de l’enfant avant de l’ajouter. Vous pouvez retirer votre consentement à tout moment ; la surveillance se met alors en pause.
@@ -249,7 +249,7 @@ OSRA Kids – Contrôle parental
 À installer sur le téléphone Android de votre enfant pour vos règles OSRA.
 ```
 
-**Full description** (3968 of 4000)
+**Full description** (3880 of 4000)
 
 ```
 OSRA Kids est la partie d’OSRA installée sur le téléphone Android de votre enfant. Un parent ou tuteur légal l’installe, l’associe à l’appli parent OSRA par code QR et définit les règles depuis son téléphone. Réservée aux parents supervisant leurs propres enfants.
@@ -270,7 +270,7 @@ CE QU’ELLE UTILISE SUR LE TÉLÉPHONE
 • Administrateur de l’appareil : verrouiller le téléphone et limiter les risques de désinstallation. Si vous avez défini un code parental, OSRA Kids le demande pour désactiver la protection dans l’appli.
 • Localisation « Toujours autoriser », Accès aux données d’utilisation et Afficher par-dessus d’autres applications.
 
-L’icône d’OSRA Kids reste dans la liste des applis et une notification s’affiche tant qu’elle fonctionne. Si les notifications sont désactivées sur le téléphone, le parent est prévenu aussitôt.
+L’icône d’OSRA Kids reste dans la liste des applis et une notification s’affiche tant qu’elle fonctionne.
 
 SOS : l’enfant peut envoyer une alerte SOS depuis les paramètres rapides.
 
