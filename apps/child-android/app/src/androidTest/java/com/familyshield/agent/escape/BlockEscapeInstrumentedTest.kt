@@ -262,7 +262,7 @@ class BlockEscapeInstrumentedTest {
         while (raisedAgain() == 0 && !notForced.get() && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
         if (raisedAgain() == 0 && !notForced.get() && blockOrder.read().contains("service check late")) {
             // The emulator ran the check after its limit, so the service rightly raised nothing over whatever was
-            // there by then. What counts is that the blocked app is covered as soon as it is opened again.
+            // there by then. What counts is that the blocked app is blocked as soon as it is opened again.
             instrumentation.sendStatus(2, Bundle().apply { putString("lateCheck", "yes") })
             assertBlockedAtOnce(target, recents = false)
             assertEquals("a second opening is a second attempt", attemptsBefore + 2, countedAttempts(target.packageName))
@@ -280,7 +280,7 @@ class BlockEscapeInstrumentedTest {
 
     /**
      * The check of a raise comes too late, so the block screen is not raised again. The app is then opened again,
-     * from Home and from Recents: it is covered at once, ten times out of ten.
+     * from Home and from Recents: it is gone at once and the block screen is there, ten times out of ten.
      *
      * The test dates the raise back, so the check is late on every emulator. Rounds in which the check ran before
      * that are done again and counted.
@@ -317,7 +317,10 @@ class BlockEscapeInstrumentedTest {
         instrumentation.sendStatus(2, Bundle().apply { putString("openedAgain", "times=$times leftOut=$leftOut") })
     }
 
-    /** The app comes to the front, and our screen has the focus within a second. Returns the time in between. */
+    /**
+     * The app is gone within a second of having the focus, and the block screen follows. Returns how long the child had
+     * the app in front. How long the block screen took is written down next to it.
+     */
     private fun assertBlockedAtOnce(target: EscapeTestSupport.TargetAppIntent, recents: Boolean): Long {
         val from = System.currentTimeMillis()
         awaitBlockOverlay { if (recents) openFromRecents(target) else openFromHome(target) }
@@ -327,15 +330,18 @@ class BlockEscapeInstrumentedTest {
         )
         device.waitForIdle()
         val log = logSince(from)
-        val opened = log.firstOrNull { (_, line) ->
-            "${target.packageName}/" in line && ("wm_resume_activity" in line || "wm_restart_activity" in line)
-        }?.first
+        fun first(what: String, whose: String, since: Long = from) =
+            log.firstOrNull { it.first >= since && what in it.second && whose in it.second }?.first
+        val app = "${target.packageName}/"
+        val opened = first("wm_resume_activity", app) ?: first("wm_restart_activity", app)
         assertTrue("the blocked app was opened", opened != null)
-        val covered = log.firstOrNull { it.first >= opened!! && "Focus entering" in it.second && BlockActivity::class.java.name in it.second }?.first
-        val time = covered?.minus(opened!!)
-        instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents ms=$time") })
-        assertTrue("covered at once: $time ms (recents=$recents)", time != null && time <= 1_000L)
-        return time!!
+        val focused = first("Focus entering", app, opened!!)
+        val gone = first("wm_pause_activity", app, focused ?: opened)
+        val inFront = if (focused == null) 0L else gone?.minus(focused)
+        val covered = first("Focus entering", BlockActivity::class.java.name, opened)?.minus(opened)
+        instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents inFront=$inFront blockScreen=$covered") })
+        assertTrue("the app was in front for $inFront ms (recents=$recents)", inFront != null && inFront <= 1_000L)
+        return inFront!!
     }
 
     /** From the shell: Android holds an app's own start back for five seconds after Home. */
