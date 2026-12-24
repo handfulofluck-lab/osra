@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
@@ -197,7 +198,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaEnrollTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaEnrollTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -284,18 +285,21 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         ],
       ),
       const SizedBox(height: AppSpace.xl),
-      TextField(
-        key: const ValueKey('mfaEnrollCode'),
-        controller: _code,
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        decoration: InputDecoration(
-          labelText: l10n.mfaCodeFieldLabel,
-          border: const OutlineInputBorder(),
+      FittingLabel(
+        label: l10n.mfaCodeFieldLabel,
+        builder: (context, label) => TextField(
+          key: const ValueKey('mfaEnrollCode'),
+          controller: _code,
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (_) {
+            if (!_verifying) _verify();
+          },
         ),
-        onSubmitted: (_) {
-          if (!_verifying) _verify();
-        },
       ),
       if (_noCodes) ...[
         const SizedBox(height: AppSpace.md),
