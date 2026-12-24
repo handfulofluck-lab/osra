@@ -47,7 +47,7 @@ void main() {
 
   testWidgets('map stop_ring includes the latest ring id', (tester) async {
     final api = apiWithRing('ring-1');
-    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013), ping: ping, device: device), api);
+    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), ping: ping, device: device), api);
     await tester.tap(find.text('Stop ringing'));
     await tester.pumpAndSettle();
     expect(postedCommand(api), {'command': 'stop_ring', 'payload': {'ringId': 'ring-1'}});
@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('without ring history stop_ring keeps the current-ring meaning', (tester) async {
     final api = apiWithRing(null);
-    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013), ping: ping, device: device), api);
+    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), ping: ping, device: device), api);
     await tester.tap(find.text('Stop ringing'));
     await tester.pumpAndSettle();
     expect(postedCommand(api), {'command': 'stop_ring'});
@@ -82,7 +82,7 @@ void main() {
       ...standardRoutes(),
       'GET /v1/devices/dev-1/commands/history': (_) => const FakeNetworkError(),
     });
-    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013), ping: ping, device: device), api);
+    await pump(tester, const ChildMapSheet(child: Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'), ping: ping, device: device), api);
     await tester.tap(find.text('Stop ringing'));
     await tester.pumpAndSettle();
     expect(postedCommand(api), {'command': 'stop_ring'});

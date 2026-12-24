@@ -849,6 +849,7 @@ void main() {
         'agent_data_cleared',
         'app_uninstalled',
         'protection_removed_for_uninstall',
+        'protection_ended',
         'setup_complete',
         'setup_incomplete',
         'location_disabled',

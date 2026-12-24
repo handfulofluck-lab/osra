@@ -89,7 +89,7 @@ describe("new-child default persistence to first scan (#1142 review)", () => {
         headers: authHeader(app, FAMILY_ID),
         payload: {
           displayName: "Persisted Child",
-          birthYear: 2014,
+          birthDate: "2014-06-15",
           consent: { method: "sms_plus", jurisdiction: "US" },
         },
       });
