@@ -64,6 +64,8 @@ class SosEscapeInstrumentedTest {
                 childId = TEST_CHILD_ID,
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
+            // Until the first rules are here every app is blocked, and once setup is complete that sends a notice.
+            assertNotNull("the first rules arrive", entry.ruleRepository().refresh())
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
     }

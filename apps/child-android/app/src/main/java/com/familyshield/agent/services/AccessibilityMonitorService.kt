@@ -297,6 +297,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** A look fell on a dark or locked phone. It is made when the child uses the phone again. */
     private var lookWhenUnlocked = false
     private val sosOpenedCheck = Runnable { checkSosOpened() }
+    private val sosLeftCheck = Runnable { checkSosLeft() }
 
     /**
      * Issue #175: bounded re-raises of the lock overlay for a PiP / split screen state the platform may
@@ -785,6 +786,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         main.removeCallbacks(dialerCheck)
         main.removeCallbacks(sosHoldOver)
         main.removeCallbacks(sosOpenedCheck)
+        main.removeCallbacks(sosLeftCheck)
         shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }
         shadeResyncDismiss = null
         ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
@@ -843,6 +845,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val eventPkg = event?.packageName?.toString() ?: return
+        lastSeenMsByPkg[eventPkg] = event.eventTime
         calls.onEvent()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             ShadePolicy.shouldCollapse(
@@ -1639,6 +1642,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
         }
         val snapshot = WindowSnapshot(active, visible)
+        snapshotAtMs = SystemClock.uptimeMillis()
         return snapshotForTest?.invoke(snapshot) ?: snapshot
     }
 
@@ -2693,6 +2697,24 @@ class AccessibilityMonitorService : AccessibilityService() {
         return true
     }
 
+    /** SOS left the front. The first event of what came instead can take a second, so we look ourselves for a moment. */
+    private fun checkSosLeft() {
+        val pausedAt = SosActivity.pausedAtMs ?: return
+        if (SosActivity.isResumed || !isEffectiveLockActive() || isDarkOrLocked() ||
+            SystemClock.uptimeMillis() - pausedAt > SOS_LEFT_LOOK_MS
+        ) return
+        val lookedAt = SystemClock.uptimeMillis()
+        val fresh = android.os.Build.VERSION.SDK_INT >= 33 && runCatching { clearCache() }.getOrDefault(false)
+        val snapshot = windowSnapshot()
+        // Without the cache the name in front is from now, as good as an event of that app.
+        if (fresh) snapshot.activePackage?.let { lastSeenMsByPkg[it] = lookedAt }
+        if (childLeftSos(snapshot)) {
+            enforceLockState(snapshot, snapshot.activePackage)
+        } else {
+            main.postDelayed(sosLeftCheck, SOS_LEFT_CHECK_MS)
+        }
+    }
+
     /** The screen is on again. */
     private fun lookAgainAfterDark() {
         if (!lookWhenUnlocked) return
@@ -2715,6 +2737,19 @@ class AccessibilityMonitorService : AccessibilityService() {
         return true
     }
 
+    /** When the windows were last read. */
+    private var snapshotAtMs = 0L
+
+    /** When each app last reported something, or was read in front without the cache. */
+    private val lastSeenMsByPkg = HashMap<String, Long>()
+
+    /** Home or another app is in front of an SOS that has nothing pending, on a phone that is on and unlocked. */
+    private fun childLeftSos(snapshot: WindowSnapshot): Boolean =
+        SosActivity.canBeLeft &&
+            LockEnforcementPolicy.isSosLeftFor(snapshot, packageName, packageFacts, SosActivity.pausedAtMs) { lastSeenMsByPkg[it] } &&
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) {
@@ -2729,7 +2764,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening
+        val leftSos = childLeftSos(snapshot)
+        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !leftSos
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,
@@ -2773,12 +2809,23 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
             return
         }
+        // Asked again right before the start: the child can have come back to SOS. The windows are only read again when
+        // the first reading is old, because an app that is still starting can keep us waiting for half a second.
+        val current = if (SystemClock.uptimeMillis() - snapshotAtMs > SNAPSHOT_AGE_MS) windowSnapshot() else snapshot
+        if (leftSos && SosActivity.isOpenOrOpening && !childLeftSos(current)) {
+            clearLockBackstop()
+            return
+        }
         lockBackstopCover.remove()
         lastReraiseMs = now
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode),
+                .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode)
+                .apply {
+                    val left = SosActivity.pausedAtMs
+                    if (leftSos && left != null) putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_SOS_LEFT_AT_MS, left)
+                },
         )
     }
 
@@ -2881,6 +2928,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     companion object {
         private const val SOS_RECHECK_MS = 500L
         private const val DIALER_CHECK_MS = 250L
+        private const val SOS_LEFT_CHECK_MS = 100L
+        private const val SOS_LEFT_LOOK_MS = 3_000L
+        private const val SNAPSHOT_AGE_MS = 100L
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
@@ -2962,6 +3012,13 @@ class AccessibilityMonitorService : AccessibilityService() {
             val service = activeInstance ?: return
             service.main.removeCallbacks(service.sosHoldOver)
             service.main.postDelayed(service.sosHoldOver, com.familyshield.agent.sos.SosOpening.OPEN_LIMIT_MS)
+        }
+
+        /** SOS is no longer in front, on the main thread. */
+        internal fun checkSosLeft() {
+            val service = activeInstance ?: return
+            service.main.removeCallbacks(service.sosLeftCheck)
+            service.main.postDelayed(service.sosLeftCheck, SOS_LEFT_CHECK_MS)
         }
 
         /** SOS was tapped: look whether its screen came up. A new tap starts the time again. */

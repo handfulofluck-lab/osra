@@ -67,6 +67,13 @@ class SosOpening {
     /** The countdown itself, for our own Home and our own screens: shorter than [isCounting], so it is no way out. */
     fun holdsForCountdown(nowElapsedMs: Long): Boolean = countingSinceMs.within(OPEN_LIMIT_MS, nowElapsedMs)
 
+    /**
+     * Whether SOS can be over for the child although Android has not stopped its screen yet. Not in the first moments
+     * after the tap, when SOS still comes back once, and not while anything of it is [pending].
+     */
+    fun canBeLeft(nowElapsedMs: Long, pending: Boolean): Boolean =
+        !pending && !isOpening(nowElapsedMs) && !tappedAtMs.within(REOPEN_AFTER_MS, nowElapsedMs)
+
     enum class Next { DONE, LATER, OPEN }
 
     /**
