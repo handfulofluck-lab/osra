@@ -29,7 +29,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   n=$((n + 1)); rest=$(( (n % 2) * 5000 )); echo "ATTEMPT $n rest=$rest"
   adb shell settings delete secure enabled_accessibility_services > /dev/null
   adb shell am force-stop com.osratech.child; sleep 2; adb logcat -c
-  if [ $max = 12 ]; then
+  if [ "${rows#*#}" = "$rows" ]; then # whole classes: a fresh install every round
     adb uninstall com.osratech.child.test > /dev/null; adb uninstall com.osratech.child > /dev/null
     adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" > /dev/null || exit 1
     adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" > /dev/null || exit 1
