@@ -3955,6 +3955,8 @@
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
   "alertReviewPending": "Marquage comme examinée…",
   "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
   "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",

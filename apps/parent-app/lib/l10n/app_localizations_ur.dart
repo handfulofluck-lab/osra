@@ -6718,6 +6718,13 @@ class AppLocalizationsUr extends AppLocalizations {
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
 
   @override
+  String get childNotAvailableYet =>
+      'OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔';
+
+  @override
+  String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
+
+  @override
   String get alertReviewPending => 'جائزہ مکمل نشان زد کیا جا رہا ہے…';
 
   @override

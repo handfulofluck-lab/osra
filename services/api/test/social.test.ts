@@ -148,7 +148,7 @@ describe("social routes", () => {
       if (crossApp) {
         expect(prismaMock.child.findUnique).toHaveBeenCalledWith({
           where: { id: CHILD.id },
-          include: { family: { select: { timezone: true } }, ruleSet: { select: { socialMonitoring: true } } },
+          include: { family: { select: { timezone: true, region: true, timezoneSource: true } }, ruleSet: { select: { socialMonitoring: true } } },
         });
         prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { [appKey]: false } } });
         const disabled = await scan({ text: sample });

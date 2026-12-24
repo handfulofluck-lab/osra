@@ -2435,6 +2435,8 @@
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
   "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
+  "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
   "alertReviewPending": "جارٍ تأكيد المراجعة…",
   "alertReviewNewMessage": "تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.",
   "alertReviewUpdated": "تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.",

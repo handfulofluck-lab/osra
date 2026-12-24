@@ -1815,6 +1815,8 @@
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
   "alertReviewPending": "Menanda sebagai disemak…",
   "alertReviewNewMessage": "Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.",
   "alertReviewUpdated": "Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.",

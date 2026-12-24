@@ -6701,6 +6701,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA artık bu çocuk için kullanılamıyor.';
+
+  @override
   String get alertReviewPending => 'İncelendi olarak işaretleniyor…';
 
   @override

@@ -6717,6 +6717,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat memuatkan tetapan carian semasa.';
 
   @override
+  String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
   String get alertReviewPending => 'Menanda sebagai disemak…';
 
   @override

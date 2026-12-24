@@ -1864,6 +1864,8 @@
   "setupMonitoringInAppSearchOffNote": "اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
+  "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔",
   "alertReviewPending": "جائزہ مکمل نشان زد کیا جا رہا ہے…",
   "alertReviewNewMessage": "ایک اور پیغام کی نشاندہی ہوئی ہے۔ یہ الرٹ ہٹانے کے لیے اس کا جائزہ لیں۔",
   "alertReviewUpdated": "یہ الرٹ اپ ڈیٹ ہو گیا ہے۔ جائزہ مکمل نشان زد کرنے سے پہلے اسے دوبارہ دیکھیں۔",

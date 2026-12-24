@@ -1815,6 +1815,8 @@
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
+  "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
   "alertReviewPending": "Menandai sudah ditinjau…",
   "alertReviewNewMessage": "Pesan lain ditandai. Tinjau pesan itu untuk menutup peringatan ini.",
   "alertReviewUpdated": "Peringatan ini diperbarui. Periksa lagi sebelum menandainya sebagai sudah ditinjau.",

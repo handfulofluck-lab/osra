@@ -4507,6 +4507,8 @@
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
   },
+  "childNotAvailableYet": "OSRA isn't available for this child yet.",
+  "childNoLongerAvailable": "OSRA is no longer available for this child.",
   "alertReviewPending": "Marking as reviewed…",
   "@alertReviewPending": {
     "description": "While the server is asked to mark an alert as reviewed (#1908)."

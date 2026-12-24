@@ -6998,6 +6998,12 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحميل إعداد البحث الحالي.';
 
   @override
+  String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
+
+  @override
+  String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
   String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
 
   @override

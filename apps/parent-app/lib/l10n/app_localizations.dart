@@ -10616,6 +10616,18 @@ abstract class AppLocalizations {
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
 
+  /// No description provided for @childNotAvailableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA isn\'t available for this child yet.'**
+  String get childNotAvailableYet;
+
+  /// No description provided for @childNoLongerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is no longer available for this child.'**
+  String get childNoLongerAvailable;
+
   /// While the server is asked to mark an alert as reviewed (#1908).
   ///
   /// In en, this message translates to:
