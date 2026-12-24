@@ -246,12 +246,12 @@ jobs:
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
-          # #690 adds six cases for a removal that is confirmed twice (494 -> 500).
-          # #990 adds one case for a shield nobody confirmed (500 -> 501).
+          # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
+          # #990 adds one case for a shield nobody confirmed (502 -> 503).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 501:
-              print(f"macOS test count changed: expected 501, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 501:
+          if len(tests) != 503:
+              print(f"macOS test count changed: expected 503, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 503:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

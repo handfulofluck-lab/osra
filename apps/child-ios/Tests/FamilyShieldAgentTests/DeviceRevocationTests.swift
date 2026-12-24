@@ -156,6 +156,39 @@ final class DeviceRevocationTests: XCTestCase {
         assertStillPaired()
     }
 
+    // Mutant: a good answer that only counts for the first minute.
+    func testAGoodAnswerTwoHoursLaterAlsoStartsAgain() async {
+        pairWithRules()
+        StubProtocol.response = revoked
+        await syncRules()
+        clock += 2 * 3_600
+        StubProtocol.response = (200, Data("[]".utf8))
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) { .notPaired }
+        clock += 60
+        StubProtocol.response = revoked
+        await syncRules()
+        assertStillPaired()
+    }
+
+    // Mutants: `saveNewPairing` keeping the old first answer, or `unpair` keeping it.
+    func testAFirstAnswerNeverCountsForANewPairing() async {
+        pairWithRules()
+        StubProtocol.response = revoked
+        // Paired again over the old pairing, with the same device id, so only the new pairing can clear it.
+        await syncRules()
+        XCTAssertTrue(AgentIdentityStore.saveNewPairing(identity))
+        XCTAssertNil(DeviceRevocation.secondsUntilDue())
+        clock += 60
+        await syncRules()
+        assertStillPaired()
+        // Removed, then paired again.
+        DeviceRevocation.unpair()
+        XCTAssertTrue(AgentIdentityStore.save(identity))
+        clock += 60
+        await syncRules()
+        XCTAssertEqual(AgentIdentityStore.load(), identity, "the new pairing stays")
+    }
+
     // An error, no connection or another 401 says nothing about the removal, so the first answer stays.
     func testAnAnswerThatSaysNothingKeepsTheFirstOne() async {
         pairWithRules()
