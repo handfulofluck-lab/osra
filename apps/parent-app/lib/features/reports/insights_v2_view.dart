@@ -747,16 +747,20 @@ class _InsightsTodayCard extends StatelessWidget {
                 style: text.labelMedium?.copyWith(color: tokens.primary),
               ),
             ],
-            const SizedBox(height: AppSpace.sm),
-            // The two lines above say the same to a screen reader.
-            ExcludeSemantics(
-              child: _LimitBar(
-                key: const ValueKey('dailyLimitRing'),
-                progress: daily.usedMinutes / effectiveLimit,
-                color: tokens.onSurfaceVariant,
-                height: 10,
+            // At or over the limit the bar would be full and grey, which reads as
+            // "fine" beside the red app bars, so the text stands alone (#2122).
+            if (daily.usedMinutes < effectiveLimit) ...[
+              const SizedBox(height: AppSpace.sm),
+              // The two lines above say the same to a screen reader.
+              ExcludeSemantics(
+                child: _LimitBar(
+                  key: const ValueKey('dailyLimitRing'),
+                  progress: daily.usedMinutes / effectiveLimit,
+                  color: tokens.onSurfaceVariant,
+                  height: 10,
+                ),
               ),
-            ),
+            ],
           ] else
             // With no daily limit there is nothing to measure, so no bar (#1968).
             Text(
