@@ -1,5 +1,5 @@
 import { prisma } from "../../db.js";
-import { hashStoreRef, refundEntitlement } from "../entitlement.js";
+import { hashStoreRef, refundEntitlement, type RowSeen } from "../entitlement.js";
 import { acknowledgeIfPending, applyPurchase, type BillingLog } from "./apply.js";
 import type { PlayClient, VerifiedPurchase } from "./google.js";
 
@@ -19,6 +19,8 @@ export interface GoogleRefund {
   orderHash: string | null;
   /** The store's time of the refund. */
   refundedAt: string;
+  /** The purchase's row before Play was asked. If it changed since, `AnswerOvertaken` is thrown and Play is asked again. */
+  seen: RowSeen | null;
 }
 
 export async function applyGoogleRefund(
@@ -40,10 +42,11 @@ export async function applyGoogleRefund(
     ...(earlier ? { rememberOnly: true as const } : {}),
     effectiveAt: refund.refundedAt,
     cause: "voided_purchase",
+    ifStill: refund.seen,
   });
   if (!familyId) return "no_family";
   if (!answer || !earlier) return "refunded";
-  const applied = await applyPurchase(SOURCE, answer.purchase, familyId, "earlier_order_refunded", answer.askedAt, log);
+  const applied = await applyPurchase(SOURCE, answer.purchase, familyId, "earlier_order_refunded", answer.askedAt, log, { ifStill: refund.seen });
   await acknowledgeIfPending(answer.play, answer.purchase, applied, "rtdn", log);
   return "earlier_order";
 }
@@ -52,7 +55,7 @@ const keyOf = (storeRefHash: string, orderHash: string | null) =>
   ({ source: SOURCE, storeRefHash, periodRefHash: orderHash ?? "" });
 
 /** Play could not be asked. The plan stays on; the first time is kept, however often Google repeats the notice. */
-export async function keepUnansweredRefund(refund: GoogleRefund, now = new Date()): Promise<void> {
+export async function keepUnansweredRefund(refund: Omit<GoogleRefund, "seen">, now = new Date()): Promise<void> {
   const key = keyOf(hashStoreRef(refund.storeRef), refund.orderHash);
   await prisma.unansweredRefund.upsert({
     where: { source_storeRefHash_periodRefHash: key },

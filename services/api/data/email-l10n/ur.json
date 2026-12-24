@@ -96,6 +96,11 @@
   "phoneChangedBody2": "اگر یہ تبدیلی آپ نے کی ہے تو کسی کارروائی کی ضرورت نہیں۔ اگر آپ نے یہ تبدیلی نہیں کی تو فوراً اپنا پاس ورڈ ری سیٹ کریں۔",
   "childDeletedFallbackChild": "آپ کا بچہ",
   "childDeletedFallbackActor": "خاندان کا مالک",
+  "helpRequestSubjectNamed": "{childName} نے مدد مانگی ہے",
+  "helpRequestSubjectGeneric": "آپ کے بچے نے مدد مانگی ہے",
+  "helpRequestBody1": "آپ کے بچے نے OSRA Kids میں “مدد مانگیں” کے ذریعے آپ کو پیغام بھیجا ہے۔ یہ SOS نہیں ہے۔",
+  "helpRequestBody2": "رازداری کے لیے پیغام اس ای میل میں شامل نہیں۔ آپ اسے OSRA Parent ایپ میں پڑھ سکتے ہیں۔",
+  "helpRequestCta": "OSRA کھولیں",
   "childDeletedSubject": "{child} کو آپ کے OSRA خاندان سے ہٹا دیا گیا",
   "childDeletedTitle": "{child} کو ہٹا دیا گیا",
   "childDeletedBody": "{who} نے {child} کو آپ کے OSRA خاندان سے ہٹا دیا ہے۔ {child} کا ڈیٹا حذف کر دیا گیا ہے اور ان کے فون اب محفوظ نہیں رہے۔ اگر یہ غلطی سے ہوا ہے تو {who} دوبارہ {child} کو شامل کر کے ان کے فون جوڑ سکتے ہیں۔",
@@ -110,5 +115,11 @@
   "servicePauseOffline": "{device} {when} سے آف لائن ہے۔ اگر یہ لاک ہے تو دوبارہ آن لائن ہونے تک لاک رہے گا۔",
   "servicePauseSos": "{device} آن لائن ہو تو اس پر SOS اب بھی کام کرتا ہے۔",
   "servicePauseCtaPayment": "ادائیگی اپ ڈیٹ کریں",
-  "servicePauseCtaStorePaused": "سبسکرپشن کھولیں"
+  "servicePauseCtaStorePaused": "سبسکرپشن کھولیں",
+  "protectionEndedTitle": "OSRA کا تحفظ ختم ہو گیا",
+  "protectionEndedBody": "{who} نے ایسی تاریخِ پیدائش کی تصدیق کی ہے جس سے {child} کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب {child} کے آلات پر کام نہیں کرتے۔",
+  "timeZoneEndedBody": "خاندان کے ٹائم زون کے ساتھ {child} کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب {child} کے آلات پر کام نہیں کرتے۔",
+  "timeZoneCheckTitle": "خاندان کا ٹائم زون چیک کریں",
+  "timeZoneCheckOwnerBody": "ٹائم زون {zone} کے ساتھ {child} کے لیے OSRA رک گیا ہے۔ کیا یہ ٹائم زون درست ہے؟ جواب دینے کے لیے OSRA ایپ کھولیں۔",
+  "timeZoneCheckBody": "خاندان کے ٹائم زون کے ساتھ {child} کے لیے OSRA رک گیا ہے۔ خاندان کے مالک سے اسے چیک کرنے کو کہا گیا ہے۔"
 }

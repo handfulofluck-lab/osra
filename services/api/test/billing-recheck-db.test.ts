@@ -31,7 +31,7 @@ vi.mock("../src/db.js", async () => {
 });
 
 const { prisma } = await import("../src/db.js");
-const { entitlement, grantEntitlement, hashStoreRef, openStoreRef, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { AnswerOvertaken, entitlement, grantEntitlement, hashStoreRef, openStoreRef, refundEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
 const { MAX_PER_RUN, runBillingRecheck, startBillingRecheckScheduler, stopBillingRecheckScheduler } = await import("../src/jobs/billingRecheck.js");
 const { reportUnansweredRefunds } = await import("../src/jobs/unansweredRefunds.js");
 const { keepUnansweredRefund } = await import("../src/lib/billing/googleRefund.js");
@@ -42,7 +42,7 @@ const DAY = 24 * HOUR;
 let n = 0;
 let now: Date;
 let familyId: string;
-let says: Record<string, Partial<VerifiedPurchase> | Error | (() => Promise<void>)>;
+let says: Record<string, Partial<VerifiedPurchase> | Error | (() => Promise<Partial<VerifiedPurchase> | void>)>;
 let asked: string[];
 let acknowledged: string[] = [];
 let log: ReturnType<typeof vi.fn>;
@@ -52,13 +52,13 @@ const newFamily = async () => (await prisma.family.create({ data: { name: "Re-ch
 const play: PlayClient = {
   verifySubscription: async (token) => {
     asked.push(token);
-    const answer = says[token];
-    if (answer instanceof Error) throw answer;
-    if (typeof answer === "function") await answer();
+    const said = says[token];
+    if (said instanceof Error) throw said;
+    const answer = typeof said === "function" ? await said() : said;
     return {
       familyIdFromObfuscatedAccountId: null, state: "active", storeRef: token, expiryTime: at(29 * DAY).toISOString(),
       productId: "family.monthly", linkedStoreRef: null, autoRenews: true, acknowledgementState: "acknowledged",
-      ...(typeof answer === "function" ? {} : answer),
+      ...answer,
     };
   },
   acknowledgeSubscription: async (token) => { acknowledged.push(token); },
@@ -136,14 +136,60 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     expect(JSON.stringify(log.mock.calls)).not.toContain("token-1");
   });
 
-  it("lets a notice that arrives during the question win", async () => {
+  // The store dates a notice by its own event, which is usually before our question even when we hear of it after.
+  it.each([-2000, 1000])("lets a notice that arrives during the question win, dated %i ms from it", async (ms) => {
+    const effectiveAt = at(ms).toISOString();
+    // Ended meanwhile, and Google's answer still says active.
     await stored("on_hold", at(-2 * HOUR));
     says["token-1"] = async () => {
-      await revokeEntitlement({ ...purchase("token-1", at(-2 * HOUR), { effectiveAt: at(1000).toISOString() }), state: "expired" });
+      await revokeEntitlement({ ...purchase("token-1", at(-2 * HOUR), { effectiveAt }), state: "expired" });
     };
-    await run();
+    expect(await run()).toEqual({ asked: 1, repaired: 0, unchanged: 1, unresolved: 0 });
     expect(await row()).toMatchObject({ status: "expired", cause: "test" });
     expect(await plan()).toBeNull();
+    // Paid meanwhile, and Google's answer still says on hold.
+    familyId = await newFamily();
+    await stored("on_hold", at(-2 * HOUR), {}, "token-2");
+    says["token-2"] = async () => {
+      await stored("active", at(30 * DAY), { effectiveAt }, "token-2");
+      return { state: "on_hold", expiryTime: at(-2 * HOUR).toISOString() };
+    };
+    expect(await run()).toMatchObject({ asked: 1, repaired: 0 });
+    expect(await row()).toMatchObject({ status: "active", cause: "test", nextCheckAt: null });
+    expect(await plan()).toBe("family");
+  });
+
+  it("lets a refund that arrives during the question win, however old the store dates it", async () => {
+    await stored("grace", at(-2 * HOUR));
+    says["token-1"] = async () => {
+      await refundEntitlement(purchase("token-1", at(-2 * HOUR), { effectiveAt: at(-200 * DAY).toISOString(), cause: "refund" }));
+      return { state: "expired", expiryTime: at(-2 * HOUR).toISOString() };
+    };
+    await run();
+    expect(await row()).toMatchObject({ status: "refunded", cause: "refund" });
+    await prisma.refundedPurchase.deleteMany();
+  });
+
+  it("writes nothing of a refund read from an answer that the row has moved past", async () => {
+    await stored("active", at(DAY));
+    const seen = await row();
+    const refund = { ...purchase("token-1", at(DAY)), effectiveAt: now.toISOString(), cause: "refund" };
+    await stored("active", at(2 * DAY), { effectiveAt: at(-2000).toISOString() });
+    for (const ifStill of [seen, null]) await expect(refundEntitlement({ ...refund, ifStill })).rejects.toThrow(AnswerOvertaken);
+    expect(await prisma.refundedPurchase.count()).toBe(0);
+    expect(await plan()).toBe("family");
+    expect(await refundEntitlement({ ...refund, ifStill: await row() })).toBe(familyId);
+    expect(await plan()).toBeNull();
+    await prisma.refundedPurchase.deleteMany();
+  });
+
+  it("keeps counting the silence when Google repeats what we knew without a date", async () => {
+    await stored("on_hold", at(-2 * HOUR));
+    const before = await row();
+    says["token-1"] = { state: "on_hold", expiryTime: null };
+    expect(await run()).toMatchObject({ asked: 1, unchanged: 1 });
+    expect((await row()).storeNewsAt).toEqual(before.storeNewsAt);
+    expect((await row()).nextCheckAt).not.toBeNull();
   });
 
   it("acknowledges a payment Google still waits to hear about", async () => {
@@ -152,6 +198,18 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     says["token-1"] = { acknowledgementState: "pending" };
     await run();
     expect(acknowledged).toEqual(["token-1"]);
+  });
+
+  it.each([
+    [new PlayUnavailable("transport:POST /tokens/token-1:acknowledge"), "transport"],
+    [new Error("failed for token-1"), "error"],
+  ])("gives the plan back and never logs the reference when telling Google fails", async (error, reason) => {
+    await stored("on_hold", at(-2 * HOUR));
+    says["token-1"] = { acknowledgementState: "pending" };
+    const failing: PlayClient = { ...play, acknowledgeSubscription: async () => { throw error; } };
+    expect(await runBillingRecheck({ google_play: failing }, () => now, log)).toMatchObject({ repaired: 1 });
+    expect(log).toHaveBeenCalledWith("billing.recheck.acknowledge_failed", { productId: "family.monthly", reason });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("token-1");
   });
 
   it("keeps the reference encrypted, and refuses one that does not open or belongs to another row", async () => {
@@ -271,13 +329,23 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     const bought = (state: "active" | "grace" | "on_hold", end: Date) =>
       grantEntitlement({ ...purchase("100", end, { source: "app_store", periodRef: "100", periodStart: new Date(end.getTime() - 30 * DAY).toISOString() }), state });
     let answer: VerifiedPurchase | Error;
+    let meanwhile: (() => Promise<unknown>) | undefined;
     let askedApple: string[];
     const apple = async (ref: string) => {
       askedApple.push(ref);
+      await meanwhile?.();
       if (answer instanceof Error) throw answer;
       return answer;
     };
-    beforeEach(() => { askedApple = []; });
+    beforeEach(async () => {
+      askedApple = [];
+      meanwhile = undefined;
+      await prisma.refundedPurchase.deleteMany();
+    });
+    const ask = () => runBillingRecheck({ google_play: play, app_store: apple }, () => now, log);
+    const paidAgain = (extra: object) => grantEntitlement({
+      ...purchase("100", at(28 * DAY), { source: "app_store", periodRef: "101", periodStart: at(-2 * DAY).toISOString(), ...extra }), state: "active",
+    });
 
     it("gives the plan back when the family paid, without telling Google anything", async () => {
       await bought("on_hold", at(-2 * HOUR));
@@ -306,6 +374,67 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       expect(log).toHaveBeenCalledWith("billing.recheck.unresolved", expect.objectContaining({ source: "app_store", reason: error.reason }));
     });
 
+    it("lets an end that arrives during the question win", async () => {
+      await bought("grace", at(-2 * HOUR));
+      answer = month("100", at(DAY), { state: "grace" });
+      meanwhile = () => revokeEntitlement({
+        ...purchase("100", at(-2 * HOUR), { source: "app_store", periodRef: "100", effectiveAt: at(-2000).toISOString() }), state: "expired",
+      });
+      expect(await ask()).toMatchObject({ asked: 1, repaired: 0, unchanged: 1 });
+      expect(await row()).toMatchObject({ status: "expired", cause: "test" });
+    });
+
+    it.each(["during the question", "before it"])("a refund that Apple took back %s stays taken back", async (when) => {
+      await bought("grace", at(-2 * HOUR));
+      await paidAgain({ effectiveAt: at(-DAY).toISOString() });
+      await prisma.familyPurchase.updateMany({ data: { nextCheckAt: at(-1000) } });
+      const reversal = () => paidAgain({ effectiveAt: at(-2000).toISOString(), reversesRefund: true });
+      if (when === "before it") {
+        await reversal();
+        await prisma.familyPurchase.updateMany({ data: { nextCheckAt: at(-1000) } });
+      } else meanwhile = reversal;
+      // Apple's answer is from before the reversal.
+      answer = month("101", at(28 * DAY), { state: "refunded", refundedAt: at(-60_000).getTime() });
+      expect(await ask()).toMatchObject({ asked: 1, repaired: 0, unchanged: 1, unresolved: 0 });
+      expect(await plan()).toBe("family");
+      expect(await prisma.refundedPurchase.findMany()).toEqual([expect.objectContaining({ reversed: true })]);
+    });
+
+    it("a long queue in one store leaves room for the other", async () => {
+      await bought("grace", at(-2 * HOUR));
+      const mine = await row();
+      await prisma.familyPurchase.update({ where: { id: mine.id }, data: { nextCheckAt: at(-1000) } });
+      // Never asked before, so they come first, and none of them can be asked now.
+      await prisma.familyPurchase.createMany({ data: Array.from({ length: MAX_PER_RUN + 1 }, (_, i) => ({
+        ...mine, heldCoverage: undefined, id: undefined, source: "google_play", storeRefHash: hashStoreRef(`token-${i}`), storeRefEnc: encryptSecret(`token-${i}`), nextCheckAt: null,
+      })) });
+      for (let i = 0; i <= MAX_PER_RUN; i++) says[`token-${i}`] = new PlayUnavailable("verify_status_503");
+      answer = month("101", at(28 * DAY));
+      expect(await ask()).toMatchObject({ asked: 4, repaired: 1, unresolved: 3 });
+      expect(askedApple).toEqual(["100"]);
+    });
+
+    it("Google refunds that wait leave room for Apple in the same hour", async () => {
+      await bought("grace", at(-2 * HOUR));
+      const mine = await row();
+      const tokens = Array.from({ length: MAX_PER_RUN + 1 }, (_, i) => `token-${i}`);
+      await prisma.familyPurchase.createMany({ data: tokens.map((token) => ({
+        ...mine, heldCoverage: undefined, id: undefined, source: "google_play", expiresAt: at(200 * DAY), storeRefHash: hashStoreRef(token), storeRefEnc: encryptSecret(token),
+      })) });
+      await prisma.unansweredRefund.deleteMany();
+      for (const token of tokens) await keepUnansweredRefund({ storeRef: token, orderHash: hashStoreRef("order-1"), refundedAt: at(0).toISOString() }, at(-2 * HOUR));
+      answer = month("101", at(28 * DAY));
+      await ask();
+      expect([askedApple, asked.length]).toEqual([["100"], MAX_PER_RUN / 2]);
+      await prisma.unansweredRefund.deleteMany();
+    });
+
+    it("asks nothing of a store that is named but missing", async () => {
+      await bought("grace", at(-2 * HOUR));
+      expect(await runBillingRecheck({ google_play: play, app_store: undefined }, () => now, log)).toMatchObject({ asked: 0 });
+      expect((await row()).nextCheckAt).toBeNull();
+    });
+
     it("a store that is down does not hold up the other one", async () => {
       for (let i = 0; i < 4; i++) {
         await stored("grace", at(-2 * HOUR), {}, `token-${i}`);
@@ -327,6 +456,7 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     const YEAR_END = 200 * DAY;
     const hash = hashStoreRef("token-1");
     const refund = (order: string | null = "order-1") => ({ storeRef: "token-1", orderHash: order && hashStoreRef(order), refundedAt: at(0).toISOString() });
+    const heard = (periodRef: string) => stored("active", at(YEAR_END), { periodRef, effectiveAt: now.toISOString() });
     const kept = () => prisma.unansweredRefund.findMany();
     const down = new PlayUnavailable("verify_status_503");
     const report = () => reportUnansweredRefunds(now, log);
@@ -396,6 +526,48 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       await run();
       expect([asked, await kept()]).toEqual([[], []]);
       expect(await prisma.refundedPurchase.count()).toBe(1);
+    });
+
+    it("that named no order does not wait for ever when no family has the purchase, and holds for the first order", async () => {
+      await prisma.family.deleteMany();
+      await keepUnansweredRefund(refund(null), at(-25 * HOUR));
+      await run();
+      expect([asked, await kept()]).toEqual([[], []]);
+      await report();
+      expect(log).not.toHaveBeenCalledWith("billing.refund_unanswered", expect.anything());
+      familyId = await newFamily();
+      expect((await heard("order-1")).state).toBe("refunded");
+      now = at(1000);
+      expect((await heard("order-1")).state).toBe("refunded");
+      expect(await plan()).toBeNull();
+      now = at(1000);
+      expect((await heard("order-2")).state).toBe("active");
+    });
+
+    it("that named no order is a refund of the order we know, when Google no longer knows the purchase", async () => {
+      await keepUnansweredRefund(refund(null), at(-2 * HOUR));
+      says["token-1"] = new PurchaseRejected("verify_status_410");
+      await run();
+      expect(await plan()).toBeNull();
+      now = at(1000);
+      expect((await heard("order-1")).state).toBe("refunded");
+    });
+
+    it("waits when the family pays while Google is being asked, and is asked about again", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      says["token-1"] = async () => {
+        await stored("active", at(YEAR_END), { periodRef: "order-2", effectiveAt: at(-2000).toISOString() });
+        return { periodRef: "order-1", expiryTime: at(YEAR_END).toISOString() };
+      };
+      await run();
+      expect(await plan()).toBe("family");
+      expect(await kept()).toHaveLength(1);
+      expect(log).toHaveBeenCalledWith("billing.refund.unresolved", { reason: "overtaken" });
+      says["token-1"] = { periodRef: "order-2", expiryTime: at(YEAR_END).toISOString() };
+      now = at(DAY);
+      await run();
+      expect(await plan()).toBe("family");
+      expect(await kept()).toEqual([]);
     });
 
     it("stays and is counted when the reference cannot be opened", async () => {
