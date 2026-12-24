@@ -300,7 +300,7 @@
     <string name="overlay_part2_title">Tetingkap timbul latar belakang dan skrin kunci</string>
     <string name="overlay_part2_why">Papar di atas apl lain sudah dihidupkan. Kini benarkan tetingkap timbul latar belakang dan Papar pada Skrin kunci supaya skrin OSRA dapat dipaparkan walaupun telefon dikunci.</string>
     <string name="overlay_part2_button">Benarkan tetingkap timbul dan skrin kunci</string>
-    <string name="notification_paused_internet_body">Apl luar talian masih berfungsi semasa internet dihentikan sementara.</string>
+    <string name="notification_paused_internet_body">Apl luar talian dan apl yang sentiasa dibenarkan oleh ibu bapa anda masih berfungsi.</string>
     <string name="lock_always_allowed_heading">Sentiasa dibenarkan</string>
     <string name="lock_emergency_call">Panggilan kecemasan</string>
     <string name="c02_paused_title">%1$s dihentikan sementara</string>

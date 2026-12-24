@@ -609,6 +609,8 @@ class CommandDispatcher @Inject constructor(
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
+                // Closed, the notice cuts the sentence after one line; opened, it shows all of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_paused_internet_body)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setOngoing(true)

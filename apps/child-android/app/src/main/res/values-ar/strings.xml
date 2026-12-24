@@ -355,7 +355,7 @@
     <string name="lock_locked_body">سيُفتح القفل عندما يسمح أهلك بذلك.</string>
     <string name="lock_paused_internet_title">أوقف أهلك الإنترنت مؤقتًا</string>
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
-    <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
+    <string name="notification_paused_internet_body">ما زالت تعمل التطبيقات التي لا تحتاج إلى إنترنت والتطبيقات التي يسمح بها أهلك دائمًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
     <string name="lock_emergency_call">مكالمة طوارئ</string>
 
