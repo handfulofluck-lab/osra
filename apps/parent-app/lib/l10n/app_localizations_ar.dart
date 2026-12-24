@@ -1580,6 +1580,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).';
 
   @override
+  String get appInfoOffTitle => 'لا تصل قائمة التطبيقات ولا وقت الشاشة';
+
+  @override
+  String get appInfoOffBody =>
+      'لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.';
+
+  @override
   String get appPickerIosEmptyTitle => 'لم تُختر أي تطبيقات بعد';
 
   @override
@@ -7094,4 +7105,37 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.';
+
+  @override
+  String get alertReviewSeeMessage => 'عرض الرسالة';
+
+  @override
+  String get alertReviewUpdated =>
+      'تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.';
+
+  @override
+  String get alertReviewOffline =>
+      'تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailed => 'تعذّر تأكيد المراجعة. حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 }
