@@ -388,7 +388,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [rows1, rows2, home1, home2, wake1, wake2, dark, calls1, calls2, other1, other2]
+        code: [rows1, home1, home2, home3, panel1, panel2]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
