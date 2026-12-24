@@ -48,7 +48,7 @@ beforeEach(async () => {
   vi.stubEnv("AI_ENGINE_URL", "");
   w = { enabled: true, version: 3, consent: "consent-1", rules: rulesRow(), flavour: "play", legacyFullSeenAt: null };
   prismaMock.child.findUnique.mockImplementation(async () => ({
-    id: "child-1", familyId: "fam-1", birthYear: 2012, displayName: "Omar",
+    id: "child-1", familyId: "fam-1", birthYear: 2012, birthDate: new Date("2012-06-15T00:00:00Z"), displayName: "Omar",
     family: { timezone: "Asia/Dubai", region: "US", incomingPreviewsEnabled: w.enabled, incomingPreviewsVersion: w.version },
     ruleSet: w.rules,
   }));
@@ -419,7 +419,7 @@ describe("training data (TF1)", () => {
     prismaMock.socialEvent.findUnique.mockResolvedValue({
       id: "ev-1", childId: "child-1", app: "whatsapp", previewCipher: encryptSnippet("made up"), concernTypes: ["grooming"], severity: "critical",
       modelVersion: null, lang: null, topCategory: null, topScore: null, cutoff: null, path: null, origin,
-      child: { id: "child-1", familyId: "fam-1", birthYear: 2005 },
+      child: { id: "child-1", familyId: "fam-1", birthDate: new Date("2005-06-15T00:00:00Z") },
     });
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
     prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(vote);
@@ -439,7 +439,7 @@ describe("training data (TF1)", () => {
       id, socialEventId: `ev-${id}`, parentId: "parent-1", childId: "child-1", familyId: "fam-1", verdict: "concerning",
       messageCipher: encryptSnippet(`made up ${id}`), app: "whatsapp", concernTypes: [], modelVersion: null, lang: null, topCategory: null,
       topScore: null, cutoff: null, path: null, severity: "warning", consentTextVersion: "v1",
-      child: { birthYear: 2005, family: { region: "US" } }, socialEvent: { origin },
+      child: { birthDate: new Date("2005-06-15T00:00:00Z"), family: { region: "US" } }, socialEvent: { origin },
     });
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample("a", null), sample("b", "play_preview")]);

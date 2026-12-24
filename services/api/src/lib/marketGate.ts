@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { ageBounds } from "./childAge.js";
 import { isValidTimeZone } from "./digestSchedule.js";
 
 /**
@@ -35,10 +36,10 @@ export const CHAT_CHECK_RELEASED_MARKETS: readonly Market[] = Object.freeze([]);
 /** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
 export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
 
-/** The year difference from which a child may already be a legal adult (only the birth year is stored). */
-export const ADULT_YEAR_DIFFERENCE = 18;
-/** The year difference up to which a child may still be under 13. */
-const UNDER_13_YEAR_DIFFERENCE = 13;
+/** Protection ends on this birthday (Terms section 3). */
+export const ADULT_AGE = 18;
+/** The US under-13 block ends on this birthday. */
+const US_CONSENT_AGE = 13;
 
 /**
  * Whether the gates apply. They do in every `NODE_ENV=production` stack except staging and load test, which
@@ -131,29 +132,41 @@ export function aiModelLearningReleased(
 /** Neutral codes: neither says why, because the answer also reaches the child's phone. */
 export type ChildGateReason = "not_yet_available" | "monitoring_ended";
 
+/** The family's zone, or null while only the column's default is there. */
+export function familyZone(signals: Pick<MarketSignals, "timezone" | "timezoneSource">): string | null {
+  const set = signals.timezoneSource === "device" || signals.timezoneSource === "parent";
+  return set ? signals.timezone ?? null : null;
+}
+
 /**
  * Whether OSRA may process this child's data at all.
- * - A child who may be a legal adult is closed (Terms section 3). With only a birth year stored, that is from
- *   1 January of the year they turn 18.
- * - A child who may be under 13 is closed when any signal says US (Schedule 3, D2). The signals need not
+ * - A child without a date of birth is closed: the date is never guessed.
+ * - A child is closed from the start of their 18th birthday (Terms section 3).
+ * - A child under 13 is closed when any signal says US (Schedule 3, D2). The signals need not
  *   agree: a US time zone on an "OTHER" family is enough.
+ * The day is the one in the family's time zone. A family without a set zone gets the safe side of both rules.
  */
 export function childGate(
-  birthYear: number | null | undefined,
+  birthDate: Date | null | undefined,
   signals: MarketSignals,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
 ): ChildGateReason | null {
   if (!releaseGatesEnforced(env)) return null;
-  const years = typeof birthYear === "number" && Number.isInteger(birthYear) && birthYear > 0
-    ? now.getUTCFullYear() - birthYear
-    : null;
-  if (years !== null && years >= ADULT_YEAR_DIFFERENCE) return "monitoring_ended";
+  const age = ageBounds(birthDate, familyZone(signals), now);
+  if (age === null) return "not_yet_available";
+  if (age.oldest >= ADULT_AGE) return "monitoring_ended";
   const mayBeUs = signals.region?.trim().toUpperCase() === "US" || zoneMarket(signals) === "US";
-  if (mayBeUs && !US_UNDER_13_PAIRING_RELEASED && (years === null || years <= UNDER_13_YEAR_DIFFERENCE)) {
+  if (mayBeUs && !US_UNDER_13_PAIRING_RELEASED && age.youngest < US_CONSENT_AGE) {
     return "not_yet_available";
   }
   return null;
+}
+
+/** Whether the family's zone alone closes this child: without it the child would be open. */
+export function closedByTimeZone(birthDate: Date | null, family: MarketSignals): boolean {
+  return childGate(birthDate, family) !== null
+    && childGate(birthDate, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
 }
 
 /** [childGate] for a stored child. A child or family that cannot be read is closed. */
@@ -165,20 +178,48 @@ export async function childGateFor(
   if (!releaseGatesEnforced()) return null;
   const child = await db.child.findUnique({
     where: { id: childId },
-    select: { birthYear: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+    select: { birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
   });
   if (!child?.family) return "not_yet_available";
-  return childGate(child.birthYear, child.family, now);
+  return childGate(child.birthDate, child.family, now);
 }
 
-/** Whether [childGate] would close this child if the given year were stored. */
-export async function birthYearClosesChild(childId: string, birthYear: number, now: Date = new Date()): Promise<boolean> {
-  if (!releaseGatesEnforced()) return false;
+/**
+ * How protection ended for a child the age gate closes, or null when that is no real end: a child without a date of
+ * birth, or one who was never open. `lib/consent.ts` explains the kinds.
+ */
+export async function gateEndKind(childId: string, reason: ChildGateReason): Promise<"final" | "pause" | null> {
   const child = await prisma.child.findUnique({
     where: { id: childId },
-    select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
+    select: { birthDate: true, protectionEndConfirmedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
   });
-  return childGate(birthYear, child?.family ?? { region: null, timezone: null, timezoneSource: null }, now) !== null;
+  if (!child?.family) return null;
+  if (child.protectionEndConfirmedAt) return "final";
+  if (child.family.timezoneSource === "device" && closedByTimeZone(child.birthDate, child.family)) return "pause";
+  return reason === "monitoring_ended" ? "final" : null;
+}
+
+/** Longer than every silent time a device may have (six hours on an iPhone). */
+const BIRTHDAY_GRACE_MS = 12 * 3_600_000;
+
+/**
+ * For each child: "closed", or when protection last started again. A child that isn't in the map never stopped.
+ * A birthday can open a child too, and nobody writes that down: for the first hours it counts as starting now.
+ */
+export async function gateRunningSince(childIds: string[], now: Date): Promise<Map<string, Date | "closed">> {
+  const result = new Map<string, Date | "closed">();
+  const children = await prisma.child.findMany({
+    where: { id: { in: childIds } },
+    select: { id: true, birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  const known = new Map((children ?? []).map((c) => [c.id, c]));
+  for (const id of childIds) {
+    const child = known.get(id);
+    if (releaseGatesEnforced() && (!child?.family || childGate(child.birthDate, child.family, now) !== null)) result.set(id, "closed");
+    else if (child?.family && childGate(child.birthDate, child.family, new Date(now.getTime() - BIRTHDAY_GRACE_MS)) !== null) result.set(id, now);
+    else if (child?.protectionRestartedAt) result.set(id, child.protectionRestartedAt);
+  }
+  return result;
 }
 
 /** Every rule key that lets a phone read chat text. Kept equal to the agent's `MonitoredApps.APP_KEYS` plus SMS. */

@@ -805,7 +805,7 @@ describe("device JWT compatibility (spec §14.1)", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: deviceHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe("parent_role_required");
