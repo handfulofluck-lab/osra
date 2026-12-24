@@ -106,6 +106,7 @@ describe("family timezone source (ADR-0020)", () => {
 
   it("PATCH /family/me sets the parent's choice and source=parent; an invalid zone is refused", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue({ region: "OTHER", timezone: "UTC", timezoneSource: "default", children: [] });
     prismaMock.family.update.mockResolvedValue({ id: "fam-1", timezone: "Asia/Dubai", timezoneSource: "parent" });
 
     const ok = await app.inject({ method: "PATCH", url: "/v1/family/me", headers: authHeader(app), payload: { timezone: "Asia/Dubai" } });

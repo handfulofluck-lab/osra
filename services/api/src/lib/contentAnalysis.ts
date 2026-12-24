@@ -48,14 +48,14 @@ function aiVerdictFrom(data: unknown): Verdict | null {
   return { flagged: d.flagged, severity, concernTypes };
 }
 
-async function analyzeContentWithAi(text: string, context: "search" | "web", childAge: number | undefined, rejectRedirects: boolean): Promise<Pick<ContentAnalysis, "verdict" | "adultConfidence">> {
+async function analyzeContentWithAi(text: string, context: "search" | "web", rejectRedirects: boolean): Promise<Pick<ContentAnalysis, "verdict" | "adultConfidence">> {
   const base = process.env.AI_ENGINE_URL;
   if (!base) return { verdict: null };
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context, ...(childAge !== undefined ? { child_age: childAge } : {}) }),
+      body: JSON.stringify({ text, context }),
       ...(rejectRedirects ? { redirect: "error" } : {}),
       signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     });
@@ -124,14 +124,13 @@ async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<
 export async function analyzeContentCapture(params: {
   text: string;
   context: "search" | "web";
-  childAge: number | undefined;
   familyId: string;
   timeZone: string;
   qa: StagingQaModel | null;
   log?: FastifyRequest["log"];
   rejectRedirects?: boolean;
 }): Promise<ContentAnalysis> {
-  const { text, context, childAge, familyId, timeZone, qa, log } = params;
+  const { text, context, familyId, timeZone, qa, log } = params;
   const now = new Date();
   const reservation = qa?.allChildren
     ? await reserveStagingAiCall(familyId, localDay(now, timeZone), now)
@@ -151,6 +150,6 @@ export async function analyzeContentCapture(params: {
   if (stagingOrInvalidBroadFlag) {
     return { verdict: null, attempted: false };
   }
-  const result = await analyzeContentWithAi(text, context, childAge, params.rejectRedirects === true);
+  const result = await analyzeContentWithAi(text, context, params.rejectRedirects === true);
   return { ...result, attempted: Boolean(process.env.AI_ENGINE_URL) };
 }
