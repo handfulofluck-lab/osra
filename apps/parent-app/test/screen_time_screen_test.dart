@@ -471,8 +471,17 @@ void main() {
           reason: '+$m means nothing on top of no limit');
     }
     expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsNothing);
+    expect(find.text(en.stAddTimeHeader), findsNothing, reason: 'no empty "Add time" card');
     expect(find.byKey(const ValueKey('screenTimePause')), findsOneWidget);
     expect(find.text(en.commandPauseInternet), findsOneWidget);
+  });
+
+  testWidgets('S29b Pause internet stands outside the "Add time" card', (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 120, weekend: 120)));
+    expect(find.text(en.stAddTimeHeader), findsOneWidget);
+    final pause = find.byKey(const ValueKey('screenTimePause'));
+    expect(pause, findsOneWidget);
+    expect(find.ancestor(of: pause, matching: find.byType(Card)), findsNothing);
   });
 
   testWidgets('S30 the ring is drawn only when today has a limit', (tester) async {

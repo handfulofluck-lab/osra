@@ -4,3 +4,5 @@
 - Insights starts with today's recorded time against the limit and the apps that have their own limit, then the 7, 14 or 30 day total and trend. The timeline, time by app, web, calls and texts, and social parts are named rows that say their main fact and open in place. Screen time and web history is a named row instead of an icon.
 - No figure is worked out differently and no setting or permission changed. Every new text is in all seven languages.
 - An alert says its whole title and text in every language, and the social counts are no longer cut at the largest text size.
+- Screen time: Pause internet has its own place on the page, and the "Add time" card shows only when today has a limit. The button does the same as before.
+- A device with a known iPhone system version reads "iOS 27.2.1", not "iPhone 27.2.1".

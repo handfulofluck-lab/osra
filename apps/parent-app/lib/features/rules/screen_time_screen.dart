@@ -364,53 +364,41 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     return [
       _TodayRing(summary: timeSummary),
       const SizedBox(height: AppSpace.sm),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.stAddTimeHeader, style: Theme.of(context).textTheme.titleMedium),
-              RulesBehindBanner(childId: _childId),
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.sm,
-                children: [
-                  // #1677 finding 3: the home card's choices, so a parent sees the same set in both
-                  // places. "Rest of today" is deliberately absent until the lead says what it grants.
-                  // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
-                  // reads "+60" here and "+1 h" on the other screen.
-                  // Hidden when today already has no limit, like "Rest of today" below: more time on
-                  // top of no limit means nothing. Pause internet stays.
-                  if (limit > 0)
+      RulesBehindBanner(childId: _childId),
+      // The whole card is hidden when today already has no limit: more time on top of no limit means nothing.
+      if (limit > 0) ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.stAddTimeHeader, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    // #1677 finding 3: the home card's choices, so a parent sees the same set in both
+                    // places. "Rest of today" is deliberately absent until the lead says what it grants.
+                    // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
+                    // reads "+60" here and "+1 h" on the other screen.
                     for (final minutes in const [15, 30, 60, 120])
-                      OutlinedButton(
-                        key: ValueKey('screenTimeAdd$minutes'),
-                        style: buttonStyle,
-                        onPressed: _granting ? null : () => _grant(minutes),
-                        child: Text(switch (minutes) {
-                          15 => l10n.homeBonusPlus15,
-                          30 => l10n.homeBonusPlus30,
-                          60 => l10n.homeBonusPlus1h,
-                          _ => l10n.homeBonusPlus2h,
-                        }),
-                      ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('screenTimePause'),
-                    style: buttonStyle,
-                    onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
-                        ? null
-                        : () => _togglePause(paused),
-                    icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
-                    label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
-                  ),
-                ],
-              ),
-              // #1677 (Claude 23:01): the fifth choice, full width. A 1440 bonus on the existing route,
-              // which lifts today's limit only — bedtime and blocked apps are separate rules and stay on.
-              // Hidden when today is already unlimited, since removing a limit that is not there is noise.
-              if (limit > 0) ...[
+                        OutlinedButton(
+                          key: ValueKey('screenTimeAdd$minutes'),
+                          style: buttonStyle,
+                          onPressed: _granting ? null : () => _grant(minutes),
+                          child: Text(switch (minutes) {
+                            15 => l10n.homeBonusPlus15,
+                            30 => l10n.homeBonusPlus30,
+                            60 => l10n.homeBonusPlus1h,
+                            _ => l10n.homeBonusPlus2h,
+                          }),
+                        ),
+                  ],
+                ),
+                // #1677 (Claude 23:01): the fifth choice, full width. A 1440 bonus on the existing route,
+                // which lifts today's limit only — bedtime and blocked apps are separate rules and stay on.
                 const SizedBox(height: AppSpace.sm),
                 SizedBox(
                   width: double.infinity,
@@ -427,7 +415,24 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   ),
                 ),
               ],
-            ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+      ],
+      // Its own button, because pausing is not a way to add time. Inset to line up with the cards.
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const ValueKey('screenTimePause'),
+            style: buttonStyle,
+            onPressed: _pausing || ref.watch(internetPostingProvider(_childId))
+                ? null
+                : () => _togglePause(paused),
+            icon: Icon(paused ? Icons.wifi : Icons.wifi_off),
+            label: Text(paused ? l10n.commandResumeInternet : l10n.commandPauseInternet),
           ),
         ),
       ),

@@ -1154,7 +1154,7 @@ void main() {
         );
 
         expect(formatDevicePlatformLabel('android', '16'), 'Android 16');
-        expect(formatDevicePlatformLabel('ios', '18'), 'iPhone 18');
+        expect(formatDevicePlatformLabel('ios', '18'), 'iOS 18');
         expect(formatDevicePlatformLabel('', '16'), '16');
         expect(formatDevicePlatformLabel('  ', ''), '');
         expect(formatDevicePlatformLabel('android', ''), 'Android');
@@ -1181,14 +1181,14 @@ void main() {
         // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
         expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
-        // Scroll to the second device card to verify iPhone 18 label.
+        // Scroll to the second device card to verify iOS 18 label.
         await tester.scrollUntilVisible(
-          find.textContaining('iPhone 18'),
+          find.textContaining('iOS 18'),
           200,
           scrollable: verticalScrollable,
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('iPhone 18'), findsOneWidget);
+        expect(find.textContaining('iOS 18'), findsOneWidget);
 
         // Switch to Alerts tab and verify AlertTile never cuts its title.
         final alertsTabFinder = find.text(l10n.tabAlerts);
