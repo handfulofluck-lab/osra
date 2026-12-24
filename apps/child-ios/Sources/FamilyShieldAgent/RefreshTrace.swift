@@ -12,6 +12,7 @@ enum RefreshTrace {
         case appsApplied = "apps_applied"
         case groupsApplied = "groups_applied"
         case webFilterApplied = "web_filter_applied"
+        case permissionCheckPassed = "permission_check_passed"
         case schedulesApplied = "schedules_applied"
         case dailyFilesWritten = "daily_files_written"
         case applyFinished = "apply_finished"

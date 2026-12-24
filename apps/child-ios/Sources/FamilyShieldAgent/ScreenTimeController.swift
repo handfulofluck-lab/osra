@@ -154,6 +154,7 @@ public final class ScreenTimeController {
                        blockedDomains: rules.webFilter.blockedDomains)
         RefreshTrace.note(.webFilterApplied)
         guard ensureAuthorized(#function) else { throw ApplyError.notAuthorized }
+        RefreshTrace.note(.permissionCheckPassed)
         var refused: [String] = []
         if let start = parseHHMM(rules.screenTime.bedtimeStart), let end = parseHHMM(rules.screenTime.bedtimeEnd) {
             do {

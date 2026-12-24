@@ -172,6 +172,34 @@ final class ScreenTimeStartTests: XCTestCase {
         XCTAssertEqual(told, [false, true])
     }
 
+    /// A call that never comes back and holds its own thread for good. The refresh still ends, the last step reached stays
+    /// readable, later refreshes end at once, and a new app process (a new runner) applies the rules.
+    func testACallThatNeverReturnsCannotHoldTheRefresh() async {
+        StubProtocol.response = (200, rules)
+        func refresh(_ runner: ApplyRunner, _ apply: @escaping RuleSyncer.Apply) async -> TimeInterval {
+            let start = Date()
+            _ = await RuleSyncer.syncNow(client: RuleSyncClient(session: StubProtocol.session), refreshHelplines: false,
+                                         apply: apply, runner: runner, applyWithin: 0.5, reportApplied: { _, _ in 202 })
+            return Date().timeIntervalSince(start)
+        }
+        let runner = ApplyRunner()
+        let first = await refresh(runner) { _ in
+            RefreshTrace.note(.appsApplied)
+            while true { Thread.sleep(forTimeInterval: 60) }
+        }
+        XCTAssertLessThan(first, 10)
+        XCTAssertEqual(RefreshTrace.stages(), ["rules_stored", "apply_started", "apps_applied", "apply_stalled"])
+        XCTAssertTrue(RuleStore.applyOwed())
+
+        let second = await refresh(runner) { _ in XCTFail("a second apply beside the stuck one") }
+        XCTAssertLessThan(second, 10)
+        XCTAssertNil(RuleStore.appliedRulesVersion())
+
+        _ = await refresh(ApplyRunner()) { _ in }
+        XCTAssertEqual(RuleStore.appliedRulesVersion(), 5)
+        XCTAssertFalse(RuleStore.applyOwed())
+    }
+
     /// Two refreshes at once: the second waits, and its rules are the ones written last.
     func testASecondApplyWaitsForAFastOne() async throws {
         let runner = ApplyRunner()

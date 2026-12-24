@@ -79,7 +79,7 @@ final class RuleRefreshStagesTests: XCTestCase {
         XCTAssertEqual(RuleStore.unscheduled(), [])
         let trace = RefreshTrace.stages()
         XCTAssertTrue(trace.isSuperset(of: ["rules_stored", "apply_started", "apply_refused"]), "\(trace)")
-        XCTAssertTrue(trace.isDisjoint(with: ["permission_approved", "daily_files_written", "apply_finished"]), "\(trace)")
+        XCTAssertTrue(trace.isDisjoint(with: ["permission_approved", "permission_check_passed", "daily_files_written", "apply_finished"]), "\(trace)")
         let store = try files()
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.lockURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.stateURL.path))
