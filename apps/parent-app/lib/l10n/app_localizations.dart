@@ -1422,6 +1422,12 @@ abstract class AppLocalizations {
   /// **'Map preview'**
   String get mapPreview;
 
+  /// No description provided for @mapLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the map.'**
+  String get mapLoadFailed;
+
   /// No description provided for @locationHistoryLoadFailed.
   ///
   /// In en, this message translates to:
@@ -2687,6 +2693,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The list appears after the child device\'s next check-in (up to 15 minutes).'**
   String get installedAppsEmptyHint;
+
+  /// #442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not receiving apps and screen time'**
+  String get appInfoOffTitle;
+
+  /// #442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.'**
+  String get appInfoOffBody;
+
+  /// #442: added under appInfoOffBody when an earlier list is still shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The apps shown here are from the last time the list was sent, so it may be out of date.'**
+  String get appInfoOffOlderList;
 
   /// No description provided for @appPickerIosEmptyTitle.
   ///
@@ -10765,6 +10789,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// While the server is asked to mark an alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Marking as reviewed…'**
+  String get alertReviewPending;
+
+  /// The review was refused because one more message was flagged in the same alert (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Another message was flagged. Review it to clear this alert.'**
+  String get alertReviewNewMessage;
+
+  /// Button in the notice about another flagged message. Scrolls up to that message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'See message'**
+  String get alertReviewSeeMessage;
+
+  /// The review was refused because the alert changed, with no new message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'This alert was updated. Check it again before marking it as reviewed.'**
+  String get alertReviewUpdated;
+
+  /// This guardian may answer but may not mark alerts as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. Ask your family owner to let you mark alerts as reviewed.'**
+  String get alertReviewNotAllowed;
+
+  /// The review could not be sent: no connection (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Check your connection and try again.'**
+  String get alertReviewOffline;
+
+  /// The server refused the review because of too many requests (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests right now. Wait a little and try again.'**
+  String get alertReviewRateLimited;
+
+  /// The server failed to mark the alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Try again.'**
+  String get alertReviewFailed;
+
+  /// The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
+  String get alertReviewFailedAnswerSaved;
 }
 
 class _AppLocalizationsDelegate
