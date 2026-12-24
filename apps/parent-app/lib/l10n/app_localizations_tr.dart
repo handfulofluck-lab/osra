@@ -3381,6 +3381,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleGeneric => 'Uyarı';
 
   @override
+  String get alertPushTitleGeneric => 'OSRA uyarısı';
+
+  @override
   String get alertPushBodyGeneric =>
       'Ayrıntıları görmek için OSRA\'yı açın.\nAilenizi her an koruyoruz.';
 
