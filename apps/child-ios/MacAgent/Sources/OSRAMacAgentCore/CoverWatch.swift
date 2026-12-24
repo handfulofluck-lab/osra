@@ -12,8 +12,16 @@ public actor CoverWatch {
         var isChildOnScreen: () -> Bool
         var identity: () -> AgentIdentity?
         var send: (Alert, AgentIdentity) async -> SosRules.Outcome
+        /// The time counted so far outlives a restart.
+        var load: () -> Count?
+        var save: (Count?) -> Void
         var now: () -> Date
         var log: (String) -> Void
+    }
+
+    public struct Count: Equatable {
+        var episode: String
+        var missing: TimeInterval
     }
 
     public struct Alert: Equatable {
@@ -39,10 +47,16 @@ public actor CoverWatch {
     private var missing: TimeInterval = 0
     private var lastLook: Date?
     private var wasMissing = false
+    private var raisedFor: String?
     private var waiting: Alert?
     private var lastTry = Date.distantPast
 
-    public init(_ environment: Environment) { self.environment = environment }
+    public init(_ environment: Environment) {
+        self.environment = environment
+        let count = environment.load()
+        episode = count?.episode
+        missing = count?.missing ?? 0
+    }
 
     /// For the report to the parent: true until this Lock or bedtime ends.
     public var hasFailed: Bool { missing >= Self.limit }
@@ -61,23 +75,26 @@ public actor CoverWatch {
             episode = cover?.episode
             missing = 0
             wasMissing = false
+            environment.save(nil)
         }
         let isMissing = cover.map { !$0.isShown } ?? false && environment.isChildOnScreen()
         // Only between two looks that both found nothing, and never the hours the Mac slept.
         if isMissing, wasMissing, let lastLook, case let passed = now.timeIntervalSince(lastLook),
            passed > 0, passed <= 3 * Self.gap {
-            let hadFailed = hasFailed
             missing += passed
-            if hasFailed, !hadFailed { raise() }
+            if let episode { environment.save(Count(episode: episode, missing: missing)) }
         }
+        // After a restart it goes again, and the server knows it by its key.
+        if hasFailed, let episode, raisedFor != episode { raise(episode) }
         wasMissing = isMissing
         lastLook = now
         await sendWaiting(now)
     }
 
-    private func raise() {
+    private func raise(_ episode: String) {
+        guard let identity = environment.identity() else { return }
+        raisedFor = episode
         environment.log("event=screen_not_covered")
-        guard let identity = environment.identity(), let episode else { return }
         waiting = Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode)
         lastTry = .distantPast
     }
@@ -110,6 +127,8 @@ extension CoverWatch.Environment {
                       let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
                 return SosRules.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
             },
+            load: { MacAgentState.coverCount() },
+            save: { MacAgentState.setCoverCount($0) },
             now: { Date() },
             log: log
         )

@@ -10,6 +10,7 @@ final class CoverWatchTests: XCTestCase {
     private var deviceId = "mac-1"
     private var outcome = SosRules.Outcome.delivered
     private var sent: [String] = []
+    private var saved: CoverWatch.Count?
 
     private func makeWatch() -> CoverWatch {
         CoverWatch(CoverWatch.Environment(
@@ -22,6 +23,7 @@ final class CoverWatchTests: XCTestCase {
                 self.sent.append(alert.episode)
                 return self.outcome
             },
+            load: { [unowned self] in self.saved }, save: { [unowned self] in self.saved = $0 },
             now: { [unowned self] in self.clock }, log: { _ in }))
     }
 
@@ -62,6 +64,24 @@ final class CoverWatchTests: XCTestCase {
             await pass(20, watch)
             await pass(5, watch, isShown: true)
         }
+        XCTAssertEqual(sent, ["lock:1"])
+    }
+
+    // Mutant: the time forgotten by a restart, or taken into another Lock.
+    func testTheTimeOutlivesARestart() async {
+        let first = makeWatch()
+        await first.look()
+        await pass(100, first)
+        let second = makeWatch()
+        await second.look()
+        await pass(15, second)
+        XCTAssertEqual(sent, [])
+        await pass(5, second)
+        XCTAssertEqual(sent, ["lock:1"])
+        cover = ScreenDesk.Cover(episode: "lock:2", isShown: false)
+        let third = makeWatch()
+        await third.look()
+        await pass(100, third)
         XCTAssertEqual(sent, ["lock:1"])
     }
 
