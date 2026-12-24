@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import fastifyJwt from "@fastify/jwt";
+import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { deviceHeader } from "./helpers.js";
 
 /**
  * What waits for a phone whose protection has ended, on a real Postgres: each safe command is handed out once, none
@@ -32,8 +35,11 @@ vi.mock("../src/db.js", async () => {
   }
   return { prisma: new PrismaClient({ datasources: { db: { url } } }) };
 });
-vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
-vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn() }));
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
+vi.mock("../src/lib/push/notify.js", async (original) => ({ ...(await original<object>()), wakeDeviceDetached: vi.fn() }));
 
 const { prisma } = await import("../src/db.js");
 const { claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands, peekReleaseCommands } = await import("../src/lib/deviceCommands.js");
@@ -122,5 +128,45 @@ describeDatabase("commands around the end of protection, on real Postgres", () =
     await enqueueDeviceCommand(d.id, "lock");
     await expireCommandsBeforeNewStart(d.childId);
     expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
+  });
+
+  // The server is released before the app, so an installed build without `release=1` must not lose the Unlock.
+  it("an older build gets the Unlock exactly once, with its next allowed read after consent is given again", async () => {
+    const { deviceRoutes } = await import("../src/routes/devices.js");
+    const app = Fastify({ logger: false });
+    await app.register(fastifyJwt, { secret: "test-secret" });
+    await app.register(deviceRoutes, { prefix: "/v1/devices" });
+    const d = await device();
+    const { familyId } = await prisma.child.findUniqueOrThrow({ where: { id: d.childId } });
+    const parent = await prisma.parent.create({
+      data: { familyId, email: "protection-end@example.test", displayName: "Test Parent", passwordHash: "synthetic" },
+    });
+    const consent = (grantedAt: Date, revokedAt: Date | null) => prisma.consentRecord.create({
+      data: { childId: d.childId, parentId: parent.id, jurisdiction: "EU", method: "credit_card", grantedAt, revokedAt },
+    });
+    const read = () => app.inject({
+      method: "GET", url: `/v1/devices/${d.id}/commands?ack=1`,
+      headers: deviceHeader(app, { deviceId: d.id, childId: d.childId, familyId }),
+    });
+    const stored = async () => (await prisma.deviceCommand.findFirstOrThrow({ where: { deviceId: d.id, type: "unlock" } })).status;
+
+    await consent(new Date(Date.now() - 3_600_000), new Date());
+    await enqueueDeviceCommand(d.id, "unlock");
+    const ended = await read();
+    expect(ended.statusCode).toBe(428);
+    expect(ended.json()).toMatchObject({ protectionEnded: true, endKind: "final" });
+    expect(ended.json()).not.toHaveProperty("releaseCommands");
+    expect(await stored()).toBe("pending");
+
+    await expireCommandsBeforeNewStart(d.childId);
+    await consent(new Date(), null);
+    expect(await stored()).toBe("pending");
+    const allowed = await read();
+    expect(allowed.statusCode).toBe(200);
+    expect(types(allowed.json())).toEqual(["unlock"]);
+    const second = await read();
+    expect(second.statusCode).toBe(200);
+    expect(second.json()).toEqual([]);
+    await app.close();
   });
 });
