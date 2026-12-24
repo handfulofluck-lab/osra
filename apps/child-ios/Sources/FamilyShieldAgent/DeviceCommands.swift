@@ -378,7 +378,8 @@ public enum CommandDrainer {
                     result.handled.append(command.type)
                 }
             case .shield(let set):
-                // Perhaps older than the PIN. Without an ack the server offers it again.
+                // Perhaps older than the PIN. No ack: when the report arrives, the server ends an older one and lets a
+                // newer one wait again. By itself it would offer it only three times.
                 if unlockUnknown { continue }
                 let outcome = await shield.shield(set)
                 try? await client.ack(identity, commandId: command.id,
