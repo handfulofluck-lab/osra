@@ -17,8 +17,7 @@
 "sos_expired_body" = "یہ کمپیوٹر بہت دیر تک انٹرنیٹ کے بغیر رہا۔ اگر آپ کو اب بھی مدد چاہیے تو SOS دوبارہ دبائیں یا ہنگامی نمبر پر کال کریں۔";
 "sos_close" = "بند کریں";
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
-/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
-"closed_app_save_now" = "";
+"closed_app_save_now" = "اپنا کام ابھی محفوظ کریں۔ ایپ چند سیکنڈ میں بند ہو جائے گی۔";
 /* The Android app's c02_subtitle_app_limit, unchanged. */
 "app_limit_reached" = "آج کے لیے \U2068%@\U2069 کا وقت ختم ہو گیا ہے۔";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
