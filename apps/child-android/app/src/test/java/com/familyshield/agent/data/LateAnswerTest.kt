@@ -116,7 +116,7 @@ class LateAnswerTest {
             scope.launch(start = CoroutineStart.UNDISPATCHED) { PairingGeneration.changes.withLock { done += "new pairing" } }
             Unit
         }
-        Mockito.`when`(rules.forgetRules()).thenAnswer { done += "rules" }
+        Mockito.`when`(rules.forgetRules()).thenAnswer { done.add("rules").let { } }
         Mockito.`when`(admin.removeAdmin(false)).thenAnswer {
             done += "admin"
             null
