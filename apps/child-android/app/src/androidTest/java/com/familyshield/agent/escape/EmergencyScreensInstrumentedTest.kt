@@ -137,21 +137,48 @@ class EmergencyScreensInstrumentedTest {
 
     /** The wait is for the dialer only: another app in front ends it at once. */
     @Test
-    fun anotherAppEndsTheWaitForTheDialer() {
-        lock()
+    fun anotherAppEndsTheWaitForTheDialer() = lockIsBackOverAnotherApp("otherApp") {
         tap(R.string.lock_emergency_call)
-        val tapped = SystemClock.elapsedRealtime()
         EscapeTestSupport.pressHomeNow(instrumentation)
-        // From the shell: Android holds an app's own start back for five seconds after Home.
-        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
-        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
-        assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
-        val opened = SystemClock.elapsedRealtime()
-        val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
-        val lockAfter = SystemClock.elapsedRealtime() - opened
-        report("otherApp", "opened=${opened - tapped} lockAfter=$lockAfter")
-        assertTrue(inFront("Lock is back over the other app"), back)
-        assertTrue("Lock is back at once, not only when the wait is over: $lockAfter ms", lockAfter <= 1_000L)
+    }
+
+    /**
+     * How long the child sees the other app: from Android's own "Displayed" line until Lock has the focus. A try whose log
+     * lacks one of the two is reported as not measured and done again; a measured one always counts.
+     */
+    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
+        repeat(3) {
+            // Only an app that starts fresh gets a "Displayed" line.
+            EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+            lock()
+            before()
+            val started = System.currentTimeMillis()
+            // From the shell: Android holds an app's own start back for five seconds after Home.
+            val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+            assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
+            val noticed = SystemClock.elapsedRealtime()
+            whileOpen()
+            assertTrue(inFront("Lock is back over the other app"), eventually { lockVisible() })
+            val oldClock = SystemClock.elapsedRealtime() - noticed
+            SystemClock.sleep(1_500L)
+            val since = String.format(java.util.Locale.US, "%d.%03d", started / 1000, started % 1000)
+            val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system -v epoch -T $since").lines()
+                .mapNotNull { line -> LOG_TIME.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line } }
+            val displayed = log.firstOrNull { "Displayed ${blocked.packageName}/" in it.second }?.first
+            val lockName = LockActivity::class.java.name
+            fun after(what: String) = displayed?.let { from -> log.firstOrNull { it.first >= from && what in it.second && lockName in it.second }?.first?.minus(from) }
+            val resumed = after("wm_on_resume_called")
+            val visible = after("Focus entering")
+            report(key, "displayedAfter=${displayed?.minus(started)} lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null} lines=${log.size}")
+            if (visible != null) {
+                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
+                return
+            }
+            LockState.clear(app)
+            device.pressHome()
+        }
+        throw AssertionError("not measured in three tries")
     }
 
     @Test
@@ -500,6 +527,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     private companion object {
+        val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
         const val WAIT_MS = 10_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
