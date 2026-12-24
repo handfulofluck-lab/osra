@@ -74,13 +74,13 @@ export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: 
 const SUPERSEDED = "superseded";
 
 /**
- * #2024: Unlock ends every older Lock that nobody confirmed, and so on. Otherwise a Lock whose confirmation got lost is
- * offered again after `REDELIVER_AFTER_SECONDS`, and closes the phone after the parent opened it. It says nothing
- * about the phone: that counts as open when it confirms the Unlock. Call it before the new command is created, under
- * the lock that serializes this type.
+ * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
+ * confirmation got lost is offered again after `REDELIVER_AFTER_SECONDS` and undoes what the parent sent last. It says
+ * nothing about the phone: that counts as open when it confirms the Unlock. Call it before the new command is created,
+ * under the lock that serializes this type.
  */
 export async function endUnconfirmed(tx: Prisma.TransactionClient, deviceIds: string[], type: string): Promise<void> {
-  const ended = ENDS[type];
+  const ended = ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
   if (!ended || deviceIds.length === 0) return;
   await tx.deviceCommand.updateMany({
     where: { deviceId: { in: deviceIds }, type: ended, status: { in: ["pending", "delivered"] } },

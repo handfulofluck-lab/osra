@@ -192,9 +192,10 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     expect(await poll(d.id)).toEqual(["pause_internet"]);
   });
 
-  /** Mutant: leave the Lock open -> two minutes after the Unlock the phone closes again. */
-  it.each([["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]])(
-    "%s never comes after %s", async (held, ending) => {
+  /** Mutants: leave the older one open -> two minutes later the phone closes, or opens, again; do it one way only. */
+  const pairs = [["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]];
+  it.each([...pairs, ...pairs.map(([held, ending]) => [ending, held])])(
+    "an older %s never comes after %s", async (held, ending) => {
       const together = await device(60);
       await enqueueDeviceCommand(together.id, held);
       await enqueueDeviceCommand(together.id, ending);
