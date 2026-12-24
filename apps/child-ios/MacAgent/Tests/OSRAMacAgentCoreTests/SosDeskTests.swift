@@ -156,6 +156,7 @@ final class SosDeskTests: XCTestCase {
         world.holdsSleeps = true
         let desk = makeDesk(world)
         _ = await desk.press(by: Self.child)
+        world.advance(1) // the key holds the time of the press
         _ = await desk.press(by: Self.sibling)
         XCTAssertEqual(file().count, 2)
 
