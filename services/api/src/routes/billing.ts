@@ -5,14 +5,17 @@ import { fromHttp } from "@aws-sdk/credential-provider-http";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
 import {
+  AnswerOvertaken,
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  refundEntitlement,
+  hashStoreRef,
+  seenRow,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
-import { acknowledgeIfPending, applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
+import { acknowledgeIfPending, applyPurchase, effectiveAt, storeFailureReason, type BillingLog as Log } from "../lib/billing/apply.js";
+import { applyGoogleRefund, forgetUnansweredRefund, keepUnansweredRefund, type GoogleRefund } from "../lib/billing/googleRefund.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
@@ -285,8 +288,10 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
 
     try {
       // #692: a refund arrives as a voided purchase, not a subscription notification. ADR-0041 D3's rule is
-      // one rule — a revocation, a refund and a chargeback all end access when we learn of it — so this
-      // ends the plan immediately with `refunded`, and it needs no Play call: the store has already told us.
+      // one rule — a revocation, a refund and a chargeback all end access when we learn of it.
+      // Every renewal has its own order under one token, so Play is asked which order is current: only a refund of
+      // that one ends the plan. For an earlier one the family has paid since, and Play's current state counts
+      // (osra-security#230).
       const voided = notification.voidedPurchaseNotification;
       // `productType` 2 is a one-time product: voiding it must not touch a family plan. Only a subscription
       // (1) or an unstated type — which Play only omits on older payloads — can revoke one.
@@ -295,21 +300,47 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
         return reply.code(204).send();
       }
       if (voided && (voided.purchaseToken ?? "") !== "") {
-        const familyId = await refundEntitlement({
-          source: "google_play",
-          productId: voided.productId ?? "",
-          expiresAt: null,
-          autoRenews: false,
-          storeRef: voided.purchaseToken!,
-          effectiveAt: effectiveAt(notification.eventTimeMillis),
-          cause: "voided_purchase",
-        });
-        if (!familyId) {
-          // No family yet, but the refund is remembered, so a later verify cannot grant this purchase.
-          log("billing.rtdn.unknown_refund", { messageId });
-          return reply.code(204).send();
+        const token = voided.purchaseToken!;
+        const refund: GoogleRefund = {
+          storeRef: token,
+          orderHash: voided.orderId ? hashStoreRef(voided.orderId) : null,
+          refundedAt: effectiveAt(notification.eventTimeMillis),
+          seen: await seenRow("google_play", hashStoreRef(token)),
+        };
+        const askedAt = new Date().toISOString();
+        // Google repeats the notice for a while, and the record keeps the refund when it stops.
+        const unanswered = async (reason?: string) => {
+          await keepUnansweredRefund(refund);
+          await seen.release(messageId).catch(() => undefined);
+          log("billing.rtdn.play_unavailable", { messageId, ...(reason ? { reason } : {}) });
+          return reply.code(503).send({ error: "play_unavailable" });
+        };
+        let answer: Parameters<typeof applyGoogleRefund>[1] = null;
+        // Without a family there is no plan to end: the named order is remembered, and nothing needs asking. One that
+        // binds the purchase meanwhile makes `seen` wrong, so the refund is not applied unasked.
+        if (!voided.orderId || (await findFamilyForPurchase("google_play", token))) {
+          const play = await resolvePlay(opts, log);
+          if (!play) return await unanswered();
+          try {
+            answer = { play, purchase: await play.verifySubscription(token), askedAt };
+          } catch (err) {
+            if (err instanceof PlayUnavailable) return await unanswered(storeFailureReason(err));
+            // Play no longer knows the token, so no later order can be paid: the refund ends it.
+            if (!(err instanceof PurchaseRejected)) throw err;
+            log("billing.rtdn.purchase_rejected", { messageId, reason: err.reason });
+          }
         }
-        log("billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
+        let outcome: Awaited<ReturnType<typeof applyGoogleRefund>>;
+        try {
+          outcome = await applyGoogleRefund(refund, answer, log);
+        } catch (err) {
+          if (err instanceof AnswerOvertaken) return await unanswered("overtaken");
+          throw err;
+        }
+        await forgetUnansweredRefund(hashStoreRef(token), refund.orderHash);
+        // Without a family the refund is remembered, so a later verify cannot grant this purchase.
+        if (outcome === "no_family") log("billing.rtdn.unknown_refund", { messageId });
+        else log(outcome === "earlier_order" ? "billing.rtdn.earlier_order_refunded" : "billing.rtdn.refunded", { messageId });
         return reply.code(204).send();
       }
 

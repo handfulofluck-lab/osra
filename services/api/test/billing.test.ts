@@ -548,7 +548,7 @@ describe("POST /v1/billing/google/rtdn", () => {
 
   it("revokes the plan with refunded when a refund arrives, and a second delivery changes nothing (#692)", async () => {
     // ADR-0041 D3's single rule: a revocation, a refund and a chargeback all end access when we learn of it.
-    // The store has taken the money back, so there is nothing to re-verify and no Play call to spend.
+    // Play is asked once, only for which order is current (osra-security#230); its "active" does not undo the refund.
     const store = recordingStore();
     const play = fakePlay();
     await bindPurchase(store);
@@ -565,7 +565,7 @@ describe("POST /v1/billing/google/rtdn", () => {
     expect(store.revoke.mock.calls[0][0].storeRef).toBe(TOKEN);
     expect(store.revoke.mock.calls[0][0].productId).toBe(PRODUCT);
     expect(store.grant).not.toHaveBeenCalled();
-    expect(play.verifySubscription).not.toHaveBeenCalled();
+    expect(play.verifySubscription).toHaveBeenCalledTimes(1);
 
     const again = await app.inject({ method: "POST", url: "/v1/billing/google/rtdn", ...pushPayload(voidedNotification(), "msg-refund") });
     expect(again.statusCode).toBe(204);
