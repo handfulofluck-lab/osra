@@ -161,6 +161,11 @@ Assert-Ok "service '$serviceName' runs as LocalSystem" ($svc.StartName -match '^
 
 $failureLines = @(& sc.exe qfailure $serviceName | ForEach-Object { [string]$_ })
 $recoveryCfg = Get-RecoveryConfig -Lines $failureLines
+if (-not (Test-RecoveryConfig -Lines $failureLines)) {
+    Write-Output ('--- sc qfailure output ---')
+    $failureLines | ForEach-Object { Write-Output $_ }
+    Write-Output ("parsed: reset={0} actions={1}" -f $recoveryCfg.Reset, ($recoveryCfg.Actions -join ','))
+}
 Assert-Ok "service '$serviceName' recovery sequence is exactly restart/15000, restart/60000, restart/300000, none" (Test-RecoveryConfig -Lines $failureLines)
 Assert-Ok "service '$serviceName' failure-free reset period is 86,400 seconds" ($recoveryCfg.Reset -eq 86400)
 
