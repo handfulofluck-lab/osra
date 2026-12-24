@@ -4757,5 +4757,70 @@
     "description": "The plan could not be read from the server."
   },
   "childNotAvailableYet": "OSRA isn't available for this child yet.",
-  "childNoLongerAvailable": "OSRA is no longer available for this child."
+  "childNoLongerAvailable": "OSRA is no longer available for this child.",
+  "usConsentAsk": "Before you pair a device for this child, read our notice and give your consent.",
+  "@usConsentAsk": {
+    "description": "Shown when a phone can't be paired yet because the parent has to read a legal notice and agree first."
+  },
+  "usConsentStart": "Read the notice",
+  "@usConsentStart": {
+    "description": "Button that opens the legal notice."
+  },
+  "usConsentOwnerOnly": "Only the family owner can give consent for this child.",
+  "@usConsentOwnerOnly": {
+    "description": "Shown to a parent who is not the family owner."
+  },
+  "usConsentTitle": "Your consent",
+  "@usConsentTitle": {
+    "description": "Screen title: the parent reads a legal notice and agrees."
+  },
+  "usConsentLoadFailed": "Couldn’t load the notice.",
+  "@usConsentLoadFailed": {
+    "description": "The notice could not be loaded."
+  },
+  "usConsentChanged": "The notice has changed. Please read the new version.",
+  "@usConsentChanged": {
+    "description": "The legal text changed while the parent was reading, so they have to agree to the new one."
+  },
+  "usConsentEmailFailed": "We couldn’t email you the notice. Try again in a few minutes.",
+  "@usConsentEmailFailed": {
+    "description": "The notice has to reach the parent by email before they can agree, and that failed."
+  },
+  "usConsentConfirmEmail": "Confirm your email address first, then come back here.",
+  "@usConsentConfirmEmail": {
+    "description": "The parent's email address is not confirmed yet."
+  },
+  "usConsentPay": "You agreed to the notice. The last step is to pay for the family plan. Your consent is complete after the payment.",
+  "@usConsentPay": {
+    "description": "After the parent agreed: a payment in the store is the last step."
+  },
+  "usConsentPayButton": "Continue to payment",
+  "@usConsentPayButton": {
+    "description": "Button that opens the plan screen, where the store takes the payment."
+  },
+  "usConsentNextPayment": "You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment on {date}.",
+  "@usConsentNextPayment": {
+    "description": "The family already pays. The store can't charge again before the renewal date. {date} is a full date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "usConsentNextPaymentNoDate": "You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment.",
+  "@usConsentNextPaymentNoDate": {
+    "description": "Like usConsentNextPayment, when the date is not known because the plan does not renew."
+  },
+  "usConsentConfirming": "We’re confirming your payment and sending you an email about it. This can take a few minutes. Do not pay again.",
+  "@usConsentConfirming": {
+    "description": "Paid; the server is checking the payment with the store and emailing the parent."
+  },
+  "usConsentDone": "Your consent is complete. You can now pair this child’s device.",
+  "@usConsentDone": {
+    "description": "Everything is complete and the child's phone can be paired."
+  },
+  "usConsentPair": "Pair the device",
+  "@usConsentPair": {
+    "description": "Button after the consent is complete; goes back to pairing."
+  }
 }

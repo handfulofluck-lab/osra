@@ -6930,4 +6930,59 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA artık bu çocuk için kullanılamıyor.';
+
+  @override
+  String get usConsentAsk =>
+      'Bu çocuk için bir cihaz bağlamadan önce bildirimimizi okuyup onay verin.';
+
+  @override
+  String get usConsentStart => 'Bildirimi oku';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'Bu çocuk için yalnızca aile sahibi onay verebilir.';
+
+  @override
+  String get usConsentTitle => 'Onayınız';
+
+  @override
+  String get usConsentLoadFailed => 'Bildirim yüklenemedi.';
+
+  @override
+  String get usConsentChanged => 'Bildirim değişti. Lütfen yeni sürümü okuyun.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'Bildirimi size e-postayla gönderemedik. Birkaç dakika sonra tekrar deneyin.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'Önce e-posta adresinizi doğrulayın, ardından buraya dönün.';
+
+  @override
+  String get usConsentPay =>
+      'Bildirimi onayladınız. Son adım, aile planının ödemesini yapmaktır. Onayınız ödemeden sonra tamamlanır.';
+
+  @override
+  String get usConsentPayButton => 'Ödemeye devam et';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'Bildirimi onayladınız. Ailenizin zaten bir planı var, bu nedenle onayınız bir sonraki ödemeden sonra tamamlanır. Ödeme tarihi: $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'Bildirimi onayladınız. Ailenizin zaten bir planı var, bu nedenle onayınız bir sonraki ödemeden sonra tamamlanır.';
+
+  @override
+  String get usConsentConfirming =>
+      'Ödemenizi onaylıyor ve size bununla ilgili bir e-posta gönderiyoruz. Bu birkaç dakika sürebilir. Tekrar ödeme yapmayın.';
+
+  @override
+  String get usConsentDone =>
+      'Onayınız tamamlandı. Artık bu çocuğun cihazını bağlayabilirsiniz.';
+
+  @override
+  String get usConsentPair => 'Cihazı bağla';
 }

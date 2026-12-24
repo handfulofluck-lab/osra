@@ -1873,5 +1873,20 @@
   "planOtherFamily": "Pembelian ini milik akaun keluarga yang lain.",
   "planLoadFailed": "Pelan anda tidak dapat dimuatkan.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "usConsentAsk": "Sebelum menyambungkan peranti untuk anak ini, baca notis kami dan berikan persetujuan anda.",
+  "usConsentStart": "Baca notis",
+  "usConsentOwnerOnly": "Hanya pemilik keluarga boleh memberikan persetujuan untuk anak ini.",
+  "usConsentTitle": "Persetujuan anda",
+  "usConsentLoadFailed": "Notis tidak dapat dimuatkan.",
+  "usConsentChanged": "Notis telah berubah. Sila baca versi baharu.",
+  "usConsentEmailFailed": "Kami tidak dapat menghantar notis ke e-mel anda. Cuba lagi dalam beberapa minit.",
+  "usConsentConfirmEmail": "Sahkan alamat e-mel anda dahulu, kemudian kembali ke sini.",
+  "usConsentPay": "Anda telah bersetuju dengan notis. Langkah terakhir ialah membayar pelan keluarga. Persetujuan anda lengkap selepas pembayaran.",
+  "usConsentPayButton": "Teruskan ke pembayaran",
+  "usConsentNextPayment": "Anda telah bersetuju dengan notis. Keluarga anda sudah mempunyai pelan, jadi persetujuan anda lengkap selepas pembayaran seterusnya pada {date}.",
+  "usConsentNextPaymentNoDate": "Anda telah bersetuju dengan notis. Keluarga anda sudah mempunyai pelan, jadi persetujuan anda lengkap selepas pembayaran seterusnya.",
+  "usConsentConfirming": "Kami sedang mengesahkan pembayaran anda dan menghantar e-mel mengenainya. Ini mungkin mengambil masa beberapa minit. Jangan bayar sekali lagi.",
+  "usConsentDone": "Persetujuan anda sudah lengkap. Anda kini boleh menyambungkan peranti anak ini.",
+  "usConsentPair": "Sambungkan peranti"
 }

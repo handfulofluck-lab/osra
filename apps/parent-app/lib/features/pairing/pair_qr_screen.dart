@@ -412,7 +412,12 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_unavailableText case final text?)
-              ChildNotAvailableNotice(text: text, onBack: widget.onboarding ? widget.onBack : null)
+              ChildNotAvailableNotice(
+                childId: widget.childId,
+                text: text,
+                onBack: widget.onboarding ? widget.onBack : null,
+                onConsented: _generate,
+              )
             else if (_errorKind != null) ...[
               Text(
                 switch (_errorKind) {

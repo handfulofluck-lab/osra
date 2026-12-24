@@ -6949,4 +6949,60 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
+  String get usConsentAsk =>
+      'Sebelum menghubungkan perangkat untuk anak ini, baca pemberitahuan kami dan berikan persetujuan Anda.';
+
+  @override
+  String get usConsentStart => 'Baca pemberitahuan';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'Hanya pemilik keluarga yang dapat memberikan persetujuan untuk anak ini.';
+
+  @override
+  String get usConsentTitle => 'Persetujuan Anda';
+
+  @override
+  String get usConsentLoadFailed => 'Pemberitahuan tidak dapat dimuat.';
+
+  @override
+  String get usConsentChanged =>
+      'Pemberitahuan telah berubah. Harap baca versi terbaru.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'Kami tidak dapat mengirim pemberitahuan ke email Anda. Coba lagi beberapa menit lagi.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'Konfirmasi alamat email Anda dahulu, lalu kembali ke sini.';
+
+  @override
+  String get usConsentPay =>
+      'Anda telah menyetujui pemberitahuan. Langkah terakhir adalah membayar paket keluarga. Persetujuan Anda lengkap setelah pembayaran.';
+
+  @override
+  String get usConsentPayButton => 'Lanjutkan ke pembayaran';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'Anda telah menyetujui pemberitahuan. Keluarga Anda sudah memiliki paket, jadi persetujuan Anda lengkap setelah pembayaran berikutnya pada $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'Anda telah menyetujui pemberitahuan. Keluarga Anda sudah memiliki paket, jadi persetujuan Anda lengkap setelah pembayaran berikutnya.';
+
+  @override
+  String get usConsentConfirming =>
+      'Kami sedang mengonfirmasi pembayaran Anda dan mengirim email tentang hal itu. Ini dapat memakan waktu beberapa menit. Jangan membayar lagi.';
+
+  @override
+  String get usConsentDone =>
+      'Persetujuan Anda sudah lengkap. Anda sekarang dapat menghubungkan perangkat anak ini.';
+
+  @override
+  String get usConsentPair => 'Hubungkan perangkat';
 }

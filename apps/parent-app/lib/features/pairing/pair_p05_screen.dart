@@ -494,7 +494,12 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.lg),
                     child: switch (_unavailableText) {
-                      final text? => ChildNotAvailableNotice(text: text, onBack: widget.onBack),
+                      final text? => ChildNotAvailableNotice(
+                          childId: widget.childId,
+                          text: text,
+                          onBack: widget.onBack,
+                          onConsented: _generate,
+                        ),
                       null => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

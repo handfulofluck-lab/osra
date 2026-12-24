@@ -7225,4 +7225,58 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String get usConsentAsk =>
+      'قبل ربط جهاز لهذا الطفل، اقرأ إشعارنا وامنح موافقتك.';
+
+  @override
+  String get usConsentStart => 'قراءة الإشعار';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'مدير العائلة فقط يمكنه منح الموافقة لهذا الطفل.';
+
+  @override
+  String get usConsentTitle => 'موافقتك';
+
+  @override
+  String get usConsentLoadFailed => 'تعذّر تحميل الإشعار.';
+
+  @override
+  String get usConsentChanged => 'تغيّر الإشعار. يُرجى قراءة النسخة الجديدة.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'تعذّر إرسال الإشعار إلى بريدك الإلكتروني. حاول مرة أخرى بعد بضع دقائق.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'أكّد بريدك الإلكتروني أولًا، ثم عُد إلى هنا.';
+
+  @override
+  String get usConsentPay =>
+      'لقد وافقت على الإشعار. الخطوة الأخيرة هي دفع ثمن باقة العائلة. تكتمل موافقتك بعد الدفع.';
+
+  @override
+  String get usConsentPayButton => 'المتابعة إلى الدفع';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'لقد وافقت على الإشعار. لدى عائلتك باقة بالفعل، لذلك تكتمل موافقتك بعد الدفعة التالية في $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'لقد وافقت على الإشعار. لدى عائلتك باقة بالفعل، لذلك تكتمل موافقتك بعد الدفعة التالية.';
+
+  @override
+  String get usConsentConfirming =>
+      'نتحقّق من دفعتك ونرسل إليك رسالة بشأنها عبر البريد الإلكتروني. قد يستغرق ذلك بضع دقائق. لا تدفع مرة أخرى.';
+
+  @override
+  String get usConsentDone => 'اكتملت موافقتك. يمكنك الآن ربط جهاز هذا الطفل.';
+
+  @override
+  String get usConsentPair => 'ربط الجهاز';
 }

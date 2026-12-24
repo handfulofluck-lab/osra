@@ -1873,5 +1873,20 @@
   "planOtherFamily": "Pembelian ini milik akun keluarga lain.",
   "planLoadFailed": "Paket Anda tidak dapat dimuat.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "usConsentAsk": "Sebelum menghubungkan perangkat untuk anak ini, baca pemberitahuan kami dan berikan persetujuan Anda.",
+  "usConsentStart": "Baca pemberitahuan",
+  "usConsentOwnerOnly": "Hanya pemilik keluarga yang dapat memberikan persetujuan untuk anak ini.",
+  "usConsentTitle": "Persetujuan Anda",
+  "usConsentLoadFailed": "Pemberitahuan tidak dapat dimuat.",
+  "usConsentChanged": "Pemberitahuan telah berubah. Harap baca versi terbaru.",
+  "usConsentEmailFailed": "Kami tidak dapat mengirim pemberitahuan ke email Anda. Coba lagi beberapa menit lagi.",
+  "usConsentConfirmEmail": "Konfirmasi alamat email Anda dahulu, lalu kembali ke sini.",
+  "usConsentPay": "Anda telah menyetujui pemberitahuan. Langkah terakhir adalah membayar paket keluarga. Persetujuan Anda lengkap setelah pembayaran.",
+  "usConsentPayButton": "Lanjutkan ke pembayaran",
+  "usConsentNextPayment": "Anda telah menyetujui pemberitahuan. Keluarga Anda sudah memiliki paket, jadi persetujuan Anda lengkap setelah pembayaran berikutnya pada {date}.",
+  "usConsentNextPaymentNoDate": "Anda telah menyetujui pemberitahuan. Keluarga Anda sudah memiliki paket, jadi persetujuan Anda lengkap setelah pembayaran berikutnya.",
+  "usConsentConfirming": "Kami sedang mengonfirmasi pembayaran Anda dan mengirim email tentang hal itu. Ini dapat memakan waktu beberapa menit. Jangan membayar lagi.",
+  "usConsentDone": "Persetujuan Anda sudah lengkap. Anda sekarang dapat menghubungkan perangkat anak ini.",
+  "usConsentPair": "Hubungkan perangkat"
 }

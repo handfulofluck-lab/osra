@@ -6947,4 +6947,60 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
+
+  @override
+  String get usConsentAsk =>
+      'اس بچے کے لیے ڈیوائس جوڑنے سے پہلے ہمارا نوٹس پڑھیں اور اپنی رضامندی دیں۔';
+
+  @override
+  String get usConsentStart => 'نوٹس پڑھیں';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'اس بچے کے لیے صرف خاندان کا مالک رضامندی دے سکتا ہے۔';
+
+  @override
+  String get usConsentTitle => 'آپ کی رضامندی';
+
+  @override
+  String get usConsentLoadFailed => 'نوٹس لوڈ نہیں ہو سکا۔';
+
+  @override
+  String get usConsentChanged =>
+      'نوٹس تبدیل ہو گیا ہے۔ براہ کرم نیا ورژن پڑھیں۔';
+
+  @override
+  String get usConsentEmailFailed =>
+      'ہم آپ کو نوٹس ای میل نہیں کر سکے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'پہلے اپنے ای میل پتے کی تصدیق کریں، پھر یہاں واپس آئیں۔';
+
+  @override
+  String get usConsentPay =>
+      'آپ نوٹس سے متفق ہو چکے ہیں۔ آخری مرحلہ فیملی پلان کی ادائیگی ہے۔ ادائیگی کے بعد آپ کی رضامندی مکمل ہو جائے گی۔';
+
+  @override
+  String get usConsentPayButton => 'ادائیگی پر جائیں';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'آپ نوٹس سے متفق ہو چکے ہیں۔ آپ کے خاندان کا پلان پہلے سے موجود ہے، اس لیے آپ کی رضامندی اگلی ادائیگی کے بعد مکمل ہوگی۔ ادائیگی کی تاریخ: $date۔';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'آپ نوٹس سے متفق ہو چکے ہیں۔ آپ کے خاندان کا پلان پہلے سے موجود ہے، اس لیے آپ کی رضامندی اگلی ادائیگی کے بعد مکمل ہوگی۔';
+
+  @override
+  String get usConsentConfirming =>
+      'ہم آپ کی ادائیگی کی تصدیق کر رہے ہیں اور آپ کو اس کے بارے میں ای میل بھیج رہے ہیں۔ اس میں چند منٹ لگ سکتے ہیں۔ دوبارہ ادائیگی نہ کریں۔';
+
+  @override
+  String get usConsentDone =>
+      'آپ کی رضامندی مکمل ہو گئی ہے۔ اب آپ اس بچے کی ڈیوائس جوڑ سکتے ہیں۔';
+
+  @override
+  String get usConsentPair => 'ڈیوائس جوڑیں';
 }

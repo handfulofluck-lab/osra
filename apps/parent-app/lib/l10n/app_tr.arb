@@ -1922,5 +1922,20 @@
   "planOtherFamily": "Bu satın alım başka bir aile hesabına ait.",
   "planLoadFailed": "Planınız yüklenemedi.",
   "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
-  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor.",
+  "usConsentAsk": "Bu çocuk için bir cihaz bağlamadan önce bildirimimizi okuyup onay verin.",
+  "usConsentStart": "Bildirimi oku",
+  "usConsentOwnerOnly": "Bu çocuk için yalnızca aile sahibi onay verebilir.",
+  "usConsentTitle": "Onayınız",
+  "usConsentLoadFailed": "Bildirim yüklenemedi.",
+  "usConsentChanged": "Bildirim değişti. Lütfen yeni sürümü okuyun.",
+  "usConsentEmailFailed": "Bildirimi size e-postayla gönderemedik. Birkaç dakika sonra tekrar deneyin.",
+  "usConsentConfirmEmail": "Önce e-posta adresinizi doğrulayın, ardından buraya dönün.",
+  "usConsentPay": "Bildirimi onayladınız. Son adım, aile planının ödemesini yapmaktır. Onayınız ödemeden sonra tamamlanır.",
+  "usConsentPayButton": "Ödemeye devam et",
+  "usConsentNextPayment": "Bildirimi onayladınız. Ailenizin zaten bir planı var, bu nedenle onayınız bir sonraki ödemeden sonra tamamlanır. Ödeme tarihi: {date}.",
+  "usConsentNextPaymentNoDate": "Bildirimi onayladınız. Ailenizin zaten bir planı var, bu nedenle onayınız bir sonraki ödemeden sonra tamamlanır.",
+  "usConsentConfirming": "Ödemenizi onaylıyor ve size bununla ilgili bir e-posta gönderiyoruz. Bu birkaç dakika sürebilir. Tekrar ödeme yapmayın.",
+  "usConsentDone": "Onayınız tamamlandı. Artık bu çocuğun cihazını bağlayabilirsiniz.",
+  "usConsentPair": "Cihazı bağla"
 }
