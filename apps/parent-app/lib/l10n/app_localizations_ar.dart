@@ -7101,7 +7101,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get resetPinIntro =>
-      'اختر رمز PIN جديدًا للوالدين على هاتف طفلك. سيُخبَر طفلك بأن الرمز أُعيد تعيينه، لكنه لن يراه.';
+      'اختر رمز PIN جديدًا للوالدين لاستخدامه على هاتف طفلك. سيُخبَر طفلك بأن الرمز أُعيد تعيينه، لكنه لن يراه.';
 
   @override
   String get resetPinNew => 'رمز PIN الجديد';
@@ -7113,7 +7113,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get hidePin => 'إخفاء رمز PIN';
 
   @override
-  String get resetPinRepeat => 'كرر رمز PIN الجديد';
+  String get resetPinRepeat => 'كرّر رمز PIN الجديد';
 
   @override
   String get resetPinRule => 'استخدم من 4 إلى 8 أرقام.';
@@ -7129,7 +7129,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get resetPinWrongProof =>
-      'كلمة المرور أو الرمز غير صحيح. لم يتغير رمز PIN.';
+      'كلمة المرور أو الرمز غير صحيح. لم يتغيّر رمز PIN.';
 
   @override
   String get resetPinWaiting => 'أُرسل. بانتظار هاتف طفلك';
@@ -7149,34 +7149,34 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يستلم هاتف طفلك الرمز الجديد في الوقت المحدد. ما زال الرمز القديم يعمل.';
 
   @override
-  String get resetPinUnconfirmed => 'تعذر تأكيد ما إذا كان رمز PIN قد تغير';
+  String get resetPinUnconfirmed => 'تعذّر تأكيد ما إذا كان رمز PIN قد تغيّر';
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'استلم هاتف طفلك الطلب لكنه لم يرد. جرّب الرمز الجديد عليه أولًا. إذا لم يعمل، فاستخدم الرمز القديم.';
+      'استلم هاتف طفلك الطلب، لكن لم يصل منه رد. جرّب الرمز الجديد عليه أولًا. إذا لم يعمل، فاستخدم الرمز القديم.';
 
   @override
   String get resetPinReplaced => 'استُبدل بطلب أحدث';
 
   @override
-  String get resetPinUnknown => 'تعذر التحقق من النتيجة';
+  String get resetPinUnknown => 'تعذّر التحقّق من النتيجة';
 
   @override
-  String get resetPinCheckAgain => 'تحقق مرة أخرى';
+  String get resetPinCheckAgain => 'تحقّق مرة أخرى';
 
   @override
   String get resetPinNotSupported => 'غير مدعوم على هذا الجهاز بعد';
 
   @override
   String get resetPinCannotCheck =>
-      'تعذّر التحقق من هاتف طفلك. افتح تطبيق أسرة للأطفال عليه ثم حاول مرة أخرى.';
+      'تعذّر التحقّق من هاتف طفلك. افتح تطبيق أسرة للأطفال عليه ثم حاول مرة أخرى.';
 
   @override
   String get resetPinNotPaired => 'لم يعد هاتف طفلك متصلًا. أعد إقرانه أولًا.';
 
   @override
   String resetPinRecentChange(String time) {
-    return 'تغيرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
+    return 'تغيّرت كلمة مرورك أو رموز تسجيل الدخول مؤخرًا. لحماية عائلتك، يمكنك إعادة تعيين رمز PIN بعد $time.';
   }
 
   @override
@@ -7186,11 +7186,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get commandRefusedPinNotChanged =>
-      'لم يتغير رمز PIN على هاتف طفلك. ما زال الرمز الحالي يعمل.';
+      'لم يتغيّر رمز PIN على هاتف طفلك. ما زال الرمز الحالي يعمل.';
 
   @override
   String get commandRefusedPinExpired =>
-      'لم يتغير رمز PIN. تحقق من التاريخ والوقت على هاتف طفلك، ثم حاول مرة أخرى.';
+      'لم يتغيّر رمز PIN. تحقّق من التاريخ والوقت على هاتف طفلك، ثم حاول مرة أخرى.';
 
   @override
   String get alertTitleDevicePinReset => 'أُرسل طلب إعادة تعيين رمز PIN';
@@ -7200,12 +7200,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyDevicePinReset(String who, String device) {
-    return 'أرسل $who رمز PIN جديدًا إلى $device. يتوقف الرمز القديم عن العمل عندما يستلمه الهاتف.';
+    return 'أُرسل رمز PIN جديد إلى $device بطلب من $who. يتوقف الرمز القديم عن العمل عندما يستلم الهاتف الرمز الجديد.';
   }
 
   @override
   String alertBodyDevicePinResetRefused(String who, String device) {
-    return 'حاول $who إعادة تعيين رمز PIN على $device. رفض تطبيق أسرة الطلب لأن كلمة المرور أو رموز تسجيل الدخول لذلك الحساب تغيرت خلال آخر 24 ساعة.';
+    return 'رفض تطبيق أسرة طلبًا من $who لإعادة تعيين رمز PIN على $device، لأن كلمة المرور أو رموز تسجيل الدخول لذلك الحساب تغيّرت خلال آخر 24 ساعة.';
   }
 
   @override
