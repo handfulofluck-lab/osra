@@ -219,6 +219,26 @@ object LockEnforcementPolicy {
         return active != "com.android.systemui" && isEmergencyOrSystemExempt(active, facts)
     }
 
+    /** Only the notification panel is in sight. A running call can be behind it. */
+    fun isOnlyPanelInSight(snapshot: WindowSnapshot): Boolean {
+        val named = (snapshot.windows.map { it.packageName } + snapshot.activePackage).filterNot { it.isNullOrBlank() }
+        return "com.android.systemui" in named &&
+            named.all { it == "com.android.systemui" || it == EssentialPackages.FRAMEWORK_PACKAGE }
+    }
+
+    /** What is in sight, for the log: kinds of windows and never the name of an app. */
+    fun describe(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): String {
+        fun kind(pkg: String?) = when {
+            pkg.isNullOrBlank() -> "none"
+            pkg == ownPackage -> "ours"
+            pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE -> "android"
+            pkg in facts.homePackages() -> "home"
+            isEmergencyOrSystemExempt(pkg, facts) -> "dialer"
+            else -> "app"
+        }
+        return "active ${kind(snapshot.activePackage)}, windows ${snapshot.windows.map { kind(it.packageName) }}"
+    }
+
     /**
      * The dialer is open behind the notification panel. Android leaves a window that is fully covered out of the list,
      * so the list alone cannot tell the dialer from the home screen there. [lastResumed] is the app Android opened last.
