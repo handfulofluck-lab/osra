@@ -239,6 +239,8 @@ jobs:
               "FamilyShieldAgentTests.HelpRequestTests/testNothingIsSentBeforeTheTapAndNothingIsSentAgainByItself",
               "FamilyShieldAgentTests.HelpRequestTests/testOnlyTheServersStoredMessageCountsAsSent",
               "FamilyShieldAgentTests.HelpRequestTests/testANewPairingForgetsTheOldFamily",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testSosStaysFirst",
+              "FamilyShieldAgentTests.KidsHomeEasierTests/testParentSettingsStartClosedAndPairingAgainStillAsksForThePin",
           }
           missing = sorted(required - tests)
           if missing:
@@ -255,10 +257,11 @@ jobs:
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
           # #2030 adds 23 SOS cases (494 -> 517).
           # #2031 adds 17 Ask-for-help cases (517 -> 534).
+          # #1179 adds four child home and block screen cases (534 -> 538).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 534:
-              print(f"macOS test count changed: expected 534, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 534:
+          if len(tests) != 538:
+              print(f"macOS test count changed: expected 538, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 538:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
