@@ -105,8 +105,8 @@ android {
     buildTypes {
         release {
             // Real upload key when OSRA_UPLOAD_KEYSTORE is configured; debug key otherwise so
-            // `flutter run --release` keeps working on a dev box. CI fails the release job if the
-            // upload key is missing (see .github/workflows/ci.yml).
+            // `flutter run --release` keeps working on a dev box. CI builds with the debug key, and the
+            // `sign-store-bundle` job signs the store bundle on main (see .github/workflows/parent-app.yml).
             signingConfig = if (releaseStoreFile != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true

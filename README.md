@@ -228,8 +228,8 @@ verified where it was written is stated as such. Details:
   recovery and signing are still required; W2 DNS/firewall policies and W4 updates are separate. A child
   who is a local administrator is outside W1's protection model. No clean Windows-machine verification
   has happened yet.
-- Release APKs are minified, HTTPS-only and signed with the upload key when `OSRA_UPLOAD_KEYSTORE*` is
-  set (debug key otherwise); the **debug** build is what pairs against LAN / `adb reverse` servers.
+- Release APKs are minified, HTTPS-only and signed with the upload key when a local build sets
+  `OSRA_UPLOAD_KEYSTORE*` (debug key otherwise, CI included: there only the store bundle is signed, on `main`); the **debug** build is what pairs against LAN / `adb reverse` servers.
   Store listing, AABs, privacy policy and permission declarations are
   tracked in [`docs/test-guides/PUBLISHING-READINESS.md`](docs/test-guides/PUBLISHING-READINESS.md).
 

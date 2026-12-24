@@ -231,10 +231,9 @@ The debug-key case is the one that costs a release: both Android builds silently
 key when the keystore variables are absent (`apps/child-android/app/build.gradle.kts:79`,
 `apps/parent-app/android/app/build.gradle.kts:61`), the APK installs, pairs and enforces rules exactly
 like the real one, and the store rejects it — or worse, accepts it and the app's update path is now bound
-to a key somebody will lose. The comment at `apps/parent-app/android/app/build.gradle.kts:60` claims "CI
-fails the release job if the upload key is missing"; it does not (`.github/workflows/parent-app.yml:60-62` tolerates
-it by design). That comment is a gate that looks present and does nothing, so this check is manual until
-someone makes CI fail instead.
+to a key somebody will lose. CI builds with the debug key everywhere. Only the `sign-store-bundle` job on `main`
+signs the store bundle, and it fails when the upload key is missing or when the signer is any other key
+(`scripts/sign-store-bundle.sh`). For an APK built by hand this check stays manual.
 
 For the AAB there is no local equivalent of `apksigner verify`: Play signs with the app-signing key after
 upload. What is checkable is which key signed the *upload* — record the upload certificate's SHA-256 once
@@ -375,10 +374,10 @@ build (`docs/ROADMAP.md` 5.1, 5.6). A release note that implies otherwise is a d
 
 ## 5. Signing material and key custody
 
-- **Upload keystore** (`upload.jks`): supplied as `OSRA_UPLOAD_KEYSTORE_B64` plus the three password/alias
-  secrets (`test-guides/CI-SECRETS.md`:10-11), materialised by CI into `android/upload.jks` or
-  `app/upload.jks` (`.github/workflows/parent-app.yml:56-66`, `child-android.yml:45-55`). Never in the repository, never in
-  `dist/`.
+- **Upload keystore** (`upload.jks`): `OSRA_UPLOAD_KEYSTORE_B64` plus the three password/alias secrets
+  (`test-guides/CI-SECRETS.md`) in the `store-signing` environment, which accepts only `main`. Only the
+  `sign-store-bundle` job reads them, and `scripts/sign-store-bundle.sh` deletes its copy. Never in the
+  repository, never in `dist/`.
 - **Two keys, two fates.** The *upload* key can be reset through Play if it is lost; the *app signing* key,
   once Play App Signing holds it, cannot be recovered by us and cannot be replaced without a new app
   listing. Before the first upload, the keystore and its passwords exist in at least two offline copies
@@ -431,7 +430,6 @@ unverified build with a reassuring note.
 |---|---|---|
 | Debug-signed "release" | build succeeds, APK installs and enforces rules; signer is `CN=Android Debug` (`apps/child-android/app/build.gradle.kts:79`, `apps/parent-app/android/app/build.gradle.kts:61`) | R4 signer DN |
 | Stale artifact under a familiar name | the shipped test bundle `dist/OSRA-ChildAgent.apk` is debug-signed and reports `versionCode='1' versionName='0.1.0'`, `targetSdkVersion:'34'`, while source declares 2 / 0.2.0 / 35 (`apps/child-android/app/build.gradle.kts:43-45`) — measured 2026-10-17 | R4 version checks |
-| A comment promising a check | `apps/parent-app/android/app/build.gradle.kts:60` says CI fails when the upload key is missing; `.github/workflows/parent-app.yml:60-62` tolerates it by design | R4, done by hand until CI is changed |
 | CI artifacts expire | `retention-days: 14` (`.github/workflows/child-android.yml:102`, `parent-app.yml:83`), so a release cannot be assembled from an old run | R3 build from the release commit |
 | Image built from a failed build | the old `services/api` Dockerfile ended its install and build in `|| true`, so a broken image reported success; the current one has none and CI builds it on every pull request (R3) | R3 build outside the image |
 | Version bump inside a feature PR | the release commit's version was never built; two artifacts claim the same version | §3, one commit for all carriers |

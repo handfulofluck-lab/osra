@@ -15,6 +15,8 @@ on:
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
       - "scripts/extract-e06-diag.py"
@@ -32,6 +34,8 @@ on:
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - "scripts/staging-update-manifest.mjs"
       - "scripts/check-staging-update-manifest.mjs"
       - "scripts/extract-e06-diag.py"
@@ -68,6 +72,40 @@ permissions:
 # passes the old one again. See the `OSRA_VERSION_CODE` line on the build step.
 
 jobs:
+  sign-store-bundle:
+    # The only job that holds the store upload key (#741). The `store-signing` environment accepts only main. It
+    # must exist, with that rule, before this file is merged: GitHub creates a missing one without the rule.
+    # No Gradle, no third-party action and no build output is run here. It stands first because
+    # `check-child-staging-build.mjs` refuses any upload written after the staging APK step.
+    needs: child-android
+    if: github.ref == 'refs/heads/main'
+    environment: store-signing
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: child-android-play-release-aab-unsigned
+          path: built
+      - name: Sign the bundle with the store upload key
+        env:
+          OSRA_UPLOAD_KEYSTORE_B64: ${{ secrets.OSRA_UPLOAD_KEYSTORE_B64 }}
+          OSRA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
+          OSRA_UPLOAD_KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
+          OSRA_UPLOAD_KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
+          OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
+          BUILT_SHA256: ${{ needs.child-android.outputs.bundle-sha256 }}
+        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-play-release.aab signed/app-play-release.aab com.osratech.child "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: child-android-play-release-aab
+          path: signed/app-play-release.aab
+          retention-days: 14
+          if-no-files-found: error
+
   child-android:
     if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
@@ -80,6 +118,8 @@ jobs:
     defaults:
       run:
         working-directory: apps/child-android
+    outputs:
+      bundle-sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -87,43 +127,20 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-      # Plan 1.8: same upload keystore as the parent app, materialised from the secret when present.
-      # The build refuses a signed release without google-services.json (#409), and refuses a half-configured
-      # one (any of the four OSRA_UPLOAD_* variables without the rest). So the keystore and its three passwords
-      # reach Gradle together, and only when the Firebase config is there too; otherwise the release builds with
-      # the debug key and says so, instead of every Android job dying at configuration. Neither guard changes.
-      - name: Materialise upload keystore (if configured)
-        env:
-          KEYSTORE_B64: ${{ secrets.OSRA_UPLOAD_KEYSTORE_B64 }}
-          GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "OSRA_UPLOAD_KEYSTORE_B64 not set — release APK will use the debug key (by design)"
-            exit 0
-          fi
-          if [ -z "$GOOGLE_SERVICES_B64" ]; then
-            echo "::warning::CHILD_GOOGLE_SERVICES_JSON_B64 is not set, so this release APK is debug-signed. A signed release needs the Firebase config (#409); set the secret to sign."
-            exit 0
-          fi
-          echo "$KEYSTORE_B64" | base64 -d > app/upload.jks
-          {
-            echo "OSRA_UPLOAD_KEYSTORE=app/upload.jks"
-            echo "OSRA_UPLOAD_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-            echo "OSRA_UPLOAD_KEY_ALIAS=$KEY_ALIAS"
-            echo "OSRA_UPLOAD_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-          echo "upload keystore materialised"
-      # #409: the moment a release keystore exists, the Gradle build refuses a signed release with no
-      # google-services.json. Materialise it here, or every release job fails with that sentence.
+      # The store upload key is not here (#741). This job signs its release files with the debug key, and the
+      # `sign-store-bundle` job below signs the bundle for Google Play, on main only.
+      # #409: a store build without google-services.json has no push at all. A pull request may build without it;
+      # main may not, because its bundle goes on to be signed for the store.
       - name: Materialise Firebase config (if configured)
         env:
           GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
         run: |
           if [ -z "$GOOGLE_SERVICES_B64" ]; then
-            echo "CHILD_GOOGLE_SERVICES_JSON_B64 not set - a config-less release build is refused once a keystore exists (never commit google-services.json, #317)"
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "::error::CHILD_GOOGLE_SERVICES_JSON_B64 is not set, so main would build a store bundle without push (#409)"
+              exit 1
+            fi
+            echo "CHILD_GOOGLE_SERVICES_JSON_B64 not set - this build has no Firebase config (never commit google-services.json, #317)"
             exit 0
           fi
           # The job's working-directory is apps/child-android and the module is app/ (#412 review).
@@ -144,8 +161,7 @@ jobs:
           OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
           OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
-        # assembleRelease proves the shrunk (R8), release-signed configuration builds; signing material
-        # comes from the keystore step above when it is complete and falls back to the debug key. Both release flavours
+        # assembleRelease proves the shrunk (R8) release configuration builds, signed with the debug key here. Both release flavours
         # are built because #170's gate asserts `android:testOnly` is absent from each release merge.
         run: |
           source ../../scripts/ci-test-signing.sh
@@ -164,25 +180,6 @@ jobs:
       # only means something if the unit tests above actually ran it. The test skips with a loud message
       # when the artefact is missing — that is what an IDE run needs and what CI must never accept — so
       # this step fails the job on a skip, a failure, or a named assertion that disappeared.
-      # Play refuses a debug-signed bundle at upload, and a green job used to hand one over without a word
-      # if the upload-key secrets went missing (#534 review). With the key configured, the bundle's signer
-      # must be the upload certificate; without it, the job says the bundle is not uploadable.
-      - name: The Play bundle is signed with the upload key when one is configured
-        env:
-          HAS_UPLOAD_KEY: ${{ secrets.OSRA_UPLOAD_KEYSTORE_B64 != '' }}
-        run: |
-          AAB=app/build/outputs/bundle/playRelease/app-play-release.aab
-          [ -f "$AAB" ] || { echo "::error::$AAB is missing"; exit 1; }
-          CERT=$(keytool -printcert -jarfile "$AAB")
-          OWNER=$(grep -m1 '^Owner:' <<<"$CERT") || { echo "::error::$AAB carries no signature"; exit 1; }
-          echo "bundle signer: $OWNER"
-          if [ "$HAS_UPLOAD_KEY" = "true" ]; then
-            grep -q 'CN=OSRA Upload Key' <<<"$OWNER" \
-              || { echo "::error::the Play bundle is not signed with the upload key"; exit 1; }
-            echo "signed with the upload key"
-          else
-            echo "::warning::no upload key configured: this bundle is debug-signed and Play will refuse it"
-          fi
       - name: Merged-manifest gate ran and did not skip (ADR-0021)
         working-directory: .
         run: node scripts/check-merged-manifest-gate.mjs
@@ -266,11 +263,16 @@ jobs:
             apps/child-android/app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
           retention-days: 14
           if-no-files-found: error
+      - name: The store bundle is this app and this run
+        id: bundle
+        run: |
+          SHA256="$(node ../../scripts/bundle-identity.mjs app/build/outputs/bundle/playRelease/app-play-release.aab com.osratech.child "$GITHUB_RUN_NUMBER")"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
       # Play takes an app bundle, not an APK. Only the play flavour goes to the store (the full build is
-      # sideloaded, ADR-0021). Signed with the upload key when the secrets exist, else the debug key.
+      # sideloaded, ADR-0021). Debug-signed: Play refuses it until `sign-store-bundle` has signed it on main.
       - uses: actions/upload-artifact@v4
         with:
-          name: child-android-play-release-aab
+          name: child-android-play-release-aab-unsigned
           path: apps/child-android/app/build/outputs/bundle/playRelease/app-play-release.aab
           retention-days: 14
           if-no-files-found: error

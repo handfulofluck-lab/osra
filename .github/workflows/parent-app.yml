@@ -20,6 +20,8 @@ on:
       - "scripts/check-parent-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - ".github/workflows/parent-app.yml"
   pull_request:
     paths:
@@ -31,6 +33,8 @@ on:
       - "scripts/check-parent-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/sign-store-bundle.sh"
+      - "scripts/bundle-identity.mjs"
       - ".github/workflows/parent-app.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -57,6 +61,8 @@ jobs:
     defaults:
       run:
         working-directory: apps/parent-app
+    outputs:
+      bundle-sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -90,39 +96,22 @@ jobs:
       - run: flutter test
       # Store-readiness gate: a release build must compile, shrink and carry INTERNET + the Maps
       # key placeholder. The Maps key is a repository secret (blank is tolerated for the build;
-      # the map simply renders empty). Signing: with OSRA_UPLOAD_KEYSTORE_B64 set this produces an
-      # upload-key-signed AAB; without it the debug key is used and the job still proves the build.
+      # the map simply renders empty). Signing: the store upload key is not here (#741). The bundle carries the
+      # debug key, and the `sign-store-bundle` job below signs it for Google Play, on main only.
       # NOTE: the `secrets` context is NOT available in a step `if:` — GitHub rejects the whole
       # workflow file ("Unrecognized named-value: 'secrets'") and zero jobs run, which is exactly
       # how the first push of this PR failed. Decide inside the run body instead.
-      # The upload key is used only when the Firebase config is there too: app/build.gradle.kts refuses a
-      # signed release without google-services.json (#400), so a keystore with no PARENT_GOOGLE_SERVICES_JSON_B64
-      # turned every run red, main included, from 7 Nov. Without the config the build keeps the debug key and
-      # says so in a warning; that artefact can never be uploaded, which is what the Gradle guard protects.
-      - name: Materialise upload keystore (if configured)
-        env:
-          KEYSTORE_B64: ${{ secrets.OSRA_UPLOAD_KEYSTORE_B64 }}
-          GOOGLE_SERVICES_B64: ${{ secrets.PARENT_GOOGLE_SERVICES_JSON_B64 }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "OSRA_UPLOAD_KEYSTORE_B64 not set — release build will use the debug key (by design)"
-            exit 0
-          fi
-          if [ -z "$GOOGLE_SERVICES_B64" ]; then
-            echo "::warning::PARENT_GOOGLE_SERVICES_JSON_B64 is not set, so this release AAB is debug-signed and cannot be uploaded to Play. Set the secret to sign it with the upload key."
-            exit 0
-          fi
-          echo "$KEYSTORE_B64" | base64 -d > android/upload.jks
-          echo "OSRA_UPLOAD_KEYSTORE=upload.jks" >> "$GITHUB_ENV"
-          echo "upload keystore materialised"
-      # #400: the moment OSRA_UPLOAD_KEYSTORE_B64 exists, the Gradle build refuses a signed release that
-      # has no google-services.json (app/build.gradle.kts). This step has to materialise it first, or every
-      # release build fails with "google-services.json is missing for a signed release build".
+      # A store build without google-services.json has no push at all (#400). A pull request may build without it;
+      # main may not, because its bundle goes on to be signed for the store.
       - name: Materialise Firebase config (if configured)
         env:
           GOOGLE_SERVICES_B64: ${{ secrets.PARENT_GOOGLE_SERVICES_JSON_B64 }}
         run: |
           if [ -z "$GOOGLE_SERVICES_B64" ]; then
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "::error::PARENT_GOOGLE_SERVICES_JSON_B64 is not set, so main would build a store bundle without push (#400)"
+              exit 1
+            fi
             echo "PARENT_GOOGLE_SERVICES_JSON_B64 not set — this build has no Firebase config, so push is absent (never commit google-services.json, #317)"
             exit 0
           fi
@@ -140,14 +129,10 @@ jobs:
       - name: Release build (AAB)
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          OSRA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
-          OSRA_UPLOAD_KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
-          OSRA_UPLOAD_KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
           # The server the store build talks to out of the box (server_provider.dart kDefaultServerUrl).
-          # A repository variable, not code. A signed (store) build must have it: the built-in server is what
-          # hides the login screen's Server field outside debug (osra-security#8 F3), so a signed build without it fails here,
-          # except on a pull request, whose bundle is never uploaded (a warning there). An unsigned build (forks)
-          # may leave it unset and keeps the editable field. Never an
+          # A repository variable, not code. The store build must have it: the built-in server is what
+          # hides the login screen's Server field outside debug (osra-security#8 F3). So a build on main, whose bundle
+          # is signed for the store, fails without it. Any other build may leave it unset and keeps the editable field. Never an
           # http:// URL: the release network config is HTTPS-only.
           OSRA_API_BASE: ${{ vars.OSRA_API_BASE }}
           OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
@@ -159,16 +144,10 @@ jobs:
           source ../../scripts/ci-test-signing.sh
           case "$OSRA_API_BASE" in
             "")
-              # Pull-request runs in this repository get the signing key too, but their bundle is never
-              # uploaded: a warning there, so one missing variable does not turn every parent-app PR red.
-              if [ -n "$OSRA_UPLOAD_KEYSTORE_PASSWORD" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
-                echo "::error::a signed (store) build needs OSRA_API_BASE: without it the server field is unlocked (osra-security#8 F3)"; exit 1
+              if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+                echo "::error::the store build needs OSRA_API_BASE: without it the server field is unlocked (osra-security#8 F3)"; exit 1
               fi
-              if [ -n "$OSRA_UPLOAD_KEYSTORE_PASSWORD" ]; then
-                echo "::warning::OSRA_API_BASE not set: this signed PR bundle has an unlocked server field; main's build fails until it is set (osra-security#8 F3)"
-              else
-                echo "OSRA_API_BASE not set: unsigned build, no built-in server address"
-              fi ;;
+              echo "OSRA_API_BASE not set: this bundle has no built-in server address and is never signed for the store" ;;
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
@@ -201,9 +180,14 @@ jobs:
           [ -f "$MANIFEST" ] || { echo "::error::the merged release manifest is missing"; exit 1; }
           grep -q "android:versionCode=\"${{ github.run_number }}\"" "$MANIFEST"             || { echo "::error::the bundle carries $(grep -o 'android:versionCode=\"[0-9]*\"' "$MANIFEST" | head -1), not ${{ github.run_number }}"; exit 1; }
           echo "bundle versionCode ${{ github.run_number }}"
+      - name: The store bundle is this app and this run
+        id: bundle
+        run: |
+          SHA256="$(node ../../scripts/bundle-identity.mjs build/app/outputs/bundle/release/app-release.aab com.osratech.parent "$GITHUB_RUN_NUMBER")"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: parent-app-release-aab
+          name: parent-app-release-aab-unsigned
           path: apps/parent-app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14
       - name: Prepare server-labelled debug test APK
@@ -252,6 +236,39 @@ jobs:
           OSRA_UPLOAD_KEY_ALIAS: ""
           OSRA_UPLOAD_KEY_PASSWORD: ""
         run: bash ../../scripts/build-parent-staging-apk.sh
+
+  sign-store-bundle:
+    # The only job that holds the store upload key (#741). The `store-signing` environment accepts only main. It
+    # must exist, with that rule, before this file is merged: GitHub creates a missing one without the rule.
+    # No Gradle, no third-party action and no build output is run here.
+    needs: parent-app
+    if: github.ref == 'refs/heads/main'
+    environment: store-signing
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parent-app-release-aab-unsigned
+          path: built
+      - name: Sign the bundle with the store upload key
+        env:
+          OSRA_UPLOAD_KEYSTORE_B64: ${{ secrets.OSRA_UPLOAD_KEYSTORE_B64 }}
+          OSRA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEYSTORE_PASSWORD }}
+          OSRA_UPLOAD_KEY_ALIAS: ${{ secrets.OSRA_UPLOAD_KEY_ALIAS }}
+          OSRA_UPLOAD_KEY_PASSWORD: ${{ secrets.OSRA_UPLOAD_KEY_PASSWORD }}
+          OSRA_UPLOAD_CERT_SHA256: ${{ vars.OSRA_UPLOAD_CERT_SHA256 }}
+          BUILT_SHA256: ${{ needs.parent-app.outputs.bundle-sha256 }}
+        run: mkdir signed && bash scripts/sign-store-bundle.sh built/app-release.aab signed/app-release.aab com.osratech.parent "$GITHUB_RUN_NUMBER" "$BUILT_SHA256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parent-app-release-aab
+          path: signed/app-release.aab
+          retention-days: 14
+          if-no-files-found: error
 
   # UI/UX Bureau evidence for ring-alert UI changes (#760). This job generates
   # golden-file screenshots in light/dark and English/Arabic, uploading them as
