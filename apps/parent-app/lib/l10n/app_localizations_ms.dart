@@ -6906,6 +6906,9 @@ class AppLocalizationsMs extends AppLocalizations {
       'Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.';
 
   @override
+  String get alertReviewSeeMessage => 'Lihat mesej';
+
+  @override
   String get alertReviewUpdated =>
       'Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.';
 

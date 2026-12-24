@@ -6972,6 +6972,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'Un autre message a été signalé. Examinez-le pour retirer cette alerte.';
 
   @override
+  String get alertReviewSeeMessage => 'Voir le message';
+
+  @override
   String get alertReviewUpdated =>
       'Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.';
 

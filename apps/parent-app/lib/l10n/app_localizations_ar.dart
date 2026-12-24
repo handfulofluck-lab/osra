@@ -7206,6 +7206,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.';
 
   @override
+  String get alertReviewSeeMessage => 'عرض الرسالة';
+
+  @override
   String get alertReviewUpdated =>
       'تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.';
 

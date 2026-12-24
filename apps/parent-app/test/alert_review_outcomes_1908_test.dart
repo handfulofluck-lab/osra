@@ -4,6 +4,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_acknowledge_button.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/alert_review.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/social/social_vote_controls.dart';
@@ -69,6 +70,36 @@ Map<String, dynamic> _event(String id, String preview,
       'createdAt': _now.subtract(Duration(minutes: minutesAgo)).toIso8601String(),
     };
 
+/// The phone flags a third message while the parent answers: the review is refused and the alert grows.
+FakeApiClient _growingApi() {
+  var grown = false;
+  final events = [..._twoEvents, _event('ev-3', 'Third line', minutesAgo: 1)];
+  return _api(
+    alert: () => grown
+        ? _alertJson(count: 3, latest: 'ev-3', sources: ['ev-1', 'ev-2', 'ev-3'])
+        : _alertJson(),
+    events: (req) {
+      final asked = '${req.query['eventIds'] ?? req.query['eventId']}'.split(',');
+      return {
+        'items': [
+          for (final e in events)
+            if (asked.contains(e['id'])) e,
+        ],
+      };
+    },
+    review: (_) {
+      if (grown) return {'alert': _alertJson(count: 3, acknowledged: true)};
+      grown = true;
+      return FakeHttpError(409, {'error': 'alert_changed', 'alert': _alertJson(count: 3)});
+    },
+    more: {
+      'POST /v1/social/events/ev-3/feedback': (req) => {
+            'feedback': {'verdict': req.body['verdict'], 'parentDisplayName': 'QA'},
+          },
+    },
+  );
+}
+
 final _twoEvents = [
   _event('ev-1', 'First line', minutesAgo: 12),
   _event('ev-2', 'Second line', minutesAgo: 8),
@@ -79,9 +110,11 @@ FakeApiClient _api({
   FakeRoute? events,
   Map<String, dynamic> Function()? alert,
   FakeRoute? vote,
+  Map<String, FakeRoute> more = const {},
 }) =>
     FakeApiClient({
       ...standardRoutes(),
+      ...more,
       'GET /v1/alerts': (_) => {
             'items': [(alert ?? _alertJson)()],
             'total': 1,
@@ -194,6 +227,14 @@ const _action = ValueKey('alertReviewAction');
 const _pending = ValueKey('alertReviewPending');
 const _confirmed = ValueKey('alertReviewConfirmed');
 
+/// The part of [target] that is inside the screen below the app bar.
+bool _isInView(WidgetTester tester, Finder target) {
+  if (target.evaluate().isEmpty) return false;
+  final rect = tester.getRect(target);
+  final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+  return rect.top >= kToolbarHeight && rect.bottom <= screen.height;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);
@@ -302,6 +343,80 @@ void main() {
       expect(find.byKey(_notice), findsNothing);
       await _undoEnds(tester);
       expect(api.calls('POST', _ack), hasLength(1));
+    });
+
+    for (final (size, scale) in const [(Size(390, 844), 1.0), (Size(320, 568), 2.0)]) {
+      testWidgets('another message at ${size.width.toInt()} px: the way to it, and an answer that clears the alert',
+          (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _growingApi();
+        await tester.pumpWidget(_app(api, textScale: scale));
+        await _settle(tester);
+        await _tap(tester, find.text('Concerning'));
+        await _undoEnds(tester);
+
+        // Mutant: the notice leaves the screen while the new message loads, and stays out of view.
+        expect(_isInView(tester, find.text('Another message was flagged. Review it to clear this alert.')),
+            isTrue);
+        final controls = tester.widget<SocialVoteControls>(
+            find.byType(SocialVoteControls, skipOffstage: false));
+        expect(controls.eventId, 'ev-3');
+        // No answer is chosen for the new message.
+        expect(find.text('Clear vote', skipOffstage: false), findsNothing);
+
+        // Mutant: no way from the notice to the message.
+        final see = find.widgetWithText(TextButton, 'See message');
+        expect(tester.getSize(see).height, greaterThanOrEqualTo(48));
+        await _tap(tester, see);
+        expect(_isInView(tester, find.text('Third line')), isTrue);
+        expect(
+            tester.getTopLeft(find.text('Third line')).dy,
+            lessThan(tester
+                .getTopLeft(find.text('Second line', skipOffstage: false))
+                .dy));
+
+        await _tap(tester, find.text('Not concerning'));
+        // The notice belonged to the earlier answer.
+        expect(find.byKey(_notice, skipOffstage: false), findsNothing);
+        await _undoEnds(tester);
+        expect([for (final c in api.calls('POST', _ack)) c.body],
+            [{'seenCount': 2}, {'seenCount': 3}]);
+        expect(find.byKey(_confirmed, skipOffstage: false), findsOneWidget);
+      });
+    }
+
+    testWidgets('a parent who has scrolled up to read is not pulled back down', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final growing = _growingApi();
+      await tester.pumpWidget(_app(growing, textScale: 2));
+      await _settle(tester);
+      await _tap(tester, find.text('Concerning'));
+      // The buttons are just below the screen, so they still exist.
+      final footer = find.byType(AlertReviewFooter, skipOffstage: false);
+      final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      position.jumpTo(position.pixels - (568 - tester.getTopLeft(footer).dy) - 60);
+      await _settle(tester);
+      expect(tester.getTopLeft(footer).dy, greaterThan(568));
+      final before = position.pixels;
+      await _undoEnds(tester);
+      expect(growing.calls('POST', _ack), hasLength(1));
+      // Mutant: always scrolling to the notice.
+      expect(position.pixels, lessThanOrEqualTo(before));
+      expect(_isInView(tester, find.byKey(_notice, skipOffstage: false)), isFalse);
+    });
+
+    testWidgets('no "See message" before the new message is there', (tester) async {
+      // The refresh still returns the old alert.
+      final api = _api(
+          review: (_) => FakeHttpError(409, {'error': 'alert_changed', 'alert': _alertJson(count: 3)}));
+      await answer(tester, api);
+      expect(find.byKey(_notice), findsOneWidget);
+      // Mutant: a button that leads to the message the parent has just answered.
+      expect(find.text('See message'), findsNothing);
     });
 
     testWidgets('after the screen is closed, a failure that can be retried is still told', (tester) async {
@@ -567,7 +682,8 @@ void main() {
           ]) {
             tester.view.physicalSize = size;
             tester.view.devicePixelRatio = 1;
-            await tester.pumpWidget(_app(_api(review: route),
+            await tester.pumpWidget(_app(
+                name == 'new-message' ? _growingApi() : _api(review: route),
                 locale: locale, mode: mode, textScale: scale));
             await _settle(tester);
             await _tap(tester, find.text(l10n.flagVoteConcerning));
@@ -583,6 +699,13 @@ void main() {
             expect(tester.takeException(), isNull, reason: '$name $locale $size');
             await maybeCaptureFrame(tester,
                 '${locale.languageCode}-$name-${size.width.toInt()}-${mode.name}.png');
+            if (name == 'new-message') {
+              await _tap(tester, find.text(l10n.alertReviewSeeMessage));
+              expect(_isInView(tester, find.text('Third line')), isTrue, reason: '$locale $size');
+              expect(tester.takeException(), isNull, reason: '$name $locale $size');
+              await maybeCaptureFrame(tester,
+                  '${locale.languageCode}-new-message-opened-${size.width.toInt()}-${mode.name}.png');
+            }
             if (name == 'pending') {
               // Leave with the request open: unmounting must not throw.
               await tester.pumpWidget(const SizedBox());

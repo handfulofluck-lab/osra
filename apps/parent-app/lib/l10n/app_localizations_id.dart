@@ -6908,6 +6908,9 @@ class AppLocalizationsId extends AppLocalizations {
       'Pesan lain ditandai. Tinjau pesan itu untuk menutup peringatan ini.';
 
   @override
+  String get alertReviewSeeMessage => 'Lihat pesan';
+
+  @override
   String get alertReviewUpdated =>
       'Peringatan ini diperbarui. Periksa lagi sebelum menandainya sebagai sudah ditinjau.';
 

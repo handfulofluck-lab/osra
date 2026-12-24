@@ -1904,6 +1904,7 @@
   "alertsDayAndTime": "{day}, {time}",
   "alertReviewPending": "İncelendi olarak işaretleniyor…",
   "alertReviewNewMessage": "Bir mesaj daha işaretlendi. Bu uyarıyı kaldırmak için mesajı inceleyin.",
+  "alertReviewSeeMessage": "Mesajı göster",
   "alertReviewUpdated": "Bu uyarı güncellendi. İncelendi olarak işaretlemeden önce tekrar kontrol edin.",
   "alertReviewNotAllowed": "Yanıtınız kaydedildi. Uyarıları incelendi olarak işaretleyebilmek için aile sahibinizden izin isteyin.",
   "alertReviewOffline": "İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
