@@ -49,6 +49,7 @@ let now: Date;
 let mails: EmailMessage[];
 let mailer: (message: EmailMessage) => Promise<EmailResult>;
 let says: Partial<VerifiedPurchase> | Error;
+let meanwhile: (() => Promise<unknown>) | undefined;
 let asked: string[];
 let events: [string, Record<string, unknown> | undefined][];
 let n = 0;
@@ -56,6 +57,7 @@ let n = 0;
 const play: PlayClient = {
   verifySubscription: async (token) => {
     asked.push(token);
+    await meanwhile?.();
     if (says instanceof Error) throw says;
     return {
       familyIdFromObfuscatedAccountId: null, state: "on_hold", storeRef: token, expiryTime: new Date(MONDAY - DAY).toISOString(),
@@ -118,6 +120,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     await prisma.pauseControl.update({ where: { id: 1 }, data: { leaseUntil: new Date(0), stoppedAt: null, releasedAt: null } });
     [mails, asked, events, says] = [[], [], [], {}];
     mailer = async () => ({ ok: true });
+    meanwhile = undefined;
     now = new Date(MONDAY);
     pushed.mockClear();
   });
@@ -217,6 +220,15 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       says = { state: "active", expiryTime: new Date(THURSDAY_TEN + 25 * DAY).toISOString() };
       await runAt(THURSDAY_TEN);
       expect(await pauseOf(id)).toMatchObject({ state: "running", version: 0, pausesAt: null });
+    });
+
+    it("when the hourly re-check took the purchase while the store was being asked, so the answer could not be used", async () => {
+      const id = await heldFamily();
+      await run();
+      says = { state: "active", expiryTime: new Date(THURSDAY_TEN + 25 * DAY).toISOString() };
+      meanwhile = () => prisma.familyPurchase.updateMany({ data: { nextCheckAt: new Date(THURSDAY_TEN + HOUR) } });
+      await runAt(THURSDAY_TEN);
+      expect([await stateOf(id), names().at(-1)]).toEqual(["running", "service_pause.not_confirmed"]);
     });
 
     it("when the store says at the moment itself that the plan has ended: that needs its own warning first", async () => {

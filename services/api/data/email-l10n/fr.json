@@ -96,6 +96,11 @@
   "phoneChangedBody2": "Si c’était vous, aucune action n’est nécessaire. Si vous n’êtes pas à l’origine de cette modification, réinitialisez votre mot de passe immédiatement.",
   "childDeletedFallbackChild": "Votre enfant",
   "childDeletedFallbackActor": "Le responsable de la famille",
+  "helpRequestSubjectNamed": "{childName} demande de l’aide",
+  "helpRequestSubjectGeneric": "Votre enfant demande de l’aide",
+  "helpRequestBody1": "Votre enfant vous a envoyé un message avec « Demander de l’aide » dans OSRA Kids. Ce n’est pas un SOS.",
+  "helpRequestBody2": "Pour préserver sa confidentialité, le message ne figure pas dans cet e-mail. Vous pouvez le lire dans l’application OSRA.",
+  "helpRequestCta": "Ouvrir OSRA",
   "childDeletedSubject": "{child} a été retiré de votre famille OSRA",
   "childDeletedTitle": "{child} a été retiré",
   "childDeletedBody": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} à nouveau et jumeler ses téléphones.",
@@ -124,5 +129,11 @@
   "listSeparator": ", ",
   "servicePauseSosAll": "Le SOS fonctionne toujours lorsque ces appareils sont en ligne : {devices}.",
   "servicePauseCtaPayment": "Mettre à jour le paiement",
-  "servicePauseCtaStorePaused": "Ouvrir l’abonnement"
+  "servicePauseCtaStorePaused": "Ouvrir l’abonnement",
+  "protectionEndedTitle": "La protection OSRA a pris fin",
+  "protectionEndedBody": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "timeZoneEndedBody": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "timeZoneCheckTitle": "Vérifiez le fuseau horaire de la famille",
+  "timeZoneCheckOwnerBody": "Avec le fuseau horaire {zone}, OSRA s’est arrêté pour {child}. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.",
+  "timeZoneCheckBody": "Avec le fuseau horaire de la famille, OSRA s’est arrêté pour {child}. Le propriétaire de la famille est invité à le vérifier."
 }

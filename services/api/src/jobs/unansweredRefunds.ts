@@ -1,8 +1,8 @@
 import { prisma } from "../db.js";
 import { applyGoogleRefund, forgetUnansweredRefund, nextRefundTry } from "../lib/billing/googleRefund.js";
 import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "../lib/billing/google.js";
-import type { BillingLog } from "../lib/billing/apply.js";
-import { openStoreRef, rememberUnboundRefund } from "../lib/entitlement.js";
+import { storeFailureReason, type BillingLog } from "../lib/billing/apply.js";
+import { AnswerOvertaken, openStoreRef, rememberUnboundRefund } from "../lib/entitlement.js";
 
 /**
  * osra-security#230: Google refunds that wait because Play could not say which order is current.
@@ -36,7 +36,8 @@ export async function retryUnansweredRefunds(play: PlayClient, clock: () => Date
     const orderHash = periodRefHash || null;
     try {
       const purchase = await prisma.familyPurchase.findUnique({ where: { source_storeRefHash: { source, storeRefHash } } });
-      if (!purchase && orderHash && (await rememberUnboundRefund("google_play", storeRefHash, orderHash, row.refundedAt))) {
+      // Without a family there is no reference left to ask with. A refund that named no order holds the whole purchase.
+      if (!purchase && (await rememberUnboundRefund("google_play", storeRefHash, orderHash ?? storeRefHash, row.refundedAt))) {
         await forgetUnansweredRefund(storeRefHash, orderHash);
         continue;
       }
@@ -49,17 +50,15 @@ export async function retryUnansweredRefunds(play: PlayClient, clock: () => Date
       const answer = await playAnswer(play, storeRef);
       failures = 0;
       const outcome = await applyGoogleRefund(
-        { storeRef, orderHash, refundedAt: row.refundedAt.toISOString() },
+        { storeRef, orderHash, refundedAt: row.refundedAt.toISOString(), seen: purchase },
         answer && { play, purchase: answer, askedAt: askedAt.toISOString() },
         log,
       );
       await forgetUnansweredRefund(storeRefHash, orderHash);
       log("billing.refund.answered", { outcome });
     } catch (err) {
-      const down = err instanceof PlayUnavailable;
-      failures = down ? failures + 1 : 0;
-      // Never the error's own text: it can carry what was sent.
-      log("billing.refund.unresolved", { reason: down ? err.reason.split(":")[0] : "error" });
+      failures = err instanceof PlayUnavailable ? failures + 1 : 0;
+      log("billing.refund.unresolved", { reason: err instanceof AnswerOvertaken ? "overtaken" : storeFailureReason(err) });
     }
   }
   return { asked, playDown: failures > 0 };

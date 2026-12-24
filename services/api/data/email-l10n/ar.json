@@ -96,6 +96,11 @@
   "phoneChangedBody2": "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
   "childDeletedFallbackChild": "طفلك",
   "childDeletedFallbackActor": "مدير العائلة",
+  "helpRequestSubjectNamed": "طلب مساعدة من {childName}",
+  "helpRequestSubjectGeneric": "طلب مساعدة من طفلك",
+  "helpRequestBody1": "أرسل إليك طفلك رسالة من خلال «طلب المساعدة» في تطبيق أسرة للأطفال. هذا ليس نداء استغاثة.",
+  "helpRequestBody2": "حفاظًا على الخصوصية، لا يظهر نص الرسالة في هذا البريد الإلكتروني. يمكنك قراءته في تطبيق أسرة.",
+  "helpRequestCta": "افتح تطبيق أسرة",
   "childDeletedSubject": "تمت إزالة {child} من عائلتك في خدمة أسرة",
   "childDeletedTitle": "تمت إزالة {child}",
   "childDeletedBody": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف.",
@@ -124,5 +129,11 @@
   "listSeparator": "، ",
   "servicePauseSosAll": "ما زال زر الاستغاثة يعمل على هذه الأجهزة عندما تكون متصلة بالإنترنت: {devices}.",
   "servicePauseCtaPayment": "تحديث طريقة الدفع",
-  "servicePauseCtaStorePaused": "فتح الاشتراك"
+  "servicePauseCtaStorePaused": "فتح الاشتراك",
+  "protectionEndedTitle": "انتهت حماية تطبيق أسرة",
+  "protectionEndedBody": "تم تأكيد تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ{child} بقرار من {who}. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة {child}.",
+  "timeZoneEndedBody": "مع المنطقة الزمنية للعائلة، ينتهي استخدام تطبيق أسرة لـ{child}. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة {child}.",
+  "timeZoneCheckTitle": "تحقّق من المنطقة الزمنية للعائلة",
+  "timeZoneCheckOwnerBody": "مع المنطقة الزمنية {zone}، توقّف تطبيق أسرة عن العمل لـ{child}. هل هذه المنطقة الزمنية صحيحة؟ افتح تطبيق أسرة للإجابة.",
+  "timeZoneCheckBody": "مع المنطقة الزمنية للعائلة، توقّف تطبيق أسرة عن العمل لـ{child}. طُلب من مدير العائلة التحقّق منها."
 }

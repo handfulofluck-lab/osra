@@ -179,6 +179,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect(told).toMatchObject({ service: "paused", serviceVersion: 5, rulesVersion: 7, alwaysAllowedApps: ["phone"] });
       expect(told.screenTime).toMatchObject({ dailyLimitMinutes: 1440, weekendLimitMinutes: 1440, bedtimeStart: "", bedtimeEnd: "", bedtimeEnabled: false, schoolHoursEnabled: false, schoolHours: { days: [] } });
       expect(told.webFilter).toEqual({ blockedCategories: [], allowedDomains: [], blockedDomains: [], safeSearchEnforced: false, youtubeRestrictedMode: "off" });
+      expect(told).toMatchObject({ incomingPreviewsEnabled: false });
       expect([told.appRules, told.routines, told.appGroupRules]).toEqual([[], [], []]);
       // An app without a value reads as "on" on the phone, so every one is said.
       expect(Object.keys(told.socialMonitoring).length).toBeGreaterThan(10);
