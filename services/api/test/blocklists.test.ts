@@ -185,7 +185,7 @@ describe("blocklist pack (Feature #1)", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: authHeader(app),
-      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+      payload: { displayName: "Sam", birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
     });
     expect(res.statusCode).toBe(201);
     expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
