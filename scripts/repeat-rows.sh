@@ -48,7 +48,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
     echo "FAILED $t | $s" | cut -c1-1500
     echo "LOG BEGIN $n $t"
     awk -v r=" started: $t(" -v e=" finished: $t(" '{l[NR]=$0} index($0,r){b=NR} index($0,e){z=NR} END{if(!b)exit; if(!z)z=NR; for(i=b;i<=z;i++)print l[i]}' log.txt \
-      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|SosActivity|SosRetry|TamperGuard|WM-Worker|Alert|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
+      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|SosActivity|SosRetry|TamperGuard|WM-Worker|Alert|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -3000
     echo "LOG END $n $t"
   done < failed.txt
 done

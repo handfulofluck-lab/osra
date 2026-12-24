@@ -404,6 +404,7 @@ internal class LocalRulesServer : Closeable {
                     conn.soTimeout = 5_000
                     val reader = BufferedReader(InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))
                     val requestLine = reader.readLine() ?: return@use
+                    android.util.Log.i("LockTrace", "server got ${requestLine.take(60)}")
                     var contentLength = 0
                     while (true) {
                         val header = reader.readLine() ?: break

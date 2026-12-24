@@ -71,6 +71,7 @@ class SosEscapeInstrumentedTest {
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
+        android.util.Log.i("LockTrace", "paired")
     }
 
     @After

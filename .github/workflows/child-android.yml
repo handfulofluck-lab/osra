@@ -388,7 +388,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [aq01a, aq01b, aq01c, aq01d, clean1, clean2]
+        code: [aq01a, aq01b, aq01c, aq01d]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
