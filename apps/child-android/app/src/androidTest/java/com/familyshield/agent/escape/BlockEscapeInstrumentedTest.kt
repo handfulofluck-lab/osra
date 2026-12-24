@@ -368,6 +368,63 @@ class BlockEscapeInstrumentedTest {
         instrumentation.sendStatus(2, Bundle().apply { putString("openedInTheGap", "times=$times leftOut=$leftOut") })
     }
 
+    /**
+     * The app is opened again right after its block screen started, at about 0.2, 0.6 and 0.95 seconds, four times each. The
+     * service looks once the spacing between two block screens is over: a second after that the app is gone, and the block
+     * screen is in front and stays there. Rounds in which the second opening came after the look are done again and counted.
+     */
+    @Test
+    fun ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        val app = "${target.packageName}/"
+        val block = BlockActivity::class.java.name
+        val times = mutableListOf<Long>()
+        var leftOut = 0
+        while (times.size < 12) {
+            device.pressHome()
+            val rest = SystemClock.elapsedRealtime() + 2_500L
+            while (SystemClock.elapsedRealtime() < rest) device.waitForIdle(250L)
+            val from = System.currentTimeMillis()
+            openFromHome(target)
+            var started: Long? = null
+            val limit = SystemClock.elapsedRealtime() + 10_000L
+            while (started == null && SystemClock.elapsedRealtime() < limit) {
+                started = logSince(from).firstOrNull { "START u0" in it.second && block in it.second }?.first
+            }
+            assertTrue("the block screen starts", started != null)
+            val opening = started!! + listOf(200L, 600L, 950L)[times.size % 3] - 50L
+            while (System.currentTimeMillis() < opening) SystemClock.sleep(10L)
+            openFromHome(target)
+            SystemClock.sleep(6_000L)
+            val log = logSince(from)
+            val second = log.lastOrNull { "START u0" in it.second && app in it.second }?.first
+            val lastOpen = log.lastOrNull { "wm_resume_activity" in it.second && app in it.second }?.first
+            val gone = log.lastOrNull { "wm_pause_activity" in it.second && app in it.second }?.first
+            val afterBlock = second?.minus(started)
+            val goneAt = gone?.minus(started)
+            instrumentation.sendStatus(
+                2, Bundle().apply { putString("openedRightAfter", "second=$afterBlock resumed=${lastOpen?.minus(started)} goneAt=$goneAt") },
+            )
+            assertTrue("the app is gone again, $goneAt ms after its block screen started", gone != null && (lastOpen == null || gone >= lastOpen))
+            assertTrue(
+                "The block screen must be in front (currentPkg=${device.currentPackageName})",
+                device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 1_000L),
+            )
+            assertFalse("and it must stay", device.wait(Until.gone(By.pkg(targetContext.packageName)), 1_500L))
+            if (afterBlock != null && afterBlock in 0L..1_050L) {
+                assertTrue("the app is gone $goneAt ms after its block screen started", goneAt!! <= 1_050L + 1_000L)
+                times += goneAt
+            } else {
+                leftOut += 1
+                assertTrue("$leftOut rounds left out, only ${times.size} were measured", leftOut <= 12)
+            }
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("openedRightAfterAll", "times=$times leftOut=$leftOut") })
+    }
+
     /** For every time the app was opened: how long it had the focus. 0 when it never got it, null when it never left. */
     private fun timesInFront(log: List<Pair<Long, String>>, app: String): List<Long?> {
         val own = log.filter { app in it.second }
