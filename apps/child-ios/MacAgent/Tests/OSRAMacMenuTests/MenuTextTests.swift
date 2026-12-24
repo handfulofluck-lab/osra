@@ -31,12 +31,12 @@ final class MenuTextTests: XCTestCase {
     }
 
     // Mutant: a line that waits for its Bureau drawn as its key; or a finished language losing one of its lines.
-    func testOnlyTheThreeWaitingLanguagesLackLines() {
+    func testOnlyTheTwoWaitingLanguagesLackLines() {
         for language in MenuText.languages {
             let text = MenuText(language: language)
             for phase in [SosStatus.Phase.sent, .waiting, .expired] {
                 let detail = text.detail(SosStatus(phase))
-                XCTAssertEqual(detail == nil, ["ar", "id", "ms"].contains(language), "\(language) \(phase)")
+                XCTAssertEqual(detail == nil, ["id", "ms"].contains(language), "\(language) \(phase)")
             }
         }
     }
