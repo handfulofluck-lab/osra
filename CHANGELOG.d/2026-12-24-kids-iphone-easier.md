@@ -7,4 +7,6 @@
 - Block screen: the OSRA Kids logo in place of iOS's hourglass, and the main button is filled. Its words and what it does
   are the same.
 - One new line in all seven languages, "Parent settings", with the Android app's own words.
+- In Arabic, the line for a phone that hasn't synced for a while now reads «آخر تحديث: قبل ساعتين» instead of the wrong
+  «منذ ساعتان», and both sync lines write 0-9 on phones set to Egypt or Saudi Arabia.
 - Not yet seen on a real iPhone.

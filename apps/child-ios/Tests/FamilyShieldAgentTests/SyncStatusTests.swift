@@ -30,8 +30,16 @@ final class SyncStatusTests: XCTestCase {
         XCTAssertEqual(SyncStatus.text(.never, now: now, locale: ar, language: "ar"), "لم يتم التحديث بعد")
         XCTAssertTrue(SyncStatus.text(.fresh(now.addingTimeInterval(-120)), now: now, locale: ar, language: "ar")
             .hasPrefix("آخر تحديث: "))
-        XCTAssertTrue(SyncStatus.text(.stale(now.addingTimeInterval(-45 * 60)), now: now, locale: ar, language: "ar")
-            .hasPrefix("لم يتم التحديث منذ "))
+        let hour = 3600.0
+        for region in ["ar", "ar_AE", "ar_EG", "ar_SA"] {
+            for (age, spoken) in [(0.75 * hour, "قبل 45 دقيقة"), (hour, "قبل ساعة واحدة"), (2 * hour, "قبل ساعتين"),
+                                  (3 * hour, "قبل 3 ساعات"), (48 * hour, "قبل يومين")] {
+                XCTAssertEqual(
+                    SyncStatus.text(.stale(now.addingTimeInterval(-age)), now: now, locale: Locale(identifier: region), language: "ar"),
+                    "آخر تحديث: \(spoken). تحقّق من اتصال الإنترنت، ثم اضغط «تحديث الآن».", region
+                )
+            }
+        }
     }
 
     func testAManualSyncSucceedsOnlyWhenTheServerAnswered() {
