@@ -533,6 +533,7 @@ class EmergencyScreensInstrumentedTest {
         assertTrue("nothing at the top of the screen", device.wait(Until.findObject(cancelInNotice()), 2_500L) == null)
         val there = app.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == SosCountdownNotice.NOTIFICATION_ID }
         report("cancel", "byItself=false inPanel=$there")
+        assertTrue("it is in the panel", there)
         assertTrue("the alert goes out", eventually { alerts() == 1 })
     }
 
