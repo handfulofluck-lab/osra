@@ -9,6 +9,7 @@ public enum MacAgentState {
         static let rulesVersion = "mac.rulesVersion"
         static let appsFingerprint = "mac.appsFingerprint"
         static let appsReportedAt = "mac.appsReportedAt"
+        static let appLimits = "mac.appLimits"
     }
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
@@ -31,6 +32,14 @@ public enum MacAgentState {
         if let version { defaults?.set(version, forKey: Keys.rulesVersion) } else { defaults?.removeObject(forKey: Keys.rulesVersion) }
     }
 
+    /// The daily minutes per app from the last rule sync.
+    static func appLimits() -> [String: Int] { defaults?.dictionary(forKey: Keys.appLimits) as? [String: Int] ?? [:] }
+
+    static func setAppLimits(_ rules: [RuleSet.AppRule]) {
+        let limits = rules.filter { $0.action == "time_limit" }.map { ($0.packageId, $0.dailyLimitMinutes ?? 0) }
+        defaults?.set(Dictionary(limits, uniquingKeysWith: min), forKey: Keys.appLimits)
+    }
+
     /// The last list of apps the server took, and when.
     static func appsReport() -> (fingerprint: String, at: Date)? {
         guard let defaults, let fingerprint = defaults.string(forKey: Keys.appsFingerprint) else { return nil }
@@ -45,6 +54,7 @@ public enum MacAgentState {
     public static func clear() {
         setAppsReport(nil, at: .distantPast)
         setChildUser(nil)
+        setAppLimits([])
         setRulesVersion(nil)
     }
 }

@@ -119,11 +119,12 @@ public enum AgentCLI {
         let sos = SosDesk(.live())
         await sos.resume()
         let screen = ScreenDesk(.live())
-        let apps = AppGuard(.live())
+        let usage = AppUsage(.live())
+        let apps = AppGuard(.live(usage: usage))
         Task { await apps.run() }
-        let menu = SosListener(desk: sos, screen: screen, apps: apps)
+        let menu = SosListener(desk: sos, screen: screen, apps: apps, usage: usage)
         menu.start()
-        let loop = AgentLoop(.live(sos: sos, screen: screen))
+        let loop = AgentLoop(.live(sos: sos, screen: screen, usage: usage))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
@@ -161,7 +162,7 @@ public enum AgentCLI {
         do {
             identity = try await PairingClient().claim(baseURL: MacAgentServer.builtIn, code: code,
                                                        deviceName: deviceName ?? MacDevice.computerName(),
-                                                       device: MacDevice.claimDevice())
+                                                       device: MacDevice.claimDevice(report: MacCapabilityReport(childAccount: childKind)))
         } catch {
             say("error: \(word(for: error))")
             return Exit.failed

@@ -66,7 +66,8 @@ public struct MenuText {
     }
 
     func reason(_ app: ClosedApp) -> String {
-        app.routine.isEmpty ? line("block_title_blocked") ?? ""
+        if app.isLimit { return line("block_title_time_limit") ?? "" }
+        return app.routine.isEmpty ? line("block_title_blocked") ?? ""
             : String(format: line("block_window_line") ?? "", app.routine, clock(app.until))
     }
 

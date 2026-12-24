@@ -5,7 +5,7 @@ import FamilyShieldAgent
 /// server answers by marking the device online and refreshing "last seen", which is what the parent app shows,
 /// and a Mac that stops sending raises the missed-heartbeat tamper alert (ADR-0027).
 ///
-/// The body is the capability report and nothing else. It carries no `appliedRulesVersion`: the daemon stores
+/// The body is the capability report and the finished usage windows (#628). It carries no `appliedRulesVersion`: the daemon stores
 /// the rules and enforces none of them yet, and that field means "saved and applied" (#475). The parent's "not
 /// picked up yet" line therefore stays, truthfully, until the steps that enforce.
 public struct HeartbeatClient {
@@ -15,11 +15,13 @@ public struct HeartbeatClient {
         self.session = session
     }
 
-    public static func body(report: MacCapabilityReport) -> [String: Any] {
-        ["capabilities": report.json]
+    static func body(report: MacCapabilityReport, usage: [UsageWindow] = []) -> [String: Any] {
+        var body: [String: Any] = ["capabilities": report.json]
+        if !usage.isEmpty { body["usageWindows"] = usage.map(\.json) }
+        return body
     }
 
-    public static func request(_ identity: AgentIdentity, report: MacCapabilityReport) -> URLRequest {
+    static func request(_ identity: AgentIdentity, report: MacCapabilityReport, usage: [UsageWindow] = []) -> URLRequest {
         var request = URLRequest(url: identity.apiBaseURL.appendingPathComponent("v1/devices")
             .appendingPathComponent(identity.deviceId).appendingPathComponent("telemetry"))
         request.httpMethod = "POST"
@@ -27,21 +29,35 @@ public struct HeartbeatClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(report.clientHeader, forHTTPHeaderField: "X-OSRA-Client")
         request.timeoutInterval = 20
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body(report: report))
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body(report: report, usage: usage))
         return request
     }
 
     /// Sends one heartbeat and returns the HTTP status (0 offline). A `device_revoked` answer unpairs this Mac
     /// through the shared code (#690), exactly as on the iPhone.
     @discardableResult
-    public func send(_ identity: AgentIdentity, report: MacCapabilityReport = MacCapabilityReport()) async -> Int {
+    func send(_ identity: AgentIdentity, report: MacCapabilityReport, usage: [UsageWindow] = []) async -> Int {
         do {
-            let (data, response) = try await session.data(for: Self.request(identity, report: report))
+            let (data, response) = try await session.data(for: Self.request(identity, report: report, usage: usage))
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             DeviceRevocation.handle(status: status, body: data)
             return status
         } catch {
             return 0
         }
+    }
+}
+
+/// One heartbeat with the usage that waits. The windows are let go only when the server has stored them.
+enum UsageHeartbeat {
+    static func send(windows: [UsageWindow], confirm: ([UsageWindow]) async -> Void, log: (String) -> Void,
+                     heartbeat: ([UsageWindow]) async -> Int) async -> Int {
+        let status = await heartbeat(windows)
+        guard !windows.isEmpty else { return status }
+        if status == 202 { await confirm(windows) }
+        guard status == 400 else { return status }
+        // A refused count must not make the Mac look switched off. The windows stay for the next time.
+        log("event=usage_refused")
+        return await heartbeat([])
     }
 }

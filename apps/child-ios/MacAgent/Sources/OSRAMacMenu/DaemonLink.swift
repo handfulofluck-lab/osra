@@ -32,10 +32,15 @@ public final class DaemonLink: @unchecked Sendable {
 
     public func closedApp() async -> ClosedApp? {
         await call { daemon, done in
-            daemon.closedApp { number, pid, name, routine, until in
-                done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until))
+            daemon.closedApp { number, pid, name, routine, until, isLimit in
+                done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until,
+                               isLimit: isLimit))
             }
         }
+    }
+
+    public func inFront(pid: Int32) async {
+        let _: Bool? = await call { daemon, done in daemon.inFront(pid: pid) { done(true) } }
     }
 
     /// One question on its own connection; nil when the daemon does not answer in time.

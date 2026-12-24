@@ -17,6 +17,7 @@
 "sos_expired_body" = "";
 "sos_close" = "إغلاق";
 "block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
+"block_title_time_limit" = "انتهى وقت الشاشة اليومي";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "قفل أهلك هذا الجهاز";
 "lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";

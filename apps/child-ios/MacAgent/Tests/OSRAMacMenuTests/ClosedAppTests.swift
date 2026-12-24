@@ -35,9 +35,11 @@ final class ClosedAppTests: XCTestCase {
             let text = MenuText(language: language, hours: .zeroToTwentyThree)
             let parent = ClosedApp(number: 1, pid: 1, name: "Chess")
             let routine = ClosedApp(number: 2, pid: 2, name: "Chess", routine: "Homework", until: "18:00")
+            let limit = ClosedApp(number: 3, pid: 3, name: "Chess", isLimit: true)
             XCTAssertFalse(text.reason(parent).isEmpty, language)
+            XCTAssertFalse(text.reason(limit).isEmpty || text.reason(limit) == text.reason(parent), language)
             XCTAssertTrue(text.reason(routine).contains("Homework") && text.reason(routine).contains("18:00"), language)
-            for (name, app) in [("parent", parent), ("routine", routine)] {
+            for (name, app) in [("parent", parent), ("routine", routine), ("limit", limit)] {
                 let renderer = ImageRenderer(content: ClosedAppPanel(app: app, text: text) {})
                 renderer.scale = 2
                 let image = try XCTUnwrap(renderer.cgImage, language)

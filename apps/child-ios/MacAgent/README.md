@@ -50,11 +50,11 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
   a heartbeat (`POST /v1/devices/:id/telemetry` with the capability report), which is what shows the Mac as
   online in the parent app.
 - **Honest report.** Every feature planned for the Mac is reported `unavailable`, except `web_filter`, which
-  is `degraded` while the filter runs (below). No "applied rules version" is sent.
+  is `degraded` while the filter runs (below), and `child_account_admin` (next point). No "applied rules version" is sent.
 - **Child account.** `pair --child-user <account>` checks whether that macOS account is an administrator
-  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The warning
-  the parent reads in the app needs the `child_account_admin` capability on the server and Bureau wording:
-  a later change.
+  (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The claim
+  and every heartbeat report it as `child_account_admin` (#663), and the parent app then shows its warning. Without
+  `--child-user` nothing is reported.
 - **Log.** Subsystem `com.osratech.agent`. Lines are fixed words and numbers only (state, HTTP status, rules
   version, counts): no ids, names, codes, tokens or rule contents.
 
@@ -204,7 +204,7 @@ menu tells the child which app and why.
   the child can save their work.
 - Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
 - A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
-- Not yet: time limits, school hours and blocked categories.
+- Not yet: the daily limit for the whole computer, school hours and blocked categories.
 - The parent's list of apps is sent after a rule sync when it changed, and once a day: identifier, name, icon. Never
   what was opened, or when. The log never holds an app's name.
 - Still reported `unavailable` until the signed rows below pass.
@@ -216,6 +216,29 @@ menu tells the child which app and why.
 | Write a line in TextEdit, then block TextEdit | it asks to save; closed after 20 seconds at the latest |
 | Open the blocked app as the parent | stays open |
 | Unblock it | opens again |
+
+## Usage and daily limits per app (#628)
+
+The menu tells the daemon every five seconds the number of the program in front. The daemon looks up itself what it is,
+adds the time, and closes an app whose minutes for the day are used up, in the way described above.
+
+- Not counted: a locked screen, a dark display, a sleeping Mac, another account's session, parts of macOS, OSRA itself.
+  A video that runs in front does count.
+- Without the menu nothing is counted, so a limit does not end either. The menu must start at login (step vi).
+- The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
+  never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days.
+- Without a pairing or the family's consent nothing is counted, and the count is deleted.
+- Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
+- `screen_time` is still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Use Chess for five minutes, wait for a heartbeat | about five minutes for Chess in the parent app, on today's date |
+| Lock the screen for five minutes with Chess in front | the count does not rise |
+| Limit Chess to one minute more than was used | after that minute the child reads "Daily limit reached"; Chess closes within 20 seconds and closes again when opened |
+| Restart the Mac, open Chess | still closed |
+| Network off, use an app, network on | the minutes arrive once |
+| Pair with an administrator as `--child-user` | the parent app shows its warning about the account |
 
 ## Build and test
 
@@ -250,5 +273,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), app blocking (iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
-the `child_account_admin` capability.
+The pairing window and the parent PIN (step iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
+push wake.

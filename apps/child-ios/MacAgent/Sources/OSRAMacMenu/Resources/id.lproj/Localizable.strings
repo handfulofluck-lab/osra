@@ -17,6 +17,7 @@
 "sos_expired_body" = "";
 "sos_close" = "Tutup";
 "block_title_blocked" = "Aplikasi ini diblokir oleh orang tuamu";
+"block_title_time_limit" = "Batas harian tercapai";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Perangkat ini dikunci oleh orang tuamu";
 "lock_locked_body" = "Akan terbuka kembali saat orang tuamu mengizinkannya.";
