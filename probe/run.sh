@@ -2,6 +2,7 @@ cd apps/child-android; mkdir -p shots
 ./gradlew :app:installPlayDebug :app:installPlayDebugAndroidTest --console=plain || exit 1
 INS=$(adb shell pm list instrumentation | grep com.osratech.child | sed -E 's/instrumentation:([^ ]+) .*/\1/' | head -1 | tr -d '\r'); E=com.familyshield.agent.escape
 if [ "$1" = shots ]; then
+  adb shell settings put global hide_error_dialogs 1; sleep 60
   adb shell pm grant com.osratech.child android.permission.POST_NOTIFICATIONS
   adb shell am instrument -w -e class $E.SosWordsShotsTest $INS | tee shots/out.txt
   adb shell locksettings clear --old 1234

@@ -100,6 +100,10 @@ class SosWordsShotsTest {
             cycle.value += 1
         }
         Thread.sleep(if (case == Case.NO_ANSWER) 12_000 else 1_500)
+        repeat(5) {
+            val wait = device.findObject(By.res("android", "aerr_wait")) ?: device.findObject(By.text("Wait"))
+            if (wait != null) { wait.click(); Thread.sleep(2_000) }
+        }
         pages("$tag-${case.name.lowercase()}-$name", scroll)
         if (offline) { sh("svc wifi enable"); sh("svc data enable"); Thread.sleep(5_000) }
     }
