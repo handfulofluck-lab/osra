@@ -162,7 +162,8 @@ export async function askAiEngine(input: {
       body: JSON.stringify({
         text: input.text,
         context: input.context,
-        ...(input.childAge !== undefined ? { child_age: input.childAge } : {}),
+        // OSRA's own engine does not use the age, so production does not send it (Ahmed, #1985).
+        ...(!accepted && input.childAge !== undefined ? { child_age: input.childAge } : {}),
       }),
       ...(input.rejectRedirects || accepted ? { redirect: "error" as const } : {}),
       signal: AbortSignal.timeout(AI_TIMEOUT_MS),

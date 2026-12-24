@@ -46,6 +46,16 @@ it("passes on the engine's own identity refusal", async () => {
   expect((await ask()).status).toEqual({ aiStatus: "degraded", reason: "identity_mismatch", route: "en" });
 });
 
+it("sends the child's age only where no accepted list is set", async () => {
+  const sent = () => engine.mock.calls.map(([, init]) => JSON.parse(init.body));
+  await ask();
+  await content();
+  expect(sent()).toEqual([{ text: TEXT, context: "message" }, { text: TEXT, context: "search" }]);
+  delete process.env.OSRA_AI_ACCEPTED_CONFIG_SHA256;
+  await ask();
+  expect(sent()[2]).toEqual({ text: TEXT, context: "message", child_age: 12 });
+});
+
 describe("engine identity", () => {
   it("accepts the pinned model and reads its own flags, not a 0.5 cut-off", async () => {
     const result = await ask();
