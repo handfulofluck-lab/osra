@@ -281,6 +281,18 @@ enum DailyScreenTimeMonitor {
         }
     }
 
+    /// Notes whether the app itself finds both files where it has just written them.
+    static func noteFiles() {
+        let manager = FileManager.default
+        guard let directory = manager.containerURL(forSecurityApplicationGroupIdentifier: AgentIdentityStore.suiteName)
+        else { return RefreshTrace.note(.dailyFilesMissing) }
+        let files = DailyScreenTimeFileStore(directory: directory)
+        let seen = [files.lockURL, files.stateURL].allSatisfy { manager.fileExists(atPath: $0.path) }
+        RefreshTrace.note(seen ? .dailyFilesSeen : .dailyFilesMissing)
+        let preferences = directory.appendingPathComponent("Library/Preferences/\(AgentIdentityStore.suiteName).plist")
+        if manager.fileExists(atPath: preferences.path) { RefreshTrace.note(.groupFolderHasPreferences) }
+    }
+
     static func grant(_ grant: DailyScreenTimeGrant, for identity: AgentIdentity,
                       rules: RuleSet) -> DailyScreenTimeGrantOutcome {
         guard AuthorizationCenter.shared.authorizationStatus == .approved else {

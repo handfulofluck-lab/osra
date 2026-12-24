@@ -239,6 +239,11 @@ jobs:
               "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
               "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
               "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
+              "FamilyShieldAgentTests.ScreenTimeStartTests/testRulesRefusedAtStartAreAppliedWhenThePermissionArrives",
+              "FamilyShieldAgentTests.ScreenTimeStartTests/testALockWaitsForThePermissionAtStart",
+              "FamilyShieldAgentTests.ScreenTimeStartTests/testAnUnlockStillRunsAfterAWaitWithoutAnAnswer",
+              "FamilyShieldAgentTests.ScreenTimeStartTests/testAStalledApplyIsNoticedToldAndTriedAgain",
+              "FamilyShieldAgentTests.ScreenTimeStartTests/testACallThatNeverReturnsCannotHoldTheRefresh",
           }
           missing = sorted(required - tests)
           if missing:
@@ -256,10 +261,11 @@ jobs:
           # #2030 adds 45 SOS cases (494 -> 539).
           # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (539 -> 558).
           # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (558 -> 561).
+          # #1805 follow-up adds thirteen cases for a permission that iOS reports late and an apply that stalls (561 -> 574).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 561:
-              print(f"macOS test count changed: expected 561, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 561:
+          if len(tests) != 574:
+              print(f"macOS test count changed: expected 574, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 574:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

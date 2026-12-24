@@ -171,6 +171,7 @@ public enum RuleStore {
         static let syncedAt = "rules.syncedAt"
         static let appliedRulesVersion = "rules.appliedVersion"
         static let blockedGroupIds = "rules.blockedGroupIds"
+        static let applyOwed = "rules.applyOwed"
     }
 
     /// One routine, with its days already in Foundation's weekday numbering.
@@ -257,6 +258,10 @@ public enum RuleStore {
         defaults?.set(version, forKey: Keys.appliedRulesVersion)
     }
 
+    /// The stored rules are not in force, because the last apply failed (`ScreenTimeStart`).
+    static func applyOwed() -> Bool { defaults?.bool(forKey: Keys.applyOwed) ?? false }
+    static func setApplyOwed(_ owed: Bool) { defaults?.set(owed, forKey: Keys.applyOwed) }
+
     /// Removes every synced rule: on unpairing, and when the server answers 428 (consent withdrawn).
     public static func clear() {
         #if os(iOS)
@@ -271,7 +276,7 @@ public enum RuleStore {
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.bedtimeSkippedFrom, Keys.bedtimeSkippedUntil,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
-                    Keys.appliedRulesVersion, Keys.blockedGroupIds] {
+                    Keys.appliedRulesVersion, Keys.blockedGroupIds, Keys.applyOwed, RefreshTrace.key] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -384,6 +389,25 @@ public enum RuleSyncer {
     /// Sends the applied version to the server (`POST /v1/devices/:id/telemetry`); returns the HTTP status.
     public typealias ReportApplied = (AgentIdentity, Int) async -> Int
 
+    /// Set by the app: tells the parent when the stored rules stop or start being in force (`CapabilityReport`).
+    public static var inForceChanged: () async -> Void = {}
+    /// Set by the app: refreshes again after an apply that was given up on returned after all, once per app start.
+    public static var retryAfterStall: () -> Void = {}
+    /// Set by the app: clears what a late apply wrote on a phone that was unpaired while iOS held the call.
+    public static var clearAfterStall: () -> Void = {}
+
+    /// An apply that was given up on has returned. Every late end is checked; only a paired phone uses up the retry.
+    private static func endedLate(_ runner: ApplyRunner) {
+        guard AgentIdentityStore.load() != nil else { return clearAfterStall() }
+        if runner.takeRetry() { retryAfterStall() }
+    }
+
+    private static func setApplyOwed(_ owed: Bool) async {
+        let changed = RuleStore.applyOwed() != owed
+        RuleStore.setApplyOwed(owed)
+        if changed { await inForceChanged() }
+    }
+
     /// The real apply: Screen Time, where the frameworks exist; nil (nothing applied) elsewhere.
     public static var defaultApply: Apply? { defaultApply(forDeviceID: nil) }
 
@@ -405,6 +429,7 @@ public enum RuleSyncer {
     public static func syncNow(client: RuleSyncClient = RuleSyncClient(), enforce: Bool = true,
                                refreshHelplines: Bool = true,
                                apply: Apply? = nil,
+                               runner: ApplyRunner = .shared, applyWithin: Double = ApplyRunner.longestApplySeconds,
                                reportApplied: ReportApplied = { await LocationClient().reportAppliedRulesVersion($0, $1) }) async -> Outcome {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
         do {
@@ -426,12 +451,24 @@ public enum RuleSyncer {
                 if let helplines { HelplineStore.save(helplines) }
             }
             RuleStore.save(rules)
+            RefreshTrace.begin()
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
-                    try applying(rules)
+                    try await runner.run(within: applyWithin, endedLate: { endedLate(runner) }) {
+                        RefreshTrace.note(.applyStarted)
+                        try applying(rules)
+                    }
+                    RefreshTrace.note(.applyFinished)
                     RuleStore.setAppliedRulesVersion(rules.effectiveRulesVersion)
+                    await setApplyOwed(false)
                     _ = await reportApplied(identity, rules.effectiveRulesVersion)
                 } catch {
+                    switch error as? ApplyRunner.Failure {
+                    case .stalled: RefreshTrace.note(.applyStalled)
+                    case .earlierApplyRunning: RefreshTrace.note(.earlierApplyRunning)
+                    case nil: RefreshTrace.note(.applyRefused)
+                    }
+                    await setApplyOwed(true)
                     logger.error("rules \(rules.effectiveRulesVersion) stored but not applied: \(String(describing: error), privacy: .public)")
                 }
             }

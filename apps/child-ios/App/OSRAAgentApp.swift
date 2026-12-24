@@ -42,6 +42,7 @@ struct OSRAAgentApp: App {
 /// authenticated channel. A real token needs a signed build with the push entitlement (5.1).
 final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
     private var screenTimeObservation: AnyCancellable?
+    private let screenTimeStart = ScreenTimeStart(status: { FamilyControlsAuthorizer().status })
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -62,11 +63,21 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         // also reports the grant, so the server can refuse a locate_now the phone cannot answer.
         // ADR-0034 A6 / ADR-0037: grant uploads carry the capability report when authorization is known.
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
+        CommandDrainer.settleScreenTime = { [start = screenTimeStart] in await start.settle() }
+        RuleSyncer.inForceChanged = { await LocationController.shared.reportGrant() }
+        RuleSyncer.clearAfterStall = { ScreenTimeController().clearRules() }
+        RuleSyncer.retryAfterStall = { Task { await RuleSyncer.syncNow() } }
         screenTimeObservation = AuthorizationCenter.shared.$authorizationStatus
             .removeDuplicates()
             .dropFirst()
-            .sink { _ in
-                Task { @MainActor in await LocationController.shared.reportGrant() }
+            .sink { [start = screenTimeStart] status in
+                Task { @MainActor in
+                    // Only an approval matters here, so a refusal is passed on as undetermined.
+                    await start.statusChanged(to: status == .approved ? .approved : .notDetermined) {
+                        _ = await RuleSyncer.syncNow()
+                    }
+                    await LocationController.shared.reportGrant()
+                }
             }
         LocationController.shared.startIfAllowed()
         Task { await LocationController.shared.reportGrant() }

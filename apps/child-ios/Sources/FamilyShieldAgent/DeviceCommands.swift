@@ -238,6 +238,9 @@ public enum CommandDrainer {
         public var pushTokenResent = false
     }
 
+    /// Set by the app: waits until iOS has answered whether the phone has the Screen Time permission.
+    public static var settleScreenTime: () async -> Void = {}
+
     @discardableResult
     public static func drainNow(client: CommandClient = CommandClient(),
                                 tokenSession: URLSession = .shared,
@@ -247,6 +250,8 @@ public enum CommandDrainer {
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
+        // Before the PIN report: a wait between the report and a Lock would let a PIN entered meanwhile be overtaken.
+        await settleScreenTime()
         // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
         let unlockUnknown = await PinReports.flush(identity, client: client)
         guard AgentIdentityStore.load() != nil else {
