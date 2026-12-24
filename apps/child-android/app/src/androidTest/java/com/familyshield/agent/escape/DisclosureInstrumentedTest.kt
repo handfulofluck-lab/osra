@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -170,6 +172,31 @@ class DisclosureInstrumentedTest {
             assertTrue("${topic.name}: the line is above Agree", line.visibleBounds.bottom <= agree.visibleBounds.top)
             assertTrue("${topic.name}: Agree is above Not now", agree.visibleBounds.bottom <= notNow.visibleBounds.top)
             EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) { notNow.click() }
+        }
+    }
+
+    /** Mutant: drop the bar colours in the activity, and dark icons stand on a black bar (up to Android 14). */
+    @Test
+    fun theStatusBarTakesThePageColourOnALightPage() {
+        for (topic in DisclosureTopic.values()) {
+            EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java) {
+                app.startActivity(
+                    Intent(app, DisclosureActivity::class.java)
+                        .putExtra(DisclosureActivity.EXTRA_TOPIC, topic.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+            }
+            shownNow(topic, R.string.disclosure_not_now)
+            device.waitForIdle()
+            val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
+            val page = shot.getPixel(2, shot.height / 2)
+            assertTrue("${topic.name}: the page is light", Color.luminance(page) > 0.5f)
+            // The left edge holds no icon and no word.
+            assertEquals("${topic.name}: status bar", Integer.toHexString(page), Integer.toHexString(shot.getPixel(2, 2)))
+            // Looked up again: the object from before the screenshot can be stale by now.
+            EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
+                shownNow(topic, R.string.disclosure_not_now).click()
+            }
         }
     }
 
