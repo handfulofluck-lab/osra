@@ -140,12 +140,16 @@
     <string name="c05_checks_badge">لا شيء مخفي</string>
     <string name="c05_checks_screen_time_title">وقت شاشتك وروتينك اليومي</string>
     <string name="c05_checks_screen_time_subtitle">مثل الحد اليومي ووقت النوم</string>
+    <string name="c05_checks_apps_title">التطبيقات على هذا الهاتف</string>
+    <string name="c05_checks_apps_subtitle">التطبيقات المثبّتة، والتطبيقات التي تستخدمها ومدة استخدامها، ومتى يُضاف تطبيق جديد</string>
     <string name="c05_checks_location_title">موقع هاتفك</string>
     <string name="c05_checks_location_subtitle">ليتمكّن أهلك من الاطمئنان عليك</string>
     <string name="c05_checks_messages_title">النصوص في تطبيقات المحادثة والتواصل والفيديو</string>
     <string name="c05_checks_messages_subtitle">يفحص التطبيق الرسائل الجديدة والنصوص الأخرى الظاهرة على الشاشة، ما لم يوقف أهلك ذلك. وإذا بدا شيء ما خطرًا، يمكن لأهلك رؤية بداية ذلك النص.</string>
     <string name="c05_checks_searches_title">عمليات البحث</string>
     <string name="c05_checks_searches_subtitle">يمكن للتطبيق فحص عمليات البحث في المتصفحات وبعض التطبيقات، وفي تطبيقات أخرى إذا كان ذلك مفعّلًا لدى أهلك. لا يقرأ التطبيق أبدًا عمليات البحث داخل تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
+    <string name="c05_checks_websites_title">المواقع الإلكترونية</string>
+    <string name="c05_checks_websites_subtitle">يتحقّق التطبيق من أسماء المواقع الإلكترونية لحظر غير الآمن منها. ويمكنه أن ينبّه أهلك عندما يحاول هذا الهاتف الاتصال بموقع محظور أو بخدمة مساعدة أو دعم في الأزمات. وقد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.</string>
     <string name="c05_roadmap_heading">الخطوات التالية</string>
     <string name="c05_roadmap_step_1">1 · السماح ببعض الأذونات خطوةً بخطوة، مع شرح سبب كل إذن.</string>
     <string name="c05_roadmap_step_2">2 · ربط هاتفك برمز من هاتف أهلك.</string>
