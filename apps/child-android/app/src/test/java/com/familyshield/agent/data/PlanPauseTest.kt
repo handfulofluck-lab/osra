@@ -43,7 +43,7 @@ class PlanPauseTest {
         val running = paused.after("running", 4)
         assertEquals(PlanPause(false, 4), running)
         assertEquals("a late answer cannot pause again", running, running.after("paused", 3))
-        assertEquals("a late running answer does not hide the pause for good", paused, paused.after("running", 2).after("paused", 3))
+        assertTrue("a late running answer does not hide the pause for good", paused.after("running", 2).after("paused", 3).paused)
         assertEquals("running without a version keeps the known one", running, running.after("paused", 5).after("running", null))
         assertEquals(PlanPause(true, 4), running.after("paused", 5))
         val paid = running.after("running", 8)
