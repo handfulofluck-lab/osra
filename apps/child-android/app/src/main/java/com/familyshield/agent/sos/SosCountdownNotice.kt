@@ -59,7 +59,7 @@ internal object SosCountdownNotice {
         manager.notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.sos_countdown_notice))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
