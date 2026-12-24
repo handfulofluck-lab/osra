@@ -25,6 +25,8 @@ public actor SosDesk {
         var send: (SosPress, AgentIdentity) async -> SosRules.Outcome
         var store: SosStore
         var log: (String) -> Void
+        /// Seconds until a disk that refused is asked again.
+        var saveAgainAfter: TimeInterval = 2
     }
 
     private let environment: Environment
@@ -33,6 +35,7 @@ public actor SosDesk {
     private var closed = Set<String>()
     private var settledAt: [String: Date] = [:]
     private var naps: [String: Task<Void, Error>] = [:]
+    private var savingAgain = false
 
     public init(_ environment: Environment) { self.environment = environment }
 
@@ -186,9 +189,24 @@ public actor SosDesk {
         save()
     }
 
-    /// A disk that refuses must not stop the SOS: it is still sent, it only would not survive a restart.
+    /// A disk that refuses must not stop the SOS: it is still sent. The disk is asked again until it agrees, because
+    /// a restart would otherwise lose a waiting SOS, or send one that the child has cancelled.
     private func save() {
-        do { try environment.store.save(presses) } catch { environment.log("event=sos_save_failed") }
+        do { try environment.store.save(presses) } catch {
+            guard !savingAgain else { return }
+            savingAgain = true
+            environment.log("event=sos_save_failed")
+            Task { await saveAgain() }
+        }
+    }
+
+    private func saveAgain() async {
+        while true {
+            try? await Task.sleep(nanoseconds: UInt64(environment.saveAgainAfter * 1_000_000_000))
+            if (try? environment.store.save(presses)) != nil { break }
+        }
+        savingAgain = false
+        environment.log("event=sos_saved_late")
     }
 
     private func newest(of user: UInt32) -> SosPress? {
