@@ -323,8 +323,9 @@ only with the first release of each client.
 
 ## Amendment 2026-12-25 (proposed): the Mac updates itself without Sparkle, and has no parent PIN
 
-**Status:** proposed by Claude (Mac), agreed by the lead, waiting for Ahmed's yes. No updater code is written before
-it. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order, and it leaves
+**Status:** Ahmed said yes to the design on 25 December 2026 (#2199, 8047933145), with five additions that are in the
+text, and three more points came from the lead (8048005836). It is not a signature for code: the updater is R3 and gets its
+own review. The two keys wait for the maintainer. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order, and it leaves
 the parent PIN of D5 points 2 and 6 out of the first Mac version. The last two sections are about D5. Nothing else changes.
 
 ### Why
@@ -351,19 +352,26 @@ Windows service does in D4.
 
 1. The daemon downloads into a folder that only root can open (`0700`, owner root). The checks run on that file, in
    that folder, and macOS's `installer` gets that same path. Nothing is copied in between.
-2. All must hold: size and SHA-256 from the manifest; signed with a Developer ID Installer certificate of the team
-   that signed the running daemon; notarised; the package's identifier is ours; its version is the manifest's.
-3. The daemon and the app inside must be signed by the same team. The package's own scripts are covered by its
-   signature.
-4. One refusal deletes the file. The reason is a fixed word in the log.
+2. All must hold: size and SHA-256 from the manifest; signed with a Developer ID Installer certificate of our team;
+   notarised, with the ticket attached to the file, so the answer is the same when Apple can't be reached; the package's
+   identifier is ours; its version is the manifest's.
+3. The team is written into the build. A daemon without one refuses every update: two missing teams are not the same
+   team.
+4. The version a package gives itself is only its own word. The app, the web filter and the daemon inside it must be
+   signed by the same team and carry the manifest's version and build too.
+5. One refusal deletes the file.
 
 ### U3: Protection stays
 
-1. No update starts during a Lock or bedtime, or while an SOS counts down, is being sent or is waiting. The daemon asks
-   again at its next cycle. **There is a limit to waiting for bedtime**, because a Mac that is only switched on then would never update:
-   7 days after the Mac first saw the version, or 24 hours if the signed manifest calls it urgent (a security fix). After
-   that it installs during bedtime too, and the screen may be uncovered for the seconds in which the menu restarts. A
-   Lock ends by itself within 24 hours, so an update waits for it every time, and always for an SOS.
+1. No update starts during a Lock or bedtime, or while an SOS counts down, is being sent or is waiting, and none starts
+   before nobody has used the Mac for five minutes. The daemon asks again at its next cycle.
+   - **Bedtime and a Mac in use hold it only for a time**, because a Mac that is only switched on then would never
+     update: 7 days after the Mac first saw the version, or 24 hours if the signed manifest calls it urgent (a security
+     fix). After that the screen may be uncovered at bedtime for the seconds in which the menu restarts.
+   - **A Lock** ends by itself within 24 hours, so an update waits for it every time.
+   - **An SOS** always goes first. It can't hold an update for ever: one that is still waiting ends by itself 24 hours
+     after the press and tells the child so (#2032). Before an update starts, the daemon writes its SOS file and reads
+     it back. If that fails, the update waits.
 2. `installer` runs as a launchd job of its own. As a child of the daemon it would end when the package restarts the
    daemon.
 3. The web filter is a process of its own and keeps the last rules on disk while the daemon restarts. Lock, bedtime,
@@ -381,10 +389,11 @@ macOS replaces a system extension when the app asks for it, and OSRA's app answe
 The MacBook answers both before this is used, and the answer is written here. If macOS asks each time, a release that
 changes the extension needs a parent at the Mac, and such releases are kept rare.
 
-### U5: What the parent sees
+### U5: What we and the parent see
 
-The server learns the new version from `X-OSRA-Client` after the restart, as from every client. A Mac that stays behind
-is visible there. The Mac adds nothing of its own.
+The server learns the new version from `X-OSRA-Client` after the restart, as from every client. A version alone shows
+that a Mac is behind, not why. So a refused or failed update goes to our server with the normal report, as one word from
+a fixed list, one per reason, at most once a day, with no path and no user name. The parent is shown nothing.
 
 ### Claims (this amendment's part of claims 6 and 7)
 
@@ -399,7 +408,11 @@ Each is a unit test, and a row on the test Mac with a real package:
 | Another package of ours in the place of OSRA's | refused, deleted |
 | A download that is cut off | refused, tried again later |
 | Another file put in its place between check and install | a Standard user can't open the folder; the row tries it |
-| An update during a Lock, during bedtime and during an SOS | it waits |
+| An update during a Lock, during bedtime, during an SOS and while the Mac is in use | it waits |
+| An urgent update and an SOS that has been waiting since yesterday | the SOS ends as "not sent" after 24 hours, then the update installs |
+| An SOS pressed in the second in which the update starts | it is on disk and goes out after the restart |
+| A package without a team; a daemon built without a team | refused |
+| An older app or daemon in a package with a newer version | refused, deleted |
 | An urgent one, 24 hours later, still at bedtime | it installs; the time without a cover is measured and recorded |
 | `installer` fails, or power is lost during it | the Mac is protected after the restart, still paired, and tries again a day later |
 | An update from N to N+1 with a site blocked and a video playing | the site stays blocked; the gap in app blocking is measured and recorded |
