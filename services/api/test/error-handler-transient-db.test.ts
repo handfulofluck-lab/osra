@@ -1,18 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { disconnect } = vi.hoisted(() => ({ disconnect: vi.fn(async () => undefined) }));
-vi.mock("../src/db.js", async () => {
-  const actual = await vi.importActual<typeof import("../src/db.js")>("../src/db.js");
-  actual.prisma.$disconnect = disconnect as never;
-  return actual;
+// What a replacement does to real connections is tested in db-pool-failover-db.test.ts. Here: when it is asked for.
+// Like the real one, the stand-in answers null while a replacement is under way.
+const { pool, replace } = vi.hoisted(() => {
+  const pool = { busy: false, outcome: async (): Promise<number> => 1 };
+  return { pool, replace: vi.fn(() => {
+    if (pool.busy) return null;
+    pool.busy = true;
+    return pool.outcome();
+  }) };
 });
+vi.mock("../src/db.js", () => ({ prisma: {}, replacePrismaPool: replace }));
 import Fastify from "fastify";
 import { Prisma } from "@prisma/client";
 import { isBrokenConnectionError, isPoolTimeoutError, isTransientDbError, registerErrorHandler } from "../src/lib/errorHandler.js";
-import { _resetPoolThrottleForTests, resetPrismaPool } from "../src/db.js";
 import { _resetStuckPoolForTests, recordDbSuccess, recordPoolTimeout } from "../src/lib/stuckPool.js";
 
-beforeEach(() => { disconnect.mockClear(); _resetPoolThrottleForTests(); _resetStuckPoolForTests(); });
+beforeEach(() => { replace.mockClear(); pool.busy = false; pool.outcome = async () => 1; _resetStuckPoolForTests(); });
+const started = () => replace.mock.results.filter((r) => r.value !== null).length;
 
 // 29 Nov 2026 load test: P2028 on pause/resume came back as 400, so clients never retried.
 async function replyFor(err: Error) {
@@ -48,20 +53,19 @@ describe("transient database errors answer 503 so clients retry", () => {
   });
 });
 
-describe("a dead connection pool is dropped so it can heal (chaos B, 29 Nov 2026)", () => {
-  it("a broken-connection error resets the pool once, however many follow", async () => {
+describe("a dead connection pool is replaced (chaos B, 29 Nov 2026; #1503)", () => {
+  it("a broken-connection error starts one replacement, however many follow", async () => {
     for (let i = 0; i < 5; i++) await replyFor(known("P1017"));
-    await vi.waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(5));
+    expect(started()).toBe(1);
   });
 
-  it("a busy-pool timeout (P2024/P2028) answers 503 but never resets a healthy pool (#1327 review)", async () => {
+  it("a busy-pool timeout (P2024/P2028) answers 503 but never replaces a healthy pool (#1327 review)", async () => {
     expect(await replyFor(known("P2024"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
     expect(await replyFor(known("P2028"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
     expect(await replyFor(known("P1008"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
     await new Promise((r) => setTimeout(r, 20));
-    expect(disconnect).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("isBrokenConnectionError covers only broken connections", () => {
@@ -73,18 +77,11 @@ describe("a dead connection pool is dropped so it can heal (chaos B, 29 Nov 2026
   it("a real input error does not touch the pool", async () => {
     await replyFor(known("P2002"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(disconnect).not.toHaveBeenCalled();
-  });
-
-  it("resets again after the throttle window", async () => {
-    expect(await resetPrismaPool(1_000_000)).toBe("reset");
-    expect(await resetPrismaPool(1_005_000)).toBe("throttled");
-    expect(await resetPrismaPool(1_016_000)).toBe("reset");
-    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(replace).not.toHaveBeenCalled();
   });
 });
 
-describe("a pool stuck on timeouts after a failover is reset (#1503, 3 Dec 2026 load test)", () => {
+describe("a pool stuck on timeouts after a failover is replaced (#1503, 3 Dec 2026 load test)", () => {
   const opts = { minTimeouts: 20, quietMs: 10_000 };
 
   it("many timeouts with no query completing for the quiet window -> stuck", () => {
@@ -112,16 +109,16 @@ describe("a pool stuck on timeouts after a failover is reset (#1503, 3 Dec 2026 
     for (let i = 0; i < 500; i++) expect(recordPoolTimeout(t0 + 5_000, opts)).toBe(false);
   });
 
-  it("the error handler resets the pool once when P2024s pile up with no success", async () => {
+  it("the error handler replaces the pool once when P2024s pile up with no success", async () => {
     _resetStuckPoolForTests(Date.now() - 60_000); // last completed query a minute ago
     for (let i = 0; i < 25; i++) await replyFor(known("P2024"));
-    await vi.waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(replace).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
-    expect(disconnect).toHaveBeenCalledTimes(1); // throttled
+    expect(started()).toBe(1);
   });
 });
 
-describe("reset outcome and trigger scope (#1509 Codex review)", () => {
+describe("replacement log lines and trigger scope (#1509 Codex review)", () => {
   async function logsFor(err: Error, times: number) {
     const lines: Array<{ level: number; msg: string; reason?: string }> = [];
     const stream = { write: (l: string) => { lines.push(JSON.parse(l)); } };
@@ -135,31 +132,35 @@ describe("reset outcome and trigger scope (#1509 Codex review)", () => {
     return { statuses, msgs: lines.map((l) => l.msg) };
   }
 
-  it("a rejected disconnect logs a reset failure, never a reset success, and still answers 503", async () => {
-    disconnect.mockImplementationOnce(async () => { throw new Error("disconnect failed"); });
+  it("logs start and end once, and the tries it took", async () => {
+    pool.outcome = async () => 4;
+    const { statuses, msgs } = await logsFor(known("P1017"), 3);
+    expect(statuses).toEqual([503, 503, 503]);
+    expect(msgs.filter((m) => m.startsWith("Prisma connection pool")))
+      .toEqual(["Prisma connection pool: replacement started", "Prisma connection pool: replaced"]);
+  });
+
+  it("while the database stays away the 503 goes out at once and nothing claims a replaced pool", async () => {
+    pool.outcome = () => new Promise(() => undefined);
     const { statuses, msgs } = await logsFor(known("P1017"), 1);
     expect(statuses).toEqual([503]);
-    expect(disconnect).toHaveBeenCalledTimes(1);
-    expect(msgs).toContain("Prisma connection pool reset failed");
-    expect(msgs).not.toContain("transient database error: Prisma connection pool reset");
+    expect(msgs).toContain("Prisma connection pool: replacement started");
+    expect(msgs).not.toContain("Prisma connection pool: replaced");
   });
 
-  it("a completed disconnect logs the reset once; throttled attempts log nothing", async () => {
-    const { msgs } = await logsFor(known("P1017"), 3);
-    expect(msgs.filter((m) => m === "transient database error: Prisma connection pool reset")).toHaveLength(1);
-    expect(msgs).not.toContain("Prisma connection pool reset failed");
+  it("a replacement that throws is logged as a failure, never as replaced", async () => {
+    pool.outcome = async () => { throw new Error("no engine"); };
+    const { statuses, msgs } = await logsFor(known("P1017"), 1);
+    expect(statuses).toEqual([503]);
+    expect(msgs).toContain("Prisma connection pool: replacement failed");
+    expect(msgs).not.toContain("Prisma connection pool: replaced");
   });
 
-  it("the resetter reports a rejected disconnect as failed", async () => {
-    disconnect.mockImplementationOnce(async () => { throw new Error("disconnect failed"); });
-    expect(await resetPrismaPool(5_000_000)).toBe("failed");
-  });
-
-  it("operation timeouts (P1008) answer 503 but never count toward the stuck-pool reset", async () => {
+  it("operation timeouts (P1008) answer 503 but never count toward the stuck pool", async () => {
     _resetStuckPoolForTests(Date.now() - 60_000); // last completed query a minute ago
     const { statuses } = await logsFor(known("P1008"), 25);
     expect(statuses.every((s) => s === 503)).toBe(true);
-    expect(disconnect).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     // The streak is still empty: 19 more pool timeouts are below the 20 needed, so the counter saw no P1008.
     for (let i = 0; i < 19; i++) expect(recordPoolTimeout()).toBe(false);
   });

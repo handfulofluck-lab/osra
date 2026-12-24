@@ -20,11 +20,10 @@ export function isTransientDbError(error: unknown): boolean {
 
 /**
  * Codes that mean the connection itself is broken (server unreachable, connect timed out, server closed the
- * socket), so the pool may hold dead sockets, as after an RDS failover. Only these reset the shared pool.
- * P2024/P2028 (pool or transaction wait timed out) also happen on a healthy but busy database; resetting
- * then would abort other requests' valid transactions (Codex's healthy-pool control on #1327), so on their own
- * they stay 503-and-retry. #1503: a pool stuck on P2024 after a failover is reset by the stuck-pool detector
- * (many timeouts and no query completing, see stuckPool.ts); the #1404 readiness check stays the backstop.
+ * socket), so the pool may hold dead sockets, as after an RDS failover. One of these is enough to replace the pool.
+ * P2024/P2028 (pool or transaction wait timed out) also happen on a healthy but busy database, where a second pool
+ * would only add connections. They stay 503-and-retry unless many arrive while no query completes (`stuckPool.ts`).
+ * The #1404 readiness check stays the backstop: it replaces the whole task.
  */
 const BROKEN_CONNECTION_CODES = new Set(["P1001", "P1002", "P1017"]);
 
@@ -66,23 +65,22 @@ export function registerErrorHandler(app: FastifyInstance): void {
     // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
     if (isTransientDbError(error)) {
       req.log.error(error);
-      // A pool stuck on dead sockets (e.g. after a database failover) never heals by itself: drop it, but only
-      // when the connection is known broken (see BROKEN_CONNECTION_CODES).
-      // Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
+      // A pool whose sockets died with the old primary does not heal by itself: put a new one in its place
+      // (#1503). Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
       const broken = isBrokenConnectionError(error);
       const stuck = !broken && isPoolTimeoutError(error) && recordPoolTimeout();
       if (broken || stuck) {
         const reason = broken ? "broken_connection" : "stuck_pool";
-        // Not awaited: the 503 goes out at once; the reset and its log line follow.
+        // Not awaited: the 503 goes out at once; the replacement and its log lines follow.
         void import("../db.js")
-          .then((db) => (typeof db.resetPrismaPool === "function" ? db.resetPrismaPool() : undefined))
-          .then((result) => {
-            // #1503: the 3 Dec run showed 0 reset log lines; #1509 review: a rejected disconnect must log as a
-            // failure, never as a reset.
-            if (result === "reset") req.log.warn({ reason }, "transient database error: Prisma connection pool reset");
-            else if (result === "failed") req.log.error({ reason }, "Prisma connection pool reset failed");
+          .then(async (db) => {
+            const replacement = typeof db.replacePrismaPool === "function" ? db.replacePrismaPool() : null;
+            if (!replacement) return; // already under way
+            req.log.warn({ reason }, "Prisma connection pool: replacement started");
+            const tries = await replacement;
+            req.log.warn({ reason, tries }, "Prisma connection pool: replaced");
           })
-          .catch((resetError) => req.log.error({ err: resetError, reason }, "Prisma connection pool reset failed"));
+          .catch((err) => req.log.error({ err, reason }, "Prisma connection pool: replacement failed"));
       }
       return reply.code(503).send({ error: "temporarily_unavailable" });
     }
