@@ -6214,7 +6214,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyPhoneBlockedScreen =>
-      'Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutup skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".';
+      'Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutupi skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".';
 
   @override
   String get alertTitleDeviceReplaced => 'Sebuah peranti disambungkan semula';

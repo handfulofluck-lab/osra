@@ -1671,7 +1671,7 @@
   "alertTitlePermissionMissing": "Ada kebenaran yang belum diberikan",
   "alertBodyPermissionMissing": "OSRA memerlukan ini pada telefon {childName}: {steps}. Buka OSRA Kids pada telefon tersebut untuk membenarkannya.",
   "alertTitlePhoneBlockedScreen": "Telefon menyekat skrin OSRA",
-  "alertBodyPhoneBlockedScreen": "Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutup skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".",
+  "alertBodyPhoneBlockedScreen": "Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutupi skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".",
   "alertTitleDeviceReplaced": "Sebuah peranti disambungkan semula",
   "alertTitleComputerPartNotStarted": "Sebahagian OSRA tidak dapat dimulakan pada komputer",
   "alertBodyComputerPartNotStarted": "Sebahagian OSRA tidak dapat dimulakan pada komputer. Jika kunci atau had sedang aktif dan keadaan ini berterusan, OSRA akan mengunci komputer supaya kekal dilindungi.",
