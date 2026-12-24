@@ -506,7 +506,7 @@
     <string name="device_admin_add_explanation">OSRA memerlukan hak pentadbir peranti untuk menghalang apl ini daripada dinyahpasang dan mengunci peranti apabila ibu bapa anda meminta.</string>
     <string name="device_admin_disable_warning">Membuang pentadbir OSRA akan mematikan perlindungan kawalan ibu bapa pada peranti ini. Ibu bapa anda akan dimaklumkan.</string>
     <string name="child_notice_title">Tentang OSRA dan privasi anda</string>
-    <string name="child_notice_subtitle">Perkara yang dilakukan aplikasi pada telefon ini</string>
+    <string name="child_notice_subtitle">Perkara yang dilakukan apl pada telefon ini</string>
     <string name="child_notice_draft">Terjemahan ini ialah draf. Teks yang diluluskan adalah dalam bahasa Inggeris.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan teruskan</string>

@@ -522,5 +522,5 @@
     <string name="disclosure_web_filter_intro">OSRA Kids configure un VPN sur ce téléphone pour vérifier les noms des sites web et bloquer les sites dangereux. La vérification a lieu sur ce téléphone. Votre trafic web ne passe pas par les serveurs d’OSRA. OSRA peut prévenir votre parent lorsque ce téléphone tente d’accéder à un site bloqué ou à un service d’aide ou de soutien d’urgence. Pour un service d’aide ou de soutien d’urgence, l’alerte inclut son nom.</string>
     <string name="child_notice_title">OSRA et votre vie privée</string>
     <string name="child_notice_subtitle">Ce que fait l’application sur ce téléphone</string>
-    <string name="child_notice_draft">Cette traduction est une ébauche. Le texte approuvé est en anglais.</string>
+    <string name="child_notice_draft">Cette traduction est un brouillon. Le texte approuvé est en anglais.</string>
 </resources>
