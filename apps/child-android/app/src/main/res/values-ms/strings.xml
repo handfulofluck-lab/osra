@@ -243,9 +243,13 @@
     <string name="sos_cancel">Batal</string>
     <string name="sos_sent_title">Amaran dihantar</string>
     <string name="sos_sending_title">Menghantar SOS…</string>
-    <string name="sos_queued_title">Dalam giliran. Akan dihantar apabila dalam talian.</string>
-    <string name="sos_failed_title">SOS tidak dapat dihantar.</string>
-    <string name="sos_retry">Cuba lagi</string>
+    <string name="sos_queued_title">Belum dihantar</string>
+    <string name="sos_no_internet_body">Telefon anda tiada internet. Amaran akan dihantar apabila internet kembali. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</string>
+    <string name="sos_no_answer_body">OSRA tidak dapat dihubungi sekarang. Telefon anda terus mencuba. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</string>
+    <string name="sos_failed_title">Amaran tidak dihantar</string>
+    <string name="sos_failed_body">Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</string>
+    <string name="sos_expired_body">Telefon anda terlalu lama tiada internet. Jika anda masih perlukan bantuan, tekan SOS sekali lagi atau hubungi nombor kecemasan.</string>
+    <string name="sos_not_sent_open_app">Sila buka aplikasi</string>
     <string name="sos_sent_body">OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.</string>
     <string name="sos_need_help">Perlukan bantuan sekarang?</string>
     <string name="sos_button">SOS</string>

@@ -244,6 +244,12 @@ class LockActivity : ComponentActivity() {
         else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
     }
 
+    override fun finish() {
+        super.finish()
+        // #2030: an SOS that could not be sent waited while Lock was in front. It stays waiting if Lock is still active.
+        com.familyshield.agent.sos.SosNotSentNotice.openIfWaiting(this)
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Deliberately does NOT re-raise. See onPause.

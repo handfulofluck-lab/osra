@@ -24,16 +24,14 @@ class SosDeliveryProgressTest {
         progress.queued()
         progress.failed()
         assertEquals(Status.DELIVERED, progress.status.value)
-        assertFalse(progress.retry())
     }
 
     @Test
-    fun `a failed delivery can be retried once while it is in flight`() {
+    fun `an SOS given up after a day keeps its reason`() {
         val progress = SosDeliveryProgress()
-        progress.failed()
-        assertEquals(Status.FAILED, progress.status.value)
-        assertTrue(progress.retry())
-        assertFalse(progress.retry())
-        assertEquals(Status.SENDING, progress.status.value)
+        progress.queued()
+        progress.failed(Status.EXPIRED)
+        assertEquals(Status.EXPIRED, progress.status.value)
+        assertTrue(progress.status.value.notSent)
     }
 }

@@ -17,6 +17,9 @@ object SosDeliveryPolicy {
     /** Delay before retry N (0-based): 2 s, then 4 s. */
     internal val RETRY_DELAYS_MS: LongArray = longArrayOf(2_000L, 4_000L)
 
+    /** "Sending SOS…" stands at most this long. A single try can hang longer than that on a bad connection. */
+    const val SENDING_WORDS_MAX_MS: Long = 10_000L
+
     /**
      * The same alert on every retry of one tap. `sentAtMs` is captured once, before the first attempt, and
      * the device id keeps two phones from colliding; a missing id still yields a stable key per tap.

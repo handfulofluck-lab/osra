@@ -292,9 +292,13 @@
     <string name="sos_cancel">منسوخ کریں</string>
     <string name="sos_sent_title">الرٹ بھیج دیا گیا</string>
     <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
-    <string name="sos_queued_title">قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔</string>
-    <string name="sos_failed_title">SOS بھیجا نہیں جا سکا۔</string>
-    <string name="sos_retry">دوبارہ کوشش کریں</string>
+    <string name="sos_queued_title">ابھی نہیں بھیجا گیا</string>
+    <string name="sos_no_internet_body">آپ کے فون میں انٹرنیٹ نہیں ہے۔ انٹرنیٹ واپس آنے پر الرٹ بھیج دیا جائے گا۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
+    <string name="sos_no_answer_body">اس وقت OSRA سے رابطہ نہیں ہو رہا۔ آپ کا فون کوشش جاری رکھے ہوئے ہے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
+    <string name="sos_failed_title">الرٹ نہیں بھیجا گیا</string>
+    <string name="sos_failed_body">ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</string>
+    <string name="sos_expired_body">آپ کا فون بہت دیر تک انٹرنیٹ کے بغیر رہا۔ اگر آپ کو اب بھی مدد چاہیے تو SOS دوبارہ دبائیں یا ہنگامی نمبر پر کال کریں۔</string>
+    <string name="sos_not_sent_open_app">براہ کرم ایپ کھولیں</string>
     <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔ اپنا فون اپنے پاس رکھیں۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</string>
     <string name="sos_need_help">کیا آپ کو ابھی مدد کی ضرورت ہے؟</string>
     <string name="sos_button">SOS</string>

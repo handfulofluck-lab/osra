@@ -26,9 +26,9 @@ internal object SosReconnect {
         watch(context.applicationContext)
     }
 
-    fun finish(key: String?, delivered: Boolean) {
+    fun finish(key: String?, status: SosDeliveryProgress.Status) {
         val progress = key?.let { pending.remove(it)?.progress } ?: return
-        if (delivered) progress.delivered() else progress.failed()
+        if (status.notSent) progress.failed(status) else progress.delivered()
     }
 
     @Synchronized
@@ -63,14 +63,10 @@ internal object SosReconnect {
     }
 
     private fun wake(context: Context) {
-        val now = System.currentTimeMillis()
+        // Also one that is too old: the worker alone ends an SOS, so that the child is told in one place (#2030).
         for ((key, entry) in pending) {
-            if (SosDeliveryPolicy.shouldKeepRetrying(now, entry.request.tappedAtMs)) {
-                scope.launch {
-                    if (pending[key] === entry) SosRetryWorker.enqueueReconnect(context, entry.request)
-                }
-            } else if (pending.remove(key, entry)) {
-                entry.progress.failed()
+            scope.launch {
+                if (pending[key] === entry) SosRetryWorker.enqueueReconnect(context, entry.request)
             }
         }
     }

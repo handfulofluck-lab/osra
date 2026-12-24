@@ -1,6 +1,7 @@
 package com.familyshield.agent.sos
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,13 +90,47 @@ class SosRetryWiringTest {
         assertTrue("cancellation is rethrown, never swallowed as a failure", worker.contains("throw err"))
     }
 
+    /** #2030: Ahmed's condition. The worker is the only place that ends an SOS, so it is the only place that tells. */
+    @Test
+    fun `an SOS that is given up is told to the child, on the screen or in the notice`() {
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
+        val finish = worker.substringAfter("private fun finish(").substringBefore("internal suspend fun enqueueReconnect")
+        assertTrue(finish.contains("SosReconnect.finish(key, status)"))
+        assertTrue(finish.contains("if (status.notSent && !SosActivity.isShowing(key)) SosNotSentNotice.show(context, status)"))
+        val gaveUp = worker.substringAfter("shouldKeepRetrying(now, queued.tappedAtMs)").substringBefore("return Result.success()")
+        assertTrue("the reason is read before the record is removed",
+            gaveUp.indexOf("SosPendingStore.hadInternet(") in 0 until gaveUp.indexOf("finish("))
+        val reconnect = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosReconnect.kt")
+        assertFalse("a reconnect does not end an SOS by itself", reconnect.substringAfter("private fun wake(").contains("failed("))
+        val app = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        assertTrue("opening the app shows it without the notification",
+            app.substringAfter("override fun onResume()").take(400).contains("SosNotSentNotice.openIfWaiting(this)"))
+        val lock = sourceFile("app/src/main/java/com/familyshield/agent/commands/LockActivity.kt")
+        assertTrue("and so does the end of Lock",
+            lock.substringAfter("override fun finish()").take(300).contains("SosNotSentNotice.openIfWaiting(this)"))
+    }
+
+    @Test
+    fun `an answer that the queue counts as a refusal ends the SOS at the first try`() {
+        val refusal = deliver.substringAfter("== SosDeliveryPolicy.Outcome.REFUSED) {", "").substringBefore("val retryable = when (err)")
+        assertTrue(refusal.contains("delivery.failed()"))
+        assertTrue(refusal.contains("SosRetryWorker.refused(applicationContext, alert.dedupeKey)\n                    return"))
+    }
+
     @Test
     fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
         assertTrue(resumed.contains("finish()"))
         assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
         assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
-        assertTrue(source.contains("sosWordsFor(delivery)"))
+        assertTrue(source.contains("sosWordsFor(delivery, mayHaveInternet, quickTries)"))
+        assertTrue("the sending words end after 10 seconds, whatever a try still does",
+            source.contains("delay(SosDeliveryPolicy.SENDING_WORDS_MAX_MS)\n                    progress.quickTriesOver()"))
+        assertTrue("a new round starts when a network is back", source.contains(
+            "LaunchedEffect(delivery.notSent, mayHaveInternet) {\n                    progress.quickTriesStart()",
+        ))
+        assertTrue("and as soon as the queue takes over",
+            deliver.contains("if (!queued) delivery.failed()\n                    delivery.quickTriesOver()"))
         assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
     }
 
