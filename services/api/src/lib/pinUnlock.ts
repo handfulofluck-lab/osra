@@ -1,21 +1,16 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { storeAlertOnce } from "./alerts.js";
-import { deviceLifecycleLockKey, ttlFor } from "./deviceCommands.js";
+import { deviceLifecycleLockKey, ENDS, ttlFor } from "./deviceCommands.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
 
 /** Alert `metadata.type`: a phone was opened with the parent PIN. Only this module writes it. */
 export const UNLOCKED_BY_PARENT_PIN = "unlocked_by_parent_pin";
 
 /**
- * What the parent PIN ends on the phone, and the command that ends the same thing from the Parent app. Phones only: a
- * computer has no PIN on its closed screen and doesn't send this report, so its `wind_down` is not in the list.
+ * The parent PIN ends the same on the phone as Unlock, Resume and "internet on" (`ENDS`). Phones only: a computer has
+ * no PIN on its closed screen and doesn't send this report, so its `wind_down` is not among them.
  */
-const ENDED_BY_PIN: [string, string][] = [
-  ["lock", "unlock"],
-  ["pause", "resume"],
-  ["pause_internet", "resume_internet"],
-];
 
 export interface PinUnlockDevice {
   id: string;
@@ -38,6 +33,9 @@ export interface PinUnlockDevice {
  * the parent sent after the unlock. Claiming too long a wait only leaves more Locks in force.
  *
  * Each id counts once: a repeat after a lost answer must not end a Lock sent since.
+ *
+ * While the server didn't know, the phone took newer Locks and ran none of them. They wait again with all their tries,
+ * each at most once per report, so a phone that can't run one isn't asked for ever.
  */
 export async function recordPinUnlock(
   device: PinUnlockDevice,
@@ -70,9 +68,22 @@ export async function recordPinUnlock(
       },
       tx,
     );
+    const skipped = await tx.deviceCommand.findMany({
+      where: { deviceId: device.id, type: { in: Object.values(ENDS) }, status: "delivered", createdAt: { gte: opened }, expiresAt: { gt: now } },
+      select: { id: true, result: true },
+    });
+    for (const { id, result } of skipped) {
+      // Every report that renewed this command, not only the last: a late copy of an earlier one can still arrive.
+      const renewedBy = (result as { pinReports?: string[] } | null)?.pinReports ?? [];
+      if (renewedBy.includes(report.id)) continue;
+      await tx.deviceCommand.updateMany({
+        where: { id, status: "delivered" },
+        data: { status: "pending", attempts: 0, deliveredAt: null, result: { pinReports: [...renewedBy, report.id] } },
+      });
+    }
     if (alert.deduplicated) return alert;
 
-    for (const [type, ending] of ENDED_BY_PIN) {
+    for (const [ending, type] of Object.entries(ENDS)) {
       const latest = await tx.deviceCommand.findFirst({
         // `expiresAt` only ends the waiting: a Lock the phone confirmed goes on after it. One that ran out unconfirmed
         // never reached the phone, and must not hide the confirmed one before it.
