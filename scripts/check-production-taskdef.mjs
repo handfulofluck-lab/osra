@@ -145,6 +145,7 @@ const OPTIONAL = {
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
+  PLAY_RECHECK_ENABLED: null,
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,

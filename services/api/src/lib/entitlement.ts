@@ -1,10 +1,12 @@
 /**
  * ADR-0041 D1/D2: the billing routes describe a verified store outcome; this module owns its durable
- * family-plan representation. A raw purchase reference is hashed before persistence and never logged.
+ * family-plan representation. A raw purchase reference is never logged. Rows are found by its hash; an encrypted
+ * copy is kept only to ask the store again (#815).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type FamilyPurchase } from "@prisma/client";
 import { prisma } from "../db.js";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "./secretVault.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
 export type EntitlementSource = "google_play" | "app_store" | "web" | "grant";
@@ -22,6 +24,9 @@ export type SuspendedState = "pending" | "on_hold" | "paused";
  */
 export type RevokingState = "expired" | "revoked" | "refunded" | "superseded" | "abandoned";
 export type EntitlementState = GrantingState | SuspendedState | RevokingState;
+
+/** A purchase's row as it was read before the store was asked about it. */
+export type RowSeen = Pick<FamilyPurchase, "status" | "lastVerifiedAt" | "nextCheckAt">;
 
 interface EntitlementChangeCore {
   familyId: string;
@@ -42,6 +47,13 @@ interface EntitlementChangeCore {
   /** The earlier of the server's clock and the store's effective time, supplied by the caller. */
   effectiveAt: string;
   cause: string;
+  /**
+   * Only for an answer to our own question (#815): it counts only while the row is still as it was seen. A notice
+   * that arrived meanwhile wins by having changed the row, because its store time can lie before the question.
+   * Otherwise `AnswerOvertaken` is thrown.
+   * `null`: there was no row.
+   */
+  ifStill?: RowSeen | null;
 }
 
 interface Applying {
@@ -79,6 +91,14 @@ export class PurchaseBoundElsewhere extends Error {
   constructor() {
     super("purchase_already_bound");
     this.name = "PurchaseBoundElsewhere";
+  }
+}
+
+/** The row has moved on since the store was asked. Nothing was written, and the answer confirms nothing. */
+export class AnswerOvertaken extends Error {
+  constructor() {
+    super("answer_overtaken");
+    this.name = "AnswerOvertaken";
   }
 }
 
@@ -138,6 +158,16 @@ function refundKey(change: { source: EntitlementSource; storeRef: string; period
 
 /** Apple's longest billing grace period (https://developer.apple.com/help/app-store-connect/manage-subscriptions/enable-billing-grace-period-for-auto-renewable-subscriptions/). */
 const APPLE_MAX_GRACE_DAYS = 28;
+
+/**
+ * The store reference kept for asking again (#815), or `null` when there is none, it cannot be decrypted, or it is
+ * not this row's: a value moved from another row must never decide this family's plan.
+ */
+export function openStoreRef(row: Pick<FamilyPurchase, "storeRefEnc" | "storeRefHash">): string | null {
+  if (!isEncryptedSecret(row.storeRefEnc)) return null;
+  const ref = decryptSecret(row.storeRefEnc);
+  return ref !== "" && hashStoreRef(ref) === row.storeRefHash ? ref : null;
+}
 
 type PeriodOf = Pick<EntitlementChangeCore, "periodRef" | "periodStart" | "expiresAt">;
 type PeriodOrder = "same" | "older" | "newer" | "unknown";
@@ -213,6 +243,11 @@ async function decideRefund(
   return true;
 }
 
+/** Whether a notice changed the row after the store was asked about it. */
+const overtaken = (seen: RowSeen | null | undefined, row: RowSeen | null): boolean =>
+  seen !== undefined && (row?.status !== seen?.status || row?.lastVerifiedAt.getTime() !== seen?.lastVerifiedAt.getTime() ||
+    row?.nextCheckAt?.getTime() !== seen?.nextCheckAt?.getTime());
+
 type Coverage = "covers" | "ended" | "missing_expiry" | "recovery_ceiling";
 
 /** Whether one purchase gives its family the plan at `now`. The one rule for reading, answering and acknowledging. */
@@ -279,6 +314,7 @@ class PrismaEntitlementStore implements EntitlementStore {
       let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
       if (change.replacesStoreRef) {
         across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
@@ -328,7 +364,15 @@ class PrismaEntitlementStore implements EntitlementStore {
         lastVerifiedAt: effectiveAt,
         endedAt: endOf({ state }, order === "newer" ? null : existing, expiresAt, effectiveAt),
         cause: change.cause,
+        // Only the store the server can ask (#815). A value that no longer opens is written anew.
+        ...(change.source === "google_play" && !(existing && openStoreRef(existing))
+          ? { storeRefEnc: encryptSecret(change.storeRef) }
+          : {}),
         ...periodData(change),
+        // An answer that only repeats what we knew restarts nothing, or the asking would never stop (#815).
+        ...(change.cause === "recheck" && existing?.status === state && existing.expiresAt?.getTime() === expiresAt?.getTime()
+          ? {}
+          : { storeNewsAt: effectiveAt, nextCheckAt: null }),
         // While the refund stands the row only remembers what else the store said.
         heldCoverage: refused ? heldFrom(change) : Prisma.DbNull,
       };
@@ -378,8 +422,12 @@ class PrismaEntitlementStore implements EntitlementStore {
       data: { status: "superseded", autoRenews: false, endedAt: effectiveAt, cause: "replaced" },
     });
     if (known) return false;
-    const row = await tx.familyPurchase.findUnique({ where: { source_storeRefHash: { source: by.source, storeRefHash } } });
-    return !!row && row.familyId !== by.familyId;
+    const rowKey = { source_storeRefHash: { source: by.source, storeRefHash } };
+    const row = await tx.familyPurchase.findUnique({ where: rowKey });
+    if (!row || row.familyId === by.familyId) return false;
+    // Never ended on another family's word. The store is asked about it instead (#815).
+    await tx.familyPurchase.update({ where: rowKey, data: { nextCheckAt: effectiveAt, storeNewsAt: effectiveAt } });
+    return true;
   }
 
   refund(change: EntitlementRefund): Promise<string | null> {
@@ -389,8 +437,9 @@ class PrismaEntitlementStore implements EntitlementStore {
     // One transaction for the memory and the row: a verify running at the same moment either sees the
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
-      const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
+      const stands = await decideRefund(tx, change, false, effectiveAt);
       if (!existing) return null;
       const order = periodOrder(change, existing);
       // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.

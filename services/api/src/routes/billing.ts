@@ -8,12 +8,11 @@ import {
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  isGranting,
   refundEntitlement,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
-import { applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
+import { acknowledgeIfPending, applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
@@ -130,8 +129,12 @@ async function buildEnvPlay(log: Log): Promise<PlayClient | null> {
   return createPlayClient({ packageName, getAccessToken });
 }
 
-async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
-  if (opts.play !== undefined) return opts.play;
+function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
+  return opts.play !== undefined ? Promise.resolve(opts.play) : playFromEnv(log);
+}
+
+/** The one Play client of this process, shared with the re-check job (#815). */
+export async function playFromEnv(log: Log): Promise<PlayClient | null> {
   envPlay ??= buildEnvPlay(log).catch((err: unknown) => {
     // A failed secret fetch is not cached: the next request tries again rather than staying dark.
     envPlay = null;
@@ -155,25 +158,6 @@ function refusal(reply: FastifyReply, log: Log, err: unknown) {
     return reply.code(503).send({ error: err.code });
   }
   throw err as Error;
-}
-
-/**
- * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
- * would take away a plan the family has paid for over a retryable fault. Acknowledging tells Play the plan was
- * delivered, so it needs both: Play says the purchase is on now, and it is what gives this family its plan.
- *
- * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
- * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
- * tell Play we delivered the purchase.
- */
-async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending" || !isGranting(purchase.state) || !isGranting(applied)) return;
-  try {
-    await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
-    log(`billing.${path}.acknowledged`, { productId: purchase.productId });
-  } catch (err) {
-    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
-  }
 }
 
 /**

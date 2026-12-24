@@ -86,3 +86,19 @@ output "api_task_role_arn" {
   description = "The API task's AWS role, which the Google workload identity provider must trust. Null while none is needed."
   value       = local.api_task_role_arn
 }
+
+# #815: one `billing.recheck` line per run says how many purchases the store's answer repaired and how many stay
+# unresolved. Counters only; an alarm needs an agreed number.
+resource "aws_cloudwatch_log_metric_filter" "billing_recheck" {
+  for_each = var.alarms_enabled && var.play_billing != null ? { repaired = "BillingRecheckRepaired", unresolved = "BillingRecheckUnresolved" } : {}
+
+  name           = "${local.name_prefix}-billing-recheck-${each.key}"
+  log_group_name = data.terraform_remote_state.base.outputs.log_group_name
+  pattern        = "{ $.event = \"billing.recheck\" }"
+
+  metric_transformation {
+    name      = each.value
+    namespace = "OSRA/${local.name_prefix}"
+    value     = "$.${each.key}"
+  }
+}
