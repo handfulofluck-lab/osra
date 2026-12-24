@@ -40,6 +40,7 @@ import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.sos.SosCountdown
 import com.familyshield.agent.sos.SosCountdownNotice
 import com.familyshield.agent.sos.SosDeliveryPolicy
+import com.familyshield.agent.sos.SosOpening
 import com.familyshield.agent.sos.SosPendingStore
 import com.familyshield.agent.sos.SosRetryWorker
 import com.familyshield.agent.sos.SosStateMachine
@@ -691,6 +692,8 @@ class EmergencyScreensInstrumentedTest {
 
     @Test
     fun anSosArrivesUnderLock() = arrivesOnce {
+        // In the first two seconds after the tap a covered SOS comes back once, and this row needs Lock to stay.
+        SystemClock.sleep(SosOpening.REOPEN_AFTER_MS)
         lock()
         assertTrue(inFront("Lock covers SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 4_000L) == true)
     }
