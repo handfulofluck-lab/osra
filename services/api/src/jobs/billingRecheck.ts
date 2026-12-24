@@ -2,16 +2,16 @@ import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { openStoreRef } from "../lib/entitlement.js";
 import { reportUnansweredRefunds, retryUnansweredRefunds } from "./unansweredRefunds.js";
-import { acknowledgeIfPending, applyPurchase, type BillingLog } from "../lib/billing/apply.js";
-import { PlayUnavailable, PurchaseRejected, type PlayClient } from "../lib/billing/google.js";
+import { acknowledgeIfPending, applyPurchase, storeFailureReason, type BillingLog } from "../lib/billing/apply.js";
+import { PlayUnavailable, type PlayClient } from "../lib/billing/google.js";
 import { playFromEnv } from "../routes/billing.js";
 
 /**
  * #815: ask Google again about a purchase whose notice got lost, so a family that paid gets its plan back.
  *
  * Asked about: a purchase that should have renewed, recovered or ended by now and nothing was heard, and one
- * that another family's purchase says it replaced. The answer goes through `applyPurchase` like any notice,
- * dated from before the question, so a notice that arrives meanwhile wins.
+ * that another family's purchase says it replaced. The answer goes through `applyPurchase` like any notice, but
+ * counts only while the row is as this job claimed it, so a notice that arrives meanwhile wins.
  *
  * Only the store's own answer changes a plan. No answer, a refusal, "not found" and a reference that does not
  * open all leave the row as it is and count as unresolved.
@@ -96,10 +96,11 @@ export async function runBillingRecheck(play: PlayClient, clock: () => Date = ()
       if (storeRef === null) throw new Unresolved("reference_unreadable");
       run.asked++;
       const purchase = await play.verifySubscription(storeRef);
-      const state = await applyPurchase("google_play", purchase, row.familyId, "recheck", askedAt.toISOString(), log);
+      const state = await applyPurchase("google_play", purchase, row.familyId, "recheck", askedAt.toISOString(), log, { ifStill: { ...row, nextCheckAt: next } });
       await acknowledgeIfPending(play, purchase, state, "recheck", log);
       const after = await prisma.familyPurchase.findUnique({ where: { id: row.id } });
-      const changed = after?.status !== row.status || after?.expiresAt?.getTime() !== row.expiresAt?.getTime();
+      // A change with another cause was made by a notice, not by this answer.
+      const changed = after?.cause === "recheck" && (after.status !== row.status || after.expiresAt?.getTime() !== row.expiresAt?.getTime());
       run[changed ? "repaired" : "unchanged"]++;
       failures = 0;
       // Back in step with the store: nothing to ask until its paid time passes again.
@@ -109,7 +110,7 @@ export async function runBillingRecheck(play: PlayClient, clock: () => Date = ()
     } catch (err) {
       run.unresolved++;
       failures = err instanceof PlayUnavailable ? failures + 1 : 0;
-      log("billing.recheck.unresolved", { familyId: row.familyId, ref: row.storeRefHash, reason: reasonOf(err) });
+      log("billing.recheck.unresolved", { familyId: row.familyId, ref: row.storeRefHash, reason: err instanceof Unresolved ? err.reason : storeFailureReason(err) });
     }
   }
   if (rows.length > 0) log("billing.recheck", { ...run });
@@ -120,12 +121,6 @@ class Unresolved extends Error {
   constructor(readonly reason: string) {
     super(reason);
   }
-}
-
-/** Never the error's own text: a network or database error can carry what was sent. */
-function reasonOf(err: unknown): string {
-  if (err instanceof PlayUnavailable || err instanceof PurchaseRejected || err instanceof Unresolved) return err.reason.split(":")[0];
-  return "error";
 }
 
 let timer: NodeJS.Timeout | null = null;

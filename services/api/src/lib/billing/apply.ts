@@ -5,10 +5,16 @@ import {
   revokeEntitlement,
   type EntitlementSource,
   type EntitlementState,
+  type RowSeen,
 } from "../entitlement.js";
-import type { PlayClient, VerifiedPurchase } from "./google.js";
+import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "./google.js";
 
 export type BillingLog = (event: string, fields?: Record<string, unknown>) => void;
+
+/** Why the store gave no answer, for a log. Never the error's own text: it can carry what was sent. */
+export function storeFailureReason(err: unknown): string {
+  return err instanceof PlayUnavailable || err instanceof PurchaseRejected ? err.reason.split(":")[0] : "error";
+}
 
 /**
  * Report a verified purchase through the seam, choosing the half its state belongs to.
@@ -24,7 +30,7 @@ export async function applyPurchase(
   cause: string,
   at: string,
   log: BillingLog,
-  options: { reversesRefund?: true } = {},
+  options: { reversesRefund?: true; ifStill?: RowSeen | null } = {},
 ): Promise<EntitlementState> {
   const base = {
     familyId,
@@ -79,6 +85,6 @@ export async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedP
     await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
     log(`billing.${path}.acknowledged`, { productId: purchase.productId });
   } catch (err) {
-    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
+    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, reason: storeFailureReason(err) });
   }
 }
