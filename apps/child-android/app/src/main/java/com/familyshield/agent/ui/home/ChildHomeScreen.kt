@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +23,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,28 +35,51 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.familyshield.agent.R
+import com.familyshield.agent.ui.request.AskDurationOptionUi
+import com.familyshield.agent.ui.request.DurationTile
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
+
+/** The amount already picked when the Requests tab opens. */
+private const val DEFAULT_REQUEST_MINUTES = 15
+
+/** The largest text scale the bottom tab labels follow. */
+private const val MAX_TAB_LABEL_SCALE = 1.3f
 
 /** The three child tabs on C-01 (#1179). */
 enum class ChildHomeTab { TODAY, REQUESTS, MESSAGES }
@@ -66,6 +97,18 @@ data class ChildActivityItemUi(
     val durationText: String,
 )
 
+/**
+ * A parent's "more time" answer, for the last of the three steps on the Requests tab.
+ * [ChildHomePolicy.isAnswerTo] decides whether it answers the request the child just sent.
+ */
+data class ChildTimeAnswerUi(
+    val receivedAtMs: Long,
+    val title: String,
+    val line: String,
+    /** Under the third step ("+30 min"); null when the amount is not one of the three a child can ask for. */
+    val amountLabel: String?,
+)
+
 /** Full localised view model for C-01 Child home + C-01-RTL (#1179). */
 data class ChildHomeCopy(
     val avatarInitial: String,
@@ -80,13 +123,20 @@ data class ChildHomeCopy(
     val usedOfLimitLine: String,
     val askMoreTimeLabel: String,
     val nextLabel: String,
+    /** The full sentence: shown when no routine is coming, and read by TalkBack when one is. */
     val nextRoutineLine: String,
+    /** Name and `HH:mm` of the next routine for its sign; null when none is left today. */
+    val nextRoutineName: String? = null,
+    val nextRoutineTime: String? = null,
     val bedtimeLabel: String,
     val bedtimeValue: String?,
     val pendingTitle: String?,
     val pendingSentLine: String?,
     val pendingBadge: String?,
     val pendingIsWaiting: Boolean,
+    /** When the pending "more time" request was sent; null when there is none or it asks for something else. */
+    val pendingTimeSentAtMs: Long? = null,
+    val latestTimeAnswer: ChildTimeAnswerUi? = null,
     val latestSectionLabel: String,
     val seeAllLabel: String,
     val latestDecision: ChildDecisionItemUi?,
@@ -101,9 +151,12 @@ data class ChildHomeCopy(
     val tabMessagesLabel: String,
     val requestsHeaderTitle: String,
     val requestsGoesToLine: String,
-    val request15Label: String,
-    val request30Label: String,
-    val request60Label: String = "",
+    val requestQuestionLabel: String,
+    val requestOptions: List<AskDurationOptionUi>,
+    val requestPreviewEyebrow: String,
+    val requestSendLabel: String,
+    val requestSendingLabel: String,
+    val requestWaitingLabel: String,
     val requestsDisabledLine: String,
     val requestFailedLine: String = "",
     val messagesHeaderTitle: String,
@@ -163,6 +216,20 @@ fun ChildHomeScreen(
     var activeTab by remember { mutableStateOf(ChildHomeTab.TODAY) }
     var showTransparencyDialog by remember { mutableStateOf(false) }
     var showActivityDialog by remember { mutableStateOf(false) }
+    var selectedRequestMinutes by remember { mutableIntStateOf(DEFAULT_REQUEST_MINUTES) }
+    // The request this visit is following. The stored request is cleared the moment an answer arrives, so the
+    // time it was sent is kept here to tell that answer from an older one.
+    var followedRequestAtMs by remember { mutableStateOf<Long?>(null) }
+    var followedSentLine by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(copy.pendingTimeSentAtMs) {
+        copy.pendingTimeSentAtMs?.let {
+            followedRequestAtMs = it
+            followedSentLine = copy.pendingSentLine
+        }
+    }
+    val timeAnswer = copy.latestTimeAnswer?.takeIf {
+        copy.pendingTitle.isNullOrBlank() && ChildHomePolicy.isAnswerTo(followedRequestAtMs, it.receivedAtMs)
+    }
 
     val cardShape = RoundedCornerShape(radii.card)
     val controlShape = RoundedCornerShape(radii.control)
@@ -219,6 +286,10 @@ fun ChildHomeScreen(
                             controlShape = controlShape,
                             cardBorder = cardBorder,
                             requestSendState = requestSendState,
+                            selectedMinutes = selectedRequestMinutes,
+                            onSelectMinutes = { selectedRequestMinutes = it },
+                            timeAnswer = timeAnswer,
+                            answeredSentLine = followedSentLine,
                             onRequestMoreTime = onRequestMoreTime,
                         )
                         ChildHomeTab.MESSAGES -> MessagesTabContent(
@@ -248,6 +319,7 @@ fun ChildHomeScreen(
                     ) {
                         BottomTabButton(
                             label = copy.tabTodayLabel,
+                            iconRes = R.drawable.ic_kids_home_24,
                             selected = activeTab == ChildHomeTab.TODAY,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -255,6 +327,7 @@ fun ChildHomeScreen(
                         )
                         BottomTabButton(
                             label = copy.tabRequestsLabel,
+                            iconRes = R.drawable.ic_kids_clock_24,
                             selected = activeTab == ChildHomeTab.REQUESTS,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -262,6 +335,7 @@ fun ChildHomeScreen(
                         )
                         BottomTabButton(
                             label = copy.tabMessagesLabel,
+                            iconRes = R.drawable.ic_kids_chat_24,
                             selected = activeTab == ChildHomeTab.MESSAGES,
                             shape = controlShape,
                             modifier = Modifier.weight(1f),
@@ -287,6 +361,11 @@ fun ChildHomeScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(spaces.sm)) {
+                    Text(
+                        text = copy.whatAdultsSeeSubtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                        color = palette.muted,
+                    )
                     copy.transparencyLines.forEach { line ->
                         Text(
                             text = line,
@@ -340,6 +419,11 @@ fun ChildHomeScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(spaces.sm)) {
+                    Text(
+                        text = copy.myActivitySubtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                        color = palette.muted,
+                    )
                     if (copy.activityItems.isEmpty()) {
                         Text(
                             text = copy.activityEmptyLine,
@@ -381,6 +465,7 @@ fun ChildHomeScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodayTabContent(
     copy: ChildHomeCopy,
@@ -401,24 +486,20 @@ private fun TodayTabContent(
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
 
-    // Header: avatar + title + "Call a parent" button.
-    if (compact) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spaces.sm),
-        ) {
-            HeaderIdentity(avatarInitial = copy.avatarInitial, title = copy.headerTitle)
-            CallParentPill(label = copy.callParentLabel, shape = controlShape, onClick = onCallParent)
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeaderIdentity(avatarInitial = copy.avatarInitial, title = copy.headerTitle)
-            CallParentPill(label = copy.callParentLabel, shape = controlShape, onClick = onCallParent)
-        }
+    // Header: avatar + title + "Call a parent" button. The button moves to its own line when both don't fit.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(spaces.sm),
+    ) {
+        HeaderIdentity(
+            avatarInitial = copy.avatarInitial,
+            title = copy.headerTitle,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(end = spaces.sm),
+        )
+        CallParentPill(label = copy.callParentLabel, shape = controlShape, onClick = onCallParent)
     }
 
     // Wind-down warning state (when active).
@@ -516,64 +597,39 @@ private fun TodayTabContent(
             verticalArrangement = Arrangement.spacedBy(spaces.lg),
         ) {
             if (copy.hasDailyLimit) {
-                if (compact) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spaces.md),
-                    ) {
-                        TimeLeftRing(
-                            fraction = copy.ringFraction,
-                            number = copy.ringNumber,
-                            unit = copy.ringUnit,
-                            warning = !copy.windDownBanner.isNullOrBlank(),
+                // "How much time do I have?" is the first thing a child looks for, so the number is the biggest
+                // thing on the page. TalkBack reads the full sentence once instead of a bare number.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {},
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(spaces.md),
+                ) {
+                    val showCaption = ringCaptionFits(copy.ringUnit)
+                    TimeLeftRing(
+                        fraction = copy.ringFraction,
+                        number = copy.ringNumber,
+                        unit = copy.ringUnit.takeIf { showCaption },
+                        description = copy.timeLeftHeadline,
+                        warning = !copy.windDownBanner.isNullOrBlank(),
+                    )
+                    // Without the caption in the ring, the sentence under it says what the number means.
+                    if (!showCaption) {
+                        Text(
+                            text = copy.timeLeftHeadline,
+                            modifier = Modifier.clearAndSetSemantics {},
+                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center,
                         )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(spaces.xs),
-                        ) {
-                            Text(
-                                text = copy.timeLeftHeadline,
-                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
-                                color = palette.ink,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = copy.usedOfLimitLine,
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                                color = palette.muted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spaces.lg),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TimeLeftRing(
-                            fraction = copy.ringFraction,
-                            number = copy.ringNumber,
-                            unit = copy.ringUnit,
-                            warning = !copy.windDownBanner.isNullOrBlank(),
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(spaces.xs),
-                        ) {
-                            Text(
-                                text = copy.timeLeftHeadline,
-                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
-                                color = palette.ink,
-                            )
-                            Text(
-                                text = copy.usedOfLimitLine,
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                                color = palette.muted,
-                            )
-                        }
-                    }
+                    Text(
+                        text = copy.usedOfLimitLine,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+                        color = palette.muted,
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
                 Button(
@@ -610,49 +666,35 @@ private fun TodayTabContent(
         }
     }
 
-    // Next routine + Bedtime tiles.
-    if (compact || copy.bedtimeValue.isNullOrBlank()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spaces.sm),
-        ) {
-            InfoTileCard(
-                eyebrow = copy.nextLabel,
-                body = copy.nextRoutineLine,
-                shape = cardShape,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (!copy.bedtimeValue.isNullOrBlank()) {
-                InfoTileCard(
-                    eyebrow = copy.bedtimeLabel,
-                    body = copy.bedtimeValue,
-                    shape = cardShape,
-                    border = cardBorder,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+    // Next routine + Bedtime: two coloured signs, each a picture, a name and a time.
+    val nextSign: @Composable (Modifier) -> Unit = { modifier ->
+        ScheduleSign(
+            iconRes = R.drawable.ic_kids_routine_24,
+            label = copy.nextRoutineName ?: copy.nextLabel,
+            value = copy.nextRoutineTime ?: copy.nextRoutineLine,
+            valueIsTime = copy.nextRoutineTime != null,
+            description = copy.nextRoutineLine,
+            container = palette.bandSchool,
+            shape = cardShape,
+            modifier = modifier,
+        )
+    }
+    if (copy.bedtimeValue.isNullOrBlank()) {
+        nextSign(Modifier.fillMaxWidth())
     } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
-        ) {
-            InfoTileCard(
-                eyebrow = copy.nextLabel,
-                body = copy.nextRoutineLine,
+        val bedtimeSign: @Composable (Modifier) -> Unit = { modifier ->
+            ScheduleSign(
+                iconRes = R.drawable.ic_kids_bedtime_24,
+                label = copy.bedtimeLabel,
+                value = copy.bedtimeValue,
+                valueIsTime = true,
+                description = null,
+                container = palette.bandBedtime,
                 shape = cardShape,
-                border = cardBorder,
-                modifier = Modifier.weight(1f),
-            )
-            InfoTileCard(
-                eyebrow = copy.bedtimeLabel,
-                body = copy.bedtimeValue,
-                shape = cardShape,
-                border = cardBorder,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
         }
+        PairedTiles(compact = compact, first = nextSign, second = bedtimeSign)
     }
 
     // Pending request card (G10 — prevents duplicate requests; ages out after 2 h).
@@ -714,48 +756,30 @@ private fun TodayTabContent(
         }
     }
 
-    // Transparency & Activity card: "What {adults} can see" + "My activity".
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = cardShape,
-        color = palette.card,
-        border = cardBorder,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            NavigationListRow(
+    // "What {adults} can see" + "My activity": two picture tiles.
+    PairedTiles(
+        compact = compact,
+        first = { modifier ->
+            PictureTile(
+                iconRes = R.drawable.ic_kids_visible_24,
                 title = copy.whatAdultsSeeTitle,
-                subtitle = copy.whatAdultsSeeSubtitle,
-                actionLabel = copy.openLabel,
+                shape = cardShape,
+                border = cardBorder,
+                modifier = modifier,
                 onClick = onOpenTransparency,
             )
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = spaces.lg),
-                color = palette.line,
-                thickness = 1.dp,
-            )
-            NavigationListRow(
+        },
+        second = { modifier ->
+            PictureTile(
+                iconRes = R.drawable.ic_kids_activity_24,
                 title = copy.myActivityTitle,
-                subtitle = copy.myActivitySubtitle,
-                actionLabel = copy.openLabel,
+                shape = cardShape,
+                border = cardBorder,
+                modifier = modifier,
                 onClick = onOpenActivity,
             )
-            // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection" in the final UX. This row
-            // opens device setup, where Re-pair and Remove protection each ask for the parent PIN first.
-            if (copy.parentSettingsTitle.isNotEmpty()) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = spaces.lg),
-                    color = palette.line,
-                    thickness = 1.dp,
-                )
-                NavigationListRow(
-                    title = copy.parentSettingsTitle,
-                    subtitle = copy.parentSettingsSubtitle,
-                    actionLabel = copy.openLabel,
-                    onClick = onOpenParentSettings,
-                )
-            }
-        }
-    }
+        },
+    )
 
     // Calm SOS row (Build Condition 5 / F5, Karim 26 Nov 10:27 — NEVER a red button).
     OutlinedButton(
@@ -770,11 +794,42 @@ private fun TodayTabContent(
             contentColor = palette.ink,
         ),
     ) {
+        ButtonIcon(R.drawable.ic_kids_sos_help_24)
         Text(
             text = copy.sendSosLabel,
             style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
             textAlign = TextAlign.Center,
         )
+    }
+
+    // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection". It is the last row on the page
+    // because it is not for the child; it opens device setup, which asks for the parent PIN first.
+    if (copy.parentSettingsTitle.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(controlShape)
+                .clickable(role = Role.Button, onClick = onOpenParentSettings)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = spaces.sm, vertical = spaces.sm),
+            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KidsIcon(R.drawable.ic_kids_settings_24, tint = palette.muted, size = 20.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = copy.parentSettingsTitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+                    color = palette.muted,
+                )
+                Text(
+                    text = copy.parentSettingsSubtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                    color = palette.muted,
+                )
+            }
+            KidsIcon(R.drawable.ic_kids_chevron_24, tint = palette.muted, size = 20.dp)
+        }
     }
 }
 
@@ -786,6 +841,10 @@ private fun RequestsTabContent(
     controlShape: RoundedCornerShape,
     cardBorder: BorderStroke?,
     requestSendState: TimeRequestSendState,
+    selectedMinutes: Int,
+    onSelectMinutes: (Int) -> Unit,
+    timeAnswer: ChildTimeAnswerUi?,
+    answeredSentLine: String?,
     onRequestMoreTime: (Int) -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -797,7 +856,20 @@ private fun RequestsTabContent(
         color = palette.ink,
     )
 
-    if (!copy.pendingTitle.isNullOrBlank()) {
+    val waitingForTime = copy.pendingIsWaiting && copy.pendingTimeSentAtMs != null
+    if (waitingForTime || timeAnswer != null) {
+        RequestStepsCard(
+            title = timeAnswer?.title ?: copy.pendingTitle.orEmpty(),
+            line = timeAnswer?.line,
+            sentLabel = if (timeAnswer != null) answeredSentLine else copy.pendingSentLine,
+            waitingLabel = copy.requestWaitingLabel,
+            answered = timeAnswer != null,
+            answerLabel = timeAnswer?.amountLabel,
+            compact = compact,
+            shape = cardShape,
+            border = cardBorder,
+        )
+    } else if (!copy.pendingTitle.isNullOrBlank()) {
         PendingRequestCard(
             title = copy.pendingTitle,
             sentLine = copy.pendingSentLine.orEmpty(),
@@ -807,105 +879,118 @@ private fun RequestsTabContent(
         )
     }
 
+    if (!copy.hasDailyLimit) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = cardShape,
+            color = palette.card,
+            border = cardBorder,
+        ) {
+            Text(
+                text = copy.requestsDisabledLine,
+                modifier = Modifier.padding(spaces.lg),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+                color = palette.muted,
+            )
+        }
+        return
+    }
+    // One request at a time (G10): nothing to pick while a parent still has to answer.
+    if (copy.pendingIsWaiting || copy.requestOptions.isEmpty()) return
+
+    // #1577 (Karim 6 Dec): 15 min, 30 min, or 1 h of daily screen time (no per-app scope, no note).
+    // Picking an amount sends nothing; only the one Send button does.
+    val option = copy.requestOptions.firstOrNull { it.minutes == selectedMinutes } ?: copy.requestOptions.first()
+    val sending = requestSendState == TimeRequestSendState.SENDING
+    Text(
+        text = copy.requestQuestionLabel,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = FontWeight.SemiBold,
+            textDirection = TextDirection.Unspecified,
+        ),
+        color = palette.muted,
+    )
+    val tiles: @Composable (Modifier) -> Unit = { modifier ->
+        copy.requestOptions.forEach { item ->
+            DurationTile(
+                option = item,
+                selected = item.minutes == option.minutes,
+                checkAboveText = !compact,
+                shape = cardShape,
+                modifier = modifier,
+                onClick = { if (!sending) onSelectMinutes(item.minutes) },
+            )
+        }
+    }
+    if (compact) {
+        Column(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(spaces.sm),
+        ) { tiles(Modifier.fillMaxWidth()) }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+        ) { tiles(Modifier.weight(1f).fillMaxHeight()) }
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
-        color = palette.card,
+        color = palette.tint,
         border = cardBorder,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(spaces.lg),
-            verticalArrangement = Arrangement.spacedBy(spaces.md),
+            verticalArrangement = Arrangement.spacedBy(spaces.sm),
         ) {
             Text(
-                text = copy.requestsGoesToLine,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+                text = copy.requestPreviewEyebrow,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    textDirection = TextDirection.Unspecified,
+                ),
                 color = palette.muted,
             )
-            if (!copy.hasDailyLimit) {
-                Text(
-                    text = copy.requestsDisabledLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                    color = palette.muted,
-                )
-            } else {
-                if (requestSendState == TimeRequestSendState.FAILED && copy.requestFailedLine.isNotBlank()) {
-                    Text(
-                        text = copy.requestFailedLine,
-                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
-                        color = palette.warn,
-                    )
-                }
-                // #1577 (Karim 6 Dec): 15 min, 30 min, or 1 h of daily screen time (no per-app scope, no note).
-                val enabled = !copy.pendingIsWaiting && requestSendState != TimeRequestSendState.SENDING
-                if (compact) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(spaces.sm),
-                    ) {
-                        TimeOptionButton(
-                            label = copy.request15Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { onRequestMoreTime(15) },
-                        )
-                        TimeOptionButton(
-                            label = copy.request30Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { onRequestMoreTime(30) },
-                        )
-                        if (copy.request60Label.isNotBlank()) {
-                            TimeOptionButton(
-                                label = copy.request60Label,
-                                enabled = enabled,
-                                shape = controlShape,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { onRequestMoreTime(60) },
-                            )
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(spaces.sm),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
-                        ) {
-                            TimeOptionButton(
-                                label = copy.request15Label,
-                                enabled = enabled,
-                                shape = controlShape,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onRequestMoreTime(15) },
-                            )
-                            TimeOptionButton(
-                                label = copy.request30Label,
-                                enabled = enabled,
-                                shape = controlShape,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onRequestMoreTime(30) },
-                            )
-                        }
-                        if (copy.request60Label.isNotBlank()) {
-                            TimeOptionButton(
-                                label = copy.request60Label,
-                                enabled = enabled,
-                                shape = controlShape,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { onRequestMoreTime(60) },
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                text = option.previewSentence,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
+                color = palette.ink,
+            )
+            Text(
+                text = copy.requestsGoesToLine,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                color = palette.muted,
+            )
         }
+    }
+
+    if (requestSendState == TimeRequestSendState.FAILED && copy.requestFailedLine.isNotBlank()) {
+        Text(
+            text = copy.requestFailedLine,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+            color = palette.warn,
+        )
+    }
+    Button(
+        onClick = { onRequestMoreTime(option.minutes) },
+        enabled = !sending,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+        shape = controlShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = palette.primary,
+            contentColor = palette.onPrimary,
+        ),
+    ) {
+        Text(
+            text = if (sending) copy.requestSendingLabel else copy.requestSendLabel,
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -984,10 +1069,11 @@ private fun MessagesTabContent(
 }
 
 @Composable
-private fun HeaderIdentity(avatarInitial: String, title: String) {
+private fun HeaderIdentity(avatarInitial: String, title: String, modifier: Modifier = Modifier) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
     Row(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(spaces.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1000,7 +1086,12 @@ private fun HeaderIdentity(avatarInitial: String, title: String) {
         ) {
             Text(
                 text = avatarInitial,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                // Sized in dp: the circle does not grow with the text, so a letter that did would be cut off.
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = with(LocalDensity.current) { 17.dp.toSp() },
+                    lineHeight = with(LocalDensity.current) { 22.dp.toSp() },
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = palette.onPrimary,
             )
         }
@@ -1019,12 +1110,14 @@ private fun CallParentPill(label: String, shape: RoundedCornerShape, onClick: ()
         onClick = onClick,
         modifier = Modifier.heightIn(min = 48.dp),
         shape = shape,
+        contentPadding = PaddingValues(horizontal = OsraTokens.spaces.lg, vertical = OsraTokens.spaces.sm),
         border = BorderStroke(1.dp, palette.border),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = palette.tint,
             contentColor = palette.primary,
         ),
     ) {
+        ButtonIcon(R.drawable.ic_kids_phone_24)
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
@@ -1032,11 +1125,29 @@ private fun CallParentPill(label: String, shape: RoundedCornerShape, onClick: ()
     }
 }
 
+/** Whether "min left" fits on one line inside the ring: the longest one, Arabic, does so only up to about 1.1x text. */
+@Composable
+private fun ringCaptionFits(unit: String): Boolean {
+    val density = LocalDensity.current
+    val style = ringCaptionStyle()
+    val measurer = rememberTextMeasurer()
+    val widthPx = remember(unit, density, style, measurer) {
+        measurer.measure(AnnotatedString(unit), style = style, softWrap = false, maxLines = 1).size.width
+    }
+    return unit.isNotBlank() &&
+        ChildHomePolicy.shouldShowRingCaption(density.fontScale) &&
+        ChildHomePolicy.ringCaptionFits(widthPx / density.density)
+}
+
+@Composable
+private fun ringCaptionStyle() = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified)
+
 @Composable
 private fun TimeLeftRing(
     fraction: Float,
     number: String,
-    unit: String,
+    unit: String?,
+    description: String,
     warning: Boolean,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -1044,11 +1155,13 @@ private fun TimeLeftRing(
     val trackColor = palette.track
     val activeColor = if (warning) palette.warn else palette.primary
     Box(
-        modifier = Modifier.size(96.dp),
+        modifier = Modifier
+            .size(172.dp)
+            .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-            val stroke = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+        Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
             drawArc(
                 color = trackColor,
                 startAngle = -90f,
@@ -1067,13 +1180,17 @@ private fun TimeLeftRing(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = number,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = ChildHomePolicy.ringNumberSp(number, fontScale).sp,
+                ),
                 color = palette.ink,
+                maxLines = 1,
+                softWrap = false,
             )
-            if (ChildHomePolicy.shouldShowRingCaption(fontScale) && unit.isNotBlank()) {
+            if (unit != null) {
                 Text(
                     text = unit,
-                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
+                    style = ringCaptionStyle(),
                     color = palette.muted,
                     maxLines = 1,
                 )
@@ -1082,18 +1199,148 @@ private fun TimeLeftRing(
     }
 }
 
+/** A decorative picture: the text beside it is what TalkBack reads. */
 @Composable
-private fun InfoTileCard(
-    eyebrow: String,
-    body: String,
+private fun KidsIcon(iconRes: Int, tint: Color, size: Dp = 24.dp) {
+    Icon(
+        painter = painterResource(id = iconRes),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(size),
+    )
+}
+
+/** The picture in front of a button's words, in the button's own colour. */
+@Composable
+private fun ButtonIcon(iconRes: Int) {
+    KidsIcon(iconRes, tint = LocalContentColor.current, size = 20.dp)
+    Spacer(modifier = Modifier.width(OsraTokens.spaces.sm))
+}
+
+/** Two tiles side by side at the same height, or one under the other on a narrow screen or with large text. */
+@Composable
+private fun PairedTiles(
+    compact: Boolean,
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+) {
+    val gap = Arrangement.spacedBy(OsraTokens.spaces.sm)
+    if (compact) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = gap) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
+            first(Modifier.weight(1f).fillMaxHeight())
+            second(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+@Composable
+private fun ScheduleSign(
+    iconRes: Int,
+    label: String,
+    value: String,
+    valueIsTime: Boolean,
+    description: String?,
+    container: Color,
     shape: RoundedCornerShape,
-    border: BorderStroke?,
     modifier: Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
     Surface(
-        modifier = modifier,
+        modifier = if (description == null) {
+            modifier.semantics(mergeDescendants = true) {}
+        } else {
+            modifier.clearAndSetSemantics { contentDescription = description }
+        },
+        shape = shape,
+        color = container,
+        contentColor = palette.bandInk,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.md),
+            horizontalArrangement = Arrangement.spacedBy(spaces.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KidsIcon(iconRes, tint = palette.bandInk)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                )
+                Text(
+                    text = value,
+                    style = (if (valueIsTime) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
+                        .copy(textDirection = TextDirection.Unspecified),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PictureTile(
+    iconRes: Int,
+    title: String,
+    shape: RoundedCornerShape,
+    border: BorderStroke?,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    val spaces = OsraTokens.spaces
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = palette.card,
+        border = border,
+    ) {
+        Column(
+            modifier = Modifier.padding(spaces.md),
+            verticalArrangement = Arrangement.spacedBy(spaces.sm),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(OsraTokens.sizes.avatar)
+                    .clip(RoundedCornerShape(radii.control))
+                    .background(palette.tint),
+                contentAlignment = Alignment.Center,
+            ) {
+                KidsIcon(iconRes, tint = palette.primary)
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
+                color = palette.ink,
+            )
+        }
+    }
+}
+
+/** Sent, waiting, answer: where the child's request is now. */
+@Composable
+private fun RequestStepsCard(
+    title: String,
+    line: String?,
+    sentLabel: String?,
+    waitingLabel: String,
+    answered: Boolean,
+    answerLabel: String?,
+    compact: Boolean,
+    shape: RoundedCornerShape,
+    border: BorderStroke?,
+) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val spaces = OsraTokens.spaces
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
         shape = shape,
         color = palette.card,
         border = border,
@@ -1102,21 +1349,81 @@ private fun InfoTileCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(spaces.lg),
-            verticalArrangement = Arrangement.spacedBy(spaces.xs),
+            verticalArrangement = Arrangement.spacedBy(spaces.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    textDirection = TextDirection.Unspecified,
-                ),
-                color = palette.muted,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
+                textAlign = TextAlign.Center,
             )
+            val steps: @Composable (Modifier) -> Unit = { modifier ->
+                RequestStep(R.drawable.ic_kids_send_24, sentLabel, reached = true, compact, modifier)
+                RequestStep(R.drawable.ic_kids_clock_24, waitingLabel, reached = true, compact, modifier)
+                RequestStep(R.drawable.ic_check_24, answerLabel, reached = answered, compact, modifier)
+            }
+            if (compact) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spaces.md)) {
+                    steps(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth()) { steps(Modifier.weight(1f)) }
+            }
+            if (!line.isNullOrBlank()) {
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
+                    color = palette.muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestStep(iconRes: Int, label: String?, reached: Boolean, compact: Boolean, modifier: Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val spaces = OsraTokens.spaces
+    val dot: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(OsraTokens.sizes.avatar)
+                .clip(CircleShape)
+                .background(if (reached) palette.primary else palette.track),
+            contentAlignment = Alignment.Center,
+        ) {
+            KidsIcon(iconRes, tint = if (reached) palette.onPrimary else palette.muted, size = 20.dp)
+        }
+    }
+    val words: @Composable () -> Unit = {
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
+                color = palette.ink,
+                textAlign = if (compact) TextAlign.Start else TextAlign.Center,
+            )
+        }
+    }
+    if (compact) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(spaces.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dot()
+            words()
+        }
+    } else {
+        Column(
+            modifier = modifier.padding(horizontal = spaces.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spaces.sm),
+        ) {
+            dot()
+            words()
         }
     }
 }
@@ -1219,35 +1526,9 @@ private fun NavigationListRow(
 }
 
 @Composable
-private fun TimeOptionButton(
-    label: String,
-    enabled: Boolean,
-    shape: RoundedCornerShape,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val palette = OsraTheme.LocalOsraPalette.current
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = OsraTokens.sizes.primaryButtonHeight),
-        shape = shape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = palette.primary,
-            contentColor = palette.onPrimary,
-        ),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
 private fun BottomTabButton(
     label: String,
+    iconRes: Int,
     selected: Boolean,
     shape: RoundedCornerShape,
     modifier: Modifier,
@@ -1255,23 +1536,30 @@ private fun BottomTabButton(
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
+    val labelStyle = MaterialTheme.typography.labelMedium
+    // Three labels share the width, so past 1.3x text they would break inside a word; the icon carries on.
+    val labelScale = MAX_TAB_LABEL_SCALE / LocalDensity.current.fontScale.coerceAtLeast(MAX_TAB_LABEL_SCALE)
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
             .padding(horizontal = spaces.xs)
             .clip(shape)
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         shape = shape,
         color = if (selected) palette.tint else OsraTheme.Transparent,
         contentColor = if (selected) palette.primary else palette.muted,
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = spaces.xs, vertical = spaces.sm),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = spaces.xs, vertical = spaces.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spaces.xxs),
         ) {
+            KidsIcon(iconRes, tint = LocalContentColor.current, size = 22.dp)
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
+                style = labelStyle.copy(
+                    fontSize = labelStyle.fontSize * labelScale,
+                    lineHeight = labelStyle.lineHeight * labelScale,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     textDirection = TextDirection.Unspecified,
                 ),
