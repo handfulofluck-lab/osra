@@ -2704,6 +2704,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) return
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         val snapshot = windowSnapshot()
+        Log.i("LockTrace", "left? after=${SystemClock.uptimeMillis() - pausedAt} active=${snapshot.activePackage} windows=${snapshot.windows.map { it.packageName }} canBeLeft=${SosActivity.canBeLeft} named=${snapshot.activePackage?.let { lastEventMsByPkg[it] }?.minus(pausedAt)}")
         if (childLeftSos(snapshot)) {
             enforceLockState(snapshot, snapshot.activePackage)
         } else {
