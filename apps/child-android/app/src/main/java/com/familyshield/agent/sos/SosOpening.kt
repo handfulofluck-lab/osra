@@ -44,6 +44,11 @@ class SosOpening {
         backByMs = null
     }
 
+    /** Something else came to the front first. */
+    fun endWaitAfterDark() {
+        leftInTheDark = false
+    }
+
     /**
      * Asked on a phone that is on and unlocked: how long SOS still has to be back in front. The time starts with the
      * first question and is given once for each time the screen went dark.
