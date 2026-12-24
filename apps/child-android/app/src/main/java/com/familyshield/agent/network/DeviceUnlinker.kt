@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
-import com.familyshield.agent.data.whilePairedAs
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.services.LocationService
@@ -120,10 +119,8 @@ class DeviceUnlinker @Inject constructor(
      * reaches it. The wait for the lock can't be cancelled either: whoever started an unlink, it finishes.
      */
     suspend fun unlink(asked: String?): Boolean = withContext(NonCancellable) {
-        unlinked || settings.whilePairedAs(asked) {
-            unlinkHeld()
-            true
-        } ?: false
+        if (!unlinked) unlinkHeld()
+        true
     }
 
     private suspend fun unlinkHeld() {
@@ -139,7 +136,7 @@ class DeviceUnlinker @Inject constructor(
                     com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 },
                 stopLocation = { LocationService.stop(context) },
-                clearPairing = { settings.clearPairingHeld() },
+                clearPairing = { settings.clearPairing() },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
                 notify = { UnlinkedNotice.show(context) },
