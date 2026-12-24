@@ -435,6 +435,7 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: apps/child-android
           script: |
+            set +e
             echo "=== API36_DEVICE_PROPS ==="
             adb shell getprop ro.build.version.sdk
             adb shell getprop ro.build.version.release

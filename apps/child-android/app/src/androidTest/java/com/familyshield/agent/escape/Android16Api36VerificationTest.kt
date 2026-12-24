@@ -224,9 +224,21 @@ class Android16Api36VerificationTest {
         EscapeTestSupport.runShell(instrumentation, "wm density 320")
         SystemClock.sleep(1_000L)
 
+        // Positive control: PairingActivity has NO resizeableActivity=false, so on Android 16 sw800dp
+        // its Task MUST report resizable (proving our Task parser catches resizable tasks on API 36).
+        verifyScreenResizability(
+            cls = PairingActivity::class.java,
+            expectNonResizable = false,
+        ) {
+            app.startActivity(
+                Intent(app, PairingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+
         val checks = listOf(
             "TamperGuardActivity" to {
-                verifyScreenNonResizable(TamperGuardActivity::class.java) {
+                verifyScreenResizability(TamperGuardActivity::class.java, expectNonResizable = true) {
                     app.startActivity(
                         Intent(app, TamperGuardActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -235,7 +247,7 @@ class Android16Api36VerificationTest {
                 }
             },
             "TamperGuardTaskActivity" to {
-                verifyScreenNonResizable(TamperGuardTaskActivity::class.java) {
+                verifyScreenResizability(TamperGuardTaskActivity::class.java, expectNonResizable = true) {
                     app.startActivity(
                         Intent(app, TamperGuardTaskActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -244,7 +256,7 @@ class Android16Api36VerificationTest {
                 }
             },
             "BlockActivity" to {
-                verifyScreenNonResizable(BlockActivity::class.java) {
+                verifyScreenResizability(BlockActivity::class.java, expectNonResizable = true) {
                     app.startActivity(
                         Intent(app, BlockActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -256,7 +268,7 @@ class Android16Api36VerificationTest {
             "LockActivity" to {
                 LockState.set(app, LockActivity.MODE_LOCKED)
                 try {
-                    verifyScreenNonResizable(LockActivity::class.java) {
+                    verifyScreenResizability(LockActivity::class.java, expectNonResizable = true) {
                         app.startActivity(
                             Intent(app, LockActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -269,7 +281,7 @@ class Android16Api36VerificationTest {
             },
             "RingActivity" to {
                 try {
-                    verifyScreenNonResizable(RingActivity::class.java) {
+                    verifyScreenResizability(RingActivity::class.java, expectNonResizable = true) {
                         instrumentation.runOnMainSync { Ringer.start(targetContext) }
                     }
                 } finally {
@@ -278,7 +290,7 @@ class Android16Api36VerificationTest {
             },
             "SosActivity" to {
                 try {
-                    verifyScreenNonResizable(SosActivity::class.java) {
+                    verifyScreenResizability(SosActivity::class.java, expectNonResizable = true) {
                         app.startActivity(
                             Intent(app, SosActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT),
@@ -306,12 +318,14 @@ class Android16Api36VerificationTest {
         }
     }
 
-    private fun <T : Activity> verifyScreenNonResizable(
+    private fun <T : Activity> verifyScreenResizability(
         cls: Class<T>,
+        expectNonResizable: Boolean,
         launch: () -> Unit,
     ) {
         val activity = EscapeTestSupport.awaitActivityResumed(app, cls, timeoutMs = 12_000L, trigger = launch)
         var swDp = 0
+        var taskId = -1
         var inMultiWindow = true
         var inPip = true
         var curBounds = ""
@@ -319,6 +333,7 @@ class Android16Api36VerificationTest {
         var boundsMatch = false
         instrumentation.runOnMainSync {
             swDp = activity.resources.configuration.smallestScreenWidthDp
+            taskId = activity.taskId
             inMultiWindow = activity.isInMultiWindowMode
             inPip = activity.isInPictureInPictureMode
             val cur = activity.windowManager.currentWindowMetrics.bounds
@@ -327,51 +342,59 @@ class Android16Api36VerificationTest {
             maxBounds = max.toShortString()
             boundsMatch = (cur == max)
         }
-        val topDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity top")
         val actDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
-        val simpleName = cls.simpleName
-        val taskSection = actDump.lines()
-            .dropWhile { !it.contains(simpleName) }
-            .take(25)
-        val taskHeader = actDump.lines()
-            .let { lines ->
-                val idx = lines.indexOfFirst { it.contains(simpleName) }
-                if (idx >= 0) lines.subList(maxOf(0, idx - 8), minOf(lines.size, idx + 12)) else emptyList()
-            }
-        val interesting = (taskHeader + topDump.lines().take(25))
-            .filter {
-                it.contains(simpleName) ||
-                    it.contains("resizeMode", ignoreCase = true) ||
-                    it.contains("MultiWindow", ignoreCase = true) ||
-                    it.contains("windowingMode", ignoreCase = true) ||
-                    it.contains("mBounds=", ignoreCase = true) ||
-                    it.contains("isResizeable", ignoreCase = true)
-            }
-            .distinct()
-            .take(8)
-        val taskAllowsMultiWindow = taskHeader.any {
-            it.contains("mSupportsMultiWindow=true") ||
-                it.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
-                it.contains("resizeMode=RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION")
+        val lines = actDump.lines()
+        val taskIdx = lines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
+        val taskLines = if (taskIdx >= 0) {
+            lines.subList(taskIdx, minOf(lines.size, taskIdx + 20))
+        } else {
+            emptyList()
         }
-        val taskIsUnresizable = taskHeader.any {
-            it.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
-                it.contains("mSupportsMultiWindow=false") ||
-                it.contains("mResizeMode=0")
-        }
+        val taskSummary = taskLines.filter {
+            it.contains("Task{") ||
+                it.contains("resize", ignoreCase = true) ||
+                it.contains("multiWindow", ignoreCase = true) ||
+                it.contains("mResizeMode", ignoreCase = true) ||
+                it.contains("mSupportsMultiWindow", ignoreCase = true) ||
+                it.contains(cls.simpleName)
+        }.take(10)
+        val taskText = taskLines.joinToString("\n")
+        val reportsUnresizable = taskText.contains("isResizeable=false") ||
+            taskText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
+            taskText.contains("mSupportsMultiWindow=false") ||
+            taskText.contains("mResizeMode=0")
+        val reportsResizable = taskText.contains("isResizeable=true") ||
+            taskText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
+            taskText.contains("mSupportsMultiWindow=true")
+
         Log.i(
             TAG,
-            "CLAIM3 screen=$simpleName swDp=$swDp inMultiWindow=$inMultiWindow inPip=$inPip " +
+            "CLAIM3 screen=${cls.simpleName} taskId=$taskId expectNonResizable=$expectNonResizable " +
+                "swDp=$swDp inMultiWindow=$inMultiWindow inPip=$inPip " +
                 "cur=$curBounds max=$maxBounds boundsMatch=$boundsMatch " +
-                "taskUnresizable=$taskIsUnresizable taskAllowsMultiWindow=$taskAllowsMultiWindow " +
-                "details=${interesting.joinToString(" | ").take(450)}",
+                "reportsUnresizable=$reportsUnresizable reportsResizable=$reportsResizable " +
+                "task=${taskSummary.joinToString(" | ").take(600)}",
         )
-        assertTrue("$simpleName must run on tablet >=600dp display (got swDp=$swDp)", swDp >= 600)
-        assertFalse("$simpleName must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
-        assertFalse("$simpleName must NOT enter PiP on Android 16 tablet", inPip)
-        assertTrue("$simpleName bounds ($curBounds) must match full display ($maxBounds)", boundsMatch)
-        assertFalse("$simpleName task must NOT be resizable / multi-window on Android 16 tablet: ${interesting.joinToString(" | ")}", taskAllowsMultiWindow)
-        assertTrue("$simpleName task must explicitly report non-resizable on Android 16 tablet: ${interesting.joinToString(" | ")}", taskIsUnresizable)
+        assertTrue("${cls.simpleName} must run on tablet >=600dp display (got swDp=$swDp)", swDp >= 600)
+        assertTrue("Task #$taskId for ${cls.simpleName} must appear in dumpsys activity activities", taskIdx >= 0)
+        if (expectNonResizable) {
+            assertFalse("${cls.simpleName} must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
+            assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
+            assertTrue("${cls.simpleName} bounds ($curBounds) must match full display ($maxBounds)", boundsMatch)
+            assertFalse(
+                "${cls.simpleName} Task #$taskId must NOT report resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
+                reportsResizable,
+            )
+            assertTrue(
+                "${cls.simpleName} Task #$taskId must report non-resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
+                reportsUnresizable,
+            )
+        } else {
+            assertTrue(
+                "Control ${cls.simpleName} Task #$taskId must report resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
+                reportsResizable,
+            )
+        }
         runCatching {
             instrumentation.runOnMainSync {
                 if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
