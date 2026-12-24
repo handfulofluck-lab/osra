@@ -11,7 +11,8 @@ import org.junit.Test
  *
  * Mutants:
  * - `fromName` answers AGREED for an unknown value -> [no answer is not a yes] fails.
- * - `withAppInfoChoice` returns the rows unchanged -> the three rows about setup fail.
+ * - `withAppInfoChoice` returns the rows unchanged -> the rows about setup fail.
+ * - Turn `SETUP_NEEDS_AGREEMENT` off -> [after Not now setup cannot finish...] fails.
  * - Drop the `appInfoShared()` check from one sender, or move it after its request -> [every sender...] fails.
  * - Drop `dropUsageBefore` from the switched-off path, or one of its lines -> [nothing counted before Agree...] fails.
  * - Send `minutes` without the baseline -> [the live view leaves out...] and [every sender...] fail.
@@ -38,12 +39,11 @@ class AppInfoSharingTest {
     }
 
     @Test
-    fun `after Not now setup can finish and the row stays to ask again`() {
+    fun `after Not now setup cannot finish and the row stays to ask again`() {
         val rows = OnboardingPolicy.withAppInfoChoice(all(), AppInfoSharing.Choice.DECLINED)
-        assertTrue(OnboardingPolicy.canComplete(rows))
-        assertFalse(rows.first { it.grant == OnboardingPolicy.Grant.USAGE_ACCESS }.granted)
-        val others = OnboardingPolicy.withAppInfoChoice(OnboardingPolicy.rows { false }, AppInfoSharing.Choice.DECLINED)
-        assertFalse("the other steps stay required", OnboardingPolicy.canComplete(others))
+        assertFalse(OnboardingPolicy.canComplete(rows))
+        assertEquals(listOf(OnboardingPolicy.Grant.USAGE_ACCESS), OnboardingPolicy.missingRequired(rows))
+        AppInfoSharing.Choice.values().forEach { assertFalse(it.name, AppInfoSharing.setupMayFinishWithout(it)) }
     }
 
     @Test

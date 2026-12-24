@@ -16,6 +16,15 @@ import java.time.LocalDate
 object AppInfoSharing {
     enum class Choice { UNDECIDED, AGREED, DECLINED }
 
+    /**
+     * Karim, 24 Dec: setup does not finish without Agree, so no family is without the list. Google may object to a
+     * choice that is not really free; `false` here lets setup finish after Not now, and then the closing words of the
+     * disclosure and the data safety form change too. A phone that finished setup earlier keeps its protection either way.
+     */
+    private const val SETUP_NEEDS_AGREEMENT = true
+
+    fun setupMayFinishWithout(choice: Choice): Boolean = !SETUP_NEEDS_AGREEMENT && choice == Choice.DECLINED
+
     private const val PREFS = "osra_app_info_sharing"
     private const val KEY_CHOICE = "choice"
     private const val KEY_AGREED_AT = "agreed_at_ms"

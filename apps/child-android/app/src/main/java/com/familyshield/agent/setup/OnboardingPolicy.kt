@@ -157,13 +157,13 @@ object OnboardingPolicy {
 
     /**
      * #442: usage access counts as done only once app information was agreed to, so a phone that has the grant already
-     * is still asked. After Not now it is no longer required: setup finishes, and the row stays in the list to ask again.
+     * is still asked. After Not now the row stays open in the setup list and can ask again.
      */
     fun withAppInfoChoice(rows: List<Row>, choice: AppInfoSharing.Choice): List<Row> = rows.map { row ->
         if (row.grant != Grant.USAGE_ACCESS) row
         else row.copy(
             granted = row.granted && choice == AppInfoSharing.Choice.AGREED,
-            required = row.required && choice != AppInfoSharing.Choice.DECLINED,
+            required = row.required && !AppInfoSharing.setupMayFinishWithout(choice),
         )
     }
 

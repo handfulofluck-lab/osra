@@ -619,11 +619,11 @@
     <string name="disclosure_accessibility_closing">Phone numbers and email addresses in formats OSRA Kids recognises are hidden inside the text and searches before anything is sent. If a chat shows the other person\'s name or number, that is also sent, and it is not hidden. If something looks risky, your parent can see the beginning of that text. Your parent can also see a preview of each search OSRA collects, even harmless ones. OSRA doesn\'t use this for ads and doesn\'t sell it.</string>
     <!-- #442: sent only after Agree; the switch is AppInfoSharing. A new use of app data changes these lines first. -->
     <string name="disclosure_app_info_title">How OSRA Kids uses app information</string>
-    <string name="disclosure_app_info_intro">OSRA Kids collects information about the apps on this phone, so your parent can see them and choose rules, even when OSRA Kids is closed or not in use. It sends to OSRA\'s servers:</string>
+    <string name="disclosure_app_info_intro">OSRA Kids collects information about the apps on this phone, even when OSRA Kids is closed or not in use. Your parent needs it to see which apps are installed, choose rules for them and follow screen time. OSRA Kids sends to OSRA\'s servers:</string>
     <string name="disclosure_app_info_point_list">the list of installed apps, with their names and icons</string>
     <string name="disclosure_app_info_point_use">screen time: which app is open now, which apps are used, for how long, and how often the open app changes</string>
     <string name="disclosure_app_info_point_new">when a new app is installed or opened for the first time</string>
-    <string name="disclosure_app_info_closing">Your parent can see this in the OSRA app. If you choose Not now, the app list and screen time aren\'t sent. The rules your parent set still work, and your parent still gets an alert when a blocked app is opened. OSRA doesn\'t use this information for ads and doesn\'t sell it.</string>
+    <string name="disclosure_app_info_closing">Your parent can see this in the OSRA app. OSRA doesn\'t use it for ads and doesn\'t sell it. Setup can\'t finish without your agreement. If you choose Not now, the app list and screen time aren\'t sent, and you can come back to this step at any time. If this phone was already set up, the rules your parent set keep working, and your parent still gets an alert when a blocked app is opened.</string>
     <!-- %1$s is the web address. -->
     <string name="privacy_policy_link">Privacy policy: %1$s</string>
     <string name="disclosure_location_title">How OSRA Kids uses location</string>
