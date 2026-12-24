@@ -2,6 +2,7 @@ package com.familyshield.agent.monitoring
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +31,11 @@ class WhatOsraChecksActivity : ComponentActivity() {
             return
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Up to Android 14 the theme paints both bars black, which hides the dark icons of the light page.
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
         val card = transparencyCardCopy(this)
         val close = getString(R.string.c01_close)
         setContent {

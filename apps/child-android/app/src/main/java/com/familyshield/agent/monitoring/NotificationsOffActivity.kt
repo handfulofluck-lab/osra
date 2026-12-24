@@ -2,6 +2,7 @@ package com.familyshield.agent.monitoring
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +32,11 @@ class NotificationsOffActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         rationaleBefore = savedInstanceState?.getBoolean(KEY_RATIONALE) ?: false
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Up to Android 14 the theme paints both bars black, which hides the dark icons of the light page.
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
         val copy = DisclosureCopy(
             title = getString(R.string.notifications_off_title),
             intro = getString(R.string.notifications_off_body),
