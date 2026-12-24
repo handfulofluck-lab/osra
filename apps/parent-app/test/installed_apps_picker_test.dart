@@ -764,13 +764,13 @@ void main() {
       await pumpLarge(tester, const Locale('fr'));
       final filter = find.byKey(const ValueKey('appPickerSystemFilter'));
       // Breaks when the chip, which cuts its name after one line, is used for a name that does not fit.
-      expect(tester.widget(filter), isA<CheckboxListTile>());
+      expect(tester.widget(filter), isA<SwitchListTile>());
       await tester.ensureVisible(filter);
       await tester.pumpAndSettle();
       await tester.tap(filter);
       await tester.pumpAndSettle();
       // Breaks when the row does not switch the filter.
-      expect(tester.widget<CheckboxListTile>(filter).value, isTrue);
+      expect(tester.widget<SwitchListTile>(filter).value, isTrue);
     });
   });
 }

@@ -199,13 +199,13 @@ class _AppPickerState extends ConsumerState<AppPicker> {
         LayoutBuilder(builder: (context, constraints) {
           // What a chip needs beside its words: the margins around it, its own padding and its check mark.
           final room = constraints.maxWidth - 2 * AppSpace.lg - 2 * AppSpace.lg - AppSpace.xl;
-          // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a check box.
+          // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch: the check boxes below choose apps.
           if (!fitsOnOneLine(context, l10n.showSystemApps, Theme.of(context).textTheme.labelLarge, room)) {
-            return CheckboxListTile(
+            return SwitchListTile(
               key: const ValueKey('appPickerSystemFilter'),
               title: Text(l10n.showSystemApps),
               value: _showSystem,
-              onChanged: (v) => show(v ?? false),
+              onChanged: show,
             );
           }
           return Align(
