@@ -407,14 +407,17 @@ describe("M1 / #1371 Approval 1 server contract", () => {
   // Mutants: pin another page's hash; keep an old hash after the page changed; link the notice to a missing place.
   it("names the pages that are published, and records exactly their hashes", async () => {
     vi.stubEnv("CONSENT_APPROVAL1_ENABLED", "true");
-    const site = join(import.meta.dirname, "../../../site");
-    const pages = { terms: "terms", privacy: "privacy", coreDataFlow: "legal/schedules" };
+    const pages = {
+      terms: ["terms", join(import.meta.dirname, "../../../site/terms/index.html")],
+      privacy: ["privacy", join(import.meta.dirname, "../../../site/privacy/index.html")],
+      coreDataFlow: ["legal/schedules", join(import.meta.dirname, "../../../site/legal/schedules/index.html")],
+    } as const;
     for (const locale of ["en", "ar"] as const) {
       const documents = consentCopyFor(locale).approval1!.documents;
-      for (const [key, page] of Object.entries(pages)) {
+      for (const [key, [page, file]] of Object.entries(pages)) {
         const { href, sha256: pinned } = documents[key as keyof typeof pages];
         // The published bytes have LF line ends, whatever this checkout uses.
-        const html = readFileSync(join(site, page, "index.html"), "utf8").replaceAll("\r\n", "\n");
+        const html = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
         expect(pinned, `${locale} ${key}: site/${page}/index.html changed, so pin its new hash`).toBe(sha256(html));
         const url = new URL(href);
         expect([url.origin, url.pathname.replace(/^\/|\/$/g, "")]).toEqual(["https://osratech.com", page]);
