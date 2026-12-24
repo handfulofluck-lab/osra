@@ -305,6 +305,11 @@ class LoadedModel:
     model_name: str
     model_sha256: str
     scorer: Callable[[str], Mapping[str, float]]
+    # The same model may serve several languages, and each language has its own part size for long texts.
+    scorer_for_lang: Callable[[str, str], Mapping[str, float]] | None = None
+
+    def score(self, text: str, lang: str) -> Mapping[str, float]:
+        return self.scorer_for_lang(text, lang) if self.scorer_for_lang else self.scorer(text)
 
 
 def sha256_file(path: Path) -> str:
@@ -642,17 +647,22 @@ def ensure_model_dir(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-# A model reads at most `max_len` word pieces at once, so a longer message is read in parts. Neighbouring parts share
-# PART_OVERLAP pieces, so a sentence cut by one part is whole in the next. MAX_PARTS and the time budget bound the time
-# one message takes: a part costs about a second on two processors, and an answer after the timeout is no answer at all.
+# A model reads at most `max_len` word pieces at once and gives one score for all of them. So a text is read twice: its
+# start in one go, as before, and then line by line, newest first, because a chat screen shows its newest message last.
+# Neighbouring short lines share a part, up to the language's part size; without an entry a part is as long as the model
+# allows. The sizes were measured, one language at a time: change one only with a new measurement.
+# A single line longer than the model's limit is cut into full parts that overlap by PART_OVERLAP, so a sentence cut by
+# one is whole in the next. MAX_PIECES and the time budget bound the time one text takes: an answer after the timeout is
+# no answer at all.
+PART_PIECES: Mapping[str, int] = {"ar": 64, "en": 64, "id": 64, "ms": 40}
 PART_OVERLAP = 32
-MAX_PARTS = 16
-PARTS_PER_BATCH = 2
+MAX_PIECES = 2_048
+BATCH_PIECES = 256
 PARTS_TIME_SHARE = 0.5
 
 
 class PartScores(dict[str, float]):
-    """The highest score per category over all parts read, and how much of the message that covers."""
+    """The highest score per category over all parts read, and how much of the text that covers."""
 
     def __init__(self, scores: Mapping[str, float], *, parts_read: int, parts_total: int) -> None:
         super().__init__(scores)
@@ -660,23 +670,43 @@ class PartScores(dict[str, float]):
         self.parts_total = parts_total
 
 
-def split_parts(pieces: Sequence[int], room: int) -> tuple[list[list[int]], int]:
-    """Cut `pieces` into overlapping parts of at most `room`; return the parts to read and how many there are.
+def _windows(line: Sequence[int], room: int) -> list[list[int]]:
+    """A line in parts of at most `room`, in text order. The last one is full, never a few pieces without context."""
+    if len(line) <= room:
+        return [list(line)]
+    starts = [*range(0, len(line) - room, max(1, room - PART_OVERLAP)), len(line) - room]
+    return [list(line[start:start + room]) for start in starts]
 
-    The last part ends at the last piece and is full, never a few pieces without context. The first part comes first,
-    then the newest ones backwards: a chat screen shows its newest message last, and reading can stop early.
+
+def part_size(lang: str | None, room: int) -> int:
+    return min(PART_PIECES.get(lang or "", room), room)
+
+
+def split_parts(whole: Sequence[int], lines: Sequence[Sequence[int]], room: int, size: int) -> list[list[int]]:
+    """The parts to read, the most important first: the start of `whole`, then its `lines` from the newest backwards.
+
+    Short lines are put together up to `size` pieces; `room` is what the model can read at once.
     """
-    if len(pieces) <= room:
-        return [list(pieces)], 1
-    step = max(1, room - PART_OVERLAP)
-    starts = list(range(0, len(pieces) - room, step)) + [len(pieces) - room]
-    chosen = [starts[0], *reversed(starts[1:])][:MAX_PARTS]
-    return [list(pieces[start:start + room]) for start in chosen], len(starts)
+    first = list(whole[:room])
+    parts: list[list[int]] = []
+    group: list[int] = []
+    for line in reversed(lines):
+        if not line:
+            continue
+        if group and len(group) + len(line) > size:
+            parts.append(group)
+            group = []
+        if len(line) > room:
+            parts.extend(reversed(_windows(line, room)))
+        else:
+            group = [*line, *group]
+    if group:
+        parts.append(group)
+    return [first, *(part for part in parts if part != first)]
 
 
 def score_in_parts(
-    pieces: Sequence[int],
-    room: int,
+    parts: Sequence[list[int]],
     run_batch: Callable[[list[list[int]]], list[list[float]]],
     *,
     budget_seconds: float = math.inf,
@@ -686,14 +716,22 @@ def score_in_parts(
 
     Another batch starts only when one as slow as the slowest so far still fits the budget. The first always runs.
     """
-    parts, total = split_parts(pieces, room)
     rows: list[list[float]] = []
     started = clock()
     now = started
     slowest = 0.0
     read = 0
+    pieces = 0
     while read < len(parts) and (read == 0 or now - started + slowest <= budget_seconds):
-        batch = parts[read:read + PARTS_PER_BATCH]
+        batch = [parts[read]]
+        for part in parts[read + 1:]:
+            # Every row of a batch is as long as its longest one.
+            if max(len(part), *map(len, batch)) * (len(batch) + 1) > BATCH_PIECES:
+                break
+            batch.append(part)
+        pieces += sum(map(len, batch))
+        if read and pieces > MAX_PIECES:
+            break
         rows.extend(run_batch(batch))
         read += len(batch)
         before, now = now, clock()
@@ -703,7 +741,7 @@ def score_in_parts(
     # Each part is checked on its own: max() could hide a NaN.
     scored = [validate_probs(dict(zip(LABELS, row))) for row in rows]
     return PartScores(
-        {label: max(part[label] for part in scored) for label in LABELS}, parts_read=read, parts_total=total
+        {label: max(part[label] for part in scored) for label in LABELS}, parts_read=read, parts_total=len(parts)
     )
 
 
@@ -751,25 +789,32 @@ def load_hf_cpu_model(
 
     room = max_len - tokenizer.num_special_tokens_to_add(pair=False)
 
-    def _score(text: str) -> PartScores:
+    def _score(text: str, lang: str | None = None) -> PartScores:
         def run_batch(parts: list[list[int]]) -> list[list[float]]:
-            # Every part of a long message has the same length, so a batch needs no padding.
+            rows = [tokenizer.build_inputs_with_special_tokens(part) for part in parts]
+            longest = max(map(len, rows))
+            # Shorter parts are filled up at the end, and the mask keeps the filling out of the result.
             input_ids = torch.tensor(
-                [tokenizer.build_inputs_with_special_tokens(part) for part in parts], dtype=torch.long
+                [row + [tokenizer.pad_token_id] * (longest - len(row)) for row in rows], dtype=torch.long
             )
+            mask = torch.tensor([[1] * len(row) + [0] * (longest - len(row)) for row in rows], dtype=torch.long)
             with torch.no_grad():
-                logits = model(input_ids=input_ids, attention_mask=torch.ones_like(input_ids)).logits
+                logits = model(input_ids=input_ids, attention_mask=mask).logits
             return torch.sigmoid(logits).cpu().tolist()
 
-        pieces = tokenizer(text, add_special_tokens=False, truncation=False)["input_ids"]
+        def pieces(piece_text: str) -> list[int]:
+            return tokenizer(piece_text, add_special_tokens=False, truncation=False)["input_ids"]
+
+        parts = split_parts(pieces(text), [pieces(line) for line in text.splitlines()], room, part_size(lang, room))
         budget = effective_inference_timeout_seconds() * PARTS_TIME_SHARE
-        return score_in_parts(pieces, room, run_batch, budget_seconds=budget)
+        return score_in_parts(parts, run_batch, budget_seconds=budget)
 
     return LoadedModel(
         tag=tag,
         model_name=f"osra-own-{tag}",
         model_sha256=actual_manifest["model.safetensors"],
         scorer=_score,
+        scorer_for_lang=_score,
     )
 
 
@@ -871,7 +916,7 @@ class OwnModelRegistry:
         tag = cfg.model_by_lang[resolved_lang]
         loaded = self.get_model(tag)
         try:
-            raw_probs = loaded.scorer(text)
+            raw_probs = loaded.score(text, resolved_lang)
         except AdapterUnavailable:
             raise
         except Exception as exc:
