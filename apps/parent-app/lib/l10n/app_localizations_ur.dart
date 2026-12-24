@@ -6732,6 +6732,9 @@ class AppLocalizationsUr extends AppLocalizations {
       'ایک اور پیغام کی نشاندہی ہوئی ہے۔ یہ الرٹ ہٹانے کے لیے اس کا جائزہ لیں۔';
 
   @override
+  String get alertReviewSeeMessage => 'پیغام دیکھیں';
+
+  @override
   String get alertReviewUpdated =>
       'یہ الرٹ اپ ڈیٹ ہو گیا ہے۔ جائزہ مکمل نشان زد کرنے سے پہلے اسے دوبارہ دیکھیں۔';
 

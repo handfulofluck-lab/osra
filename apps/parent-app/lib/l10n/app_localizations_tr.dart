@@ -6715,6 +6715,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bir mesaj daha işaretlendi. Bu uyarıyı kaldırmak için mesajı inceleyin.';
 
   @override
+  String get alertReviewSeeMessage => 'Mesajı göster';
+
+  @override
   String get alertReviewUpdated =>
       'Bu uyarı güncellendi. İncelendi olarak işaretlemeden önce tekrar kontrol edin.';
 

@@ -4517,6 +4517,10 @@
   "@alertReviewNewMessage": {
     "description": "The review was refused because one more message was flagged in the same alert (#1908)."
   },
+  "alertReviewSeeMessage": "See message",
+  "@alertReviewSeeMessage": {
+    "description": "Button in the notice about another flagged message. Scrolls up to that message (#1908)."
+  },
   "alertReviewUpdated": "This alert was updated. Check it again before marking it as reviewed.",
   "@alertReviewUpdated": {
     "description": "The review was refused because the alert changed, with no new message (#1908)."

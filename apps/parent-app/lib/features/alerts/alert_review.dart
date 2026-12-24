@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
@@ -303,10 +304,19 @@ class AlertReviewFooter extends ConsumerStatefulWidget {
   const AlertReviewFooter({
     super.key,
     required this.alert,
+    this.newestMessageKey,
+    this.ready = true,
     required this.builder,
   });
 
   final Alert alert;
+
+  /// The place of the newest flagged message, when this screen shows it. The notice about another
+  /// message then has a button that goes there.
+  final GlobalKey? newestMessageKey;
+
+  /// False while the message is loading again: the notice stays, the buttons wait.
+  final bool ready;
   final Widget Function(BuildContext context, bool reviewing) builder;
 
   @override
@@ -314,13 +324,42 @@ class AlertReviewFooter extends ConsumerStatefulWidget {
 }
 
 class _AlertReviewFooterState extends ConsumerState<AlertReviewFooter> {
+  final _slotKey = GlobalKey();
+
   bool _isOnScreen() =>
       mounted && (ModalRoute.of(context)?.isActive ?? true);
+
+  @override
+  void didUpdateWidget(covariant AlertReviewFooter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ready != widget.ready ||
+        oldWidget.alert.attemptCount != widget.alert.attemptCount) {
+      _keepNoticeInView();
+    }
+  }
+
+  /// The notice appears above the buttons, and the page above it changes length when a new message
+  /// arrives. A parent who is at the buttons must still see it. One who has scrolled away stays there.
+  void _keepNoticeInView() {
+    final footer = context.findRenderObject();
+    final page = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (footer is! RenderBox || !footer.hasSize || page is! RenderBox) return;
+    final top = footer.localToGlobal(Offset.zero, ancestor: page).dy;
+    if (top + footer.size.height <= 0 || top >= page.size.height) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final slot = _slotKey.currentContext?.findRenderObject();
+      if (slot is RenderBox && slot.hasSize && !slot.size.isEmpty) {
+        slot.showOnScreen(duration: const Duration(milliseconds: 200));
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = alertReviewProvider(widget.alert.id);
     final review = ref.watch(provider);
+    ref.listen(provider.select((review) => review.outcome),
+        (_, outcome) => outcome == null ? null : _keepNoticeInView());
     ref.read(provider.notifier)._slotIsOnScreen = _isOnScreen;
     final notice = _notice(context, review);
     return Column(
@@ -328,14 +367,32 @@ class _AlertReviewFooterState extends ConsumerState<AlertReviewFooter> {
       children: [
         // Always there, so a screen reader hears the text change.
         Semantics(
+          key: _slotKey,
           container: true,
           liveRegion: true,
           child: notice ?? const SizedBox.shrink(),
         ),
         if (notice != null) const SizedBox(height: AppSpace.md),
-        widget.builder(context, review.pending),
+        if (widget.ready) widget.builder(context, review.pending),
       ],
     );
+  }
+
+  /// Goes to the message, also for a screen reader.
+  Future<void> _showMessage(BuildContext context, GlobalKey key) async {
+    final position = Scrollable.of(context).position;
+    if (key.currentContext == null) {
+      // A long list does not keep what is far above. The message is near the top.
+      position.jumpTo(position.minScrollExtent);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final target = key.currentContext;
+    if (target == null || !target.mounted) return;
+    await Scrollable.ensureVisible(target,
+        duration: const Duration(milliseconds: 250));
+    if (target.mounted) {
+      target.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+    }
   }
 
   Widget? _notice(BuildContext context, AlertReviewState review) {
@@ -400,7 +457,16 @@ class _AlertReviewFooterState extends ConsumerState<AlertReviewFooter> {
                     answerSaved: review.answerSaved,
                     isCurrent: controller._isCurrent)),
               )
-            : null;
+            // Only once the new message has arrived: before that, the place still holds the old one.
+            : outcome == AlertReviewOutcome.newMessage &&
+                    widget.newestMessageKey != null &&
+                    widget.alert.attemptCount > review.alert!.attemptCount
+                ? (
+                    l10n.alertReviewSeeMessage,
+                    () => unawaited(
+                        _showMessage(context, widget.newestMessageKey!)),
+                  )
+                : null;
     return Container(
       key: const ValueKey('alertReviewNotice'),
       padding: const EdgeInsets.all(AppSpace.md),

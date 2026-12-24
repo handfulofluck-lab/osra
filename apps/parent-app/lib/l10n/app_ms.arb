@@ -1819,6 +1819,7 @@
   "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
   "alertReviewPending": "Menanda sebagai disemak…",
   "alertReviewNewMessage": "Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.",
+  "alertReviewSeeMessage": "Lihat mesej",
   "alertReviewUpdated": "Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.",
   "alertReviewNotAllowed": "Jawapan anda telah disimpan. Minta pemilik keluarga membenarkan anda menanda amaran sebagai disemak.",
   "alertReviewOffline": "Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.",

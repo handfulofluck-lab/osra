@@ -65,6 +65,7 @@ class AlertDetailP15Body extends ConsumerStatefulWidget {
 
 class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
   final _coachKey = GlobalKey();
+  final _newestMessageKey = GlobalKey();
   // #1430: show grouped messages together on one combined screen (newest first, older below).
   bool _subMessagesExpanded = true;
 
@@ -234,6 +235,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final availability =
         resolveSocialPreviewAvailability(alert, eventsAsync, exactConcernId: concernId);
     final voteEventId = answerableEventId(alert, eventsAsync);
+    final footerReady = !eventsAsync.isLoading || eventsAsync.hasValue;
+    final hasReviewNotice = ref.watch(
+        alertReviewProvider(alert.id).select((review) => review.outcome != null));
     final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
 
     return ListView(
@@ -353,36 +357,38 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 ),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
-                  if (eventsAsync.isLoading && !eventsAsync.hasValue)
-                    const Center(child: CircularProgressIndicator())
-                  else if (exactEvent != null) ...[
-                    SocialContextThread(
-                      flaggedText: exactEvent.preview,
-                      severity: exactEvent.severity,
-                      flaggedDirection: exactEvent.flaggedDirection,
-                      isContent: alert.isContentSocialAlert,
-                      // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
-                      // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
-                      // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
-                      // too left every closed-chat alert without its context.
-                      before: exactEvent.contextBefore.take(3).toList(),
-                      after: exactEvent.contextAfter.take(3).toList(),
-                    ),
-                  ]
-                  else if (eventsProvider != null &&
-                      availability == SocialPreviewAvailability.transientError)
-                    PreviewRetryCard(
-                      message: friendlyErrorText(
-                        l10n,
-                        eventsAsync.error ?? Exception('preview_unavailable'),
-                        () => l10n.p15PreviewLoadFailed,
-                      ),
-                      onRetry: () => ref.invalidate(eventsProvider),
-                    )
-                  else
-                    PreviewUnavailableCard(
-                      availability: availability,
-                    ),
+                  Semantics(
+                    key: _newestMessageKey,
+                    container: true,
+                    child: eventsAsync.isLoading && !eventsAsync.hasValue
+                        ? const Center(child: CircularProgressIndicator())
+                        : exactEvent != null
+                        ? SocialContextThread(
+                          flaggedText: exactEvent.preview,
+                          severity: exactEvent.severity,
+                          flaggedDirection: exactEvent.flaggedDirection,
+                          isContent: alert.isContentSocialAlert,
+                          // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
+                          // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
+                          // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
+                          // too left every closed-chat alert without its context.
+                          before: exactEvent.contextBefore.take(3).toList(),
+                          after: exactEvent.contextAfter.take(3).toList(),
+                        )
+                        : eventsProvider != null &&
+                          availability == SocialPreviewAvailability.transientError
+                        ? PreviewRetryCard(
+                          message: friendlyErrorText(
+                            l10n,
+                            eventsAsync.error ?? Exception('preview_unavailable'),
+                            () => l10n.p15PreviewLoadFailed,
+                          ),
+                          onRetry: () => ref.invalidate(eventsProvider),
+                        )
+                        : PreviewUnavailableCard(
+                          availability: availability,
+                        ),
+                  ),
                   if (additionalEvents.isNotEmpty) ...[
                     const SizedBox(height: AppSpace.sm),
                     Divider(height: 1, color: tokens.border),
@@ -526,13 +532,15 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
 
         // 5. Footer: social alerts with a source event keep #1065 Concerning / Not concerning;
         // alerts without a vote footer get a clear "Mark as reviewed" button (#1292, #1515).
-        // Neither shows until the message has loaded or failed to load.
-        if (!eventsAsync.isLoading || eventsAsync.hasValue) ...[
+        // Neither shows until the message has loaded or failed to load. A notice stays meanwhile.
+        if (footerReady || hasReviewNotice) ...[
           const SizedBox(height: AppSpace.lg),
           const Divider(),
           const SizedBox(height: AppSpace.sm),
           AlertReviewFooter(
             alert: alert,
+            newestMessageKey: _newestMessageKey,
+            ready: footerReady,
             builder: (_, reviewing) => voteEventId != null
                 ? KeyedSubtree(
                     key: const ValueKey('p15VoteFooter'),

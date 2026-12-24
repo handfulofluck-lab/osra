@@ -10640,6 +10640,12 @@ abstract class AppLocalizations {
   /// **'Another message was flagged. Review it to clear this alert.'**
   String get alertReviewNewMessage;
 
+  /// Button in the notice about another flagged message. Scrolls up to that message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'See message'**
+  String get alertReviewSeeMessage;
+
   /// The review was refused because the alert changed, with no new message (#1908).
   ///
   /// In en, this message translates to:

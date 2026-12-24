@@ -2439,6 +2439,7 @@
   "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
   "alertReviewPending": "جارٍ تأكيد المراجعة…",
   "alertReviewNewMessage": "تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.",
+  "alertReviewSeeMessage": "عرض الرسالة",
   "alertReviewUpdated": "تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.",
   "alertReviewNotAllowed": "حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.",
   "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",

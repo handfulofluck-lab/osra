@@ -6669,6 +6669,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Another message was flagged. Review it to clear this alert.';
 
   @override
+  String get alertReviewSeeMessage => 'See message';
+
+  @override
   String get alertReviewUpdated =>
       'This alert was updated. Check it again before marking it as reviewed.';
 
