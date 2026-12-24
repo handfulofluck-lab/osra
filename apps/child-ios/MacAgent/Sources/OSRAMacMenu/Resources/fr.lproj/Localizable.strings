@@ -3,7 +3,7 @@
 "sos_need_help" = "Besoin d’aide maintenant ?";
 "sos_button" = "SOS";
 "sos_sending" = "Envoi du SOS dans %@…";
-"sos_stay_calm" = "Restez calme - appuyez sur Annuler si c’était accidentel.";
+"sos_stay_calm" = "Restez calme — appuyez sur Annuler si c’était accidentel.";
 "sos_cancel" = "Annuler";
 "sos_cancelled" = "SOS annulé.";
 "sos_sending_title" = "Envoi du SOS…";
