@@ -476,6 +476,8 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+  activityReceipts   ActivityEventReceipt[]
+  activityGapCounter ActivityGapCounter?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -641,6 +643,43 @@ model UsageTelemetryWindow {
   @@index([deviceId, startedAt, endedAt])
   @@index([childId])
   @@index([createdAt])
+}
+
+/// ADR-0068 (#1912): what the server decided about one event of the v2 activity route, so a repeated upload
+/// is answered the same way and stored once. Holds no payload: no site, no lock detail. Kept 8 days
+/// (`jobs/activityReceiptPurge.ts`) and removed with the device.
+model ActivityEventReceipt {
+  deviceId  String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId   String
+  /// `stored` | `discarded`. `duplicate` and `retry` are wire answers and are never written here.
+  outcome   String
+  /// Why it was discarded: `stale` | `future` | `site_disabled` | `excluded` | `invalid`.
+  reason    String?
+  /// When the event happened; set only for `stored`.
+  storedTs  DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0068 §7 (#1912): how many events a phone had to drop or let expire before it could send them. One row
+/// per device; `last*` are the numbers applied at `lastSeq`, so a repeated batch is counted once.
+model ActivityGapCounter {
+  deviceId        String   @id
+  lastSeq         Int      @default(0)
+  lastDroppedUrl  Int      @default(0)
+  lastDroppedLock Int      @default(0)
+  lastExpiredUrl  Int      @default(0)
+  lastExpiredLock Int      @default(0)
+  droppedUrl      BigInt   @default(0)
+  droppedLock     BigInt   @default(0)
+  expiredUrl      BigInt   @default(0)
+  expiredLock     BigInt   @default(0)
+  updatedAt       DateTime @default(now()) @db.Timestamptz(3)
+  device          Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
