@@ -32,6 +32,8 @@ def main() -> int:
             ],
             check=False,
         ).returncode
+        print("=== OSRA_AO02_ROWS logcat ===", flush=True)
+        subprocess.run(["adb", "logcat", "-d", "-s", "OSRA_AO02_ROWS:I"], check=False)
         if rc != 0:
             return rc
         return subprocess.run(

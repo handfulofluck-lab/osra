@@ -12,11 +12,14 @@ import java.io.File
  * Mutants that break these tests:
  * - Dropping any veto (`sosShowing`, `alarmRinging`, `inCall`, `keyguardLocked`, `pinGateShowing`)
  *   breaks `allProtectedScreenVetoesReturnNone`.
- * - Removing `hasPanelMarker != false` allows dialog policy to fire on the notification panel or on
- *   unreadable (`null`) scans, breaking `panelOpenOrUnreadableFailsClosed`.
- * - Allowing a battery title to override `CONNECTIVITY_DIALOG_IDS` breaks
- *   `connectivityDialogCannotMasqueradeAsBatteryDialog`.
- * - Sending Home on a recognized battery dialog breaks `batteryDialogWaitsWithoutHome`.
+ * - Treating a truncated or unreadable panel scan as `ABSENT` instead of `UNKNOWN` breaks
+ *   `panelPresentOrUnknownFailsClosed` and the `scanTruncatedOrUnreadable` wiring check.
+ * - Proceeding when `focusedWindowClass` is missing/blank breaks `missingOrBlankWindowClassFailsClosed`.
+ * - Relying only on cached `focusedWindowClass` for the power menu breaks
+ *   `powerMenuRecognizedInWindowEvenWithStaleWindowClass`.
+ * - Relying on English title words for battery dialogs breaks `batteryDialogRecognizedWithoutTitleLanguage`.
+ * - Allowing low-battery state to override `CONNECTIVITY_DIALOG_IDS` breaks
+ *   `connectivityDialogClosesEvenUnderLowBattery`.
  * - Removing `SAFE_DISMISS_BUTTON_IDS` breaks `internetDialogUsesSafeNonHomeDismissEvenWhenHomeDisabled`.
  * - Removing the `MAX_DIALOG_HOME_CLOSES` cap breaks `unrecognizedSystemDialogClosesOnceViaHomeWhenEnabled`.
  */
@@ -26,10 +29,11 @@ class SystemDialogPolicyTest {
         focusedPackage: String? = ShadePolicy.SHADE_PACKAGE,
         focusedIsSystemType: Boolean? = true,
         focusedWindowClass: String? = "com.android.systemui.statusbar.phone.SystemUIDialog",
-        focusedWindowTitle: String? = null,
-        hasPanelMarker: Boolean? = false,
+        panelScan: SystemDialogPolicy.PanelScanState = SystemDialogPolicy.PanelScanState.ABSENT,
         safeDismissButtonPresent: Boolean = false,
         viewIds: Set<String> = emptySet(),
+        nodeClassNames: Set<String> = emptySet(),
+        batteryLowOrPowerSave: Boolean = false,
         locked: Boolean = true,
         lockShowing: Boolean = true,
         keyguardLocked: Boolean = false,
@@ -43,10 +47,11 @@ class SystemDialogPolicyTest {
         focusedPackage = focusedPackage,
         focusedIsSystemType = focusedIsSystemType,
         focusedWindowClass = focusedWindowClass,
-        focusedWindowTitle = focusedWindowTitle,
-        hasPanelMarker = hasPanelMarker,
+        panelScan = panelScan,
         safeDismissButtonPresent = safeDismissButtonPresent,
         viewIds = viewIds,
+        nodeClassNames = nodeClassNames,
+        batteryLowOrPowerSave = batteryLowOrPowerSave,
         locked = locked,
         lockShowing = lockShowing,
         keyguardLocked = keyguardLocked,
@@ -59,21 +64,78 @@ class SystemDialogPolicyTest {
     )
 
     @Test
-    fun batteryDialogWaitsWithoutHome() {
-        val action = SystemDialogPolicy.decide(
-            baseSnapshot(
-                focusedWindowTitle = "Switch to Extreme Battery Saver?",
-                viewIds = setOf("android:id/alertTitle", "android:id/button1", "android:id/button2"),
+    fun batteryDialogRecognizedWithoutTitleLanguage() {
+        // Explicit battery view ID waits without Home regardless of locale or battery level.
+        assertEquals(
+            SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG,
+            SystemDialogPolicy.decide(
+                baseSnapshot(
+                    viewIds = setOf("com.android.systemui:id/battery_saver_dialog", "android:id/button1"),
+                    batteryLowOrPowerSave = false,
+                ),
             ),
         )
-        assertEquals(SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG, action)
+        // Generic AlertDialog IDs (as in localized Arabic/Urdu/Turkish/etc. low-battery or Battery Saver
+        // dialogs) wait without Home when device is in low battery or Battery Saver mode — no title check.
+        assertEquals(
+            SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG,
+            SystemDialogPolicy.decide(
+                baseSnapshot(
+                    viewIds = setOf("android:id/alertTitle", "android:id/button1", "android:id/button2"),
+                    batteryLowOrPowerSave = true,
+                ),
+            ),
+        )
+        // When battery is NOT low and Battery Saver is NOT active, an unknown AlertDialog still closes.
+        assertEquals(
+            SystemDialogPolicy.Action.CLOSE_VIA_HOME,
+            SystemDialogPolicy.decide(
+                baseSnapshot(
+                    viewIds = setOf("android:id/alertTitle", "android:id/button1"),
+                    batteryLowOrPowerSave = false,
+                    homeFallbackBuildEnabled = true,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun arabicLocaleBatteryDialogWaitsWithoutHomeAndArabicWifiStillCloses() {
+        val prevLocale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale("ar"))
+        try {
+            assertEquals(
+                SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG,
+                SystemDialogPolicy.decide(
+                    baseSnapshot(
+                        viewIds = setOf("android:id/alertTitle", "android:id/message", "android:id/button1", "android:id/button2"),
+                        batteryLowOrPowerSave = true,
+                    ),
+                ),
+            )
+            assertEquals(
+                SystemDialogPolicy.Action.CLICK_SAFE_DISMISS,
+                SystemDialogPolicy.decide(
+                    baseSnapshot(
+                        safeDismissButtonPresent = true,
+                        batteryLowOrPowerSave = true,
+                        viewIds = setOf(
+                            "com.android.systemui:id/internet_connectivity_dialog",
+                            "com.android.systemui:id/wifi_toggle",
+                            "com.android.systemui:id/done_button",
+                        ),
+                    ),
+                ),
+            )
+        } finally {
+            java.util.Locale.setDefault(prevLocale)
+        }
     }
 
     @Test
     fun internetDialogUsesSafeNonHomeDismissEvenWhenHomeDisabled() {
         val action = SystemDialogPolicy.decide(
             baseSnapshot(
-                focusedWindowTitle = "Internet",
                 safeDismissButtonPresent = true,
                 viewIds = setOf(
                     "com.android.systemui:id/internet_connectivity_dialog",
@@ -87,18 +149,22 @@ class SystemDialogPolicyTest {
     }
 
     @Test
-    fun connectivityDialogCannotMasqueradeAsBatteryDialog() {
+    fun connectivityDialogClosesEvenUnderLowBattery() {
         assertFalse(
             SystemDialogPolicy.isBatteryDialog(
-                windowTitle = "Battery & Wi-Fi",
-                viewIds = setOf("com.android.systemui:id/wifi_toggle"),
+                viewIds = setOf("com.android.systemui:id/wifi_toggle", "android:id/alertTitle"),
+                batteryLowOrPowerSave = true,
             ),
         )
         val action = SystemDialogPolicy.decide(
             baseSnapshot(
-                focusedWindowTitle = "Battery & Wi-Fi",
                 safeDismissButtonPresent = true,
-                viewIds = setOf("com.android.systemui:id/wifi_toggle", "com.android.systemui:id/done_button"),
+                batteryLowOrPowerSave = true,
+                viewIds = setOf(
+                    "com.android.systemui:id/wifi_toggle",
+                    "com.android.systemui:id/done_button",
+                    "android:id/alertTitle",
+                ),
             ),
         )
         assertEquals(SystemDialogPolicy.Action.CLICK_SAFE_DISMISS, action)
@@ -110,7 +176,6 @@ class SystemDialogPolicyTest {
             SystemDialogPolicy.Action.CLOSE_VIA_HOME,
             SystemDialogPolicy.decide(
                 baseSnapshot(
-                    focusedWindowTitle = "Quick tile dialog",
                     safeDismissButtonPresent = false,
                     homeFallbackBuildEnabled = true,
                     dialogHomeClosesDone = 0,
@@ -121,7 +186,6 @@ class SystemDialogPolicyTest {
             SystemDialogPolicy.Action.NONE,
             SystemDialogPolicy.decide(
                 baseSnapshot(
-                    focusedWindowTitle = "Quick tile dialog",
                     safeDismissButtonPresent = false,
                     homeFallbackBuildEnabled = true,
                     dialogHomeClosesDone = SystemDialogPolicy.MAX_DIALOG_HOME_CLOSES,
@@ -132,7 +196,6 @@ class SystemDialogPolicyTest {
             SystemDialogPolicy.Action.NONE,
             SystemDialogPolicy.decide(
                 baseSnapshot(
-                    focusedWindowTitle = "Quick tile dialog",
                     safeDismissButtonPresent = false,
                     homeFallbackBuildEnabled = false,
                     dialogHomeClosesDone = 0,
@@ -154,14 +217,24 @@ class SystemDialogPolicyTest {
     }
 
     @Test
-    fun panelOpenOrUnreadableFailsClosed() {
+    fun panelPresentOrUnknownFailsClosed() {
         assertEquals(
             SystemDialogPolicy.Action.NONE,
-            SystemDialogPolicy.decide(baseSnapshot(hasPanelMarker = true, safeDismissButtonPresent = true)),
+            SystemDialogPolicy.decide(
+                baseSnapshot(panelScan = SystemDialogPolicy.PanelScanState.PRESENT, safeDismissButtonPresent = true),
+            ),
         )
         assertEquals(
             SystemDialogPolicy.Action.NONE,
-            SystemDialogPolicy.decide(baseSnapshot(hasPanelMarker = null, safeDismissButtonPresent = true)),
+            SystemDialogPolicy.decide(
+                baseSnapshot(panelScan = SystemDialogPolicy.PanelScanState.UNKNOWN, safeDismissButtonPresent = true),
+            ),
+        )
+        assertEquals(
+            SystemDialogPolicy.Action.NONE,
+            SystemDialogPolicy.decide(
+                baseSnapshot(panelScan = SystemDialogPolicy.PanelScanState.UNKNOWN, safeDismissButtonPresent = false),
+            ),
         )
         assertEquals(
             SystemDialogPolicy.Action.NONE,
@@ -174,6 +247,54 @@ class SystemDialogPolicyTest {
         assertEquals(
             SystemDialogPolicy.Action.NONE,
             SystemDialogPolicy.decide(baseSnapshot(focusedPackage = "com.android.settings", safeDismissButtonPresent = true)),
+        )
+    }
+
+    @Test
+    fun missingOrBlankWindowClassFailsClosed() {
+        assertEquals(
+            SystemDialogPolicy.Action.NONE,
+            SystemDialogPolicy.decide(baseSnapshot(focusedWindowClass = null, safeDismissButtonPresent = false)),
+        )
+        assertEquals(
+            SystemDialogPolicy.Action.NONE,
+            SystemDialogPolicy.decide(baseSnapshot(focusedWindowClass = "   ", safeDismissButtonPresent = true)),
+        )
+    }
+
+    @Test
+    fun powerMenuRecognizedInWindowEvenWithStaleWindowClass() {
+        // Stale non-excluded window class MUST still fail closed when the live window contains
+        // global-actions / emergency / power-menu view IDs or node classes.
+        for (id in listOf(
+            "com.android.systemui:id/global_actions_container",
+            "com.android.systemui:id/global_actions_grid_root",
+            "com.android.systemui:id/emergency_button",
+            "com.android.systemui:id/power_off",
+            "com.android.systemui:id/restart",
+            "com.android.systemui:id/lockdown",
+        )) {
+            assertTrue("expected power menu detected for $id", SystemDialogPolicy.isPowerMenuInWindow(setOf(id), emptySet()))
+            assertEquals(
+                SystemDialogPolicy.Action.NONE,
+                SystemDialogPolicy.decide(
+                    baseSnapshot(
+                        focusedWindowClass = "com.android.systemui.statusbar.phone.SystemUIDialog",
+                        viewIds = setOf(id),
+                        homeFallbackBuildEnabled = true,
+                    ),
+                ),
+            )
+        }
+        assertEquals(
+            SystemDialogPolicy.Action.NONE,
+            SystemDialogPolicy.decide(
+                baseSnapshot(
+                    focusedWindowClass = "android.widget.FrameLayout",
+                    nodeClassNames = setOf("com.android.systemui.globalactions.GlobalActionsView"),
+                    homeFallbackBuildEnabled = true,
+                ),
+            ),
         )
     }
 
@@ -195,13 +316,16 @@ class SystemDialogPolicyTest {
 
     @Test
     fun accessibilityServiceWiresSystemDialogPolicyAndResetsBudget() {
-        val dir = generateSequence(File(System.getProperty("user.dir"))) { it.parentFile }
+        val dir = generateSequence(File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
             .first { File(it, "apps/child-android/app/src/main").exists() }
         val src = File(
             dir,
             "apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt",
         ).readText()
         assertTrue(src.contains("SystemDialogPolicy.decide("))
+        assertTrue(src.contains("SystemDialogPolicy.PanelScanState.UNKNOWN"))
+        assertTrue(src.contains("scanTruncatedOrUnreadable"))
+        assertTrue(src.contains("isBatteryLowOrPowerSave()"))
         assertTrue(src.contains("SystemDialogPolicy.Action.CLICK_SAFE_DISMISS"))
         assertTrue(src.contains("SystemDialogPolicy.Action.CLOSE_VIA_HOME"))
         assertTrue(src.contains("SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG"))

@@ -2238,9 +2238,30 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /**
+     * #741 AO02 / osra-security#161: language-independent low-battery / Battery Saver check used
+     * by [SystemDialogPolicy.isBatteryDialog] so battery dialogs are recognized in Arabic and every
+     * other locale without relying on English title strings.
+     */
+    private fun isBatteryLowOrPowerSave(): Boolean {
+        val powerSave = runCatching {
+            (getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+        }.getOrDefault(false)
+        if (powerSave) return true
+        return runCatching {
+            val bm = getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+                ?: return@runCatching false
+            val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val charging = bm.isCharging
+            level in 0..SystemDialogPolicy.LOW_BATTERY_THRESHOLD_PCT && !charging
+        }.getOrDefault(false)
+    }
+
+    /**
      * #741 AO02 / osra-security#161: inspect the currently focused SystemUI window fresh (all
      * acquired nodes recycled in `finally`) and execute [SystemDialogPolicy.decide]:
-     * - recognized battery dialogs wait without Home (`WAIT_BATTERY_DIALOG`),
+     * - truncated or unreadable scans produce [SystemDialogPolicy.PanelScanState.UNKNOWN] and do nothing,
+     * - missing window class or in-window power menu markers do nothing,
+     * - recognized battery dialogs (language-independent) wait without Home (`WAIT_BATTERY_DIALOG`),
      * - dialogs with a reviewed close button dismiss without Home (`CLICK_SAFE_DISMISS`),
      * - unrecognized SystemUI dialogs close once via bounded Home + post-Home Lock raise
      *   (`CLOSE_VIA_HOME`) when enabled and every veto is clear.
@@ -2253,14 +2274,17 @@ class AccessibilityMonitorService : AccessibilityService() {
             acquired.add(root)
             val isSystemType = runCatching { focused.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull()
             val focusedPkg = runCatching { root.packageName?.toString() }.getOrNull()
-            val windowTitle = runCatching { focused.title?.toString() }.getOrNull()
             val windowClass = lastClassByPkg[ShadePolicy.SHADE_PACKAGE]
             var hasPanelMarker = false
+            var scanTruncatedOrUnreadable = false
             val viewIds = HashSet<String>()
+            val nodeClassNames = HashSet<String>()
             var safeDismissNode: AccessibilityNodeInfo? = null
             val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
             while (queue.isNotEmpty()) {
                 val node = queue.removeFirst()
+                val cls = runCatching { node.className?.toString() }.getOrNull()
+                if (cls != null) nodeClassNames.add(cls)
                 val id = runCatching { node.viewIdResourceName }.getOrNull()
                 if (id != null) {
                     viewIds.add(id)
@@ -2274,28 +2298,47 @@ class AccessibilityMonitorService : AccessibilityService() {
                         safeDismissNode = node
                     }
                 }
-                val kids = runCatching { node.childCount }.getOrDefault(0)
+                val kidsRes = runCatching { node.childCount }
+                if (kidsRes.isFailure) {
+                    scanTruncatedOrUnreadable = true
+                    continue
+                }
+                val kids = kidsRes.getOrDefault(0)
                 for (i in 0 until kids) {
-                    if (acquired.size >= SystemDialogPolicy.MAX_DIALOG_SCAN_NODES) break
-                    runCatching { node.getChild(i) }.getOrNull()?.let {
-                        acquired.add(it)
-                        queue.add(it)
+                    if (acquired.size >= SystemDialogPolicy.MAX_DIALOG_SCAN_NODES) {
+                        scanTruncatedOrUnreadable = true
+                        break
+                    }
+                    val childRes = runCatching { node.getChild(i) }
+                    val child = childRes.getOrNull()
+                    if (childRes.isFailure || child == null) {
+                        scanTruncatedOrUnreadable = true
+                    } else {
+                        acquired.add(child)
+                        queue.add(child)
                     }
                 }
+            }
+            val panelScan = when {
+                hasPanelMarker -> SystemDialogPolicy.PanelScanState.PRESENT
+                scanTruncatedOrUnreadable -> SystemDialogPolicy.PanelScanState.UNKNOWN
+                else -> SystemDialogPolicy.PanelScanState.ABSENT
             }
             val locked = isEffectiveLockActive()
             val keyguardLocked = shadeKeyguardLocked()
             val inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging())
             val buildEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG
+            val batteryLowOrPowerSave = isBatteryLowOrPowerSave()
             val action = SystemDialogPolicy.decide(
                 SystemDialogPolicy.Snapshot(
                     focusedPackage = focusedPkg,
                     focusedIsSystemType = isSystemType,
                     focusedWindowClass = windowClass,
-                    focusedWindowTitle = windowTitle,
-                    hasPanelMarker = hasPanelMarker,
+                    panelScan = panelScan,
                     safeDismissButtonPresent = safeDismissNode != null,
                     viewIds = viewIds,
+                    nodeClassNames = nodeClassNames,
+                    batteryLowOrPowerSave = batteryLowOrPowerSave,
                     locked = locked,
                     lockShowing = LockActivity.isShowing,
                     keyguardLocked = keyguardLocked,
@@ -2308,9 +2351,13 @@ class AccessibilityMonitorService : AccessibilityService() {
                 ),
             )
             when (action) {
-                SystemDialogPolicy.Action.NONE -> Unit
+                SystemDialogPolicy.Action.NONE -> {
+                    if (focusedPkg == ShadePolicy.SHADE_PACKAGE) {
+                        noteShade("sysDialog=none panelScan=$panelScan cls=${windowClass ?: "null"}")
+                    }
+                }
                 SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG -> {
-                    noteShade("sysDialog=waitBattery")
+                    noteShade("sysDialog=waitBattery lowOrSaver=$batteryLowOrPowerSave")
                 }
                 SystemDialogPolicy.Action.CLICK_SAFE_DISMISS -> {
                     val clicked = runCatching {
