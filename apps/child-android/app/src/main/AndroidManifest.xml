@@ -114,6 +114,7 @@
         </receiver>
 
         <receiver android:name=".recovery.ServiceRevivalReceiver" android:exported="false" />
+        <receiver android:name=".sos.SosCountdownNotice$CancelReceiver" android:exported="false" />
 
         <receiver android:name=".receivers.BootReceiver" android:exported="true">
             <intent-filter>

@@ -1,12 +1,15 @@
 package com.familyshield.agent.escape
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.os.Parcel
+import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,9 +30,11 @@ import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosPendingStore
 import com.familyshield.agent.sos.SosTileService
 import com.familyshield.agent.vpn.UrlCategoryGuard
 import dagger.hilt.android.EntryPointAccessors
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
@@ -39,6 +44,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -318,6 +324,102 @@ class EmergencyScreensInstrumentedTest {
         }
         // Written down, not judged here: whether the alert goes out when the child opens another app at once.
         report("leftCountdown", "alerts=${alerts()}")
+    }
+
+    @Test
+    fun anSosArrivesWhenTheChildLeavesAfterOneSecond() = leaveDuringTheCountdown(1_000L)
+
+    @Test
+    fun anSosArrivesWhenTheChildLeavesAfterThreeSeconds() = leaveDuringTheCountdown(3_000L)
+
+    @Test
+    fun anSosArrivesWhenTheChildLeavesJustBeforeTheEnd() = leaveDuringTheCountdown(4_500L)
+
+    private fun leaveDuringTheCountdown(afterMs: Long) = arrivesOnce { pressedAt ->
+        SystemClock.sleep(maxOf(0L, pressedAt + afterMs - SystemClock.elapsedRealtime()))
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+    }
+
+    @Test
+    fun anSosArrivesWhenItsScreenIsRemoved() = arrivesOnce {
+        SystemClock.sleep(1_000L)
+        app.getSystemService(ActivityManager::class.java).appTasks
+            .filter { it.taskInfo.baseActivity?.className == SosActivity::class.java.name }
+            .also { assertEquals("the SOS task", 1, it.size) }
+            .forEach { it.finishAndRemoveTask() }
+    }
+
+    @Test
+    fun anSosArrivesUnderLock() = arrivesOnce {
+        lock()
+        assertTrue(inFront("Lock covers SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 4_000L) == true)
+    }
+
+    /** Away from its screen the countdown can still be stopped, by a notification that doesn't mention an SOS. */
+    @Test
+    fun cancelInTheNotificationStopsTheSos() {
+        openSosAndPress()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val systemUi = "com.android.systemui"
+        val cancel = checkNotNull(
+            device.wait(Until.findObject(By.pkg(systemUi).text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))), 1_500L)
+                ?: run {
+                    device.openNotification()
+                    device.wait(Until.findObject(By.pkg(systemUi).text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))), 2_000L)
+                },
+        ) { inFront("Cancel in the notification") }
+        assertNotNull(device.findObject(By.pkg(systemUi).text(app.getString(R.string.sos_countdown_notice))))
+        cancel.click()
+        // The saved press would go out ten seconds after it.
+        SystemClock.sleep(14_000L)
+        assertEquals("no alert", 0, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+        device.pressHome()
+    }
+
+    /**
+     * The app is ended during the countdown: the saved press is sent when it runs again. This test ends with the app's
+     * process, so `scripts/check-sos-after-kill.sh` runs it twice. In a normal run it is skipped, and the script is the
+     * one that fails.
+     */
+    @Test
+    fun aSavedPressIsSentAfterTheAppWasEnded() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.containsKey("dieDuringCountdown") || args.containsKey("afterTheKill"))
+        if (args.containsKey("dieDuringCountdown")) {
+            openSosAndPress()
+            SystemClock.sleep(1_000L)
+            check(SosPendingStore.pending(app).size == 1) { "the press is not saved" }
+            assertEquals(0, alerts())
+            Log.i("OsraSosKill", "killed during the countdown")
+            Process.killProcess(Process.myPid())
+        }
+        val end = SystemClock.elapsedRealtime() + 60_000L
+        while (alerts() == 0 && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+        assertEquals("the saved press arrives", 1, alerts())
+        SystemClock.sleep(12_000L)
+        assertEquals("one alert", 1, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+    }
+
+    /** One press, one alert with the time of the press, whatever happens to the screen. */
+    private fun arrivesOnce(during: (pressedAt: Long) -> Unit) {
+        val before = System.currentTimeMillis()
+        openSosAndPress()
+        val pressedAt = SystemClock.elapsedRealtime()
+        val after = System.currentTimeMillis()
+        during(pressedAt)
+        assertTrue("the alert arrives", eventually { alerts() == 1 })
+        val arrivedMs = SystemClock.elapsedRealtime() - pressedAt
+        // The saved press would go out ten seconds after it.
+        SystemClock.sleep(maxOf(0L, 14_000L - arrivedMs))
+        assertEquals("one alert", 1, alerts())
+        val metadata = JSONObject(server.alertBodies.first { it.contains("\"sos\"") }).getJSONObject("metadata")
+        val tappedAt = Instant.parse(metadata.getString("tappedAt")).toEpochMilli()
+        assertTrue("the time of the press", tappedAt in before..after)
+        report("sosArrived", "afterMs=$arrivedMs")
     }
 
     /** Child Home is shown once a parent PIN exists; without one the PIN setup comes first. */

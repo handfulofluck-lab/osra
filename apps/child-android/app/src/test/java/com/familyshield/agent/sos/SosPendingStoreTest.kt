@@ -36,6 +36,17 @@ class SosPendingStoreTest {
     )
 
     @Test
+    fun `the alert after the countdown replaces the press that was saved first`() {
+        val prefs = GatedPrefs()
+        val press = queued("sos:dev-1:1")
+        SosPendingStore.save(prefs, press)
+        val sent = press.copy(alert = press.alert.copy(metadata = mapOf("lat" to "1.0")))
+        SosPendingStore.save(prefs, sent)
+
+        assertEquals(listOf(sent), SosPendingStore.pending(prefs))
+    }
+
+    @Test
     fun `two saves that interleave keep both taps`() {
         val prefs = GatedPrefs()
         val firstRead = CountDownLatch(1)

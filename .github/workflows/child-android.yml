@@ -414,7 +414,10 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          # The runner stops at the first failing line, so the kill check goes first.
+          script: |
+            bash ../../scripts/check-sos-after-kill.sh
+            ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |
