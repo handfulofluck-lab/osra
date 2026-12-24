@@ -970,7 +970,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               // U33 (#868): the chip carries the app's name and icon, never the package id the parent
               // would have had to type. An id whose app the phone no longer reports falls back to the id.
               for (final pkg in _draft.alwaysAllowedApps)
-                if (names.containsKey(pkg))
+                if (names.containsKey(pkg) && !isTightForWords(context))
                   InputChip(
                     avatar: _chipIcon(names, pkg),
                     label: Text(_nameOf(names, pkg)),
@@ -986,7 +986,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   _FallbackChip(
                     avatar: _chipIcon(names, pkg),
                     label: _nameOf(names, pkg),
-                    tooltip: appRemoveLabel(context, reportKnown: _reportKnown),
+                    tooltip: names.containsKey(pkg)
+                        ? l10n.removeNamedItem(_nameOf(names, pkg))
+                        : appRemoveLabel(context, reportKnown: _reportKnown),
                     onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
                   ),
             ],
@@ -1144,7 +1146,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         for (final r in _draft.routines)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.schedule),
+              leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${r.startTime}–${r.endTime} · ${r.days.map(l10n.weekdayShort).join(' ')}'),
               trailing: IconButton(
@@ -1570,7 +1572,7 @@ class _RoutineAppsField extends StatelessWidget {
               runSpacing: AppSpace.xs,
               children: [
                 for (final id in packageIds)
-                  if (apps.containsKey(id))
+                  if (apps.containsKey(id) && !isTightForWords(context))
                     InputChip(
                       key: ValueKey('$keyPrefix-$id'),
                       avatar: appDisplayAvatar(apps, id),
@@ -1584,7 +1586,9 @@ class _RoutineAppsField extends StatelessWidget {
                       key: ValueKey('$keyPrefix-$id'),
                       avatar: appDisplayAvatar(apps, id),
                       label: appDisplayName(context, apps, id, reportKnown: reportKnown),
-                      tooltip: appRemoveLabel(context, reportKnown: reportKnown),
+                      tooltip: apps.containsKey(id)
+                          ? l10n.removeNamedItem(appDisplayName(context, apps, id, reportKnown: reportKnown))
+                          : appRemoveLabel(context, reportKnown: reportKnown),
                       onDeleted: () => onRemove(id),
                     ),
               ],
@@ -1611,6 +1615,8 @@ class _RoutineAppsField extends StatelessWidget {
 /// rest — so at AR 320 / 200 % «تطبيق لم يعد مثبّتًا» was cut mid-phrase. Codex's frames for #872 show
 /// it on the Always-allowed list and inside the routine dialog. This keeps the chip's shape and the
 /// remove control (with the Bureaus' remove label as its tooltip) and lets the label take two lines.
+///
+/// A narrow phone with large text uses it for every name, because a real name is cut there too.
 class _FallbackChip extends StatelessWidget {
   const _FallbackChip({
     super.key,

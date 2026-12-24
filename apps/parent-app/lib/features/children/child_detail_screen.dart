@@ -2175,9 +2175,18 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
-    // On a narrow phone with large text the two pictures leave too little room for whole words, so
-    // they go above the title.
+    // On a narrow phone with large text a picture beside the title leaves too little room for whole
+    // words, so it goes above the title.
     final tight = isTightForWords(context);
+    final Widget picture = isAppBlocked
+        ? AppAlertLeading(alert: alert, identity: identity)
+        : alert.category == 'child_deleted'
+            ? Icon(
+                Icons.person_remove,
+                key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                color: severityColor(alert.severity, context),
+              )
+            : Icon(Icons.circle, color: severityColor(alert.severity, context), size: 14);
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
@@ -2190,22 +2199,13 @@ class AlertTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: isAppBlocked
-                  ? (tight ? null : AppAlertLeading(alert: alert, identity: identity))
-                  : alert.category == 'child_deleted'
-                      ? Icon(
-                          Icons.person_remove,
-                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
-                          color: severityColor(alert.severity, context),
-                        )
-                      : Icon(Icons.circle,
-                          color: severityColor(alert.severity, context), size: 14),
+              leading: tight ? null : picture,
               // Whole in every language and text size: the end of the sentence often carries the point.
-              title: isAppBlocked && tight
+              title: tight
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        AppAlertLeading(alert: alert, identity: identity),
+                        picture,
                         const SizedBox(height: AppSpace.sm),
                         Text(titleText),
                       ],

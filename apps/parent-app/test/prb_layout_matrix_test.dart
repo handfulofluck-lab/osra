@@ -1199,10 +1199,13 @@ void main() {
 
         final alertTileFinder = find.byType(AlertTile);
         expect(alertTileFinder, findsOneWidget);
+        // The dot stands above the title on a narrow phone with large text, so the title is looked up inside.
         final listTile = tester.widget<ListTile>(
           find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
         );
-        final titleText = listTile.title! as Text;
+        final titleText = tester.widget<Text>(
+          find.descendant(of: find.byWidget(listTile.title!), matching: find.byType(Text), matchRoot: true),
+        );
         expect(titleText.maxLines, isNull);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');

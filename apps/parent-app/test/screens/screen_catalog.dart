@@ -322,7 +322,13 @@ Map<String, FakeRoute> _noConsent(GalleryFamily f, String reason) => {
 final _rules = [
   const ScreenCase('child-screen-time', route: '/child/child-1/screen-time'),
   const ScreenCase('child-rules', route: '/child/child-1/rules'),
-  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) => d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')))),
+  // The Web filter row opens the page that `child-web-filter` shows.
+  for (final section in const ['limits', 'bedtime', 'schoolHours'])
+    ScreenCase('child-rules.$section', route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-$section')),
+  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) async {
+    await d.tap('rulesRow-bedtime');
+    await d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')));
+  }),
   ScreenCase('child-rules.leave-dialog', route: '/child/child-1/rules', open: (d) async {
     await d.tap('bedtimeEnabledSwitch');
     await d.back();
@@ -330,9 +336,9 @@ final _rules = [
   const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
   ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
   ScreenCase('child-rules.routines-tab',
-      route: '/child/child-1/rules', open: (d) => d.tapText(d.l10n.tabRoutines)),
+      route: '/child/child-1/rules', open: (d) => d.tap('rulesRow-routines')),
   ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
-    await d.tapText(d.l10n.tabRoutines);
+    await d.tap('rulesRow-routines');
     await d.tapText('Homework');
   }),
   const ScreenCase('child-web-filter', route: '/child/child-1/web-filter'),
