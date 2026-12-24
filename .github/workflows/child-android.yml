@@ -388,7 +388,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [rows1, rows2, rows3, kill]
+        code: [rows1, rows2, cancel, kill]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -418,7 +418,13 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash ../../scripts/repeat-${{ matrix.code == 'kill' && 'kill' || 'rows' }}.sh ${{ matrix.code }} 2700
+          script: bash ../../scripts/repeat-${{ matrix.code == 'kill' && 'kill' || 'rows' }}.sh ${{ matrix.code }} ${{ matrix.code == 'cancel' && 1500 || 2400 }}
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.code == 'cancel'
+        with:
+          name: notice-shots
+          path: apps/child-android/shots
+          retention-days: 3
 
   publish-hold:
     # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
