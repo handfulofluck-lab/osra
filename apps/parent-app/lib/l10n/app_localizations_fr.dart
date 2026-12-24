@@ -3739,6 +3739,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
+
+  @override
   String get grantNotificationListener => 'Accès aux notifications';
 
   @override

@@ -69,6 +69,59 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  group('an iPhone whose stored rules are not in force', () {
+    const limited = {'app_blocking': 'degraded', 'screen_time': 'degraded'};
+    const sentence =
+        'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+    testWidgets('says so, and is not called protected', (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'ios',
+              features: limited,
+              setupCompletedAt: DateTime.utc(2026, 12, 24)));
+      expect(find.text(sentence), findsOneWidget);
+      expect(find.text('This phone is protected.'), findsNothing);
+    });
+
+    testWidgets('no sentence once the rules are in force', (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'ios',
+              features: {'app_blocking': 'ready', 'screen_time': 'ready'}));
+      expect(find.text(sentence), findsNothing);
+    });
+
+    testWidgets('no sentence for another platform or the web filter alone',
+        (tester) async {
+      await pump(tester, device(features: limited));
+      expect(find.text(sentence), findsNothing);
+      await pump(tester,
+          device(platform: 'ios', features: {'web_filter': 'degraded'}));
+      expect(find.text(sentence), findsNothing);
+    });
+
+    testWidgets('fits in every language with large text', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pump(tester, device(platform: 'ios', features: limited),
+            locale: locale);
+        expect(
+            find.text(
+                lookupAppLocalizations(locale).phoneSetupRulesNotActive),
+            findsOneWidget,
+            reason: '$locale');
+        expect(tester.takeException(), isNull, reason: '$locale');
+      }
+    });
+  });
+
   testWidgets('a phone that never reported says so, and shows no failures',
       (tester) async {
     await pump(tester, device(withSetup: false));

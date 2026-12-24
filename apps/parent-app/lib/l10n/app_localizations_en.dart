@@ -3673,6 +3673,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+  @override
   String get grantNotificationListener => 'Notification access';
 
   @override

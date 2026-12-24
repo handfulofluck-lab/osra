@@ -93,6 +93,11 @@ class PhoneSetupSection extends StatelessWidget {
       ),
     ];
 
+    // An iPhone sends this pair only while its stored rules are not in force (osra#2149).
+    final rulesNotActive = device.platform.toLowerCase() == 'ios' &&
+        setup.features['app_blocking'] == 'degraded' &&
+        setup.features['screen_time'] == 'degraded';
+
     return Padding(
       key: const ValueKey('phoneSetupSection'),
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -111,12 +116,17 @@ class PhoneSetupSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.xs),
           // The "what to fix" list first: it is the only part a parent can act on.
+          if (rulesNotActive)
+            _line(context, Icons.priority_high, context.tokens.warn,
+                l10n.phoneSetupRulesNotActive),
           if (setup.missing.isEmpty)
             _line(
               context,
               Icons.check_circle_outline,
               context.tokens.ok,
-              device.tracksSetupCompletion && device.setupCompletedAt != null
+              device.tracksSetupCompletion &&
+                      device.setupCompletedAt != null &&
+                      !rulesNotActive
                   ? l10n.phoneSetupProtected
                   : l10n.phoneSetupNothingMissing,
             )
