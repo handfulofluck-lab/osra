@@ -70,15 +70,15 @@ const WINDOWS = { platform: "windows", identifier: "OSRA Kids", signer: "Some Co
 
 test("Windows and the spare key take the same way", () => {
   const d = desk({
-    name: "OSRA-0.2.0-2-staging.msi", facts: { ...WINDOWS, packageVersion: "0.2.0" },
-    args: { "--signer": "Some Company", "--channel": "staging", "--key": M2.file, "--key-id": "m2" },
+    name: "OSRA-Kids-0.2.2-staging.msi", facts: { ...WINDOWS, packageVersion: "0.2.2" },
+    args: { "--version": "0.2.2", "--signer": "Some Company", "--channel": "staging", "--key": M2.file, "--key-id": "m2" },
   });
   const manifest = run(d);
-  assert.equal(manifest.url, "https://osratech.com/windows/staging/OSRA-0.2.0-2-staging.msi");
+  assert.equal(manifest.url, "https://osratech.com/windows/staging/OSRA-Kids-0.2.2-staging.msi");
   assert.equal(manifest.keyId, "m2");
 });
 
-test("a higher Windows build needs a higher version", () => {
+test("on Windows the build is the third number of the version, and both rise", () => {
   const release = (version, build, previous, packageVersion = version) => desk({
     name: `OSRA-Kids-${version}.msi`, facts: { ...WINDOWS, packageVersion },
     args: { "--signer": "Some Company", "--version": version, "--build": build, "--previous": previous },
@@ -88,9 +88,15 @@ test("a higher Windows build needs a higher version", () => {
   run(first);
   // Mutant: the Mac's four numbers for Windows, whose Installer reads only three.
   refused(release("0.2.10", "10", first.out, "0.2.10.10"), /another version/, later);
-  // Mutants: the version not compared, or compared as text, where 0.2.10 comes before 0.2.9.
-  refused(release("0.2.9", "10", first.out), /higher version/, later);
+  // Mutants: the build and the version free to drift apart, or the count starting again with a new minor version.
+  refused(release("0.2.9", "10", first.out), /third number/, later);
+  refused(release("0.3.0", "10", first.out), /third number/, later);
+  refused(release("0.3.1", "1", first.out), /lower than the live one/, later);
+  // Mutant: the end of the count refused without saying why.
+  refused(release("0.2.10000", "10000", first.out), /ends at 9999/, later);
+  // Mutant: the version not compared, so Windows Installer keeps the old OSRA.
   refused(release("0.1.10", "10", first.out), /higher version/, later);
+  // Mutant: compared as text, where 0.2.10 comes before 0.2.9.
   assert.equal(run(release("0.2.10", "10", first.out), later.now).build, 10);
   assert.equal(run(release("0.2.9", "9", first.out), later.now).build, 9);
 });

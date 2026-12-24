@@ -219,6 +219,9 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
   must(facts.signer === args["--signer"], "the package is not signed by us");
   must(facts.identifier === PLATFORMS[facts.platform].identifier, "the package is not OSRA's");
   must(facts.packageVersion === PLATFORMS[facts.platform].packageVersion(version, build), "the package has another version or build");
+  must(facts.platform !== "windows" || build <= 9999, "on Windows the build ends at 9999: the version has no room for more");
+  // One number drives the installer, this file and what the app reports, so they can't drift apart (#626).
+  must(facts.platform !== "windows" || version.split(".")[2] === String(build), "on Windows the third number of the version is the build");
   // `build-installer.sh` gives only a package for the live server a plain name.
   must((channel === "staging") === path.basename(file).includes("-staging"), "the package's name belongs to the other channel");
 
