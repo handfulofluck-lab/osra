@@ -143,7 +143,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     /**
-     * How long the child sees the other app: from Android's own "Displayed" line until Lock has the focus. A try whose log
+     * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
      * lacks one of the two is reported as not measured and done again; a measured one always counts.
      */
     private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
@@ -162,15 +162,20 @@ class EmergencyScreensInstrumentedTest {
             assertTrue(inFront("Lock is back over the other app"), eventually { lockVisible() })
             val oldClock = SystemClock.elapsedRealtime() - noticed
             SystemClock.sleep(1_500L)
-            val since = String.format(java.util.Locale.US, "%d.%03d", started / 1000, started % 1000)
-            val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system -v epoch -T $since").lines()
-                .mapNotNull { line -> LOG_TIME.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line } }
-            val displayed = log.firstOrNull { "Displayed ${blocked.packageName}/" in it.second }?.first
-            val lockName = LockActivity::class.java.name
-            fun after(what: String) = displayed?.let { from -> log.firstOrNull { it.first >= from && what in it.second && lockName in it.second }?.first?.minus(from) }
-            val resumed = after("wm_on_resume_called")
-            val visible = after("Focus entering")
-            report(key, "displayedAfter=${displayed?.minus(started)} lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null} lines=${log.size}")
+            val log = logSince(started)
+            val otherApp = "${blocked.packageName}/"
+            fun first(what: String, whose: String, from: Long = started) =
+                log.firstOrNull { it.first >= from && what in it.second && whose in it.second }?.first
+            // Both of Android's own times are written down. "Displayed" decides.
+            val displayed = first("Displayed ", otherApp)
+            val launched = first("wm_activity_launch_time", otherApp)
+            val resumed = displayed?.let { first("wm_on_resume_called", LockActivity::class.java.name, it)?.minus(it) }
+            val visible = displayed?.let { first("Focus entering", LockActivity::class.java.name, it)?.minus(it) }
+            report(
+                key,
+                "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
+                    "lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null}",
+            )
             if (visible != null) {
                 assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
                 return
@@ -179,6 +184,58 @@ class EmergencyScreensInstrumentedTest {
             device.pressHome()
         }
         throw AssertionError("not measured in three tries")
+    }
+
+    /** Android's own log since [fromMs], with the time of each line. */
+    private fun logSince(fromMs: Long): List<Pair<Long, String>> {
+        val since = String.format(java.util.Locale.US, "%d.%03d", fromMs / 1000, fromMs % 1000)
+        return EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,main,system -v epoch -T $since").lines()
+            .mapNotNull { line -> LOG_TIME.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line } }
+    }
+
+    @Test
+    fun lockIsInFrontWhenTheScreenIsSwitchedOnAgain() = lockIsInFrontAfterDark {}
+
+    /** The hardest case: the phone went dark while the wait for the dialer held Lock back and another app was opening. */
+    @Test
+    fun lockIsInFrontAfterDarkWithAnotherAppBehindIt() = lockIsInFrontAfterDark {
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+    }
+
+    /** The child switches the screen on again and taps at once: Lock is there first, and no other app gets a tap. */
+    private fun lockIsInFrontAfterDark(before: () -> Unit) {
+        EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+        lock()
+        before()
+        device.sleep()
+        try {
+            assertTrue("the screen is dark", eventually { !device.isScreenOn })
+            // Longer than every wait that holds Lock back.
+            SystemClock.sleep(12_000L)
+            val started = System.currentTimeMillis()
+            device.wakeUp()
+            EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+            repeat(20) {
+                device.click(device.displayWidth / 2, device.displayHeight / 3)
+                SystemClock.sleep(50)
+            }
+            SystemClock.sleep(1_500L)
+            assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
+            val log = logSince(started)
+            val lockName = LockActivity::class.java.name
+            val tapped = log.filter { "input_interaction" in it.second }.map { it.second.substringBefore("[Gesture") }
+            val focused = log.firstOrNull { "Focus entering" in it.second && lockName in it.second }?.first?.minus(started)
+            val others = tapped.count { "${blocked.packageName}/" in it }
+            report("afterDark", "lockFocused=$focused tapsOnLock=${tapped.count { lockName in it }} tapsOnTheOtherApp=$others tapLines=${tapped.size}")
+            assertTrue("the taps are in the log", tapped.isNotEmpty())
+            assertEquals("no other app gets a tap", 0, others)
+        } finally {
+            device.wakeUp()
+            EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
+        }
     }
 
     @Test
