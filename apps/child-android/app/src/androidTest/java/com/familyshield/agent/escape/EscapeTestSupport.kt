@@ -407,6 +407,10 @@ internal class LocalRulesServer : Closeable {
     @Volatile
     var alertDelayMs: Long = 0L
 
+    /** No network for alerts: the connection ends without an answer, and nothing arrives. */
+    @Volatile
+    var alertsOffline: Boolean = false
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -439,6 +443,7 @@ internal class LocalRulesServer : Closeable {
                     }
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        if (alertsOffline) return@use
                         if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
                         alertBodies.add(posted)
                         alertPostCount.incrementAndGet()

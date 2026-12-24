@@ -160,6 +160,7 @@ class SosActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         opening.started()
+        latest = java.lang.ref.WeakReference(this)
         // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
         // and Location-off overlays never re-raise over SOS during task-switch transitions.
         if (!markedVisible) {
@@ -168,12 +169,27 @@ class SosActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed.started()
+        resumedAtMs = SystemClock.uptimeMillis()
+        opening.started()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed.stopped()
+        pausedAtMs = SystemClock.uptimeMillis()
+        if (!isFinishing) com.familyshield.agent.services.AccessibilityMonitorService.checkSosLeft()
+    }
+
     override fun onStop() {
         super.onStop()
         if (markedVisible) {
             markedVisible = false
             onStoppedVisible()
         }
+        if (!isFinishing && getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) opening.leftInTheDark()
     }
 
     override fun onDestroy() {
@@ -361,6 +377,22 @@ class SosActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        private val resumed = VisibleScreens()
+
+        internal val isResumed: Boolean
+            get() = resumed.isShowing
+
+        /** On the clock of accessibility events. */
+        @Volatile
+        internal var pausedAtMs: Long? = null
+            private set
+
+        @Volatile
+        private var resumedAtMs: Long? = null
+
+        /** Lock was started because the child had left SOS at [leftAtMs], and SOS was in front again before Lock was. */
+        internal fun isBackSince(leftAtMs: Long): Boolean = isShowing && resumedAtMs.let { it != null && it > leftAtMs }
+
         private val opening = SosOpening()
 
         /** SOS was tapped and its screen is about to start. */
@@ -375,6 +407,22 @@ class SosActivity : ComponentActivity() {
 
         internal fun nextOpening(busy: Boolean): SosOpening.Next =
             opening.next(SystemClock.elapsedRealtime(), visible = isShowing, busy = busy)
+
+        /** The phone was just switched on: how long SOS, in front when it went dark, still has to be there again. */
+        internal fun comesBackWithinMs(): Long =
+            if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
+
+        /** The screen that was started last. Gone or unknown counts as pending. */
+        private var latest: java.lang.ref.WeakReference<SosActivity>? = null
+
+        /** SOS is paused and nothing of it is pending. With something else in front the child has left it, also before Android stops it. */
+        internal val canBeLeft: Boolean
+            get() = !resumed.isShowing && opening.canBeLeft(
+                SystemClock.elapsedRealtime(),
+                pending = latest?.get()?.let { it.progress.isPending(it.machine.state) } ?: true,
+            )
+
+        internal fun endWaitAfterDark() = opening.endWaitAfterDark()
 
         internal fun noteCounting() {
             opening.counting(SystemClock.elapsedRealtime())
