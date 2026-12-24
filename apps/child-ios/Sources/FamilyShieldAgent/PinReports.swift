@@ -47,8 +47,10 @@ public enum PinReports {
             var settled = report.deviceId != identity.deviceId
             if !settled {
                 guard let request = request(report, identity, clock) else { continue }
-                guard let status = await client.status(of: request) else { break } // no connection: not one more wait
-                settled = isSettled(status)
+                guard let answer = await client.answer(to: request) else { break } // no connection: not one more wait
+                // The parent removed this phone: unpairing deletes the reports too.
+                if DeviceRevocation.handle(status: answer.status, body: answer.body) { return false }
+                settled = isSettled(answer.status)
             }
             // Read again: another one can have been added during the request.
             if settled { save(load().filter { $0.id != report.id }) }

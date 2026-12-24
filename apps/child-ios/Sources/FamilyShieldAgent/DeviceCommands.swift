@@ -171,10 +171,11 @@ public struct CommandClient {
         guard status == 200 else { throw CommandError.httpError(status: status) }
     }
 
-    /// Sends a prepared request and returns the answer's status, or nil without an answer.
-    func status(of request: URLRequest) async -> Int? {
-        guard let (_, response) = try? await session.data(for: request) else { return nil }
-        return (response as? HTTPURLResponse)?.statusCode
+    /// Sends a prepared request and returns the answer, or nil without one.
+    func answer(to request: URLRequest) async -> (status: Int, body: Data)? {
+        guard let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (status, data)
     }
 
     private func devicesURL(_ identity: AgentIdentity) -> URL {
@@ -248,6 +249,11 @@ public enum CommandDrainer {
         guard let identity = AgentIdentityStore.load() else { return result }
         // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
         let unlockUnknown = await PinReports.flush(identity, client: client)
+        guard AgentIdentityStore.load() != nil else {
+            // The answer to the report was `device_revoked`: this phone has no family any more.
+            result.deviceRevoked = true
+            return result
+        }
         let commands: [DeviceCommand]
         do {
             let poll = try await client.poll(identity)

@@ -145,6 +145,18 @@ final class DeviceRevocationTests: XCTestCase {
         assertUnpaired()
     }
 
+    /// Mutant: ignore the answer -> a phone the parent removed goes on with the old family's report.
+    func testAPinReportAnsweringDeviceRevokedUnpairsAndNothingElseRuns() async {
+        pairWithRules()
+        PinReports.add()
+        StubProtocol.response = revoked
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session)) { .notPaired }
+        XCTAssertTrue(result.deviceRevoked)
+        XCTAssertEqual(StubProtocol.requests.count, 1, "the report only, no poll")
+        XCTAssertTrue(PinReports.load().isEmpty)
+        assertUnpaired()
+    }
+
     func testAPushTokenUploadAnsweringDeviceRevokedUnpairs() async {
         pairWithRules()
         StubProtocol.response = revoked

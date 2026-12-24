@@ -86,12 +86,17 @@ public struct PinLockout: Codable, Equatable {
 
     public func remaining(now: Date) -> TimeInterval {
         guard let lockedUntil else { return 0 }
-        let left = lockedUntil.timeIntervalSince(now)
-        // More than the whole wait is left only when the phone was restarted, which starts the running clock again (or
-        // when an older version saved a date here). The whole wait then counts from the start of the phone.
-        // The second absorbs rounding.
-        if left > delay + 1 { return max(0, delay - now.timeIntervalSinceReferenceDate) }
-        return max(0, left)
+        return min(delay, max(0, lockedUntil.timeIntervalSince(now)))
+    }
+
+    /// More than the whole wait is left only when the phone was restarted, which starts the running clock again (or when
+    /// an older version saved a date here). The whole wait then counts from the start of the phone. True when the end
+    /// changed: it must be saved, or the old end comes back when the new clock gets near it. The saved end is the
+    /// same for every later start, so another restart never shortens the wait. The second absorbs rounding.
+    mutating func adjustAfterRestart(now: Date) -> Bool {
+        guard let end = lockedUntil, end.timeIntervalSince(now) > delay + 1 else { return false }
+        lockedUntil = Date(timeIntervalSinceReferenceDate: delay)
+        return true
     }
 
     private var delay: TimeInterval {
@@ -142,6 +147,7 @@ public enum ParentPinStore {
     /// Checks `pin`, counting failures; while locked, the PIN is not even compared.
     public static func check(_ pin: String, now: Date = PinLockout.runningClock()) -> Check {
         var lockout = loadLockout()
+        if lockout.adjustAfterRestart(now: now) { saveLockout(lockout) }
         if lockout.isLocked(now: now) { return .locked(seconds: Int(lockout.remaining(now: now).rounded(.up))) }
         if ParentPin.verify(pin, stored: AgentIdentityStore.secrets.read(account)) {
             lockout.recordSuccess()
