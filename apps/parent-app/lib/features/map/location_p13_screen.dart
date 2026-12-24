@@ -843,7 +843,15 @@ class _OtherChildLocationTile extends ConsumerWidget {
         ),
         title: Text(firstStrongIsolate(child.displayName)),
         subtitle: ping != null
-            ? PlaceNameText(ping: ping, maxLines: 1)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlaceNameText(ping: ping, maxLines: 1),
+                  // #1357: a place without its age reads as "now".
+                  FreshnessLine(timestamp: ping.timestamp, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              )
             : Text(context.l10n.locationP13NoLocationYet),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,

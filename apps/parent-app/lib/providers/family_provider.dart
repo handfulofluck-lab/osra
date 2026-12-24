@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
@@ -1017,8 +1018,8 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
 /// (login screen) is honored without editing api/client.dart.
 ///
 /// Reconnect: when the stream ends or errors, the next attempt is scheduled
-/// with exponential backoff (1s → 30s cap, ~10 tries) via [wsRetryCountProvider];
-/// the timer is cancelled on provider disposal.
+/// with exponential backoff (1s → 30s cap, [kWsFastTries] tries) via [wsRetryCountProvider], then
+/// every [kWsSlowRetryEvery] while the app is visible; the timer is cancelled on provider disposal.
 final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
@@ -1038,11 +1039,15 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   void scheduleReconnect() {
     if (!current()) return;
     reconnectTimer?.cancel();
-    final next = ref.read(wsRetryCountProvider) + 1;
-    if (next > 10) return; // ~10 tries, then stay dark until the next explicit refresh
+    final next = math.min(ref.read(wsRetryCountProvider) + 1, kWsFastTries + 1);
     ref.read(wsRetryCountProvider.notifier).state = next;
-    final delay = Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
+    final slow = next > kWsFastTries;
+    final delay = slow
+        ? kWsSlowRetryEvery
+        : Duration(milliseconds: math.min(30000, 1000 * math.pow(2, next - 1).toInt()));
     reconnectTimer = Timer(delay, () {
+      // In the background nobody looks at the map: the slow tries stop, and coming back starts a new one.
+      if (slow && !ref.read(appVisibleProvider)()) return;
       if (current()) ref.invalidateSelf();
     });
   }
@@ -1071,16 +1076,19 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   ref.onDispose(() {
     channel.sink.close();
   });
-  unawaited(channel.ready.then((_) {
-    if (current() && ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
-  }).catchError((_) {}));
+  // #1867: the channel replays nothing, so a position that arrived while it was down is never announced.
+  // The first sign of life after a retry (socket ready or first frame, whichever is first) resets the count
+  // and reads the latest positions once. Only watched children are read again; no command goes to a phone.
+  void connected() {
+    if (!current() || reconnectTimer != null || ref.read(wsRetryCountProvider) == 0) return;
+    ref.read(wsRetryCountProvider.notifier).state = 0;
+    ref.invalidate(locationProvider);
+  }
+
+  unawaited(channel.ready.then((_) => connected()).catchError((_) {}));
   channel.stream.listen((event) {
     if (!current()) return;
-    if (ref.read(wsRetryCountProvider) != 0) {
-      ref.read(wsRetryCountProvider.notifier).state = 0;
-    }
+    connected();
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);
@@ -1091,6 +1099,18 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }, onError: (_) => scheduleReconnect(), onDone: scheduleReconnect);
   return channel;
 });
+
+/// Tries with a growing pause, about three minutes in all.
+const int kWsFastTries = 10;
+
+/// #1867: after the fast tries an open app used to stay without live updates until it was restarted.
+const Duration kWsSlowRetryEvery = Duration(minutes: 1);
+
+/// Whether the parent can see the app right now. A provider so tests can hide it.
+final appVisibleProvider = Provider<bool Function()>((ref) => () {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    });
 
 /// Consecutive WS reconnect attempts within the current [wsProvider] run;
 /// reset by consumers on a successful connection if needed.
