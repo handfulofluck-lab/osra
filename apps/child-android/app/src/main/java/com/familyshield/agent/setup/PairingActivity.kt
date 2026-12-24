@@ -375,22 +375,24 @@ class PairingActivity : ComponentActivity() {
     private var shownUpdate: String? = null
     private lateinit var root: LinearLayout
 
+    /** The page's own margin inside the bars; Compose pages bring their own and use 0. */
+    private var pagePadding = 0
+    private var systemBars = androidx.core.graphics.Insets.NONE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
             // #440 follow-up: Android 15 is edge to edge at targetSdk 35; keep the title clear of the clock.
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val bars = insets.getInsets(
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                systemBars = insets.getInsets(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                         androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
                         androidx.core.view.WindowInsetsCompat.Type.ime(),
                 )
-                val p = SystemBarPadding.of(pad, bars.left, bars.top, bars.right, bars.bottom)
-                view.setPadding(p.left, p.top, p.right, p.bottom)
-                insets
+                padRoot(pagePadding)
+                // The root has made the room, so a Compose page inside must not add it a second time.
+                androidx.core.view.WindowInsetsCompat.CONSUMED
             }
         }
         setContentView(root)
@@ -2891,13 +2893,20 @@ class PairingActivity : ComponentActivity() {
         repairButtonView = null
         repairErrorView = null
         val pad = (16 * resources.displayMetrics.density).toInt()
-        root.setPadding(pad, pad, pad, pad)
+        padRoot(pad)
         root.removeAllViews()
         // These pages use the plain light window theme, also when the phone is in dark mode.
         val background = obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
         paintBars(background.getColor(0, Color.WHITE), light = true)
         background.recycle()
         root.build()
+    }
+
+    /** Also used when a page is replaced: Android reports the bars only when they change, not for each page. */
+    private fun padRoot(pad: Int) {
+        pagePadding = pad
+        val p = SystemBarPadding.of(pad, systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+        root.setPadding(p.left, p.top, p.right, p.bottom)
     }
 
     /**
@@ -2927,7 +2936,7 @@ class PairingActivity : ComponentActivity() {
         accessibilityBindObserver.stop()
         repairButtonView = null
         repairErrorView = null
-        root.setPadding(0, 0, 0, 0)
+        padRoot(0)
         root.removeAllViews()
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val palette = OsraTheme.paletteFor(dark)
