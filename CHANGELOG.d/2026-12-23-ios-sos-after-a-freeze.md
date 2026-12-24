@@ -8,4 +8,4 @@
 - The 24-hour limit uses the same clock, so correcting the phone's date no longer ends a waiting SOS.
 - When the phone is unpaired or paired anew, and at every launch, OSRA Kids takes back from iOS every upload of an SOS
   that is no longer saved and deletes its file, which holds the position.
-- Known limit: if the app is closed before the countdown ends, that press is lost.
+- Known limit: iOS does not start an app again that a person has closed. Its SOS waits until OSRA Kids is opened.
