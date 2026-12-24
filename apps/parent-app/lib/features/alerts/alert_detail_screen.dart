@@ -25,12 +25,14 @@ import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_detail_p15.dart';
+import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
@@ -116,6 +118,7 @@ String formatGeneralAlertBody(
   required String localeName,
   DateTime? now,
   String? childName,
+  bool viewerIsOwner = false,
 }) {
   final isEnglish = localeName.startsWith('en');
   if (alert.category == 'ring') {
@@ -170,6 +173,10 @@ String formatGeneralAlertBody(
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
+    'alertBodyProtectionEnded',
+    'alertBodyTimeZoneEnded',
+    'alertBodyTimeZoneCheck',
+    'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -254,6 +261,29 @@ String formatGeneralAlertBody(
           firstStrongIsolate(who),
           firstStrongIsolate(child),
         );
+      }
+    case 'alertBodyProtectionEnded':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyTimeZoneEnded':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
+    case 'alertBodyProtectionOnAgain':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyProtectionOnAgain(firstStrongIsolate(child));
+    case 'alertBodyTimeZoneCheck':
+      final child = stringParam('child');
+      final zone = stringParam('zone');
+      if (child.isNotEmpty) {
+        // Only the owner can answer, so only the owner reads the question.
+        return viewerIsOwner && zone.isNotEmpty
+            ? l10n.alertBodyTimeZoneCheckOwner(
+                firstStrongIsolate(formatTimezoneLabel(zone, languageCode: localeName.split('_').first)),
+                firstStrongIsolate(child))
+            : l10n.alertBodyTimeZoneCheck(firstStrongIsolate(child));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
@@ -424,8 +454,8 @@ enum SocialPreviewAvailability {
   transientError,
 }
 
-/// Formats an alert's local timestamp using the #889 / U45 calendar-day keys without seconds,
-/// keeping Western digits in Arabic and falling back safely for unsupported `intl` locales.
+/// The sentence "Recorded by OSRA …" with the date and time of [formatAlertDetailTime], so that the list, the opened
+/// alert and a late notification all write the same date (osra#2088).
 ///
 /// #1575: server creation timestamps (`Alert.createdAt` / `SocialEvent.createdAt`) represent when
 /// OSRA recorded the event, not when a message was originally sent, so [sent] defaults to `false`
@@ -438,22 +468,8 @@ String formatAlertLocalTime(
   DateTime? now,
   bool sent = false,
 }) {
-  final local = at.toLocal();
-  final ref = (now ?? DateTime.now()).toLocal();
-  final safeLocale = DateFormat.localeExists(localeName)
-      ? localeName
-      : (localeName.startsWith('ar') ? 'ar' : 'en');
-  final hm = normalizeDigits(DateFormat.Hm(safeLocale).format(local));
-  final today = DateTime(ref.year, ref.month, ref.day);
-  final day = DateTime(local.year, local.month, local.day);
-  final when = switch (today.difference(day).inDays) {
-    0 => l10n.alertAtTime(hm),
-    1 => l10n.alertYesterdayAtTime(hm),
-    _ => l10n.alertOnDateAtTime(
-        normalizeDigits(DateFormat.MMMd(safeLocale).format(local)),
-        hm,
-      ),
-  };
+  final when =
+      formatAlertDetailTime(at, l10n: l10n, localeName: localeName, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 
@@ -1387,6 +1403,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
             childName: child?.displayName,
+            viewerIsOwner: overview?.parent.role == 'owner',
           );
     final voteEventId = socialVoteEventId(alert);
     final voteEventsAsync = voteEventId == null

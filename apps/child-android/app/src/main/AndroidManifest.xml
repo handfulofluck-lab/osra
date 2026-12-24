@@ -196,6 +196,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
 
+        <!-- ADR-0021 decision 6 (#442): the disclosure before Accessibility, background location and the web filter. -->
+        <activity android:name=".setup.DisclosureActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <!-- C-03 Ask a parent (#1179): internal child time-request screen, no duplicate native title bar. -->
         <activity android:name=".ui.request.AskParentActivity"
             android:exported="false"
