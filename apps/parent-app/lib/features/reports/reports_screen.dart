@@ -1081,17 +1081,19 @@ class _SocialSection extends StatelessWidget {
         Chip(
           visualDensity: VisualDensity.compact,
           avatar: const Icon(Icons.flag_outlined, size: 14),
-          label: Text(l10n.socialConcerns(summary.socialConcerns)),
+          label: Text(l10n.socialConcerns(summary.socialConcerns),
+              softWrap: true, maxLines: 3),
         ),
         Chip(
           visualDensity: VisualDensity.compact,
           avatar: const Icon(Icons.call_outlined, size: 14),
-          label: Text(l10n.callsCount(summary.calls)),
+          label:
+              Text(l10n.callsCount(summary.calls), softWrap: true, maxLines: 3),
         ),
         Chip(
           visualDensity: VisualDensity.compact,
           avatar: const Icon(Icons.sms_outlined, size: 14),
-          label: Text(l10n.smsCount(summary.sms)),
+          label: Text(l10n.smsCount(summary.sms), softWrap: true, maxLines: 3),
         ),
       ],
     );

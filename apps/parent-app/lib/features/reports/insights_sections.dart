@@ -105,7 +105,14 @@ class InsightsSectionRow extends StatelessWidget {
     final tight = MediaQuery.sizeOf(context).width < 360 &&
         MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final leading = tight ? null : Icon(icon, color: tokens.primary);
-    final titleText = Text(title, style: text.titleMedium);
+    final titleText =
+        Text(title, style: tight ? text.titleSmall : text.titleMedium);
+    final padding = tight
+        ? const EdgeInsetsDirectional.only(
+            start: AppSpace.lg,
+            end: AppSpace.xs,
+          )
+        : null;
     final subtitle = summary == null
         ? null
         : Text(
@@ -115,6 +122,7 @@ class InsightsSectionRow extends StatelessWidget {
           );
     if (child == null) {
       return ListTile(
+        contentPadding: padding,
         leading: leading,
         title: titleText,
         subtitle: subtitle,
@@ -125,6 +133,7 @@ class InsightsSectionRow extends StatelessWidget {
       );
     }
     return ExpansionTile(
+      tilePadding: padding,
       controller: controller,
       leading: leading,
       title: titleText,
