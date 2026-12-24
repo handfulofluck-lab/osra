@@ -110,6 +110,7 @@ en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended prote
 en | 320-200 | child.alerts-tab | shortened | Maya asks to use roblox
 en | 320-200 | child.alerts-tab | shortened | New app used for the first time
 en | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+en | 320-200 | child.birth-date-missing | shortened | Latest: Lock · Confirmed by device · # #, # #:#
 en | 320-200 | child.iphone-only | shortened | Latest: Lock · Confirmed by device · # #, # #:#
 en | 320-200 | child.iphone-only | wordBroken | Games
 en | 320-200 | child.location-tab | shortened | Address not available
@@ -153,6 +154,7 @@ en | 390-100 | alerts | shortened | A blocked site was opened. Site names aren't
 en | 390-100 | child-searches.details-sheet | shortened | Search: "made-up search about feeling very sad"
 en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
 en | 390-100 | settings.time-zone-sheet | shortened | Search city or offset (for example Dubai, +#)
+fr | 320-200 | add-child | shortened | Date de naissance
 fr | 320-200 | alert-search | wordBroken | Risque possible d’automutilation
 fr | 320-200 | alert-social | wordBroken | # messages préoccupants sur WhatsApp
 fr | 320-200 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
@@ -171,7 +173,7 @@ fr | 320-200 | alerts-requests | wordBroken | Demandes
 fr | 320-200 | alerts.none | wordBroken | Demandes
 fr | 320-200 | child | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
 fr | 320-200 | child | wordBroken | Consentement parental
-fr | 320-200 | child | wordBroken | Limites, temps supplémentaire et utilisation du jour
+fr | 320-200 | child | wordBroken | Date de naissance : # # #
 fr | 320-200 | child-consent | shortened | Consentement parental
 fr | 320-200 | child-consent-revoke | shortened | Le nom doit correspondre.
 fr | 320-200 | child-consent-revoke | shortened | Retirer le consentement ?
@@ -249,16 +251,19 @@ fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.apps-tab | shortened | Rechercher des applications
 fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
 fr | 320-200 | child.apps-tab-iphone | shortened | Rechercher des applications
+fr | 320-200 | child.birth-date-missing | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
+fr | 320-200 | child.birth-date-missing | wordBroken | Consentement parental
+fr | 320-200 | child.birth-date-missing | wordBroken | Date de naissance manquante
 fr | 320-200 | child.iphone-only | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
 fr | 320-200 | child.iphone-only | wordBroken | Consentement parental
+fr | 320-200 | child.iphone-only | wordBroken | Date de naissance : # # #
 fr | 320-200 | child.iphone-only | wordBroken | Games
-fr | 320-200 | child.iphone-only | wordBroken | Limites, temps supplémentaire et utilisation du jour
 fr | 320-200 | child.location-tab | shortened | Adresse non disponible
 fr | 320-200 | child.needs-attention | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
 fr | 320-200 | child.needs-attention | wordBroken | Consentement parental
+fr | 320-200 | child.needs-attention | wordBroken | Date de naissance : # # #
 fr | 320-200 | child.needs-attention | wordBroken | Games
 fr | 320-200 | child.needs-attention | wordBroken | La mise à jour se termine automatiquement
-fr | 320-200 | child.needs-attention | wordBroken | Limites, temps supplémentaire et utilisation du jour
 fr | 320-200 | child.social-tab | shortened | Numéro de téléphone
 fr | 320-200 | child.social-tab | shortened | Unknown number
 fr | 320-200 | child.social-tab | wordBroken | Non préoccupant
@@ -286,6 +291,7 @@ fr | 320-200 | home.family-tab | wordBroken | coparent · Alertes, Localisation,
 fr | 320-200 | home.phone-not-paired | shortened | Afficher sur la carte
 fr | 320-200 | home.reset-request | shortened | Afficher sur la carte
 fr | 320-200 | home.settings-tab | wordBroken | Confidentialité et données
+fr | 320-200 | home.time-zone-question | shortened | Afficher sur la carte
 fr | 320-200 | login | shortened | Adresse électronique
 fr | 320-200 | map | shortened | Adresse non disponible
 fr | 320-200 | map | wordBroken | Plus tôt aujourd’hui
@@ -350,6 +356,7 @@ fr | 320-200 | settings-privacy | wordBroken | Union européenne (Francfort, All
 fr | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Vous devrez vous connecter à nouveau sur chaque appareil qui utilise votre compte, y compris celui-ci.
 fr | 320-200 | settings.sign-out-everywhere-dialog | wordBroken | Se déconnecter de tous les appareils ?
 fr | 320-200 | settings.time-zone-sheet | shortened | Recherche de ville ou de décalage (par exemple Dubaï, +#)
+fr | 320-200 | setup-child | shortened | Date de naissance
 fr | 320-200 | setup-child.leave-dialog | wordBroken | Revenir à l’écran de connexion ?
 fr | 320-200 | setup-done | wordBroken | Configuration du téléphone
 fr | 320-200 | setup-done | wordBroken | Terminer la configuration de l’appareil de Maya
@@ -462,6 +469,9 @@ id | 320-200 | child.alerts-tab | shortened | Maya meminta izin menggunakan robl
 id | 320-200 | child.alerts-tab | shortened | Percobaan buka situs diblokir
 id | 320-200 | child.alerts-tab | wordBroken | # pesan mengkhawatirkan di WhatsApp
 id | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+id | 320-200 | child.birth-date-missing | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
+id | 320-200 | child.birth-date-missing | wordBroken | Pemantauan sosial
+id | 320-200 | child.birth-date-missing | wordBroken | Persetujuan orang tua
 id | 320-200 | child.iphone-only | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
 id | 320-200 | child.iphone-only | wordBroken | Games
 id | 320-200 | child.iphone-only | wordBroken | Pemantauan sosial
@@ -638,6 +648,9 @@ ms | 320-200 | child.alerts-tab | shortened | Perkhidmatan bantuan atau krisis d
 ms | 320-200 | child.alerts-tab | shortened | Permintaan pemasangan apl
 ms | 320-200 | child.alerts-tab | wordBroken | # mesej membimbangkan di WhatsApp
 ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+ms | 320-200 | child.birth-date-missing | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
+ms | 320-200 | child.birth-date-missing | wordBroken | Pemantauan sosial
+ms | 320-200 | child.birth-date-missing | wordBroken | Persetujuan ibu bapa
 ms | 320-200 | child.iphone-only | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
 ms | 320-200 | child.iphone-only | wordBroken | Games
 ms | 320-200 | child.iphone-only | wordBroken | Pemantauan sosial
@@ -669,6 +682,7 @@ ms | 320-200 | home.family-tab | wordBroken | Nadia Rahman
 ms | 320-200 | home.phone-not-paired | shortened | Tunjukkan pada peta
 ms | 320-200 | home.reset-request | shortened | Tunjukkan pada peta
 ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
+ms | 320-200 | home.time-zone-question | shortened | Tunjukkan pada peta
 ms | 320-200 | map | shortened | Alamat tidak tersedia
 ms | 320-200 | map.add-place-dialog | shortened | Label (cth. Sekolah)
 ms | 320-200 | map.new-place-dialog | shortened | Label (cth. Sekolah)
@@ -799,6 +813,7 @@ tr | 320-200 | child.alerts-tab | shortened | Maya, roblox uygulamasını kullan
 tr | 320-200 | child.alerts-tab | shortened | Olası kendine zarar verme riski
 tr | 320-200 | child.alerts-tab | shortened | WhatsApp uygulamasında # endişe verici mesaj
 tr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+tr | 320-200 | child.birth-date-missing | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
 tr | 320-200 | child.iphone-only | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
 tr | 320-200 | child.iphone-only | wordBroken | Games
 tr | 320-200 | child.location-tab | shortened | Adres kullanılamıyor
@@ -900,6 +915,7 @@ ur | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 ur | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
 ur | 320-200 | child.alerts-tab | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
 ur | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+ur | 320-200 | child.birth-date-missing | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
 ur | 320-200 | child.iphone-only | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
 ur | 320-200 | child.iphone-only | wordBroken | Games
 ur | 320-200 | child.location-tab | shortened | پتا دستیاب نہیں
