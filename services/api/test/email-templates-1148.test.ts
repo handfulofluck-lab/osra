@@ -91,8 +91,8 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
       msg: pauseWarningEmail(
         "p@example.invalid",
         {
-          pausesAt: new Date("2026-12-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "google_play", reason: "payment", reminder: true, endsAt: null, platforms: [], opensWithPin: [], owner: true,
-          offline: [{ name: "Tab A9", since: new Date("2026-12-09T09:15:00.000Z") }], withSos: ["Tab A9"],
+          pausesAt: new Date("2026-12-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "google_play", reason: "payment", reminder: true, endsAt: null, platforms: [], owner: true,
+          offline: [{ name: "Tab A9", since: new Date("2026-12-09T09:15:00.000Z"), opensWithPin: false }], withSos: ["Tab A9"],
         },
         locale,
       ),
@@ -103,7 +103,8 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
         "p@example.invalid",
         {
           pausesAt: new Date("2026-12-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "app_store", reason: "ended", reminder: false,
-          endsAt: new Date("2026-12-11T09:00:00.000Z"), platforms: ["android", "ios", "windows"], opensWithPin: ["Home PC"], owner: true, offline: [{ name: "Home PC", since: new Date("2026-12-09T09:15:00.000Z") }], withSos: [],
+          endsAt: new Date("2026-12-11T09:00:00.000Z"), platforms: ["android", "ios", "windows"], owner: true,
+          offline: [{ name: "Home PC", since: new Date("2026-12-09T09:15:00.000Z"), opensWithPin: true }], withSos: ["Tab A9", "Home PC"],
         },
         locale,
       ),

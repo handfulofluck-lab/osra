@@ -145,13 +145,16 @@ interface EmailCatalog {
   servicePauseBodyEnded: string;
   servicePauseOwnerEnded: string;
   servicePauseCoParentEnded: string;
-  servicePauseUnlockPin: string;
   servicePauseLeave: string;
   servicePauseLeaveAndroid: string;
   servicePauseLeaveIos: string;
   servicePauseLeaveWindows: string;
   servicePauseOffline: string;
+  servicePauseOfflinePin: string;
   servicePauseSos: string;
+  /** Between names in a list. */
+  listSeparator: string;
+  servicePauseSosAll: string;
   servicePauseCtaPayment: string;
   servicePauseCtaStorePaused: string;
 }
@@ -217,6 +220,10 @@ function isolatedNamePart(value: string): { text: string; html: string } {
 
 function ltrIsolatedPart(value: string): { text: string; html: string } {
   return { text: `\u2066${value}\u2069`, html: `<bdi>${esc(value)}</bdi>` };
+}
+
+function joinParts(parts: { text: string; html: string }[], separator: string): { text: string; html: string } {
+  return { text: parts.map((part) => part.text).join(separator), html: parts.map((part) => part.html).join(separator) };
 }
 
 function interpolateText(template: string, vars: Record<string, string>): string {
@@ -805,10 +812,9 @@ export function pauseWarningEmail(
     /** Only for `ended`: when the plan ends, or null when it is over already. */
     endsAt: Date | null;
     platforms: string[];
-    /** Offline devices whose lock opens with the parent PIN and without internet. */
-    opensWithPin: string[];
     owner: boolean;
-    offline: { name: string; since: Date }[];
+    /** `opensWithPin`: its lock takes the parent PIN without internet. */
+    offline: { name: string; since: Date; opensWithPin: boolean }[];
     withSos: string[];
   },
   locale: Locale = "both",
@@ -816,11 +822,11 @@ export function pauseWarningEmail(
   const store = STORE_SUBSCRIPTIONS[opts.store];
   const endedTitle = (c: ReturnType<typeof catalogFor>) => (opts.reminder ? c.servicePauseStopTitle : c.servicePauseEndingTitle);
   const devices = (c: ReturnType<typeof catalogFor>, at: (time: Date) => string) => [
-    ...opts.offline.flatMap(({ name, since }) => [
-      interpolatePart(c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) }),
-      ...(opts.reason === "ended" && opts.opensWithPin.includes(name) ? [interpolatePart(c.servicePauseUnlockPin, { device: isolatedNamePart(name) })] : []),
-    ]),
-    ...opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) })),
+    ...opts.offline.map(({ name, since, opensWithPin }) =>
+      interpolatePart(opensWithPin ? c.servicePauseOfflinePin : c.servicePauseOffline, { device: isolatedNamePart(name), when: at(since) })),
+    ...(opts.withSos.length > 1
+      ? [interpolatePart(c.servicePauseSosAll, { devices: joinParts(opts.withSos.map(isolatedNamePart), c.listSeparator) })]
+      : opts.withSos.map((name) => interpolatePart(c.servicePauseSos, { device: isolatedNamePart(name) }))),
   ];
   const { html, text } = shell((lang) => {
     const c = catalogFor(lang);

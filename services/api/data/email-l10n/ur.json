@@ -114,13 +114,15 @@
   "servicePauseBodyEnded": "تحفظ {when} کو بند ہو جائے گا۔ اس کے بعد آپ کے بچوں کے آلات پر حدود، بلاکنگ، مقام اور الرٹس کام نہیں کریں گے۔ آلات جڑے رہیں گے اور کچھ بھی حذف نہیں ہوگا۔",
   "servicePauseOwnerEnded": "تحفظ جاری رکھنے کے لیے OSRA ایپ میں دوبارہ سبسکرائب کریں۔",
   "servicePauseCoParentEnded": "تحفظ جاری رکھنے کے لیے خاندان کے مالک سے دوبارہ سبسکرائب کرنے کو کہیں۔",
-  "servicePauseUnlockPin": "اگر {device} لاک ہے اور آن لائن نہیں ہو سکتا تو اسی آلے پر اپنے والدین کے PIN سے اسے ان لاک کریں۔",
   "servicePauseLeave": "اگر آپ OSRA مزید استعمال نہیں کرنا چاہتے: اسے ہٹانے کے لیے آپ کو کبھی ادائیگی نہیں کرنی پڑتی۔ پہلے OSRA ایپ میں ڈیوائس کا مینو کھولیں، “ڈیوائس ہٹائیں” پر ٹیپ کریں اور تصدیق کریں۔ پھر بچے کے آلے پر:",
   "servicePauseLeaveAndroid": "Android: سیٹنگز، پھر ایپس کھولیں، OSRA Kids منتخب کریں اور اَن انسٹال پر ٹیپ کریں۔",
   "servicePauseLeaveIos": "iPhone: OSRA Kids کے آئیکن کو دبائے رکھیں، Remove App اور پھر Delete App پر ٹیپ کریں۔ اگر iPhone والدین کی اجازت مانگے تو اپنے Apple اکاؤنٹ سے منظور کریں۔",
   "servicePauseLeaveWindows": "Windows: سیٹنگز، پھر ایپس کھولیں، OSRA Kids منتخب کریں اور اَن انسٹال چنیں۔",
   "servicePauseOffline": "{device} {when} سے آف لائن ہے۔ اگر یہ لاک ہے تو دوبارہ آن لائن ہونے تک لاک رہے گا۔",
+  "servicePauseOfflinePin": "{device} {when} سے آف لائن ہے۔ اگر یہ لاک ہے تو اسی آلے پر اپنے والدین کے PIN سے اسے ان لاک کریں۔",
   "servicePauseSos": "{device} آن لائن ہو تو اس پر SOS اب بھی کام کرتا ہے۔",
+  "listSeparator": "، ",
+  "servicePauseSosAll": "یہ آلات آن لائن ہوں تو ان پر SOS اب بھی کام کرتا ہے: {devices}۔",
   "servicePauseCtaPayment": "ادائیگی اپ ڈیٹ کریں",
   "servicePauseCtaStorePaused": "سبسکرپشن کھولیں"
 }

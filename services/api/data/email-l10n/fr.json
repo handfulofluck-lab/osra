@@ -114,13 +114,15 @@
   "servicePauseBodyEnded": "La protection s’arrête le {when}. Ensuite, les limites, le blocage, la localisation et les alertes ne fonctionneront plus sur les appareils de vos enfants. Les appareils restent associés et rien n’est supprimé.",
   "servicePauseOwnerEnded": "Réabonnez-vous dans l’application OSRA pour garder la protection active.",
   "servicePauseCoParentEnded": "Demandez au propriétaire de la famille de se réabonner pour garder la protection active.",
-  "servicePauseUnlockPin": "Si {device} est verrouillé et ne peut pas se connecter, déverrouillez-le avec votre code PIN parental sur l’appareil.",
-  "servicePauseLeave": "Si vous ne souhaitez plus utiliser OSRA : vous n’avez jamais à payer pour le supprimer. D’abord, dans l’application OSRA, ouvrez le menu de l’appareil, touchez « Retirer l’appareil » et confirmez. Ensuite, sur l’appareil de l’enfant :",
+  "servicePauseLeave": "Si vous ne souhaitez plus utiliser OSRA : vous n’avez jamais à payer pour le retirer. D’abord, dans l’application OSRA, ouvrez le menu de l’appareil, touchez « Retirer l’appareil » et confirmez. Ensuite, sur l’appareil de l’enfant :",
   "servicePauseLeaveAndroid": "Android : ouvrez Paramètres, puis Applications, choisissez OSRA Kids et touchez Désinstaller.",
-  "servicePauseLeaveIos": "iPhone : maintenez l’icône OSRA Kids, touchez Supprimer l’app, puis confirmez. Si l’iPhone demande un parent, approuvez avec votre compte Apple.",
+  "servicePauseLeaveIos": "iPhone : maintenez le doigt sur l’icône OSRA Kids, touchez Supprimer l’app, puis Supprimer l’app pour confirmer. Si l’iPhone demande l’accord d’un parent, approuvez avec votre compte Apple.",
   "servicePauseLeaveWindows": "Windows : ouvrez Paramètres, puis Applications, choisissez OSRA Kids et sélectionnez Désinstaller.",
   "servicePauseOffline": "{device} est hors ligne depuis le {when}. S’il est verrouillé, il le restera jusqu’à ce qu’il soit de nouveau en ligne.",
+  "servicePauseOfflinePin": "{device} est hors ligne depuis le {when}. S’il est verrouillé, déverrouillez-le avec votre code parental sur l’appareil.",
   "servicePauseSos": "Le SOS fonctionne toujours sur {device} lorsqu’il est en ligne.",
+  "listSeparator": ", ",
+  "servicePauseSosAll": "Le SOS fonctionne toujours lorsque ces appareils sont en ligne : {devices}.",
   "servicePauseCtaPayment": "Mettre à jour le paiement",
   "servicePauseCtaStorePaused": "Ouvrir l’abonnement"
 }

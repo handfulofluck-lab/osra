@@ -315,8 +315,10 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       await prisma.device.create({ data: { childId: child.id, platform, model: `The ${platform}`, status: "online", osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
     }
     await run();
-    const said = mails[0].text.replace(/[\u2066-\u2069]/g, "").match(/SOS still works on .+? when it's online\./g);
-    expect([...new Set(said)].sort()).toEqual(["SOS still works on The android when it's online.", "SOS still works on The windows when it's online."]);
+    // One line for all, in both languages, each name isolated on its own.
+    expect(mails[0].text.match(/SOS still works.*/g)).toEqual([expect.stringMatching(/when these devices are online: \u2068The (android|windows)\u2069, \u2068The (android|windows)\u2069\.$/)]);
+    expect(mails[0].text).toMatch(/\u2068The (android|windows)\u2069، \u2068The (android|windows)\u2069/);
+    expect(mails[0].text).not.toMatch(/The ios/);
   });
 
   describe("a plan that ends (#2024)", () => {
@@ -453,7 +455,11 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
         await prisma.device.create({ data: { childId: child.id, platform, model: `The ${status} ${platform}`, status, osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
       }
       await run();
-      expect([...new Set(plain(0).match(/If The .+? is locked and can't get online/g))]).toEqual(["If The offline windows is locked and can't get online"]);
+      expect([...new Set(plain(0).match(/The \w+ \w+ has been offline since .+?\. If it's locked, .+?\./g))].map((line) => line.replace(/ has been .+? If/, " … If")).sort()).toEqual([
+        "The offline android … If it's locked, it stays locked until it's online again.",
+        "The offline ios … If it's locked, it stays locked until it's online again.",
+        "The offline windows … If it's locked, unlock it with your parent PIN on the device.",
+      ]);
     });
 
     it("the team can end it, and the same ended plan does not bring it back", async () => {

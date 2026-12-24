@@ -188,9 +188,10 @@ async function warn(run: Run, pause: ServicePause, hold: Hold<FamilyPurchase>, f
     reminder: pause.reminded,
     // Null once the store has said that it is over.
     endsAt: hold.row.status === "active" ? hold.endsAt : null,
-    opensWithPin: devices.filter((device) => device.status === "offline" && OPENS_WITH_PIN.has(device.platform)).map((device) => deviceDisplayName(device)),
     platforms: [...new Set(devices.map((device) => device.platform))],
-    offline: devices.filter((device) => device.status === "offline").map((device) => ({ name: deviceDisplayName(device), since: device.lastSeen })),
+    offline: devices.filter((device) => device.status === "offline").map((device) => ({
+      name: deviceDisplayName(device), since: device.lastSeen, opensWithPin: OPENS_WITH_PIN.has(device.platform),
+    })),
     withSos: devices.filter((device) => HAS_SOS.has(device.platform)).map((device) => deviceDisplayName(device)),
   };
   let missing = 0;

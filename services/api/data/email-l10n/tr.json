@@ -114,13 +114,15 @@
   "servicePauseBodyEnded": "Koruma {when} tarihinde sona erer. Bundan sonra çocuklarınızın cihazlarında sınırlar, engelleme, konum ve uyarılar çalışmaz. Cihazlar eşleştirilmiş kalır ve hiçbir şey silinmez.",
   "servicePauseOwnerEnded": "Korumanın açık kalması için OSRA uygulamasında yeniden abone olun.",
   "servicePauseCoParentEnded": "Korumanın açık kalması için aile sahibinden yeniden abone olmasını isteyin.",
-  "servicePauseUnlockPin": "{device} kilitliyse ve internete bağlanamıyorsa cihazın üzerinde ebeveyn PIN'inizle kilidini açın.",
   "servicePauseLeave": "OSRA'yı artık kullanmak istemiyorsanız: kaldırmak için asla ödeme yapmanız gerekmez. Önce OSRA uygulamasında cihazın menüsünü açın, “Cihazı kaldır” seçeneğine dokunun ve onaylayın. Ardından çocuğun cihazında:",
   "servicePauseLeaveAndroid": "Android: Ayarlar'ı, ardından Uygulamalar'ı açın, OSRA Kids'i seçin ve Kaldır'a dokunun.",
   "servicePauseLeaveIos": "iPhone: OSRA Kids simgesini basılı tutun, Uygulamayı Kaldır'a, ardından Uygulamayı Sil'e dokunun. iPhone bir ebeveyn isterse Apple Hesabınızla onaylayın.",
   "servicePauseLeaveWindows": "Windows: Ayarlar'ı, ardından Uygulamalar'ı açın, OSRA Kids'i seçin ve Kaldır'ı seçin.",
   "servicePauseOffline": "{device} {when} tarihinden beri çevrimdışı. Kilitliyse yeniden çevrimiçi olana kadar kilitli kalır.",
+  "servicePauseOfflinePin": "{device} {when} tarihinden beri çevrimdışı. Kilitliyse cihazın üzerinde ebeveyn PIN'inizle kilidini açın.",
   "servicePauseSos": "SOS, {device} cihazı çevrimiçiyken çalışmaya devam eder.",
+  "listSeparator": ", ",
+  "servicePauseSosAll": "SOS, şu cihazlar çevrimiçiyken çalışmaya devam eder: {devices}.",
   "servicePauseCtaPayment": "Ödemeyi güncelle",
   "servicePauseCtaStorePaused": "Aboneliği aç"
 }

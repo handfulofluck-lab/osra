@@ -114,13 +114,15 @@
   "servicePauseBodyEnded": "Protection stops on {when}. After that, limits, blocking, location and alerts no longer work on your children's devices. The devices stay paired and nothing is deleted.",
   "servicePauseOwnerEnded": "Resubscribe in the OSRA app to keep protection on.",
   "servicePauseCoParentEnded": "Ask the family owner to resubscribe to keep protection on.",
-  "servicePauseUnlockPin": "If {device} is locked and can't get online, unlock it with your parent PIN on the device.",
   "servicePauseLeave": "If you don't want to use OSRA any more: you never have to pay to remove it. First, in the OSRA app, open the device's menu, tap Remove device and confirm. Then, on the child's device:",
   "servicePauseLeaveAndroid": "Android: open Settings, then Apps, choose OSRA Kids and tap Uninstall.",
   "servicePauseLeaveIos": "iPhone: hold the OSRA Kids icon, tap Remove App, then Delete App. If the iPhone asks for a parent, approve it with your Apple Account.",
   "servicePauseLeaveWindows": "Windows: open Settings, then Apps, choose OSRA Kids and select Uninstall.",
   "servicePauseOffline": "{device} has been offline since {when}. If it's locked, it stays locked until it's online again.",
+  "servicePauseOfflinePin": "{device} has been offline since {when}. If it's locked, unlock it with your parent PIN on the device.",
   "servicePauseSos": "SOS still works on {device} when it's online.",
+  "listSeparator": ", ",
+  "servicePauseSosAll": "SOS still works when these devices are online: {devices}.",
   "servicePauseCtaPayment": "Update payment",
   "servicePauseCtaStorePaused": "Open subscription"
 }
