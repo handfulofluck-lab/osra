@@ -13,7 +13,7 @@ import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../dashboard/home_p07_screen.dart'
-    show computeHomeTimeSummary, selectPrimaryHomeDevice;
+    show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
@@ -324,17 +324,23 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // Not the server's `bonusMinutesToday`: it is a running total that never resets (#1700).
     final stDevices = overview?.devicesFor(_childId) ?? const <Device>[];
     final primaryDevice = selectPrimaryHomeDevice(stDevices);
-    final primaryHistory = primaryDevice != null
-        ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
-            const <DeviceCommand>[])
-        : const <DeviceCommand>[];
+    final historyAsync = primaryDevice != null
+        ? ref.watch(deviceCommandHistoryProvider(primaryDevice.id))
+        : null;
+    // The home card's own tests for "can this number be shown as true" (#1929): a usage day that has
+    // passed, or rules or extra time that failed to load, must not become "left today" here while
+    // the home card says that the figure isn't available.
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
       usageDay: child.screenTimeUsageDay,
       rules: rules,
       now: ref.watch(clockProvider)(),
       utcOffsetMinutes: overview?.family.utcOffsetMinutes,
-      primaryDeviceHistory: primaryHistory,
+      primaryDeviceHistory: historyAsync?.valueOrNull ?? const <DeviceCommand>[],
+      amountValid: child.screenTimeTodayMinutesValid,
+      rulesKnown: rulesAsync.hasValue && !rulesAsync.hasError,
+      bonusHistoryKnown:
+          historyAsync == null || (historyAsync.hasValue && !historyAsync.hasError),
     );
     // A stored or granted limit at or above 1440 is No limit, exactly as the child and the home card
     // read it.
@@ -356,7 +362,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
-      _TodayRing(used: timeSummary.usedMinutes, limit: limit),
+      _TodayRing(summary: timeSummary),
       const SizedBox(height: AppSpace.sm),
       Card(
         child: Padding(
@@ -559,19 +565,36 @@ class _ChildChips extends StatelessWidget {
 }
 
 class _TodayRing extends StatelessWidget {
-  final int used;
-  final int limit;
-  const _TodayRing({required this.used, required this.limit});
+  final HomeTimeSummary summary;
+  const _TodayRing({required this.summary});
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final used = summary.usedMinutes;
+    final effective = summary.effectiveLimitMinutes;
+    // Only a limit that is known, and measured against a known amount, gets a ring and "left".
+    final limit = summary.amountAvailable && summary.limitAvailable && effective < kNoLimitMinutes
+        ? effective
+        : 0;
+    // A grant for the rest of today is not "no daily limit is set": the stored limit is back tomorrow.
+    final liftedToday = effective >= kNoLimitMinutes && summary.baseLimitMinutes < kNoLimitMinutes;
+    final limitLine = !summary.limitAvailable
+        ? l10n.homeLimitUnavailable
+        : liftedToday
+            ? l10n.homeNoLimitToday
+            : effective <= 0 || effective >= kNoLimitMinutes
+                ? l10n.stNoLimitSet
+                : l10n.homeLimitOnly(formatScreenMinutes(l10n, effective));
     final String headline;
     final String detail;
-    if (limit <= 0) {
+    if (!summary.amountAvailable) {
+      headline = l10n.homeRecordedUnavailable;
+      detail = limitLine;
+    } else if (limit <= 0) {
       headline = l10n.stUsedToday(formatScreenMinutes(l10n, used));
-      detail = l10n.stNoLimitSet;
+      detail = limitLine;
     } else if (used <= limit) {
       headline = l10n.stLeftToday(formatScreenMinutes(l10n, limit - used));
       detail = l10n.stUsedOf(formatScreenMinutes(l10n, used), formatScreenMinutes(l10n, limit));
@@ -607,6 +630,16 @@ class _TodayRing extends StatelessWidget {
             Text(headline, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpace.xxs),
             Text(detail, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            if (summary.amountAvailable) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                l10n.insightsRecordedMayBeIncomplete,
+                key: const ValueKey('screenTimeCaveat'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
       ),
