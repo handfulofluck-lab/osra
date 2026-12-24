@@ -87,7 +87,9 @@ class FittingLabel extends StatelessWidget {
 
   /// Width of a field that fills an [AlertDialog] with Flutter's usual margins.
   static double dialogFieldWidth(BuildContext context) =>
-      math.max(0, MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal - 2 * 40 - 2 * AppSpace.xl);
+      math.max(0, MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal -
+          (DialogTheme.of(context).insetPadding ?? const EdgeInsets.symmetric(horizontal: 40)).horizontal -
+          2 * AppSpace.xl);
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +151,31 @@ class FittingDropdown<T> extends StatelessWidget {
       ),
       items: items,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// Gives dialogs the width a large text needs: from 130 % text up, a dialog leaves 12 beside it instead of 40.
+///
+/// On a small phone the usual margins leave so little room that single words split in the middle.
+class LargeTextTheme extends StatelessWidget {
+  const LargeTextTheme({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+    return Theme(
+      data: large
+          ? theme.copyWith(
+              dialogTheme: theme.dialogTheme.copyWith(
+                insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
+              ),
+            )
+          : theme,
+      child: child,
     );
   }
 }

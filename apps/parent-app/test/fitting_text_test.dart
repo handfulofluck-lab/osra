@@ -231,4 +231,35 @@ void main() {
       });
     }
   });
+
+  group('LargeTextTheme', () {
+    Future<(double, double)> dialogWidths(WidgetTester tester, double scale) async {
+      late double field;
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Builder(builder: (c) {
+            field = FittingLabel.dialogFieldWidth(c);
+            return const Scaffold(body: AlertDialog(content: SizedBox(width: 5000, child: TextField())));
+          }),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      return (tester.getSize(find.byType(TextField)).width, field);
+    }
+
+    testWidgets('large text gives a dialog more width, and a field there knows it', (tester) async {
+      final (width, field) = await dialogWidths(tester, 2);
+      // Breaks when the dialog keeps its usual margins.
+      expect(width, 320 - 2 * 12 - 2 * 24);
+      // Breaks when `dialogFieldWidth` counts Flutter's margins instead of the theme's.
+      expect(field, width);
+    });
+
+    testWidgets('normal text keeps the usual margins', (tester) async {
+      // Breaks when every text size gets the wide dialog.
+      expect(await dialogWidths(tester, 1), (192.0, 192.0));
+    });
+  });
 }
