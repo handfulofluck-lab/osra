@@ -1021,6 +1021,7 @@ class RuleSet {
   final List<AppGroupRule> appGroupRules;
   final DateTime? updatedAt;
   final int? rulesVersion;
+  final String? socialMonitoringOrigin;
 
   const RuleSet({
     this.id = '',
@@ -1035,6 +1036,7 @@ class RuleSet {
     this.appGroupRules = const [],
     this.updatedAt,
     this.rulesVersion,
+    this.socialMonitoringOrigin,
   });
 
   factory RuleSet.fromJson(Map<String, dynamic> json) {
@@ -1073,6 +1075,7 @@ class RuleSet {
       ],
       updatedAt: DateTime.tryParse(_str(root['updatedAt'])),
       rulesVersion: root['rulesVersion'] is num ? _int(root['rulesVersion']) : null,
+      socialMonitoringOrigin: _strOrNull(root['socialMonitoringOrigin']),
     );
   }
 

@@ -191,6 +191,9 @@ String saveErrorText(AppLocalizations l10n, Object error) {
   if (error is DioException && isNetworkDioError(error)) {
     return l10n.saveFailed;
   }
+  if (error is DioException && error.response?.statusCode == 429) {
+    return l10n.mfaTooManyAttempts;
+  }
   return l10n.saveFailedServer;
 }
 
