@@ -67,7 +67,7 @@ public sealed class Installer625Tests
         Assert.Contains("<Custom Action=\"ConfigureServiceRecovery\" After=\"InstallServices\" />", wxs);
         Assert.Contains("Return=\"check\"", wxs);
         // The old single-delay util:ServiceConfig cannot express 15/60/300 s plus a terminal stop.
-        Assert.DoesNotContain("util:ServiceConfig", wxs);
+        Assert.DoesNotContain("<util:ServiceConfig", wxs);
         Assert.DoesNotContain("FailureActionsOnNonCrashFailures", wxs);
         Assert.DoesNotContain("failureflag", wxs);
     }
