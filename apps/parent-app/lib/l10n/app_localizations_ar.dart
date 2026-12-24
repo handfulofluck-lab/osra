@@ -6221,6 +6221,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playProtectAnimDone => 'تم التحديث';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'فُتح القفل برمز الوالدين';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return 'فُتح قفل $device برمز الوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
 
   @override

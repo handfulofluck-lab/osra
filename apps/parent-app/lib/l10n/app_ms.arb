@@ -1585,6 +1585,8 @@
   "playProtectAnimScan": "Imbasan Play Protect",
   "playProtectAnimInstallAnyway": "Pasang juga",
   "playProtectAnimDone": "Dikemas kini",
+  "alertTitleUnlockedByParentPin": "Dibuka dengan PIN ibu bapa",
+  "alertBodyUnlockedByParentPin": "{device} telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.",
   "alertTitleUnpairedByParentPin": "Telefon terputus sambungan",
   "alertBodyUnpairedByParentPin": "Telefon {childName} telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.",
   "socialAppSecondCopy": "{app} (salinan kedua)",

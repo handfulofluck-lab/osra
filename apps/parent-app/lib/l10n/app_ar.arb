@@ -2145,6 +2145,8 @@
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
   "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnlockedByParentPin": "فُتح القفل برمز الوالدين",
+  "alertBodyUnlockedByParentPin": "فُتح قفل {device} برمز الوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.",
   "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
   "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
   "socialAppSecondCopy": "{app} (النسخة الثانية)",

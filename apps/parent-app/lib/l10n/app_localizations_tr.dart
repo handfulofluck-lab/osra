@@ -5902,6 +5902,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get playProtectAnimDone => 'Güncellendi';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Ebeveyn PIN\'iyle açıldı';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
 
   @override

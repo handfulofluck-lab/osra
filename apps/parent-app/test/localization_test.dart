@@ -862,6 +862,7 @@ void main() {
         'device_admin_removed',
         'protection_screen_opened',
         'parent_pin_locked',
+        'unlocked_by_parent_pin',
         'content_filter_disconnected',
         'proxy_failed',
         'private_dns_bypass',

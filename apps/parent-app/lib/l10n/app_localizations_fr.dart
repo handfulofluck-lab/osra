@@ -5967,6 +5967,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playProtectAnimDone => 'Mis à jour';
 
   @override
+  String get alertTitleUnlockedByParentPin =>
+      'Déverrouillé avec le code parental';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device a été déverrouillé avec le code parental. Si aucun parent ne l’a fait, changez le code.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
 
   @override

@@ -103,6 +103,32 @@ void main() {
     }
   });
 
+  // #2024. Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
+  test('a phone opened with the parent PIN names the phone in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyUnlockedByParentPin',
+      bodyParams: const {'model': 'SM-F721B'},
+      extraMeta: const {'type': 'unlocked_by_parent_pin'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('SM-F721B'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'unlocked_by_parent_pin');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyUnlockedByParentPin');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
+  });
+
   test('formatGeneralAlertBody localizes every new #1619 parameterless key across all 7 locales with zero English leak', () {
     const cases = <(String, String)>[
       ('app_blocked', 'alertBodyAppBlocked'),

@@ -5869,6 +5869,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playProtectAnimDone => 'Updated';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Unlocked with the parent PIN';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Phone disconnected';
 
   @override
