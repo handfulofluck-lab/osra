@@ -81,6 +81,10 @@ resource "terraform_data" "production_guard" {
       error_message = "production: base must provide a certificate and a hosted zone (HTTPS only)."
     }
     precondition {
+      condition     = !var.api_service_enabled || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
+      error_message = "production: the team's proof ended on 2 January 2027 (#637, 7987766708). The API may run again only behind the closed exit, or after a new ruling."
+    }
+    precondition {
       condition     = startswith(var.region, "eu-")
       error_message = "production: region must be an EU region (ADR-0030: eu-central-1)."
     }

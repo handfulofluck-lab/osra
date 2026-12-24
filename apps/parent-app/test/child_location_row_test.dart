@@ -15,7 +15,7 @@ import 'frame_capture.dart';
 import 'test_app.dart';
 
 const _child = Child(
-    id: 'child-1', familyId: 'family-1', displayName: 'Alex', birthYear: 2014);
+    id: 'child-1', familyId: 'family-1', displayName: 'Alex');
 
 Geofence _place(String label, {double radius = 100, double latitude = 34}) =>
     Geofence(
