@@ -296,9 +296,7 @@
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
     <string name="onboarding_progress_complete">All done. Your phone is protected.</string>
     <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
-    <string name="onboarding_capture_notifications">This build captures messages from the screen only. The sideloaded Full build adds notification capture.</string>
-    <string name="onboarding_capture_call_sms">This build captures messages from the screen only. The sideloaded Full build adds call and SMS capture.</string>
-    <string name="onboarding_capture_both">This build captures messages from the screen only. The sideloaded Full build adds notification and call and SMS capture.</string>
+    <string name="onboarding_capture_screen_only">This build captures messages from the screen only.</string>
 
     <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
          in the middle of that message stays English on purpose: the sweep holds the phone's own menu names

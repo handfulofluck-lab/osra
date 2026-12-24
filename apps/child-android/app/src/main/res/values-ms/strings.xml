@@ -217,9 +217,7 @@
     <string name="onboarding_grant_notification_why">Membaca pemberitahuan daripada apl yang dipantau untuk imbasan keselamatan.</string>
     <string name="onboarding_progress">%1$s daripada %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Telefon anda dilindungi.</string>
-    <string name="onboarding_capture_notifications">Binaan ini hanya merakam mesej daripada skrin. Binaan Penuh yang dipasang terus menambah rakaman pemberitahuan.</string>
-    <string name="onboarding_capture_call_sms">Binaan ini hanya merakam mesej daripada skrin. Binaan Penuh yang dipasang terus menambah rakaman panggilan dan SMS.</string>
-    <string name="onboarding_capture_both">Binaan ini hanya merakam mesej daripada skrin. Binaan Penuh yang dipasang terus menambah rakaman pemberitahuan serta panggilan dan SMS.</string>
+    <string name="onboarding_capture_screen_only">Binaan ini hanya merakam mesej daripada skrin.</string>
     <string name="admin_parent_removal_note">Perlindungan telah dialih keluar menggunakan PIN ibu bapa. Ketik Aktifkan pentadbir peranti untuk menghidupkannya semula.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat didayakan</string>
     <string name="admin_stale_body">Helaian sistem ditutup tanpa mengaktifkan apa-apa. Lapisan Samsung Knox masih menyenaraikan OSRA sebagai pentadbir, jadi sistem menolak pengaktifan dengan mesej \"Admin is already added\".</string>

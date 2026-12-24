@@ -132,15 +132,16 @@ class OnboardingPolicyTest {
 
     /** ADR-0021 B3: a build that cannot capture something says so, next to the grants. */
     @Test
-    fun `the capture notice names exactly what this build cannot do`() {
+    fun `the capture notice appears whenever this build misses a capture path`() {
         assertNull(OnboardingPolicy.captureNotice(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
-        val play = OnboardingPolicy.captureNotice(notificationCaptureAvailable = false, callSmsCaptureAvailable = false)
-        assertNotNull(play)
-        assertTrue(play!!.contains("notification"))
-        assertTrue(play.contains("call and SMS"))
-        val listenerOnly = OnboardingPolicy.captureNotice(notificationCaptureAvailable = false, callSmsCaptureAvailable = true)
-        assertTrue(listenerOnly!!.contains("notification"))
-        assertFalse(listenerOnly.contains("call and SMS"))
+        assertNull(OnboardingPolicy.captureNoticeRes(notificationCaptureAvailable = true, callSmsCaptureAvailable = true))
+        for ((notifications, callSms) in listOf(false to false, false to true, true to false)) {
+            assertEquals(
+                "This build captures messages from the screen only.",
+                OnboardingPolicy.captureNotice(notifications, callSms),
+            )
+            assertEquals(R.string.onboarding_capture_screen_only, OnboardingPolicy.captureNoticeRes(notifications, callSms))
+        }
     }
 
     @Test
