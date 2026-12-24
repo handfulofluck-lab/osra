@@ -26,7 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<GoRouter> pump(WidgetTester tester, {required Size size, String lang = 'en', double scale = 1, bool dark = false}) async {
+  Future<GoRouter> pump(WidgetTester tester, {required Size size, String lang = 'en', double scale = 1, bool dark = false, String? name}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -40,7 +40,7 @@ void main() {
     ]);
     addTearDown(router.dispose);
     final rtl = lang == 'ar' || lang == 'ur';
-    final api = FakeApiClient(standardRoutes(familyMe: familyMeTwoChildren(alexName: rtl ? 'سارة' : 'Sara')));
+    final api = FakeApiClient(standardRoutes(familyMe: familyMeTwoChildren(alexName: name ?? (rtl ? 'سارة' : 'Sara'))));
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: RepaintBoundary(
@@ -142,5 +142,33 @@ void main() {
         });
       }
     }
+  }
+
+  // About 30 letters: too long for the top bar, so the whole name stands in the card on Overview.
+  const longNames = {'en': 'Alexandra Maria Papadopoulos-Lee', 'ar': 'عبد الرحمن محمد عبد العزيز السويدي'};
+  for (final MapEntry(key: lang, value: name) in longNames.entries) {
+    testWidgets('$lang: a long name is whole in the Overview card', (tester) async {
+      debugDisableShadows = false;
+      await pump(tester, size: const Size(360, 1000), lang: lang, name: name);
+      final inCard = find.descendant(of: find.byKey(const ValueKey('overviewNameCard')), matching: find.text(name));
+      expect(tester.renderObject<RenderParagraph>(inCard).didExceedMaxLines, isFalse);
+      await maybeCaptureFrame(tester, 'child-top-$lang-long-name-360.png');
+      debugDisableShadows = true;
+    });
+  }
+
+  // Urdu words are short enough for one row at this width; Turkish and Malay need two.
+  for (final MapEntry(key: lang, value: shape) in const {
+    'tr': ChildShortcutsShape.grid,
+    'ms': ChildShortcutsShape.grid,
+    'ur': ChildShortcutsShape.row,
+  }.entries) {
+    testWidgets('$lang at 360 px: ${shape.name}', (tester) async {
+      debugDisableShadows = false;
+      await pump(tester, size: const Size(360, 800), lang: lang);
+      expect(ChildShortcutsLayout.of(tester.element(find.byType(ChildShortcutsBar))).shape, shape);
+      await maybeCaptureFrame(tester, 'child-top-$lang-360.png');
+      debugDisableShadows = true;
+    });
   }
 }
