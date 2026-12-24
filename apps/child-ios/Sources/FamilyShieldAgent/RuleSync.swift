@@ -393,6 +393,14 @@ public enum RuleSyncer {
     public static var inForceChanged: () async -> Void = {}
     /// Set by the app: refreshes again after an apply that was given up on returned after all, once per app start.
     public static var retryAfterStall: () -> Void = {}
+    /// Set by the app: clears what a late apply wrote on a phone that was unpaired while iOS held the call.
+    public static var clearAfterStall: () -> Void = {}
+
+    /// An apply that was given up on has returned. Every late end is checked; only a paired phone uses up the retry.
+    private static func endedLate(_ runner: ApplyRunner) {
+        guard AgentIdentityStore.load() != nil else { return clearAfterStall() }
+        if runner.takeRetry() { retryAfterStall() }
+    }
 
     private static func setApplyOwed(_ owed: Bool) async {
         let changed = RuleStore.applyOwed() != owed
@@ -446,7 +454,7 @@ public enum RuleSyncer {
             RefreshTrace.begin()
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
-                    try await runner.run(within: applyWithin, endedLate: { retryAfterStall() }) {
+                    try await runner.run(within: applyWithin, endedLate: { endedLate(runner) }) {
                         RefreshTrace.note(.applyStarted)
                         try applying(rules)
                     }

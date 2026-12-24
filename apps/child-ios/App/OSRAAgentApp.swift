@@ -65,11 +65,8 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
         CommandDrainer.settleScreenTime = { [start = screenTimeStart] in await start.settle() }
         RuleSyncer.inForceChanged = { await LocationController.shared.reportGrant() }
-        RuleSyncer.retryAfterStall = {
-            // The phone may have been unpaired while iOS held the call.
-            if AgentIdentityStore.load() == nil { ScreenTimeController().clearRules() }
-            Task { await RuleSyncer.syncNow() }
-        }
+        RuleSyncer.clearAfterStall = { ScreenTimeController().clearRules() }
+        RuleSyncer.retryAfterStall = { Task { await RuleSyncer.syncNow() } }
         screenTimeObservation = AuthorizationCenter.shared.$authorizationStatus
             .removeDuplicates()
             .dropFirst()

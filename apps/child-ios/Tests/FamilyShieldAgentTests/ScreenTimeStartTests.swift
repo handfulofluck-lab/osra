@@ -22,6 +22,10 @@ final class ScreenTimeStartTests: XCTestCase {
         AgentIdentityStore.clear()
         RuleStore.clear()
         StubProtocol.reset()
+        pair()
+    }
+
+    private func pair() {
         XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
             apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
             childId: "child-1", familyId: "fam-1", hmacSecret: "hmac")))
@@ -200,23 +204,31 @@ final class ScreenTimeStartTests: XCTestCase {
         XCTAssertFalse(RuleStore.applyOwed())
     }
 
-    /// Ahmed: if every apply ends late, the extra refresh happens once, not in a loop.
-    func testOnlyTheFirstLateEndRefreshesAgain() async throws {
+    /// If every apply ends late, a paired phone refreshes again once, not in a loop. An unpaired phone is cleaned up
+    /// after every late end, and that does not use up the refresh.
+    func testLateEndsRefreshOnceAndAlwaysCleanUp() async {
+        StubProtocol.response = (200, rules)
         let runner = ApplyRunner()
-        let retries = Order()
-        for _ in 1...2 {
+        let done = Order()
+        RuleSyncer.retryAfterStall = { done.add("refreshed") }
+        RuleSyncer.clearAfterStall = { done.add("cleaned up") }
+        defer {
+            RuleSyncer.retryAfterStall = {}
+            RuleSyncer.clearAfterStall = {}
+        }
+        for unpaired in [true, false, false, true, true] {
+            pair()
             let stuck = DispatchSemaphore(value: 0)
-            do {
-                try await runner.run(within: 0.1, endedLate: { retries.add("retry") }) { stuck.wait() }
-                XCTFail("the apply was not given up on")
-            } catch {
-                XCTAssertEqual(error as? ApplyRunner.Failure, .stalled)
-            }
+            _ = await RuleSyncer.syncNow(client: RuleSyncClient(session: StubProtocol.session), refreshHelplines: false,
+                                         apply: { _ in stuck.wait() }, runner: runner, applyWithin: 0.1,
+                                         reportApplied: { _, _ in 202 })
+            XCTAssertTrue(RefreshTrace.stages().contains("apply_stalled"))
+            if unpaired { AgentIdentityStore.clear() }
             stuck.signal()
             // Longer than the late end needs to report itself.
-            try await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
         }
-        XCTAssertEqual(retries.names, ["retry"])
+        XCTAssertEqual(done.names, ["cleaned up", "refreshed", "cleaned up", "cleaned up"])
     }
 
     /// Two refreshes at once: the second waits, and its rules are the ones written last.
