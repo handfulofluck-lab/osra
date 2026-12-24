@@ -51,7 +51,9 @@ internal object SosCountdownNotice {
         )
         val cancel = PendingIntent.getBroadcast(
             context, NOTIFICATION_ID,
-            Intent(context, CancelReceiver::class.java).putExtra(EXTRA_KEY, dedupeKey), flags,
+            Intent(context, CancelReceiver::class.java).putExtra(EXTRA_KEY, dedupeKey)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND), // Seconds count: not behind the background broadcasts.
+            flags,
         )
         manager.notify(
             NOTIFICATION_ID,
@@ -76,6 +78,7 @@ internal object SosCountdownNotice {
         override fun onReceive(context: Context, intent: Intent) {
             // Only on the unlocked phone: whoever holds a locked one can't stop it.
             if (context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
+            Log.i(TAG, "cancelled from the notice")
             remove(context)
             val pending = goAsync()
             SosCountdown.cancelFromNotice(context, intent.getStringExtra(EXTRA_KEY)) { pending.finish() }

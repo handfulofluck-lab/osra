@@ -389,6 +389,8 @@ class EmergencyScreensInstrumentedTest {
         val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
         assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
         assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
+        // Android ignores taps on a notification that has just slid in for 0.7 seconds.
+        SystemClock.sleep(700L)
         cancel.click()
         // The saved press would go out ten seconds after it.
         SystemClock.sleep(14_000L)
