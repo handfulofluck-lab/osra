@@ -90,6 +90,11 @@ mock_provider "aws" {
       public_ip = "198.51.100.10"
     }
   }
+  mock_resource "aws_service_discovery_service" {
+    defaults = {
+      arn = "arn:aws:servicediscovery:eu-central-1:000000000000:service/srv-test"
+    }
+  }
   mock_resource "aws_ecs_task_definition" {
     defaults = {
       arn = "arn:aws:ecs:eu-central-1:000000000000:task-definition/test:1"
@@ -101,6 +106,8 @@ mock_provider "random" {}
 
 # Every run gets the e-mail settings production requires (#781 review); runs override what they test.
 variables {
+  # Production refuses to run the API after the team's proof (dns_allow_list.tf). The tests must not fail then.
+  test_plan_time = "2026-12-28T08:00:00Z"
   app_public_url = "https://app.example.test"
   email_provider = "ses"
   email_from     = "OSRA <no-reply@example.test>"
@@ -126,6 +133,8 @@ override_data {
       execution_role_name            = "test-execution"
       api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
       redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+      ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+      ai_release_bucket              = "osra-production-ai-releases-000000000000"
     }
   }
 }
@@ -1115,6 +1124,13 @@ run "production_settings" {
     assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
   }
 
+  assert {
+    condition = (
+      length(aws_ecs_service.ai_engine) == 0 && length(aws_vpc_endpoint.ai_engine) == 0 && length(aws_subnet.ai_engine) == 0 &&
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "AI_ENGINE_URL")
+    )
+    error_message = "without ai_engine, no AI service and no address for one"
+  }
   assert {
     condition = (
       aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task" &&
@@ -2730,4 +2746,440 @@ run "staging_sms_refuses_other_sms_region" {
   }
 
   expect_failures = [var.staging_sms]
+}
+
+run "production_ai_engine_is_private_and_pinned" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = (
+      length(aws_route_table.ai_engine[0].route) == 0 &&
+      aws_ecs_service.ai_engine[0].network_configuration[0].assign_public_ip == false &&
+      toset(aws_ecs_service.ai_engine[0].network_configuration[0].subnets) == toset(aws_subnet.ai_engine[*].id)
+    )
+    error_message = "the AI service must run in subnets with no route out of the VPC"
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.ai_engine_from_api[0].referenced_security_group_id == aws_security_group.api.id &&
+      aws_vpc_security_group_egress_rule.ai_engine_to_endpoints[0].cidr_ipv4 == null &&
+      aws_vpc_security_group_egress_rule.ai_engine_to_s3[0].cidr_ipv4 == null
+    )
+    error_message = "only the API may call the AI service, and it may call only the private AWS endpoints"
+  }
+  assert {
+    condition = jsondecode(aws_iam_role_policy.ai_engine_task[0].policy).Statement == [{
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = ["arn:aws:s3:::osra-production-ai-releases-000000000000/own-model/*"]
+    }]
+    error_message = "the AI service may read released models and nothing else (no Bedrock, ADR-0077 D1)"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_vpc_endpoint.ai_engine)) == toset(["ecr.api", "ecr.dkr", "logs"]) &&
+      length(aws_vpc_endpoint.staging_qa_bedrock) == 0
+    )
+    error_message = "production must have no Bedrock endpoint"
+  }
+  assert {
+    condition = (
+      jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].image == "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" &&
+      strcontains(jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].healthCheck.command[3], "/health/ready") &&
+      { for x in jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].environment : x.name => x.value } == {
+        OSRA_DEPLOYMENT_SCOPE   = "production"
+        OSRA_AI_RELEASE         = "release-test.json"
+        OSRA_AI_RELEASE_SHA256  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        OSRA_AI_APPROVAL_SHA256 = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        OSRA_AI_RELEASE_BUCKET  = "osra-production-ai-releases-000000000000"
+      }
+    )
+    error_message = "the AI task must run a pinned image and release, and count as healthy only when its models have proved themselves"
+  }
+  assert {
+    condition = (
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AI_ENGINE_URL"]) == "http://ai.osra-production.internal:8000" &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_AI_ACCEPTED_CONFIG_SHA256"]) == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    )
+    error_message = "the API must get the private address and the serving configurations it accepts"
+  }
+  # The whole list, so a new name fails this test until someone changes it here on purpose.
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "with both push settings off, production may look up only the reviewed names and no push provider (ADR-0077 D1)"
+  }
+  assert {
+    condition = (
+      aws_route53_resolver_firewall_rule.allow[0].action == "ALLOW" &&
+      aws_route53_resolver_firewall_rule.block[0].action == "BLOCK" &&
+      aws_route53_resolver_firewall_rule.allow[0].priority < aws_route53_resolver_firewall_rule.block[0].priority &&
+      aws_route53_resolver_firewall_domain_list.everything[0].domains == toset(["*"]) &&
+      aws_route53_resolver_firewall_config.main[0].firewall_fail_open == "DISABLED" &&
+      aws_route53_resolver_firewall_rule_group_association.main[0].vpc_id == aws_vpc.main.id
+    )
+    error_message = "every other name must be refused, also when the DNS firewall itself fails"
+  }
+  assert {
+    condition = (
+      aws_appautoscaling_scheduled_action.team_proof_ends[0].schedule == "at(2027-01-02T23:59:00)" &&
+      aws_appautoscaling_scheduled_action.team_proof_ends[0].timezone == "Asia/Dubai" &&
+      tonumber(aws_appautoscaling_scheduled_action.team_proof_ends[0].scalable_target_action[0].max_capacity) == 0
+    )
+    error_message = "the API must stop by itself when the team's proof ends"
+  }
+}
+
+run "production_dns_list_adds_google_push_only_when_on" {
+  command = apply
+
+  variables {
+    push_enabled             = true
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "oauth2.googleapis.com", "fcm.googleapis.com",
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "Android push adds its two names and nothing else (ADR-0077 D1)"
+  }
+}
+
+run "production_dns_list_adds_apple_push_only_when_on" {
+  command = apply
+
+  variables {
+    apns_enabled             = true
+    apns_key_id              = "KEY1234567"
+    apns_team_id             = "TEAM123456"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = setsubtract(aws_route53_resolver_firewall_domain_list.allowed[0].domains, [
+      aws_db_instance.main.address, aws_elasticache_replication_group.main.primary_endpoint_address,
+      ]) == toset([
+      "api.push.apple.com",
+      "email.eu-central-1.amazonaws.com", "secretsmanager.eu-central-1.amazonaws.com", "logs.eu-central-1.amazonaws.com",
+      "api.ecr.eu-central-1.amazonaws.com", "000000000000.dkr.ecr.eu-central-1.amazonaws.com",
+      "prod-eu-central-1-starport-layer-bucket.s3.eu-central-1.amazonaws.com",
+      "ai.osra-production.internal", "osra-production-ai-releases-000000000000.s3.eu-central-1.amazonaws.com",
+    ])
+    error_message = "Apple push adds its own name and nothing else (ADR-0077 D1)"
+  }
+}
+
+run "production_ai_engine_must_be_accepted_by_the_api" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"]
+    }
+  }
+
+  expect_failures = [var.ai_engine]
+}
+
+run "staging_dns_is_not_filtered" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_route53_resolver_firewall_rule_group_association.main) == 0 && length(aws_route53_resolver_query_log_config.main) == 0
+    error_message = "the DNS allow-list is production's only; staging still reaches its evaluation providers"
+  }
+}
+
+run "production_api_cannot_return_after_the_team_proof" {
+  command = plan
+
+  variables {
+    test_plan_time           = "2027-01-02T20:00:00Z"
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "production_ai_engine_without_an_approval_serves_nothing" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.ai_engine[0].desired_count == 0 &&
+      !contains([for x in jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].environment : x.name], "OSRA_AI_APPROVAL_SHA256")
+    )
+    error_message = "an unapproved release may only be proved in a one-off task, never served"
+  }
+}
+
+run "staging_refuses_the_production_ai_engine" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [var.ai_engine]
 }
