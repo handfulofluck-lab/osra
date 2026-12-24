@@ -23,7 +23,7 @@ E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
-  other*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromSosWithoutDark,$E#homeFromLock; max=20 ;;
+  other*) rows=$E#anotherAppEndsTheWaitForTheDialer; max=6 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
   dark*) rows=$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile; max=24 ;;
   aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
@@ -47,8 +47,8 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
     echo "FAILED $t | $s" | cut -c1-1500
     echo "LOG BEGIN $n $t"
     awk -v r=" started: $t(" -v e=" finished: $t(" '{l[NR]=$0} index($0,r){b=NR} index($0,e){z=NR} END{if(!b)exit; if(!z)z=NR; for(i=b;i<=z;i++)print l[i]}' log.txt \
-      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
+      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -1500
     echo "LOG END $n $t"
-  done < <(cat failed.txt; [ $n -le 2 ] && printf "homeRightAfterDarkGetsNoWait\tpassed or not\nhomeFromSosWithoutDark\tpassed or not\nhomeFromLock\tpassed or not\n")
+  done < <(printf "anotherAppEndsTheWaitForTheDialer\\tall rounds\\n")
 done
 echo "ATTEMPTS $n"
