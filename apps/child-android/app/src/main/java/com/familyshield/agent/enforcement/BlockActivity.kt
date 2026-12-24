@@ -1,5 +1,9 @@
 package com.familyshield.agent.enforcement
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.familyshield.agent.R
 import com.familyshield.agent.data.WindowKind
 import com.familyshield.agent.data.WindowReason
@@ -440,6 +444,17 @@ class BlockActivity : ComponentActivity() {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrNull()
 
+    /** Launcher icons already read, because the copy is built again each time the screen draws. */
+    private val appIcons = HashMap<String, ImageBitmap?>()
+
+    private fun appIcon(pkg: String): ImageBitmap? = appIcons.getOrPut(pkg) {
+        runCatching {
+            packageManager.getApplicationIcon(pkg)
+                .toBitmap(APP_ICON_PX, APP_ICON_PX, Bitmap.Config.ARGB_8888)
+                .asImageBitmap()
+        }.getOrNull()
+    }
+
     private fun goHome() {
         session.clearDebouncePackage()?.let { pkg ->
             runCatching { appBlocker.clearDebounce(pkg) }
@@ -676,6 +691,7 @@ class BlockActivity : ComponentActivity() {
                         packageId = pkg,
                         label = BlockExplainPolicy.ltrIsolate(resolved),
                         badge = alwaysOpenBadge,
+                        icon = appIcon(pkg),
                     ),
                 )
             }
@@ -741,6 +757,7 @@ class BlockActivity : ComponentActivity() {
             brandLabel = getString(R.string.brand_header),
             reasonPill = reasonPill,
             monogram = monogram,
+            appIcon = appIcon(request.packageId),
             headline = getString(R.string.c02_paused_title, isolatedApp),
             subtitle = subtitle,
             backAgainLabel = getString(R.string.c02_back_again_label),
@@ -767,6 +784,9 @@ class BlockActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Sharp at the 84 dp the paused app is drawn at. */
+        private const val APP_ICON_PX = 256
+
         /** Intent extra: the package that was blocked. */
         const val EXTRA_PACKAGE: String = "package"
 

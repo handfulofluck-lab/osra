@@ -60,7 +60,9 @@ import androidx.core.view.WindowCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.ui.brand.OsraBedtimePicture
 import com.familyshield.agent.ui.brand.OsraBrandBlock
+import com.familyshield.agent.ui.brand.OsraButtonIcon
 import com.familyshield.agent.ui.brand.OsraEmergencyNoteBox
 import com.familyshield.agent.ui.brand.OsraSloganFooter
 import com.familyshield.agent.ui.brand.OsraStateBadge
@@ -71,6 +73,8 @@ import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 import com.familyshield.agent.enforcement.AndroidPackageFacts
+import com.familyshield.agent.enforcement.BedtimeLockPolicy
+import com.familyshield.agent.enforcement.BlockExplainPolicy
 import com.familyshield.agent.enforcement.KeyguardPolicy
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockScreenPolicy
@@ -78,6 +82,7 @@ import com.familyshield.agent.enforcement.LockPeriodTracker
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.DeviceUnlinker
 import dagger.hilt.android.EntryPointAccessors
+import java.time.ZonedDateTime
 
 /** Launchable always-allowed app shortcut shown on [LockActivity] when the device is locked (#1183, #1305 item 1). */
 data class AlwaysAllowedShortcut(
@@ -158,6 +163,7 @@ object LockSosReturnPolicy {
 class LockActivity : ComponentActivity() {
 
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
+    private val backAtState = mutableStateOf<String?>(null)
     private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val showNoParentNumberDialog = mutableStateOf(false)
 
@@ -242,7 +248,10 @@ class LockActivity : ComponentActivity() {
         // (manual LockState or active scheduled bedtime) is the truth.
         val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
-        else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+        else {
+            allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+            backAtState.value = bedtimeBackAt(decision.mode)
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -280,6 +289,7 @@ class LockActivity : ComponentActivity() {
                     return
                 }
                 allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
+                backAtState.value = bedtimeBackAt(decision.mode)
                 setContent {
                     val darkTheme = isSystemInDarkTheme()
                     SideEffect {
@@ -297,6 +307,7 @@ class LockActivity : ComponentActivity() {
                             Box {
                                 OverlayScreen(
                                     mode = decision.mode,
+                                    backAt = backAtState.value,
                                     alwaysAllowedApps = allowedAppsState.value,
                                     onOpenAllowedApp = ::openAllowedApp,
                                     onEmergencyCall = ::openEmergencyDialer,
@@ -368,6 +379,21 @@ class LockActivity : ComponentActivity() {
         ).map { shortcut ->
             shortcut.copy(icon = loadAppIcon(shortcut.packageId))
         }
+    }
+
+    /** "Back at 07:00" or "Tomorrow at 07:00" for bedtime, in the block screen's words; null for a parent's lock. */
+    private fun bedtimeBackAt(mode: String): String? {
+        if (mode != MODE_BEDTIME) return null
+        // A lock screen without the time is fine; a lock screen that fails to open is not.
+        return runCatching {
+            val rules = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .ruleRepository()
+                .cachedRules()
+            BedtimeLockPolicy.activeWindowEnd(rules, ZonedDateTime.now())?.let { end ->
+                val text = if (end.isTomorrow) R.string.c02_back_at_tomorrow else R.string.c02_back_at_today
+                getString(text, BlockExplainPolicy.ltrIsolate(end.hhMm))
+            }
+        }.getOrNull()
     }
 
     private fun loadAppIcon(packageId: String): ImageBitmap? = runCatching {
@@ -495,6 +521,7 @@ class LockActivity : ComponentActivity() {
 @Composable
 private fun OverlayScreen(
     mode: String,
+    backAt: String? = null,
     alwaysAllowedApps: List<AlwaysAllowedShortcut> = emptyList(),
     onOpenAllowedApp: (String) -> Unit = {},
     onEmergencyCall: () -> Unit = {},
@@ -522,7 +549,7 @@ private fun OverlayScreen(
     }
     // #489: at targetSdk 35 the screen is drawn edge to edge, so in landscape the title sat under the
     // status bar and the cutout. The root keeps its 32 dp and adds whatever the system bars take.
-    // #829 (U30): OsraTheme ground, top brand block, 56 dp state badge, calm non-red call controls,
+    // #829 (U30): OsraTheme ground, top brand block, state badge, calm non-red call controls,
     // tint emergency note box, and hairline + slogan + plain non-clickable osratech.com footer.
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
@@ -541,11 +568,17 @@ private fun OverlayScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = spaces.xl),
+                    .padding(top = spaces.md, bottom = spaces.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OsraStateBadge(iconRes = stateIcon)
-                Spacer(modifier = Modifier.height(spaces.lg))
+                if (mode == LockActivity.MODE_BEDTIME) {
+                    OsraBedtimePicture()
+                } else {
+                    OsraStateBadge(iconRes = stateIcon)
+                }
+                // The larger picture (72 dp, 56 before) is paid for by the space around it, so Emergency call,
+                // Call a parent and SOS stay exactly where they were.
+                Spacer(modifier = Modifier.height(spaces.md))
                 Text(
                     text = stringResource(title),
                     style = MaterialTheme.typography.headlineMedium.copy(
@@ -556,11 +589,10 @@ private fun OverlayScreen(
                 )
                 Spacer(modifier = Modifier.height(spaces.sm))
                 Text(
-                    text = stringResource(subtitle),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = TextDirection.Unspecified,
-                    ),
-                    color = palette.muted,
+                    text = backAt ?: stringResource(subtitle),
+                    style = (if (backAt != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
+                        .copy(textDirection = TextDirection.Unspecified),
+                    color = if (backAt != null) palette.primary else palette.muted,
                     textAlign = TextAlign.Center,
                 )
                 if (alwaysAllowedApps.isNotEmpty()) {
@@ -602,6 +634,7 @@ private fun OverlayScreen(
                         contentColor = palette.ink,
                     ),
                 ) {
+                    OsraButtonIcon(R.drawable.ic_kids_emergency_call_24)
                     Text(
                         text = stringResource(R.string.lock_emergency_call),
                         style = MaterialTheme.typography.labelLarge.copy(
@@ -620,6 +653,7 @@ private fun OverlayScreen(
                         contentColor = palette.ink,
                     ),
                 ) {
+                    OsraButtonIcon(R.drawable.ic_kids_phone_24)
                     Text(
                         text = stringResource(R.string.c02_call_parent),
                         style = MaterialTheme.typography.labelLarge.copy(
@@ -638,6 +672,7 @@ private fun OverlayScreen(
                         contentColor = palette.ink,
                     ),
                 ) {
+                    OsraButtonIcon(R.drawable.ic_kids_sos_help_24)
                     Text(
                         text = stringResource(R.string.c02_send_sos_row),
                         style = MaterialTheme.typography.labelLarge.copy(

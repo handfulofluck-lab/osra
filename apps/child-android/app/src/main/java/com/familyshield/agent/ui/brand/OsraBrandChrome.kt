@@ -1,12 +1,14 @@
 package com.familyshield.agent.ui.brand
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -93,7 +96,8 @@ fun OsraBrandBlock(
 }
 
 /**
- * U30 centre state badge: 56 dp circle on `palette.tint` holding one line glyph in `palette.primary`.
+ * U30 centre state badge: a circle on `palette.tint` holding one line glyph in `palette.primary`.
+ * 72 dp since 24 Dec 2026 (56 before), so the picture says "locked" before a child reads a word.
  */
 @Composable
 fun OsraStateBadge(
@@ -103,7 +107,7 @@ fun OsraStateBadge(
     val palette = OsraTheme.LocalOsraPalette.current
     Box(
         modifier = modifier
-            .size(56.dp)
+            .size(72.dp)
             .clip(CircleShape)
             .background(palette.tint),
         contentAlignment = Alignment.Center,
@@ -112,9 +116,55 @@ fun OsraStateBadge(
             painter = painterResource(id = iconRes),
             contentDescription = null,
             tint = palette.primary,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(36.dp),
         )
     }
+}
+
+/** Bedtime in place of the padlock: a moon and stars on the bedtime band. Bedtime is not a punishment. */
+@Composable
+fun OsraBedtimePicture(modifier: Modifier = Modifier) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    Box(
+        modifier = modifier
+            .size(width = 164.dp, height = 72.dp)
+            .clip(CircleShape)
+            .background(palette.bandBedtime),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            for ((x, y) in BEDTIME_STARS) {
+                drawCircle(
+                    color = palette.bandInk,
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(size.width * x, size.height * y),
+                )
+            }
+        }
+        Icon(
+            painter = painterResource(id = R.drawable.ic_kids_bedtime_24),
+            contentDescription = null,
+            tint = palette.bandInk,
+            modifier = Modifier.size(38.dp),
+        )
+    }
+}
+
+/** Star positions as parts of the picture's width and height, clear of the moon in the middle. */
+private val BEDTIME_STARS = listOf(0.16f to 0.32f, 0.27f to 0.68f, 0.75f to 0.26f, 0.86f to 0.62f, 0.66f to 0.78f)
+
+/**
+ * The picture in front of a button's words on the lock and block screens, in the button's own colour. It is
+ * decorative for TalkBack: the words beside it are what it reads.
+ */
+@Composable
+fun OsraButtonIcon(@DrawableRes iconRes: Int) {
+    Icon(
+        painter = painterResource(id = iconRes),
+        contentDescription = null,
+        modifier = Modifier.size(20.dp),
+    )
+    Spacer(modifier = Modifier.width(OsraTokens.spaces.sm))
 }
 
 /**
