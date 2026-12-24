@@ -189,7 +189,7 @@ class PhoneReportInstrumentedTest {
         /** Written out, not taken from the app: no `install_updates`, which only the Full build may ask for. */
         val PLAY_GRANTS = setOf(
             "accessibility", "usage_access", "overlay", "device_admin", "web_filter", "location", "private_dns", "battery",
-            "usb_debugging",
+            "usb_debugging", "notifications",
         )
     }
 }
