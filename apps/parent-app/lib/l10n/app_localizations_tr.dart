@@ -880,6 +880,56 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'Bu saat dilimi doğru mu?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return '$zone saat dilimiyle OSRA şu çocuklar için sona erer: $children. Kurallar, Kilit, konum, uyarılar ve SOS durur.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'OSRA\'yı sonlandır: $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'Bu çocuklar için OSRA\'yı sonlandır';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'Ailenin saat dilimini kontrol edin';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'OSRA koruması yeniden açık';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Ailenin saat dilimi değiştirildi ve OSRA $child için yeniden çalışıyor. Her cihazın korunduğunu kontrol edin.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA bu iPhone’u henüz korumuyor. Üzerinde OSRA Kids’i açın ve Ekran Süresi’ne yeniden izin verin.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA bu cihazı henüz korumuyor. Üzerinde OSRA Kids’i açın ve internete bağlı olduğunu kontrol edin.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return '$zone saat dilimiyle OSRA $child için durdu. Bu saat dilimi doğru mu? Yanıtlamak için OSRA uygulamasını açın.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Ailenin saat dilimiyle OSRA $child için durdu. Aile sahibinden bunu kontrol etmesi istendi.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'Ailenin saat dilimiyle OSRA $child için sona erer. Kurallar, Kilit, konum, uyarılar ve SOS artık $child adlı çocuğun cihazlarında çalışmıyor.';
+  }
+
+  @override
   String get endOsraOthersTold => 'Diğer ebeveynlere bildirilir.';
 
   @override
@@ -3426,6 +3476,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Uyarı';
+
+  @override
+  String get alertPushTitleGeneric => 'OSRA uyarısı';
 
   @override
   String get alertPushBodyGeneric =>

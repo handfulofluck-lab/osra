@@ -163,6 +163,12 @@ export function childGate(
   return null;
 }
 
+/** Whether the family's zone alone closes this child: without it the child would be open. */
+export function closedByTimeZone(birthDate: Date | null, family: MarketSignals): boolean {
+  return childGate(birthDate, family) !== null
+    && childGate(birthDate, { region: family.region, timezone: null, timezoneSource: "default" }) === null;
+}
+
 /** [childGate] for a stored child. A child or family that cannot be read is closed. */
 export async function childGateFor(
   childId: string,
@@ -176,6 +182,44 @@ export async function childGateFor(
   });
   if (!child?.family) return "not_yet_available";
   return childGate(child.birthDate, child.family, now);
+}
+
+/**
+ * How protection ended for a child the age gate closes, or null when that is no real end: a child without a date of
+ * birth, or one who was never open. `lib/consent.ts` explains the kinds.
+ */
+export async function gateEndKind(childId: string, reason: ChildGateReason): Promise<"final" | "pause" | null> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { birthDate: true, protectionEndConfirmedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  if (!child?.family) return null;
+  if (child.protectionEndConfirmedAt) return "final";
+  if (child.family.timezoneSource === "device" && closedByTimeZone(child.birthDate, child.family)) return "pause";
+  return reason === "monitoring_ended" ? "final" : null;
+}
+
+/** Longer than every silent time a device may have (six hours on an iPhone). */
+const BIRTHDAY_GRACE_MS = 12 * 3_600_000;
+
+/**
+ * For each child: "closed", or when protection last started again. A child that isn't in the map never stopped.
+ * A birthday can open a child too, and nobody writes that down: for the first hours it counts as starting now.
+ */
+export async function gateRunningSince(childIds: string[], now: Date): Promise<Map<string, Date | "closed">> {
+  const result = new Map<string, Date | "closed">();
+  const children = await prisma.child.findMany({
+    where: { id: { in: childIds } },
+    select: { id: true, birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  const known = new Map((children ?? []).map((c) => [c.id, c]));
+  for (const id of childIds) {
+    const child = known.get(id);
+    if (releaseGatesEnforced() && (!child?.family || childGate(child.birthDate, child.family, now) !== null)) result.set(id, "closed");
+    else if (child?.family && childGate(child.birthDate, child.family, new Date(now.getTime() - BIRTHDAY_GRACE_MS)) !== null) result.set(id, now);
+    else if (child?.protectionRestartedAt) result.set(id, child.protectionRestartedAt);
+  }
+  return result;
 }
 
 /** Every rule key that lets a phone read chat text. Kept equal to the agent's `MonitoredApps.APP_KEYS` plus SMS. */

@@ -898,14 +898,65 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String endOsraBody(String date, String child) {
-    return 'بتاريخ الميلاد $date ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها. لا يمكنك إعادة التاريخ السابق من التطبيق.';
+    return 'مع تاريخ الميلاد $date، ينتهي استخدام تطبيق أسرة لـ$child. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها. لا يمكنك إعادة التاريخ السابق من التطبيق.';
   }
 
   @override
-  String get endOsraOthersTold => 'يُبلَّغ الوالدان الآخران.';
+  String get endOsraZoneTitle => 'هل هذه المنطقة الزمنية صحيحة؟';
 
   @override
-  String get endOsraConfirm => 'إنهاء تطبيق أسرة لهذا الطفل';
+  String endOsraZoneBody(String zone, String children) {
+    return 'مع المنطقة الزمنية $zone، ينتهي استخدام تطبيق أسرة لـ$children. تتوقف القواعد والقفل والموقع والتنبيهات والاستغاثة كلها.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'إنهاء استخدام تطبيق أسرة لـ$child';
+  }
+
+  @override
+  String get endOsraConfirmChildren =>
+      'إنهاء استخدام تطبيق أسرة لهؤلاء الأطفال';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'تحقّق من المنطقة الزمنية للعائلة';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'عادت حماية تطبيق أسرة';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'تم تغيير المنطقة الزمنية للعائلة، وعاد تطبيق أسرة إلى العمل لـ$child. تحقّق من أن كل جهاز محمي.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'تطبيق أسرة لا يحمي جهاز آيفون هذا بعد. افتح تطبيق أسرة للأطفال عليه، واسمح له مرة أخرى بالوصول إلى «مدة استخدام الجهاز».';
+
+  @override
+  String get awaitingRestartDevice =>
+      'تطبيق أسرة لا يحمي هذا الجهاز بعد. افتح تطبيق أسرة للأطفال عليه وتأكد من اتصاله بالإنترنت.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'مع المنطقة الزمنية $zone، توقّف تطبيق أسرة عن العمل لـ$child. هل هذه المنطقة الزمنية صحيحة؟ افتح تطبيق أسرة للإجابة.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'مع المنطقة الزمنية للعائلة، توقّف تطبيق أسرة عن العمل لـ$child. طُلب من مدير العائلة التحقّق منها.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'مع المنطقة الزمنية للعائلة، ينتهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
+  }
+
+  @override
+  String get endOsraOthersTold => 'سيُبلَّغ أولياء الأمور الآخرون.';
+
+  @override
+  String get endOsraConfirm => 'إنهاء استخدام تطبيق أسرة لهذا الطفل';
 
   @override
   String get goBack => 'رجوع';
@@ -915,7 +966,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyProtectionEnded(String who, String child) {
-    return 'أكّد $who تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
+    return 'تم تأكيد تاريخ ميلاد يُنهي استخدام تطبيق أسرة لـ$child بقرار من $who. لم تعد القواعد والقفل والموقع والتنبيهات والاستغاثة تعمل على أجهزة $child.';
   }
 
   @override
@@ -3602,6 +3653,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'تنبيه';
+
+  @override
+  String get alertPushTitleGeneric => 'تنبيه من تطبيق أسرة';
 
   @override
   String get alertPushBodyGeneric =>

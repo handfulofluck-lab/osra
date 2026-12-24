@@ -876,6 +876,56 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'Is this time zone right?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'With the time zone $zone, OSRA ends for $children. Rules, Lock, location, alerts and SOS all stop.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'End OSRA for $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'End OSRA for these children';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'Check the family\'s time zone';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'OSRA protection is on again';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'The family\'s time zone was changed, and OSRA works for $child again. Check that each device is protected.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'With the time zone $zone, OSRA has stopped for $child. Is this time zone right? Open the OSRA app to answer.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'With the family\'s time zone, OSRA has stopped for $child. The family owner is asked to check it.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'With the family\'s time zone, OSRA ends for $child. Rules, Lock, location, alerts and SOS no longer work on $child\'s devices.';
+  }
+
+  @override
   String get endOsraOthersTold => 'The other parents are told.';
 
   @override
@@ -3408,6 +3458,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Alert';
+
+  @override
+  String get alertPushTitleGeneric => 'OSRA alert';
 
   @override
   String get alertPushBodyGeneric =>

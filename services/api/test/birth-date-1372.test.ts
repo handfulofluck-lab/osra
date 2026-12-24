@@ -57,6 +57,7 @@ describe("adding a child needs the full date of birth (#1372)", () => {
     ["a time", { birthDate: "2015-06-15T00:00:00Z" }],
     ["tomorrow everywhere", { birthDate: "2026-12-25" }],
     ["an empty date", { birthDate: null }],
+    ["a full date with a year next to it", { birthDate: "2015-06-15", birthYear: 2014 }],
   ])("refuses %s", async (_name, child) => {
     expect(await add(child)).toBe(400);
     expect(prismaMock.child.create).not.toHaveBeenCalled();
@@ -130,7 +131,7 @@ describe("the date stays with the parent (#1372)", () => {
       .filter((file) => file.endsWith(".ts") && readFileSync(join(root, file), "utf8").includes("birthDate"))
       .map((file) => file.replaceAll("\\", "/")).sort();
     expect(files).toEqual([
-      "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
+      "jobs/trainingFeedbackBatch.ts", "lib/childAge.ts", "lib/childProfile.ts", "lib/familyTimeZone.ts", "lib/marketGate.ts", "lib/trainingFeedback.ts",
       "routes/family.ts",
     ]);
   });

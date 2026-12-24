@@ -137,6 +137,10 @@ interface EmailCatalog {
   childDeletedBody: string;
   protectionEndedTitle: string;
   protectionEndedBody: string;
+  timeZoneEndedBody: string;
+  timeZoneCheckTitle: string;
+  timeZoneCheckOwnerBody: string;
+  timeZoneCheckBody: string;
 }
 
 function loadCatalog(lang: EmailLanguage): EmailCatalog {
@@ -754,6 +758,43 @@ export function protectionEndedEmail(
     };
   }, locale);
   return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** The same notice when the family's time zone ends OSRA for a child. It doesn't name the zone. */
+export function timeZoneProtectionEndedEmail(
+  to: string,
+  opts: { childName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    return {
+      title: c.protectionEndedTitle,
+      body: [interpolatePart(c.timeZoneEndedBody, { child: isolatedNamePart(childName ?? c.childDeletedFallbackChild) })],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).protectionEndedTitle), html, text };
+}
+
+/** The server filled the zone and nobody has confirmed it. Only the owner's email has `zone`, and asks. */
+export function timeZoneCheckEmail(
+  to: string,
+  opts: { childName: string; zone?: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const childName = optionalName(opts.childName);
+  const { html, text } = shell((lang) => {
+    const c = catalogFor(lang);
+    const child = isolatedNamePart(childName ?? c.childDeletedFallbackChild);
+    return {
+      title: c.timeZoneCheckTitle,
+      body: [opts.zone === undefined
+        ? interpolatePart(c.timeZoneCheckBody, { child })
+        : interpolatePart(c.timeZoneCheckOwnerBody, { child, zone: isolatedNamePart(opts.zone) })],
+    };
+  }, locale);
+  return { to, subject: combineSubjects(locale, (lang) => catalogFor(lang).timeZoneCheckTitle), html, text };
 }
 
 export function childDeletedEmail(

@@ -86,6 +86,8 @@ describe("correcting a child's date of birth (#1372)", () => {
       parent("owner");
       expect(await confirm(to)).toMatchObject({ ok: true, child: { birthDate: born(to) } });
       expect(prismaMock.childBirthYearChange.create).toHaveBeenCalledTimes(1);
+      // Mutant: store the end without who confirmed it and when.
+      expect(prismaMock.child.update.mock.calls[0]![0].data).toMatchObject({ protectionEndConfirmedAt: NOW, protectionEndConfirmedBy: "parent-1" });
       const alerts = prismaMock.alert.create.mock.calls.map(([call]: [{ data: Record<string, unknown> }]) => call.data);
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toMatchObject({
@@ -196,5 +198,69 @@ describe("correcting a child's date of birth (#1372)", () => {
     expect([403, 428]).toContain(res.statusCode);
     expect(prismaMock.child.update).not.toHaveBeenCalled();
     await app.close();
+  });
+});
+
+// Ahmed, review of #2047: the route's own consent check asked the gate first, so the missing date could never be entered.
+describe("a child stored without a date of birth, through the route with the gate switched on", () => {
+  const CONSENT = { id: "consent-1", childId: "child-1", method: "checkbox_attestation", grantedAt: NOW, expiresAt: null, revokedAt: null };
+  async function patch(payload: object, { day = null as string | null, family = UAE, birthYear = 2015, consent = true } = {}) {
+    stored(day, family, day === null ? birthYear : undefined);
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [] });
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...family });
+    prismaMock.consentRecord.findFirst.mockResolvedValue(consent ? { ...CONSENT, jurisdiction: family.region } : null);
+    prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue({ childId: "child-1", rulesVersion: 4 });
+    const app = await buildApp(familyRoutes, "/v1/family");
+    const res = await app.inject({ method: "PATCH", url: "/v1/family/children/child-1", headers: authHeader(app), payload });
+    await app.close();
+    return res;
+  }
+  const unchanged = () => {
+    expect(prismaMock.child.update).not.toHaveBeenCalled();
+    expect(prismaMock.childBirthYearChange.create).not.toHaveBeenCalled();
+  };
+
+  // Mutant: the plain `requireConsent`.
+  it("a date in the stored year is saved, and the child is open", async () => {
+    const res = await patch({ birthDate: "2015-06-15" });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.child.update.mock.calls[0][0]).toMatchObject({ data: { birthDate: born("2015-06-15"), protectionRestartedAt: NOW } });
+    stored("2015-06-15");
+    expect(await checkActiveConsent("child-1", "OTHER")).toMatchObject({ active: true });
+  });
+
+  it("another year that would open a closed US child is refused", async () => {
+    const res = await patch({ birthDate: "2012-06-15" }, { family: US });
+    expect([res.statusCode, res.json().error]).toEqual([403, "birth_date_locked"]);
+    unchanged();
+  });
+
+  // Mutant: skip the consent check altogether.
+  it("without valid consent the date is refused", async () => {
+    const res = await patch({ birthDate: "2015-06-15" }, { consent: false });
+    expect([res.statusCode, res.json().error]).toEqual([428, "parental_consent_required"]);
+    unchanged();
+  });
+
+  // Mutant: open the route for every closed child.
+  it("a US child under 13 who has a date is refused as before", async () => {
+    const res = await patch({ birthDate: "2012-06-15" }, { day: "2015-06-15", family: US });
+    expect([res.statusCode, res.json().error]).toEqual([428, "not_yet_available"]);
+    unchanged();
+  });
+
+  it("an edit that brings no date is refused too", async () => {
+    const res = await patch({ displayName: "Sara" });
+    expect([res.statusCode, res.json().error]).toEqual([428, "not_yet_available"]);
+    unchanged();
+  });
+
+  // Mutant: name the reason in the command. The phone reads it.
+  it("the phone is told only that its rules changed", async () => {
+    expect((await patch({ birthDate: "2015-06-15" })).statusCode).toBe(200);
+    const sent = JSON.stringify(prismaMock.deviceCommand.create.mock.calls);
+    expect(sent).toContain('"rules_changed"');
+    expect(sent).not.toMatch(/birth|timezone/i);
   });
 });

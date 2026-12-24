@@ -69,7 +69,14 @@ export const ALERT_BODY_KEYS = [
   "alertBodyProtectionRemovedForUninstall",
   // #1372: the owner confirmed a date of birth that ends OSRA for a child.
   "alertBodyProtectionEnded",
+  // #1372: the family's time zone ends OSRA for a child.
+  "alertBodyTimeZoneEnded",
+  // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
+  "alertBodyTimeZoneCheck",
+  // The owner put the zone right, and protection started again without a new pairing.
+  "alertBodyProtectionOnAgain",
   "alertBodyUnpairedByParentPin",
+  "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
   "alertBodyRingPinStopped",

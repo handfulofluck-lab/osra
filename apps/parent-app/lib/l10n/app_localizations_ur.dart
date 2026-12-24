@@ -882,6 +882,56 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'کیا یہ ٹائم زون درست ہے؟';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'ٹائم زون $zone کے ساتھ $children کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں۔';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return '$child کے لیے OSRA ختم کریں';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'ان بچوں کے لیے OSRA ختم کریں';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'خاندان کا ٹائم زون چیک کریں';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'OSRA کا تحفظ دوبارہ چالو ہے';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'خاندان کا ٹائم زون تبدیل کر دیا گیا ہے، اور OSRA $child کے لیے دوبارہ کام کر رہا ہے۔ چیک کریں کہ ہر ڈیوائس محفوظ ہے۔';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA ابھی اس iPhone کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی دوبارہ اجازت دیں۔';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA ابھی اس ڈیوائس کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور چیک کریں کہ یہ انٹرنیٹ سے منسلک ہے۔';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'ٹائم زون $zone کے ساتھ $child کے لیے OSRA رک گیا ہے۔ کیا یہ ٹائم زون درست ہے؟ جواب دینے کے لیے OSRA ایپ کھولیں۔';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'خاندان کے ٹائم زون کے ساتھ $child کے لیے OSRA رک گیا ہے۔ خاندان کے مالک سے اسے چیک کرنے کو کہا گیا ہے۔';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'خاندان کے ٹائم زون کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے آلات پر کام نہیں کرتے۔';
+  }
+
+  @override
   String get endOsraOthersTold => 'دوسرے والدین کو بتایا جاتا ہے۔';
 
   @override
@@ -3443,6 +3493,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'الرٹ';
+
+  @override
+  String get alertPushTitleGeneric => 'OSRA الرٹ';
 
   @override
   String get alertPushBodyGeneric =>

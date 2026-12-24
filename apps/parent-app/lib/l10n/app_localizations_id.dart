@@ -882,6 +882,56 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get endOsraZoneTitle => 'Apakah zona waktu ini benar?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'Dengan zona waktu $zone, OSRA berakhir untuk $children. Aturan, Kunci, lokasi, peringatan, dan SOS semuanya berhenti.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'Akhiri OSRA untuk $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'Akhiri OSRA untuk anak-anak ini';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'Periksa zona waktu keluarga';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'Perlindungan OSRA aktif kembali';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Zona waktu keluarga telah diubah, dan OSRA berfungsi lagi untuk $child. Periksa apakah setiap perangkat terlindungi.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA belum melindungi iPhone ini. Buka OSRA Kids di iPhone itu dan izinkan Durasi Layar lagi.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA belum melindungi perangkat ini. Buka OSRA Kids di perangkat itu dan periksa apakah terhubung ke internet.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'Dengan zona waktu $zone, OSRA telah berhenti untuk $child. Apakah zona waktu ini benar? Buka aplikasi OSRA untuk menjawab.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Dengan zona waktu keluarga, OSRA telah berhenti untuk $child. Pemilik keluarga diminta untuk memeriksanya.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'Dengan zona waktu keluarga, OSRA berakhir untuk $child. Aturan, Kunci, lokasi, peringatan, dan SOS tidak lagi berfungsi di perangkat $child.';
+  }
+
+  @override
   String get endOsraOthersTold => 'Orang tua lain diberi tahu.';
 
   @override
@@ -3436,6 +3486,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Peringatan';
+
+  @override
+  String get alertPushTitleGeneric => 'Peringatan OSRA';
 
   @override
   String get alertPushBodyGeneric =>

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../children/awaiting_restart_notice.dart';
 import '../../core/ltr_isolate.dart';
 import '../../api/permission_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
@@ -140,6 +142,11 @@ class DashboardScreen extends ConsumerWidget {
           );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            if (overview.family.timezoneQuestion != null)
+              TimeZoneQuestionCard(
+                family: overview.family,
+                margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+              ),
             if (showAlertsOff) const AlertsOffBanner(),
             if (pendingResets.isNotEmpty) _pendingApprovalBanner(context, pendingResets),
             if (setupBanner != null) setupBanner,
@@ -398,13 +405,18 @@ class ChildCard extends ConsumerWidget {
                     const SizedBox(height: AppSpace.xs),
                     LiveActivityChip(childId: child.id, activity: live),
                   ],
+                  for (final d in devices.where((d) => d.awaitingRestart))
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: AwaitingRestartNotice(device: d, deviceName: d.effectiveName),
+                    ),
                   const SizedBox(height: AppSpace.sm),
                   Wrap(
                     spacing: AppSpace.sm,
                     runSpacing: AppSpace.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (device != null)
+                      if (device != null && !device.awaitingRestart)
                         Chip(
                           visualDensity: VisualDensity.compact,
                           avatar: Icon(Icons.circle, size: 10, color: _statusColor(tokens, device.status)),

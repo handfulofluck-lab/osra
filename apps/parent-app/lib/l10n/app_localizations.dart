@@ -1548,6 +1548,78 @@ abstract class AppLocalizations {
   /// **'With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.'**
   String endOsraBody(String date, String child);
 
+  /// No description provided for @endOsraZoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this time zone right?'**
+  String get endOsraZoneTitle;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA ends for {children}. Rules, Lock, location, alerts and SOS all stop.'**
+  String endOsraZoneBody(String zone, String children);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for {child}'**
+  String endOsraConfirmChild(String child);
+
+  /// No description provided for @endOsraConfirmChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for these children'**
+  String get endOsraConfirmChildren;
+
+  /// No description provided for @alertTitleTimeZoneCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the family\'s time zone'**
+  String get alertTitleTimeZoneCheck;
+
+  /// #1372: the owner put the time zone right and protection started again
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection is on again'**
+  String get alertTitleProtectionOnAgain;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'The family\'s time zone was changed, and OSRA works for {child} again. Check that each device is protected.'**
+  String alertBodyProtectionOnAgain(String child);
+
+  /// #1372: protection is on again, but this iPhone has not come back. Screen Time is Apple's name.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.'**
+  String get awaitingRestartIphone;
+
+  /// #1372: the same for an Android phone or a Windows computer
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.'**
+  String get awaitingRestartDevice;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.'**
+  String alertBodyTimeZoneCheckOwner(String zone, String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA has stopped for {child}. The family owner is asked to check it.'**
+  String alertBodyTimeZoneCheck(String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyTimeZoneEnded(String child);
+
   /// No description provided for @endOsraOthersTold.
   ///
   /// In en, this message translates to:
@@ -5681,6 +5753,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Alert'**
   String get alertTitleGeneric;
+
+  /// No description provided for @alertPushTitleGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alert'**
+  String get alertPushTitleGeneric;
 
   /// No description provided for @alertPushBodyGeneric.
   ///
