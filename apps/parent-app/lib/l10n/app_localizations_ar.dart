@@ -920,7 +920,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyTimeZoneCheck(String child) {
-    return 'مع المنطقة الزمنية للعائلة توقف تطبيق أسرة لـ$child. طُلب من مالك العائلة التحقق منها.';
+    return 'مع المنطقة الزمنية للعائلة توقف تطبيق أسرة لـ$child. طُلب من مدير العائلة التحقق منها.';
   }
 
   @override
