@@ -375,27 +375,31 @@ class EmergencyScreensInstrumentedTest {
     /** Away from its screen the countdown can still be stopped, by a notification that doesn't mention an SOS. */
     @Test
     fun cancelInTheNotificationStopsTheSos() {
-        openSosAndPress()
+        // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
+        openSosAndPress { SystemClock.sleep(2_500L) }
+        val pressed = SystemClock.elapsedRealtime()
         EscapeTestSupport.pressHomeNow(instrumentation)
-        val systemUi = "com.android.systemui"
-        val cancel = checkNotNull(
-            device.wait(Until.findObject(By.pkg(systemUi).text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))), 1_500L)
-                ?: run {
-                    device.openNotification()
-                    device.wait(Until.findObject(By.pkg(systemUi).text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))), 2_000L)
-                },
-        ) { inFront("Cancel in the notification") }
-        assertNotNull(device.findObject(By.pkg(systemUi).text(app.getString(R.string.sos_countdown_notice))))
+        val button = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
+        // Android shows it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
+        val cancel = device.wait(Until.findObject(button), 1_000L) ?: run {
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            device.wait(Until.findObject(button), 2_000L)
+        }
+        report("cancel", "found=${cancel != null} after=${SystemClock.elapsedRealtime() - pressed}")
+        val at = checkNotNull(cancel) { inFront("Cancel in the notification") }.visibleCenter
         val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
-        assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
-        assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
         // Android ignores taps on a notification that has just slid in for 0.7 seconds.
         SystemClock.sleep(700L)
-        cancel.click()
+        val tapped = SystemClock.elapsedRealtime() - pressed
+        device.click(at.x, at.y)
+        report("cancel", "tapped=$tapped")
         // The saved press would go out ten seconds after it.
         SystemClock.sleep(14_000L)
-        assertEquals("no alert", 0, alerts())
+        assertEquals("no alert, tapped $tapped ms after the press", 0, alerts())
         assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+        assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+        assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
         device.pressHome()
     }
 
@@ -512,7 +516,7 @@ class EmergencyScreensInstrumentedTest {
         app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun openSosAndPress() {
+    private fun openSosAndPress(before: () -> Unit = {}) {
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
             if (LockState.isActive(app)) {
                 tap(R.string.c02_send_sos_row)
@@ -521,6 +525,7 @@ class EmergencyScreensInstrumentedTest {
                 app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
+        before()
         tap(R.string.sos_button)
         assertNotNull(inFront("the countdown runs"), device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
     }
