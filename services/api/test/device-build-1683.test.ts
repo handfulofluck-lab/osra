@@ -107,7 +107,7 @@ describe("#628: the Mac's `update` block", () => {
   it("knows every word the Mac sends (`UpdateProblem` in the Mac agent)", () => {
     for (const failureCode of [
       "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
-      "bad_hash", "no_team", "wrong_signer", "not_notarised", "wrong_package", "wrong_contents", "installer_failed",
+      "bad_hash", "no_team", "wrong_signer", "not_notarised", "gatekeeper_off", "wrong_package", "wrong_contents", "installer_failed",
       "not_started", "interrupted",
     ]) {
       const parsed = parseCapabilities(mac({ update: { ...failed, failureCode } }), "macos");

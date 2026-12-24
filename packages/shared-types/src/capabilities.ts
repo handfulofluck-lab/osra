@@ -201,6 +201,7 @@ export const UPDATE_FAILURE_CODES = [
   "wrong_platform",
   "no_team",
   "not_notarised",
+  "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
   "not_started",
