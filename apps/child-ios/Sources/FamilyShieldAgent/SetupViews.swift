@@ -17,7 +17,7 @@ struct SetupStageLine: View {
             .accessibilityHidden(true)
             Text(stage.line)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandColors.muted)
         }
     }
 }
@@ -124,7 +124,7 @@ struct SetupStepsView: View {
     private func stepPage(_ step: SetupStep) -> some View {
         let text = copy(step)
         return SetupPage(stage: .childPhone, title: text.title) {
-            Text(text.body).foregroundStyle(.secondary)
+            Text(text.body).foregroundStyle(BrandColors.muted)
             if let error = text.error {
                 Text(error).foregroundStyle(.red)
             }
@@ -145,6 +145,15 @@ struct SetupDoneView: View {
     let copy: (SetupStep) -> SetupStepCopy
     let onAction: (SetupStep) -> Void
     let onFinish: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(state: SetupState, copy: @escaping (SetupStep) -> SetupStepCopy, onAction: @escaping (SetupStep) -> Void,
+         onFinish: @escaping () -> Void) {
+        self.state = state
+        self.copy = copy
+        self.onAction = onAction
+        self.onFinish = onFinish
+    }
 
     var body: some View {
         let done = state.missing.isEmpty
@@ -172,9 +181,17 @@ struct SetupDoneView: View {
     private func row(_ step: SetupStep) -> some View {
         let isOn = state.isOn(step) == true
         return VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(Self.name(step), value: L10n.tr(isOn ? "screen_time_on" : "screen_time_off"))
+            // Side by side, the largest text sizes break both words in the middle.
+            let line = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+            line {
+                Text(Self.name(step)).frame(maxWidth: .infinity, alignment: .leading)
+                Text(L10n.tr(isOn ? "screen_time_on" : "screen_time_off")).foregroundStyle(BrandColors.muted)
+            }
+            .accessibilityElement(children: .combine)
             if !isOn {
                 Button(copy(step).button) { onAction(step) }
+                    .multilineTextAlignment(.leading)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier(A11yID.setupFix(step))
             }

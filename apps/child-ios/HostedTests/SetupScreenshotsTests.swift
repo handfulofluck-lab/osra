@@ -36,6 +36,8 @@ final class SetupScreenshotsTests: XCTestCase {
         }
         var offExceptScreenTime = off
         offExceptScreenTime.screenTimeOn = true
+        var offExceptRinging = on
+        offExceptRinging.ringingOn = false
         let pages: [(String, AnyView)] = [
             ("1-connect", AnyView(PairingView(builtInServer: URL(string: "https://example.invalid")))),
             ("2-pin", AnyView(PinSetupView {})),
@@ -43,6 +45,7 @@ final class SetupScreenshotsTests: XCTestCase {
             ("4-location", steps(offExceptScreenTime)),
             ("5-still-off", AnyView(SetupDoneView(state: offExceptScreenTime, copy: copy, onAction: { _ in }, onFinish: {}))),
             ("6-protected", steps(on)),
+            ("7-ringing", steps(offExceptRinging)),
         ]
         for (name, page) in pages {
             try await capture(page, to: "\(directory)/setup-\(language)-\(name)-light.png", style: .light, size: .large)
@@ -55,7 +58,7 @@ final class SetupScreenshotsTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds
-        let host = UIHostingController(rootView: NavigationStack { page }.environment(\.dynamicTypeSize, size))
+        let host = UIHostingController(rootView: NavigationStack { page }.tint(BrandColors.primary).environment(\.dynamicTypeSize, size))
         host.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()

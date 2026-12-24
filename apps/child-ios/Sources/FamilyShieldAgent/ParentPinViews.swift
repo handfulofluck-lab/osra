@@ -20,7 +20,7 @@ public struct PinSetupView: View {
         SetupPage(stage: .childPhone, title: L10n.tr("pin_set_title")) {
             // U11 (#696): the screen cannot be skipped, so it says why first.
             Text(L10n.tr("pin_set_reason"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandColors.muted)
                 .accessibilityIdentifier(A11yID.pinSetReason)
             SecureField(L10n.tr("pin_new_field"), text: $pin).keyboardType(.numberPad)
                 .accessibilityIdentifier(A11yID.pinNew)
@@ -31,7 +31,7 @@ public struct PinSetupView: View {
             if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier(A11yID.pinSetError) }
             Text(L10n.tr("pin_set_footer"))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandColors.muted)
         } actions: {
             Button(L10n.tr("pin_save")) { save() }
                 .buttonStyle(SetupPrimaryButtonStyle())

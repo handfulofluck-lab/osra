@@ -750,7 +750,7 @@ jobs:
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/SetupScreenshotsTests
           done
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 84
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 98
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

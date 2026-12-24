@@ -36,13 +36,13 @@ public struct PairingView: View {
         SetupPage(stage: .childPhone, title: L10n.tr("setup_connect_title")) {
             // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
             Text(pairing ? L10n.tr("pair_waiting") : L10n.tr("pair_hint"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandColors.muted)
             // Placeholder follows the layout direction (right in Arabic); typed digits stay
             // visibly LTR ASCII inside the UIKit field.
             ZStack(alignment: .leading) {
                 if code.isEmpty {
                     Text(L10n.tr("pair_code_field"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BrandColors.muted)
                         .allowsHitTesting(false)
                 }
                 PairingCodeField(
