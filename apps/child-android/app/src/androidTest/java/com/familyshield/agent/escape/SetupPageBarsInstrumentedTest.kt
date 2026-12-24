@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.widget.Button
 import android.widget.EditText
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +20,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.ui.theme.OsraTheme
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -34,7 +36,9 @@ import org.junit.runner.RunWith
  * a light page. This opens both kinds of page it draws, child home (Compose) and parent settings (plain views, light
  * even in dark mode), with the phone in light and in dark mode.
  *
- * Mutant: drop a bar colour in `PairingActivity.paintBars`, or pass the wrong `light` -> this fails.
+ * On child home the bottom bar continues the tab bar above it, so it has that colour instead (UI/UX Bureau, #2063).
+ *
+ * Mutant: drop a bar colour in `PairingActivity.paintBars`, pass the wrong `light`, or drop `tabBar = true` -> this fails.
  */
 @RunWith(AndroidJUnit4::class)
 class SetupPageBarsInstrumentedTest {
@@ -128,7 +132,7 @@ class SetupPageBarsInstrumentedTest {
         val parentSettings = targetContext.getString(R.string.c01_parent_settings)
         reach(parentSettings)
         picture("home-${if (night) "dark" else "light"}")
-        checkBars("child home", pairing, light = !night)
+        checkBars("child home", pairing, light = !night, bottom = OsraTheme.paletteFor(night).card.toArgb())
 
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { reach(parentSettings).click() }
         EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
@@ -144,14 +148,14 @@ class SetupPageBarsInstrumentedTest {
         checkBars("parent settings", pairing, light = true)
     }
 
-    private fun checkBars(page: String, activity: PairingActivity, light: Boolean) {
+    private fun checkBars(page: String, activity: PairingActivity, light: Boolean, bottom: Int? = null) {
         device.waitForIdle()
         val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
         // The left edge holds no icon and no word.
         val middle = shot.getPixel(2, shot.height / 2)
         assertEquals("$page: a light page", light, Color.luminance(middle) > 0.5f)
         assertEquals("$page: status bar", Integer.toHexString(middle), Integer.toHexString(shot.getPixel(2, 2)))
-        assertEquals("$page: navigation bar", Integer.toHexString(middle), Integer.toHexString(shot.getPixel(2, shot.height - 3)))
+        assertEquals("$page: navigation bar", Integer.toHexString(bottom ?: middle), Integer.toHexString(shot.getPixel(2, shot.height - 3)))
         var darkIcons = false
         instrumentation.runOnMainSync {
             darkIcons = WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars
