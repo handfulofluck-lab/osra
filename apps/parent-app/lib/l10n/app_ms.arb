@@ -428,6 +428,9 @@
   "essentialAppRow": "Sentiasa dibenarkan (diperlukan untuk panggilan dan keselamatan)",
   "installedAppsEmpty": "Tiada apl dilaporkan lagi",
   "installedAppsEmptyHint": "Senarai akan muncul selepas semakan masuk seterusnya daripada peranti anak (sehingga 15 minit).",
+  "appInfoOffTitle": "Tidak menerima apl dan masa skrin",
+  "appInfoOffBody": "Telefon anak anda tidak menghantarnya. Untuk menghidupkannya, buka OSRA Kids pada telefon itu dan selesaikan persediaan. Anda memerlukan PIN ibu bapa. Peraturan yang anda tetapkan masih berfungsi.",
+  "appInfoOffOlderList": "Apl yang dipaparkan di sini adalah daripada kali terakhir senarai dihantar, jadi mungkin sudah tidak terkini.",
   "appPickerIosEmptyTitle": "Tiada apl dipilih lagi",
   "appPickerIosEmptyBody": "Buka OSRA Kids pada iPhone {child} dan pilih apl yang ingin anda uruskan. Apl tersebut akan muncul di sini.",
   "installedAppsNoMatch": "Tiada apl sepadan dengan carian anda.",
@@ -1839,5 +1842,14 @@
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "alertReviewPending": "Menanda sebagai disemak…",
+  "alertReviewNewMessage": "Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.",
+  "alertReviewSeeMessage": "Lihat mesej",
+  "alertReviewUpdated": "Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.",
+  "alertReviewNotAllowed": "Jawapan anda telah disimpan. Minta pemilik keluarga membenarkan anda menanda amaran sebagai disemak.",
+  "alertReviewOffline": "Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.",
+  "alertReviewRateLimited": "Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.",
+  "alertReviewFailed": "Tidak dapat menanda sebagai disemak. Cuba lagi.",
+  "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi."
 }

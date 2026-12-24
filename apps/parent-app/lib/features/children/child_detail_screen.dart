@@ -1643,10 +1643,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
-  void _markOlderItemAcknowledged(String alertId) {
-    _olderDetailSubscriptions.remove(alertId)?.close();
+  /// [attemptCount] is the version that was reviewed. A row that has grown since stays to review.
+  void _markOlderItemAcknowledged(String alertId, int attemptCount) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
-    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (idx < 0 || _olderItems[idx].attemptCount > attemptCount) return;
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    if (_olderItems[idx].acknowledged) return;
     if (!mounted) return;
     setState(() {
       _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
@@ -1656,9 +1658,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   void _watchOlderDetailReconciliation(String alertId) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
     if (idx < 0 || _olderItems[idx].acknowledged) return;
-    final current = ref.read(alertByIdProvider(alertId));
-    if (current.asData?.value.alert?.acknowledged == true) {
-      _markOlderItemAcknowledged(alertId);
+    final current = ref.read(alertByIdProvider(alertId)).asData?.value.alert;
+    if (current != null && current.acknowledged) {
+      _markOlderItemAcknowledged(alertId, current.attemptCount);
       return;
     }
     if (_olderDetailSubscriptions.containsKey(alertId)) return;
@@ -1666,8 +1668,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         ref.listenManual<AsyncValue<AlertLookupResult>>(
       alertByIdProvider(alertId),
       (previous, next) {
-        if (next.asData?.value.alert?.acknowledged == true) {
-          _markOlderItemAcknowledged(alertId);
+        final alert = next.asData?.value.alert;
+        if (alert != null && alert.acknowledged) {
+          _markOlderItemAcknowledged(alertId, alert.attemptCount);
         }
       },
     );
@@ -1703,9 +1706,13 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         if (nextData.items.isEmpty) {
           _exhausted = true;
         } else {
-          final existingIds = {for (final a in _olderItems) a.id};
           for (final a in matching) {
-            if (existingIds.add(a.id)) _olderItems.add(a);
+            final idx = _olderItems.indexWhere((item) => item.id == a.id);
+            if (idx < 0) {
+              _olderItems.add(a);
+            } else if (a.isNewerThan(_olderItems[idx])) {
+              _olderItems[idx] = a;
+            }
           }
         }
       });
@@ -1734,10 +1741,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
-    ref.listen<({String alertId, int seq})?>(
+    ref.listen<({String alertId, int attemptCount, int seq})?>(
       lastAcknowledgedAlertProvider,
       (_, next) {
-        if (next != null) _markOlderItemAcknowledged(next.alertId);
+        if (next != null) {
+          _markOlderItemAcknowledged(next.alertId, next.attemptCount);
+        }
       },
     );
     return alerts.when(
@@ -1775,7 +1784,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            mergedById.putIfAbsent(a.id, () => a);
+            final onFirstPage = mergedById[a.id];
+            if (onFirstPage == null || a.isNewerThan(onFirstPage)) {
+              mergedById[a.id] = a;
+            }
           }
         }
         final items = mergedById.values.toList()
@@ -1818,9 +1830,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                   onAck: () async {
                     await acknowledgeAlertOnServer(
                       ProviderScope.containerOf(context, listen: false),
-                      a.id,
+                      a,
                     );
-                    _markOlderItemAcknowledged(a.id);
+                    _markOlderItemAcknowledged(a.id, a.attemptCount);
                   },
                 ),
               if (_loadingMore)
