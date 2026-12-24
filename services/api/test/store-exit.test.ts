@@ -70,7 +70,7 @@ describe("the API gets the same answers through the exit as directly", () => {
 
   it("about an App Store purchase, and without a field nobody listed", async () => {
     const purchase: VerifiedPurchase = {
-      familyIdFromObfuscatedAccountId: FAMILY, state: "refunded", storeRef: "sandbox:100", periodRef: "101", periodStart: "2027-01-01T00:00:00.000Z",
+      familyIdFromObfuscatedAccountId: FAMILY, state: "refunded", refundedAt: 1_800_000_000_000, storeRef: "sandbox:100", periodRef: "101", periodStart: "2027-01-01T00:00:00.000Z",
       expiryTime: null, productId: "family.monthly", linkedStoreRef: null, autoRenews: false, acknowledgementState: "acknowledged",
     };
     apple = async (ref) => ({ ...purchase, storeRef: ref, email: "someone@example.test" }) as VerifiedPurchase;
