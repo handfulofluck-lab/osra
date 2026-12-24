@@ -154,6 +154,11 @@ android {
         // staging channel (test families). The Play build has no guide activity at all.
         buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
         buildConfigField("boolean", "STAGING_UPDATE_ROUTING", "false")
+        // #741 / osra-security#161: build-time switch for the API 34 shade collapse fallback.
+        // Release builds hard-pin false below; debug builds default to true and may opt out at
+        // build time via OSRA_SHADE_HOME_FALLBACK=false or -Posra.shadeHomeFallback=false so CI
+        // can report switched-off behavior alongside the switched-on run.
+        buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -253,6 +258,8 @@ android {
                 "SOCIAL_MESSAGE_CONTEXT_ENABLED",
                 (socialContextRequested && isStagingApiBase).toString(),
             )
+            // #741 / osra-security#161: release builds always keep the fallback off regardless of env/property.
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
         }
         debug {
             signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
@@ -263,6 +270,12 @@ android {
                     ?: "false"
                 ).toString().trim().equals("true", ignoreCase = true)
             buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", socialContextDebug.toString())
+            val shadeHomeFallbackDebug = (
+                System.getenv("OSRA_SHADE_HOME_FALLBACK")
+                    ?: project.findProperty("osra.shadeHomeFallback")
+                    ?: "true"
+                ).toString().trim().equals("true", ignoreCase = true)
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", shadeHomeFallbackDebug.toString())
         }
     }
     /**

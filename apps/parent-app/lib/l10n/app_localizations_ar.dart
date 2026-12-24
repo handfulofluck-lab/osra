@@ -3557,6 +3557,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleGeneric => 'تنبيه';
 
   @override
+  String get alertPushTitleGeneric => 'تنبيه من تطبيق أسرة';
+
+  @override
   String get alertPushBodyGeneric =>
       'افتح تطبيق أسرة لمشاهدة التفاصيل\nحماية لعائلتك بكل الأوقات';
 
