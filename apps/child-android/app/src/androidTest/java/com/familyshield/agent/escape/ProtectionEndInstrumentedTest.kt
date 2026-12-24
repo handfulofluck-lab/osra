@@ -14,6 +14,7 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BedtimeLockOverrideStore
 import com.familyshield.agent.enforcement.BlockActivity
+import com.familyshield.agent.enforcement.BlockExplainPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
@@ -135,9 +136,9 @@ class ProtectionEndInstrumentedTest {
      * end during it would prove nothing.
      */
     private fun assertBlockScreenStays(reason: Int) {
-        // The headline names the app, with its name isolated for right-to-left text; the pill names the reason.
+        // The headline names the app, isolated the way the screen does it; the pill names the reason.
         val headline = By.pkg(targetContext.packageName)
-            .text(targetContext.getString(R.string.c02_paused_title, "\u2068${target.label}\u2069"))
+            .text(targetContext.getString(R.string.c02_paused_title, BlockExplainPolicy.ltrIsolate(target.label)))
         val pill = By.pkg(targetContext.packageName).text(targetContext.getString(reason))
         // Wait first, then say what is there: a message is built before the assertion it belongs to.
         val shown = (device.wait(Until.hasObject(headline), 10_000L) ?: false) &&
