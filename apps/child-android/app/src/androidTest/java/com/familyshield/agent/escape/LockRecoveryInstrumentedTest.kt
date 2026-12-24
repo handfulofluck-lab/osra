@@ -159,6 +159,10 @@ class LockRecoveryInstrumentedTest {
             EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
         }
         assertEquals("one SOS", 1, sosKeys().toSet().size)
+        // Nothing is lost: SOS is still in front, and when the child leaves it, Lock is back.
+        assertTrue("SOS is still in front", device.wait(Until.hasObject(text(R.string.sos_sent_title)), 4_000L) == true)
+        device.pressHome()
+        assertTrue("Lock is back", device.wait(Until.hasObject(text(R.string.lock_locked_title)), 4_000L) == true)
     }
 
     /** SOS covered for 40 seconds: Lock is back, SOS opens again at once, and the first SOS is not sent again. */
