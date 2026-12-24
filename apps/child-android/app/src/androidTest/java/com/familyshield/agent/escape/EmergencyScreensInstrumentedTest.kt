@@ -155,21 +155,50 @@ class EmergencyScreensInstrumentedTest {
 
     /** The wait is for the dialer only: another app in front ends it at once. */
     @Test
-    fun anotherAppEndsTheWaitForTheDialer() {
-        lock()
+    fun anotherAppEndsTheWaitForTheDialer() = lockIsBackOverAnotherApp("otherApp") {
         tap(R.string.lock_emergency_call)
-        val tapped = SystemClock.elapsedRealtime()
         EscapeTestSupport.pressHomeNow(instrumentation)
-        // From the shell: Android holds an app's own start back for five seconds after Home.
-        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
-        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
-        assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
-        val opened = SystemClock.elapsedRealtime()
-        val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
-        val lockAfter = SystemClock.elapsedRealtime() - opened
-        report("otherApp", "opened=${opened - tapped} lockAfter=$lockAfter")
-        assertTrue(inFront("Lock is back over the other app"), back)
-        assertTrue("Lock is back at once, not only when the wait is over: $lockAfter ms", lockAfter <= 1_000L)
+    }
+
+    /**
+     * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
+     * lacks one of the two is reported as not measured and done again; a measured one always counts.
+     */
+    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
+        repeat(3) {
+            // Only an app that starts fresh gets a "Displayed" line.
+            EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+            lock()
+            before()
+            val started = System.currentTimeMillis()
+            // From the shell: Android holds an app's own start back for five seconds after Home.
+            val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+            assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
+            val noticed = SystemClock.elapsedRealtime()
+            whileOpen()
+            assertTrue(inFront("Lock is back over the other app"), eventually { lockVisible() })
+            val oldClock = SystemClock.elapsedRealtime() - noticed
+            SystemClock.sleep(1_500L)
+            val since = String.format(java.util.Locale.US, "%d.%03d", started / 1000, started % 1000)
+            val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system -v epoch -T $since").lines()
+                .mapNotNull { line -> LOG_TIME.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line } }
+            val displayed = log.firstOrNull { ("Displayed " in it.second || "wm_activity_launch_time" in it.second) && "${blocked.packageName}/" in it.second }?.first
+            val lockName = LockActivity::class.java.name
+            fun after(what: String) = displayed?.let { from -> log.firstOrNull { it.first >= from && what in it.second && lockName in it.second }?.first?.minus(from) }
+            val resumed = after("wm_on_resume_called")
+            val visible = after("Focus entering")
+            report(key, "displayedAfter=${displayed?.minus(started)} lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null} lines=${log.size}")
+            if (visible == null) report(key, listOf("Displayed", "wm_activity_launch_time", "Focus entering", blocked.packageName, lockName)
+                .joinToString(prefix = "in the log: ") { what -> "$what=${log.count { what in it.second }}" })
+            if (visible != null) {
+                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
+                return
+            }
+            LockState.clear(app)
+            device.pressHome()
+        }
+        throw AssertionError("not measured in three tries")
     }
 
     @Test
@@ -375,33 +404,43 @@ class EmergencyScreensInstrumentedTest {
     /** Away from its screen the countdown can still be stopped, by a notification that doesn't mention an SOS. */
     @Test
     fun cancelInTheNotificationStopsTheSos() {
-        // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
-        openSosAndPress { SystemClock.sleep(2_500L) }
-        val pressed = SystemClock.elapsedRealtime()
-        EscapeTestSupport.pressHomeNow(instrumentation)
-        val button = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
-        // Android shows it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
-        val cancel = device.wait(Until.findObject(button), 1_000L) ?: run {
-            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-            device.wait(Until.findObject(button), 2_000L)
+        repeat(3) {
+            val before = alerts()
+            // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
+            var pressed = 0L
+            openSosAndPress { SystemClock.sleep(2_500L); pressed = SystemClock.elapsedRealtime() }
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            // Android may show it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
+            val cancel = device.wait(Until.findObject(cancelInNotice()), 500L) ?: run {
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                device.wait(Until.findObject(cancelInNotice()), 3_000L)
+            }
+            val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
+            val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+            // Android ignores taps on a notification that has just slid in for 0.7 seconds.
+            SystemClock.sleep(700L)
+            val tapped = SystemClock.elapsedRealtime() - pressed
+            // A tap at the very end is another test. On a slow emulator this one can come too late; that is no answer, so it is done again.
+            val inTime = at != null && shown != null && tapped < 4_500L
+            report("cancel", "tapped=$tapped measured=$inTime")
+            if (inTime) device.click(at!!.x, at.y)
+            // The saved press would go out ten seconds after it.
+            SystemClock.sleep(14_000L)
+            device.pressHome()
+            if (inTime) {
+                assertEquals("no alert, tapped $tapped ms after the press", before, alerts())
+                assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+                assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+                assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+                assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
+                return
+            }
+            assertEquals("without a tap the alert goes out", before + 1, alerts())
         }
-        report("cancel", "found=${cancel != null} after=${SystemClock.elapsedRealtime() - pressed}")
-        val at = checkNotNull(cancel) { inFront("Cancel in the notification") }.visibleCenter
-        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
-        // Android ignores taps on a notification that has just slid in for 0.7 seconds.
-        SystemClock.sleep(700L)
-        val tapped = SystemClock.elapsedRealtime() - pressed
-        device.click(at.x, at.y)
-        report("cancel", "tapped=$tapped")
-        // The saved press would go out ten seconds after it.
-        SystemClock.sleep(14_000L)
-        assertEquals("no alert, tapped $tapped ms after the press", 0, alerts())
-        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
-        assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
-        assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
-        device.pressHome()
+        throw AssertionError("not measured in three tries")
     }
+
+    private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
 
     @Test
     fun anSosArrivesUnderARing() {
@@ -688,6 +727,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     private companion object {
+        val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
         const val WAIT_MS = 10_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
