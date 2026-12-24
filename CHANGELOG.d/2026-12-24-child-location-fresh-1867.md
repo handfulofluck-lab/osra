@@ -12,6 +12,8 @@
 - A new pairing starts with nothing remembered and nothing waiting, so "Locate now" is answered only when the position
   has arrived for this pairing.
 - When consent is paused during an upload, the rest isn't sent. It is deleted, also after a very short pause, and a
-  position from the pause that arrives late is refused.
+  position that was asked for before or during the pause is refused when it arrives late.
+- Saved positions from an older app version, which don't say which pairing they belong to, are deleted once after the
+  update. Only our own test phones have such a version.
 - The phone's log says when each position was taken, how exact it is and whether it was sent. It never says where.
 - Tested with unit tests only. The walk with a real phone and the battery use are still to be measured.

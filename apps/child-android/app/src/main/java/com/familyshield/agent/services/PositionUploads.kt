@@ -121,11 +121,17 @@ class PositionUploads internal constructor(
     }
 
     /**
-     * Queues one position unless collection is paused, the position was taken before consent came back, or we already
-     * have one at least as new: one cached fix used to be sent up to ten times.
+     * The period to note right before asking Android for a position; [add] wants it back with the answer. Null while
+     * paused: nothing may be asked for then, and an answer to such a request is refused.
      */
-    fun add(fix: FixPoint, ping: LocationPingDto): Added = withMemory { memory ->
-        val refused = paused() || takenBeforeResume(fix.takenAtMs) ||
+    fun periodForRequest(): CollectionPeriod? = withMemory { memory -> memory.period.takeUnless { paused() } }
+
+    /**
+     * Queues one position unless collection is paused, it was asked for in another period ([askedIn]), it was taken
+     * before consent came back, or we already have one at least as new: one cached fix used to be sent up to ten times.
+     */
+    fun add(askedIn: CollectionPeriod?, fix: FixPoint, ping: LocationPingDto): Added = withMemory { memory ->
+        val refused = paused() || askedIn != memory.period || takenBeforeResume(fix.takenAtMs) ||
             !LocationFreshnessPolicy.isNewer(memory.newestTakenMs, fix.takenAtMs)
         if (refused) return@withMemory Added(queued = false, moving = memory.motion.moving)
         memory.newestTakenMs = fix.takenAtMs
@@ -201,11 +207,17 @@ class PositionUploads internal constructor(
         return Outcome.DISCARDED
     }
 
-    /** Rows without a name were saved by an app version that didn't write one; they count as ours. */
+    /**
+     * Only rows with the name of this period are sent; all others are deleted first, and when that fails nothing is
+     * sent. Rows without a name come from test builds older than this file: nobody can say whose they are. Every row
+     * saved since has a name, so this never deletes what a family's phone saved while it was offline.
+     */
     private suspend fun storedFor(owner: String): List<PendingPingEntity> {
         val saved = storedOwner.name
-        if (saved != null && saved != owner) dao.clear()
-        if (saved != owner) storedOwner.name = owner
+        if (saved != owner) {
+            dao.clear()
+            storedOwner.name = owner
+        }
         return dao.all()
     }
 

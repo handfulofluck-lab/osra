@@ -77,8 +77,9 @@ class LocationFallbackWorker(
         if (!LocationCadencePolicy.isDue(settings.lastLocationFixMs(), System.currentTimeMillis())) {
             return Outcome.NOT_DUE
         }
+        val askedIn = deps.positionUploads().periodForRequest() ?: return Outcome.PAUSED
         val fix = withTimeoutOrNull(FIX_BUDGET_MS) { currentLocation() } ?: return retryOrGiveUp()
-        // Through the shared queue (#2166 review): a pause that began while we waited for the fix discards it there.
+        // Through the shared queue (#2166 review): it refuses the fix when a pause or a new pairing came while we waited.
         val taken = LocationFreshnessPolicy.takenAtMs(
             fixElapsedNanos = fix.elapsedRealtimeNanos,
             fixWallMs = fix.time,
@@ -87,6 +88,7 @@ class LocationFallbackWorker(
         )
         return try {
             deps.positionUploads().add(
+                askedIn,
                 FixPoint(taken, fix.latitude, fix.longitude, fix.accuracy, if (fix.hasSpeed()) fix.speed else null),
                 LocationPingDto(
                     lat = fix.latitude,

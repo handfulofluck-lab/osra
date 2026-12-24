@@ -145,6 +145,29 @@ class LocationServiceCadenceWiringTest {
         assertEquals(setOf("PositionUploads.kt", "ApiService.kt", "FamilyShieldDatabase.kt", "StorageModule.kt"), others)
     }
 
+    /** #2166 review. Mutant: note the period after the wait, and a late answer passes for one of the new period. */
+    @Test
+    fun `every request notes its period before it asks`() {
+        fun before(text: String, note: String, ask: String) {
+            val at = text.indexOf(note)
+            assertTrue("`$note` before `$ask`", at >= 0 && at < text.indexOf(ask))
+        }
+        val note = "val askedIn = positions.periodForRequest()"
+        before(body("private suspend fun locateNowOnce("), note, "fused.getCurrentLocation(")
+        before(body("private fun askForFreshFixIfStale()"), note, "freshBalancedFix()")
+        before(body("private fun startUpdates("), "Updates(positions.periodForRequest())", "fused.requestLocationUpdates(request, next,")
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFallbackWorker.kt").readText()
+        before(worker, "val askedIn = deps.positionUploads().periodForRequest()", "{ currentLocation() }")
+    }
+
+    /** Mutant: keep the old subscription, and after a pause or a new pairing every position it brings is refused. */
+    @Test
+    fun `a new period asks for the updates anew`() {
+        assertTrue(onStart.contains("runCatching { renewUpdatesIfPeriodChanged() }"))
+        assertTrue(source.contains("for (location in result.locations) onLocation(askedIn, location)\n            renewUpdatesIfPeriodChanged()"))
+        assertTrue(body("private fun renewUpdatesIfPeriodChanged()").contains("if (updates?.askedIn != now) startUpdates(intervalMs)"))
+    }
+
     /** #1867 mutant: drop the call from the loop and nothing on the phone ever asks for a newer fix. */
     @Test
     fun `the loop asks for a fresh fix when the newest one is old, never while consent is paused`() {
@@ -166,7 +189,9 @@ class LocationServiceCadenceWiringTest {
     @Test
     fun `locate_now counts a fix the server already has as uploaded`() {
         val locate = body("private suspend fun locateNowOnce(")
-        assertTrue(locate.contains("val uploaded = flushed || (fresh ?: cached)?.let(::isOnServer) == true"))
+        assertTrue(locate.contains("val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)"))
+        // Mutant: skip this, and a command of the earlier pairing gets its ok from a position of the new one.
+        assertTrue(locate.contains("val samePeriod = askedIn != null && askedIn == positions.periodForRequest()"))
     }
 
     /** #1867: the log says when and how exact, never where. */

@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,7 +63,9 @@ class PositionUploadsTest {
 
     private var uploads = newUploads()
 
-    private fun add(takenAtMs: Long = now, lat: Double = 1.0) = uploads.add(
+    /** Asked and answered at once, unless [askedIn] was noted earlier. */
+    private fun add(takenAtMs: Long = now, lat: Double = 1.0, askedIn: CollectionPeriod? = uploads.periodForRequest()) = uploads.add(
+        askedIn,
         FixPoint(takenAtMs, lat, 2.0, 10f),
         LocationPingDto(lat, 2.0, 10f, Instant.ofEpochMilli(BOOT_WALL_MS + takenAtMs).toString()),
     )
@@ -123,14 +126,55 @@ class PositionUploadsTest {
     }
 
     @Test
-    fun `positions stored before a restart are sent after it, and so are rows of an older app version`() {
+    fun `positions stored before a restart are sent after it`() {
         store(3)
         uploads = newUploads()
         assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(3), sent.map { it.size })
+    }
+
+    /** The lead's decision, osra-security#250. Mutants: count them as ours; send them when deleting them fails. */
+    @Test
+    fun `rows of an older app version, without a name, are never sent`() {
         rows.rows += PendingPingEntity(9, 1.0, 2.0, 10f, wall())
-        owner.name = null
+        rows.failClear = true
+        assertThrows(IOException::class.java) { flush() }
+        assertThrows(IOException::class.java) { flush() }
+        rows.failClear = false
+        now += 30_000L
+        add(lat = 1.5)
         assertEquals(Outcome.UPLOADED, flush())
-        assertEquals(listOf(3, 1), sent.map { it.size })
+        assertEquals(listOf(1.5), sent.single().map { it.lat })
+        store(2)
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(listOf(1, 2), sent.map { it.size })
+    }
+
+    /** The lead's and Codex's row. Mutant: take the period when the answer comes instead of when it was asked. */
+    @Test
+    fun `after a new pairing a late answer is dropped and a new request sends the same position`() {
+        val cached = now
+        val before = uploads.periodForRequest()
+        pairing = "pairing-2"
+        assertFalse(add(cached, askedIn = before).queued)
+        assertEquals(Outcome.NOTHING, flush())
+        assertTrue(add(cached, askedIn = uploads.periodForRequest()).queued)
+        assertEquals(Outcome.UPLOADED, flush())
+        assertEquals(1, sent.size)
+    }
+
+    /** Mutants: compare the pairing only; hand out a period during the pause. The position itself is new each time. */
+    @Test
+    fun `an answer to a request from before or during a pause is dropped after it`() {
+        val before = uploads.periodForRequest()
+        pause()
+        val during = uploads.periodForRequest()
+        assertNull(during)
+        grant()
+        now += 30_000L
+        assertFalse(add(askedIn = before).queued)
+        assertFalse(add(askedIn = during).queued)
+        assertTrue(add().queued)
     }
 
     /** Codex's row, osra-security#250. Mutant: drop `mayGoOn` and the rest goes up while consent is paused. */
@@ -276,7 +320,7 @@ class PositionUploadsTest {
             { CollectionPeriod(readable, epoch) }, { null }, { false }, { 0L }, rows, owner,
             { sent += it.pings }, { now }, ::wall, {},
         )
-        uploadsWithoutKeys.add(FixPoint(now, 1.0, 2.0, 10f), LocationPingDto(1.0, 2.0, 10f, Instant.ofEpochMilli(wall()).toString()))
+        uploadsWithoutKeys.add(uploadsWithoutKeys.periodForRequest(), FixPoint(now, 1.0, 2.0, 10f), LocationPingDto(1.0, 2.0, 10f, Instant.ofEpochMilli(wall()).toString()))
         assertEquals(Outcome.FAILED, runBlocking { uploadsWithoutKeys.flush() })
         assertEquals(now, uploadsWithoutKeys.bufferedSinceMs())
         assertEquals(0, sent.size)
