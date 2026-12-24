@@ -176,7 +176,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
     // is no "Ask for help" message for this parent, and is absent while the feature is off.
     const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
-    alertsFetchedByParent(alerts);
+    alertsFetchedByParent(user.sub, alerts);
     return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
