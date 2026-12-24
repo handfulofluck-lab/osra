@@ -3978,5 +3978,13 @@
   "alertsNeedsYou": "À traiter",
   "alertsNothingNeedsYou": "Rien à traiter pour le moment",
   "alertsCountAtLeast": "{count}+",
-  "alertsDayAndTime": "{day}, {time}"
+  "alertsDayAndTime": "{day}, {time}",
+  "alertReviewPending": "Marquage comme examinée…",
+  "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
+  "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",
+  "alertReviewNotAllowed": "Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.",
+  "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
+  "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
+  "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
 }

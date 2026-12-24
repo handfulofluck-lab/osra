@@ -9,12 +9,16 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'fake_api_client.dart';
 
@@ -211,6 +215,40 @@ void main() {
     expect(find.byType(AlertsP14Screen), findsOneWidget);
     expect(find.byType(Dismissible), findsNothing);
   });
+
+  // osra#2088. Mutant: remember only the first page of the list as seen.
+  for (final p14 in [false, true]) {
+    testWidgets('alerts loaded further down the list are remembered as seen (P-14: $p14)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/family': (_) => _familyJson(),
+        'GET /v1/alerts': (o) {
+          final page = o.query['page'] ?? 1;
+          return {
+            'items': [
+              if (page == 1) _sampleAlert(id: 'first', severity: 'warning', category: 'tamper'),
+              if (page == 2) _sampleAlert(id: 'further-down', severity: 'warning', category: 'tamper'),
+            ],
+            'total': 2,
+            'page': page,
+            'limit': 20,
+          };
+        },
+      });
+      await tester.pumpWidget(_p14RouterHarness(api: api, p14Enabled: p14));
+      await tester.pumpAndSettle();
+      final more = find.text(lookupAppLocalizations(const Locale('en')).loadMore);
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final shown = await NotificationHistory(generation: 0).read({'first', 'further-down'});
+      expect(shown, {'first', 'further-down'});
+    });
+  }
 
   // Mutant: leaving requests out of the list (or ignoring child chips) fails.
   testWidgets('P-14 shows alerts and requests in one list, filters by child chip (A25), and shows grouped count + latest time', (tester) async {

@@ -1854,5 +1854,13 @@
   "alertsNeedsYou": "Perlu perhatian Anda",
   "alertsNothingNeedsYou": "Saat ini tidak ada yang perlu perhatian Anda",
   "alertsCountAtLeast": "{count}+",
-  "alertsDayAndTime": "{day}, {time}"
+  "alertsDayAndTime": "{day}, {time}",
+  "alertReviewPending": "Menandai sudah ditinjau…",
+  "alertReviewNewMessage": "Pesan lain ditandai. Tinjau pesan itu untuk menutup peringatan ini.",
+  "alertReviewUpdated": "Peringatan ini diperbarui. Periksa lagi sebelum menandainya sebagai sudah ditinjau.",
+  "alertReviewNotAllowed": "Jawaban Anda telah disimpan. Minta pemilik keluarga mengizinkan Anda menandai peringatan sebagai sudah ditinjau.",
+  "alertReviewOffline": "Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.",
+  "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
+  "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
+  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi."
 }

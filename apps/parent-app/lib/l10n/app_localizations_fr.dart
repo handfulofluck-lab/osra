@@ -6969,4 +6969,35 @@ class AppLocalizationsFr extends AppLocalizations {
   String alertsDayAndTime(String day, String time) {
     return '$day, $time';
   }
+
+  @override
+  String get alertReviewPending => 'Marquage comme examinée…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Un autre message a été signalé. Examinez-le pour retirer cette alerte.';
+
+  @override
+  String get alertReviewUpdated =>
+      'Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.';
+
+  @override
+  String get alertReviewOffline =>
+      'Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Trop de demandes pour le moment. Attendez un instant et réessayez.';
+
+  @override
+  String get alertReviewFailed =>
+      'Impossible de marquer l’alerte comme examinée. Réessayez.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
 }

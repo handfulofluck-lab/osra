@@ -6845,4 +6845,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertsDayAndTime(String day, String time) {
     return '$day, $time';
   }
+
+  @override
+  String get alertReviewPending => 'Marking as reviewed…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Another message was flagged. Review it to clear this alert.';
+
+  @override
+  String get alertReviewUpdated =>
+      'This alert was updated. Check it again before marking it as reviewed.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Your answer was saved. Ask your family owner to let you mark alerts as reviewed.';
+
+  @override
+  String get alertReviewOffline =>
+      'Couldn\'t mark as reviewed. Check your connection and try again.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Too many requests right now. Wait a little and try again.';
+
+  @override
+  String get alertReviewFailed => 'Couldn\'t mark as reviewed. Try again.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
 }

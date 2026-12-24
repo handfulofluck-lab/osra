@@ -35,6 +35,7 @@ import {
   provesLegacyFull,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -96,7 +97,6 @@ const EventsQuerySchema = z.object({
 const FeedbackSchema = z.object({ verdict: z.enum(["concerning", "not_concerning"]) });
 
 const AI_TIMEOUT_MS = 5000;
-const PREVIEW_MAX_CHARS = 240;
 const GAMING_APPS = new Set(["discord", "roblox"]);
 
 type Severity = "info" | "warning" | "critical";
@@ -482,7 +482,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (refusedAfter) return previewRefused(refusedAfter, childId);
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
-  const previewCipher = encryptSnippet(text.slice(0, PREVIEW_MAX_CHARS));
+  const previewCipher = encryptSnippet(cutPreview(text));
   const model = ai.model;
   const rulesOnly = local.flagged && !ai.verdict?.flagged;
   const eventData = {
