@@ -365,13 +365,17 @@ public enum CommandDrainer {
                 }
             case .shield(let set):
                 let outcome = await shield.shield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unshield(let set):
                 let outcome = await shield.unshield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unsupported:
                 try? await client.ack(identity, commandId: command.id, ok: false,
@@ -390,7 +394,7 @@ extension CommandDrainer {
         switch outcome {
         case .failed(let reason): return ["reason": reason]
         case .appliedWithNote(let note): return ["note": note]
-        case .applied, .cleared: return [:]
+        case .applied, .cleared, .pending: return [:]
         }
     }
 }

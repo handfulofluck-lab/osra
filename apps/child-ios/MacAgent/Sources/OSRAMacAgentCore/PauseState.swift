@@ -1,3 +1,4 @@
+import FamilyShieldAgent
 import Foundation
 
 /// What the parent last asked for, and what the filter has confirmed.
@@ -29,6 +30,13 @@ public struct PauseState: Codable, Equatable {
         self.desired = desired
         self.updatedAt = Date(timeIntervalSince1970: updatedAt.timeIntervalSince1970.rounded(.down))
     }
+
+    /// The longest a pause lasts before it ends by itself: the iPhone's rule (`ShieldSet.failsafeSeconds`, Karim's
+    /// decision of 27 Nov 2026), so no computer stays offline because a Resume never arrived.
+    public static let longestPause = ShieldSet.failsafeSeconds
+
+    /// When the pause the parent asked for ends by itself; nil when none is asked for.
+    public var pausedUntil: Date? { desired == .paused ? updatedAt.addingTimeInterval(Self.longestPause) : nil }
 
     /// True when the parent's last request has been confirmed by the filter.
     public var isApplied: Bool { appliedOp >= op }
