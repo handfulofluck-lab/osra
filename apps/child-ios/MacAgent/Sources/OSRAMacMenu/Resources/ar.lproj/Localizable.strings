@@ -27,3 +27,22 @@
 /* The Mac's own, from the Arabic Bureau. The two characters around the time keep it in one piece. */
 "bedtime_title" = "حان وقت النوم";
 "bedtime_body" = "يعود هذا الكمبيوتر متاحًا الساعة \U2068%@\U2069.";
+/* The pairing window (#628). These are the iPhone's lines, unchanged. */
+"pair_title" = "إقران الجهاز";
+"pair_code_field" = "رمز الإقران المكوّن من 6 أرقام";
+"pair_button" = "أقرن هذا الجهاز";
+"pair_button_busy" = "جارٍ الإقران…";
+"pair_hint" = "اطلب من والدك أو والدتك رمز الإقران الظاهر في تطبيق الوالدين.";
+"pair_waiting" = "بانتظار أن يضغط والدك أو والدتك على «سماح» في هاتفه…";
+"pair_error_invalid" = "رمز الإقران غير صالح أو منتهي الصلاحية. اطلب من والدك أو والدتك رمزًا جديدًا.";
+"status_paired" = "مقترن";
+/* The Windows app's lines. */
+"pair_error_claimed" = "هذا الرمز مستخدم بالفعل على جهاز آخر. اطلب من أهلك رمزًا جديدًا.";
+"pair_error_denied" = "رفض أهلك إقران هذا الكمبيوتر. إن كان ذلك بالخطأ، فاطلب منهم رمزًا جديدًا.";
+"pair_error_expired" = "انتهت صلاحية الرمز قبل أن يسمح أهلك بإقران هذا الكمبيوتر. اطلب منهم رمزًا جديدًا.";
+"pair_error_consent" = "يلزم أن يوافق أهلك في تطبيق أسرة قبل إقران هذا الكمبيوتر.";
+/* The Parent app's p06AdminWarning, unchanged. */
+"pair_account_admin" = "حساب %@ على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.";
+/* Waiting for the Bureau, 25 December 2026: left out until then. */
+"pair_account_question" = "";
+"pair_error_failed" = "";

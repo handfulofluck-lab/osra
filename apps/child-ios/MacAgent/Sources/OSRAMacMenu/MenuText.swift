@@ -74,6 +74,17 @@ public struct MenuText {
     /// Only for an app that was open: it closes in a few seconds. Nil in a language that waits for its Bureau.
     func saveNow(_ app: ClosedApp) -> String? { app.wasOpen ? line("closed_app_save_now") : nil }
 
+    func problem(_ problem: PairingState.Problem) -> String? {
+        switch problem {
+        case .wrongCode: return line("pair_error_invalid")
+        case .codeInUse: return line("pair_error_claimed")
+        case .declined: return line("pair_error_denied")
+        case .expired: return line("pair_error_expired")
+        case .noConsent: return line("pair_error_consent")
+        case .failed: return line("pair_error_failed")
+        }
+    }
+
     func title(_ status: SosStatus) -> String {
         switch status.phase {
         case .idle: return line("sos_need_help") ?? ""

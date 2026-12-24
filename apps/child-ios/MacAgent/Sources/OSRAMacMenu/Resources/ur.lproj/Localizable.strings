@@ -28,3 +28,22 @@
 /* For the whole computer (Neon, 25 December 2026). */
 "bedtime_title" = "سونے کا وقت ہو گیا ہے";
 "bedtime_body" = "یہ کمپیوٹر \U2066%@\U2069 پر دوبارہ کھلے گا۔";
+/* The pairing window (#628). These are the iPhone's lines, unchanged. */
+"pair_title" = "ڈیوائس جوڑیں";
+"pair_code_field" = "6 ہندسوں کا جوڑنے کا کوڈ";
+"pair_button" = "اس ڈیوائس کو جوڑیں";
+"pair_button_busy" = "جوڑا جا رہا ہے…";
+"pair_hint" = "اپنے والدین سے OSRA والدین ایپ میں نظر آنے والا جوڑنے کا کوڈ پوچھیں۔";
+"pair_waiting" = "آپ کے والدین کے اپنے فون پر اجازت دیں پر ٹیپ کرنے کا انتظار ہے…";
+"pair_error_invalid" = "کوڈ غلط ہے یا اس کی مدت ختم ہو گئی ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔";
+"status_paired" = "جڑا ہوا ہے";
+/* The Windows app's lines. */
+"pair_error_claimed" = "یہ کوڈ پہلے ہی کسی اور ڈیوائس پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔";
+"pair_error_denied" = "آپ کے والدین نے اس PC کو مسترد کر دیا ہے۔ اگر یہ غلطی سے ہوا ہے تو ان سے نیا کوڈ مانگیں۔";
+"pair_error_expired" = "آپ کے والدین کے اس PC کو اجازت دینے سے پہلے کوڈ کی میعاد ختم ہو گئی۔ ان سے نیا کوڈ مانگیں۔";
+"pair_error_consent" = "اس PC کو جوڑنے سے پہلے آپ کے والدین کو OSRA ایپ میں رضامندی دینی ہوگی۔";
+/* The Parent app's p06AdminWarning, unchanged. */
+"pair_account_admin" = "اس کمپیوٹر پر %@ کا اکاؤنٹ ایڈمنسٹریٹر ہے، اس لیے وہ OSRA کو بند کر سکتا ہے۔ مکمل تحفظ کے لیے معیاری اکاؤنٹ استعمال کریں۔";
+/* Waiting for the Bureau, 25 December 2026: left out until then. */
+"pair_account_question" = "";
+"pair_error_failed" = "";

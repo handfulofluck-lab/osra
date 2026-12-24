@@ -1,0 +1,174 @@
+import AppKit
+import OSRAMacMenuLink
+import SwiftUI
+
+/// The pairing window's side of the conversation with the daemon.
+@MainActor
+final class PairingModel: ObservableObject {
+    @Published private(set) var state: PairingState?
+    @Published var code = "" {
+        didSet {
+            // A wrong character or a seventh digit changes nothing, so a paste never becomes another code.
+            let digits = PairingCode.digits(code) ?? oldValue
+            if digits != code { code = digits }
+        }
+    }
+    @Published var childUser: String?
+
+    private let ask: () async -> PairingState?
+    private let pair: (String, String) async -> PairingState?
+
+    init(ask: @escaping () async -> PairingState?, pair: @escaping (String, String) async -> PairingState?) {
+        self.ask = ask
+        self.pair = pair
+    }
+
+    var isNeeded: Bool { state?.phase == .notPaired }
+    var isReady: Bool { isNeeded && code.count == PairingCode.length && childUser != nil }
+    var childAccount: PairingState.Account? { state?.accounts.first { $0.name == childUser } }
+
+    func refresh() async { take(await ask()) }
+
+    func start() async {
+        guard isReady, let childUser else { return }
+        take(await pair(code, childUser))
+    }
+
+    /// Follows the daemon while the window is open: the parent answers on the phone.
+    func follow(while isOpen: @MainActor () -> Bool,
+                nap: () async -> Void = { try? await Task.sleep(nanoseconds: 1_000_000_000) }) async {
+        while isOpen(), !Task.isCancelled {
+            await refresh()
+            await nap()
+        }
+    }
+
+    /// No answer changes nothing: the daemon may be starting.
+    private func take(_ next: PairingState?) {
+        guard let next, next != state else { return }
+        // A code that was refused is used up.
+        if state?.phase == .waiting, next.phase == .notPaired { code = "" }
+        state = next
+        if next.phase == .notPaired, childAccount == nil { childUser = next.likelyChild }
+    }
+}
+
+/// One ordinary window. It opens by itself on a Mac that belongs to no family, and from the menu.
+@MainActor
+final class PairingWindow {
+    static let shared = PairingWindow()
+    private var window: NSWindow?
+
+    var isOpen: Bool { window?.isVisible ?? false }
+
+    func open(_ model: PairingModel, text: MenuText) {
+        if !isOpen {
+            let next = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            next.isReleasedWhenClosed = false
+            next.title = text.line("menu_name") ?? ""
+            next.contentViewController = NSHostingController(rootView: PairingPanel(model: model, text: text) { [weak next] in
+                next?.close()
+            })
+            next.center()
+            window = next
+            Task { await model.follow(while: { [weak self] in self?.isOpen ?? false }) }
+        }
+        // The app has no Dock icon, so nothing else brings its window to the front.
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
+
+struct PairingPanel: View {
+    @ObservedObject var model: PairingModel
+    let text: MenuText
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            switch model.state?.phase {
+            case .paired: paired
+            case .waiting: waiting
+            case .notPaired, nil: form
+            }
+        }
+        .padding(24)
+        .frame(width: 420, alignment: .leading)
+        .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
+        .onChange(of: model.state) { old, new in announce(old, new) }
+    }
+
+    @ViewBuilder private var form: some View {
+        title("pair_title")
+        words(text.line("pair_hint"))
+        TextField(text.line("pair_code_field") ?? "", text: $model.code)
+            .textFieldStyle(.roundedBorder)
+            .font(.title3.monospacedDigit())
+            .onSubmit(start)
+        if let accounts = model.state?.accounts, !accounts.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                words(text.line("pair_account_question"))
+                Picker(text.line("pair_account_question") ?? "", selection: $model.childUser) {
+                    ForEach(accounts, id: \.name) { Text($0.fullName).tag(Optional($0.name)) }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            }
+        }
+        if let account = model.childAccount, account.isAdministrator {
+            note(text.line("pair_account_admin").map { String(format: $0, account.fullName) }, "exclamationmark.shield")
+        }
+        if let problem = model.state?.problem {
+            note(text.problem(problem), "exclamationmark.triangle.fill")
+        }
+        Button(text.line("pair_button") ?? "", action: start)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!model.isReady)
+    }
+
+    @ViewBuilder private var waiting: some View {
+        title("pair_button_busy")
+        ProgressView()
+            .controlSize(.small)
+            .accessibilityHidden(true) // the text says it
+        words(text.line("pair_waiting"))
+    }
+
+    @ViewBuilder private var paired: some View {
+        Label(text.line("status_paired") ?? "", systemImage: "checkmark.circle.fill")
+            .font(.title2.bold())
+        Button(text.line("sos_close") ?? "", action: close)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    private func start() { Task { await model.start() } }
+
+    private func title(_ key: String) -> some View {
+        Text(text.line(key) ?? "")
+            .font(.title2.bold())
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func words(_ line: String?) -> some View {
+        if let line { Text(line).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    @ViewBuilder private func note(_ line: String?, _ icon: String) -> some View {
+        if let line {
+            Label { Text(line).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: icon) }
+        }
+    }
+
+    private func announce(_ old: PairingState?, _ new: PairingState?) {
+        guard let new, new.phase != old?.phase || new.problem != old?.problem else { return }
+        let line: String?
+        switch new.phase {
+        case .waiting: line = text.line("pair_waiting")
+        case .paired: line = text.line("status_paired")
+        case .notPaired: line = new.problem.flatMap(text.problem)
+        }
+        if let line { AccessibilityNotification.Announcement(line).post() }
+    }
+}

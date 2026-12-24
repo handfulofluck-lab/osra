@@ -1,0 +1,129 @@
+import AppKit
+import OSRAMacMenuLink
+import SwiftUI
+import XCTest
+@testable import OSRAMacMenu
+
+/// The pairing window. Each names its mutant.
+@MainActor
+final class PairingTests: XCTestCase {
+    private static let sara = PairingState.Account(name: "sara", fullName: "Sara", isAdministrator: false)
+    private static let mona = PairingState.Account(name: "mona", fullName: "Mona", isAdministrator: true)
+    private static let open = PairingState(.notPaired, accounts: [mona, sara], likelyChild: "sara")
+
+    // Mutant: digits of an Arabic or Urdu keyboard refused, or a letter, a keycap or a seventh digit let through.
+    func testACodeIsSixDigitsFromAnyKeyboard() {
+        XCTAssertEqual(PairingCode.digits("012345"), "012345")
+        XCTAssertEqual(PairingCode.digits("٠١٢٣٤٥"), "012345")
+        XCTAssertEqual(PairingCode.digits("۰۱۲۳۴۵"), "012345")
+        XCTAssertEqual(PairingCode.digits("12"), "12")
+        for typed in ["1234567", "12a", "12 34", "1️⃣", "①"] { XCTAssertNil(PairingCode.digits(typed), typed) }
+    }
+
+    // Mutant: a wrong key clearing the code, or a long paste cut to a code nobody was given.
+    func testAWrongCharacterChangesNothing() {
+        let model = PairingModel(ask: { nil }, pair: { _, _ in nil })
+        model.code = "12"
+        model.code = "12x"
+        XCTAssertEqual(model.code, "12")
+        model.code = "1234567"
+        XCTAssertEqual(model.code, "12")
+    }
+
+    // Mutant: pairing without a full code or without the child's account, or with another one than the parent chose.
+    func testItPairsWithTheCodeAndTheChosenAccount() async {
+        var sent: [String] = []
+        let model = PairingModel(ask: { Self.open }, pair: { sent.append("\($0) \($1)"); return PairingState(.waiting) })
+        await model.refresh()
+        XCTAssertEqual(model.childUser, "sara")
+        await model.start()
+        model.code = "123456"
+        model.childUser = nil
+        await model.start()
+        XCTAssertEqual(sent, [])
+        model.childUser = "mona"
+        await model.refresh()
+        await model.start()
+        XCTAssertEqual(sent, ["123456 mona"])
+        XCTAssertEqual(model.state?.phase, .waiting)
+        await model.start()
+        XCTAssertEqual(sent.count, 1, "one try at a time")
+    }
+
+    // Mutant: the used code kept, the reason lost, or the window emptied because the daemon was silent once.
+    func testARefusalAsksForANewCode() async {
+        var answer: PairingState? = Self.open
+        let model = PairingModel(ask: { answer }, pair: { _, _ in PairingState(.waiting) })
+        await model.refresh()
+        model.code = "123456"
+        await model.start()
+        answer = nil
+        await model.refresh()
+        XCTAssertEqual(model.state?.phase, .waiting)
+        answer = PairingState(.notPaired, problem: .declined, accounts: [Self.sara], likelyChild: "sara")
+        await model.refresh()
+        XCTAssertEqual(model.code, "")
+        XCTAssertEqual(model.state?.problem, .declined)
+        XCTAssertEqual(model.childUser, "sara")
+    }
+
+    // Mutant: the parent's own choice replaced by the likely one after a refusal.
+    func testTheChosenAccountSurvivesARefusal() async {
+        var answer = Self.open
+        let model = PairingModel(ask: { answer }, pair: { _, _ in PairingState(.waiting) })
+        await model.refresh()
+        model.code = "123456"
+        model.childUser = "mona"
+        await model.start()
+        answer.problem = .expired
+        await model.refresh()
+        XCTAssertEqual(model.childUser, "mona")
+    }
+
+    // Mutant: a reason without words, the administrator's name missing, or a waiting line drawn as its key.
+    func testEveryLanguageHasTheWords() {
+        for language in MenuText.languages {
+            let text = MenuText(language: language)
+            for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_hint", "pair_waiting", "status_paired"] {
+                XCTAssertNotNil(text.line(key), "\(language) \(key)")
+            }
+            XCTAssertTrue(text.line("pair_account_admin")?.contains("%@") ?? false, language)
+            for problem in PairingState.Problem.allCases {
+                // The two new lines wait for the Bureaus in every language but English.
+                XCTAssertEqual(text.problem(problem) == nil, problem == .failed && language != "en", "\(language) \(problem)")
+            }
+            XCTAssertEqual(text.line("pair_account_question") == nil, language != "en", language)
+        }
+    }
+
+    /// Every state in every language is laid out, and saved for the Bureaus when CI names a folder. The text field and
+    /// the choice are the system's own, which only a real window draws.
+    func testTheWindowCanBeDrawn() async throws {
+        let folder = ProcessInfo.processInfo.environment["OSRA_MENU_PICTURES"].map { URL(fileURLWithPath: $0) }
+        if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        var states = [("open", Self.open), ("waiting", PairingState(.waiting)), ("paired", PairingState(.paired)),
+                      ("admin", PairingState(.notPaired, accounts: [Self.mona], likelyChild: "mona"))]
+        for problem in PairingState.Problem.allCases {
+            states.append(("problem-\(problem.rawValue)", PairingState(.notPaired, problem: problem, accounts: [Self.mona, Self.sara], likelyChild: "sara")))
+        }
+        for language in MenuText.languages {
+            for (name, state) in states {
+                let model = PairingModel(ask: { state }, pair: { _, _ in nil })
+                await model.refresh()
+                let view = NSHostingView(rootView: PairingPanel(model: model, text: MenuText(language: language)) {}
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled],
+                                      backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = view
+                view.layoutSubtreeIfNeeded()
+                XCTAssertEqual(view.fittingSize.width, 420, "\(language) \(name)")
+                let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds), "\(language) \(name)")
+                view.cacheDisplay(in: view.bounds, to: picture)
+                guard let folder else { continue }
+                let png = try XCTUnwrap(picture.representation(using: .png, properties: [:]))
+                try png.write(to: folder.appendingPathComponent("pairing-\(name)-\(language).png"))
+            }
+        }
+    }
+}
