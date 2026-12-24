@@ -59,7 +59,7 @@ export async function recordPinUnlock(
         severity: "warning",
         category: "tamper",
         title: "Unlocked with the parent PIN",
-        body: `${name} was unlocked with the parent PIN. If this wasn't you, change the PIN.`,
+        body: `${name} was unlocked with the parent PIN. If no parent did this, change the PIN.`,
         bodyKey: "alertBodyUnlockedByParentPin",
         params: { model: name },
         metadata: { type: UNLOCKED_BY_PARENT_PIN, unlockedAt: shownAt.toISOString() },
