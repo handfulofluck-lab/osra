@@ -200,6 +200,25 @@ final class ScreenTimeStartTests: XCTestCase {
         XCTAssertFalse(RuleStore.applyOwed())
     }
 
+    /// Ahmed: if every apply ends late, the extra refresh happens once, not in a loop.
+    func testOnlyTheFirstLateEndRefreshesAgain() async throws {
+        let runner = ApplyRunner()
+        let retries = Order()
+        for _ in 1...2 {
+            let stuck = DispatchSemaphore(value: 0)
+            do {
+                try await runner.run(within: 0.1, endedLate: { retries.add("retry") }) { stuck.wait() }
+                XCTFail("the apply was not given up on")
+            } catch {
+                XCTAssertEqual(error as? ApplyRunner.Failure, .stalled)
+            }
+            stuck.signal()
+            // Longer than the late end needs to report itself.
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        XCTAssertEqual(retries.names, ["retry"])
+    }
+
     /// Two refreshes at once: the second waits, and its rules are the ones written last.
     func testASecondApplyWaitsForAFastOne() async throws {
         let runner = ApplyRunner()

@@ -60,8 +60,10 @@ public final class ApplyRunner: @unchecked Sendable {
     private let lock = NSLock()
     private var running = false
     private var stalled = false
+    private var lateEndTold = false
 
-    /// `endedLate` is called when an apply that was given up on returns after all.
+    /// `endedLate` is called when an apply that was given up on returns after all, once per runner: if every apply
+    /// ended late, the app would refresh without a pause and overwrite its own trace.
     func run(within seconds: Double = longestApplySeconds, endedLate: @escaping () -> Void,
              _ work: @escaping () throws -> Void) async throws {
         let deadline = Date().addingTimeInterval(seconds)
@@ -74,7 +76,7 @@ public final class ApplyRunner: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = Result { try work() }
                 self.set(running: false, stalled: false)
-                if !answer.give(result) { endedLate() }
+                if !answer.give(result), self.isFirstLateEnd() { endedLate() }
             }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) {
                 if answer.give(.failure(Failure.stalled)) { self.noteStall() }
@@ -103,6 +105,13 @@ public final class ApplyRunner: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         stalled = running
+    }
+
+    private func isFirstLateEnd() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { lateEndTold = true }
+        return !lateEndTold
     }
 
     private func isStalled() -> Bool {

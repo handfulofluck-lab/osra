@@ -391,7 +391,7 @@ public enum RuleSyncer {
 
     /// Set by the app: tells the parent when the stored rules stop or start being in force (`CapabilityReport`).
     public static var inForceChanged: () async -> Void = {}
-    /// Set by the app: refreshes again after an apply that was given up on returned after all.
+    /// Set by the app: refreshes again after an apply that was given up on returned after all, once per app start.
     public static var retryAfterStall: () -> Void = {}
 
     private static func setApplyOwed(_ owed: Bool) async {
