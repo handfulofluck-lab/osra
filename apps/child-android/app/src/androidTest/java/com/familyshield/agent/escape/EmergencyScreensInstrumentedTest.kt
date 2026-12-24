@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import android.os.Parcel
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -127,7 +126,7 @@ class EmergencyScreensInstrumentedTest {
         }
         try {
             val home = device.launcherPackageName
-            whenPaused(LocationOffBlockActivity::class.java) { deliver(home, home, "android.widget.FrameLayout") }
+            whenPaused(LocationOffBlockActivity::class.java) { deliver(app.packageName, home, "android.widget.FrameLayout") }
             tap(R.string.lock_emergency_call)
             assertTrue(inFront("the dialer opens"), device.wait(Until.gone(By.pkg(app.packageName)), WAIT_MS) == true)
             assertFalse(inFront("our screen over the dialer"), device.wait(Until.hasObject(By.pkg(app.packageName)), 5_000L) == true)
@@ -414,22 +413,8 @@ class EmergencyScreensInstrumentedTest {
         val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
         event.packageName = pkg
         event.className = windowClass
-        service.onAccessibilityEvent(sealed(event))
+        service.onAccessibilityEvent(event)
         hook().set(service, null)
-    }
-
-    /** The system hands events over sealed, and only then can the service ask for their source. The seal is written first. */
-    private fun sealed(event: AccessibilityEvent): AccessibilityEvent {
-        val parcel = Parcel.obtain()
-        try {
-            event.writeToParcel(parcel, 0)
-            parcel.setDataPosition(0)
-            parcel.writeInt(1)
-            parcel.setDataPosition(0)
-            return AccessibilityEvent.CREATOR.createFromParcel(parcel)
-        } finally {
-            parcel.recycle()
-        }
     }
 
     private fun readAs(snapshot: ((WindowSnapshot) -> WindowSnapshot)?) =

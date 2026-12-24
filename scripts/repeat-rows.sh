@@ -18,13 +18,25 @@ adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" ||
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
 adb logcat -G 64M
 C=com.familyshield.agent.escape
-end=$((SECONDS + ${2:-3000})); n=0
-while [ $SECONDS -lt $end ]; do
+end=$((SECONDS + ${2:-3000})); n=0; max=999
+E=$C.EmergencyScreensInstrumentedTest
+rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
+case "${1:-fix}" in
+  calls*) rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
+  aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
+esac
+while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   n=$((n + 1)); rest=$(( (n % 2) * 5000 )); echo "ATTEMPT $n rest=$rest"
   adb shell settings delete secure enabled_accessibility_services > /dev/null
   adb shell am force-stop com.osratech.child; sleep 2; adb logcat -c
-  adb shell am instrument -w -r -e restMs $rest -e class $C.EmergencyScreensInstrumentedTest,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
+  if [ $max = 12 ]; then
+    adb uninstall com.osratech.child.test > /dev/null; adb uninstall com.osratech.child > /dev/null
+    adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" > /dev/null || exit 1
+    adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" > /dev/null || exit 1
+  fi
+  adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt

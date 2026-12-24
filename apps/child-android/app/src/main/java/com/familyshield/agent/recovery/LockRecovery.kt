@@ -58,12 +58,22 @@ object LockRecoveryPolicy {
         START,
     }
 
+    /**
+     * Whether a Lock command waits: SOS, the emergency dialer Lock opened, or a call. The app can't tell an emergency
+     * call from another one, so every call counts. The PIN screen and a ring don't hold a parent's command back.
+     */
+    fun holdsCommand(state: State): Boolean =
+        state.sosOpen || state.callRunning || state.dialerOpening || state.emergencyDialerOpen()
+
+    private fun State.emergencyDialerOpen() =
+        sinceEmergencyDialerMs != null && sinceEmergencyDialerMs in 0 until EMERGENCY_DIALER_MS
+
     fun decide(state: State): Action = when {
         !state.lockActive || state.lockShowing -> Action.NOTHING
         state.sosOpen || state.dialerOpening -> Action.WAIT
         state.serviceRunning -> Action.ASK_SERVICE
         state.pinShowing || state.ringing || state.callRunning -> Action.WAIT
-        state.sinceEmergencyDialerMs != null && state.sinceEmergencyDialerMs in 0 until EMERGENCY_DIALER_MS -> Action.WAIT
+        state.emergencyDialerOpen() -> Action.WAIT
         else -> Action.START
     }
 }
@@ -80,6 +90,9 @@ object LockRecovery {
         val app = context.applicationContext
         main.post { checkNow(app) }
     }
+
+    /** Whether a Lock command has to wait now. Asked on the main thread, for the same reason. */
+    fun holdsCommand(context: Context): Boolean = LockRecoveryPolicy.holdsCommand(read(context))
 
     private fun checkNow(context: Context) {
         recheck?.let(main::removeCallbacks)

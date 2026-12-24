@@ -34,6 +34,7 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -382,6 +383,12 @@ internal class LocalRulesServer : Closeable {
     val alertPostCount: AtomicInteger = AtomicInteger(0)
     val alertBodies: MutableList<String> = CopyOnWriteArrayList()
 
+    /** Handed out once, to whichever poll comes first. */
+    val commands: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+
+    /** The request line and body of every command ack. */
+    val acks: MutableList<String> = CopyOnWriteArrayList()
+
     /** How long an alert is on its way before it counts as arrived. */
     @Volatile
     var alertDelayMs: Long = 0L
@@ -421,7 +428,12 @@ internal class LocalRulesServer : Closeable {
                         alertBodies.add(requestBody)
                         alertPostCount.incrementAndGet()
                     }
-                    val body = if (requestLine.contains("/v1/rules/")) rulesJsonBody else """{"ok":true}"""
+                    if (requestLine.contains("/ack ")) acks.add("$requestLine $requestBody")
+                    val body = when {
+                        requestLine.contains("/v1/rules/") -> rulesJsonBody
+                        requestLine.contains("/commands?") -> "[${commands.poll().orEmpty()}]"
+                        else -> """{"ok":true}"""
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
                         append("HTTP/1.1 200 OK\r\n")
