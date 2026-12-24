@@ -20,7 +20,9 @@ public struct MenuText {
     /// Nil for a line that is missing or still waits for its Bureau, so a key is never shown to a child.
     func line(_ key: String) -> String? {
         let text = bundle.localizedString(forKey: key, value: nil, table: nil)
-        return text.isEmpty || text == key ? nil : text
+        guard !text.isEmpty, text != key else { return nil }
+        // A line that begins with a Latin word, such as "SOS", would be laid out from the left (UI/UX Bureau, 25 Dec).
+        return isRightToLeft ? "\u{200F}" + text : text
     }
 
     func title(_ notice: ScreenNotice) -> String {
