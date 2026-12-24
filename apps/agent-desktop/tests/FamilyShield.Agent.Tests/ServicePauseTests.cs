@@ -7,7 +7,8 @@ namespace FamilyShield.Agent.Tests;
 /// <summary>
 /// #2024: the computer stops and starts with the family's plan. Not covered: that a real computer unlocks or sends an
 /// SOS during a pause; those are rows on a computer.
-/// Mutants: accept a late "paused"; ignore "running" with a lower version; read a missing field as "running"; keep
+/// Mutants: accept a late "paused"; ignore "running" with a lower version, or let it lower the version; let "paused"
+/// raise it; read a missing field as "running"; keep
 /// blocking, logging or counting in a pause; forget it at a restart; keep it, or an internet pause, for another family.
 /// </summary>
 public sealed class ServicePauseTests : IDisposable
@@ -63,6 +64,72 @@ public sealed class ServicePauseTests : IDisposable
         Assert.False(store.ServicePaused);
         store.Sync(Empty(5));
         Assert.True(store.ServicePaused);
+    }
+
+    [Fact]
+    public void ALateRunningAnswerDoesNotLetAnOldPauseIn()
+    {
+        using (var store = Open())
+        {
+            store.Sync(Rules("running", 8));
+            Assert.True(store.Sync(Rules("running", 4)));
+            Assert.False(store.Sync(Empty(7)));
+            Assert.False(store.ServicePaused);
+        }
+        using var again = Open();
+        Assert.False(again.Sync(Empty(7)));
+        Assert.True(again.ShouldBlock("bad.example"));
+        Assert.True(again.Sync(Empty(9)));
+    }
+
+    // Mutant: drop the check in SetPaused.
+    [Fact]
+    public void AnInternetPauseCannotStartDuringAPause()
+    {
+        using var store = Open();
+        store.Sync(Empty(1));
+        store.SetPaused(true);
+        Assert.False(store.Paused);
+        store.Sync(Rules("running", 2));
+        Assert.False(store.Paused);
+        store.SetPaused(true);
+        Assert.True(store.Paused);
+    }
+
+    // Mutant: keep the carried seconds, or the last sample, over a pause.
+    [Fact]
+    public void NoSecondOfAPauseCountsAfterIt()
+    {
+        using var store = Open();
+        var use = new ForegroundActivityAccumulator(store);
+        var at = new DateTime(2026, 12, 24, 9, 0, 0, DateTimeKind.Utc);
+        void Seconds(int seconds)
+        {
+            for (var i = 0; i < seconds; i += 5) use.AddSample(7, "demo", at = at.AddSeconds(5));
+        }
+
+        Seconds(50);
+        store.Sync(Empty(1));
+        Seconds(300);
+        store.Sync(Rules("running", 2));
+        Seconds(60);
+        Assert.Empty(store.GetUnuploadedTelemetry().AppUsage);
+        Seconds(5);
+        var row = Assert.Single(store.GetUnuploadedTelemetry().AppUsage);
+        Assert.Equal(1, row.Minutes);
+    }
+
+    // Mutant: read the stored rules without asking about the pause.
+    [Fact]
+    public void NoAppRuleIsEnforcedDuringAPause()
+    {
+        using var store = Open();
+        var config = new AgentConfig();
+        using var monitor = new ProcessMonitor(NullLogger<ProcessMonitor>.Instance, store, new ApiClient(new HttpClient(), config), config);
+        store.Sync(Rules("paused", 1));
+        Assert.Null(monitor.RulesToEnforce());
+        store.Sync(Rules("running", 2));
+        Assert.NotNull(monitor.RulesToEnforce());
     }
 
     [Fact]

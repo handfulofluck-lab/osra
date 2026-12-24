@@ -7,16 +7,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 
 // #624, only for run-windows-web-filter.ps1 on a disposable runner: writes a family's rules into the service's own
-// store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>
+// store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
+// a change of the family's plan (#2024) also <paused|running> <version>.
 // Two more uses, both run in the child's account: "flood" keeps the filter busy, "link" makes a registry link.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
-if (args.Length != 4) return 64;
+if (args.Length is not (4 or 6)) return 64;
 using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, args[0], Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
 store.Initialize();
 if (store.CommittedEnrollmentId() != args[1]) store.CommitEnrollmentBoundary(args[1], hasFractionalCarry: false);
-store.Sync(new RuleSetDto
+var stored = store.Sync(new RuleSetDto
 {
+    Service = args.Length == 6 ? args[4] : null,
+    ServiceVersion = args.Length == 6 ? int.Parse(args[5]) : null,
     WebFilter = new WebFilterRuleDto
     {
         BlockedDomains = [.. args[2].Split(',', StringSplitOptions.RemoveEmptyEntries)],
@@ -24,6 +27,7 @@ store.Sync(new RuleSetDto
         SafeSearchEnforced = true,
     },
 });
+if (!stored) return 65;
 Console.WriteLine("OSRA_RULES_WRITTEN");
 return 0;
 
@@ -40,7 +44,10 @@ internal static class Load
         {
             "tcp" => Enumerable.Range(0, 300).Select(_ => Task.Run(() => HoldConnection(blocked, stop.Token))).ToArray(),
             "slow" => [Task.Run(() => AskManyNames(stop.Token))],
-            "fast" => [.. Enumerable.Range(0, 2).Select(_ => Task.Run(() => AskWithoutPause(blocked, stop.Token)))],
+            "fast" => [.. Enumerable.Range(0, 2).Select(_ => Task.Run(() => AskWithoutPause(Question(blocked), stop.Token)))],
+            // The largest message there can be, all of it one name of one-letter parts. DNS allows 255 bytes.
+            "names" => [.. Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+                AskWithoutPause(Question(string.Join('.', Enumerable.Repeat("a", 32740))), stop.Token)))],
             _ => throw new ArgumentException(kind),
         };
         int checks = 0, held = 0, wrong = 0, leaks = 0;
@@ -118,11 +125,10 @@ internal static class Load
         await reading;
     }
 
-    private static void AskWithoutPause(string name, CancellationToken stop)
+    private static void AskWithoutPause(byte[] query, CancellationToken stop)
     {
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.Connect(Local);
-        var query = Question(name);
         while (!stop.IsCancellationRequested)
         {
             try

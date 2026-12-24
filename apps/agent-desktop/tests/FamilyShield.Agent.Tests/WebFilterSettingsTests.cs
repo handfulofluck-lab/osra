@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using FamilyShield.Agent.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -318,6 +319,33 @@ public sealed class WebFilterSettingsTests
         for (var i = 0; i < OldProxyCleanup.MostCertificates; i++) registry.Set(User + Roots + $"B{i}", "Blob", new byte[1]);
         Clean(registry);
         Assert.NotNull(registry.Get(User + Roots + "AA03", "Blob"));
+    }
+
+    // It runs every minute. Mutants: say nothing about a skipped account; say it every minute; keep quiet about a change.
+    [Fact]
+    public void ASkippedAccountIsToldInTheLogOnce()
+    {
+        var registry = new FakeRegistry();
+        for (var i = 0; i <= OldProxyCleanup.MostCertificates; i++) registry.Set(User + Roots + $"B{i}", "Blob", new byte[1]);
+        var log = new Lines();
+        var clean = new OldProxyCleanup(registry, log, Path.Combine(Path.GetTempPath(), $"osra-none-{Guid.NewGuid():N}.pfx"));
+        clean.Run();
+        clean.Run();
+        Assert.StartsWith("1 accounts were skipped", Assert.Single(log.All));
+
+        const string other = @"HKU\S-1-5-21-1-2-3-1002";
+        for (var i = 0; i <= OldProxyCleanup.MostCertificates; i++) registry.Set(other + Roots + $"B{i}", "Blob", new byte[1]);
+        clean.Run();
+        Assert.StartsWith("2 accounts were skipped", log.All[^1]);
+    }
+
+    private sealed class Lines : ILogger
+    {
+        public List<string> All { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => All.Add(formatter(state, exception));
     }
 
     private static void Clean(FakeRegistry registry)

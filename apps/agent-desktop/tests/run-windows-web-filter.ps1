@@ -200,9 +200,10 @@ function Get-Reason($Failure, [int]$Length) {
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
-function Write-Rules([string]$Blocked) {
+# The plan's state (#2024) goes along only when it changes: 'paused' or 'running', each with a higher version.
+function Write-Rules([string]$Blocked, [string[]]$Plan = @()) {
     New-Item -ItemType Directory -Force -Path (Split-Path $database) | Out-Null
-    & $probe $database $enrollment $Blocked $open
+    & $probe $database $enrollment $Blocked $open @Plan
     if ($LASTEXITCODE -ne 0) { throw "The rules were not written ($LASTEXITCODE)" }
 }
 
@@ -316,6 +317,8 @@ try {
     Assert-Ok 'and there were more of them than the filter holds' ($counts.sent -gt 5000 -and $counts.answered -lt 0.7 * $counts.sent)
     $counts = Invoke-Flood 'fast'
     Assert-Ok 'child: questions without a pause do not open the blocked site' ($counts.sent -gt 100000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
+    $counts = Invoke-Flood 'names'
+    Assert-Ok 'child: names far longer than DNS allows do not open the blocked site' ($counts.sent -gt 10000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
     Assert-Ok 'the filter answers at once afterwards' ((Wait-Until 10 { Test-Blocked $blocked }) -gt 0)
     Assert-Ok 'the service kept running' ((Get-Service4).ProcessId -eq $serviceBefore)
     $gaveUp = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $floodStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'The web filter cannot run' })
@@ -325,7 +328,7 @@ try {
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
-    Assert-Ok 'stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
     Assert-Ok 'stopped: the DNS list from the row above is in place' ((Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ',' -eq $outside)
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
@@ -355,10 +358,45 @@ try {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $opened = Test-Open $open
     $firstAnswer = [math]::Round($watch.Elapsed.TotalSeconds, 1)
-    Assert-Ok "after a crash the first name resolves at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
+    Assert-Ok "plan running, process killed: the first name resolves at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
     Assert-Ok 'and OSRA was not running yet' ((Get-Service4).State -ne 'Running')
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "Windows starts OSRA again and the filter is back, before any clean-up ($took s)" ($took -gt 0 -and $took -lt 40)
+
+    # --- 5b. The family's plan is paused (#2024): nothing is filtered, and a stop or a crash changes nothing --------
+    # The rules stay in the store on purpose, so that only the pause can open the blocked site.
+    function Test-Unfiltered { return (Test-Open $open) -and (Test-Open $blocked) }
+    Stop-Service $serviceName
+    Write-Rules $blocked @('paused', '1')
+    Start-Service $serviceName
+    # The browser settings outlast a stop, so this also shows that the service has read the pause.
+    $took = Wait-Until 60 { (Get-Settings) -eq $before }
+    Assert-Ok "plan paused: every DNS and browser setting is as before OSRA ($took s)" ($took -gt 0)
+    Assert-Ok 'plan paused: both sites resolve while OSRA runs' ((Test-Unfiltered) -and (Get-Service4).State -eq 'Running')
+    Assert-Ok 'plan paused: Google is not sent to SafeSearch' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -notcontains 'forcesafesearch.google.com')
+    Assert-Ok 'plan paused, child: a program can ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-paused') -match '\d+\.\d+\.\d+\.\d+')
+    Stop-Service $serviceName
+    Assert-Ok 'plan paused, service stopped: both sites resolve' (Test-Unfiltered)
+    Start-Service $serviceName
+    Start-Sleep -Seconds 15 # longer than one check of the filter
+    Assert-Ok 'plan paused, service started again: both sites still resolve' ((Test-Unfiltered) -and (Get-Service4).State -eq 'Running')
+    $killed = (Get-Service4).ProcessId
+    & taskkill.exe /F /PID $killed | Out-Null
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $opened = Test-Unfiltered
+    $firstAnswer = [math]::Round($watch.Elapsed.TotalSeconds, 1)
+    Assert-Ok "plan paused, process killed: both sites resolve at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
+    Assert-Ok 'and OSRA was not running yet' ((Get-Service4).State -ne 'Running')
+    # The second crash of the day: Windows waits a minute.
+    $took = Wait-Until 150 { $now = Get-Service4; $now.State -eq 'Running' -and $now.ProcessId -ne $killed }
+    Assert-Ok "Windows starts OSRA again ($took s)" ($took -gt 0)
+    Start-Sleep -Seconds 15
+    Assert-Ok 'plan paused, after the crash: both sites resolve and every setting is as before' ((Test-Unfiltered) -and (Get-Settings) -eq $before)
+    Stop-Service $serviceName
+    Write-Rules $blocked @('running', '2')
+    Start-Service $serviceName
+    $took = Wait-Until 60 { Test-Blocked $blocked }
+    Assert-Ok "the plan runs again and so does the filter ($took s)" ($took -gt 0)
 
     # --- 6. Removal right after a crash ---------------------------------------------------------
     & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null

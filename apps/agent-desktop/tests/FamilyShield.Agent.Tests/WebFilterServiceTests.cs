@@ -251,6 +251,55 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Empty(_api.Alerts);
     }
 
+    // #2024. Mutants: drop the ServicePaused return in ObserveAsync; count the attempt all the same.
+    [Fact]
+    public async Task NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused()
+    {
+        Rules(siteNames: true);
+        _store.SyncBlocklists(new BlocklistPackDto { Helplines = [new HelplineEntryDto { Id = "help", Domains = ["help.example"] }] });
+        var before = _store.FilterTable(null);
+        _service.Tick(Now);
+        _store.Sync(new RuleSetDto
+        {
+            Service = "paused", ServiceVersion = 1, SiteNames = true,
+            WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"], SafeSearchEnforced = true },
+        });
+        // Asked just before the pause, noticed after it began.
+        foreach (var host in new[] { "bad.example", "help.example" })
+            await _service.ObserveAsync(before.Decide(host), host, Now);
+        _service.Tick(Now);
+        Assert.True(_filter.Off);
+        foreach (var host in new[] { "bad.example", "help.example", "www.google.com" })
+        {
+            Assert.Equal(DnsDecision.Forward, _store.FilterTable(null).Decide(host));
+            await Visit(host, Now);
+        }
+        Assert.Empty(_api.Alerts);
+        Assert.Empty(_store.GetUnuploadedTelemetry().Urls);
+
+        _store.Sync(new RuleSetDto
+        {
+            Service = "running", ServiceVersion = 2, SiteNames = true,
+            WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"] },
+        });
+        await Visit("bad.example", Now);
+        Assert.Equal(1, Assert.Single(_api.Alerts).AttemptCount);
+    }
+
+    // #2024. Mutant: drop the ServicePaused return in PostTamper.
+    [Fact]
+    public void AFilterThatFailsWhileThePauseBeginsRaisesNoAlert()
+    {
+        _filter.Computer.Refuses = _ =>
+        {
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            return true;
+        };
+        _service.Tick(Now);
+        Assert.True(_store.ServicePaused);
+        Assert.Empty(_api.Alerts);
+    }
+
     public void Dispose()
     {
         _store.Dispose();

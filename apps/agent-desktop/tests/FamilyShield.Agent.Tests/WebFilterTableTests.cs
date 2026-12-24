@@ -183,6 +183,19 @@ public sealed class WebFilterTableTests
         Assert.Null(DnsMessage.ParseQuestion(good));
     }
 
+    // RFC 1035: 255 bytes at most, with the length bytes and the final zero. Mutants: no limit; a limit of 254 or 256.
+    [Fact]
+    public void ANameLongerThanDnsAllowsIsNotAQuestion()
+    {
+        static byte[] Named(params int[] labels) =>
+            DnsMessage.Query(1, string.Join('.', labels.Select(length => new string('a', length))), DnsMessage.TypeA);
+        var longest = Named(63, 63, 63, 61);
+        Assert.Equal(12 + 255 + 4, longest.Length);
+        Assert.Equal(253, DnsMessage.ParseQuestion(longest)!.Name.Length);
+        Assert.Null(DnsMessage.ParseQuestion(Named(63, 63, 63, 62)));
+        Assert.Null(DnsMessage.ParseQuestion(Named([.. Enumerable.Repeat(1, 32000)])));
+    }
+
     // Mutant: tell the observer nothing, or tell it about every ordinary site.
     [Fact]
     public async Task OnlyBlockedSitesAndHelplinesAreNoticed()

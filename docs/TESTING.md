@@ -970,8 +970,11 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - a changed DNS list is put right, and the first filter's old proxy setting is cleaned while another proxy stays;
 - the first filter's certificate is removed from the child's account; other entries beside it are left alone, and 20,000 of
   them don't delay the filter;
-- three kinds of very many DNS questions from the child's account, one minute each: the blocked site stays closed;
+- four kinds of very many DNS questions from the child's account, one minute each: the blocked site stays closed;
 - a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;
+- the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
+  after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
+  or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 Not covered there, so a hand check on Windows 11 before the first family: a home router, Wi-Fi changes and sleep, a

@@ -17,6 +17,9 @@ internal static class DnsMessage
     public const int ServerFailure = 2;
     public const int NameError = 3;
 
+    /// <summary>RFC 1035: a whole name, with the length bytes and the final zero.</summary>
+    private const int LongestName = 255;
+
     /// <summary>#1439: short, so a site opens soon after the parent unblocks it.</summary>
     public const uint SinkTtlSeconds = 5;
 
@@ -37,6 +40,7 @@ internal static class DnsMessage
             int length = message[p++];
             if (length == 0) break;
             if ((length & 0xC0) != 0 || p + length > message.Length) return null;
+            if (p + length + 1 - 12 > LongestName) return null; // the zero is still to come
             if (name.Length > 0) name.Append('.');
             name.Append(Encoding.ASCII.GetString(message.Slice(p, length)));
             p += length;

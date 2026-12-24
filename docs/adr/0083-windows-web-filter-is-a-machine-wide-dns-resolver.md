@@ -44,10 +44,12 @@ A filter for the whole computer sits in the path of everything the family does o
     count that survives a restart is saved under a keyed hash, and key and counts go with the day.
 11. **The proxy, HTTPS inspection, its root certificate and `reset-proxy.bat` are gone.** Their leftovers are cleaned in
     each account that signs in, and only if they are exactly OSRA's. That runs beside the filter, never before it, because an account's own entries can
-    be anything and any number: only the name is read out of a certificate, and an account with more than 2,000 is left alone.
+    be anything and any number: only the name is read out of a certificate, and an account with more than 2,000 is left alone,
+    which the service log says.
 12. **Very many questions cost speed, never the filter.** Only a question for another server takes one of 256 places, and
     without a free place it is dropped. What is decided on the computer, and the filter's own check, need no place. TCP has
-    32 connections of its own, and OSRA's server has 8 places of its own.
+    32 connections of its own, and OSRA's server has 8 places of its own. A name longer than DNS allows (255 bytes) is no
+    question and gets no answer.
 
 ## Alternatives considered
 

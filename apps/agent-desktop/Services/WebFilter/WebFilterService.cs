@@ -44,7 +44,7 @@ internal sealed class WebFilterService : BackgroundService
         _api = api;
         _config = config;
         _controller = controller ?? WebFilterController.ForWindows(log, Notice);
-        _cleanOldSettings = cleanOldSettings ?? (() => new OldProxyCleanup(new WindowsMachineRegistry(), log).Run());
+        _cleanOldSettings = cleanOldSettings ?? new OldProxyCleanup(new WindowsMachineRegistry(), log).Run;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -187,6 +187,7 @@ internal sealed class WebFilterService : BackgroundService
     /// </summary>
     internal async Task ObserveAsync(DnsDecision decision, string asked, DateTime now)
     {
+        if (_store.ServicePaused) return; // #2024: also for a question from just before the pause
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
         if (decision.HelplineId is { } service)
         {
@@ -246,6 +247,7 @@ internal sealed class WebFilterService : BackgroundService
 
     private void PostTamper(string severity, string title, string body, string type)
     {
+        if (_store.ServicePaused) return; // #2024: the pause can begin while a check runs, and then there is no filter to miss
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
         _ = _api.PostAlert(new AlertDto
         {

@@ -22,8 +22,12 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
     /// <summary>No real account comes near this. One with more is left alone, so it cannot keep the service busy.</summary>
     internal const int MostCertificates = 2000;
 
+    private int _skipped, _failed;
+    private string _lastError = "", _reported = "";
+
     public void Run()
     {
+        (_skipped, _failed, _lastError) = (0, 0, "");
         foreach (var sid in registry.SubKeys("HKU"))
         {
             if (sid.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) continue;
@@ -33,6 +37,19 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
         Try(() => RemoveCertificates(MachineRoots));
         // The service's own file with the old private key. A file in a child's folder is not opened by SYSTEM.
         Try(() => File.Delete(certificateFile ?? Path.Combine(DataFolder.DefaultPath, "rootCert.pfx")));
+        Report();
+    }
+
+    /// <summary>It runs every minute, so it says the same thing only once until the service starts again.</summary>
+    private void Report()
+    {
+        var now = $"{_skipped}|{_failed}|{_lastError}";
+        if (now == _reported) return;
+        _reported = now;
+        if (_skipped > 0)
+            log.LogWarning("{Count} accounts were skipped in the certificate clean-up: more than {Most} entries", _skipped, MostCertificates);
+        if (_failed > 0)
+            log.LogWarning("{Count} certificate entries could not be read or removed ({Error})", _failed, _lastError);
     }
 
     private void ClearProxy(string path)
@@ -54,8 +71,11 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
 
     private void RemoveCertificates(string path)
     {
-        if (registry.SubKeyCount(path) > MostCertificates) return;
-        var failed = 0;
+        if (registry.SubKeyCount(path) > MostCertificates)
+        {
+            _skipped++;
+            return;
+        }
         foreach (var thumbprint in registry.SubKeys(path))
         {
             try
@@ -65,12 +85,12 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
                 registry.DeleteKey($@"{path}\{thumbprint}");
                 log.LogInformation("Removed the old web filter's root certificate");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                failed++; // the next one may still work
+                _failed++; // the next one may still work
+                _lastError = ex.GetType().Name;
             }
         }
-        if (failed > 0) log.LogWarning("{Count} certificate entries could not be read or removed", failed);
     }
 
     /// <summary>The stored form is a row of (id, 1, length, bytes); id 32 holds the certificate. Only the
