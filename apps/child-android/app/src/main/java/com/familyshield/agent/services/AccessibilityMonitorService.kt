@@ -2176,6 +2176,53 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /**
+     * #741 AL01 / osra-security#161: fail-closed check across visible accessibility windows for
+     * any SystemUI `TYPE_SYSTEM` window carrying a reviewed [ShadePolicy.PANEL_MARKER_IDS] node.
+     * Returns `null` if the window list cannot be read, `true` if a panel marker is seen, and
+     * `false` only when the window list was read cleanly and no panel marker is present.
+     */
+    private fun isAnyShadePanelWindowPresent(): Boolean? {
+        if (isSystemUiFocused()) return true
+        val currentWindows = runCatching { windows }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val acquired = ArrayList<AccessibilityNodeInfo>()
+        try {
+            for (win in currentWindows) {
+                val isSystemType = runCatching { win.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull() ?: return null
+                if (!isSystemType) continue
+                val root = runCatching { win.root }.getOrNull() ?: continue
+                acquired.add(root)
+                val rootPkg = runCatching { root.packageName?.toString() }.getOrNull()
+                if (!ShadePolicy.isFocusedShadeWindow(true, rootPkg)) continue
+                val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+                var scannedForWindow = 1
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    val id = runCatching { node.viewIdResourceName }.getOrNull()
+                    if (ShadePolicy.isPanelMarker(id)) return true
+                    val kids = runCatching { node.childCount }.getOrDefault(0)
+                    for (i in 0 until kids) {
+                        if (scannedForWindow >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break
+                        runCatching { node.getChild(i) }.getOrNull()?.let {
+                            acquired.add(it)
+                            queue.add(it)
+                            scannedForWindow += 1
+                        }
+                    }
+                }
+            }
+            return false
+        } finally {
+            acquired.forEach { runCatching { it.recycle() } }
+        }
+    }
+
+    private fun noteShade(entry: String) {
+        shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
+        while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
+        shadeTraceSnapshot = shadeTrace.joinToString(" | ")
+    }
+
+    /**
      * #741 AO02 / osra-security#161: schedule a single coalesced check when a non-excluded
      * SystemUI window takes focus over Lock so connectivity (`InternetDialog`) and unrecognized
      * system dialogs close promptly without expanding the notification panel.
@@ -2289,53 +2336,6 @@ class AccessibilityMonitorService : AccessibilityService() {
         } finally {
             acquired.forEach { runCatching { it.recycle() } }
         }
-    }
-
-    /**
-     * #741 AL01 / osra-security#161: fail-closed check across visible accessibility windows for
-     * any SystemUI `TYPE_SYSTEM` window carrying a reviewed [ShadePolicy.PANEL_MARKER_IDS] node.
-     * Returns `null` if the window list cannot be read, `true` if a panel marker is seen, and
-     * `false` only when the window list was read cleanly and no panel marker is present.
-     */
-    private fun isAnyShadePanelWindowPresent(): Boolean? {
-        if (isSystemUiFocused()) return true
-        val currentWindows = runCatching { windows }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        val acquired = ArrayList<AccessibilityNodeInfo>()
-        try {
-            for (win in currentWindows) {
-                val isSystemType = runCatching { win.type == AccessibilityWindowInfo.TYPE_SYSTEM }.getOrNull() ?: return null
-                if (!isSystemType) continue
-                val root = runCatching { win.root }.getOrNull() ?: continue
-                acquired.add(root)
-                val rootPkg = runCatching { root.packageName?.toString() }.getOrNull()
-                if (!ShadePolicy.isFocusedShadeWindow(true, rootPkg)) continue
-                val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-                var scannedForWindow = 1
-                while (queue.isNotEmpty()) {
-                    val node = queue.removeFirst()
-                    val id = runCatching { node.viewIdResourceName }.getOrNull()
-                    if (ShadePolicy.isPanelMarker(id)) return true
-                    val kids = runCatching { node.childCount }.getOrDefault(0)
-                    for (i in 0 until kids) {
-                        if (scannedForWindow >= ShadePolicy.MAX_COLLAPSE_SCAN_NODES) break
-                        runCatching { node.getChild(i) }.getOrNull()?.let {
-                            acquired.add(it)
-                            queue.add(it)
-                            scannedForWindow += 1
-                        }
-                    }
-                }
-            }
-            return false
-        } finally {
-            acquired.forEach { runCatching { it.recycle() } }
-        }
-    }
-
-    private fun noteShade(entry: String) {
-        shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
-        while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
-        shadeTraceSnapshot = shadeTrace.joinToString(" | ")
     }
 
     /**

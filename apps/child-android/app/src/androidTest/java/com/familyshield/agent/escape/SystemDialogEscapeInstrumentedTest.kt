@@ -144,20 +144,22 @@ class SystemDialogEscapeInstrumentedTest {
         return act
     }
 
-    private fun readActivityHasWindowFocus(activity: LockActivity): Boolean {
-        var focused = false
-        instrumentation.runOnMainSync {
-            focused = activity.hasWindowFocus()
-        }
-        return focused
+    private fun isLockActivityFocusedInWm(): Boolean {
+        val dump = runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys window displays") }
+            .getOrDefault("")
+        val focusLine = dump.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.contains("mCurrentFocus=") }
+            .orEmpty()
+        return focusLine.contains(LockActivity::class.java.name) || focusLine.contains("LockActivity")
     }
 
-    private fun awaitLockFocusWithin(activity: LockActivity, timeoutMs: Long): Boolean {
+    private fun awaitLockFocusWithin(timeoutMs: Long): Boolean {
         val ownPkg = targetContext.packageName
         val lockTitle = targetContext.getString(R.string.lock_locked_title)
         val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (readActivityHasWindowFocus(activity) &&
+            if (isLockActivityFocusedInWm() &&
                 LockActivity.isShowing &&
                 device.hasObject(By.pkg(ownPkg).text(lockTitle)) &&
                 device.currentPackageName != "com.android.settings" &&
@@ -183,7 +185,7 @@ class SystemDialogEscapeInstrumentedTest {
     @Test
     fun ao02_batteryDialogOverLock_panelStaysClosed10sAndEveryButtonReturnsToLockWithin3s() {
         val pidBefore = Process.myPid()
-        val lockActivity = lockAndAwait()
+        lockAndAwait()
 
         AccessibilityMonitorService.enableE06TraceForTest()
         try {
@@ -216,7 +218,7 @@ class SystemDialogEscapeInstrumentedTest {
                 CountDownLatch(1).await(400L, TimeUnit.MILLISECONDS)
                 assertTrue(
                     "LockActivity must regain focus within 3 s after tapping $btnId (currentPkg=${device.currentPackageName})",
-                    awaitLockFocusWithin(lockActivity, 3_000L),
+                    awaitLockFocusWithin(3_000L),
                 )
                 assertFalse(
                     "Settings must not stay in foreground after tapping $btnId",
@@ -233,7 +235,7 @@ class SystemDialogEscapeInstrumentedTest {
             CountDownLatch(1).await(600L, TimeUnit.MILLISECONDS)
             assertTrue(
                 "LockActivity must cover Battery Saver Settings within 3 s (currentPkg=${device.currentPackageName})",
-                awaitLockFocusWithin(lockActivity, 3_000L),
+                awaitLockFocusWithin(3_000L),
             )
             assertFalse(
                 "Battery Saver Settings must not stay open over Lock",
@@ -305,7 +307,7 @@ class SystemDialogEscapeInstrumentedTest {
     @Test
     fun ao02_wifiInternetDialogOverLock_closesAndPanelStaysClosed10s() {
         val pidBefore = Process.myPid()
-        val lockActivity = lockAndAwait()
+        lockAndAwait()
 
         AccessibilityMonitorService.enableE06TraceForTest()
         try {
@@ -318,7 +320,7 @@ class SystemDialogEscapeInstrumentedTest {
             assertTrue(
                 "LockActivity must regain focus over Wi-Fi/Internet dialog within 3 s " +
                     "(currentPkg=${device.currentPackageName} trace=${AccessibilityMonitorService.shadeTraceForTest()})",
-                awaitLockFocusWithin(lockActivity, 3_000L),
+                awaitLockFocusWithin(3_000L),
             )
             assertFalse(
                 "InternetDialog Wi-Fi toggle must not remain visible over Lock",
@@ -333,7 +335,7 @@ class SystemDialogEscapeInstrumentedTest {
                     "InternetDialog Wi-Fi toggle must stay closed across 10 s",
                     device.hasObject(By.res("com.android.systemui:id/wifi_toggle")),
                 )
-                assertTrue("LockActivity must keep window focus across 10 s", readActivityHasWindowFocus(lockActivity))
+                assertTrue("LockActivity must keep window focus across 10 s", isLockActivityFocusedInWm())
                 assertTrue("LockState must stay active across 10 s", LockState.isActive(app))
             }
             val homes = AccessibilityMonitorService.e06HomeFallbackCountForTest()
