@@ -67,6 +67,27 @@ export const MAX_ATTEMPTS = 3;
 /** Commands for which a second pending copy adds nothing; the existing pending row is returned instead. */
 const COALESCED_TYPES = new Set(["rules_updated"]);
 
+/** The command that ends a held state, and the one it ends. */
+export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
+
+/** `result.reason` of a command that a later one ended before the phone confirmed it. */
+const SUPERSEDED = "superseded";
+
+/**
+ * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
+ * confirmation got lost is offered again after `REDELIVER_AFTER_SECONDS` and undoes what the parent sent last. It says
+ * nothing about the phone: that counts as open when it confirms the Unlock. Call it before the new command is created,
+ * under the lock that serializes this type.
+ */
+export async function endUnconfirmed(tx: Prisma.TransactionClient, deviceIds: string[], type: string): Promise<void> {
+  const ended = ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
+  if (!ended || deviceIds.length === 0) return;
+  await tx.deviceCommand.updateMany({
+    where: { deviceId: { in: deviceIds }, type: ended, status: { in: ["pending", "delivered"] } },
+    data: { status: "expired", result: { reason: SUPERSEDED } },
+  });
+}
+
 export function ttlFor(type: string): number {
   return COMMAND_TTL_SECONDS[type] ?? DEFAULT_COMMAND_TTL_SECONDS;
 }
@@ -284,6 +305,7 @@ export async function enqueueDeviceCommand(
         data: { status: "expired" },
       });
     }
+    await endUnconfirmed(tx, [deviceId], type);
     return tx.deviceCommand.create({
       data: {
         deviceId,
@@ -477,14 +499,19 @@ export async function ackDeviceCommand(
   outcome: "ok" | "failed",
   detail?: Record<string, unknown>,
 ) {
-  const result = await prisma.deviceCommand.updateMany({
-    where: { id: commandId, deviceId, status: "delivered" },
-    data: {
-      status: outcome === "ok" ? "acked" : "failed",
-      ackedAt: new Date(),
-      result: (detail ?? {}) as Prisma.InputJsonValue,
-    },
-  });
+  const data = {
+    status: outcome === "ok" ? "acked" : "failed",
+    ackedAt: new Date(),
+    result: (detail ?? {}) as Prisma.InputJsonValue,
+  };
+  let result = await prisma.deviceCommand.updateMany({ where: { id: commandId, deviceId, status: "delivered" }, data });
+  if (result.count === 0) {
+    // The phone ran a Lock while the parent already sent the Unlock: until it runs that one too, it is locked.
+    result = await prisma.deviceCommand.updateMany({
+      where: { id: commandId, deviceId, status: "expired", result: { path: ["reason"], equals: SUPERSEDED } },
+      data,
+    });
+  }
   if (result.count === 0) {
     // #760 review: a ring report may mark the command acked before the agent's own /ack arrives.
     // The agent's ack must be idempotent so the route does not return `no_delivered_command`.
