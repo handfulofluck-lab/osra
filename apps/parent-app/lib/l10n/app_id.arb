@@ -911,6 +911,7 @@
   "alertTitleAppFirstUsed": "Aplikasi baru digunakan untuk pertama kali",
   "alertTitleUnknownContact": "Kontak tidak dikenal",
   "alertTitleGeneric": "Peringatan",
+  "alertPushTitleGeneric": "Peringatan OSRA",
   "alertPushBodyGeneric": "Buka OSRA untuk melihat detailnya.\nMelindungi keluarga Anda setiap saat.",
   "alertSosWhereMinutes": "{n, plural, =1{Lokasi terakhir: {coords}, 1 mnt yang lalu} other{Lokasi terakhir: {coords}, {n} mnt yang lalu}}",
   "alertSosWhereHours": "{n, plural, =1{Lokasi terakhir: {coords}, lebih dari 1 jam yang lalu} other{Lokasi terakhir: {coords}, lebih dari {n} jam yang lalu}}",
@@ -1813,5 +1814,7 @@
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
-  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini."
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
+  "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
 }

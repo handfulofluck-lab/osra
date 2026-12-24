@@ -7,6 +7,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../api/models.dart';
 import '../features/alerts/alert_detail_screen.dart'
     show formatAppUninstalledBody;
+import '../features/alerts/alerts_screen.dart'
+    show formatAlertDetailTime;
+import '../features/alerts/app_alert_presentation.dart' show isAccessRequestAlert;
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show appLocaleFromName;
 import 'alert_notification.dart';
@@ -58,6 +61,38 @@ class VisibleAlert {
           deliveryId: id,
           title: title,
           body: body,
+          quiet: quiet,
+          localeCode: localeCode,
+        );
+
+  static const _unreadId = 'osra-unread';
+  static const _unreadSosId = 'osra-unread-sos';
+
+  /// This row announces a push whose alerts the phone could not read, so it belongs to no alert.
+  bool get isUnreadNotice => alertId == _unreadId || alertId == _unreadSosId;
+
+  /// osra#2088: the row a push gets when the phone cannot read the alerts behind it. The words are the
+  /// ones the iPhone's own banner uses, or the SOS sentence when the push says it is an SOS; neither names
+  /// a child. The SOS has a row of its own, so a later push can neither replace it nor repeat its words.
+  factory VisibleAlert.unread({
+    required AppLocalizations l10n,
+    required bool sos,
+  }) =>
+      VisibleAlert(
+        alertId: sos ? _unreadSosId : _unreadId,
+        title: sos ? l10n.alertTitleSos : l10n.alertPushTitleGeneric,
+        body: sos ? l10n.alertBodySos : l10n.alertPushBodyGeneric,
+        localeCode: l10n.localeName,
+      );
+
+  /// The same row with [line] above its text.
+  VisibleAlert withFirstLine(String? line) => line == null
+      ? this
+      : VisibleAlert(
+          alertId: alertId,
+          deliveryId: deliveryId,
+          title: title,
+          body: '$line\n$body',
           quiet: quiet,
           localeCode: localeCode,
         );
@@ -132,6 +167,37 @@ class VisibleAlert {
   }
 }
 
+/// How old an alert is before its notification says when it happened.
+const kLateAlertAfter = Duration(minutes: 10);
+
+/// osra#2088: when a notification comes late, the sentence that says when the alert was recorded, the same one
+/// the opened alert shows. Null for a prompt alert, for an SOS (it has its own time rules) and for a restart,
+/// whose text already carries its time.
+String? lateAlertLine(
+  NotificationDelivery delivery, {
+  required AppLocalizations l10n,
+  DateTime? now,
+}) {
+  final alert = delivery.alert;
+  final at = delivery.createdAt ?? alert.createdAt;
+  if (at == null ||
+      alert.category == 'sos' ||
+      alert.category == 'device_restarted') {
+    return null;
+  }
+  final reference = now ?? DateTime.now();
+  if (reference.difference(at) <= kLateAlertAfter) return null;
+  final when = formatAlertDetailTime(
+    at,
+    l10n: l10n,
+    localeName: l10n.localeName,
+    now: reference,
+  );
+  return isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null
+      ? l10n.alertDetailSent(when)
+      : l10n.alertDetailRecorded(when);
+}
+
 /// Posts a notification. A seam, so the wake's decisions are testable without a
 /// platform channel and so a build without the plugin reports nothing.
 abstract class LocalNotifier {
@@ -175,6 +241,20 @@ class FlutterLocalNotifier implements LocalNotifier {
   static Future<void> cancelAll() =>
       FlutterLocalNotificationsPlugin().cancelAll();
 
+  /// Takes down the notices for alerts the phone could not read (osra#2088), once the open app has read them.
+  static Future<void> dismissUnreadNotices({
+    FlutterLocalNotificationsPlugin? plugin,
+  }) async {
+    final p = plugin ?? FlutterLocalNotificationsPlugin();
+    for (final id in [VisibleAlert._unreadId, VisibleAlert._unreadSosId]) {
+      try {
+        await p.cancel(id: _idFor(id));
+      } catch (_) {
+        // No plugin in this build or test: there is no notice either.
+      }
+    }
+  }
+
   static AppLocalizations _l10nFor(String? localeCode) =>
       lookupAppLocalizations(
           appLocaleFromName(localeCode) ?? const Locale('en'));
@@ -216,6 +296,8 @@ class FlutterLocalNotifier implements LocalNotifier {
         // No content on a locked screen: the alert title can name a category,
         // and the OS draws that even when the device is locked (#395 review).
         visibility: NotificationVisibility.private,
+        // The text can be two sentences or two lines; without this Android cuts it after the first.
+        styleInformation: BigTextStyleInformation(alert.body),
       ),
       iOS: _alertIosDetails,
     );
@@ -290,7 +372,10 @@ class FlutterLocalNotifier implements LocalNotifier {
       title: alert.title,
       body: alert.body,
       notificationDetails: notificationDetailsFor(alert),
-      payload: 'v1:$generation:${alert.alertId}',
+      // An unread notice belongs to no alert: tapping it opens the app, which reads the list.
+      payload: alert.isUnreadNotice
+          ? null
+          : 'v1:$generation:${alert.alertId}',
     );
   }
 
