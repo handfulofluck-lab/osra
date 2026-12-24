@@ -117,6 +117,9 @@ class SosRetryWiringTest {
         assertTrue("the screen has no ticker of its own", !source.contains("LaunchedEffect") && !source.contains(".tick("))
         val start = countdown.substringAfter("fun start(").substringBefore("fun cancel(")
         assertTrue(start.indexOf("SosRetryWorker.hold(") in 0 until start.indexOf("machine.tick("))
+        assertTrue("the press is on disk before the five seconds begin", start.indexOf("written.await()") in 0 until start.indexOf("machine.restart("))
+        val store = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosPendingStore.kt")
+        assertTrue(store.contains("editor.commit()") && !store.contains(".apply()"))
         val cancel = countdown.substringAfter("fun cancel(").substringBefore("fun reset(")
         assertTrue("a late save can't bring a cancelled press back", cancel.indexOf("cancelAndJoin()") in 0 until cancel.indexOf("SosRetryWorker.forget("))
         assertTrue("a saved press waits longer than the countdown",

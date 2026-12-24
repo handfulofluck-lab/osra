@@ -166,8 +166,10 @@ class EmergencyScreensInstrumentedTest {
         assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
         val opened = SystemClock.elapsedRealtime()
         val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
-        report("otherApp", "opened=${opened - tapped} lockAfter=${SystemClock.elapsedRealtime() - opened}")
+        val lockAfter = SystemClock.elapsedRealtime() - opened
+        report("otherApp", "opened=${opened - tapped} lockAfter=$lockAfter")
         assertTrue(inFront("Lock is back over the other app"), back)
+        assertTrue("Lock is back at once, not only when the wait is over: $lockAfter ms", lockAfter <= 1_000L)
     }
 
     @Test
@@ -204,9 +206,11 @@ class EmergencyScreensInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar add-tile $tile")
         try {
             // As a child does it: the panel is open first, and the tile is in it.
-            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            assertTrue("the tile is in the panel", device.wait(Until.hasObject(By.desc(label)), WAIT_MS) == true)
+            assertTrue("the tile is in the panel", eventually {
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
+                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true
+            })
             sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
         } finally {
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar remove-tile $tile")
@@ -385,6 +389,8 @@ class EmergencyScreensInstrumentedTest {
         val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
         assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
         assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
+        // Android ignores taps on a notification that has just slid in for 0.7 seconds.
+        SystemClock.sleep(700L)
         cancel.click()
         // The saved press would go out ten seconds after it.
         SystemClock.sleep(14_000L)
