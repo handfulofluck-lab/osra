@@ -367,8 +367,8 @@ internal object ConversationCapturePolicy {
             windowGeneration: Long? = null,
             allowWindowLink: Boolean = true,
         ): List<Capture> = synchronized(stateLock) {
-            newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, viewportWinKey, viewport ->
-                rememberLocked(key, value, viewportWinKey, viewport)
+            newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, viewportWinKey, viewport, clearNamedLink ->
+                rememberLocked(key, value, viewportWinKey, viewport, clearNamedLink)
             }
         }
 
@@ -379,7 +379,7 @@ internal object ConversationCapturePolicy {
             userId: Int,
             windowGeneration: Long?,
             allowWindowLink: Boolean,
-            rememberCapture: (String, Seen, String?, ActiveWindowViewport?) -> Unit,
+            rememberCapture: (String, Seen, String?, ActiveWindowViewport?, Boolean) -> Unit,
         ): List<Capture> {
             prune()
             val nowMonoMs = monotonicClock()
@@ -387,6 +387,7 @@ internal object ConversationCapturePolicy {
             val winKey = conversation.windowId?.let { windowKey(packageId, appKey, userId, it) }
             val messageSignatures = conversation.messages.map { sign("M\u0000$it") }
             var viewportUpdate: ActiveWindowViewport? = null
+            var borrowedNamedBucket = false
             val key = if (trimmedContact != null) {
                 conversationKey(appKey, trimmedContact, packageId, userId).also { namedKey ->
                     if (winKey != null) {
@@ -425,8 +426,8 @@ internal object ConversationCapturePolicy {
                     (windowGeneration == null || link.windowGeneration == null || link.windowGeneration == windowGeneration)
                 if (withinBridge) {
                     val bridgedKey = link!!.namedKey
-                    val nonNullWinKey = winKey!!
-                    val priorViewport = activeViewportByWindow[nonNullWinKey]?.takeIf { it.bucketKey == bridgedKey }
+                    borrowedNamedBucket = true
+                    val priorViewport = winKey?.let { activeViewportByWindow[it] }?.takeIf { it.bucketKey == bridgedKey }
                     viewportUpdate = ActiveWindowViewport(
                         bucketKey = bridgedKey,
                         startedAtMonoMs = priorViewport?.startedAtMonoMs ?: nowMonoMs,
@@ -437,23 +438,34 @@ internal object ConversationCapturePolicy {
                     bridgedKey
                 } else {
                     if (winKey != null && link != null) activeNamedByWindow.remove(winKey)
-                    // #1721 viewport continuity: when transient window-state events bump
-                    // windowGeneration and drop the header on the same OS window, an unnamed read
-                    // within the short monotonic gap and max-age limits that shows the exact same
-                    // ordered viewport (or a direct continuation) continues that bucket without
-                    // inventing a contact name. Named->unnamed across window-state changes requires
-                    // >= 2 ordered lines so 1-line fail-closed guards remain intact.
+                    // #1721 viewport continuity (shared by WhatsApp and GenericWindowContinuity):
+                    // when transient window-state events bump windowGeneration and drop the header on
+                    // the same OS window, an unnamed read within the 10 s monotonic gap continues the
+                    // prior bucket without inventing a contact name:
+                    // - Unchanged viewports (exact same ordered lines) stay linked as long as reads
+                    //   arrive within the 10 s gap (an open idle chat does not re-emit after 30 s).
+                    // - Changed/extended viewports remain capped at 30 s total monotonic age.
+                    // - Known limits:
+                    //   (1) Both named->unnamed and unnamed->unnamed continuations across window-state
+                    //       changes require >= 2 ordered lines so 1-line chats always fail closed
+                    //       (1-line repeats are left for server-side dedupe).
+                    //   (2) Two distinct headerless chats on the same OS window within 10 s whose
+                    //       entire visible >= 2-line viewports are identical in exact order cannot be
+                    //       distinguished from a redraw without a header (explicit documented trade-off).
                     val priorViewport = winKey?.let { activeViewportByWindow[it] }
                     val gapMs = if (priorViewport != null) nowMonoMs - priorViewport.lastSeenAtMonoMs else Long.MAX_VALUE
                     val ageMs = if (priorViewport != null) nowMonoMs - priorViewport.startedAtMonoMs else Long.MAX_VALUE
+                    val exactSameViewport = priorViewport != null && messageSignatures == priorViewport.lastVisibleSignatures
+                    val ageWithinLimit = exactSameViewport || ageMs in 0..unnamedContinuityMaxAgeMs
                     val continuesPriorViewport = allowWindowLink &&
                         priorViewport != null &&
                         priorViewport.bucketKey in seen &&
                         gapMs in 0..unnamedContinuityGapMs &&
-                        ageMs in 0..unnamedContinuityMaxAgeMs &&
-                        continuesViewport(priorViewport.lastVisibleSignatures, messageSignatures, requireMultiLine = priorViewport.fromNamed)
+                        ageWithinLimit &&
+                        continuesViewport(priorViewport.lastVisibleSignatures, messageSignatures)
                     if (continuesPriorViewport) {
                         val continuedKey = priorViewport!!.bucketKey
+                        borrowedNamedBucket = priorViewport.fromNamed
                         viewportUpdate = ActiveWindowViewport(
                             bucketKey = continuedKey,
                             startedAtMonoMs = priorViewport.startedAtMonoMs,
@@ -485,7 +497,21 @@ internal object ConversationCapturePolicy {
             }
             val previous = if (allUntrusted || appKey in untrustedApps) null else seen[key]
             val signatures = previous?.signatures?.let(::LinkedHashSet) ?: LinkedHashSet()
-            var nextId = previous?.nextOccurrenceId ?: 1L
+            // Never write newly emitted lines from an unnamed read into a named chat's history:
+            // if an unnamed read of a second chat shares lines with a named chat and carries a new
+            // line, fork the updated state into an anonymous bucket so the same text arriving later
+            // in the named chat is still emitted.
+            val unnamedForkKey = if (borrowedNamedBucket) {
+                conversationKey(appKey, null, packageId, userId, windowId = conversation.windowId, windowGeneration = windowGeneration)
+            } else {
+                null
+            }
+            val captureKey = unnamedForkKey ?: key
+            var nextId = if (unnamedForkKey != null) {
+                maxOf(previous?.nextOccurrenceId ?: 1L, seen[unnamedForkKey]?.nextOccurrenceId ?: 1L)
+            } else {
+                previous?.nextOccurrenceId ?: 1L
+            }
             val captures = mutableListOf<Capture>()
             val lastTail = previous?.lastVisible.orEmpty()
             val history = previous?.history.orEmpty()
@@ -519,7 +545,7 @@ internal object ConversationCapturePolicy {
             }
             if (previous != null && (reorderedVisibleOccurrences || containsSublist(lastTail, messageSignatures) || containsSublist(history, messageSignatures))) {
                 if (appendedIndexes.isEmpty()) {
-                    rememberCapture(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount), winKey, viewportUpdate)
+                    rememberCapture(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount), winKey, viewportUpdate, false)
                     return emptyList()
                 }
                 // A reduced or repeated live viewport whose text was all seen before, but the list grew:
@@ -529,17 +555,23 @@ internal object ConversationCapturePolicy {
                         appKey,
                         conversation.contact,
                         conversation.messages[index],
-                        "$key\u0000${nextId++}",
+                        "$captureKey\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
                     )
                 }
                 val grownHistory = (history + appendedIndexes.map { messageSignatures[it] })
                     .let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
+                val forkedViewport = if (unnamedForkKey != null) {
+                    viewportUpdate?.copy(bucketKey = unnamedForkKey, fromNamed = false)
+                } else {
+                    viewportUpdate
+                }
                 rememberCapture(
-                    key,
+                    captureKey,
                     Seen(signatures, nextId, clock(), messageSignatures.takeLast(MAX_MESSAGES_PER_EVENT), grownHistory, nextTailCount),
                     winKey,
-                    viewportUpdate,
+                    forkedViewport,
+                    unnamedForkKey != null,
                 )
                 return appendedCaptures
             }
@@ -566,7 +598,7 @@ internal object ConversationCapturePolicy {
                         appKey,
                         conversation.contact,
                         text,
-                        "$key\u0000${nextId++}",
+                        "$captureKey\u0000${nextId++}",
                         direction = conversation.directions.getOrNull(index),
                     )
                 }
@@ -596,7 +628,14 @@ internal object ConversationCapturePolicy {
                     }
                 }
             }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
-            rememberCapture(key, Seen(signatures, nextId, clock(), nextTail, nextHistory, nextTailCount), winKey, viewportUpdate)
+            val forkToAnon = unnamedForkKey != null && captures.isNotEmpty()
+            val targetKey = if (forkToAnon) unnamedForkKey!! else key
+            val finalViewport = if (forkToAnon) {
+                viewportUpdate?.copy(bucketKey = targetKey, fromNamed = false)
+            } else {
+                viewportUpdate
+            }
+            rememberCapture(targetKey, Seen(signatures, nextId, clock(), nextTail, nextHistory, nextTailCount), winKey, finalViewport, forkToAnon)
             return captures
         }
 
@@ -615,14 +654,16 @@ internal object ConversationCapturePolicy {
             var commitValue: Seen? = null
             var commitWinKey: String? = null
             var commitViewport: ActiveWindowViewport? = null
+            var commitClearNamedLink = false
             val captures = synchronized(stateLock) {
                 if (expectedVersion != null && invalidationVersion != expectedVersion) return@withLock emptyList()
                 version = expectedVersion ?: invalidationVersion
-                newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, winKey, viewport ->
+                newCapturesInternal(appKey, conversation, packageId, userId, windowGeneration, allowWindowLink) { key, value, winKey, viewport, clearNamedLink ->
                     commitKey = key
                     commitValue = value
                     commitWinKey = winKey
                     commitViewport = viewport
+                    commitClearNamedLink = clearNamedLink
                 }
             }
             for (capture in captures) {
@@ -635,7 +676,7 @@ internal object ConversationCapturePolicy {
                 } else {
                     val key = commitKey
                     val value = commitValue
-                    if (key != null && value != null) rememberLocked(key, value, commitWinKey, commitViewport)
+                    if (key != null && value != null) rememberLocked(key, value, commitWinKey, commitViewport, commitClearNamedLink)
                     captures
                 }
             }
@@ -681,13 +722,11 @@ internal object ConversationCapturePolicy {
         private fun continuesViewport(
             previous: List<String>,
             current: List<String>,
-            requireMultiLine: Boolean,
         ): Boolean {
-            if (previous.isEmpty() || current.isEmpty()) return false
-            if (requireMultiLine && (previous.size < 2 || current.size < 2)) return false
+            if (previous.size < 2 || current.size < 2) return false
             if (current == previous) return true
             if (current.size > previous.size && current.subList(0, previous.size) == previous) return true
-            return previous.size >= 2 && longestSuffixPrefixOverlap(previous, current) >= 2
+            return longestSuffixPrefixOverlap(previous, current) >= 2
         }
 
         fun forgetApp(appKey: String) = synchronized(stateLock) {
@@ -707,6 +746,12 @@ internal object ConversationCapturePolicy {
             persist()
         }
 
+        /**
+         * Drops active named-header links (`activeNamedByWindow`) on window-state changes while
+         * intentionally keeping `activeViewportByWindow` in place (bounded by monotonic gap and
+         * ordered viewport matching) so repeated unnamed reads across transient window-state events
+         * do not re-emit already-visible lines.
+         */
         fun invalidateWindowLinks(packageId: String, userId: Int = 0) = synchronized(stateLock) {
             val prefix = "$packageId\u0000"
             val userMarker = "\u0000u$userId\u0000"
@@ -776,10 +821,7 @@ internal object ConversationCapturePolicy {
             }
             activeViewportByWindow.entries.removeAll { (_, viewport) ->
                 val gap = nowMonoMs - viewport.lastSeenAtMonoMs
-                val age = nowMonoMs - viewport.startedAtMonoMs
-                viewport.bucketKey !in seen ||
-                    gap !in 0..unnamedContinuityGapMs ||
-                    age !in 0..unnamedContinuityMaxAgeMs
+                viewport.bucketKey !in seen || gap !in 0..unnamedContinuityGapMs
             }
         }
 
@@ -788,9 +830,13 @@ internal object ConversationCapturePolicy {
             value: Seen,
             viewportWinKey: String? = null,
             viewport: ActiveWindowViewport? = null,
+            clearNamedLink: Boolean = false,
         ) {
             seen.remove(key)
             seen[key] = value
+            if (viewportWinKey != null && clearNamedLink) {
+                activeNamedByWindow.remove(viewportWinKey)
+            }
             if (viewportWinKey != null && viewport != null) {
                 activeViewportByWindow[viewportWinKey] = viewport
             }
