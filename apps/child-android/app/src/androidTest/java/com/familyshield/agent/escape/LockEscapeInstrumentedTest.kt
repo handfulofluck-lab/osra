@@ -1322,16 +1322,20 @@ class LockEscapeInstrumentedTest {
     /**
      * #741 AL01 / osra#617 (Karim 24 Dec 2026): proves the fail-closed selection between simulated
      * phones (2,000 ms ceiling and at least half of counted rounds <= 1,000 ms) and real physical
-     * handsets (1,000 ms strict ceiling; in doubt defaults to 1,000 ms).
+     * handsets (1,000 ms strict ceiling; only explicit emulator hardware `ranchu`/`goldfish`
+     * selects 2,000 ms, and anything uncertain, incomplete, or contradictory defaults to 1,000 ms).
      *
      * Mutants that break this test:
-     * - Defaulting unknown/physical builds to emulator (2,000 ms) breaks the Redmi/Samsung/Pixel/blank assertions.
+     * - Treating `fingerprint="unknown"`, `generic`, or emulator-looking product/model without
+     *   exact `ranchu`/`goldfish` hardware as emulator breaks the unknown/Tensor/contradictory assertions.
+     * - Using substring matching (`contains`) instead of exact hardware matching breaks the
+     *   `ranchu_custom`/`goldfish2` assertions.
      * - Dropping the "at least half <= 1,000 ms" counting check breaks `meetsLauncherLimitSeries` on 9/20 within 1 s.
      * - Allowing > 2,000 ms on emulator breaks the 2,001 ms assertion.
      */
     @Test
     fun al01_e06_launcherLimitSelectsStrictPhoneOrEmulator() {
-        // Real phones and unknown/blank properties MUST fail closed to 1,000 ms.
+        // Real phones and uncertain/incomplete/contradictory properties MUST fail closed to 1,000 ms.
         assertFalse(
             "Redmi physical handset must NOT be treated as emulator",
             isAndroidEmulator(
@@ -1357,20 +1361,87 @@ class LockEscapeInstrumentedTest {
             ),
         )
         assertFalse(
-            "Blank/unknown build properties must fail closed to real-phone 1,000 ms",
+            "Blank/null build properties must fail closed to real-phone 1,000 ms",
             isAndroidEmulator(null, null, null, null, null, null, null),
         )
         assertFalse(
             "Empty build properties must fail closed to real-phone 1,000 ms",
             isAndroidEmulator("", "", "", "", "", "", ""),
         )
+        val unknownFingerprintOnly = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = null,
+            product = null,
+            hardware = null,
+            manufacturer = null,
+            brand = null,
+            device = null,
+        )
+        assertFalse("Unknown fingerprint with no other fields must fail closed to 1,000 ms", unknownFingerprintOnly)
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintOnly))
+        assertFalse(
+            "Unknown fingerprint with no other fields must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintOnly),
+        )
+
+        val unknownFingerprintWithTensorGoogle = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = null,
+            product = null,
+            hardware = "tensor",
+            manufacturer = "Google",
+            brand = null,
+            device = null,
+        )
+        assertFalse(
+            "Unknown fingerprint with Tensor hardware and Google manufacturer must fail closed to 1,000 ms",
+            unknownFingerprintWithTensorGoogle,
+        )
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintWithTensorGoogle))
+        assertFalse(
+            "Unknown fingerprint with Tensor hardware and Google manufacturer must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintWithTensorGoogle),
+        )
+
+        assertFalse(
+            "Contradictory emulator-looking strings with non-emulator hardware must fail closed to 1,000 ms",
+            isAndroidEmulator(
+                fingerprint = "generic/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.036.A4/12096271:userdebug/dev-keys",
+                model = "Android SDK built for x86_64",
+                product = "sdk_gphone64_x86_64",
+                hardware = "qcom",
+                manufacturer = "Google",
+                brand = "generic",
+                device = "generic",
+            ),
+        )
+        assertFalse(
+            "Emulator-looking model/product with missing hardware must fail closed to 1,000 ms",
+            isAndroidEmulator(
+                fingerprint = null,
+                model = "sdk_gphone64_x86_64",
+                product = "sdk_gphone64_x86_64",
+                hardware = null,
+                manufacturer = "Google",
+                brand = null,
+                device = null,
+            ),
+        )
+        assertFalse(
+            "Non-exact hardware substring ranchu_custom must fail closed to 1,000 ms",
+            isAndroidEmulator(null, null, null, "ranchu_custom", null, null, null),
+        )
+        assertFalse(
+            "Non-exact hardware substring goldfish2 must fail closed to 1,000 ms",
+            isAndroidEmulator(null, null, null, "goldfish2", null, null, null),
+        )
         assertEquals(1_000L, launcherVisibilityCeilingMs(isEmulator = false))
         assertFalse("Real phone rejects 1,001 ms", meetsLauncherLimitSeries(listOf(1_001L), isEmulator = false))
         assertTrue("Real phone accepts 1,000 ms", meetsLauncherLimitSeries(listOf(1_000L), isEmulator = false))
 
-        // Android Emulator build properties select 2,000 ms ceiling + >= 50% within 1,000 ms in counting mode.
+        // Explicit emulator hardware (exact ranchu or goldfish, case-insensitive) selects 2,000 ms ceiling.
         assertTrue(
-            "Ranchu emulator must select emulator limit",
+            "Ranchu emulator hardware must select emulator limit",
             isAndroidEmulator(
                 fingerprint = "google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.036.A4/12096271:userdebug/dev-keys",
                 model = "sdk_gphone64_x86_64",
@@ -1380,6 +1451,18 @@ class LockEscapeInstrumentedTest {
                 brand = "google",
                 device = "emu64xa",
             ),
+        )
+        assertTrue(
+            "Goldfish emulator hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "goldfish", null, null, null),
+        )
+        assertTrue(
+            "Case-insensitive exact RANCHU hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "RANCHU", null, null, null),
+        )
+        assertTrue(
+            "Case-insensitive exact Goldfish hardware must select emulator limit",
+            isAndroidEmulator(null, null, null, "Goldfish", null, null, null),
         )
         assertEquals(2_000L, launcherVisibilityCeilingMs(isEmulator = true))
         assertTrue("Emulator single round accepts 1,275 ms", meetsLauncherLimitSeries(listOf(1_275L), isEmulator = true))
@@ -1417,6 +1500,7 @@ class LockEscapeInstrumentedTest {
             device = android.os.Build.DEVICE,
         )
 
+        @Suppress("UNUSED_PARAMETER")
         internal fun isAndroidEmulator(
             fingerprint: String?,
             model: String?,
@@ -1426,20 +1510,11 @@ class LockEscapeInstrumentedTest {
             brand: String?,
             device: String?,
         ): Boolean {
-            val hw = hardware?.lowercase().orEmpty()
-            val fp = fingerprint?.lowercase().orEmpty()
-            val prod = product?.lowercase().orEmpty()
-            val mdl = model?.lowercase().orEmpty()
-            val mfg = manufacturer?.lowercase().orEmpty()
-            val br = brand?.lowercase().orEmpty()
-            val dev = device?.lowercase().orEmpty()
-            if (hw.contains("goldfish") || hw.contains("ranchu")) return true
-            if (prod.contains("sdk_gphone") || prod.contains("emulator") || prod.contains("vbox86p")) return true
-            if (mdl.contains("android sdk built for") || mdl.contains("emulator")) return true
-            if ((br.startsWith("generic") && dev.startsWith("generic")) || fp.startsWith("generic") || fp.startsWith("unknown")) {
-                return !mfg.contains("samsung") && !mfg.contains("xiaomi") && !mfg.contains("redmi")
-            }
-            return false
+            // Select the 2,000 ms emulator limit ONLY on explicit emulator hardware (exact
+            // "ranchu" or "goldfish", case-insensitive). Anything uncertain, incomplete, or
+            // contradictory fails closed to the strict 1,000 ms real-phone limit.
+            val hw = hardware?.trim()?.lowercase().orEmpty()
+            return hw == "ranchu" || hw == "goldfish"
         }
 
         internal fun launcherVisibilityCeilingMs(isEmulator: Boolean): Long =
