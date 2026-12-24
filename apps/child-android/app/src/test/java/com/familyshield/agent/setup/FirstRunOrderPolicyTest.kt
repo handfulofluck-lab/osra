@@ -342,7 +342,7 @@ class FirstRunOrderPolicyTest {
             "Agreement screen must show real family rules (or hide when empty), never repeat buildTransparencyCard()",
             agreementFn.contains("buildTransparencyCard("),
         )
-        assertTrue(enStrings.contains("<string name=\"c05_step_badge_2\">Step 2 of 3</string>"))
+        assertTrue(enStrings.contains("<string name=\"setup_stage_line\">Stage %1\$s of %2\$s: %3\$s</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_title\">Connect to your parent</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_code_label\">Your parent\\'s code</string>"))
         assertTrue(enStrings.contains("<string name=\"c05_pair_code_hint\">6-digit code</string>"))
@@ -424,9 +424,10 @@ class FirstRunOrderPolicyTest {
         assertTrue(activity.contains("g.c05ButtonRes"))
 
         val c05Keys = listOf(
-            "c05_step_badge_1",
-            "c05_step_badge_2",
-            "c05_step_badge_3",
+            "setup_stage_line",
+            "setup_stage_child_phone",
+            "setup_stage_finish",
+            "setup_next_page_switch",
             "c05_pair_title",
             "c05_pair_code_label",
             "c05_pair_code_hint",

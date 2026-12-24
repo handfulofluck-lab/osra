@@ -127,9 +127,10 @@
     <string name="setup_welcome_start">البدء</string>
 
     <!-- C-05 (#1179) & #1174: transparent first-run welcome, permissions-before-pairing, agreement last. -->
-    <string name="c05_step_badge_1">الخطوة 1 من 3</string>
-    <string name="c05_step_badge_2">الخطوة 2 من 3</string>
-    <string name="c05_step_badge_3">الخطوة 3 من 3</string>
+    <string name="setup_stage_line">المرحلة %1$s من %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">هاتف الطفل</string>
+    <string name="setup_stage_finish">الإنهاء</string>
+    <string name="setup_next_page_switch">في الصفحة التالية، فعّل هذا الخيار:</string>
     <string name="c05_pair_title">الربط بهاتف أهلك</string>
     <string name="c05_pair_code_label">الرمز من هاتف أهلك</string>
     <string name="c05_pair_code_hint">رمز من 6 أرقام</string>

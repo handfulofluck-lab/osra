@@ -50,6 +50,11 @@ import com.familyshield.agent.ui.pairing.PermissionStepCopy
 import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
 import com.familyshield.agent.ui.pairing.RoadmapCardCopy
 import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
+import com.familyshield.agent.ui.pairing.SetupPinCopy
+import com.familyshield.agent.ui.pairing.SetupPinScreen
+import com.familyshield.agent.ui.pairing.SetupProtectCopy
+import com.familyshield.agent.ui.pairing.SetupProtectScreen
+import com.familyshield.agent.ui.pairing.SetupStage
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
 import com.familyshield.agent.ui.pairing.TransparencyItemCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
@@ -943,7 +948,7 @@ class PairingActivity : ComponentActivity() {
                     title = getString(R.string.setup_welcome_title),
                     body = getString(R.string.setup_welcome_body),
                     start = getString(R.string.setup_welcome_start),
-                    stepBadge = if (c05) getString(R.string.c05_step_badge_1) else null,
+                    stage = if (c05) SetupStage.CHILD_PHONE else null,
                     transparencyCard = if (c05) buildTransparencyCard() else null,
                     roadmapCard = if (c05) {
                         RoadmapCardCopy(
@@ -1153,7 +1158,7 @@ class PairingActivity : ComponentActivity() {
         }
         val copy = PairingStepCopy(
             brandLabel = brand,
-            stepBadge = getString(R.string.c05_step_badge_2),
+            stage = SetupStage.CHILD_PHONE,
             title = getString(R.string.c05_pair_title),
             codeLabel = getString(R.string.c05_pair_code_label),
             codeHint = getString(R.string.c05_pair_code_hint),
@@ -1359,53 +1364,44 @@ class PairingActivity : ComponentActivity() {
         statusScreenShown = false
         activeGuidedStage = GuidedStage.SET_PIN
         guidedFirstRun = true
-        replaceWith {
-            addView(label(getString(R.string.title_brand_suffix, getString(R.string.pair_pin_title))))
-            addView(
-                label(getString(R.string.pair_pin_body)),
+        replaceWithCompose {
+            SetupPinScreen(
+                copy = SetupPinCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(R.string.pair_pin_title),
+                    body = getString(R.string.pair_pin_body),
+                    pinLabel = getString(R.string.pair_pin_label),
+                    repeatLabel = getString(R.string.pair_pin_repeat),
+                    hint = getString(R.string.pair_pin_hint),
+                    saveButton = getString(R.string.pair_pin_save),
+                ),
+                maxLength = ParentPin.MAX_LENGTH,
+                onSave = ::saveNewPin,
             )
-            val pin = editText("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD).apply {
-                hint = getString(R.string.pair_pin_hint)
-                filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
-            }
-            val again = editText("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD).apply {
-                hint = getString(R.string.pair_pin_repeat)
-                filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
-            }
-            val error = TextView(this@PairingActivity).apply { setTextColor(0xFFB00020.toInt()); visibility = View.GONE }
-            addView(labeled(getString(R.string.pair_pin_label), pin))
-            addView(labeled(getString(R.string.pair_pin_repeat), again))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.pair_pin_save)
-                    setOnClickListener {
-                        val p = Digits.normalize(pin.text.toString())
-                        val reason = when (ParentPin.validationReason(p)) {
-                            ParentPin.ValidationReason.TOO_SHORT -> getString(
-                                R.string.pin_error_too_short,
-                                OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH),
-                            )
-                            ParentPin.ValidationReason.TOO_LONG -> getString(
-                                R.string.pin_error_too_long,
-                                OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH),
-                            )
-                            ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
-                            ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
-                            ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)
-                            null -> if (p != Digits.normalize(again.text.toString())) getString(R.string.pair_pin_mismatch) else null
-                        }
-                        if (reason != null) {
-                            error.text = reason
-                            error.visibility = View.VISIBLE
-                            return@setOnClickListener
-                        }
-                        pinStore.set(p)
-                        showProtectionSetup()
-                    }
-                },
-            )
-            addView(error)
         }
+    }
+
+    /** Saves the PIN and moves on, or returns why it was refused. */
+    private fun saveNewPin(typed: String, repeated: String): String? {
+        val pin = Digits.normalize(typed)
+        val reason = when (ParentPin.validationReason(pin)) {
+            ParentPin.ValidationReason.TOO_SHORT -> getString(
+                R.string.pin_error_too_short,
+                OnboardingPolicy.formatWesternInt(ParentPin.MIN_LENGTH),
+            )
+            ParentPin.ValidationReason.TOO_LONG -> getString(
+                R.string.pin_error_too_long,
+                OnboardingPolicy.formatWesternInt(ParentPin.MAX_LENGTH),
+            )
+            ParentPin.ValidationReason.DIGITS_ONLY -> getString(R.string.pin_error_digits_only)
+            ParentPin.ValidationReason.ALL_SAME_DIGIT -> getString(R.string.pin_error_same_digit)
+            ParentPin.ValidationReason.WEAK_PIN -> getString(R.string.pin_error_weak)
+            null -> if (pin != Digits.normalize(repeated)) getString(R.string.pair_pin_mismatch) else null
+        }
+        if (reason != null) return reason
+        pinStore.set(pin)
+        showProtectionSetup()
+        return null
     }
 
     /** ADR-0010 step 2: activate Device Admin (uninstall needs the PIN from then on; remote lock works). */
@@ -1418,14 +1414,15 @@ class PairingActivity : ComponentActivity() {
             showComplete()
             return
         }
-        replaceWith {
-            addView(label(getString(R.string.setup_protect_title)))
-            addView(label(getString(R.string.setup_protect_body)))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_activate_admin)
-                    setOnClickListener { launchAdminSheet() }
-                },
+        replaceWithCompose {
+            SetupProtectScreen(
+                copy = SetupProtectCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(R.string.setup_protect_title),
+                    paragraphs = listOf(getString(R.string.setup_protect_body)),
+                    primaryButton = getString(R.string.setup_activate_admin),
+                ),
+                onPrimary = { launchAdminSheet() },
             )
         }
     }
@@ -1439,31 +1436,24 @@ class PairingActivity : ComponentActivity() {
         statusScreenShown = false
         activeGuidedStage = GuidedStage.STALE_KNOX_ADMIN
         val message = AdminEnrolmentMessages.resForOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN) ?: return
-        replaceWith {
-            addView(
-                label(getString(R.string.title_brand_suffix, getString(message.titleRes))).apply {
-                    setTextColor(0xFFB00020.toInt())
-                },
-            )
-            addView(label(getString(message.bodyRes)))
-            addView(label(message.recovery))
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(message.actionRes)
-                    setOnClickListener { openDeviceAdminSettings() }
-                },
-            )
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_try_activate_again)
-                    setOnClickListener { launchAdminSheet() }
-                },
-            )
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_continue_without)
-                    setOnClickListener {
-                        if (settings.isPairedSync()) showComplete() else showForm()
+        replaceWithCompose {
+            SetupProtectScreen(
+                copy = SetupProtectCopy(
+                    brandLabel = getString(R.string.brand_header),
+                    title = getString(message.titleRes),
+                    paragraphs = listOf(getString(message.bodyRes), message.recovery),
+                    primaryButton = getString(message.actionRes),
+                    secondaryButtons = listOf(
+                        getString(R.string.setup_try_activate_again),
+                        getString(R.string.setup_continue_without),
+                    ),
+                    isProblem = true,
+                ),
+                onPrimary = { openDeviceAdminSettings() },
+                onSecondary = { index ->
+                    when (index) {
+                        0 -> launchAdminSheet()
+                        else -> if (settings.isPairedSync()) showComplete() else showForm()
                     }
                 },
             )
@@ -1764,6 +1754,21 @@ class PairingActivity : ComponentActivity() {
             stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
             skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
             checklistLabel = getString(R.string.setup_checklist_button),
+            stage = when {
+                !firstRun -> null
+                settings.isPairedSync() -> SetupStage.FINISH
+                else -> SetupStage.CHILD_PHONE
+            },
+            // The Full test builds play a whole guide instead.
+            nextPageSwitch = if (
+                !BuildConfig.PERMISSION_GUIDE_ENABLED && !row.granted && !overlayPart2 &&
+                (g == OnboardingPolicy.Grant.USAGE_ACCESS || g == OnboardingPolicy.Grant.OVERLAY)
+            ) {
+                getString(R.string.setup_next_page_switch)
+            } else {
+                null
+            },
+            appName = getString(R.string.app_name),
         )
         replaceWithCompose {
             OnboardingPermissionStepScreen(
@@ -2987,7 +2992,7 @@ class PairingActivity : ComponentActivity() {
         val callSmsDone = BuildConfig.CAPTURE_CALL_SMS && callSmsGranted
         val copy = FamilyAgreementCopy(
             brandLabel = brand,
-            stepBadge = getString(R.string.c05_step_badge_3),
+            stage = SetupStage.FINISH,
             title = getString(R.string.c05_agreement_title),
             body = getString(R.string.c05_agreement_body),
             progressLine = progressLine(rows),
