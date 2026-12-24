@@ -27,6 +27,35 @@ describe("the child's name in an SOS message", () => {
     ["Lina", "Lina"],
     ["  ABU   Bakr  Hassan", "ABU Bakr"],
     ["Abdul", "Abdul"],
+    // Titles and short forms (Malay and Urdu lists, 24 Dec).
+    ["Mohd. Hakim bin Razak", "Mohd. Hakim"],
+    ["Muhd Aiman bin Azman", "Muhd Aiman"],
+    ["Md. Fairuz bin Ismail", "Md. Fairuz"],
+    ["Syed Danial bin Syed Ali", "Syed Danial"],
+    ["Syeda Fatima", "Syeda Fatima"],
+    ["Tengku Amir bin Tengku Azlan", "Tengku Amir"],
+    ["Tg. Sofia binti Tg. Ahmad", "Tg. Sofia"],
+    ["Syed Mohd Hakim bin Syed Ali", "Syed Mohd Hakim"],
+    ["Tengku Abd Rahman bin Tengku Ali", "Tengku Abd Rahman"],
+    ["Tengku Syed Mohd Hakim", "Tengku Syed Mohd"],
+    ["سید بلال", "سید بلال"],
+    ["سیدہ زینب", "سیدہ زینب"],
+    // Mutant: read the Urdu ی and the Arabic ي as one letter here.
+    ["سيد محمود", "سيد"],
+    ["سيدة حسن", "سيدة"],
+    // Never the father's name.
+    ["Mohd bin Ali", "Mohd"],
+    ["Syed Mohd a/l Ali", "Syed Mohd"],
+    ["Abdul b. Ali", "Abdul"],
+    ["عبد الله بن علي", "عبد الله"],
+    ["سید ابن علی", "سید"],
+    // A first name on its own.
+    ["Nik Smith", "Nik"],
+    ["Raja Patel", "Raja"],
+    ["Sharifah Khan", "Sharifah"],
+    ["Nur Hassan", "Nur"],
+    ["Sayed Mahmoud", "Sayed"],
+    ["السيد محمود", "السيد"],
     ["   ", null],
     [undefined, null],
   ])("%j is %j", (full, short) => {
@@ -45,6 +74,8 @@ describe("the child's name in an SOS message", () => {
     ["Sara Ahmed", ["Sara Ahmed"], "Sara Ahmed"],
     ["Sara Ahmed", ["Omar Ahmed", "  "], "Sara"],
     ["Sara Ahmed", [], "Sara"],
+    ["سيد علي", ["سيد حسن"], "سيد علي"],
+    ["Muhammad bin Ali", ["Muhammad Omar"], "Muhammad"],
   ])("%j next to %j is %j", (full, others, short) => {
     expect(sosChildName(full, others)).toBe(short);
   });
