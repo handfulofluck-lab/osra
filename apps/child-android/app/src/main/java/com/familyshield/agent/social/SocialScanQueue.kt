@@ -329,19 +329,19 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
             pruneLocked(nowMs)
-            val decision = runCatching {
+            val lineDecision = runCatching {
                 occurrenceId?.let { id -> notificationBatch?.decide(id) { from, until -> dao.scanMarksBetween(from, until) } }
             }.getOrElse {
                 if (it is CancellationException) throw it
                 return@withLock false
             }
             // Not recorded as a duplicate: the same text read in the open chat must still be scanned.
-            if (decision?.outcome == NotificationLineMarks.Outcome.HELD) return@withLock true
-            if (decision?.outcome == NotificationLineMarks.Outcome.SEEN) {
+            if (lineDecision?.outcome == NotificationLineMarks.Outcome.HELD) return@withLock true
+            if (lineDecision?.outcome == NotificationLineMarks.Outcome.SEEN) {
                 dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
                 return@withLock true
             }
-            val durableId = decision?.occurrenceId ?: occurrenceId
+            val durableId = lineDecision?.occurrenceId ?: occurrenceId
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -367,7 +367,7 @@ class SocialScanQueue @Inject constructor(
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
             dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted) {
-                if (!durableId.isNullOrBlank() && decision?.outcome != NotificationLineMarks.Outcome.NEW_WITHOUT_CONTEXT) {
+                if (!durableId.isNullOrBlank() && lineDecision?.outcome != NotificationLineMarks.Outcome.NEW_WITHOUT_CONTEXT) {
                     onNewContextLine?.invoke(durableId)
                 }
                 if (contextEnabled && insertedRowId != null && !durableId.isNullOrBlank()) {
