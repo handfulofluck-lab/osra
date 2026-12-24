@@ -45,27 +45,54 @@ import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
+import 'awaiting_restart_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
+import 'birth_date_field.dart';
 
-/// Whether the top bar shows the whole name on one line. When it can't, Overview keeps its name card, which has
-/// no line limit.
-bool _nameFitsTopBar(BuildContext context, String name) {
-  final painter = TextPainter(
-    text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(Theme.of(context).textTheme.titleLarge)),
-    maxLines: 1,
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-  )..layout();
+/// The server asks for the same permission (`PATCH /v1/family/children/:id`).
+bool _canEditChild(FamilyOverview? overview) =>
+    overview?.parent.role == 'owner' || overview?.parent.permissions.contains('rules') == true;
+
+/// Whether the top bar shows the whole name and the date of birth on one line each, beside the pencil if there is
+/// one. When it can't, Overview keeps its name card, which has no line limit.
+bool _titleFitsTopBar(BuildContext context, Child child, {required bool canEdit}) {
+  final theme = Theme.of(context).textTheme;
   final media = MediaQuery.of(context);
-  // Back button, avatar, its gap and the end margin.
-  final room = media.size.width - media.padding.horizontal - kToolbarHeight - 40 - AppSpace.md - AppSpace.lg;
-  final fits = painter.width <= room;
-  painter.dispose();
-  return fits;
+  // Back button, avatar, its gap, the pencil and the end margin.
+  final room = media.size.width - media.padding.horizontal - kToolbarHeight - 40 - AppSpace.md - AppSpace.lg -
+      (canEdit ? kMinInteractiveDimension : 0);
+  bool fits(String text, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width <= room;
+  }
+
+  return fits(child.displayName, theme.titleLarge) && fits(childBornText(context, child), theme.bodySmall);
+}
+
+/// Opens the sheet that corrects the date of birth. On the page once: in the top bar, or on the name card.
+class _EditBirthDateButton extends StatelessWidget {
+  final Child child;
+  const _EditBirthDateButton({required this.child});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const ValueKey('editBirthDate'),
+        icon: const Icon(Icons.edit_outlined),
+        tooltip: context.l10n.editBirthDateTitle,
+        onPressed: () => showEditBirthDateSheet(context, child),
+      );
 }
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
@@ -115,7 +142,7 @@ class ChildDetailScreen extends ConsumerWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 )
-              : _ChildTitle(child: child),
+              : _ChildTitle(child: child, canEdit: _canEditChild(overview)),
           titleSpacing: compact || child == null ? null : 0,
           actions: compact ? [ChildShortcutsMenu(childId: childId)] : null,
           // NOTE: scrollable — five labels no longer fit at 320px width; height scales with text (B4).
@@ -163,33 +190,37 @@ class ChildDetailScreen extends ConsumerWidget {
   }
 }
 
-/// Who the page is about: avatar, name and birth year in the top bar.
+/// Who the page is about: avatar, name, date of birth and its pencil in the top bar.
 class _ChildTitle extends StatelessWidget {
   final Child child;
-  const _ChildTitle({required this.child});
+  final bool canEdit;
+  const _ChildTitle({required this.child, required this.canEdit});
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          ExcludeSemantics(child: CircleAvatar(child: Text(child.initials))),
-          const SizedBox(width: AppSpace.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(child.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (_nameFitsTopBar(context, child.displayName))
-                  Text(
-                    context.l10n.bornYear(child.birthYear),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final fits = _titleFitsTopBar(context, child, canEdit: canEdit);
+    return Row(
+      children: [
+        ExcludeSemantics(child: CircleAvatar(child: Text(child.initials))),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(child.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (fits)
+                Text(
+                  childBornText(context, child),
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+                ),
+            ],
           ),
-        ],
-      );
+        ),
+        if (fits && canEdit) _EditBirthDateButton(child: child),
+      ],
+    );
+  }
 }
 
 class _OverviewTab extends ConsumerWidget {
@@ -211,6 +242,7 @@ class _OverviewTab extends ConsumerWidget {
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
+    final canEditChild = _canEditChild(overview);
     final compact = ChildShortcutsLayout.of(context).shape == ChildShortcutsShape.compact;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
@@ -351,6 +383,11 @@ class _OverviewTab extends ConsumerWidget {
                                 },
                               ),
                       ),
+                      if (d.awaitingRestart)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                          child: AwaitingRestartNotice(device: d),
+                        ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
@@ -448,13 +485,14 @@ class _OverviewTab extends ConsumerWidget {
             ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
-              // The top bar carries the name and birth year; this card stays only where the bar can't show them whole.
-              if (compact || !_nameFitsTopBar(context, child.displayName)) Card(
+              // The top bar carries the name and date of birth; this card stays only where the bar can't show them whole.
+              if (compact || !_titleFitsTopBar(context, child, canEdit: canEditChild)) Card(
                 key: const ValueKey('overviewNameCard'),
                 child: ListTile(
                   leading: CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
-                  subtitle: Text(l10n.bornYear(child.birthYear)),
+                  subtitle: Text(childBornText(context, child)),
+                  trailing: canEditChild ? _EditBirthDateButton(child: child) : null,
                 ),
               ),
               if (iphoneOnly) ...[
@@ -572,7 +610,7 @@ class _OverviewTab extends ConsumerWidget {
 
   /// The server's judgement (`Device.status`), never a clock rule on this phone (#601).
   static String _statusLabel(BuildContext context, Device d) =>
-      d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline;
+      d.awaitingRestart ? '' : (d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline);
 }
 
 /// `#1305` work item 2: one handset's internet pause state, read from the same durable queue.

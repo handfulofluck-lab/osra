@@ -171,4 +171,19 @@ void main() {
       debugDisableShadows = true;
     });
   }
+
+  // #1372: the pencil for the date of birth is on the page once, beside the date it corrects.
+  for (final MapEntry(key: name, value: inCard) in const {'Sara': false, 'سارة': false, 'Alexandra Maria Papadopoulos-Lee': true}.entries) {
+    final lang = name == 'سارة' ? 'ar' : 'en';
+    testWidgets('$name: one pencil, ${inCard ? 'on the name card' : 'in the top bar'}', (tester) async {
+      debugDisableShadows = false;
+      await pump(tester, size: const Size(360, 1000), lang: lang, name: name);
+      const pencil = ValueKey('editBirthDate');
+      final home = inCard ? find.byKey(const ValueKey('overviewNameCard')) : find.byType(AppBar);
+      expect(find.byKey(pencil), findsOneWidget);
+      expect(find.descendant(of: home, matching: find.byKey(pencil)), findsOneWidget);
+      await maybeCaptureFrame(tester, 'child-top-pencil-$lang-${inCard ? 'card' : 'bar'}-360.png');
+      debugDisableShadows = true;
+    });
+  }
 }
