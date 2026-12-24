@@ -346,9 +346,6 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const refusedBefore = await previewRefusal();
   if (refusedBefore) return previewRefused(refusedBefore, childId);
 
-  const childAge = typeof (child as { birthYear?: number }).birthYear === "number"
-    ? new Date().getFullYear() - (child as { birthYear: number }).birthYear
-    : undefined;
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
   const timeZone = child.family?.timezone ?? "UTC";
@@ -364,7 +361,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
   const ai: ScanAnalysis = qa && reservation?.allowed !== false ? await analyzeStagingFixture(text, qa, batchDeadline)
     : stagingOrInvalidBroadFlag ? skipped(qa ? "quota" : "off")
-      : await askAiEngine({ text, context: "message", childAge });
+      : await askAiEngine({ text, context: "message" });
   const local = localKeywordCheck(text);
   // Union, not "model wins" (Antigravity, #938 B3): when both flag, the concern types are merged and the
   // higher severity stands. The earlier short-circuit kept the model's verdict whole, so a mixed message
@@ -825,7 +822,7 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
-      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
+      child?: { id?: string; familyId?: string } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({
@@ -910,7 +907,6 @@ export async function socialRoutes(app: FastifyInstance) {
         path: event.path,
         severity: event.severity,
         origin: event.origin,
-        childBirthYear: event.child?.birthYear,
         resetExportedBatch: !verdictUnchanged,
       });
     }

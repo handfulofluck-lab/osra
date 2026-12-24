@@ -23,9 +23,9 @@ const own = {
 };
 const engine = vi.fn();
 const log = { warn: vi.fn(), info: vi.fn() };
-const ask = () => askAiEngine({ text: TEXT, context: "message", childAge: 12 });
+const ask = () => askAiEngine({ text: TEXT, context: "message" });
 const content = () => analyzeContentCapture({
-  text: TEXT, context: "search", childAge: 12, familyId: "f", timeZone: "UTC", qa: null, log: log as never,
+  text: TEXT, context: "search", familyId: "f", timeZone: "UTC", qa: null, log: log as never,
 });
 
 beforeEach(() => {
@@ -46,14 +46,11 @@ it("passes on the engine's own identity refusal", async () => {
   expect((await ask()).status).toEqual({ aiStatus: "degraded", reason: "identity_mismatch", route: "en" });
 });
 
-it("sends the child's age only where no accepted list is set", async () => {
-  const sent = () => engine.mock.calls.map(([, init]) => JSON.parse(init.body));
+it("sends the text and its context, and nothing about the child", async () => {
   await ask();
   await content();
-  expect(sent()).toEqual([{ text: TEXT, context: "message" }, { text: TEXT, context: "search" }]);
-  delete process.env.OSRA_AI_ACCEPTED_CONFIG_SHA256;
-  await ask();
-  expect(sent()[2]).toEqual({ text: TEXT, context: "message", child_age: 12 });
+  expect(engine.mock.calls.map(([, init]) => JSON.parse(init.body)))
+    .toEqual([{ text: TEXT, context: "message" }, { text: TEXT, context: "search" }]);
 });
 
 describe("engine identity", () => {

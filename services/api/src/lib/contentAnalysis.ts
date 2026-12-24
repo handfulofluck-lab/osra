@@ -93,7 +93,6 @@ async function analyzeStagingContent(text: string, qa: StagingQaModel): Promise<
 type CaptureParams = {
   text: string;
   context: "search" | "web";
-  childAge: number | undefined;
   familyId: string;
   timeZone: string;
   qa: StagingQaModel | null;
@@ -108,7 +107,7 @@ export async function analyzeContentCapture(params: CaptureParams): Promise<Cont
 }
 
 async function analyzeCapture(params: CaptureParams): Promise<ContentAnalysis> {
-  const { text, context, childAge, familyId, timeZone, qa, log } = params;
+  const { text, context, familyId, timeZone, qa, log } = params;
   const now = new Date();
   const reservation = qa?.allChildren
     ? await reserveStagingAiCall(familyId, localDay(now, timeZone), now)
@@ -129,5 +128,5 @@ async function analyzeCapture(params: CaptureParams): Promise<ContentAnalysis> {
   if (stagingOrInvalidBroadFlag) {
     return skipped(qa ? "quota" : "off");
   }
-  return askAiEngine({ text, context, childAge, rejectRedirects: params.rejectRedirects });
+  return askAiEngine({ text, context, rejectRedirects: params.rejectRedirects });
 }

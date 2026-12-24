@@ -149,7 +149,6 @@ function refusal(data: Record<string, unknown>): EngineResult {
 export async function askAiEngine(input: {
   text: string;
   context: "message" | "search" | "web";
-  childAge?: number;
   rejectRedirects?: boolean;
 }): Promise<EngineResult> {
   const base = process.env.AI_ENGINE_URL;
@@ -159,12 +158,7 @@ export async function askAiEngine(input: {
     const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        text: input.text,
-        context: input.context,
-        // OSRA's own engine does not use the age, so production does not send it (Ahmed, #1985).
-        ...(!accepted && input.childAge !== undefined ? { child_age: input.childAge } : {}),
-      }),
+      body: JSON.stringify({ text: input.text, context: input.context }),
       ...(input.rejectRedirects || accepted ? { redirect: "error" as const } : {}),
       signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     });

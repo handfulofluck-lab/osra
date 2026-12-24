@@ -193,14 +193,14 @@ Map<String, dynamic> familyMeTwoChildren({
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': alexName,
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'screenTimeTodayMinutes': 45
       },
       {
         'id': 'child-2',
         'familyId': 'fam-1',
         'displayName': 'Sam',
-        'birthYear': 2016,
+        'birthDate': '2016-06-15',
         'screenTimeTodayMinutes': 10
       },
     ],
