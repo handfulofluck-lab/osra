@@ -177,6 +177,13 @@
     <string name="c05_grant_battery_button">پسِ منظر میں استعمال کی اجازت دیں</string>
     <string name="c05_grant_usb_title">USB ڈیبگنگ</string>
     <string name="c05_grant_usb_button">ڈویلپر کے اختیارات کھولیں</string>
+    <string name="c05_grant_notifications_title">اطلاعات</string>
+    <string name="c05_grant_notifications_why">OSRA Kids کے کام کرنے کے دوران اس فون کو اطلاع دکھانے کی اجازت دیتی ہے۔</string>
+    <string name="c05_grant_notifications_button">اطلاعات کی اجازت دیں</string>
+    <string name="notifications_off_title">اطلاعات دوبارہ آن کریں</string>
+    <string name="notifications_off_body">OSRA Kids کے لیے ضروری ہے کہ کام کرنے کے دوران اس فون پر ایک اطلاع دکھائے۔ اطلاعات اس وقت بند ہیں۔ براہ کرم انہیں آن کریں۔ آپ کے والدین دیکھ سکتے ہیں کہ یہ بند ہیں۔</string>
+    <string name="monitoring_notice_title">OSRA Kids آن ہے</string>
+    <string name="monitoring_notice_text">یہ دیکھنے کے لیے ٹیپ کریں کہ یہ اس فون پر کیا چیک کرتی ہے۔</string>
     <string name="c05_grant_notification_title">اطلاعات تک رسائی</string>
     <string name="c05_grant_notification_why">OSRA کو تحفظ کے لیے چیٹ ایپس کے پیغامات چیک کرنے کی اجازت دیتی ہے۔</string>
     <string name="c05_grant_notification_button">اطلاعات تک رسائی کی اجازت دیں</string>
