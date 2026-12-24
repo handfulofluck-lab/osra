@@ -23,7 +23,7 @@ class DialerOpening {
     }
 
     /** True when the dialer was seen in front after this moment. */
-    fun seenSince(elapsedMs: Long): Boolean = (seenAtMs ?: return false) >= elapsedMs
+    fun seenSince(elapsedMs: Long): Boolean = seenAtMs.let { it != null && it >= elapsedMs }
 
     /** The child went on from the dialer to something else. */
     fun left() {
