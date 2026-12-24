@@ -1052,7 +1052,10 @@ It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh
    pull request, add the printed line to `known_cut_text.txt`.
 2. A new screen, sheet or dialog: add a line to `test/screens/screen_catalog.dart`.
 3. "no made-up answer for GET …": add the answer to `screen_gallery_data.dart`.
-4. A repaired text: the report names the lines to remove. This never fails the job.
+4. A repaired text: the report names the lines to remove. Remove them in the same pull request. This never
+   fails the job.
+
+The list only gets shorter: a line is added only with a UI/UX yes on that pull request (lead's rule, 2026-12-24).
 
 `test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
 the report (`tool/screen_report.dart`), and rows that fail when an address, a dialog or a language has no picture.
