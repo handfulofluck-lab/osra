@@ -7041,7 +7041,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planPausedCoParent =>
-      'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئنافه.';
+      'الخدمة متوقفة مؤقتًا لأن الاشتراك موقوف مؤقتًا. أجهزة أطفالك غير محمية. اطلب من مدير العائلة استئناف الاشتراك.';
 
   @override
   String planPausesOn(String date, String time) {
@@ -7187,10 +7187,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get planConfirming => 'تم الدفع وما زلنا نؤكده. لا تدفع مرة أخرى.';
+  String get planConfirming => 'تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.';
 
   @override
-  String get planCheckAgain => 'تحقق مرة أخرى';
+  String get planCheckAgain => 'تحقّق مرة أخرى';
 
   @override
   String get planOtherFamily => 'عملية الشراء هذه تخص حساب عائلة أخرى.';
