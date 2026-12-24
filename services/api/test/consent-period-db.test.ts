@@ -196,6 +196,22 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect(await prisma.socialEvent.count({ where: { childId } })).toBe(0);
   });
 
+  it("gives three references to a family that moves away and back", async () => {
+    const move = async (region: string) => {
+      await prisma.family.update({ where: { id: familyId }, data: { region } });
+      await grant(region);
+      return reference();
+    };
+    const home = await reference();
+    const away = await move("EU");
+    const back = await move("US");
+    expect(new Set([home, away, back]).size).toBe(3);
+    const res = await signedScan({ items: [line(home), line(away), line(back)] });
+    expect(res.json().results).toEqual([{ ok: false, reason: ENDED }, { ok: false, reason: ENDED }, expect.objectContaining({ ok: true })]);
+    // Without a reference, the time decides: a position from home before the move is refused too.
+    expect((await sendPings(ping(ago(24)), ping(new Date()))).json()).toMatchObject({ count: 1, refused: 1 });
+  });
+
   it("accepts a line without a reference, as before", async () => {
     await withdraw();
     await grant();

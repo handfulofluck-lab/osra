@@ -43,6 +43,43 @@ describe("the current settings period", () => {
     expect(at(rec("a", 1, { revoked: 6 }), rec("b", 6))).toMatchObject({ startedAt: day(6), hasEarlier: true });
   });
 
+  it("starts again when the family moves away and back, also when the first consent never ran out", () => {
+    const home = at(rec("a", 1))!;
+    const away = at(rec("a", 1), rec("b", 6, { region: "EU" }))!;
+    const back = at(rec("a", 1), rec("b", 6, { region: "EU" }), rec("c", 12))!;
+    // Mutant: skipping the records of another region gives back the first reference.
+    expect(back).toMatchObject({ startedAt: day(12), hasEarlier: true });
+    expect(new Set([home.reference, away.reference, back.reference]).size).toBe(3);
+    // A renewal after the return keeps the new period.
+    expect(at(rec("a", 1), rec("b", 6, { region: "EU" }), rec("c", 12), rec("d", 15))).toEqual(back);
+    // The consent of the other region ran out, and the first one is valid again without a new grant.
+    const ranOut = at(rec("a", 1), rec("b", 6, { region: "EU", expires: 9 }))!;
+    expect(ranOut).toMatchObject({ startedAt: day(9), hasEarlier: true });
+    expect(ranOut.reference).not.toBe(home.reference);
+  });
+
+  it("gives records of the same moment one reference, in any order", () => {
+    const first = at(rec("m", 1))!;
+    // Mutant: a reference made from a record's ID changes with the order, or when the second one comes.
+    for (const other of ["a", "z"]) {
+      expect(at(rec("m", 1), rec(other, 1))).toEqual(first);
+      expect(at(rec(other, 1), rec("m", 1))).toEqual(first);
+    }
+    const mixed = [rec("m", 1), rec("n", 6, { region: "EU" }), rec("o", 6)];
+    expect(at(...mixed)).toEqual(at(...mixed.reverse()));
+    // Two periods that carry the same start are still two.
+    expect(at(rec("m", 1, { revoked: 1 }), rec("n", 1))!.reference).not.toBe(first.reference);
+  });
+
+  it("keeps the period when a shorter renewal ends before the first consent", () => {
+    expect(at(rec("a", 1), rec("b", 5, { expires: 8 }))).toEqual(at(rec("a", 1)));
+  });
+
+  it("counts a consent whose server clock is ahead", () => {
+    expect(at(rec("a", 21))).toMatchObject({ startedAt: day(21) });
+    expect(at(rec("a", 1, { expires: 25 }), rec("b", 21))).toEqual(at(rec("a", 1)));
+  });
+
   it("is null when no consent is valid now", () => {
     expect(at()).toBeNull();
     expect(at(rec("a", 1, { revoked: 5 }))).toBeNull();

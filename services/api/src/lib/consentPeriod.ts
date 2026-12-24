@@ -45,24 +45,45 @@ function periodKey(env: NodeJS.ProcessEnv = process.env): Buffer {
 /**
  * The period of the consent that is valid at `now`, or null when none is.
  *
+ * Every grant and every expiry is a moment at which the valid record can change: at each one it is the newest that
+ * has not run out, as in checkConsentRecord. A period starts where a record becomes valid after none was, or after
+ * one of another region, so a family that moves away and back gets a new period, also when the old record never ran
+ * out.
+ *
  * A withdrawal stamps every record that is open at that moment, so a stamped record always belongs to an earlier
  * period and is never joined to the current one. That needs no comparison of times written by two servers.
  */
 export function currentConsentPeriod(childId: string, records: readonly PeriodRecord[], now = new Date()): ConsentPeriod | null {
   const open = records
     .filter((r) => r.revokedAt === null)
-    .sort((a, b) => b.grantedAt.getTime() - a.grantedAt.getTime());
-  const active = open.find((r) => r.expiresAt === null || r.expiresAt > now);
-  if (!active) return null;
-  let first = active;
-  for (const r of open) {
-    if (r.jurisdiction !== active.jurisdiction || r.grantedAt >= first.grantedAt) continue;
-    if (r.expiresAt === null || r.expiresAt >= first.grantedAt) first = r;
+    // Newest first. Records of the same moment: the higher ID, so the order of the rows never decides.
+    .sort((a, b) => b.grantedAt.getTime() - a.grantedAt.getTime() || (a.id < b.id ? 1 : -1));
+  // A grant written by a server whose clock is ahead counts already, as in checkConsentRecord.
+  const moments = [
+    ...open.map((r) => r.grantedAt.getTime()),
+    ...open.flatMap((r) => (r.expiresAt && r.expiresAt <= now ? [r.expiresAt.getTime()] : [])),
+  ].sort((a, b) => a - b);
+
+  let start: number | null = null;
+  let region: string | null = null;
+  for (const at of moments) {
+    const valid = open.find((r) => r.grantedAt.getTime() <= at && (r.expiresAt === null || r.expiresAt.getTime() > at));
+    if (!valid) start = null;
+    else if (start === null || valid.jurisdiction !== region) start = at;
+    region = valid?.jurisdiction ?? null;
   }
+  if (start === null) return null;
+
+  // No record ID: a second record of the same moment would change it. The last withdrawal separates two periods that
+  // carry the same start.
+  const lastWithdrawal = Math.max(0, ...records.map((r) => r.revokedAt?.getTime() ?? 0));
+  const startedAt = new Date(start);
   return {
-    reference: createHmac("sha256", periodKey()).update(JSON.stringify(["period", childId, first.id])).digest("base64url"),
-    startedAt: first.grantedAt,
-    hasEarlier: records.some((r) => r.grantedAt < first.grantedAt),
+    reference: createHmac("sha256", periodKey())
+      .update(JSON.stringify(["period", childId, start, lastWithdrawal]))
+      .digest("base64url"),
+    startedAt,
+    hasEarlier: records.some((r) => r.grantedAt < startedAt),
   };
 }
 
