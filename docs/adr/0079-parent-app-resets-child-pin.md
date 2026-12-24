@@ -1,7 +1,7 @@
 # ADR-0079 — A parent resets the child's PIN from the Parent app
 
-- **Status:** proposed. It becomes accepted with Ahmed's R3 signature on the pull request that carries it, and with
-  Karim's agreement to the three limits in decision 4.
+- **Status:** proposed. It becomes accepted with Ahmed's R3 signature on the pull request that carries it. Karim
+  agreed to the three limits in decision 4 on 24 December (#2022 comment 8032009907).
 - **Date:** 2026-12-23
 - **Deciders:** Karim (the parent types the new PIN in the Parent app, #617 comment 7834909586). Ahmed (R3 conditions,
   #1108 comment 7151514667). Codex, Hydrogen, Neon and Claude (state design, #1108 comments 7836523973, 7836804061).
@@ -27,8 +27,8 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
    unpairing and on expiry whatever the row's status. It never appears in a response, the history, pub/sub, a push or a
    log. No route, support tool or admin tool reads a PIN or its hash back.
 4. **Three limits.** A request lives 15 minutes. A device takes at most 5 resets an hour, besides the ordinary limit on
-   password checks. An account whose password or second factor changed in the last 24 hours is refused. Karim has to agree
-   to these numbers before release.
+   password checks. An account whose password or second factor changed in the last 24 hours is refused. Karim agreed
+   to these numbers on 24 December (#2022 comment 8032009907).
 5. **Every parent is told, the sender included,** when a reset is sent and when one is refused under the 24-hour rule. No
    notification setting can silence it.
 6. **The phone decides last.** It refuses a command without an id or dates, one that has expired, one older than the last
