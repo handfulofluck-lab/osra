@@ -92,3 +92,14 @@ backup_copy_account_id = "<management-account-id>"
 backup_copy_vault_arn  = "arn:aws:backup:eu-west-1:<management-account-id>:backup-vault:osra-production-copy"
 # Closed beta: no copy to the other region; the daily backup stays in Frankfurt (Karim 18 Nov, "Frankfurt only", #892 section 6).
 backup_offsite_copy_enabled = false
+
+# OSRA's own models (ADR-0077). Leave it out until base has ai_engine_enabled, the image is published and
+# the release's archives are in the store. Changing the release takes two applies: see ai_engine.tf.
+# ai_engine = {
+#   image_digest           = "sha256:<64 hex>"
+#   release                = "release-<id>.json"
+#   release_sha256         = "<64 hex>"
+#   approval_sha256        = "<64 hex>" # leave out until the release is approved: then no task serves it
+#   serving_config_sha256  = "<64 hex>"
+#   accepted_config_sha256 = ["<64 hex>"]
+# }
