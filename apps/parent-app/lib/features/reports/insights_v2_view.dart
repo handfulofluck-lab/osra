@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 
 /// Sort modes for the Insights v2 per-category app breakdown (#1305 item 14).
 enum InsightsSortMode { time, category }
@@ -29,6 +30,18 @@ String formatInsightsDuration(AppLocalizations l10n, int minutes) {
   if (remainder == 0) return l10n.hoursShort(hours);
   return l10n.hoursMinutesShort(hours, remainder);
 }
+
+/// True when [minutes] represents a finite numeric daily limit (`1..1439`),
+/// excluding unset (`<= 0`) and unlimited (`>= kNoLimitMinutes`).
+bool isFiniteDailyLimit(int minutes) => minutes > 0 && minutes < kNoLimitMinutes;
+
+/// True when today's daily budget had a finite scheduled limit (`1..1439`)
+/// and an active today-only bonus raised the effective limit to
+/// `>= kNoLimitMinutes` (for example a rest-of-today grant).
+bool isInsightsRestOfTodayUnlimited(InsightsDailyLimitRing daily) =>
+    isFiniteDailyLimit(daily.limitMinutes) &&
+    daily.bonusMinutes > 0 &&
+    daily.effectiveLimitMinutes >= kNoLimitMinutes;
 
 /// Target route for 1-tap navigation on social, call, and SMS timeline rows,
 /// or `null` for non-navigable rows.
@@ -316,6 +329,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             _InsightsTrendCard(
               trend: insights.trend,
               avgDailyMinutes: insights.avgDailyMinutes,
+              todayUnlimited: isInsightsRestOfTodayUnlimited(insights.dailyRing),
               isIos: isIos,
             ),
           ],
@@ -569,8 +583,9 @@ class _InsightsLimitRingsSection extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final effectiveLimit = daily.effectiveLimitMinutes;
-    final ratio = effectiveLimit > 0 ? daily.usedMinutes / effectiveLimit : 0.0;
-    final ringColor = tokens.onSurfaceVariant;
+    final hasFiniteLimit = isFiniteDailyLimit(effectiveLimit);
+    final isRestOfToday =
+        !hasFiniteLimit && isInsightsRestOfTodayUnlimited(daily);
 
     return _InsightsSurfaceCard(
       cardKey: const ValueKey('insightsLimitRingsSection'),
@@ -585,31 +600,11 @@ class _InsightsLimitRingsSection extends StatelessWidget {
           const SizedBox(height: AppSpace.md),
           LayoutBuilder(
             builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 300 ||
-                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
               final recordedLabel = formatInsightsDuration(
                 l10n,
                 daily.usedMinutes,
               );
-              final limitLabel = formatInsightsDuration(l10n, effectiveLimit);
               final recordedOnly = l10n.insightsRingRecordedOnly(recordedLabel);
-              final limitOnly = l10n.insightsRingLimitOnly(limitLabel);
-              final ringWidget = ExcludeSemantics(
-                child: SizedBox(
-                  key: const ValueKey('dailyLimitRing'),
-                  width: 84,
-                  height: 84,
-                  child: CustomPaint(
-                    painter: LimitRingPainter(
-                      progress: effectiveLimit > 0 ? ratio : 0.0,
-                      color: ringColor,
-                      trackColor: tokens.surfaceVariant,
-                      strokeWidth: isIos ? 9 : 8,
-                      layeredHalo: isIos,
-                    ),
-                  ),
-                ),
-              );
 
               final details = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,36 +614,67 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: AppSpace.xs),
-                  if (effectiveLimit > 0) ...[
+                  Text(
+                    recordedOnly,
+                    key: const ValueKey('insightsRingRecordedOnly'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  if (hasFiniteLimit) ...[
                     Text(
-                      recordedOnly,
-                      key: const ValueKey('insightsRingRecordedOnly'),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpace.xxs),
-                    Text(
-                      limitOnly,
+                      l10n.insightsRingLimitOnly(
+                        formatInsightsDuration(l10n, effectiveLimit),
+                      ),
                       key: const ValueKey('insightsRingLimitOnly'),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                    if (daily.bonusMinutes > 0) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        l10n.insightsBonusIncluded(
+                          formatInsightsDuration(l10n, daily.bonusMinutes),
+                        ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelSmall
+                            ?.copyWith(color: tokens.primary),
+                      ),
+                    ],
                   ] else
                     Text(
-                      l10n.insightsNoDailyLimit,
+                      isRestOfToday
+                          ? l10n.homeNoLimitToday
+                          : l10n.insightsNoDailyLimit,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                  if (daily.bonusMinutes > 0) ...[
-                    const SizedBox(height: AppSpace.xs),
-                    Text(
-                      l10n.insightsBonusIncluded(
-                        formatInsightsDuration(l10n, daily.bonusMinutes),
-                      ),
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: tokens.primary),
-                    ),
-                  ],
                 ],
+              );
+
+              // With no finite daily target there is nothing for a ring to
+              // measure, so both the ring and its spacer go (#1968).
+              if (!hasFiniteLimit) {
+                return details;
+              }
+
+              final narrow = constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
+              final ratio = daily.usedMinutes / effectiveLimit;
+              final ringColor = tokens.onSurfaceVariant;
+              final ringWidget = ExcludeSemantics(
+                child: SizedBox(
+                  key: const ValueKey('dailyLimitRing'),
+                  width: 84,
+                  height: 84,
+                  child: CustomPaint(
+                    painter: LimitRingPainter(
+                      progress: ratio,
+                      color: ringColor,
+                      trackColor: tokens.border,
+                      strokeWidth: isIos ? 9 : 8,
+                      layeredHalo: isIos,
+                    ),
+                  ),
+                ),
               );
 
               if (narrow) {
@@ -718,7 +744,7 @@ class _AppLimitRingTile extends StatelessWidget {
               painter: LimitRingPainter(
                 progress: ratio,
                 color: color,
-                trackColor: tokens.surfaceVariant,
+                trackColor: tokens.border,
                 strokeWidth: isIos ? 6 : 5,
                 layeredHalo: isIos,
               ),
@@ -1320,22 +1346,38 @@ class _AppUsageRow extends StatelessWidget {
 }
 
 /// Daily screen-time trend line chart with daily-limit dashed reference line.
+///
+/// The API trailing `days` series always ends on the family's local today
+/// (`insightsV2.ts`), so when [todayUnlimited] is true because a today-only
+/// bonus lifted today's budget to `>= kNoLimitMinutes`, the final day's
+/// scheduled limit is excluded from both the y-axis scale and the reference
+/// line/legend without altering earlier days' finite limits or any usage.
 class _InsightsTrendCard extends StatelessWidget {
   final List<InsightsTrendPoint> trend;
   final int avgDailyMinutes;
+  final bool todayUnlimited;
   final bool isIos;
 
   const _InsightsTrendCard({
     required this.trend,
     required this.avgDailyMinutes,
+    required this.todayUnlimited,
     required this.isIos,
   });
 
-  static double _maxY(List<InsightsTrendPoint> points) {
-    final peak = points.fold<int>(
-      0,
-      (m, p) => math.max(m, math.max(p.minutes, p.limitMinutes)),
-    );
+  static double _maxY(
+    List<InsightsTrendPoint> points, {
+    bool todayUnlimited = false,
+  }) {
+    var peak = 0;
+    for (var i = 0; i < points.length; i++) {
+      final point = points[i];
+      final suppressTodayLimit = todayUnlimited && i == points.length - 1;
+      final finiteLimit = !suppressTodayLimit && isFiniteDailyLimit(point.limitMinutes)
+          ? point.limitMinutes
+          : 0;
+      peak = math.max(peak, math.max(point.minutes, finiteLimit));
+    }
     if (peak <= 0) return 10;
     final raw = peak * 1.15;
     if (raw >= 60) {
@@ -1378,10 +1420,14 @@ class _InsightsTrendCard extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final locale = context.localeName;
-    final maxY = _maxY(trend);
+    final maxY = _maxY(trend, todayUnlimited: todayUnlimited);
     final interval = maxY / 2;
     final peak = trend.fold<int>(0, (m, p) => math.max(m, p.minutes));
-    final refLimit = trend.isNotEmpty ? trend.last.limitMinutes : 0;
+    final refLimit = (!todayUnlimited &&
+            trend.isNotEmpty &&
+            isFiniteDailyLimit(trend.last.limitMinutes))
+        ? trend.last.limitMinutes
+        : 0;
     final bottomReserved = MediaQuery.textScalerOf(context)
                 .scale(AppType.chartTick.fontSize ?? 10) *
             1.6 +
