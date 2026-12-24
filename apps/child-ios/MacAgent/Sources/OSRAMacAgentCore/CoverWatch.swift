@@ -7,7 +7,7 @@ import Foundation
 /// writes the words (`lock_screen_missing`); this only says that it happened.
 public actor CoverWatch {
     public struct Environment {
-        /// The Lock or bedtime that is on, and whether the menu said just now that it covers the screen.
+        /// The Lock or bedtime that is on, and whether the menu covers the screen.
         var cover: () async -> ScreenDesk.Cover?
         var isChildOnScreen: () -> Bool
         var identity: () -> AgentIdentity?
@@ -15,6 +15,9 @@ public actor CoverWatch {
         /// The time counted so far outlives a restart.
         var load: () -> Count?
         var save: (Count?) -> Void
+        /// So do the alerts that the server hasn't answered.
+        var loadAlerts: () -> [Alert]
+        var saveAlerts: ([Alert]) -> Void
         var now: () -> Date
         var log: (String) -> Void
     }
@@ -24,7 +27,7 @@ public actor CoverWatch {
         var missing: TimeInterval
     }
 
-    public struct Alert: Equatable {
+    public struct Alert: Codable, Equatable {
         var childId: String
         var deviceId: String
         var episode: String
@@ -38,7 +41,11 @@ public actor CoverWatch {
         }
     }
 
-    static let gap: TimeInterval = 5
+    /// Between two looks: every second while a Lock or bedtime is on.
+    static let gap: TimeInterval = 1
+    static let idleGap: TimeInterval = 5
+    /// A longer time between two looks is one in which the Mac slept.
+    static let longestGap: TimeInterval = 15
     static let limit: TimeInterval = 120
     static let tryAgainAfter: TimeInterval = 60
 
@@ -46,9 +53,8 @@ public actor CoverWatch {
     private var episode: String?
     private var missing: TimeInterval = 0
     private var lastLook: Date?
-    private var wasMissing = false
     private var raisedFor: String?
-    private var waiting: Alert?
+    private var waiting: [Alert]
     private var lastTry = Date.distantPast
 
     public init(_ environment: Environment) {
@@ -56,6 +62,7 @@ public actor CoverWatch {
         let count = environment.load()
         episode = count?.episode
         missing = count?.missing ?? 0
+        waiting = environment.loadAlerts()
     }
 
     /// For the report to the parent: true until this Lock or bedtime ends.
@@ -64,7 +71,7 @@ public actor CoverWatch {
     public func run() async {
         while !Task.isCancelled {
             await look()
-            try? await Task.sleep(nanoseconds: UInt64(Self.gap * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64((episode == nil ? Self.idleGap : Self.gap) * 1_000_000_000))
         }
     }
 
@@ -74,19 +81,18 @@ public actor CoverWatch {
         if cover?.episode != episode {
             episode = cover?.episode
             missing = 0
-            wasMissing = false
+            lastLook = nil
             environment.save(nil)
         }
         let isMissing = cover.map { !$0.isShown } ?? false && environment.isChildOnScreen()
-        // Only between two looks that both found nothing, and never the hours the Mac slept.
-        if isMissing, wasMissing, let lastLook, case let passed = now.timeIntervalSince(lastLook),
-           passed > 0, passed <= 3 * Self.gap {
+        // All the time since the last look, also when the cover was there then. Never the hours the Mac slept.
+        if isMissing, !hasFailed, let lastLook, case let passed = now.timeIntervalSince(lastLook),
+           passed > 0, passed <= Self.longestGap {
             missing += passed
             if let episode { environment.save(Count(episode: episode, missing: missing)) }
         }
         // After a restart it goes again, and the server knows it by its key.
         if hasFailed, let episode, raisedFor != episode { raise(episode) }
-        wasMissing = isMissing
         lastLook = now
         await sendWaiting(now)
     }
@@ -95,23 +101,30 @@ public actor CoverWatch {
         guard let identity = environment.identity() else { return }
         raisedFor = episode
         environment.log("event=screen_not_covered")
-        waiting = Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode)
+        let alert = Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode)
+        if !waiting.contains(alert) { keep(waiting + [alert]) }
         lastTry = .distantPast
+    }
+
+    private func keep(_ alerts: [Alert]) {
+        waiting = alerts
+        environment.saveAlerts(alerts)
     }
 
     /// It also goes when the Lock is over by the time the Mac is online again, but never for another pairing.
     private func sendWaiting(_ now: Date) async {
-        guard let alert = waiting, abs(now.timeIntervalSince(lastTry)) >= Self.tryAgainAfter else { return }
-        guard let identity = environment.identity() else { return }
-        guard identity.deviceId == alert.deviceId else {
-            waiting = nil
-            return
+        guard !waiting.isEmpty, abs(now.timeIntervalSince(lastTry)) >= Self.tryAgainAfter,
+              let identity = environment.identity() else { return }
+        if waiting.contains(where: { $0.deviceId != identity.deviceId }) {
+            keep(waiting.filter { $0.deviceId == identity.deviceId })
         }
         lastTry = now
-        let outcome = await environment.send(alert, identity)
-        if outcome == .retry { return }
-        if waiting == alert { waiting = nil }
-        environment.log("event=screen_alert result=\(outcome == .delivered ? "delivered" : "refused")")
+        for alert in waiting {
+            let outcome = await environment.send(alert, identity)
+            if outcome == .retry { return }
+            keep(waiting.filter { $0 != alert })
+            environment.log("event=screen_alert result=\(outcome == .delivered ? "delivered" : "refused")")
+        }
     }
 }
 
@@ -129,6 +142,8 @@ extension CoverWatch.Environment {
             },
             load: { MacAgentState.coverCount() },
             save: { MacAgentState.setCoverCount($0) },
+            loadAlerts: { MacAgentState.coverAlerts() },
+            saveAlerts: { MacAgentState.setCoverAlerts($0) },
             now: { Date() },
             log: log
         )
