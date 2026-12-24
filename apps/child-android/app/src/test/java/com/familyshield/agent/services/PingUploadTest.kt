@@ -46,6 +46,15 @@ class PingUploadTest {
         assertEquals((1L..1_200L).toSet(), sent.mapNotNull { it.storedId }.toSet())
     }
 
+    /** The lead's row (#2100). Mutant: sort inside each part only and the order across the parts is lost. */
+    @Test
+    fun `1,200 pings kept offline all arrive, in order from the newest, none twice`() {
+        val server = Server()
+        send(stored(1_200).shuffled(java.util.Random(1867)), server, mutableListOf())
+        val arrived = server.batches.flatMap { it.pings }.map { it.timestamp }
+        assertEquals((1_200 downTo 1).map { Instant.ofEpochMilli(start + it * 30_000L).toString() }, arrived)
+    }
+
     /** Mutant: oldest first and the parent watches the whole day arrive before the position of now. */
     @Test
     fun `the newest position is in the first part`() {
