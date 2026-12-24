@@ -132,6 +132,8 @@ class AgentSettings @Inject constructor(
     /** Returns the enrolled child id, or null when not yet provisioned. */
     override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
+    override suspend fun appInfoShared(): Boolean = com.familyshield.agent.setup.AppInfoSharing.isShared(context)
+
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
         val clean = it?.takeIf { s -> s.isNotBlank() }
@@ -438,6 +440,7 @@ class AgentSettings @Inject constructor(
         // for an hour on the first typo afterwards.
         pinAttempts.clear()
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.setup.AppInfoSharing.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)

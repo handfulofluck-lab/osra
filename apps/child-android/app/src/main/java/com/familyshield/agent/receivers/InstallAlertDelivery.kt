@@ -87,6 +87,8 @@ class InstallAlertDelivery(
             return Outcome.SETTLED
         }
         val childId = settings.childId() ?: return Outcome.SETTLED
+        // #442: settled, not retried: an app installed before Agree is not reported later.
+        if (!settings.appInfoShared()) return Outcome.SETTLED
         // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing — never the package id in the
         // position where the parent reads an app's name. When it is unusable the server sends the Bureau's
         // NoName sentence, and the English body keeps the package id in the parenthesised detail only.

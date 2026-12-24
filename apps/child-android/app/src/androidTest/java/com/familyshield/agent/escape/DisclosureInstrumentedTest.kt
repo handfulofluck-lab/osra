@@ -21,6 +21,7 @@ import com.familyshield.agent.R
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.setup.AppInfoSharing
 import com.familyshield.agent.setup.DisclosureActivity
 import com.familyshield.agent.setup.DisclosureTopic
 import com.familyshield.agent.setup.PairingActivity
@@ -40,7 +41,7 @@ import org.junit.runner.RunWith
 /**
  * #442, ADR-0021 decision 6, on the emulator: "Open accessibility settings" shows the disclosure, Not now returns to
  * parent settings without opening Android's settings, Agree opens them, and the screen shows again the next time.
- * The second test reads all three disclosures in all seven languages at double text size. The third checks that at
+ * The second test reads every disclosure in all seven languages at double text size. The third checks that at
  * normal size the line that says who may agree is in view together with the button, without scrolling.
  *
  * Mutants: let Not now return RESULT_OK, or open the settings from the button directly -> the first test fails.
@@ -198,6 +199,37 @@ class DisclosureInstrumentedTest {
                 shownNow(topic, R.string.disclosure_not_now).click()
             }
         }
+    }
+
+    /**
+     * A phone that was paired before this build: the question comes by itself, once. Mutants: drop `askAppInfoOnce()`
+     * and it never comes; drop `AppInfoSharing.decline` and it comes again.
+     */
+    @Test
+    fun aPairedPhoneIsAskedAboutAppInformationOnce() {
+        AppInfoSharing.clear(app)
+        val open = {
+            app.startActivity(
+                Intent(app, PairingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { open() }
+        shownNow(DisclosureTopic.APP_INFO, R.string.disclosure_app_info_title)
+        EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
+            button(targetContext.getString(R.string.disclosure_not_now)).click()
+        }
+        button(targetContext.getString(R.string.c01_parent_settings))
+        assertEquals(AppInfoSharing.Choice.DECLINED, AppInfoSharing.choice(app))
+
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(ownPkg)), 5_000L)
+        EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) { open() }
+        button(targetContext.getString(R.string.c01_parent_settings))
+        assertTrue(
+            "not asked again",
+            !device.wait(Until.hasObject(By.pkg(ownPkg).text(targetContext.getString(R.string.disclosure_agree))), 3_000L),
+        )
     }
 
     /** On the screen without any scrolling. */

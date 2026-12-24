@@ -200,9 +200,12 @@ class PairingActivity : ComponentActivity() {
     private val disclosureLauncher = registerForActivityResult(DisclosureActivity.Contract()) { agreed ->
         closeParentSettingsIfReturnIsStale()
         ownPromptResultPending = false
+        val asked = disclosureAsked
+        disclosureAsked = null
         if (agreed != null) {
             whenResumed { openAfterAgreement(agreed) }
         } else {
+            if (asked == DisclosureTopic.APP_INFO) declineAppInfo()
             activeGuidedStage = DisclosureTopic.stageAfterNotNow(activeGuidedStage)
             forceChecklistView = activeGuidedStage == GuidedStage.CHECKLIST
         }
@@ -211,7 +214,41 @@ class PairingActivity : ComponentActivity() {
     private fun requestDisclosure(topic: DisclosureTopic) = whenResumed {
         awaitingExternalSetupReturn = true
         ownPromptResultPending = true
+        disclosureAsked = topic
         disclosureLauncher.launch(topic)
+    }
+
+    /** The topic on screen: Not now and Back return no topic, and only [DisclosureTopic.APP_INFO] keeps a no. */
+    private var disclosureAsked: DisclosureTopic? = null
+
+    /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
+    private fun declineAppInfo() {
+        AppInfoSharing.decline(this)
+        skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
+        sendAppInfoState()
+    }
+
+    /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
+    private fun sendAppInfoState() {
+        lifecycleScope.launch {
+            if (!settings.isPaired()) return@launch
+            val entry = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                applicationContext,
+                com.familyshield.agent.di.WorkerEntryPoint::class.java,
+            )
+            entry.usageReporter().aggregateAndUpload()
+            entry.installedAppsReporter().reportIfChanged()
+        }
+    }
+
+    /**
+     * #442: a phone that was paired before this build is asked once, the next time OSRA Kids is opened. Until then
+     * nothing is sent, and the server keeps the last list it has.
+     */
+    private fun askAppInfoOnce() {
+        if (AppInfoSharing.choice(this) != AppInfoSharing.Choice.UNDECIDED) return
+        if (!SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync())) return // setup asks
+        requestDisclosure(DisclosureTopic.APP_INFO)
     }
 
     /**
@@ -370,6 +407,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
         val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+            .let { OnboardingPolicy.withAppInfoChoice(it, AppInfoSharing.choice(this)) }
         val update = ChildUpdateSchedule.reportState(this) ?: return rows
         return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
     }
@@ -441,6 +479,7 @@ class PairingActivity : ComponentActivity() {
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
+        disclosureAsked = DisclosureTopic.fromName(savedInstanceState?.getString(KEY_DISCLOSURE_ASKED))
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -739,6 +778,7 @@ class PairingActivity : ComponentActivity() {
         if (skippedPermissionSteps.isNotEmpty()) {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
+        disclosureAsked?.let { outState.putString(KEY_DISCLOSURE_ASKED, it.name) }
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
         (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
@@ -782,6 +822,7 @@ class PairingActivity : ComponentActivity() {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
+                val updateBefore = shownUpdate
                 if (activityResumed && !parentSettingsOnDisplay() && pinStore.isConfigured() &&
                     (stage == null || stage == GuidedStage.STATUS)
                 ) {
@@ -804,8 +845,11 @@ class PairingActivity : ComponentActivity() {
                         forceLegacyStatusView = true
                         showStatus()
                     }
-                    PairedResumeAction.RENDER_STAGE ->
+                    PairedResumeAction.RENDER_STAGE -> {
                         renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
+                        // Not on top of an update dialog that has just opened: the next return asks.
+                        if (activityResumed && pinStore.isConfigured() && shownUpdate == updateBefore) askAppInfoOnce()
+                    }
                     PairedResumeAction.CONTINUE_SETUP -> onPermissionOrActionReturned()
                 }
             } else if (statusScreenShown) {
@@ -1890,6 +1934,18 @@ class PairingActivity : ComponentActivity() {
         when (topic) {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
+            DisclosureTopic.APP_INFO -> {
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                sendAppInfoState()
+                if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
+                    onPermissionOrActionReturned()
+                } else {
+                    grants.fixIntent(OnboardingPolicy.Grant.USAGE_ACCESS)?.let { intent ->
+                        awaitingExternalSetupReturn = true
+                        runCatching { startActivity(intent) }
+                    }
+                }
+            }
             DisclosureTopic.LOCATION -> {
                 val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -2249,6 +2305,12 @@ class PairingActivity : ComponentActivity() {
                     },
                 )
                 addWebFilterRow(this)
+                addView(
+                    Button(this@PairingActivity).apply {
+                        text = PrivacyPolicyLink.label(this@PairingActivity)
+                        setOnClickListener { PrivacyPolicyLink.open(this@PairingActivity) }
+                    },
+                )
                 val repairError = TextView(this@PairingActivity).apply {
                     setTextColor(0xFFB00020.toInt())
                     accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -3128,6 +3190,7 @@ class PairingActivity : ComponentActivity() {
         /** #433 review (c): what the person typed survives a fold or a rotation. */
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
+        private const val KEY_DISCLOSURE_ASKED = "disclosure_asked"
         private const val KEY_TYPED_NAME = "typed_pair_name"
         private const val KEY_WELCOME_COMPLETED = "welcome_completed"
         private const val KEY_GUIDED_STAGE = "guided_stage"

@@ -135,7 +135,11 @@ class AccessibilityMonitorService : AccessibilityService() {
                 com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
                 Build.MANUFACTURER,
             ) { grantChecks.isGranted(it) }
+            // #442: usage access is not required after Not now to app information. Undecided changes nothing here.
+            val usageOptional = com.familyshield.agent.setup.AppInfoSharing.choice(this) ==
+                com.familyshield.agent.setup.AppInfoSharing.Choice.DECLINED
             val computed = com.familyshield.agent.setup.OnboardingPolicy.missingRequired(rows)
+                .filterNot { usageOptional && it == com.familyshield.agent.setup.OnboardingPolicy.Grant.USAGE_ACCESS }
             lastIncompleteGrantCheckElapsedMs = nowElapsed
             lastIncompleteMissingGrants = computed
             computed
