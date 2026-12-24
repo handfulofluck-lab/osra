@@ -556,6 +556,539 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
+    // ---- #1066 part C: installed-app state -------------------------------------------------------
+    //
+    // Kept in agent_state rather than in the ruleset blob, for the same reason `paused` is: a rule
+    // re-sync must not be able to erase the pairing seed, because re-seeding would either silence a
+    // genuinely new app or re-alert every app on the machine.
+
+    private const string InstallStateKey = "install_state_v1";
+
+    /// <summary>Whether the pairing inventory has been recorded. Nothing alerts before it is.</summary>
+    public bool InstallSeedRecorded()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadInstallState().Seeded;
+    }
+
+    /// <summary>
+    /// Records the pairing inventory: every id is known from now on, and none of them ever alerts.
+    /// Idempotent, and additive — a second call cannot un-know an app the first one seeded.
+    /// </summary>
+    public void RecordInstallSeed(IEnumerable<string> packageIds)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var state = ReadInstallState();
+            foreach (var id in packageIds)
+            {
+                var key = NormalizeInstallId(id);
+                if (key.Length == 0) continue;
+                state.Apps.TryAdd(key, null);
+            }
+            state.Seeded = true;
+            WriteInstallState(state);
+        }
+    }
+
+    /// <summary>
+    /// True when the app was in the pairing seed, which means it is **never** news.
+    ///
+    /// An app that has *alerted* is deliberately not "seeded known": the 24 h throttle is what keeps it
+    /// quiet, and after the window a reinstall is a new install event the parent may want to see. The
+    /// first version of this code conflated the two and made the throttle unreachable.
+    /// </summary>
+    public bool InstallSeededKnown(string packageId)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            return ReadInstallState().Apps.TryGetValue(key, out var stamp) && string.IsNullOrEmpty(stamp);
+        }
+    }
+
+    /// <summary>When this app last raised an install alert, or null if it never has.</summary>
+    public DateTimeOffset? InstallLastAlert(string packageId)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            if (!ReadInstallState().Apps.TryGetValue(key, out var stamp) || string.IsNullOrEmpty(stamp))
+            {
+                return null;
+            }
+            return DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Records that this app alerted, and when.
+    ///
+    /// Called only after the POST was accepted, so a failed POST is retried rather than lost. Nothing is
+    /// written for `RememberSilently`: the throttle is derived from this timestamp, so a second pass
+    /// inside the window reaches the same decision without extra state.
+    /// </summary>
+    public void RememberInstall(string packageId, DateTimeOffset alertedAt)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            if (key.Length == 0) return;
+            var state = ReadInstallState();
+            state.Apps[key] = alertedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            WriteInstallState(state);
+        }
+    }
+
+    // ---- #1066 part C: the previous install scan -------------------------------------------------
+    //
+    // What the last pass actually saw. An install is an *appearance*: an app present in both scans has
+    // not been installed, however long it stays. Without this, an app that never disappears alerts again
+    // once the 24 h throttle expires — Codex's finding 2 on #1722.
+
+    private const string InstallScanKey = "install_scan_v1";
+
+    /// <summary>The ids the previous pass saw. Empty before the first recorded scan.</summary>
+    public IReadOnlySet<string> InstallPreviousScan()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+            cmd.Parameters.AddWithValue("$k", InstallScanKey);
+            var raw = cmd.ExecuteScalar() as string;
+            if (string.IsNullOrWhiteSpace(raw)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<List<string>>(raw, JsonOptions) ?? new List<string>();
+                return new HashSet<string>(
+                    parsed.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            catch (JsonException)
+            {
+                // A corrupt row means "we do not know what was there", which can only make the next
+                // pass quieter than it should be — never noisier.
+                return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    /// <summary>Records what this pass saw, replacing the previous scan.</summary>
+    public void RecordInstallScan(IEnumerable<string> packageIds)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var ids = packageIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            cmd.Parameters.AddWithValue("$k", InstallScanKey);
+            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(ids, JsonOptions));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // One install event, one identity until the server has it. A POST that failed — or whose answer was
+    // lost after the server accepted it — is retried with the moment the appearance was *first* seen, so
+    // the retry lands on the same dedupe key instead of a second row (Codex, #1722 finding 2).
+
+    private const string InstallPendingKey = "install_pending_v1";
+
+    /// <summary>The first-seen moment of an install this agent has not yet handed to the server.</summary>
+    public DateTimeOffset? InstallPendingSince(string packageId)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return null;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            return pending.TryGetValue(id, out var raw) && DateTimeOffset.TryParse(raw, out var at) ? at : null;
+        }
+    }
+
+    /// <summary>Remembers when an appearance was first seen. An existing moment is never replaced.</summary>
+    public void RecordInstallPending(string packageId, DateTimeOffset at)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            if (!pending.ContainsKey(id)) pending[id] = at.ToString("O");
+            WriteInstallPending(pending);
+        }
+    }
+
+    /// <summary>Forgets a pending appearance: the server accepted it, or the app is gone.</summary>
+    public void ClearInstallPending(string packageId)
+    {
+        var id = (packageId ?? string.Empty).Trim().ToLowerInvariant();
+        if (id.Length == 0) return;
+        EnsureOpen();
+        lock (_gate)
+        {
+            var pending = ReadInstallPending();
+            if (pending.Remove(id)) WriteInstallPending(pending);
+        }
+    }
+
+    /// <summary>Every install still waiting for an answer, so a vanished app can be forgotten.</summary>
+    public IReadOnlyCollection<string> InstallPendingIds()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadInstallPending().Keys.ToArray();
+    }
+
+    private Dictionary<string, string> ReadInstallPending()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", InstallPendingKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(raw, JsonOptions)
+                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            // An unreadable row means "nothing pending": the next appearance is news again, which is the
+            // noisy side but never a lost alert.
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private void WriteInstallPending(Dictionary<string, string> pending)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", InstallPendingKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(pending, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
+    // ---- #1066 part C: the per-user inventory ----------------------------------------------------
+    //
+    // Only the child's own session can read HKCU — in the service host that hive is the service
+    // account's — so the tray sends what it sees and the service keeps it here. Kept apart from the
+    // machine scan on purpose: one is a machine picture, the other a user picture, and an absence must
+    // not be inferred from either while the other is silent (#1722 review, point 1).
+
+    private const string UserInstallScanKey = "install_scan_user_v1";
+
+    private const int MaxUserBaselines = 16;
+
+    private static string BaselineKey(int session, string userKey) => $"{session}:{userKey}";
+
+    /// <summary>
+    /// The per-user inventories the tray has sent, one baseline per (Windows session, signed-in user).
+    /// Keyed by session because two can be live at once, and by the user's local key because the same
+    /// numeric session id can be reused after a different logon (Codex 7694879160, 7695455910).
+    /// </summary>
+    public IReadOnlyDictionary<string, UserInstallSnapshot> ReadUserInstallSnapshots()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var result = new Dictionary<string, UserInstallSnapshot>(StringComparer.Ordinal);
+            foreach (var (key, dto) in ReadUserInstallSnapshotDtos())
+            {
+                if (!DateTimeOffset.TryParse(dto.At, out var at)) continue;
+                var sep = key.IndexOf(':');
+                var session = sep > 0 && int.TryParse(key[..sep], out var parsed) ? parsed : 0;
+                var ids = new HashSet<string>(
+                    dto.Ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()),
+                    StringComparer.OrdinalIgnoreCase);
+                result[key] = new UserInstallSnapshot(ids, at, session);
+            }
+            return result;
+        }
+    }
+
+    /// <summary>One session-and-user baseline, or null when it has never sent a complete snapshot.</summary>
+    public UserInstallSnapshot? ReadUserInstallSnapshot(int session, string userKey) =>
+        ReadUserInstallSnapshots().TryGetValue(BaselineKey(session, userKey), out var snapshot) ? snapshot : null;
+
+    /// <summary>
+    /// Records one session-and-user inventory. Called only for a complete read of that inventory.
+    /// A different logon on the same numeric session retires that session's older baseline; other
+    /// sessions are untouched. The map is capped, dropping the oldest baseline first.
+    /// </summary>
+    public void RecordUserInstallSnapshot(IReadOnlyCollection<string> ids, DateTimeOffset at, int session, string userKey)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var all = ReadUserInstallSnapshotDtos();
+            var key = BaselineKey(session, userKey);
+            foreach (var stale in all.Keys
+                         .Where(k => k.StartsWith($"{session}:", StringComparison.Ordinal) && !string.Equals(k, key, StringComparison.Ordinal))
+                         .ToList())
+            {
+                all.Remove(stale);
+            }
+            all[key] = new UserInstallSnapshotDto
+            {
+                Ids = ids.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim().ToLowerInvariant()).Distinct().ToList(),
+                At = at.ToString("O"),
+            };
+            while (all.Count > MaxUserBaselines)
+            {
+                var oldest = all.OrderBy(pair => pair.Value.At, StringComparer.Ordinal).First().Key;
+                all.Remove(oldest);
+            }
+            using var cmd = _db!.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
+            cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(all, JsonOptions));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private Dictionary<string, UserInstallSnapshotDto> ReadUserInstallSnapshotDtos()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", UserInstallScanKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, UserInstallSnapshotDto>>(raw, JsonOptions)
+                   ?? new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            // Unreadable means "no snapshot": the next pass re-records one, and nothing is inferred
+            // from a picture we cannot read.
+            return new Dictionary<string, UserInstallSnapshotDto>(StringComparer.Ordinal);
+        }
+    }
+
+    private sealed class UserInstallSnapshotDto
+    {
+        public List<string> Ids { get; set; } = [];
+        public string At { get; set; } = string.Empty;
+    }
+
+    // ---- #1066 part C: first-run state -----------------------------------------------------------
+    // A second set of seen identities, for foreground executables rather than installs. Kept apart from
+    // the install state on purpose: the same app can be installed and first-run at different moments,
+    // and merging the two sets would make an app installed before pairing look "already opened".
+
+    private const string FirstRunStateKey = "first_run_state_v1";
+
+    // osra-security#159: the salt that makes outbound first-use identifiers opaque and installation-scoped.
+    // Generated once, kept with the first-use state; never sent anywhere.
+    private const string FirstRunOpaqueSaltKey = "first_run_opaque_salt_v1";
+
+    /// <summary>The per-installation random salt for opaque first-use identifiers, created on first use.</summary>
+    public byte[] FirstRunOpaqueSalt()
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            using (var read = _db!.CreateCommand())
+            {
+                read.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+                read.Parameters.AddWithValue("$k", FirstRunOpaqueSaltKey);
+                if (read.ExecuteScalar() is string existing && existing.Length > 0)
+                {
+                    try
+                    {
+                        var decoded = Convert.FromBase64String(existing);
+                        if (decoded.Length >= 16) return decoded;
+                    }
+                    catch (FormatException)
+                    {
+                        // Unreadable salt: replace it. The identifiers change, and a new opaque id is
+                        // still round-trips through the same dedupe rule from this point on.
+                    }
+                }
+            }
+
+            var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            using var write = _db!.CreateCommand();
+            write.CommandText = """
+                INSERT INTO agent_state (key, value) VALUES ($k, $v)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """;
+            write.Parameters.AddWithValue("$k", FirstRunOpaqueSaltKey);
+            write.Parameters.AddWithValue("$v", Convert.ToBase64String(salt));
+            write.ExecuteNonQuery();
+            return salt;
+        }
+    }
+
+    /// <summary>Whether the pairing baseline for foreground executables has been recorded.</summary>
+    public bool FirstRunSeedRecorded()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadFirstRunState().Seeded;
+    }
+
+    /// <summary>Records the pairing baseline: every identity is seen, and none of them alerts.</summary>
+    public void RecordFirstRunSeed(IEnumerable<string> identities)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var state = ReadFirstRunState();
+            foreach (var identity in identities)
+            {
+                var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+                if (key.Length > 0) state.Seen.Add(key);
+            }
+            state.Seeded = true;
+            WriteFirstRunState(state);
+        }
+    }
+
+    /// <summary>True when this identity has been seen (seeded or already reported).</summary>
+    public bool FirstRunSeen(string identity)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+            return key.Length > 0 && ReadFirstRunState().Seen.Contains(key);
+        }
+    }
+
+    /// <summary>
+    /// Every identity seen so far, lower-cased. The first-use reporter needs the set rather than one
+    /// answer: an executable that moved inside its install root is the same app under a new path, and
+    /// finding that out means comparing the new path with the ones already known.
+    /// </summary>
+    public IReadOnlyList<string> FirstRunIdentitySnapshot()
+    {
+        EnsureOpen();
+        lock (_gate) return ReadFirstRunState().Seen.ToArray();
+    }
+
+    /// <summary>Marks an identity seen, so it is never news again. Called after the alert was accepted.</summary>
+    public void RememberFirstRun(string identity)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var key = (identity ?? string.Empty).Trim().ToLowerInvariant();
+            if (key.Length == 0) return;
+            var state = ReadFirstRunState();
+            if (!state.Seen.Add(key)) return;
+            WriteFirstRunState(state);
+        }
+    }
+
+    private FirstRunState ReadFirstRunState()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", FirstRunStateKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new FirstRunState();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<FirstRunState>(raw, JsonOptions);
+            if (parsed is null) return new FirstRunState();
+            parsed.Seen = new HashSet<string>(parsed.Seen.Select(v => v.Trim().ToLowerInvariant()), StringComparer.Ordinal);
+            return parsed;
+        }
+        catch (JsonException)
+        {
+            // A corrupt row must not stop the agent; "no baseline" is the safe side.
+            return new FirstRunState();
+        }
+    }
+
+    private void WriteFirstRunState(FirstRunState state)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", FirstRunStateKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(state, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
+    private sealed class FirstRunState
+    {
+        public bool Seeded { get; set; }
+        public HashSet<string> Seen { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    private static string NormalizeInstallId(string? packageId) =>
+        (packageId ?? string.Empty).Trim().ToLowerInvariant();
+
+    private InstallState ReadInstallState()
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = "SELECT value FROM agent_state WHERE key = $k";
+        cmd.Parameters.AddWithValue("$k", InstallStateKey);
+        var raw = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new InstallState();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<InstallState>(raw, JsonOptions);
+            if (parsed is null) return new InstallState();
+            // System.Text.Json cannot restore a comparer, so keys are normalised on the way in and out.
+            parsed.Apps = new Dictionary<string, string?>(
+                parsed.Apps.ToDictionary(kv => NormalizeInstallId(kv.Key), kv => kv.Value),
+                StringComparer.Ordinal);
+            return parsed;
+        }
+        catch (JsonException)
+        {
+            // A corrupt row must not stop the agent; treat it as "no seed yet", which is the safe side.
+            return new InstallState();
+        }
+    }
+
+    private void WriteInstallState(InstallState state)
+    {
+        using var cmd = _db!.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO agent_state (key, value) VALUES ($k, $v)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        cmd.Parameters.AddWithValue("$k", InstallStateKey);
+        cmd.Parameters.AddWithValue("$v", JsonSerializer.Serialize(state, JsonOptions));
+        cmd.ExecuteNonQuery();
+    }
+
+    private sealed class InstallState
+    {
+        public bool Seeded { get; set; }
+        public Dictionary<string, string?> Apps { get; set; } = new(StringComparer.Ordinal);
+    }
+
     /// <summary>Appends a request to the local URL log.</summary>
     public void LogUrl(string host, string url, string? category, bool blocked)
     {
@@ -1238,3 +1771,12 @@ public sealed class LocalRuleStore : IDisposable
         return h == d || h.EndsWith("." + d, StringComparison.Ordinal);
     }
 }
+
+/// <summary>
+/// The per-user installed inventory the child's session last sent: the ids it held, when it read them,
+/// and which Windows session read them (#1066 part C, from the #1722 review).
+/// </summary>
+/// <param name="Ids">Lower-cased app ids.</param>
+/// <param name="At">When the sender read the registry, not when the service stored it.</param>
+/// <param name="Session">The Windows session id, so a user switch is visible rather than inferred.</param>
+public sealed record UserInstallSnapshot(IReadOnlySet<string> Ids, DateTimeOffset At, int Session);
