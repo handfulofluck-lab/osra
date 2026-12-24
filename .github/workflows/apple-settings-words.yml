@@ -1,0 +1,49 @@
+# Throwaway, never merged: prints the words Apple's Settings app uses on an app's Location page.
+name: apple-settings-words
+on:
+  push:
+    branches: [claude/apple-settings-words-do-not-merge]
+permissions:
+  contents: read
+jobs:
+  words:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Print the words
+        run: |
+          cat > "$RUNNER_TEMP/words.py" <<'PY'
+          import os, plistlib, subprocess, sys, json
+          rts = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"]
+          rt = [r for r in rts if r.get("platform") == "iOS" and r["isAvailable"]][-1]
+          root = rt.get("runtimeRoot") or os.path.join(rt["bundlePath"], "Contents/Resources/RuntimeRoot")
+          print(rt["name"], root)
+          langs = ["en", "ar", "fr", "id", "ms", "tr", "ur"]
+          want = {"Always", "Location", "While Using the App", "Never", "Ask Next Time Or When I Share"}
+          def load(p):
+              try:
+                  with open(p, "rb") as f: return plistlib.load(f)
+              except Exception: return {}
+          seen = 0
+          for d, subs, files in os.walk(root):
+              low = d.lower()
+              if not (low.endswith("en.lproj") or low.endswith("english.lproj") or any(f.endswith(".loctable") for f in files)): continue
+              for f in files:
+                  p = os.path.join(d, f)
+                  if f.endswith(".loctable"):
+                      t = load(p); en = t.get("en", {}); get = lambda l: t.get(l, {})
+                  elif f.endswith(".strings"):
+                      en = load(p); parent = os.path.dirname(d); get = lambda l: load(os.path.join(parent, l + ".lproj", f))
+                  else: continue
+                  if not isinstance(en, dict): continue
+                  hits = [k for k, v in en.items() if isinstance(v, str) and v in want]
+                  vals = {en[k] for k in hits}
+                  if "Always" not in vals and not ("Location" in vals and "rivacy" in p): continue
+                  if not any(s in p for s in ("rivacy", "ocation", "Preferences", "Settings", "TCC")): continue
+                  print("==", p[len(root):]); seen += 1
+                  for l in langs:
+                      t2 = get(l); print("  ", l, {k: t2.get(k) for k in hits})
+          print("files:", seen)
+          print("has Urdu UI:", os.path.isdir(os.path.join(root, "System/Library/CoreServices/SpringBoard.app/ur.lproj")))
+          PY
+          python3 "$RUNNER_TEMP/words.py"
