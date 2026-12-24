@@ -67,12 +67,13 @@ jobs:
         run: |
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          # Older test package only (never published): a temporary payload copy with changed content at one
-          # path (reset-proxy.bat gains a marker line) and one extra file the new package does not have.
+          # Older test package only (never published): a temporary payload copy where one harmless JSON
+          # file has other bytes at the same path (an extra trailing newline) and one extra file exists
+          # that the new package does not have.
           $oldPayload = 'artifacts/windows-w1-old'
           if (Test-Path $oldPayload) { Remove-Item -Recurse -Force $oldPayload }
           Copy-Item -Recurse -Force artifacts/windows-w1 $oldPayload
-          Add-Content -Path (Join-Path $oldPayload 'reset-proxy.bat') -Value "`r`nREM OSRA update probe 0.0.9"
+          Add-Content -Path (Join-Path $oldPayload 'OSRA.Service.deps.json') -Value ' '
           Set-Content -Path (Join-Path $oldPayload 'obsolete-0.0.9-test-only.txt') -Value 'old-only test file; must not survive the update' -Encoding utf8
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
       - name: Install, update and uninstall the unsigned win-x64 MSI

@@ -61,12 +61,23 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void ManifestWritesTheExactRecoverySequenceWithTerminalStopAndNoNonCrashFlag()
+    public void ManifestWritesTheExactRecoverySequenceQuietlyAndOnlyOnInstallOrUpgrade()
     {
         var wxs = ReadWxs();
-        Assert.Contains("/v FailureActions /t REG_BINARY /d " + RecoveryHex + " /f", wxs);
-        Assert.Contains("<Custom Action=\"ConfigureServiceRecovery\" After=\"InstallServices\" />", wxs);
+        // Quiet, windowless execution through the WiX Util quiet-exec custom action.
+        Assert.Contains("BinaryRef=\"Wix4UtilCA_$(sys.BUILDARCHSHORT)\"", wxs);
+        Assert.Contains("DllEntry=\"WixQuietExec\"", wxs);
+        Assert.Contains("Execute=\"deferred\"", wxs);
+        Assert.Contains("Impersonate=\"no\"", wxs);
         Assert.Contains("Return=\"check\"", wxs);
+        Assert.DoesNotContain("ExeCommand", wxs);
+        // The command line is set on the property named like the custom action and carries the exact value.
+        Assert.Contains("<SetProperty Id=\"ConfigureServiceRecovery\"", wxs);
+        Assert.Contains("/v FailureActions /t REG_BINARY /d " + RecoveryHex + " /f", wxs);
+        Assert.Contains("Before=\"ConfigureServiceRecovery\"", wxs);
+        Assert.Contains("Sequence=\"execute\"", wxs);
+        // Never on repair or removal: only when the machine is not already installed.
+        Assert.Contains("After=\"InstallServices\" Condition=\"NOT Installed\"", wxs);
         // The old single-delay util:ServiceConfig cannot express 15/60/300 s plus a terminal stop.
         Assert.DoesNotContain("<util:ServiceConfig", wxs);
         Assert.DoesNotContain("FailureActionsOnNonCrashFailures", wxs);
@@ -74,13 +85,14 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void ManifestProtectsTheInstallDirectoryAndNeverShipsOrRemovesAgentConfig()
+    public void ManifestProtectsTheInstallDirectoryAndNeverShipsAgentConfigOrResetProxyTool()
     {
         var wxs = ReadWxs();
         Assert.Contains("WIX_ACCOUNT_LOCALSYSTEM", wxs);
         Assert.Contains("WIX_ACCOUNT_ADMINISTRATORS", wxs);
         Assert.Contains("WIX_ACCOUNT_USERS", wxs);
         Assert.Contains("Exclude Files=\"$(var.PublishDir)\\agent.config.json\"", wxs);
+        Assert.Contains("Exclude Files=\"$(var.PublishDir)\\reset-proxy.bat\"", wxs);
     }
 
     [Fact]

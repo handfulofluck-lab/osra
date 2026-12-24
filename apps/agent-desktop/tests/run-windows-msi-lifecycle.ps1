@@ -14,9 +14,7 @@ param(
 
     [string]$OldMsiPath = '',
 
-    [string]$OldChangedFile = 'reset-proxy.bat',
-
-    [string]$OldChangedMarker = 'OSRA update probe 0.0.9',
+    [string]$OldChangedFile = 'OSRA.Service.deps.json',
 
     [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
 
@@ -88,7 +86,7 @@ function Get-ExpectedPayload {
     param([string]$Root)
     $prefix = (Resolve-Path -Path $Root).Path.TrimEnd('\')
     return @(Get-ChildItem -Path $prefix -Recurse -File |
-        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' } |
+        Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'agent.config.json' -and $_.Name -ne 'reset-proxy.bat' } |
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
@@ -277,6 +275,25 @@ if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
 
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs\OSRA Kids\OSRA Kids.lnk'
 Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
+Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
+
+# A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
+# the stored FailureActions value and sc qfailure stay exactly as installed.
+$probeUser = 'OsraMsiProbe'
+& net.exe user $probeUser /delete 2>$null | Out-Null
+$plainProbePassword = 'Osra!' + [Guid]::NewGuid().ToString('N').Substring(0, 10) + 'aA1!'
+& net.exe user $probeUser $plainProbePassword /add /expires:never /passwordchg:no | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'FAILED: could not create the temporary standard account for the repair row' }
+try {
+    $repairLog = Join-Path $LogDir 'repair-standard-account.log'
+    $secureProbePassword = ConvertTo-SecureString -String $plainProbePassword -AsPlainText -Force
+    $probeCred = New-Object System.Management.Automation.PSCredential($probeUser, $secureProbePassword)
+    $repairProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/fa', $msi, '/qn', '/norestart', '/l*v', $repairLog) -Credential $probeCred -LoadUserProfile -Wait -PassThru -NoNewWindow
+    Assert-Ok "a standard account repair (msiexec /fa) is refused (exit $($repairProc.ExitCode))" ($repairProc.ExitCode -ne 0)
+} finally {
+    & net.exe user $probeUser /delete | Out-Null
+}
+Assert-ServiceRecovery
 
 # --- 2. Uninstall the fresh installation ------------------------------------------------------
 $uninstallLog = Join-Path $LogDir 'uninstall.log'
@@ -292,6 +309,7 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 2
 }
 Assert-Ok "service '$serviceName' is removed" ($null -eq (Get-OsraService))
+Assert-Ok "the service registry key 'Services\$serviceName' is gone after removal" (-not (Test-Path -Path $serviceKey))
 Assert-Ok 'installed executables are removed' (-not (Test-Path -Path (Join-Path $installDir 'OSRA.Service.exe')))
 Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids'" ($null -eq (Get-ArpEntry))
 Assert-Ok 'Start menu shortcut is removed' (-not (Test-Path -Path $shortcut))
@@ -314,7 +332,7 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
 
     $changedPath = Join-Path $installDir $OldChangedFile
     $oldOnlyPath = Join-Path $installDir $OldOnlyFile
-    Assert-Ok "older package installed the probe file $OldChangedFile with the 0.0.9 content" ((Test-Path -Path $changedPath -PathType Leaf) -and ((Get-Content -Raw -Path $changedPath) -match [regex]::Escape($OldChangedMarker)))
+    Assert-Ok "older package installed the probe file $OldChangedFile" (Test-Path -Path $changedPath -PathType Leaf)
     $oldChangedHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
     $newChangedHash = (Get-FileHash -Path (Join-Path $publish $OldChangedFile) -Algorithm SHA256).Hash
     Assert-Ok "the probe file differs between the older and the new package" ($oldChangedHash -ne $newChangedHash)
@@ -344,8 +362,9 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "the new version's payload is installed after the update ($($expectedPayload.Count) files)" ($missingAfter.Count -eq 0 -and $extraAfter.Count -eq 0)
     Assert-Ok 'pairing/config file in the install folder survives the update unchanged' ((Test-Path -Path $configPath) -and ((Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash))
     $changedAfterHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
-    Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash) -and ((Get-Content -Raw -Path $changedPath) -notmatch [regex]::Escape($OldChangedMarker)))
+    Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash))
     Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
+    Assert-Ok 'reset-proxy.bat is not installed by the package after the update' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
 
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
     $updateUninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog)
@@ -359,6 +378,7 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
         Start-Sleep -Seconds 2
     }
     Assert-Ok "service '$serviceName' is removed after the update run" ($null -eq (Get-OsraService))
+    Assert-Ok "the service registry key 'Services\$serviceName' is gone after the update removal" (-not (Test-Path -Path $serviceKey))
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
 }
 
