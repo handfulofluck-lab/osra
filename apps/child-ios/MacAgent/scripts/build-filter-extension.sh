@@ -58,6 +58,7 @@ xcodebuild \
   -project OSRAMacAgent.xcodeproj \
   -scheme OSRAMacHost \
   -configuration Release \
+  -destination "generic/platform=macOS" \
   -derivedDataPath "$OUT" \
   CODE_SIGNING_ALLOWED=NO \
   OSRA_TEAM_PREFIX="$TEAM." \
