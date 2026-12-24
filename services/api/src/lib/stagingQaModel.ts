@@ -95,7 +95,10 @@ function privateAnalyzerUrl(env: NodeJS.ProcessEnv, allChildren: boolean): URL |
   return endpoint;
 }
 
-/** The longest text our own models take. They read it in parts (`MAX_TEXT_CHARS` in `staging_own_model.py`). */
+/**
+ * The longest text our own models take, in UTF-16 units (`text.length`). They read it in parts. The engine's
+ * `MAX_TEXT_CHARS` (`staging_own_model.py`) is the same number of code points, so it takes every text that passes here.
+ */
 export const OWN_MODEL_MAX_TEXT_CHARS = 16_000;
 const FIXTURE_MAX_TEXT_BYTES = 1024;
 

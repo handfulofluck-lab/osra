@@ -714,7 +714,8 @@ def score_in_parts(
 ) -> PartScores:
     """Score the parts and keep the highest score per category, as if each part were a message of its own.
 
-    Another batch starts only when one as slow as the slowest so far still fits the budget. The first always runs.
+    Another batch starts only when one as slow as the slowest so far still fits the budget. The first always runs, and it
+    always holds the first two parts, the start of the text and its newest end, however long a part may be.
     """
     rows: list[list[float]] = []
     started = clock()
@@ -726,7 +727,8 @@ def score_in_parts(
         batch = [parts[read]]
         for part in parts[read + 1:]:
             # Every row of a batch is as long as its longest one.
-            if max(len(part), *map(len, batch)) * (len(batch) + 1) > BATCH_PIECES:
+            full = max(len(part), *map(len, batch)) * (len(batch) + 1) > BATCH_PIECES
+            if full and (read or len(batch) > 1):
                 break
             batch.append(part)
         pieces += sum(map(len, batch))

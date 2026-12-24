@@ -152,6 +152,19 @@ def test_a_stopped_text_has_its_start_and_its_end_read():
             assert scores[LABELS[2]] == 0.9
 
 
+@pytest.mark.parametrize("room", [16, 126, 128, 129, 254, 510])
+@pytest.mark.parametrize("lengths", [(1_150,), (575, 575), (10,) * 115])
+def test_the_first_batch_has_the_start_and_the_newest_end_for_every_model_length(room, lengths):
+    # Mutant: the batch size alone decides, so from 129 pieces a slow machine reads the start only.
+    parts = split_parts(*screen(*lengths), room, room)
+    for danger in (0, 1_149):
+        seen = []
+        scores = score_in_parts(parts, batches(danger, seen=seen), budget_seconds=4.0, clock=slow_clock(2.1))
+        assert scores[LABELS[2]] == 0.9
+        assert scores.parts_read == sum(map(len, seen)) < scores.parts_total
+        assert seen[0][:2] == parts[:2]
+
+
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -0.1, 1.1])
 def test_one_broken_part_fails_the_whole_text(bad):
     # Mutant: max() over the parts would hide a NaN and report the text as checked.

@@ -34,7 +34,8 @@ LANGUAGES = {"v9": {"en", "id", "ms", "tr", "ur"}, "v9b": {"ar", "fr"}}
 LABELS = ("cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech")
 MAX_REPLY_BYTES = 8192
 # A phone stops collecting a screen after 4,000 characters (`MAX_CAPTURE_CHARS`), but its last message is sent whole.
-# The CPU models read a long text in parts. The API's limit (`OWN_MODEL_MAX_TEXT_CHARS`) is the same.
+# The CPU models read a long text in parts. The API's limit (`OWN_MODEL_MAX_TEXT_CHARS`) is the same number, but it counts
+# UTF-16 units: an emoji is two there and one here. So the API's limit is the tighter one, and what passes it passes here.
 MAX_TEXT_CHARS = 16_000
 
 

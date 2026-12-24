@@ -198,6 +198,13 @@ describe("consented staging own-model scoring", () => {
     expect(stagingQaModel({ ...sample, text: "م".repeat(length) }, broad, now)).toMatchObject({ providerMode: "own" });
   });
 
+  it("counts UTF-16 units, so the longest text of emoji is half as many characters", () => {
+    // Mutant: a count in code points here would let twice as many bytes of emoji through as the limit means.
+    const emoji = (count: number) => stagingQaModel({ ...sample, text: "\u{1F600}".repeat(count) }, broad, now);
+    expect(emoji(OWN_MODEL_MAX_TEXT_CHARS / 2)).toMatchObject({ providerMode: "own" });
+    expect(emoji(OWN_MODEL_MAX_TEXT_CHARS / 2 + 1)).toBeNull();
+  });
+
   it("restricts screen captures to OSRA_STAGING_QA_SCREEN_APPS while keeping notifications unchanged", () => {
     // Mutant: ignoring OSRA_STAGING_QA_SCREEN_APPS in all-children mode would allow screen+instagram.
     const whatsappOnly = { ...broad, OSRA_STAGING_QA_SCREEN_APPS: "whatsapp" };

@@ -182,11 +182,13 @@ def test_consented_mode_scores_a_long_text_whole(consented_staging, caplog, leng
     assert bedrock.calls == []
 
 
-def test_the_request_limit_fits_the_longest_arabic_text(consented_staging, monkeypatch):
-    # Mutant: a byte limit below six bytes per character refuses escaped Arabic that is short enough.
+@pytest.mark.parametrize("text", ["م" * staging_qa.MAX_TEXT_CHARS, "\U0001F600" * (staging_qa.MAX_TEXT_CHARS // 2)],
+                         ids=["arabic", "emoji"])
+def test_the_request_limit_fits_the_longest_text_the_api_sends(consented_staging, monkeypatch, text):
+    # Mutant: a byte limit below six bytes per character refuses escaped Arabic that is short enough. An emoji counts as
+    # two characters in the API (`text.length`) and takes twelve bytes escaped.
     score = AsyncMock(return_value={"status": "uncertain", "reason": "uncalibrated_language"})
     monkeypatch.setattr(staging_qa, "score_cpu", score)
-    text = "م" * staging_qa.MAX_TEXT_CHARS
     body = json.dumps(payload(text=text, include_provider_outcomes=True, consented_staging=True), ensure_ascii=True)
     response = TestClient(app).post(PATH, content=body, headers={"content-type": "application/json"})
     assert response.status_code == 200
