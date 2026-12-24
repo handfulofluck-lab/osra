@@ -14,6 +14,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { checkG25InstalledApps, describeInstalledAppKeys } from "./qa-probe-g25.mjs";
+import { onlyTheWinnerIsListed } from "./qa-probe-g2j.mjs";
 
 // Node 20 hides the global WebSocket behind a flag — re-exec ourselves with it (same shim as e2e.mjs).
 if (typeof globalThis.WebSocket === "undefined" && !process.env.FS_WS_FLAGGED) {
@@ -626,8 +627,13 @@ check("G2 second device paired", !!d2.token && !!d2.deviceId, `status=${d2.statu
     if (winner?.data?.token && winnerDeviceId) {
       await call("POST", `/v1/devices/${winnerDeviceId}/telemetry`, { token: winner.data.token, body: { batteryPct: 100 } });
     }
-    const kidDevices = ((await call("GET", "/v1/devices", { token: tokenA })).data?.devices ?? []).filter((d) => d.model === "qa-unapproved");
-    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && kidDevices.length === 1, `polls=${racing.map((r) => r.status).join(",")} devices=${kidDevices.length}`);
+    // The new device is listed a moment after its first report; see `qa-probe-g2j.mjs` for what may be waited for.
+    const listed = async () => {
+      const res = await call("GET", "/v1/devices", { token: tokenA });
+      return { status: res.status, devices: (res.data?.devices ?? []).filter((d) => d.model === "qa-unapproved") };
+    };
+    const { ok: oneWinner, first: firstList, last: list } = await onlyTheWinnerIsListed(listed, winnerDeviceId);
+    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && oneWinner, `polls=${racing.map((r) => r.status).join(",")} list=${firstList.status}/${firstList.devices.length} then ${list.status}/${list.devices.length} winner=${oneWinner}`);
   } else {
     target("G2b–G2e a pending claim (no 202 claim here)", `pair code=${!!code} claim=${claim.status}`);
   }

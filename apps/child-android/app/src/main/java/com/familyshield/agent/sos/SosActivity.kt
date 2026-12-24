@@ -175,6 +175,20 @@ class SosActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed.started()
+        resumedAtMs = SystemClock.uptimeMillis()
+        opening.started()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed.stopped()
+        pausedAtMs = SystemClock.uptimeMillis()
+        if (!isFinishing) com.familyshield.agent.services.AccessibilityMonitorService.checkSosLeft()
+    }
+
     override fun onStop() {
         super.onStop()
         if (markedVisible) {
@@ -396,6 +410,22 @@ class SosActivity : ComponentActivity() {
             }.onFailure { Log.w(TAG, "the countdown could not be shown again", it) }
         }
 
+        private val resumed = VisibleScreens()
+
+        internal val isResumed: Boolean
+            get() = resumed.isShowing
+
+        /** On the clock of accessibility events. */
+        @Volatile
+        internal var pausedAtMs: Long? = null
+            private set
+
+        @Volatile
+        private var resumedAtMs: Long? = null
+
+        /** Lock was started because the child had left SOS at [leftAtMs], and SOS was in front again before Lock was. */
+        internal fun isBackSince(leftAtMs: Long): Boolean = isShowing && resumedAtMs.let { it != null && it > leftAtMs }
+
         private val opening = SosOpening()
 
         /** SOS was tapped and its screen is about to start. */
@@ -414,6 +444,14 @@ class SosActivity : ComponentActivity() {
         /** The phone was just switched on: how long SOS, in front when it went dark, still has to be there again. */
         internal fun comesBackWithinMs(): Long =
             if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
+
+        /** SOS is paused and nothing of it is pending. With something else in front the child has left it, also before Android stops it. */
+        internal val canBeLeft: Boolean
+            get() = !resumed.isShowing && opening.canBeLeft(
+                SystemClock.elapsedRealtime(),
+                pending = SosCountdown.isCounting ||
+                    (SosCountdown.press?.progress ?: SosDeliveryProgress()).isPending(SosCountdown.state.value),
+            )
 
         internal fun endWaitAfterDark() = opening.endWaitAfterDark()
 

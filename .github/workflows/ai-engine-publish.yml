@@ -1,0 +1,77 @@
+name: Publish AI engine image (production)
+
+# The image of production's private AI service (infra/terraform/env/ai_engine.tf, ADR-0077). Same rules as
+# api-publish.yml: started by hand, only from `main`, a short-lived OIDC role, and an immutable tag. It puts
+# an image in the registry. Nothing runs it until a reviewed Terraform plan names its digest.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ai-engine-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build linux/amd64 and push to ECR
+    if: github.repository == 'handfulofluck-lab/osra' && github.ref == 'refs/heads/main'
+    # amd64, as staging runs these models. The API image is arm64.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the repository and the tag
+        id: target
+        env:
+          API_REPO: ${{ vars.AWS_PRODUCTION_ECR_REPOSITORY }}
+          ROLE: ${{ vars.AWS_PRODUCTION_PUBLISH_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          # The AI service's repository is the API repository's neighbour in the same registry.
+          if ! [[ "$API_REPO" =~ ^([0-9]{12})\.dkr\.ecr\.eu-central-1\.amazonaws\.com/osra-production/api$ ]]; then
+            echo "::error::AWS_PRODUCTION_ECR_REPOSITORY is not production's API repository in eu-central-1"; exit 1
+          fi
+          if [ "$(printf '%s' "$ROLE" | cut -d: -f5)" != "${BASH_REMATCH[1]}" ]; then
+            echo "::error::publish role and repository are in different accounts"; exit 1
+          fi
+          {
+            echo "host=${API_REPO%%/*}"
+            echo "repo=${API_REPO%/api}/ai-engine"
+            echo "tag=$(git rev-parse --short=12 HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      # Pinned by full SHA (v4), as in api-publish.yml, so a moved tag cannot change what receives the token.
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          role-to-assume: ${{ vars.AWS_PRODUCTION_PUBLISH_ROLE_ARN }}
+          aws-region: eu-central-1
+          role-session-name: ai-engine-${{ github.run_id }}
+
+      - name: Log in to ECR
+        env:
+          HOST: ${{ steps.target.outputs.host }}
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin "$HOST"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8   # v6
+        with:
+          context: services/ai-engine
+          file: services/ai-engine/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ steps.target.outputs.repo }}:${{ steps.target.outputs.tag }}
+
+      - name: Report the digest to pin
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "ai_engine.image_digest = \"$DIGEST\"" >> "$GITHUB_STEP_SUMMARY"
