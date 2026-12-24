@@ -38,7 +38,8 @@ vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notif
 
 const { prisma } = await import("../src/db.js");
 const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
-const { claimPendingCommands } = await import("../src/lib/deviceCommands.js");
+const { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, listDeviceCommands } = await import("../src/lib/deviceCommands.js");
+const { requestChildInternet } = await import("../src/lib/childInternet.js");
 const { recordPinUnlock } = await import("../src/lib/pinUnlock.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -159,5 +160,85 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
       bodyKey: "alertBodyUnlockedByParentPin",
       bodyParams: { model: "Test Phone" },
     });
+  });
+
+  const poll = async (deviceId: string) => (await claimPendingCommands(deviceId, { ackCapable: true })).map((c) => c.type);
+  /** Five minutes pass: everything handed out and not confirmed is due again. */
+  const later = (deviceId: string) =>
+    prisma.deviceCommand.updateMany({ where: { deviceId, deliveredAt: { not: null } }, data: { deliveredAt: new Date(Date.now() - 300_000) } });
+  /** The phone takes it and doesn't run it, until the server gives up. */
+  const skipUntilGivenUp = async (deviceId: string, type: string) => {
+    for (let i = 0; i < 3; i++) {
+      expect(await poll(deviceId)).toEqual([type]);
+      await later(deviceId);
+    }
+    expect(await poll(deviceId)).toEqual([]);
+  };
+
+  /** Mutants: leave the tries as they are; reset them again for the same report; do nothing on a repeat. */
+  it("a Lock the phone skipped while the report waited runs after it, with new tries once per report", async () => {
+    const d = await device(60);
+    const id = randomUUID();
+    await enqueueDeviceCommand(d.id, "lock");
+    await skipUntilGivenUp(d.id, "lock");
+    await unlock(d, 30, id);
+    await skipUntilGivenUp(d.id, "lock");
+    await unlock(d, 30, id);
+    expect(await poll(d.id)).toEqual([]);
+    // The answer got lost, so the phone skipped this one as well.
+    await enqueueDeviceCommand(d.id, "pause_internet");
+    await skipUntilGivenUp(d.id, "pause_internet");
+    await unlock(d, 30, id);
+    expect(await poll(d.id)).toEqual(["pause_internet"]);
+  });
+
+  /** Mutant: leave the Lock open -> two minutes after the Unlock the phone closes again. */
+  it.each([["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]])(
+    "%s never comes after %s", async (held, ending) => {
+      const together = await device(60);
+      await enqueueDeviceCommand(together.id, held);
+      await enqueueDeviceCommand(together.id, ending);
+      expect(await poll(together.id)).toEqual([ending]);
+      const [open] = await listDeviceCommands(together.id);
+      await ackDeviceCommand(together.id, open.id, "ok");
+      await later(together.id);
+      expect(await poll(together.id)).toEqual([]);
+
+      const lostAnswer = await device(60);
+      await enqueueDeviceCommand(lostAnswer.id, held);
+      expect(await poll(lostAnswer.id)).toEqual([held]);
+      await enqueueDeviceCommand(lostAnswer.id, ending);
+      await later(lostAnswer.id);
+      expect(await poll(lostAnswer.id)).toEqual([ending]);
+    });
+
+  it("the internet switch of the whole child does the same, on every phone", async () => {
+    const d = await device(60);
+    await requestChildInternet(d.childId, true);
+    expect(await poll(d.id)).toEqual(["pause_internet"]);
+    await requestChildInternet(d.childId, false);
+    await later(d.id);
+    expect(await poll(d.id)).toEqual(["resume_internet"]);
+  });
+
+  /** Mutant: write the Unlock as done -> the Parent app says "open" while the phone is offline and locked. */
+  it("an Unlock for a phone without internet reads as waiting", async () => {
+    const d = await device(60);
+    await enqueueDeviceCommand(d.id, "lock");
+    await poll(d.id);
+    await enqueueDeviceCommand(d.id, "unlock");
+    expect((await listDeviceCommands(d.id)).map((c) => [c.type, c.status])).toEqual([["unlock", "pending"], ["lock", "expired"]]);
+  });
+
+  /** Mutant: refuse the late answer -> the phone is locked and the Parent app doesn't say so. */
+  it("a Lock the phone confirms after the Unlock was sent still counts as run, until the Unlock is confirmed", async () => {
+    const d = await device(60);
+    const lock = await enqueueDeviceCommand(d.id, "lock");
+    await poll(d.id);
+    await enqueueDeviceCommand(d.id, "unlock");
+    expect(await ackDeviceCommand(d.id, lock.id, "ok")).toMatchObject({ status: "acked" });
+    expect(await ackDeviceCommand(d.id, lock.id, "failed")).toBeNull();
+    expect((await listDeviceCommands(d.id)).map((c) => [c.type, c.status])).toEqual([["unlock", "pending"], ["lock", "acked"]]);
+    expect(await poll(d.id)).toEqual(["unlock"]);
   });
 });
