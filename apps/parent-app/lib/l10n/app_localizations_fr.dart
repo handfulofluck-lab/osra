@@ -490,7 +490,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get childNameLabel => 'Nom de l’enfant';
 
   @override
-  String get birthYearLabel => 'Année de naissance';
+  String get birthDateLabel => 'Date de naissance';
+
+  @override
+  String get birthDateHelp => 'Les règles d’âge d’OSRA utilisent cette date.';
+
+  @override
+  String get birthDateRequired =>
+      'Choisissez la date de naissance de votre enfant. OSRA est destinée aux enfants de moins de 18 ans.';
+
+  @override
+  String get birthDateMissing => 'Date de naissance manquante';
 
   @override
   String get childFallback => 'Enfant';
@@ -520,8 +530,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get editRules => 'Modifier les règles';
 
   @override
-  String bornYear(int year) {
-    return 'Né(e) en $year';
+  String bornOn(String date) {
+    return 'Date de naissance : $date';
   }
 
   @override
@@ -848,11 +858,96 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.';
 
   @override
-  String get p04AgeLabel => 'Âge';
+  String get editBirthDateTitle => 'Corriger la date de naissance';
 
   @override
-  String p04AgeRange(String min, String max) {
-    return 'Entrez un âge de $min à $max.';
+  String get editBirthDateNote =>
+      'Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.';
+
+  @override
+  String editBirthDateLocked(String email) {
+    return 'Cette date de naissance ne peut pas être modifiée ici. Écrivez à $email pour obtenir de l’aide.';
+  }
+
+  @override
+  String get editBirthDateWouldEnd =>
+      'Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date. Seul le propriétaire de la famille peut la confirmer.';
+
+  @override
+  String get endOsraTitle => 'Cette date est-elle correcte ?';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return 'Avec la date de naissance $date, OSRA prend fin pour $child. Les règles, le verrouillage, la position, les alertes et le SOS s’arrêtent tous. Vous ne pourrez pas rétablir l’ancienne date dans l’application.';
+  }
+
+  @override
+  String get endOsraZoneTitle => 'Ce fuseau horaire est-il correct ?';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'Avec le fuseau horaire $zone, OSRA prend fin pour $children. Les règles, le verrouillage, la position, les alertes et le SOS s’arrêtent tous.';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return 'Mettre fin à OSRA pour $child';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'Mettre fin à OSRA pour ces enfants';
+
+  @override
+  String get alertTitleTimeZoneCheck =>
+      'Vérifiez le fuseau horaire de la famille';
+
+  @override
+  String get alertTitleProtectionOnAgain =>
+      'La protection OSRA est de nouveau active';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Le fuseau horaire de la famille a été modifié et OSRA fonctionne de nouveau pour $child. Vérifiez que chaque appareil est protégé.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA ne protège pas encore cet iPhone. Ouvrez-y OSRA Kids et autorisez de nouveau Temps d’écran.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA ne protège pas encore cet appareil. Ouvrez-y OSRA Kids et vérifiez qu’il est connecté à Internet.';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'Avec le fuseau horaire $zone, OSRA s’est arrêté pour $child. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'Avec le fuseau horaire de la famille, OSRA s’est arrêté pour $child. Le propriétaire de la famille est invité à le vérifier.';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'Avec le fuseau horaire de la famille, OSRA prend fin pour $child. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de $child.';
+  }
+
+  @override
+  String get endOsraOthersTold => 'Les autres parents sont prévenus.';
+
+  @override
+  String get endOsraConfirm => 'Mettre fin à OSRA pour cet enfant';
+
+  @override
+  String get goBack => 'Retour';
+
+  @override
+  String get alertTitleProtectionEnded => 'La protection OSRA a pris fin';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return '$who a confirmé une date de naissance qui met fin à OSRA pour $child. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de $child.';
   }
 
   @override
@@ -2410,21 +2505,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'Entrez le nom et l’année de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.';
+      'Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.';
 
   @override
   String get onboardingChildNameRequired => 'Entrez le nom de votre enfant.';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      'Entrez une année de naissance entre 1900 et cette année.';
 
   @override
   String get onboardingAddChildContinue => 'Ajouter l’enfant et continuer';
 
   @override
   String get onboardingChildPrivacy =>
-      'Le nom et l’année de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.';
+      'Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.';
 
   @override
   String get onboardingExistingChildren =>
@@ -2440,7 +2531,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et l’année de naissance, puis réessayez.';
+      'Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et la date de naissance, puis réessayez.';
 
   @override
   String get onboardingChildFailed =>
@@ -3418,6 +3509,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Alerte';
+
+  @override
+  String get alertPushTitleGeneric => 'Alerte OSRA';
 
   @override
   String get alertPushBodyGeneric =>
@@ -6775,4 +6869,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Impossible de charger le réglage de recherche actuel.';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA n’est pas encore disponible pour cet enfant.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA n’est plus disponible pour cet enfant.';
 }

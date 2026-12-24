@@ -1,7 +1,9 @@
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
+import { ageBounds } from "./childAge.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { chatCheckAvailability, closeChatCheckSwitches, familyZone } from "./marketGate.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
@@ -138,11 +140,12 @@ export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T):
 }
 
 /**
- * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2). Only the birth year is known, so
- * the page starts on 1 January of the year the child turns 13. The phone gets this answer, never the year.
+ * #1374: the child notice has an extra page for a teen (legal pack, Schedule 4.2), from the 13th
+ * birthday in the family's time zone. Without a set zone it starts when that day has come everywhere. The phone gets
+ * this answer, never the date.
  */
-export function needsTeenNotice(birthYear: number | null | undefined, now = new Date()): boolean {
-  return typeof birthYear === "number" && now.getUTCFullYear() - birthYear >= 13;
+export function needsTeenNotice(birthDate: Date | null | undefined, timeZone: string | null, now = new Date()): boolean {
+  return (ageBounds(birthDate, timeZone, now)?.youngest ?? 0) >= 13;
 }
 
 /**
@@ -156,8 +159,19 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const child = await prisma.child.findUnique({
     where: { id: childId },
     // ADR-0076: the family preview switch and its version ride the lookup this projection already makes.
-    select: { familyId: true, birthYear: true, family: { select: FAMILY_PREVIEW_SELECT } },
+    select: {
+      familyId: true,
+      birthDate: true,
+      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true, timezone: true, timezoneSource: true } },
+    },
   });
+  // #1372: where Chat Check is not released the phone is told to read no chat app and no message preview, whatever
+  // the parent stored.
+  const noSignals = { region: null, timezone: null, timezoneSource: null };
+  const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
+  if (!chatCheckOpen) {
+    Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
@@ -179,9 +193,10 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
-    ...(needsTeenNotice(child?.birthYear) ? { teenNotice: true } : {}),
+    ...(needsTeenNotice(child?.birthDate, familyZone(child?.family ?? noSignals)) ? { teenNotice: true } : {}),
     // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
     ...familyPreviewState(child?.family),
+    ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);
