@@ -7,6 +7,7 @@ import { remoteProviders } from "./remote.js";
 import type { PushMessage, PushPlatform, PushProvider, PushResult } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 import { deviceDisplayName } from "../deviceDisplayName.js";
+import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
 
 export * from "./messages.js";
@@ -236,6 +237,8 @@ export interface NotifyOptions {
   excludeParentId?: string;
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
+  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
+  repeat?: boolean;
 }
 
 export async function notifyParentsOfAlert(
@@ -363,6 +366,7 @@ export async function notifyParentsOfAlert(
         retired.push({ id: row.id, parentId: row.parentId, minVersion });
         return false;
       }
+      if (options?.repeat && row.platform !== "android") return false;
       if (levelByParent.get(row.parentId) === "app_only") {
         appOnlyTokens += 1;
         return false;
@@ -413,6 +417,14 @@ export async function notifyParentsOfAlert(
         severity: alert.severity,
       });
       return { ...outcome, skipped: "coalesced" };
+    }
+    if (!options?.repeat) {
+      await rememberUnreadCritical(alert, {
+        familyId,
+        bypassPrefs: options?.bypassPrefs,
+        excludeParentId: options?.excludeParentId,
+        onlyParentIds: options?.onlyParentIds,
+      });
     }
     const dead: string[] = [];
     let failed = 0;

@@ -32,6 +32,7 @@ import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_detail_p15.dart';
+import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
@@ -453,8 +454,8 @@ enum SocialPreviewAvailability {
   transientError,
 }
 
-/// Formats an alert's local timestamp using the #889 / U45 calendar-day keys without seconds,
-/// keeping Western digits in Arabic and falling back safely for unsupported `intl` locales.
+/// The sentence "Recorded by OSRA …" with the date and time of [formatAlertDetailTime], so that the list, the opened
+/// alert and a late notification all write the same date (osra#2088).
 ///
 /// #1575: server creation timestamps (`Alert.createdAt` / `SocialEvent.createdAt`) represent when
 /// OSRA recorded the event, not when a message was originally sent, so [sent] defaults to `false`
@@ -467,22 +468,8 @@ String formatAlertLocalTime(
   DateTime? now,
   bool sent = false,
 }) {
-  final local = at.toLocal();
-  final ref = (now ?? DateTime.now()).toLocal();
-  final safeLocale = DateFormat.localeExists(localeName)
-      ? localeName
-      : (localeName.startsWith('ar') ? 'ar' : 'en');
-  final hm = normalizeDigits(DateFormat.Hm(safeLocale).format(local));
-  final today = DateTime(ref.year, ref.month, ref.day);
-  final day = DateTime(local.year, local.month, local.day);
-  final when = switch (today.difference(day).inDays) {
-    0 => l10n.alertAtTime(hm),
-    1 => l10n.alertYesterdayAtTime(hm),
-    _ => l10n.alertOnDateAtTime(
-        normalizeDigits(DateFormat.MMMd(safeLocale).format(local)),
-        hm,
-      ),
-  };
+  final when =
+      formatAlertDetailTime(at, l10n: l10n, localeName: localeName, now: now);
   return sent ? l10n.alertDetailSent(when) : l10n.alertDetailRecorded(when);
 }
 

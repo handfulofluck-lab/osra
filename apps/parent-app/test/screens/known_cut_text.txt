@@ -1,0 +1,956 @@
+# Texts that were already cut off when the screen pictures were switched on, or accepted since.
+# language | width-text size | screen | what is wrong | text
+# This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
+ar | 320-200 | alerts | shortened | تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.
+ar | 320-200 | alerts | shortened | تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.
+ar | 320-200 | alerts | shortened | لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.
+ar | 320-200 | alerts | shortened | مرّت # دقيقة، وتبقى خطوتان في إعداد هاتف Omar: خدمة إمكانية الوصول (تسهيل الاستخدام)، البطارية: بدون قيود
+ar | 320-200 | alerts | shortened | هاتف Omar يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.
+ar | 320-200 | alerts-requests | shortened | طلب من Maya لاستخدام roblox
+ar | 320-200 | child-reports | boxTooSmall | تنبيهان من وسائل التواصل الاجتماعي
+ar | 320-200 | child-reports.iphone | boxTooSmall | تنبيهان من وسائل التواصل الاجتماعي
+ar | 320-200 | child-rules.app-picker | hidden | Maya
+ar | 320-200 | child-rules.app-picker | hidden | التطبيقات المثبتة
+ar | 320-200 | child-rules.app-picker | shortened | البحث في التطبيقات
+ar | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+ar | 320-200 | child-rules.app-picker | wordBroken | messenger
+ar | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+ar | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
+ar | 320-200 | child-rules.routines-tab | wordBroken | Homework
+ar | 320-200 | child-searches | shortened | Google · قبل # دقيقة
+ar | 320-200 | child-searches | shortened | YouTube · قبل يوم
+ar | 320-200 | child-searches.details-sheet | hidden | # # # #:#:#
+ar | 320-200 | child-searches.details-sheet | hidden | Google
+ar | 320-200 | child-searches.details-sheet | hidden | ·
+ar | 320-200 | child-searches.details-sheet | overflow | Google
+ar | 320-200 | child-searches.details-sheet | overflow | المحتوى بعد فك التشفير
+ar | 320-200 | child-searches.details-sheet | shortened | بحث: «made-up search about feeling very sad»
+ar | 320-200 | child-social | shortened | Unknown number
+ar | 320-200 | child-social.message-sheet | hidden | # # # #:#:#
+ar | 320-200 | child-social.message-sheet | hidden | WhatsApp
+ar | 320-200 | child-social.message-sheet | hidden | ·
+ar | 320-200 | child-social.message-sheet | overflow | WhatsApp
+ar | 320-200 | child-social.message-sheet | overflow | المحتوى بعد فك التشفير
+ar | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+ar | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+ar | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+ar | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+ar | 320-200 | child.alerts-tab | shortened | طلب من Maya لاستخدام roblox
+ar | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+ar | 320-200 | child.apps-tab | shortened | البحث في التطبيقات
+ar | 320-200 | child.apps-tab-iphone | shortened | البحث في التطبيقات
+ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
+ar | 320-200 | child.social-tab | shortened | Unknown number
+ar | 320-200 | family | wordBroken | Nadia Rahman
+ar | 320-200 | home.alerts-tab | shortened | طلب من Maya لاستخدام roblox
+ar | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+ar | 320-200 | map | shortened | العنوان غير متوفر
+ar | 320-200 | map.add-place-dialog | shortened | الاسم (مثل: المدرسة)
+ar | 320-200 | map.new-place-dialog | shortened | الاسم (مثل: المدرسة)
+ar | 320-200 | mfa-reset-approve | shortened | الموافقة على طلب إعادة تعيين
+ar | 320-200 | mfa-reset-request | shortened | إعادة تعيين التحقق بخطوتين
+ar | 320-200 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
+ar | 320-200 | settings-mfa.confirm-dialog | shortened | رمز تطبيق المصادقة
+ar | 320-200 | settings-password | shortened | اكتب كلمة المرور الجديدة مرة أخرى
+ar | 320-200 | settings-password | shortened | كلمة المرور الجديدة
+ar | 320-200 | settings.time-zone-sheet | shortened | ابحث باسم مدينة أو بفرق التوقيت، مثل: دبي أو GMT+#
+ar | 320-200 | setup-done.how-dialog | boxTooSmall | افتح تطبيق أسرة للأطفال على جهاز Maya واسمح بكل عنصر هناك. تتحدّث هذه الشاشة تلقائيًا عند تأكيد كل عنصر.
+ar | 320-200 | setup-monitoring | shortened | Facebook Lite
+ar | 320-200 | setup-monitoring | shortened | Messenger
+ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
+ar | 320-200 | sign-in | boxTooSmall | سجّل الدخول أو أنشئ حسابًا
+ar | 390-100 | child-searches.details-sheet | shortened | بحث: «made-up search about feeling very sad»
+ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
+ar | 390-100 | settings.time-zone-sheet | shortened | ابحث باسم مدينة أو بفرق التوقيت، مثل: دبي أو GMT+#
+en | 320-200 | alerts | shortened | A VPN that may bypass OSRA's protection was detected.
+en | 320-200 | alerts | shortened | A blocked site was opened. Site names aren't collected yet, so only the block is shown.
+en | 320-200 | alerts | shortened | A concerning search was made on Google.
+en | 320-200 | alerts | shortened | A help or crisis service was visited. This service always stays open.
+en | 320-200 | alerts | shortened | Discord was opened for the first time on Maya's phone.
+en | 320-200 | alerts | shortened | Omar's phone is on an old OSRA Kids version. The old version keeps protecting meanwhile.
+en | 320-200 | alerts | shortened | Omar's phone still has # setup steps left after # minutes: Accessibility service, Battery: unrestricted.
+en | 320-200 | alerts | shortened | Your child reached their screen-time limit.
+en | 320-200 | alerts | shortened | Your child's location changed around a saved place.
+en | 320-200 | alerts-requests | shortened | Maya asks to use roblox
+en | 320-200 | child | shortened | Latest: Lock · Confirmed by device · # #, # #:#
+en | 320-200 | child-consent-revoke | shortened | Type Maya to confirm
+en | 320-200 | child-pair | shortened | Connect Maya's phone
+en | 320-200 | child-pair.approved | shortened | Connect Maya's phone
+en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
+en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
+en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
+en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
+en | 320-200 | child-rules.app-picker | hidden | Installed apps
+en | 320-200 | child-rules.app-picker | hidden | Maya
+en | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+en | 320-200 | child-rules.app-picker | wordBroken | messenger
+en | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+en | 320-200 | child-rules.apps-tab | hidden | Limit (minutes/day)
+en | 320-200 | child-rules.routines-tab | wordBroken | Homework
+en | 320-200 | child-rules.time-dialog | shortened | Minute
+en | 320-200 | child-searches | shortened | Google · #m ago
+en | 320-200 | child-searches | shortened | YouTube · #d ago
+en | 320-200 | child-searches.details-sheet | hidden | # #, # #:#:#
+en | 320-200 | child-searches.details-sheet | hidden | Critical
+en | 320-200 | child-searches.details-sheet | overflow | Decrypted content
+en | 320-200 | child-searches.details-sheet | overflow | Google
+en | 320-200 | child-searches.details-sheet | shortened | Search: "made-up search about feeling very sad"
+en | 320-200 | child-social | shortened | Unknown number
+en | 320-200 | child-social.message-sheet | hidden | # #, # #:#:#
+en | 320-200 | child-social.message-sheet | hidden | Critical
+en | 320-200 | child-social.message-sheet | overflow | Decrypted content
+en | 320-200 | child-social.message-sheet | overflow | WhatsApp
+en | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+en | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+en | 320-200 | child-web-filter | wordBroken | Pornography
+en | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+en | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+en | 320-200 | child-web-filter.iphone | wordBroken | Pornography
+en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended protection
+en | 320-200 | child.alerts-tab | shortened | Maya asks to use roblox
+en | 320-200 | child.alerts-tab | shortened | New app used for the first time
+en | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+en | 320-200 | child.birth-date-missing | shortened | Latest: Lock · Confirmed by device · # #, # #:#
+en | 320-200 | child.iphone-only | shortened | Latest: Lock · Confirmed by device · # #, # #:#
+en | 320-200 | child.iphone-only | wordBroken | Games
+en | 320-200 | child.location-tab | shortened | Address not available
+en | 320-200 | child.needs-attention | shortened | Latest: Lock · Confirmed by device · # #, # #:#
+en | 320-200 | child.needs-attention | wordBroken | Games
+en | 320-200 | child.social-tab | shortened | Unknown number
+en | 320-200 | family | wordBroken | Nadia Rahman
+en | 320-200 | home.alerts-tab | shortened | Maya asks to use roblox
+en | 320-200 | home.alerts-tab | shortened | New app used for the first time
+en | 320-200 | home.alerts-tab | shortened | OSRA Kids update not installed
+en | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+en | 320-200 | map | shortened | Address not available
+en | 320-200 | map.add-place-dialog | shortened | Label (e.g. School)
+en | 320-200 | map.new-place-dialog | shortened | Label (e.g. School)
+en | 320-200 | mfa-recovery-codes | shortened | Save your recovery codes
+en | 320-200 | mfa-recovery-codes.leave-dialog | shortened | Save your recovery codes
+en | 320-200 | mfa-reset-approve | shortened | Approve a reset request
+en | 320-200 | mfa-reset-request | shortened | Reset two-step verification
+en | 320-200 | mfa-set-up | shortened | Set up two-step verification
+en | 320-200 | phone-number | shortened | Verify your phone number
+en | 320-200 | phone-number.change | shortened | Change your phone number
+en | 320-200 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
+en | 320-200 | settings-digests | wordBroken | Push notifications
+en | 320-200 | settings-mfa.confirm-dialog | shortened | Authenticator code
+en | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | You won't get a notification for these alerts. They will still appear in Alerts.
+en | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Turn off notifications for Self-harm?
+en | 320-200 | settings-password | shortened | Current password
+en | 320-200 | settings-password | shortened | Type the new password again
+en | 320-200 | settings-privacy | wordBroken | European Union (Frankfurt, Germany)
+en | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | You will have to sign in again on every device that uses your account, including this one.
+en | 320-200 | settings.time-zone-sheet | shortened | Search city or offset (for example Dubai, +#)
+en | 320-200 | setup-done.how-dialog | boxTooSmall | Open OSRA Kids on Maya's device and allow each item there. This screen updates by itself as each one is confirmed.
+en | 320-200 | setup-monitoring | shortened | Facebook Lite
+en | 320-200 | setup-monitoring | shortened | Messenger
+en | 320-200 | setup-pair | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.no-longer-available | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.paired | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
+en | 390-100 | alerts | shortened | A blocked site was opened. Site names aren't collected yet, so only the block is shown.
+en | 390-100 | child-searches.details-sheet | shortened | Search: "made-up search about feeling very sad"
+en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
+en | 390-100 | settings.time-zone-sheet | shortened | Search city or offset (for example Dubai, +#)
+fr | 320-200 | add-child | shortened | Date de naissance
+fr | 320-200 | alert-search | wordBroken | Risque possible d’automutilation
+fr | 320-200 | alert-social | wordBroken | # messages préoccupants sur WhatsApp
+fr | 320-200 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
+fr | 320-200 | alerts | shortened | La position de votre enfant a changé près d’un lieu enregistré.
+fr | 320-200 | alerts | shortened | Le téléphone de Omar utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.
+fr | 320-200 | alerts | shortened | Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.
+fr | 320-200 | alerts | shortened | L’application Discord a été ouverte pour la première fois sur le téléphone de Maya.
+fr | 320-200 | alerts | shortened | Un VPN susceptible de contourner la protection OSRA a été détecté.
+fr | 320-200 | alerts | shortened | Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.
+fr | 320-200 | alerts | shortened | Une recherche inquiétante a été faite sur Google.
+fr | 320-200 | alerts | shortened | Votre enfant a atteint sa limite de temps d’écran.
+fr | 320-200 | alerts | wordBroken | Demandes
+fr | 320-200 | alerts-requests | shortened | Demande d’installation d’application
+fr | 320-200 | alerts-requests | shortened | Maya demande à utiliser roblox
+fr | 320-200 | alerts-requests | wordBroken | Demandes
+fr | 320-200 | alerts.none | wordBroken | Demandes
+fr | 320-200 | child | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
+fr | 320-200 | child | wordBroken | Consentement parental
+fr | 320-200 | child | wordBroken | Date de naissance : # # #
+fr | 320-200 | child-consent | shortened | Consentement parental
+fr | 320-200 | child-consent-revoke | shortened | Le nom doit correspondre.
+fr | 320-200 | child-consent-revoke | shortened | Retirer le consentement ?
+fr | 320-200 | child-consent-revoke | shortened | Tapez Maya pour confirmer
+fr | 320-200 | child-consent.expired | shortened | Consentement parental
+fr | 320-200 | child-consent.give-dialog | wordBroken | Donner votre consentement
+fr | 320-200 | child-consent.give-dialog | wordBroken | Donner à nouveau votre consentement
+fr | 320-200 | child-consent.revoked | shortened | Consentement parental
+fr | 320-200 | child-pair | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.approved | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.denied | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-reports | boxTooSmall | # messages préoccupants
+fr | 320-200 | child-reports.iphone | boxTooSmall | # messages préoccupants
+fr | 320-200 | child-rules.app-picker | boxTooSmall | Afficher les applications système
+fr | 320-200 | child-rules.app-picker | hidden | Maya
+fr | 320-200 | child-rules.app-picker | shortened | Applications installées
+fr | 320-200 | child-rules.app-picker | shortened | Rechercher des applications
+fr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+fr | 320-200 | child-rules.app-picker | wordBroken | messenger
+fr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+fr | 320-200 | child-rules.apps-tab | shortened | Limite (minutes/jour)
+fr | 320-200 | child-rules.leave-dialog | wordBroken | Quitter sans enregistrer ?
+fr | 320-200 | child-rules.routine-dialog | wordBroken | L’application n’est plus installée
+fr | 320-200 | child-rules.routines-tab | wordBroken | Homework
+fr | 320-200 | child-rules.time-dialog | shortened | Minute
+fr | 320-200 | child-screen-time | wordBroken | L’application n’est plus installée
+fr | 320-200 | child-searches | hidden | Voir les détails du coffre-fort
+fr | 320-200 | child-searches | overflow | Voir les détails du coffre-fort
+fr | 320-200 | child-searches | shortened | Google · il y a # min
+fr | 320-200 | child-searches | shortened | Sécurité des recherches
+fr | 320-200 | child-searches | shortened | YouTube · il y a # j
+fr | 320-200 | child-searches.details-sheet | hidden | # # # #:#:#
+fr | 320-200 | child-searches.details-sheet | hidden | Copier
+fr | 320-200 | child-searches.details-sheet | hidden | Critique
+fr | 320-200 | child-searches.details-sheet | overflow | Contenu déchiffré
+fr | 320-200 | child-searches.details-sheet | overflow | Google
+fr | 320-200 | child-searches.details-sheet | shortened | Recherche : "made-up search about feeling very sad"
+fr | 320-200 | child-social | shortened | Numéro de téléphone
+fr | 320-200 | child-social | shortened | Unknown number
+fr | 320-200 | child-social | wordBroken | Non préoccupant
+fr | 320-200 | child-social | wordBroken | Préoccupant
+fr | 320-200 | child-social.message-sheet | boxTooSmall | Sollicitation à des fins sexuelles
+fr | 320-200 | child-social.message-sheet | hidden | # # # #:#:#
+fr | 320-200 | child-social.message-sheet | hidden | Copier
+fr | 320-200 | child-social.message-sheet | hidden | Critique
+fr | 320-200 | child-social.message-sheet | overflow | Contenu déchiffré
+fr | 320-200 | child-social.message-sheet | overflow | WhatsApp
+fr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+fr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+fr | 320-200 | child-web-filter | wordBroken | Automutilation
+fr | 320-200 | child-web-filter | wordBroken | Discussion aléatoire
+fr | 320-200 | child-web-filter | wordBroken | Pornographie
+fr | 320-200 | child-web-filter | wordBroken | Rencontres
+fr | 320-200 | child-web-filter | wordBroken | Sécurité des recherches
+fr | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+fr | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+fr | 320-200 | child-web-filter.iphone | wordBroken | Automutilation
+fr | 320-200 | child-web-filter.iphone | wordBroken | Discussion aléatoire
+fr | 320-200 | child-web-filter.iphone | wordBroken | Pornographie
+fr | 320-200 | child-web-filter.iphone | wordBroken | Rencontres
+fr | 320-200 | child-web-filter.iphone | wordBroken | Sécurité des recherches
+fr | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Protection recommandée
+fr | 320-200 | child.alerts-tab | shortened | Demande d’installation d’application
+fr | 320-200 | child.alerts-tab | shortened | Limite quotidienne atteinte
+fr | 320-200 | child.alerts-tab | shortened | Maya demande à utiliser roblox
+fr | 320-200 | child.alerts-tab | shortened | Nouvelle application utilisée pour la première fois
+fr | 320-200 | child.alerts-tab | shortened | Risque possible d’automutilation
+fr | 320-200 | child.alerts-tab | shortened | Service d’aide ou d’urgence consulté
+fr | 320-200 | child.alerts-tab | shortened | Tentative d’accès à un site bloqué
+fr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+fr | 320-200 | child.apps-tab | boxTooSmall | Limites d’utilisation (#)
+fr | 320-200 | child.apps-tab | shortened | Rechercher des applications
+fr | 320-200 | child.apps-tab-iphone | boxTooSmall | Limites d’utilisation (#)
+fr | 320-200 | child.apps-tab-iphone | shortened | Rechercher des applications
+fr | 320-200 | child.birth-date-missing | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
+fr | 320-200 | child.birth-date-missing | wordBroken | Consentement parental
+fr | 320-200 | child.birth-date-missing | wordBroken | Date de naissance manquante
+fr | 320-200 | child.iphone-only | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
+fr | 320-200 | child.iphone-only | wordBroken | Consentement parental
+fr | 320-200 | child.iphone-only | wordBroken | Date de naissance : # # #
+fr | 320-200 | child.iphone-only | wordBroken | Games
+fr | 320-200 | child.location-tab | shortened | Adresse non disponible
+fr | 320-200 | child.needs-attention | shortened | Dernière : Verrouiller · Confirmé par l’appareil · # # # #:#
+fr | 320-200 | child.needs-attention | wordBroken | Consentement parental
+fr | 320-200 | child.needs-attention | wordBroken | Date de naissance : # # #
+fr | 320-200 | child.needs-attention | wordBroken | Games
+fr | 320-200 | child.needs-attention | wordBroken | La mise à jour se termine automatiquement
+fr | 320-200 | child.social-tab | shortened | Numéro de téléphone
+fr | 320-200 | child.social-tab | shortened | Unknown number
+fr | 320-200 | child.social-tab | wordBroken | Non préoccupant
+fr | 320-200 | child.social-tab | wordBroken | Préoccupant
+fr | 320-200 | create-account | shortened | Adresse électronique
+fr | 320-200 | create-account | shortened | Nom de la famille
+fr | 320-200 | family | shortened | Membres de la famille
+fr | 320-200 | family | wordBroken | Nadia Rahman
+fr | 320-200 | family | wordBroken | coparent · Alertes, Localisation, Social
+fr | 320-200 | family.invite-dialog | shortened | Adresse électronique
+fr | 320-200 | family.invite-dialog | wordBroken | Localisation
+fr | 320-200 | forgot-password | shortened | Réinitialiser votre mot de passe
+fr | 320-200 | home | shortened | Afficher sur la carte
+fr | 320-200 | home.alerts-tab | shortened | Demande d’installation d’application
+fr | 320-200 | home.alerts-tab | shortened | Limite quotidienne atteinte
+fr | 320-200 | home.alerts-tab | shortened | Maya demande à utiliser roblox
+fr | 320-200 | home.alerts-tab | shortened | Mise à jour OSRA Kids non installée
+fr | 320-200 | home.alerts-tab | shortened | Nouvelle application utilisée pour la première fois
+fr | 320-200 | home.alerts-tab | shortened | Risque possible d’automutilation
+fr | 320-200 | home.alerts-tab | shortened | Service d’aide ou d’urgence consulté
+fr | 320-200 | home.alerts-tab | shortened | Tentative d’accès à un site bloqué
+fr | 320-200 | home.family-tab | shortened | Membres de la famille
+fr | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+fr | 320-200 | home.family-tab | wordBroken | coparent · Alertes, Localisation, Social
+fr | 320-200 | home.phone-not-paired | shortened | Afficher sur la carte
+fr | 320-200 | home.reset-request | shortened | Afficher sur la carte
+fr | 320-200 | home.settings-tab | wordBroken | Confidentialité et données
+fr | 320-200 | home.time-zone-question | shortened | Afficher sur la carte
+fr | 320-200 | login | shortened | Adresse électronique
+fr | 320-200 | map | shortened | Adresse non disponible
+fr | 320-200 | map | wordBroken | Plus tôt aujourd’hui
+fr | 320-200 | map.add-place-dialog | shortened | Libellé (p. ex. École)
+fr | 320-200 | map.add-place-dialog | wordBroken | Ajouter une zone géographique
+fr | 320-200 | map.new-place-dialog | shortened | Libellé (p. ex. École)
+fr | 320-200 | map.new-place-dialog | wordBroken | Ajouter une zone géographique
+fr | 320-200 | mfa-recovery | shortened | Adresse électronique
+fr | 320-200 | mfa-recovery | shortened | Code de récupération
+fr | 320-200 | mfa-recovery | shortened | Récupérer votre compte
+fr | 320-200 | mfa-recovery-codes | shortened | Sauvegardez vos codes de récupération
+fr | 320-200 | mfa-recovery-codes.leave-dialog | shortened | Sauvegardez vos codes de récupération
+fr | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Quitter sans enregistrer ?
+fr | 320-200 | mfa-reset-approve | shortened | Approuver une demande de réinitialisation
+fr | 320-200 | mfa-reset-approve.decline-dialog | wordBroken | Refuser cette demande ?
+fr | 320-200 | mfa-reset-code | shortened | Entrez le code de réinitialisation
+fr | 320-200 | mfa-reset-request | shortened | Adresse électronique
+fr | 320-200 | mfa-reset-request | shortened | Réinitialiser la vérification en deux étapes
+fr | 320-200 | mfa-reset-waiting.awaitingMailbox | shortened | Réinitialisation en cours
+fr | 320-200 | mfa-reset-waiting.awaitingWitness | shortened | Réinitialisation en cours
+fr | 320-200 | mfa-reset-waiting.finish-dialog | shortened | Adresse électronique
+fr | 320-200 | mfa-reset-waiting.finish-dialog | shortened | Mot de passe
+fr | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Terminer la réinitialisation
+fr | 320-200 | mfa-reset-waiting.window | shortened | Réinitialisation en cours
+fr | 320-200 | mfa-set-up | shortened | Code à six chiffres
+fr | 320-200 | mfa-set-up | shortened | Configurer la vérification en deux étapes
+fr | 320-200 | phone-number | shortened | Numéro de téléphone
+fr | 320-200 | phone-number | shortened | Vérifiez votre numéro de téléphone
+fr | 320-200 | phone-number.change | shortened | Modifier votre numéro de téléphone
+fr | 320-200 | phone-number.change | shortened | Numéro de téléphone
+fr | 320-200 | settings-about | shortened | À propos de cette application
+fr | 320-200 | settings-delete-account | shortened | La suppression est irréversible.
+fr | 320-200 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
+fr | 320-200 | settings-digests | shortened | Préférences du résumé
+fr | 320-200 | settings-digests | wordBroken | Notifications push
+fr | 320-200 | settings-digests | wordBroken | Résumé hebdomadaire par e-mail
+fr | 320-200 | settings-mfa | shortened | Vérification en deux étapes
+fr | 320-200 | settings-mfa.confirm-dialog | shortened | Code d’authentification
+fr | 320-200 | settings-mfa.confirm-dialog | shortened | Mot de passe
+fr | 320-200 | settings-mfa.confirm-dialog-password-only | shortened | Mot de passe
+fr | 320-200 | settings-mfa.on | shortened | Vérification en deux étapes
+fr | 320-200 | settings-notifications | wordBroken | Automutilation
+fr | 320-200 | settings-notifications | wordBroken | Contenu préoccupant
+fr | 320-200 | settings-notifications | wordBroken | Demande d’installation d’application
+fr | 320-200 | settings-notifications | wordBroken | Harcèlement
+fr | 320-200 | settings-notifications | wordBroken | Redémarrage de l’appareil
+fr | 320-200 | settings-notifications | wordBroken | Silencieux
+fr | 320-200 | settings-notifications | wordBroken | Sollicitation à des fins sexuelles
+fr | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Vous ne recevrez pas de notification pour ces alertes. Elles apparaîtront toujours dans Alertes.
+fr | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Désactiver les notifications pour Automutilation ?
+fr | 320-200 | settings-password | shortened | Modifier le mot de passe
+fr | 320-200 | settings-password | shortened | Mot de passe actuel
+fr | 320-200 | settings-password | shortened | Nouveau mot de passe
+fr | 320-200 | settings-password | shortened | Saisissez à nouveau le nouveau mot de passe
+fr | 320-200 | settings-privacy | shortened | Confidentialité et données
+fr | 320-200 | settings-privacy | wordBroken | Consentement pour chaque enfant
+fr | 320-200 | settings-privacy | wordBroken | Envoyez-nous un courriel à partir de l’adresse avec laquelle vous vous connectez. Nous répondons dans un délai d’un mois.
+fr | 320-200 | settings-privacy | wordBroken | Extraits de messages signalés
+fr | 320-200 | settings-privacy | wordBroken | Historique des positions
+fr | 320-200 | settings-privacy | wordBroken | Obtenir une copie de vos données familiales
+fr | 320-200 | settings-privacy | wordBroken | Union européenne (Francfort, Allemagne)
+fr | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Vous devrez vous connecter à nouveau sur chaque appareil qui utilise votre compte, y compris celui-ci.
+fr | 320-200 | settings.sign-out-everywhere-dialog | wordBroken | Se déconnecter de tous les appareils ?
+fr | 320-200 | settings.time-zone-sheet | shortened | Recherche de ville ou de décalage (par exemple Dubaï, +#)
+fr | 320-200 | setup-child | shortened | Date de naissance
+fr | 320-200 | setup-child.leave-dialog | wordBroken | Revenir à l’écran de connexion ?
+fr | 320-200 | setup-done | wordBroken | Configuration du téléphone
+fr | 320-200 | setup-done | wordBroken | Terminer la configuration de l’appareil de Maya
+fr | 320-200 | setup-done.how-dialog | boxTooSmall | Ouvrez OSRA Kids sur l’appareil de Maya et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.
+fr | 320-200 | setup-done.steps-left | wordBroken | Configuration du téléphone
+fr | 320-200 | setup-done.steps-left | wordBroken | Terminer la configuration de l’appareil de Omar
+fr | 320-200 | setup-monitoring | shortened | Applications sociales
+fr | 320-200 | setup-monitoring | shortened | Facebook Lite
+fr | 320-200 | setup-monitoring | shortened | Messenger
+fr | 320-200 | setup-monitoring | wordBroken | Commentaires et chats
+fr | 320-200 | setup-monitoring | wordBroken | Recherches dans d’autres applications
+fr | 320-200 | setup-pair | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
+fr | 320-200 | sign-in | shortened | Adresse électronique
+fr | 320-200 | verify-email | shortened | Confirmez votre e-mail
+fr | 390-100 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
+fr | 390-100 | alerts | shortened | Le téléphone de Omar utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.
+fr | 390-100 | child-searches.details-sheet | shortened | Recherche : "made-up search about feeling very sad"
+fr | 390-100 | mfa-recovery-codes | shortened | Sauvegardez vos codes de récupération
+fr | 390-100 | mfa-recovery-codes.leave-dialog | shortened | Sauvegardez vos codes de récupération
+fr | 390-100 | mfa-reset-approve | shortened | Approuver une demande de réinitialisation
+fr | 390-100 | mfa-reset-request | shortened | Réinitialiser la vérification en deux étapes
+fr | 390-100 | mfa-set-up | shortened | Configurer la vérification en deux étapes
+fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
+fr | 390-100 | settings-password | shortened | Saisissez à nouveau le nouveau mot de passe
+fr | 390-100 | settings.time-zone-sheet | shortened | Recherche de ville ou de décalage (par exemple Dubaï, +#)
+fr | 390-100 | setup-pair | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.paired | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.pending | shortened | Connectez le téléphone de Maya
+id | 320-200 | alert-access | wordBroken | Maya meminta izin menggunakan roblox
+id | 320-200 | alert-search | wordBroken | Kemungkinan risiko menyakiti diri
+id | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
+id | 320-200 | alert-social | wordBroken | # pesan mengkhawatirkan di WhatsApp
+id | 320-200 | alert-social.block-dialog | wordBroken | Bantu Maya memblokir Unknown number
+id | 320-200 | alerts | shortened | Anak Anda telah mencapai batas waktu layar.
+id | 320-200 | alerts | shortened | Discord dibuka untuk pertama kali di ponsel Maya.
+id | 320-200 | alerts | shortened | Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.
+id | 320-200 | alerts | shortened | Lokasi anak Anda berubah di sekitar tempat tersimpan.
+id | 320-200 | alerts | shortened | Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.
+id | 320-200 | alerts | shortened | Pencarian yang mengkhawatirkan dilakukan di Google.
+id | 320-200 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
+id | 320-200 | alerts | shortened | Ponsel Omar menggunakan OSRA Kids versi lama. Versi lama tetap melindungi sementara ini.
+id | 320-200 | alerts | shortened | VPN yang dapat melewati perlindungan OSRA terdeteksi.
+id | 320-200 | alerts | wordBroken | Peringatan
+id | 320-200 | alerts | wordBroken | Permintaan
+id | 320-200 | alerts-requests | shortened | Maya meminta izin menggunakan roblox
+id | 320-200 | alerts-requests | wordBroken | Peringatan
+id | 320-200 | alerts-requests | wordBroken | Permintaan
+id | 320-200 | alerts.none | wordBroken | Peringatan
+id | 320-200 | alerts.none | wordBroken | Permintaan
+id | 320-200 | child | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
+id | 320-200 | child | wordBroken | Pemantauan sosial
+id | 320-200 | child | wordBroken | Persetujuan orang tua
+id | 320-200 | child-consent-revoke | shortened | Ketik Maya untuk mengonfirmasi
+id | 320-200 | child-consent.give-dialog | wordBroken | Berikan persetujuan lagi
+id | 320-200 | child-pair | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.approved | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.denied | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.expired | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-reports | boxTooSmall | # hal mengkhawatirkan
+id | 320-200 | child-reports | wordBroken | Pencarian YouTube diwajibkan menggunakan SafeSearch
+id | 320-200 | child-reports.iphone | boxTooSmall | # hal mengkhawatirkan
+id | 320-200 | child-reports.iphone | wordBroken | Pencarian YouTube diwajibkan menggunakan SafeSearch
+id | 320-200 | child-rules.app-picker | boxTooSmall | Tampilkan aplikasi sistem
+id | 320-200 | child-rules.app-picker | hidden | Aplikasi terpasang
+id | 320-200 | child-rules.app-picker | hidden | Maya
+id | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+id | 320-200 | child-rules.app-picker | wordBroken | messenger
+id | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+id | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
+id | 320-200 | child-rules.routines-tab | wordBroken | Homework
+id | 320-200 | child-searches | shortened | Google · # mnt lalu
+id | 320-200 | child-searches | shortened | Keamanan pencarian
+id | 320-200 | child-searches | shortened | YouTube · # hari lalu
+id | 320-200 | child-searches.details-sheet | hidden | # # # #.#.#
+id | 320-200 | child-searches.details-sheet | hidden | Kritis
+id | 320-200 | child-searches.details-sheet | overflow | Google
+id | 320-200 | child-searches.details-sheet | overflow | Konten terdekripsi
+id | 320-200 | child-searches.details-sheet | shortened | Pencarian: "made-up search about feeling very sad"
+id | 320-200 | child-social | shortened | Unknown number
+id | 320-200 | child-social | wordBroken | Mengkhawatirkan
+id | 320-200 | child-social | wordBroken | Tidak mengkhawatirkan
+id | 320-200 | child-social.message-sheet | boxTooSmall | Pendekatan manipulatif
+id | 320-200 | child-social.message-sheet | hidden | # # # #.#.#
+id | 320-200 | child-social.message-sheet | hidden | Kritis
+id | 320-200 | child-social.message-sheet | overflow | Konten terdekripsi
+id | 320-200 | child-social.message-sheet | overflow | WhatsApp
+id | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+id | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+id | 320-200 | child-web-filter | wordBroken | Menyakiti diri sendiri
+id | 320-200 | child-web-filter | wordBroken | Pembajakan
+id | 320-200 | child-web-filter | wordBroken | Ujaran kebencian
+id | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+id | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+id | 320-200 | child-web-filter.iphone | wordBroken | Menyakiti diri sendiri
+id | 320-200 | child-web-filter.iphone | wordBroken | Pembajakan
+id | 320-200 | child-web-filter.iphone | wordBroken | Ujaran kebencian
+id | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Perlindungan yang disarankan
+id | 320-200 | child.alerts-tab | shortened | Aplikasi baru digunakan untuk pertama kali
+id | 320-200 | child.alerts-tab | shortened | Kemungkinan risiko menyakiti diri
+id | 320-200 | child.alerts-tab | shortened | Layanan bantuan atau krisis dikunjungi
+id | 320-200 | child.alerts-tab | shortened | Maya meminta izin menggunakan roblox
+id | 320-200 | child.alerts-tab | shortened | Percobaan buka situs diblokir
+id | 320-200 | child.alerts-tab | wordBroken | # pesan mengkhawatirkan di WhatsApp
+id | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+id | 320-200 | child.birth-date-missing | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
+id | 320-200 | child.birth-date-missing | wordBroken | Pemantauan sosial
+id | 320-200 | child.birth-date-missing | wordBroken | Persetujuan orang tua
+id | 320-200 | child.iphone-only | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
+id | 320-200 | child.iphone-only | wordBroken | Games
+id | 320-200 | child.iphone-only | wordBroken | Pemantauan sosial
+id | 320-200 | child.iphone-only | wordBroken | Persetujuan orang tua
+id | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
+id | 320-200 | child.needs-attention | shortened | Terbaru: Kunci · Dikonfirmasi oleh perangkat · # # # #.#
+id | 320-200 | child.needs-attention | wordBroken | Games
+id | 320-200 | child.needs-attention | wordBroken | Pemantauan sosial
+id | 320-200 | child.needs-attention | wordBroken | Persetujuan orang tua
+id | 320-200 | child.social-tab | shortened | Unknown number
+id | 320-200 | child.social-tab | wordBroken | Mengkhawatirkan
+id | 320-200 | child.social-tab | wordBroken | Tidak mengkhawatirkan
+id | 320-200 | create-account | boxTooSmall | Amerika Serikat
+id | 320-200 | family | wordBroken | Nadia Rahman
+id | 320-200 | family | wordBroken | sesama orang tua · Peringatan, Lokasi, Sosial
+id | 320-200 | family.invite-dialog | boxTooSmall | Rekan orang tua
+id | 320-200 | family.invite-dialog | wordBroken | Peringatan
+id | 320-200 | forgot-password | shortened | Atur ulang kata sandi Anda
+id | 320-200 | home.alerts-tab | shortened | Aplikasi baru digunakan untuk pertama kali
+id | 320-200 | home.alerts-tab | shortened | Kemungkinan risiko menyakiti diri
+id | 320-200 | home.alerts-tab | shortened | Layanan bantuan atau krisis dikunjungi
+id | 320-200 | home.alerts-tab | shortened | Maya meminta izin menggunakan roblox
+id | 320-200 | home.alerts-tab | shortened | Pembaruan OSRA Kids tidak dipasang
+id | 320-200 | home.alerts-tab | shortened | Percobaan buka situs diblokir
+id | 320-200 | home.alerts-tab | wordBroken | # pesan mengkhawatirkan di WhatsApp
+id | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+id | 320-200 | home.family-tab | wordBroken | sesama orang tua · Peringatan, Lokasi, Sosial
+id | 320-200 | map | shortened | Alamat tidak tersedia
+id | 320-200 | map.add-place-dialog | shortened | Label (mis. Sekolah)
+id | 320-200 | map.new-place-dialog | shortened | Label (mis. Sekolah)
+id | 320-200 | mfa-recovery-codes | shortened | Simpan kode pemulihan Anda
+id | 320-200 | mfa-recovery-codes.leave-dialog | shortened | Simpan kode pemulihan Anda
+id | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Keluar tanpa menyimpan?
+id | 320-200 | mfa-reset-approve | shortened | Setujui permintaan pengaturan ulang
+id | 320-200 | mfa-reset-approve.decline-dialog | wordBroken | Tolak permintaan ini?
+id | 320-200 | mfa-reset-code | shortened | Masukkan kode pengaturan ulang
+id | 320-200 | mfa-reset-request | shortened | Atur ulang verifikasi dua langkah
+id | 320-200 | mfa-reset-waiting.awaitingMailbox | shortened | Pengaturan ulang berlangsung
+id | 320-200 | mfa-reset-waiting.awaitingWitness | shortened | Pengaturan ulang berlangsung
+id | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Selesaikan pengaturan ulang
+id | 320-200 | mfa-reset-waiting.window | shortened | Pengaturan ulang berlangsung
+id | 320-200 | mfa-set-up | shortened | Atur verifikasi dua langkah
+id | 320-200 | phone-number | shortened | Verifikasi nomor telepon Anda
+id | 320-200 | phone-number.change | shortened | Ubah nomor telepon Anda
+id | 320-200 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
+id | 320-200 | settings-delete-account | shortened | Penghapusan tidak dapat dibatalkan.
+id | 320-200 | settings-mfa.confirm-dialog | shortened | Kode autentikator
+id | 320-200 | settings-mfa.confirm-dialog | wordBroken | Konfirmasi identitas Anda
+id | 320-200 | settings-mfa.confirm-dialog-password-only | wordBroken | Konfirmasi identitas Anda
+id | 320-200 | settings-notifications | wordBroken | Bersuara
+id | 320-200 | settings-notifications | wordBroken | Konten mengkhawatirkan
+id | 320-200 | settings-notifications | wordBroken | Permintaan pasang aplikasi
+id | 320-200 | settings-notifications | wordBroken | Perundungan
+id | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan menerima notifikasi untuk peringatan ini. Peringatan tetap akan muncul di Peringatan.
+id | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Nonaktifkan notifikasi untuk Menyakiti diri sendiri?
+id | 320-200 | settings-password | shortened | Kata sandi baru
+id | 320-200 | settings-password | shortened | Kata sandi saat ini
+id | 320-200 | settings-password | shortened | Ketik lagi kata sandi baru
+id | 320-200 | settings-privacy | wordBroken | Peringatan
+id | 320-200 | settings-privacy | wordBroken | Uni Eropa (Frankfurt, Jerman)
+id | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda harus masuk kembali di setiap perangkat yang menggunakan akun Anda, termasuk perangkat ini.
+id | 320-200 | settings.sign-out-everywhere-dialog | wordBroken | Keluar dari semua perangkat?
+id | 320-200 | settings.time-zone-sheet | shortened | Cari kota atau selisih waktu (misalnya Dubai, +#)
+id | 320-200 | setup-done.how-dialog | boxTooSmall | Buka OSRA Kids di perangkat Maya dan izinkan setiap item di sana. Layar ini diperbarui otomatis saat setiap item dikonfirmasi.
+id | 320-200 | setup-done.how-dialog | wordBroken | Selesaikan langkah ini di perangkat Maya
+id | 320-200 | setup-monitoring | shortened | Facebook Lite
+id | 320-200 | setup-monitoring | shortened | Messenger
+id | 320-200 | setup-pair | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.no-longer-available | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.paired | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
+id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
+id | 320-200 | verify-email | shortened | Konfirmasi email Anda
+id | 390-100 | alert-social | wordBroken | Mengkhawatirkan
+id | 390-100 | alert-social | wordBroken | Tidak mengkhawatirkan
+id | 390-100 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
+id | 390-100 | child-searches.details-sheet | shortened | Pencarian: "made-up search about feeling very sad"
+id | 390-100 | mfa-reset-approve | shortened | Setujui permintaan pengaturan ulang
+id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
+id | 390-100 | settings.time-zone-sheet | shortened | Cari kota atau selisih waktu (misalnya Dubai, +#)
+ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
+ms | 320-200 | alert-search | wordBroken | Kemungkinan risiko mencederakan diri
+ms | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
+ms | 320-200 | alert-social | wordBroken | # mesej membimbangkan di WhatsApp
+ms | 320-200 | alerts | shortened | Anak anda telah mencapai had masa skrin.
+ms | 320-200 | alerts | shortened | Carian yang membimbangkan telah dibuat pada Google.
+ms | 320-200 | alerts | shortened | Discord telah dibuka buat kali pertama pada telefon Maya.
+ms | 320-200 | alerts | shortened | Lokasi anak anda berubah di sekitar tempat disimpan.
+ms | 320-200 | alerts | shortened | Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.
+ms | 320-200 | alerts | shortened | Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.
+ms | 320-200 | alerts | shortened | Telefon Omar masih mempunyai # langkah persediaan lagi selepas # minit: Perkhidmatan kebolehcapaian, Bateri: tidak terhad.
+ms | 320-200 | alerts | shortened | Telefon Omar menggunakan OSRA Kids versi lama. Versi lama terus melindungi buat masa ini.
+ms | 320-200 | alerts | shortened | VPN yang mungkin memintas perlindungan OSRA telah dikesan.
+ms | 320-200 | alerts | wordBroken | Permintaan
+ms | 320-200 | alerts-requests | shortened | Maya meminta untuk menggunakan roblox
+ms | 320-200 | alerts-requests | shortened | Permintaan pemasangan apl
+ms | 320-200 | alerts-requests | wordBroken | Permintaan
+ms | 320-200 | alerts.none | wordBroken | Permintaan
+ms | 320-200 | child | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
+ms | 320-200 | child | wordBroken | Pemantauan sosial
+ms | 320-200 | child | wordBroken | Persetujuan ibu bapa
+ms | 320-200 | child-commands | shortened | Penghantaran perintah
+ms | 320-200 | child-consent-revoke | shortened | Nama mestilah sepadan.
+ms | 320-200 | child-consent-revoke | shortened | Taip Maya untuk mengesahkan
+ms | 320-200 | child-consent-revoke | shortened | Tarik balik persetujuan?
+ms | 320-200 | child-consent.give-dialog | wordBroken | Berikan persetujuan semula
+ms | 320-200 | child-pair | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.approved | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.denied | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.denied | wordBroken | Ditolak. Cipta kod baharu untuk menggandingkan telefon.
+ms | 320-200 | child-pair.expired | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.paired | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
+ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-rules.app-picker | boxTooSmall | Tunjukkan apl sistem
+ms | 320-200 | child-rules.app-picker | hidden | Apl dipasang
+ms | 320-200 | child-rules.app-picker | hidden | Maya
+ms | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+ms | 320-200 | child-rules.app-picker | wordBroken | messenger
+ms | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+ms | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
+ms | 320-200 | child-rules.routines-tab | wordBroken | Homework
+ms | 320-200 | child-screen-time | wordBroken | Hari persekolahan
+ms | 320-200 | child-searches | overflow | Lihat butiran peti simpanan
+ms | 320-200 | child-searches | shortened | Google · # min lalu
+ms | 320-200 | child-searches | shortened | Keselamatan carian
+ms | 320-200 | child-searches | shortened | YouTube · # hari lalu
+ms | 320-200 | child-searches.details-sheet | hidden | # # # #:#:#
+ms | 320-200 | child-searches.details-sheet | hidden | Kritikal
+ms | 320-200 | child-searches.details-sheet | hidden | Salin
+ms | 320-200 | child-searches.details-sheet | overflow | Google
+ms | 320-200 | child-searches.details-sheet | overflow | Kandungan dinyahsulit
+ms | 320-200 | child-searches.details-sheet | shortened | Carian: "made-up search about feeling very sad"
+ms | 320-200 | child-searches.details-sheet | wordBroken | Cara membincangkan perkara ini
+ms | 320-200 | child-social | shortened | Nombor telefon
+ms | 320-200 | child-social | shortened | Unknown number
+ms | 320-200 | child-social | wordBroken | Membimbangkan
+ms | 320-200 | child-social | wordBroken | Tidak membimbangkan
+ms | 320-200 | child-social.message-sheet | hidden | # # # #:#:#
+ms | 320-200 | child-social.message-sheet | hidden | Kritikal
+ms | 320-200 | child-social.message-sheet | hidden | Salin
+ms | 320-200 | child-social.message-sheet | overflow | Kandungan dinyahsulit
+ms | 320-200 | child-social.message-sheet | overflow | WhatsApp
+ms | 320-200 | child-social.message-sheet | wordBroken | Cara membincangkan perkara ini
+ms | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+ms | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+ms | 320-200 | child-web-filter | wordBroken | Bot sembang AI
+ms | 320-200 | child-web-filter | wordBroken | Cetak rompak
+ms | 320-200 | child-web-filter | wordBroken | Keganasan
+ms | 320-200 | child-web-filter | wordBroken | Keselamatan carian
+ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter | wordBroken | Mencederakan diri
+ms | 320-200 | child-web-filter | wordBroken | Sembang
+ms | 320-200 | child-web-filter | wordBroken | Sembang rawak
+ms | 320-200 | child-web-filter | wordBroken | Ucapan kebencian
+ms | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+ms | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+ms | 320-200 | child-web-filter.iphone | wordBroken | Bot sembang AI
+ms | 320-200 | child-web-filter.iphone | wordBroken | Cetak rompak
+ms | 320-200 | child-web-filter.iphone | wordBroken | Keganasan
+ms | 320-200 | child-web-filter.iphone | wordBroken | Keselamatan carian
+ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
+ms | 320-200 | child-web-filter.iphone | wordBroken | Mencederakan diri
+ms | 320-200 | child-web-filter.iphone | wordBroken | Sembang
+ms | 320-200 | child-web-filter.iphone | wordBroken | Sembang rawak
+ms | 320-200 | child-web-filter.iphone | wordBroken | Ucapan kebencian
+ms | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Perlindungan disyorkan
+ms | 320-200 | child.alerts-tab | shortened | Apl baharu digunakan buat kali pertama
+ms | 320-200 | child.alerts-tab | shortened | Cubaan mengakses laman disekat
+ms | 320-200 | child.alerts-tab | shortened | Kemungkinan risiko mencederakan diri
+ms | 320-200 | child.alerts-tab | shortened | Maya meminta untuk menggunakan roblox
+ms | 320-200 | child.alerts-tab | shortened | Perkhidmatan bantuan atau krisis dilawati
+ms | 320-200 | child.alerts-tab | shortened | Permintaan pemasangan apl
+ms | 320-200 | child.alerts-tab | wordBroken | # mesej membimbangkan di WhatsApp
+ms | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+ms | 320-200 | child.birth-date-missing | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
+ms | 320-200 | child.birth-date-missing | wordBroken | Pemantauan sosial
+ms | 320-200 | child.birth-date-missing | wordBroken | Persetujuan ibu bapa
+ms | 320-200 | child.iphone-only | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
+ms | 320-200 | child.iphone-only | wordBroken | Games
+ms | 320-200 | child.iphone-only | wordBroken | Pemantauan sosial
+ms | 320-200 | child.iphone-only | wordBroken | Persetujuan ibu bapa
+ms | 320-200 | child.location-tab | shortened | Alamat tidak tersedia
+ms | 320-200 | child.needs-attention | shortened | Terkini: Kunci · Disahkan oleh peranti · # # # #:#
+ms | 320-200 | child.needs-attention | wordBroken | Games
+ms | 320-200 | child.needs-attention | wordBroken | Pemantauan sosial
+ms | 320-200 | child.needs-attention | wordBroken | Persetujuan ibu bapa
+ms | 320-200 | child.social-tab | shortened | Nombor telefon
+ms | 320-200 | child.social-tab | shortened | Unknown number
+ms | 320-200 | child.social-tab | wordBroken | Membimbangkan
+ms | 320-200 | child.social-tab | wordBroken | Tidak membimbangkan
+ms | 320-200 | child.wind-down-dialog | wordBroken | Persediaan tidur
+ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
+ms | 320-200 | family | wordBroken | Nadia Rahman
+ms | 320-200 | family.invite-dialog | boxTooSmall | Ibu bapa bersama
+ms | 320-200 | forgot-password | shortened | Tetapkan semula kata laluan anda
+ms | 320-200 | home | shortened | Tunjukkan pada peta
+ms | 320-200 | home.alerts-tab | shortened | Apl baharu digunakan buat kali pertama
+ms | 320-200 | home.alerts-tab | shortened | Cubaan mengakses laman disekat
+ms | 320-200 | home.alerts-tab | shortened | Kemas kini OSRA Kids tidak dipasang
+ms | 320-200 | home.alerts-tab | shortened | Kemungkinan risiko mencederakan diri
+ms | 320-200 | home.alerts-tab | shortened | Maya meminta untuk menggunakan roblox
+ms | 320-200 | home.alerts-tab | shortened | Perkhidmatan bantuan atau krisis dilawati
+ms | 320-200 | home.alerts-tab | shortened | Permintaan pemasangan apl
+ms | 320-200 | home.alerts-tab | wordBroken | # mesej membimbangkan di WhatsApp
+ms | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+ms | 320-200 | home.phone-not-paired | shortened | Tunjukkan pada peta
+ms | 320-200 | home.reset-request | shortened | Tunjukkan pada peta
+ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
+ms | 320-200 | home.time-zone-question | shortened | Tunjukkan pada peta
+ms | 320-200 | map | shortened | Alamat tidak tersedia
+ms | 320-200 | map.add-place-dialog | shortened | Label (cth. Sekolah)
+ms | 320-200 | map.new-place-dialog | shortened | Label (cth. Sekolah)
+ms | 320-200 | mfa-recovery-codes | shortened | Simpan kod pemulihan anda
+ms | 320-200 | mfa-recovery-codes.leave-dialog | shortened | Simpan kod pemulihan anda
+ms | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Keluar tanpa menyimpan?
+ms | 320-200 | mfa-reset-approve | shortened | Luluskan permintaan penetapan semula
+ms | 320-200 | mfa-reset-approve.decline-dialog | wordBroken | Tolak permintaan ini?
+ms | 320-200 | mfa-reset-code | shortened | Masukkan kod penetapan semula
+ms | 320-200 | mfa-reset-request | shortened | Tetapkan semula pengesahan dua langkah
+ms | 320-200 | mfa-reset-waiting.awaitingMailbox | shortened | Penetapan semula sedang berjalan
+ms | 320-200 | mfa-reset-waiting.awaitingWitness | shortened | Penetapan semula sedang berjalan
+ms | 320-200 | mfa-reset-waiting.finish-dialog | shortened | Kata laluan
+ms | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Selesaikan penetapan semula
+ms | 320-200 | mfa-reset-waiting.window | shortened | Penetapan semula sedang berjalan
+ms | 320-200 | mfa-set-up | shortened | Sediakan pengesahan dua langkah
+ms | 320-200 | phone-number | shortened | Sahkan nombor telefon anda
+ms | 320-200 | phone-number.change | shortened | Tukar nombor telefon anda
+ms | 320-200 | settings | wordBroken | Pemberitahuan amaran
+ms | 320-200 | settings-delete-account | shortened | Pemadaman tidak boleh dibuat asal.
+ms | 320-200 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
+ms | 320-200 | settings-digests | wordBroken | Jam penghantaran
+ms | 320-200 | settings-digests | wordBroken | Pemberitahuan tolak
+ms | 320-200 | settings-mfa | shortened | Pengesahan dua langkah
+ms | 320-200 | settings-mfa.confirm-dialog | shortened | Kata laluan
+ms | 320-200 | settings-mfa.confirm-dialog | shortened | Kod pengesah
+ms | 320-200 | settings-mfa.confirm-dialog-password-only | shortened | Kata laluan
+ms | 320-200 | settings-mfa.on | shortened | Pengesahan dua langkah
+ms | 320-200 | settings-notifications | wordBroken | Kandungan membimbangkan
+ms | 320-200 | settings-notifications | wordBroken | Keselamatan sosial
+ms | 320-200 | settings-notifications | wordBroken | Mencederakan diri
+ms | 320-200 | settings-notifications | wordBroken | Pengantunan
+ms | 320-200 | settings-notifications | wordBroken | Perkhidmatan bantuan dan krisis
+ms | 320-200 | settings-notifications | wordBroken | Permintaan pemasangan apl
+ms | 320-200 | settings-notifications | wordBroken | Tiada pemberitahuan. Ditunjukkan dalam Amaran sahaja
+ms | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Anda tidak akan mendapat pemberitahuan untuk amaran ini. Ia masih akan dipaparkan dalam Amaran.
+ms | 320-200 | settings-notifications.turn-off-dialog | wordBroken | Matikan pemberitahuan untuk Mencederakan diri?
+ms | 320-200 | settings-password | shortened | Kata laluan baharu
+ms | 320-200 | settings-password | shortened | Kata laluan semasa
+ms | 320-200 | settings-password | shortened | Taip semula kata laluan baharu
+ms | 320-200 | settings-privacy | wordBroken | Bahagian mesej dibenderakan
+ms | 320-200 | settings-privacy | wordBroken | Kesatuan Eropah (Frankfurt, Jerman)
+ms | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Anda perlu log masuk semula pada setiap peranti yang menggunakan akaun anda, termasuk peranti ini.
+ms | 320-200 | settings.time-zone-sheet | shortened | Cari bandar atau ofset (contohnya Kuala Lumpur, +#)
+ms | 320-200 | setup-done.how-dialog | boxTooSmall | Buka OSRA Kids pada peranti Maya dan benarkan setiap item di sana. Skrin ini dikemas kini secara automatik apabila setiap item disahkan.
+ms | 320-200 | setup-done.how-dialog | wordBroken | Lengkapkan langkah ini pada peranti Maya
+ms | 320-200 | setup-done.not-paired | wordBroken | Anak anda telah ditambah, tetapi telefon mereka belum digandingkan lagi. Anda boleh menggandingkannya pada bila-bila masa daripada papan pemuka.
+ms | 320-200 | setup-monitoring | shortened | Facebook Lite
+ms | 320-200 | setup-monitoring | shortened | Messenger
+ms | 320-200 | setup-pair | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.no-longer-available | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.not-yet-available | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
+ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
+ms | 390-100 | alert-social | wordBroken | Membimbangkan
+ms | 390-100 | alert-social | wordBroken | Tidak membimbangkan
+ms | 390-100 | alerts | shortened | Telefon Omar masih mempunyai # langkah persediaan lagi selepas # minit: Perkhidmatan kebolehcapaian, Bateri: tidak terhad.
+ms | 390-100 | child-searches.details-sheet | shortened | Carian: "made-up search about feeling very sad"
+ms | 390-100 | mfa-reset-approve | shortened | Luluskan permintaan penetapan semula
+ms | 390-100 | mfa-reset-request | shortened | Tetapkan semula pengesahan dua langkah
+ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
+ms | 390-100 | settings.time-zone-sheet | shortened | Cari bandar atau ofset (contohnya Kuala Lumpur, +#)
+tr | 320-200 | alert-access | wordBroken | Maya, roblox uygulamasını kullanmak istiyor
+tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
+tr | 320-200 | alert-social | wordBroken | WhatsApp uygulamasında # endişe verici mesaj
+tr | 320-200 | alert-update | wordBroken | OSRA Kids güncellemesi yüklenmedi
+tr | 320-200 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
+tr | 320-200 | alerts | shortened | Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.
+tr | 320-200 | alerts | shortened | Discord, Maya adlı çocuğunuzun telefonunda ilk kez açıldı.
+tr | 320-200 | alerts | shortened | Google üzerinde endişe verici bir arama yapıldı.
+tr | 320-200 | alerts | shortened | OSRA korumasını atlatabilecek bir VPN algılandı.
+tr | 320-200 | alerts | shortened | Omar telefonu eski bir OSRA Kids sürümünde. Mevcut sürüm bu sırada korumaya devam eder.
+tr | 320-200 | alerts | shortened | Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.
+tr | 320-200 | alerts | shortened | Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.
+tr | 320-200 | alerts-requests | shortened | Maya, roblox uygulamasını kullanmak istiyor
+tr | 320-200 | child | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
+tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
+tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
+tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.approved | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-rules.app-picker | boxTooSmall | Sistem uygulamalarını göster
+tr | 320-200 | child-rules.app-picker | hidden | Maya
+tr | 320-200 | child-rules.app-picker | hidden | Yüklü uygulamalar
+tr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+tr | 320-200 | child-rules.app-picker | wordBroken | messenger
+tr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+tr | 320-200 | child-rules.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
+tr | 320-200 | child-rules.routine-dialog | wordBroken | Çocuğun uygulamalarından seç
+tr | 320-200 | child-rules.routines-tab | wordBroken | Homework
+tr | 320-200 | child-rules.time-dialog | shortened | Dakika
+tr | 320-200 | child-searches | overflow | Kasa ayrıntılarını görüntüle
+tr | 320-200 | child-searches | shortened | Google · # dk önce
+tr | 320-200 | child-searches | shortened | YouTube · # gün önce
+tr | 320-200 | child-searches.details-sheet | hidden | # # # #:#:#
+tr | 320-200 | child-searches.details-sheet | hidden | Kopyala
+tr | 320-200 | child-searches.details-sheet | hidden | Kritik
+tr | 320-200 | child-searches.details-sheet | overflow | Google
+tr | 320-200 | child-searches.details-sheet | overflow | Şifresi çözülmüş içerik
+tr | 320-200 | child-searches.details-sheet | shortened | Arama: "made-up search about feeling very sad"
+tr | 320-200 | child-social | shortened | Telefon numarası
+tr | 320-200 | child-social | shortened | Unknown number
+tr | 320-200 | child-social | wordBroken | Diğer uygulamalardaki aramalar
+tr | 320-200 | child-social.message-sheet | hidden | # # # #:#:#
+tr | 320-200 | child-social.message-sheet | hidden | Kopyala
+tr | 320-200 | child-social.message-sheet | hidden | Kritik
+tr | 320-200 | child-social.message-sheet | overflow | WhatsApp
+tr | 320-200 | child-social.message-sheet | overflow | Şifresi çözülmüş içerik
+tr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+tr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+tr | 320-200 | child-web-filter | wordBroken | Pornografi
+tr | 320-200 | child-web-filter | wordBroken | Rastgele sohbet
+tr | 320-200 | child-web-filter | wordBroken | Uygunsuz sosyal medya
+tr | 320-200 | child-web-filter | wordBroken | Uyuşturucu
+tr | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+tr | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+tr | 320-200 | child-web-filter.iphone | wordBroken | Pornografi
+tr | 320-200 | child-web-filter.iphone | wordBroken | Rastgele sohbet
+tr | 320-200 | child-web-filter.iphone | wordBroken | Uygunsuz sosyal medya
+tr | 320-200 | child-web-filter.iphone | wordBroken | Uyuşturucu
+tr | 320-200 | child.alerts-tab | shortened | Bir yardım veya kriz hizmeti ziyaret edildi
+tr | 320-200 | child.alerts-tab | shortened | Engelli siteye erişim denemesi
+tr | 320-200 | child.alerts-tab | shortened | Maya, roblox uygulamasını kullanmak istiyor
+tr | 320-200 | child.alerts-tab | shortened | Olası kendine zarar verme riski
+tr | 320-200 | child.alerts-tab | shortened | WhatsApp uygulamasında # endişe verici mesaj
+tr | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+tr | 320-200 | child.birth-date-missing | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
+tr | 320-200 | child.iphone-only | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
+tr | 320-200 | child.iphone-only | wordBroken | Games
+tr | 320-200 | child.location-tab | shortened | Adres kullanılamıyor
+tr | 320-200 | child.needs-attention | shortened | Son komut: Kilitle · Cihaz tarafından onaylandı · # # # #:#
+tr | 320-200 | child.needs-attention | wordBroken | Games
+tr | 320-200 | child.social-tab | shortened | Telefon numarası
+tr | 320-200 | child.social-tab | shortened | Unknown number
+tr | 320-200 | child.social-tab | wordBroken | Diğer uygulamalardaki aramalar
+tr | 320-200 | create-account | boxTooSmall | Amerika Birleşik Devletleri
+tr | 320-200 | family | wordBroken | Nadia Rahman
+tr | 320-200 | family.invite-dialog | boxTooSmall | Ortak ebeveyn
+tr | 320-200 | home.alerts-tab | shortened | Bir yardım veya kriz hizmeti ziyaret edildi
+tr | 320-200 | home.alerts-tab | shortened | Engelli siteye erişim denemesi
+tr | 320-200 | home.alerts-tab | shortened | Korumaya müdahale edildi
+tr | 320-200 | home.alerts-tab | shortened | Maya, roblox uygulamasını kullanmak istiyor
+tr | 320-200 | home.alerts-tab | shortened | OSRA Kids güncellemesi yüklenmedi
+tr | 320-200 | home.alerts-tab | shortened | Olası kendine zarar verme riski
+tr | 320-200 | home.alerts-tab | shortened | WhatsApp uygulamasında # endişe verici mesaj
+tr | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+tr | 320-200 | map | shortened | Adres kullanılamıyor
+tr | 320-200 | map.add-place-dialog | shortened | Etiket (örn. Okul)
+tr | 320-200 | map.new-place-dialog | shortened | Etiket (örn. Okul)
+tr | 320-200 | mfa-recovery-codes | shortened | Kurtarma kodlarınızı kaydedin
+tr | 320-200 | mfa-recovery-codes.leave-dialog | shortened | Kurtarma kodlarınızı kaydedin
+tr | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
+tr | 320-200 | mfa-reset-approve | shortened | Sıfırlama isteğini onaylayın
+tr | 320-200 | mfa-reset-approve.decline-dialog | wordBroken | Bu istek reddedilsin mi?
+tr | 320-200 | mfa-reset-request | shortened | İki adımlı doğrulamayı sıfırla
+tr | 320-200 | mfa-reset-waiting.finish-dialog | wordBroken | Sıfırlamayı tamamlayın
+tr | 320-200 | mfa-set-up | shortened | İki adımlı doğrulamayı kurun
+tr | 320-200 | phone-number | shortened | Telefon numaranızı doğrulayın
+tr | 320-200 | phone-number.change | shortened | Telefon numaranızı değiştirin
+tr | 320-200 | settings-about | shortened | Bu uygulama hakkında
+tr | 320-200 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
+tr | 320-200 | settings-delete-account | shortened | Silme işlemi geri alınamaz.
+tr | 320-200 | settings-mfa.confirm-dialog | shortened | Kimlik doğrulama kodu
+tr | 320-200 | settings-notifications | wordBroken | OSRA Kids güncellemesi
+tr | 320-200 | settings-notifications | wordBroken | Sessiz; bildirimlerinizde görünür
+tr | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | Bu uyarılar için bildirim almazsınız. Uyarılar bölümünde görünmeye devam ederler.
+tr | 320-200 | settings-password | shortened | Yeni şifreyi tekrar yazın
+tr | 320-200 | settings-privacy | wordBroken | Aile verilerinizin kopyasını alın
+tr | 320-200 | settings-privacy | wordBroken | Avrupa Birliği (Frankfurt, Almanya)
+tr | 320-200 | settings-privacy | wordBroken | Saklandığı yer
+tr | 320-200 | settings-privacy | wordBroken | İşaretlenen mesaj bölümleri
+tr | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | Bu cihaz dahil olmak üzere hesabınızı kullanan her cihazda yeniden giriş yapmanız gerekir.
+tr | 320-200 | settings.sign-out-everywhere-dialog | wordBroken | Tüm cihazlardan çıkış yapılsın mı?
+tr | 320-200 | settings.time-zone-sheet | shortened | Şehir veya saat farkı arayın (örneğin Dubai, +#)
+tr | 320-200 | setup-done.how-dialog | boxTooSmall | Maya adlı çocuğunuzun cihazında OSRA Kids'i açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.
+tr | 320-200 | setup-done.how-dialog | wordBroken | Bu adımları Maya adlı çocuğunuzun cihazında tamamlayın
+tr | 320-200 | setup-monitoring | shortened | Facebook Lite
+tr | 320-200 | setup-monitoring | shortened | Messenger
+tr | 320-200 | setup-monitoring | shortened | Sosyal uygulamalar
+tr | 320-200 | setup-monitoring | wordBroken | Diğer uygulamalardaki aramalar
+tr | 320-200 | setup-pair | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.no-longer-available | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.not-yet-available | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
+tr | 390-100 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
+tr | 390-100 | child-searches.details-sheet | shortened | Arama: "made-up search about feeling very sad"
+tr | 390-100 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
+tr | 390-100 | settings.time-zone-sheet | shortened | Şehir veya saat farkı arayın (örneğin Dubai, +#)
+ur | 320-200 | alerts | shortened | # منٹ بعد بھی Omar کے فون کے سیٹ اپ کے # مراحل باقی ہیں: رسائی کی سہولت، بیٹری: بغیر پابندی۔
+ur | 320-200 | alerts | shortened | Maya کے فون پر Discord پہلی بار کھولی گئی۔
+ur | 320-200 | alerts | shortened | Omar کا فون OSRA Kids کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔
+ur | 320-200 | alerts | shortened | آپ کے بچے نے اسکرین ٹائم کی حد پوری کر لی ہے۔
+ur | 320-200 | alerts | shortened | ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔
+ur | 320-200 | alerts | shortened | سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔
+ur | 320-200 | alerts | shortened | محفوظ شدہ مقام کے قریب آپ کے بچے کی لوکیشن تبدیل ہوئی۔
+ur | 320-200 | alerts | shortened | کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔
+ur | 320-200 | alerts-requests | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
+ur | 320-200 | child | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
+ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹائپ کریں
+ur | 320-200 | child-consent-revoke | shortened | نام کا مطابقت رکھنا ضروری ہے۔
+ur | 320-200 | child-rules.app-picker | hidden | Maya
+ur | 320-200 | child-rules.app-picker | hidden | انسٹال شدہ ایپس
+ur | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
+ur | 320-200 | child-rules.app-picker | wordBroken | messenger
+ur | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
+ur | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
+ur | 320-200 | child-rules.routines-tab | wordBroken | Homework
+ur | 320-200 | child-searches | shortened | Google · # منٹ پہلے
+ur | 320-200 | child-searches | shortened | YouTube · # دن پہلے
+ur | 320-200 | child-searches.details-sheet | hidden | # #، # #:#:#
+ur | 320-200 | child-searches.details-sheet | hidden | Google
+ur | 320-200 | child-searches.details-sheet | hidden | ·
+ur | 320-200 | child-searches.details-sheet | overflow | Google
+ur | 320-200 | child-searches.details-sheet | overflow | ڈکرپٹ شدہ مواد
+ur | 320-200 | child-searches.details-sheet | shortened | تلاش: "made-up search about feeling very sad"
+ur | 320-200 | child-social | shortened | Unknown number
+ur | 320-200 | child-social.message-sheet | hidden | # #، # #:#:#
+ur | 320-200 | child-social.message-sheet | hidden | WhatsApp
+ur | 320-200 | child-social.message-sheet | hidden | ·
+ur | 320-200 | child-social.message-sheet | overflow | WhatsApp
+ur | 320-200 | child-social.message-sheet | overflow | ڈکرپٹ شدہ مواد
+ur | 320-200 | child-web-filter | boxTooSmall | casino.example.com
+ur | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
+ur | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
+ur | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
+ur | 320-200 | child.alerts-tab | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
+ur | 320-200 | child.app-about-sheet | boxTooSmall | chat_with_strangers
+ur | 320-200 | child.birth-date-missing | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
+ur | 320-200 | child.iphone-only | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
+ur | 320-200 | child.iphone-only | wordBroken | Games
+ur | 320-200 | child.location-tab | shortened | پتا دستیاب نہیں
+ur | 320-200 | child.needs-attention | shortened | تازہ ترین: لاک کریں · ڈیوائس نے تصدیق کر دی · # #، # #:#
+ur | 320-200 | child.needs-attention | wordBroken | Games
+ur | 320-200 | child.social-tab | shortened | Unknown number
+ur | 320-200 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
+ur | 320-200 | family | wordBroken | Nadia Rahman
+ur | 320-200 | family.invite-dialog | boxTooSmall | شریک والدین
+ur | 320-200 | forgot-password | shortened | اپنا پاس ورڈ ری سیٹ کریں
+ur | 320-200 | home.alerts-tab | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
+ur | 320-200 | home.alerts-tab | shortened | OSRA Kids اپ ڈیٹ انسٹال نہیں ہوئی
+ur | 320-200 | home.family-tab | wordBroken | Nadia Rahman
+ur | 320-200 | map | shortened | پتا دستیاب نہیں
+ur | 320-200 | map.add-place-dialog | shortened | نام (مثلاً اسکول)
+ur | 320-200 | map.new-place-dialog | shortened | نام (مثلاً اسکول)
+ur | 320-200 | mfa-recovery-codes | shortened | اپنے بازیافتی کوڈز محفوظ کریں
+ur | 320-200 | mfa-recovery-codes.leave-dialog | shortened | اپنے بازیافتی کوڈز محفوظ کریں
+ur | 320-200 | mfa-reset-approve | shortened | ری سیٹ درخواست منظور کریں
+ur | 320-200 | mfa-reset-request | shortened | دو مرحلہ توثیق ری سیٹ کریں
+ur | 320-200 | mfa-set-up | shortened | دو مرحلہ توثیق سیٹ اپ کریں
+ur | 320-200 | phone-number | shortened | اپنے فون نمبر کی تصدیق کریں
+ur | 320-200 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com
+ur | 320-200 | settings-delete-account | shortened | حذف کرنے کے بعد واپسی ممکن نہیں۔
+ur | 320-200 | settings-notifications.turn-off-dialog | boxTooSmall | آپ کو ان الرٹس کی کوئی اطلاع نہیں ملے گی۔ یہ پھر بھی الرٹس میں نظر آتے رہیں گے۔
+ur | 320-200 | settings-password | shortened | نیا پاس ورڈ دوبارہ لکھیں
+ur | 320-200 | settings-privacy | wordBroken | یورپی یونین (فرینکفرٹ، جرمنی)
+ur | 320-200 | settings.sign-out-everywhere-dialog | boxTooSmall | آپ کو اس ڈیوائس سمیت ہر اس ڈیوائس پر دوبارہ سائن ان کرنا ہوگا جہاں آپ کا اکاؤنٹ استعمال ہو رہا ہے۔
+ur | 320-200 | settings.time-zone-sheet | shortened | شہر یا فرق تلاش کریں (مثلاً دبئی، +#)
+ur | 320-200 | setup-done.how-dialog | boxTooSmall | Maya کی ڈیوائس پر OSRA Kids کھولیں اور وہاں ہر آئٹم کی اجازت دیں۔ جیسے جیسے ہر آئٹم کی تصدیق ہوگی یہ اسکرین خودکار طور پر اپ ڈیٹ ہو جائے گی۔
+ur | 320-200 | setup-monitoring | shortened | Facebook Lite
+ur | 320-200 | setup-monitoring | shortened | Messenger
+ur | 320-200 | sign-in | boxTooSmall | سائن ان کریں یا اکاؤنٹ بنائیں
+ur | 320-200 | verify-email | shortened | اپنے ای میل کی تصدیق کریں
+ur | 390-100 | child-searches.details-sheet | shortened | تلاش: "made-up search about feeling very sad"
+ur | 390-100 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
+ur | 390-100 | family.invite-dialog | boxTooSmall | شریک والدین
+ur | 390-100 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com

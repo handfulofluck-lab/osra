@@ -533,7 +533,7 @@ class LocationService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_location_active))
             .setContentIntent(pendingIntent)

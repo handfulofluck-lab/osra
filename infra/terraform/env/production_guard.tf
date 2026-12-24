@@ -79,6 +79,10 @@ resource "terraform_data" "production_guard" {
       error_message = "production: play_billing needs closed_exit: only the exit service may sign in to Google Play (#637, #685)."
     }
     precondition {
+      condition     = var.signup_allowed != ""
+      error_message = "production: signup_allowed must say who may create an account: the digests of the allowed addresses, or \"open\"."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }
