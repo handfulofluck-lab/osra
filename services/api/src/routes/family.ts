@@ -7,7 +7,8 @@ import { updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
-import { checkActiveConsent, checkConsentRecord } from "../lib/consent.js";
+import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
+import { awaitingRestart } from "../lib/deviceRestart.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
@@ -137,6 +138,9 @@ export async function familyRoutes(app: FastifyInstance) {
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const now = new Date();
+    // Only a child whose protection was off before can have a device that isn't protected yet.
+    const restarted = family.children.filter((c) => c.protectionRestartedAt != null).map((c) => c.id);
+    const running = restarted.length > 0 ? await protectionRunningSince(restarted, now) : null;
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
@@ -170,7 +174,8 @@ export async function familyRoutes(app: FastifyInstance) {
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
         const {
           usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt,
-          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, ...child
+          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy,
+          protectionRestartedAt, ...child
         } = c;
         return {
           ...child,
@@ -189,6 +194,7 @@ export async function familyRoutes(app: FastifyInstance) {
           devices: c.devices.map((d) => ({
             ...sanitizeDevice(d),
             setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+            ...(running?.has(c.id) && awaitingRestart(d, protectionRestartedAt) ? { awaitingRestart: true } : {}),
           })),
         };
       }),
@@ -462,7 +468,11 @@ export async function familyRoutes(app: FastifyInstance) {
     }
     const child = await prisma.child.findUnique({ where: { id }, select: { birthDate: true } });
     // A new start never brings an old command back. While protection runs, waiting commands are left alone.
-    if (!(await checkActiveConsent(id)).active) await expireCommandsBeforeNewStart(id);
+    if (!(await checkActiveConsent(id)).active) {
+      await expireCommandsBeforeNewStart(id);
+      // First the time, then the consent: if the consent isn't stored, protection stays off and the time means nothing.
+      await prisma.child.update({ where: { id }, data: { protectionRestartedAt: new Date() } });
+    }
     const consent = await prisma.consentRecord.create({
       data: {
         childId: id,

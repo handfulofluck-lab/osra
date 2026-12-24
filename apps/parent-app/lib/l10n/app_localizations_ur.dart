@@ -893,6 +893,22 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleTimeZoneCheck => 'خاندان کا ٹائم زون چیک کریں';
 
   @override
+  String get alertTitleProtectionOnAgain => 'OSRA کا تحفظ دوبارہ چالو ہے';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'خاندان کا ٹائم زون تبدیل کر دیا گیا ہے، اور OSRA $child کے لیے دوبارہ کام کر رہا ہے۔ چیک کریں کہ ہر ڈیوائس محفوظ ہے۔';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA ابھی اس iPhone کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی دوبارہ اجازت دیں۔';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA ابھی اس ڈیوائس کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور چیک کریں کہ یہ انٹرنیٹ سے منسلک ہے۔';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return 'ٹائم زون $zone کے ساتھ $child کے لیے OSRA رک گیا ہے۔ کیا یہ ٹائم زون درست ہے؟ جواب دینے کے لیے OSRA ایپ کھولیں۔';
   }

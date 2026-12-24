@@ -344,6 +344,9 @@ model Child {
   /// child. Null while the child is open, and while nobody has confirmed.
   protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
   protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)

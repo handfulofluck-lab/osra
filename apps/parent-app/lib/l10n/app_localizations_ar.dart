@@ -914,6 +914,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleTimeZoneCheck => 'تحقّق من المنطقة الزمنية للعائلة';
 
   @override
+  String get alertTitleProtectionOnAgain => 'عادت حماية تطبيق أسرة';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'تم تغيير المنطقة الزمنية للعائلة، وعاد تطبيق أسرة للعمل لـ$child. تحقّق من أن كل جهاز محمي.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'تطبيق أسرة لا يحمي جهاز آيفون هذا بعد. افتح تطبيق أسرة للأطفال عليه، واسمح له مرة أخرى بالوصول إلى «مدة استخدام الجهاز».';
+
+  @override
+  String get awaitingRestartDevice =>
+      'تطبيق أسرة لا يحمي هذا الجهاز بعد. افتح تطبيق أسرة للأطفال عليه وتأكد من اتصاله بالإنترنت.';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return 'مع المنطقة الزمنية $zone توقف تطبيق أسرة لـ$child. هل هذه المنطقة الزمنية صحيحة؟ افتح تطبيق أسرة للإجابة.';
   }

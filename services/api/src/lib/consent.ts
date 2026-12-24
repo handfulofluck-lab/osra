@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { FastifyReply } from "fastify";
 import { prisma } from "../db.js";
-import { childGateFor, type ChildGateReason } from "./marketGate.js";
+import { childGateFor, gateEndKind, gateRunningSince, type ChildGateReason } from "./marketGate.js";
 
 export interface ActiveConsentResult {
   active: boolean;
@@ -106,7 +106,7 @@ export async function assertProcessingAllowed(childId: string, reply: FastifyRep
  *
  * The device-silence watch needs both: while protection is off the server refuses a phone's reports, so its silence
  * means nothing, and after a new start the phone gets the normal time to report. Granting consent again while it is
- * still valid is no new start.
+ * still valid is no new start; a time zone put right is one (`Child.protectionRestartedAt`).
  */
 export async function protectionRunningSince(
   childIds: readonly string[],
@@ -132,6 +132,14 @@ export async function protectionRunningSince(
     const since = running.get(r.childId);
     if (since && r.grantedAt < since && endOf(r) >= since.getTime()) running.set(r.childId, r.grantedAt);
   }
+  if (running.size === 0) return running;
+  // An age rule can close a child whose consent is valid, and open it again.
+  const gates = await gateRunningSince([...running.keys()], now);
+  for (const [childId, since] of running) {
+    const gate = gates.get(childId);
+    if (gate === "closed") running.delete(childId);
+    else if (gate && gate > since) running.set(childId, gate);
+  }
   return running;
 }
 
@@ -142,14 +150,21 @@ export async function protectionRunningSince(
 export type ProtectionEndKind = "final" | "pause";
 
 /**
- * Whether the closed gate is a real end of protection. The device then releases every lock and block, so only the
- * owner's own withdrawal counts: the newest record is the revoked one. Consent that was never given, has expired or
- * belongs to another region only pauses.
+ * Whether the closed gate is a real end of protection, because the device then releases every lock and block.
+ * - The owner withdrew consent: the newest record is the revoked one. Final.
+ * - The owner confirmed a date of birth or a time zone that ends OSRA for this child. Final.
+ * - The 18th birthday. Final, and nobody has to tap anything.
+ * - The server filled the family's time zone and that alone closed the child. A pause until the owner answers.
+ * Everything else only pauses, without the mark: consent that was never given, has expired or belongs to another
+ * region, and a child without a date of birth.
  */
 async function protectionEndKind(childId: string, reason: ActiveConsentResult["reason"]): Promise<ProtectionEndKind | null> {
-  if (reason !== "parental_consent_required") return null;
-  const newest = await prisma.consentRecord.findFirst({ where: { childId }, orderBy: { grantedAt: "desc" } });
-  return newest?.revokedAt ? "final" : null;
+  if (reason === "parental_consent_required") {
+    const newest = await prisma.consentRecord.findFirst({ where: { childId }, orderBy: { grantedAt: "desc" } });
+    return newest?.revokedAt ? "final" : null;
+  }
+  if (reason !== "not_yet_available" && reason !== "monitoring_ended") return null;
+  return gateEndKind(childId, reason);
 }
 
 /**

@@ -902,6 +902,23 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vérifiez le fuseau horaire de la famille';
 
   @override
+  String get alertTitleProtectionOnAgain =>
+      'La protection OSRA est de nouveau active';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Le fuseau horaire de la famille a été modifié et OSRA fonctionne de nouveau pour $child. Vérifiez que chaque appareil est protégé.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA ne protège pas encore cet iPhone. Ouvrez-y OSRA Kids et autorisez de nouveau Temps d’écran.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA ne protège pas encore cet appareil. Ouvrez-y OSRA Kids et vérifiez qu’il est connecté à Internet.';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return 'Avec le fuseau horaire $zone, OSRA s’est arrêté pour $child. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.';
   }

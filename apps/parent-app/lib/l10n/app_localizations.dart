@@ -1566,6 +1566,30 @@ abstract class AppLocalizations {
   /// **'Check the family\'s time zone'**
   String get alertTitleTimeZoneCheck;
 
+  /// #1372: the owner put the time zone right and protection started again
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection is on again'**
+  String get alertTitleProtectionOnAgain;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'The family\'s time zone was changed, and OSRA works for {child} again. Check that each device is protected.'**
+  String alertBodyProtectionOnAgain(String child);
+
+  /// #1372: protection is on again, but this iPhone has not come back. Screen Time is Apple's name.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.'**
+  String get awaitingRestartIphone;
+
+  /// #1372: the same for an Android phone or a Windows computer
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.'**
+  String get awaitingRestartDevice;
+
   /// #1372
   ///
   /// In en, this message translates to:

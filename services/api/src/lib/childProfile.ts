@@ -1,3 +1,4 @@
+import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
 import type { Child, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
@@ -39,6 +40,7 @@ export async function updateChildProfile(input: {
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
     let ended: ProtectionEnded | null = null;
+    let opened = false;
     const dateChanged = newDate !== undefined && newDate.getTime() !== before.birthDate?.getTime();
     if (dateChanged) {
       const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
@@ -59,6 +61,8 @@ export async function updateChildProfile(input: {
           actorName: (parent.displayName ?? "").trim() || parent.email,
         };
       }
+      // The missing date was the only reason: protection starts now.
+      opened = childGate(before.birthDate, signals) !== null && childGate(newDate, signals) === null;
       await tx.childBirthYearChange.create({
         data: {
           familyId: before.familyId, childId, parentId,
@@ -76,11 +80,14 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
+        ...(opened ? { protectionRestartedAt: new Date() } : {}),
       },
     });
-    return { ok: true as const, child, dateChanged, ended };
+    return { ok: true as const, child, dateChanged, ended, opened };
   });
   if (!outcome.ok) return outcome;
+  if (outcome.ended) await expireEndedCommands(childId);
+  if (outcome.opened) await expireCommandsBeforeNewStart(childId);
   if (outcome.dateChanged) await publishChildRules(childId, "birth_date_changed");
   if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);
   return { ok: true, child: outcome.child };

@@ -73,6 +73,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyTimeZoneEnded",
   // The server filled the zone and nobody has confirmed it. The app shows the owner the question instead.
   "alertBodyTimeZoneCheck",
+  // The owner put the zone right, and protection started again without a new pairing.
+  "alertBodyProtectionOnAgain",
   "alertBodyUnpairedByParentPin",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",

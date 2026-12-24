@@ -89,6 +89,39 @@ describe("what a phone is told when protection ends", () => {
     }
   });
 
+  // #1372: an age rule can end protection too. Every row runs with the release gate on.
+  // Mutants: call every closed gate final; ignore the owner's confirmation; mark a child without a date of birth.
+  const US = { timezone: "America/New_York", timezoneSource: "device" };
+  const byAge: [string, Record<string, unknown>, string | null][] = [
+    ["the server filled a US zone, nobody has answered", { birthDate: new Date("2020-01-01"), family: { ...CHILD.family, ...US } }, "pause"],
+    ["the owner confirmed the US zone", { birthDate: new Date("2020-01-01"), protectionEndConfirmedAt: new Date(), family: { ...CHILD.family, ...US, timezoneSource: "parent" } }, "final"],
+    ["the owner confirmed a date of birth", { birthDate: new Date("2020-01-01"), protectionEndConfirmedAt: new Date(), family: { ...CHILD.family, region: "US" } }, "final"],
+    ["the child is 18", { birthDate: new Date("2000-01-01"), family: CHILD.family }, "final"],
+    ["a US child under 13 who was never open", { birthDate: new Date("2020-01-01"), family: { ...CHILD.family, region: "US" } }, null],
+    ["no date of birth", { birthDate: null, family: CHILD.family }, null],
+  ];
+  it.each(byAge)("%s", async (_name, child, endKind) => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "");
+    try {
+      consentRecords(record());
+      prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, protectionEndConfirmedAt: null, ...child });
+      for (const url of READS) {
+        const res = await app.inject({ method: "GET", url, headers: deviceHeader(app) });
+        expect(res.statusCode, url).toBe(428);
+        const { protectionEnded, endKind: kind } = res.json();
+        expect([protectionEnded ?? null, kind ?? null], url).toEqual(endKind ? [true, endKind] : [null, null]);
+      }
+      const upload = await app.inject({
+        method: "POST", url: "/v1/location/ping", headers: deviceHeader(app),
+        payload: { lat: 25.2, lng: 55.3, accuracy: 10 },
+      });
+      expect(upload.json()).not.toHaveProperty("protectionEnded");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("consent given again: the rules answer 200", async () => {
     consentRecords(record({ grantedAt: new Date(Date.now() - 90 * HOUR), revokedAt: new Date(Date.now() - 80 * HOUR) }), record());
     const res = await app.inject({ method: "GET", url: READS[0], headers: deviceHeader(app) });

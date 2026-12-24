@@ -138,3 +138,12 @@ The commands read stays a 428 while protection is off, because installed agents 
 read. The safe commands (`SAFE_DIRECTION_COMMANDS`) travel in it as `releaseCommands`: claimed, once, and none after its
 time. A device gets them only when it asks with `release=1`; for an older build they stay waiting. Commands that restrict or collect expire when consent is withdrawn, and once more before it is given again. Only a
 200 from the rules means that protection is back.
+
+Since #1372 an age rule can end protection too. `final`: the owner confirmed a date of birth or a time zone that ends OSRA for
+the child, or the child turned 18. `pause`: the server filled the family's time zone, that alone closed the child, and the
+owner has not answered. A child without a date of birth, or one who was never open, gets no mark.
+
+A new start stores `Child.protectionRestartedAt`: consent given again, the time zone put right, or a missing date of birth
+entered. A device that was paired before it and has not read anything since is answered with `awaitingRestart: true`, and the
+parent app then says that OSRA doesn't protect it yet. An iPhone keeps the mark until it reports the Screen Time permission.
+The silence watch counts from the same time.

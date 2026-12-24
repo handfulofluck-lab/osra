@@ -887,6 +887,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleTimeZoneCheck => 'Check the family\'s time zone';
 
   @override
+  String get alertTitleProtectionOnAgain => 'OSRA protection is on again';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'The family\'s time zone was changed, and OSRA works for $child again. Check that each device is protected.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return 'With the time zone $zone, OSRA has stopped for $child. Is this time zone right? Open the OSRA app to answer.';
   }

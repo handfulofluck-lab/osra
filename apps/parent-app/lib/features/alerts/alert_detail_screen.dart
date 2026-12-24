@@ -174,6 +174,7 @@ String formatGeneralAlertBody(
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
     'alertBodyTimeZoneCheck',
+    'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -268,6 +269,9 @@ String formatGeneralAlertBody(
     case 'alertBodyTimeZoneEnded':
       final child = stringParam('child');
       if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
+    case 'alertBodyProtectionOnAgain':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyProtectionOnAgain(firstStrongIsolate(child));
     case 'alertBodyTimeZoneCheck':
       final child = stringParam('child');
       final zone = stringParam('zone');
