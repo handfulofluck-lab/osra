@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { lastNewStart } from "./marketGate.js";
+import { lastNewStartFor } from "./marketGate.js";
 
 /**
  * Uploads carry a reference to the family's settings period: the unbroken time in which the child's consent record,
@@ -55,7 +55,7 @@ function periodKey(env: NodeJS.ProcessEnv = process.env): Buffer {
  * A withdrawal stamps every record that is open at that moment, so a stamped record always belongs to an earlier
  * period and is never joined to the current one. That needs no comparison of times written by two servers.
  *
- * `newStart` is when protection last started again, from [lastNewStart]. One from before the consent says nothing new:
+ * `newStart` is when protection last started again, from [lastNewStartFor]. One from before the consent says nothing new:
  * the phone got no reference in between, because its reads are refused while the child is closed.
  */
 export function currentConsentPeriod(
@@ -102,18 +102,15 @@ export async function loadConsentPeriod(
   childId: string,
   db: Pick<Prisma.TransactionClient, "child" | "consentRecord"> = prisma,
 ): Promise<ConsentPeriod | null> {
-  const [records, child] = await Promise.all([
+  const now = new Date();
+  const [records, newStart] = await Promise.all([
     db.consentRecord.findMany({
       where: { childId },
       select: { id: true, jurisdiction: true, grantedAt: true, expiresAt: true, revokedAt: true },
     }),
-    db.child.findUnique({
-      where: { id: childId },
-      select: { birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
-    }),
+    lastNewStartFor(childId, db, now),
   ]);
-  const now = new Date();
-  return currentConsentPeriod(childId, records, child ? lastNewStart(child, now) : null, now);
+  return currentConsentPeriod(childId, records, newStart, now);
 }
 
 /**

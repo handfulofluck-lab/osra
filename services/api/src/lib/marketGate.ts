@@ -234,6 +234,19 @@ export function lastNewStart(
   return birthday && (!stored || birthday > stored) ? birthday : stored;
 }
 
+/** [lastNewStart] for a stored child. */
+export async function lastNewStartFor(
+  childId: string,
+  db: Pick<Prisma.TransactionClient, "child"> = prisma,
+  now: Date = new Date(),
+): Promise<Date | null> {
+  const child = await db.child.findUnique({
+    where: { id: childId },
+    select: { birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  return child ? lastNewStart(child, now) : null;
+}
+
 /** Longer than every silent time a device may have (six hours on an iPhone). */
 const BIRTHDAY_GRACE_MS = 12 * 3_600_000;
 
