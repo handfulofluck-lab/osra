@@ -857,7 +857,6 @@ class AgentSettings @Inject constructor(
         store.edit {
             it[KEY_PROTECTION_END] = kind
             it[KEY_CONSENT_PAUSED] = "1"
-            it[KEY_CONSENT_PAUSE_EPOCH] = pauseEpoch.toString()
         }
     }
 
