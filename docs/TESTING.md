@@ -173,6 +173,11 @@ test proves missing rows never become "A parent" or "the your". Plant the raw ro
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
 
+For alert titles (#2167), run `node scripts/check-alert-titles.mjs --selftest` and then without the flag; both run on
+every PR in workflow-lint. It reads each file that sends a tamper alert (server, Android, iPhone, Windows) and fails for a
+type that has no title of its own in the Parent app's `alertTitleFor` and is not on the script's short list of types
+that keep the generic title. Take `setup_incomplete_permissions` out of `alertTitleFor`: it must fail.
+
 For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
 test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
 test/blocked-attempt-grouping-1222.test.ts test/device-setup-one-notice-1208.test.ts
