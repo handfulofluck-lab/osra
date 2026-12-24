@@ -39,11 +39,10 @@
 /* The Mac's own. From Neon (#2198). */
 "pair_account_question" = "Çocuğunuz hangi hesabı kullanıyor?";
 "pair_error_failed" = "Bu bilgisayar eşleştirilemedi. İnternet bağlantısını kontrol edin ve yeni bir kodla tekrar deneyin.";
-/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
-"pair_parent_hint" = "OSRA ebeveyn uygulamasında gösterilen eşleştirme kodunu ebeveyninizden isteyin.";
-"pair_parent_waiting" = "Ebeveyninizin kendi telefonunda İzin Ver seçeneğine dokunması bekleniyor…";
-"pair_parent_error_invalid" = "Kod geçersiz veya süresi dolmuş. Ebeveyninizden yeni bir kod isteyin.";
-"pair_parent_error_claimed" = "Bu kod zaten başka bir cihazda kullanılıyor. Ebeveyninizden yeni bir kod isteyin.";
-"pair_parent_error_denied" = "Ebeveyniniz bu bilgisayarı reddetti. Bu bir hataysa yeni bir kod isteyin.";
-"pair_parent_error_expired" = "Ebeveyniniz bu bilgisayara izin vermeden kodun süresi doldu. Yeni bir kod isteyin.";
-"pair_parent_error_consent" = "Bu bilgisayarın eşleştirilmesi için ebeveyninizin OSRA uygulamasında onay vermesi gerekir.";
+"pair_parent_hint" = "Telefonunuzdaki OSRA uygulamasındaki eşleştirme kodunu girin.";
+"pair_parent_waiting" = "Telefonunuzdaki OSRA uygulamasında İzin ver seçeneğine dokunmanız bekleniyor…";
+"pair_parent_error_invalid" = "Bu kod yanlış veya süresi dolmuş. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_claimed" = "Bu kod zaten başka bir cihazda kullanılıyor. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_denied" = "Bu bilgisayar OSRA uygulamasında reddedildi. Bu bir hataysa yeni bir kod oluşturup tekrar deneyin.";
+"pair_parent_error_expired" = "İzin ver seçeneğine dokunmanızdan önce kodun süresi doldu. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_consent" = "Önce OSRA uygulamasında onayınızı verin. Ardından bu bilgisayarı eşleştirebilirsiniz.";

@@ -38,11 +38,10 @@
 /* The Mac's own. From Neon (#2198). */
 "pair_account_question" = "Quel compte votre enfant utilise-t-il ?";
 "pair_error_failed" = "Impossible d’associer cet ordinateur. Vérifiez la connexion Internet et réessayez avec un nouveau code.";
-/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
-"pair_parent_hint" = "Demandez à votre parent le code d’association affiché dans son app OSRA.";
-"pair_parent_waiting" = "Votre parent doit toucher « Autoriser » sur son téléphone…";
-"pair_parent_error_invalid" = "Code incorrect ou expiré. Demandez un nouveau code à votre parent.";
-"pair_parent_error_claimed" = "Ce code est déjà utilisé par un autre appareil. Demandez un nouveau code à votre parent.";
-"pair_parent_error_denied" = "Votre parent a refusé cet ordinateur. S’il s’agit d’une erreur, demandez-lui un nouveau code.";
-"pair_parent_error_expired" = "Le code a expiré avant que votre parent n’autorise cet ordinateur. Demandez-lui un nouveau code.";
-"pair_parent_error_consent" = "Votre parent doit donner son consentement dans l’application OSRA avant que cet ordinateur puisse être associé.";
+"pair_parent_hint" = "Saisissez le code d’association affiché dans l’application OSRA sur votre téléphone.";
+"pair_parent_waiting" = "En attente que vous appuyiez sur « Autoriser » dans l’application OSRA sur votre téléphone…";
+"pair_parent_error_invalid" = "Ce code est incorrect ou a expiré. Créez-en un nouveau dans l’application OSRA.";
+"pair_parent_error_claimed" = "Un autre appareil utilise déjà ce code. Créez-en un nouveau dans l’application OSRA.";
+"pair_parent_error_denied" = "Cet ordinateur a été refusé dans l’application OSRA. S’il s’agit d’une erreur, créez un nouveau code et réessayez.";
+"pair_parent_error_expired" = "Le code a expiré avant que vous n’appuyiez sur « Autoriser ». Créez-en un nouveau dans l’application OSRA.";
+"pair_parent_error_consent" = "Donnez d’abord votre consentement dans l’application OSRA. Vous pourrez ensuite associer cet ordinateur.";
