@@ -109,7 +109,7 @@ When a child performs a web or video search, the agent extracts the query text:
 
 | Platform | SafeSearch & Header Injection | Query & Video Extraction |
 |---|---|---|
-| **Windows Desktop** | `WebFilterProxy.cs` + Titanium Web Proxy: injects `YouTube-Restrict: Strict` headers on `BeforeRequest`; rewrites `SafeSearch.TryRewrite`. | `SafeSearch.ExtractQuery(host, url)` parses query and queues `SearchReporter`. |
+| **Windows Desktop** | `Services/WebFilter/` (ADR-0083): DNS answers and browser policies for SafeSearch and YouTube Restricted Mode. | None: a DNS filter does not see the words of a search. |
 | **Android Agent** | `AccessibilityMonitorService.kt` scans URL bars in Chrome, Firefox, Edge; local VPN service injects SafeSearch VIPs. | `AccessibilityMonitorService.kt` extracts `com.google.android.youtube` title, channel, and search input nodes. |
 | **iOS Agent** | `ScreenTimeController.swift` ManagedSettings `webContent.blockedByFilter` + NetworkExtension Content Filter. | NetworkExtension Content Filter inspects outbound URLs and extracts query terms. |
 | **macOS Agent** | Local System Proxy / NetworkExtension Content Filter. | Local proxy parses HTTP headers and search queries. |

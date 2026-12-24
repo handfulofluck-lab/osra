@@ -1,0 +1,70 @@
+# ADR-0083 — The Windows web filter is a DNS resolver for the whole computer
+
+- **Status:** proposed.
+- **Date:** 2026-12-24
+- **Deciders:** the design was settled on #624 (25 Nov 2026) and in ADR-0041 D6; Ahmed holds the R3 key. Claude drafted
+  this record while building it.
+- **Related:** #624, ADR-0015 (Android's DNS filter), ADR-0041 D6, ADR-0072 §3 (what a dead service leaves behind).
+- **Scope:** the Windows computer app. No family gets it before the checks below have passed. What the filter cannot
+  stop is recorded in the private security repository, not here.
+
+## Context
+
+The first filter was a proxy that wrote its address into the settings of the account it ran in. Since the app became a
+Windows service, that is the service's own account, so a child's browser never used it. HTTPS sites were only filtered
+with an extra root certificate, which ADR-0041 rejects.
+
+A filter for the whole computer sits in the path of everything the family does online. The first rule is therefore:
+**a crash or a removal must never leave the computer without internet**, not even for the time until a restart.
+
+## Decision
+
+1. **A resolver inside `OSRA Service`** answers on `127.0.0.1` and `::1`, port 53, and nowhere else. It uses the same
+   rules in the same order as Android: helplines and OSRA's own server always open; a pause closes the rest, allowed
+   sites included; then allowed, blocked and category sites; then SafeSearch and YouTube Restricted Mode.
+2. **Every connection's DNS list becomes** `127.0.0.1, up to three of the network's own servers, 1.1.1.1, 8.8.8.8`
+   (and the same for IPv6). When the resolver is gone, Windows goes on to the next server by itself.
+3. **A Windows Filtering Platform rule closes ports 53 and 853** for every program but `OSRA.Service.exe`. The rule is in
+   a dynamic session, so Windows deletes it when the process ends, however it ends.
+4. **Together, 2 and 3 are the crash plan.** No code has to run after a crash. A watchdog thread also takes the rule away
+   when the resolver stops answering while the process lives on.
+5. **Browser policies for the computer** keep encrypted DNS off in Chrome, Edge, Firefox and Windows, and SafeSearch and
+   YouTube Restricted Mode on while the parent has them on. A stricter earlier value stays.
+6. **Earlier values are saved in `HKLM\SOFTWARE\OSRA\WebFilter` before each change.** Restoring touches only what is still
+   OSRA's own value. A list of OSRA's without a saved value goes back to automatic.
+7. **Order in:** resolver, a test question, connections, firewall, policies. **Order out:** firewall, connections, policies,
+   resolver.
+8. **A service stop** gives DNS back and keeps the browser policies. **A paused plan, the end of protection, an unpaired
+   computer and removal** put everything back. The uninstaller runs `OSRA.Service.exe --uninstall-cleanup` as SYSTEM.
+9. **When the filter cannot run, the computer is open** and the parent gets one warning an hour at most. It tries again
+   after a minute.
+10. **No site name** is written to a log or sent. The parent gets one quiet "Blocked site opened" a day.
+11. **The proxy, HTTPS inspection, its root certificate and `reset-proxy.bat` are gone.** Their leftovers are cleaned in
+    each account that signs in, and only if they are exactly OSRA's.
+
+## Alternatives considered
+
+| Alternative | Why rejected |
+|---|---|
+| Write the proxy setting into every account | A browser can ignore it, and HTTPS still needs a root certificate |
+| `127.0.0.1` alone in the DNS list | A crash takes the internet away until the service is back |
+| Rules in Windows Defender Firewall | They stay after a crash, and there a block always beats an allow, so OSRA itself would be blocked |
+| A kernel driver | More control, but a driver to sign and support, and a fault can stop the whole computer |
+| The hosts file | No categories, no pause, no wildcard; other tools write it too |
+
+## Consequences
+
+- **Positive:** the rules hold for every account and every program that uses the computer's DNS.
+- **Negative:** the browser shows its own "can't be reached" page, not OSRA's. OSRA's page needed the proxy.
+- **Negative:** a filter by name cannot see a path, so a helpline that shares a site with other pages cannot be told apart.
+- **Negative:** a page that is already open can stay open until the browser drops its connection.
+- **Negative:** if the network's own servers do not answer, a question goes to Cloudflare or Google, as on Android.
+- **Negative:** another program that already uses port 53 on this computer keeps the filter off, and the parent is told.
+- **Changed for families:** a pause also closes the sites on the allowed list, as on Android.
+- Needs Windows 10 version 2004 (build 19041) or later.
+
+## How it is checked
+
+Unit tests run the whole decision and every setting in memory. `run-windows-web-filter.ps1` installs the real package on
+GitHub's Windows machine and checks a child's standard account, three browsers, a repair, an update, a stop, a crash and
+a removal (`docs/TESTING.md`). Windows 11 on a family's own network is a hand check before the first family.
