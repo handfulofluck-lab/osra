@@ -797,6 +797,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapPreview => 'Map preview';
 
   @override
+  String get mapLoadFailed => 'Couldn\'t load the map.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Couldn\'t load location history. Check your connection and try again.';
 

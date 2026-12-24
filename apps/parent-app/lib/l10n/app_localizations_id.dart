@@ -803,6 +803,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get mapPreview => 'Pratinjau peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuat peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuat riwayat lokasi. Periksa koneksi Anda dan coba lagi.';
 

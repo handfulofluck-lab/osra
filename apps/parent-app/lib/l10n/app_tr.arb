@@ -217,6 +217,7 @@
   "accuracyLabel": "Doğruluk ±{meters} m · {time}",
   "accuracyShort": "±{meters} m",
   "mapPreview": "Harita önizlemesi",
+  "mapLoadFailed": "Harita yüklenemedi.",
   "locationHistoryLoadFailed": "Konum geçmişi yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "noLocationHistoryToday": "Bugün için konum geçmişi yok",
   "todaysRoute": "Bugünün rotası",

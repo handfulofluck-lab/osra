@@ -217,6 +217,7 @@
   "accuracyLabel": "درستگی ±{meters} میٹر · {time}",
   "accuracyShort": "±{meters} میٹر",
   "mapPreview": "نقشے کا پیش منظر",
+  "mapLoadFailed": "نقشہ لوڈ نہیں ہو سکا۔",
   "locationHistoryLoadFailed": "مقام کی تاریخ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "noLocationHistoryToday": "آج کے لیے مقام کی کوئی تاریخ نہیں",
   "todaysRoute": "آج کا راستہ",

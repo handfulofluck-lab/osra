@@ -824,6 +824,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mapPreview => 'معاينة الخريطة';
 
   @override
+  String get mapLoadFailed => 'تعذّر تحميل الخريطة.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 

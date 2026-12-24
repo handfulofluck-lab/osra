@@ -802,6 +802,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mapPreview => 'Harita önizlemesi';
 
   @override
+  String get mapLoadFailed => 'Harita yüklenemedi.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Konum geçmişi yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 

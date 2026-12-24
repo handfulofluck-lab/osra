@@ -803,6 +803,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mapPreview => 'نقشے کا پیش منظر';
 
   @override
+  String get mapLoadFailed => 'نقشہ لوڈ نہیں ہو سکا۔';
+
+  @override
   String get locationHistoryLoadFailed =>
       'مقام کی تاریخ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 

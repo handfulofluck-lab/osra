@@ -806,6 +806,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get mapPreview => 'Pratonton peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuatkan peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuatkan sejarah lokasi. Semak sambungan anda dan cuba lagi.';
 
