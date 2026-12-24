@@ -174,6 +174,8 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
 
   describe("the rules answer", () => {
     it("switches nothing on during a pause, says so with its version, and keeps the parents' own rules", async () => {
+      await prisma.family.update({ where: { id: family }, data: { incomingPreviewsEnabled: true } });
+      expect(await rules()).toMatchObject({ incomingPreviewsEnabled: true });
       await pause();
       const told = await rules();
       expect(told).toMatchObject({ service: "paused", serviceVersion: 5, rulesVersion: 7, alwaysAllowedApps: ["phone"] });
