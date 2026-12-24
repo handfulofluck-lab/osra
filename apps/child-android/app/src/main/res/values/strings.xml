@@ -307,10 +307,8 @@
     <!-- The progress line, as two whole lines: the sweep forbids building it from pieces. -->
     <string name="onboarding_progress">%1$s of %2$s steps done</string>
     <string name="onboarding_progress_complete">All done. Your phone is protected.</string>
-    <!-- ADR-0021 B3: what this build cannot capture. Three whole lines, one per case. -->
-    <string name="onboarding_capture_notifications">This build captures messages from the screen only. The sideloaded Full build adds notification capture.</string>
-    <string name="onboarding_capture_call_sms">This build captures messages from the screen only. The sideloaded Full build adds call and SMS capture.</string>
-    <string name="onboarding_capture_both">This build captures messages from the screen only. The sideloaded Full build adds notification and call and SMS capture.</string>
+    <!-- ADR-0021 B3: the store edition says openly that calls and SMS are missing. It never names the other edition. -->
+    <string name="onboarding_no_call_sms">OSRA Kids doesn\'t read calls or text messages (SMS).</string>
 
     <!-- AdminEnrolmentMessages: the stale-Knox dead end and the parent-PIN removal note. The Settings route
          in the middle of that message stays English on purpose: the sweep holds the phone's own menu names

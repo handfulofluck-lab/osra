@@ -321,9 +321,6 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات.</string>
-    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
-    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>

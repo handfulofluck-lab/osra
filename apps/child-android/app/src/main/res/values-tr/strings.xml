@@ -271,9 +271,6 @@
 
     <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
     <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
-    <string name="onboarding_capture_notifications">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim yakalamayı da ekler.</string>
-    <string name="onboarding_capture_call_sms">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm arama ve SMS yakalamayı da ekler.</string>
-    <string name="onboarding_capture_both">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim, arama ve SMS yakalamayı da ekler.</string>
 
     <!-- AdminEnrolmentMessages -->
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>

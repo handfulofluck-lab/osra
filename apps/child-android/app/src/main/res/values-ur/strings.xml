@@ -267,9 +267,6 @@
 
     <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
     <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
-    <string name="onboarding_capture_notifications">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات چیک کرنے کی سہولت بھی شامل ہے۔</string>
-    <string name="onboarding_capture_call_sms">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں کالز اور SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
-    <string name="onboarding_capture_both">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات اور کالز و SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
 
     <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
     <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
