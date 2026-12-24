@@ -35,6 +35,7 @@ import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startCriticalRepushScheduler } from "./jobs/criticalRepush.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
+import { startSecondRemovalWakeScheduler } from "./jobs/secondRemovalWake.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
@@ -223,6 +224,8 @@ startRevokedTokenPruneScheduler();
 // receiving time-sensitive alerts until the app wakes or the command expires.
 startRingRepushScheduler();
 startCriticalRepushScheduler();
+// A removed iPhone is woken once more two minutes later: it lets go only after a second answer.
+startSecondRemovalWakeScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.
