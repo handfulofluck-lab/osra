@@ -3709,7 +3709,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get phoneSetupRulesNotActive =>
-      'آپ کے تازہ ترین اصول اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، ایپ دوبارہ کوشش کرے گی۔';
+      'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
 
   @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
