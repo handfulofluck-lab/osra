@@ -2175,6 +2175,9 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
+    // On a narrow phone with large text the two pictures leave too little room for whole words, so
+    // they go above the title.
+    final tight = isTightForWords(context);
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
@@ -2188,7 +2191,7 @@ class AlertTile extends ConsumerWidget {
           children: [
             ListTile(
               leading: isAppBlocked
-                  ? AppAlertLeading(alert: alert, identity: identity)
+                  ? (tight ? null : AppAlertLeading(alert: alert, identity: identity))
                   : alert.category == 'child_deleted'
                       ? Icon(
                           Icons.person_remove,
@@ -2198,7 +2201,16 @@ class AlertTile extends ConsumerWidget {
                       : Icon(Icons.circle,
                           color: severityColor(alert.severity, context), size: 14),
               // Whole in every language and text size: the end of the sentence often carries the point.
-              title: Text(titleText),
+              title: isAppBlocked && tight
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppAlertLeading(alert: alert, identity: identity),
+                        const SizedBox(height: AppSpace.sm),
+                        Text(titleText),
+                      ],
+                    )
+                  : Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),

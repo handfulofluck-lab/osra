@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import 'insights_v2_view.dart' show isCupertinoInsights;
 
 /// The parts of Insights that open in place from the list of details.
@@ -102,8 +103,7 @@ class InsightsSectionRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     // On a narrow phone with large text the icon would leave too little room for
     // whole words, so the name gets that space.
-    final tight = MediaQuery.sizeOf(context).width < 360 &&
-        MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final tight = isTightForWords(context);
     final leading = tight ? null : Icon(icon, color: tokens.primary);
     final titleText =
         Text(title, style: tight ? text.titleSmall : text.titleMedium);

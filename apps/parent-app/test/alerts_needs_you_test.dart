@@ -241,4 +241,19 @@ void main() {
     expect(unusableControls(tester, minSize: 48), isEmpty);
     handle.dispose();
   });
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('a request at 320 px and 200 % text shows both answers whole: ${locale.languageCode}', (tester) async {
+      await pump(tester, feed: [request('req')], locale: locale, width: 320, textScale: 2);
+      final keep = find.byKey(const ValueKey('access-keep-blocked'));
+      final allow = find.byKey(const ValueKey('access-allow'));
+      for (final button in [allow, keep]) {
+        final box = tester.getRect(button);
+        final text = tester.getRect(find.descendant(of: button, matching: find.byType(Text)));
+        expect(text.top, greaterThanOrEqualTo(box.top));
+        expect(text.bottom, lessThanOrEqualTo(box.bottom), reason: 'the label is not cut');
+      }
+      expect(tester.getTopLeft(keep).dy, greaterThan(tester.getBottomLeft(allow).dy), reason: 'one under the other');
+    });
+  }
 }

@@ -5,6 +5,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../theme/app_tokens.dart';
 
+/// A narrow phone with large text: a picture beside the words leaves too little room for whole words.
+bool isTightForWords(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
 /// Formats a device's platform and optional OS version into a clean,
 /// human-readable label (for example `Android 14` or `iOS 17.4`).
 /// The version belongs to the system, so it is "iOS"; without one the device is an "iPhone".

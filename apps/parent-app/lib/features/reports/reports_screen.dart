@@ -16,6 +16,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/layout_helpers.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
 import '../social/social_screen.dart' show CallsSmsSection;
@@ -1023,7 +1024,7 @@ class _WebSection extends StatelessWidget {
         Card(
           color: context.tokens.surfaceVariant,
           child: ListTile(
-            leading: const Icon(Icons.info_outline),
+            leading: isTightForWords(context) ? null : const Icon(Icons.info_outline),
             title: Text(l10n.safeSearchForced),
             subtitle: Text(l10n.restrictedModeNote),
           ),
@@ -1118,8 +1119,10 @@ class _CountPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: tokens.primary),
-          const SizedBox(width: AppSpace.sm),
+          if (!isTightForWords(context)) ...[
+            Icon(icon, size: 16, color: tokens.primary),
+            const SizedBox(width: AppSpace.sm),
+          ],
           Flexible(
             child: Text(label, style: Theme.of(context).textTheme.labelLarge),
           ),
