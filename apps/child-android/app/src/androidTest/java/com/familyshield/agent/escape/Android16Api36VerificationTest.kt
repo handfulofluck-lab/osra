@@ -317,16 +317,25 @@ class Android16Api36VerificationTest {
         EscapeTestSupport.runShell(instrumentation, "settings put secure enabled_accessibility_services ''")
         SystemClock.sleep(400L)
 
+        val failures = mutableListOf<String>()
         try {
             for ((name, runCheck) in checks) {
                 // 1. REAL SPLIT-SCREEN CONTROL: put PairingActivity + Settings side-by-side in multi-window!
                 enterRealSplitScreen(screenLabel = name)
-                // 2. Launch the protected screen while real split-screen is active; it MUST refuse split-screen.
-                runCheck()
-                Log.i(TAG, "CLAIM3_SCREEN_PASS screen=$name")
+                // 2. Launch the protected screen while real split-screen is active; collect result for all 6.
+                try {
+                    runCheck()
+                    Log.i(TAG, "CLAIM3_SCREEN_PASS screen=$name")
+                } catch (e: AssertionError) {
+                    Log.i(TAG, "CLAIM3_SCREEN_FAIL screen=$name reason=${e.message}")
+                    failures.add("$name: ${e.message}")
+                }
             }
         } finally {
             runCatching { EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext) }
+        }
+        if (failures.isNotEmpty()) {
+            throw AssertionError("Claim 3 real split-screen failures (${failures.size}/${checks.size}):\n" + failures.joinToString("\n"))
         }
     }
 
@@ -507,8 +516,9 @@ class Android16Api36VerificationTest {
         launch: () -> Unit,
     ) {
         val activity = EscapeTestSupport.awaitActivityResumed(app, cls, timeoutMs = 12_000L, trigger = launch)
-        SystemClock.sleep(600L)
+        SystemClock.sleep(800L)
         var swDp = 0
+        var displaySwDp = 0
         var taskId = -1
         var inMultiWindow = true
         var inPip = true
@@ -522,6 +532,8 @@ class Android16Api36VerificationTest {
             inPip = activity.isInPictureInPictureMode
             val cur = activity.windowManager.currentWindowMetrics.bounds
             val max = activity.windowManager.maximumWindowMetrics.bounds
+            val dpi = activity.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+            displaySwDp = minOf(max.width(), max.height()) * 160 / dpi
             curBounds = cur.toShortString()
             maxBounds = max.toShortString()
             boundsMatch = (cur == max)
@@ -541,25 +553,38 @@ class Android16Api36VerificationTest {
         val taskHeaderLine = taskLines.firstOrNull().orEmpty()
         val taskText = taskLines.joinToString("\n")
         val reportsUnresizable = taskHeaderLine.contains(" nonResizable") ||
-            taskText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE")
+            taskText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
+            taskText.contains("mResizeMode=RESIZE_MODE_UNRESIZEABLE")
+        val settingsVisibleBeside = lines.any {
+            it.contains("com.android.settings") && it.contains("visible=true")
+        }
 
         Log.i(
             TAG,
-            "CLAIM3_PROTECTED screen=${cls.simpleName} taskId=$taskId swDp=$swDp " +
+            "CLAIM3_PROTECTED screen=${cls.simpleName} taskId=$taskId displaySwDp=$displaySwDp windowSwDp=$swDp " +
                 "inMultiWindow=$inMultiWindow inPip=$inPip cur=$curBounds max=$maxBounds " +
-                "boundsMatch=$boundsMatch reportsUnresizable=$reportsUnresizable header=$taskHeaderLine",
+                "boundsMatch=$boundsMatch settingsVisibleBeside=$settingsVisibleBeside " +
+                "reportsUnresizable=$reportsUnresizable header=$taskHeaderLine",
         )
-        assertTrue("${cls.simpleName} must run on tablet >=600dp display (got swDp=$swDp)", swDp >= 600)
-        assertFalse("${cls.simpleName} must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
-        assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
-        assertTrue("${cls.simpleName} bounds ($curBounds) must cover full display ($maxBounds)", boundsMatch)
-        assertTrue("${cls.simpleName} Task #$taskId must report nonResizable ($taskHeaderLine)", reportsUnresizable)
-        runCatching {
-            instrumentation.runOnMainSync {
-                if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+        try {
+            assertTrue("${cls.simpleName} must run on tablet >=600dp display (got displaySwDp=$displaySwDp)", displaySwDp >= 600)
+            assertFalse(
+                "${cls.simpleName} must NOT stay in multi-window / split-screen on Android 16 tablet " +
+                    "(taskId=$taskId cur=$curBounds max=$maxBounds settingsVisibleBeside=$settingsVisibleBeside)",
+                inMultiWindow,
+            )
+            assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
+            assertTrue("${cls.simpleName} bounds ($curBounds) must cover full display ($maxBounds)", boundsMatch)
+            assertFalse("${cls.simpleName} must NOT leave Settings visible beside it", settingsVisibleBeside)
+            assertTrue("${cls.simpleName} Task #$taskId must report nonResizable ($taskHeaderLine)", reportsUnresizable)
+        } finally {
+            runCatching {
+                instrumentation.runOnMainSync {
+                    if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+                }
             }
+            SystemClock.sleep(400L)
         }
-        SystemClock.sleep(400L)
     }
 
     companion object {
