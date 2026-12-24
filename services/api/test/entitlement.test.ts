@@ -100,7 +100,7 @@ describe("entitlement selection", () => {
 
   it("returns null fields when no row is eligible", async () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ expiresAt: new Date("2026-11-14T00:00:00.000Z") })]);
-    expect(await entitlement("fam-1", now)).toEqual({ plan: null, until: null, source: null, manage_on: null });
+    expect(await entitlement("fam-1", now)).toEqual({ plan: null, status: "ended", until: null, auto_renews: false, source: null, manage_on: null });
   });
 
   it("chooses the latest finite expiry, then latest verification, across sources", async () => {
@@ -110,21 +110,21 @@ describe("entitlement selection", () => {
       purchase({ id: "longer", source: "grant", expiresAt: new Date("2027-01-01T00:00:00.000Z") }),
       purchase({ id: "revoked", status: "revoked", expiresAt: new Date("2028-01-01T00:00:00.000Z") }),
     ]);
-    expect(await entitlement("fam-1", now)).toEqual({ plan: "family", until: "2027-01-01T00:00:00.000Z", source: "grant", manage_on: null });
+    expect(await entitlement("fam-1", now)).toEqual({ plan: "family", status: "active", until: "2027-01-01T00:00:00.000Z", auto_renews: true, source: "grant", manage_on: null });
   });
 
-  it("keeps store grace and account hold eligible beyond their reported expiry", async () => {
+  it("keeps store grace eligible beyond its reported expiry, and account hold never", async () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([
       purchase({ status: "grace", expiresAt: new Date("2026-11-10T00:00:00.000Z") }),
       purchase({ id: "hold", source: "app_store", status: "on_hold", expiresAt: new Date("2026-11-12T00:00:00.000Z") }),
     ]);
-    expect(await entitlement("fam-1", now)).toEqual({ plan: "family", until: "2026-11-12T00:00:00.000Z", source: "app_store", manage_on: "app_store" });
+    expect(await entitlement("fam-1", now)).toEqual({ plan: "family", status: "grace", until: "2026-11-10T00:00:00.000Z", auto_renews: true, source: "google_play", manage_on: "google_play" });
   });
 
   it("never treats a missing expiry as lifetime, and warns without a store reference", async () => {
     const warn = vi.fn();
     prismaMock.familyPurchase.findMany.mockResolvedValue([purchase({ expiresAt: null, storeRefHash: "sensitive-hash-not-for-logs" })]);
-    expect(await entitlement("fam-1", now, warn)).toEqual({ plan: null, until: null, source: null, manage_on: null });
+    expect(await entitlement("fam-1", now, warn)).toEqual({ plan: null, status: "ended", until: null, auto_renews: false, source: null, manage_on: null });
     expect(warn).toHaveBeenCalledWith({ familyId: "fam-1" }, "family_plan_missing_expiry");
     expect(JSON.stringify(warn.mock.calls)).not.toContain("sensitive-hash-not-for-logs");
   });
