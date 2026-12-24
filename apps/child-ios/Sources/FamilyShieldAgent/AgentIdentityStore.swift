@@ -67,6 +67,7 @@ public enum AgentIdentityStore {
         RuleStore.clear()
         PushTokenRegistrar.forget()
         SosPendingStore.clear() // #2030: a waiting SOS belongs to the family it was pressed for
+        PinReports.clear()
         ShieldSet.clearAllStores() // osra-security#93: no earlier pairing's Lock or Pause survives
         return save(identity)
     }
@@ -106,6 +107,7 @@ public enum AgentIdentityStore {
         PushTokenRegistrar.forget()
         // Last: while the identity is still there, a try that ends now would save its SOS again.
         defer { SosPendingStore.clear() }
+        PinReports.clear()
         secrets.delete(Keys.deviceToken)
         secrets.delete(Keys.hmacSecret)
         guard let defaults = UserDefaults(suiteName: suiteName) else { return }

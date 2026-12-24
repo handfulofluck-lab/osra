@@ -124,6 +124,37 @@ final class ParentPinTests: XCTestCase {
         XCTAssertEqual(lockout.failures, 1)
     }
 
+    /// Seconds since the phone started.
+    private func up(_ seconds: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+
+    /// Mutant: drop the restart case -> a phone that ran for days before the restart stays locked for days.
+    func testARestartKeepsTheWaitAndNoLonger() {
+        var lockout = PinLockout()
+        for _ in 0..<5 { lockout.recordFailure(now: up(500_000)) }
+        XCTAssertEqual(lockout.remaining(now: up(500_010)), 20, accuracy: 0.001)
+        XCTAssertEqual(lockout.remaining(now: up(12)), 18, accuracy: 0.001)
+        XCTAssertFalse(lockout.isLocked(now: up(30)))
+        // Mutant: no room for rounding -> a wait can end the moment it starts.
+        for step in 1...200 {
+            var fresh = PinLockout()
+            let now = up(123_456.789 * Double(step) / 7)
+            for _ in 0..<5 { fresh.recordFailure(now: now) }
+            XCTAssertEqual(fresh.remaining(now: now), 30, accuracy: 0.001)
+        }
+    }
+
+    /// Mutant: use the date again -> `check` reads a clock that is not the running one.
+    func testTheGateReadsTheRunningClock() {
+        let first = PinLockout.runningClock()
+        XCTAssertGreaterThan(first.timeIntervalSinceReferenceDate, 0)
+        XCTAssertLessThan(first.timeIntervalSinceReferenceDate, 10 * 365 * 24 * 3600, "a time since the start, not a date")
+        XCTAssertGreaterThanOrEqual(PinLockout.runningClock(), first)
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        for _ in 0..<5 { _ = ParentPinStore.check("1111") }
+        let lockedUntil = ParentPinStore.loadLockout().lockedUntil
+        XCTAssertEqual(lockedUntil?.timeIntervalSince(PinLockout.runningClock()) ?? 0, 30, accuracy: 5)
+    }
+
     // MARK: - The store
 
     func testTheStoreRefusesAWeakPinAndKeepsOnlyTheHash() {

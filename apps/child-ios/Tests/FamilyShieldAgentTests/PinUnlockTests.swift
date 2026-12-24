@@ -15,7 +15,8 @@ final class PinUnlockTests: XCTestCase {
         super.setUp()
         calendar.timeZone = TimeZone(identifier: "Asia/Dubai")!
         AgentIdentityStore.secrets = InMemorySecretStore()
-        RuleStore.clear()
+        AgentIdentityStore.clear()
+        StubProtocol.reset()
         defaults.set("21:30", forKey: "rules.bedtimeStart")
         defaults.set("06:45", forKey: "rules.bedtimeEnd")
         PinUnlock.isShielded = { [unowned self] in shielded.contains($0) }
@@ -25,7 +26,9 @@ final class PinUnlockTests: XCTestCase {
     override func tearDown() {
         PinUnlock.isShielded = platformIsShielded
         PinUnlock.clearBedtime = platformClearBedtime
-        RuleStore.clear()
+        AgentIdentityStore.clear()
+        ParentPinStore.clear()
+        StubProtocol.reset()
         super.tearDown()
     }
 
@@ -90,5 +93,111 @@ final class PinUnlockTests: XCTestCase {
         bedtimeRefuses = true
         let bedtime = await PinUnlock.unlock(shield: FakeShield(outcomes: []), now: at(5, 23), calendar: calendar)
         XCTAssertFalse(bedtime)
+    }
+
+    // MARK: - What the server and the parents hear
+
+    private func pair() {
+        XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
+            apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
+            childId: "child-1", familyId: "fam-1", hmacSecret: "hmac")))
+    }
+
+    private func json(_ value: Any) -> Data { try! JSONSerialization.data(withJSONObject: value) }
+
+    /// The server answers the report with `status` and has a Lock and an Unlock waiting.
+    private func drain(reportStatus: Int, shield: FakeShield) async {
+        StubProtocol.reset()
+        StubProtocol.responder = { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/pin-unlock") { return (reportStatus, Data()) }
+            if path.hasSuffix("/commands") {
+                return (200, self.json([["id": "c1", "type": "lock"], ["id": "c2", "type": "resume_internet"]]))
+            }
+            return (200, self.json(["command": [:]]))
+        }
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session), shield: shield) {
+            .failed("not used")
+        }
+    }
+
+    private var paths: [String] { StubProtocol.requests.map { $0.request.url?.path ?? "" } }
+
+    /// Mutant: poll first, or run the Lock anyway -> a Lock from before the PIN closes the phone again.
+    func testNoLockRunsUntilTheServerKnowsOfTheUnlock() async {
+        pair()
+        PinReports.add()
+        for status in [500, 401, 428] {
+            let shield = FakeShield(outcomes: [])
+            await drain(reportStatus: status, shield: shield)
+            XCTAssertEqual(shield.calls, ["unshield internet"], "only what opens the phone runs")
+            XCTAssertEqual(paths, ["/v1/devices/dev-1/pin-unlock", "/v1/devices/dev-1/commands",
+                                   "/v1/devices/dev-1/commands/c2/ack"], "the Lock gets no answer, so it comes again")
+        }
+        let shield = FakeShield(outcomes: [])
+        await drain(reportStatus: 204, shield: shield)
+        XCTAssertEqual(shield.calls, ["shield lock", "unshield internet"])
+        XCTAssertTrue(PinReports.load().isEmpty)
+        await drain(reportStatus: 204, shield: FakeShield(outcomes: []))
+        XCTAssertEqual(paths.first, "/v1/devices/dev-1/commands", "told once")
+    }
+
+    /// Mutant: keep a refused report -> one broken report, or an older server, stops every Lock for ever.
+    func testAReportRefusedForGoodDoesNotStopLocks() async {
+        pair()
+        for status in [400, 404] {
+            PinReports.add()
+            let shield = FakeShield(outcomes: [])
+            await drain(reportStatus: status, shield: shield)
+            XCTAssertEqual(shield.calls.first, "shield lock")
+            XCTAssertTrue(PinReports.load().isEmpty)
+        }
+    }
+
+    func testTheReportSaysHowLongItWaitedByTheRunningClock() async throws {
+        pair()
+        let tap = SosClock(ticks: 1000, bootedAt: 5000)
+        StubProtocol.responder = { _ in (500, Data()) }
+        PinReports.add(clock: tap)
+        let client = CommandClient(session: StubProtocol.session)
+        let identity = try XCTUnwrap(AgentIdentityStore.load())
+        await PinReports.flush(identity, client: client, clock: SosClock(ticks: 1060, bootedAt: 5000))
+        await PinReports.flush(identity, client: client, clock: SosClock(ticks: 40, bootedAt: 9000))
+        let bodies = StubProtocol.requests.compactMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
+        XCTAssertEqual(bodies.map { $0["waitedMs"] as? Int }, [60_000, nil], "nothing after a restart")
+        XCTAssertEqual(bodies[0]["id"] as? String, bodies[1]["id"] as? String, "the same report")
+        XCTAssertEqual(StubProtocol.requests[0].request.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
+    }
+
+    /// Mutant: report only the first -> the parents don't hear that somebody goes on trying.
+    func testEveryLockoutIsReportedAsFromAndroid() async throws {
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        for _ in 0..<5 { _ = ParentPinStore.check("1357", now: at(5, 12)) }
+        XCTAssertTrue(PinReports.load().isEmpty, "an unpaired phone has nobody to tell")
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        pair()
+        for _ in 0..<4 { _ = ParentPinStore.check("1357", now: at(5, 12)) }
+        XCTAssertTrue(PinReports.load().isEmpty)
+        for _ in 0..<3 { _ = ParentPinStore.check("1357", now: at(5, 12)) } // the fifth; the others come while it waits
+        _ = ParentPinStore.check("1357", now: at(5, 13))
+        XCTAssertEqual(PinReports.load().map(\.failures), [5, 6])
+        StubProtocol.responder = { _ in (201, Data()) }
+        let waiting = await PinReports.flush(try XCTUnwrap(AgentIdentityStore.load()),
+                                             client: CommandClient(session: StubProtocol.session))
+        XCTAssertFalse(waiting, "wrong tries never hold back a Lock")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.requests.first).body) as? [String: Any])
+        XCTAssertEqual(body["category"] as? String, "tamper")
+        XCTAssertEqual((body["metadata"] as? [String: Any])?["type"] as? String, "parent_pin_locked")
+        XCTAssertTrue(try XCTUnwrap(body["dedupeKey"] as? String).hasPrefix("dev-1|parent_pin_locked|"))
+        XCTAssertTrue(PinReports.load().isEmpty)
+    }
+
+    func testANewPairingNeverSendsTheOldFamilysReport() async {
+        pair()
+        shielded = ["osraLock"]
+        _ = await PinUnlock.unlock(shield: FakeShield(outcomes: [.cleared]), now: at(5, 12), calendar: calendar)
+        XCTAssertEqual(PinReports.load().count, 1)
+        AgentIdentityStore.clear()
+        XCTAssertTrue(PinReports.load().isEmpty)
     }
 }

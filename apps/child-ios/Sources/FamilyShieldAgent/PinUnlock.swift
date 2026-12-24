@@ -35,6 +35,7 @@ public enum PinUnlock {
     /// Called after the right PIN. False when a store kept its shield.
     static func unlock(shield: DeviceShielding = LiveDeviceShield(), now: Date = Date(),
                        calendar: Calendar = .current) async -> Bool {
+        PinReports.add() // first: an app that is closed now must still tell the parents
         var cleared = true
         for set in ShieldSet.allCases where isShielded(set.rawValue) {
             if await shield.unshield(set) != .cleared { cleared = false }
@@ -75,6 +76,7 @@ struct PinUnlockSection: View {
                     Task {
                         if await PinUnlock.unlock() { asking = false }
                         offered = PinUnlock.isOffered
+                        await CommandDrainer.drainNow() // tells the server, when there is a connection
                     }
                 }
             }
