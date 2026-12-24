@@ -12,6 +12,7 @@ public enum MacAgentState {
         static let appLimits = "mac.appLimits"
         static let coverEpisode = "mac.coverEpisode"
         static let coverMissing = "mac.coverMissing"
+        static let coverAlerts = "mac.coverAlerts"
     }
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
@@ -64,8 +65,19 @@ public enum MacAgentState {
         defaults?.set(count?.missing ?? 0, forKey: Keys.coverMissing)
     }
 
+    /// The alerts about it that the server hasn't answered yet.
+    static func coverAlerts() -> [CoverWatch.Alert] {
+        guard let data = defaults?.data(forKey: Keys.coverAlerts) else { return [] }
+        return (try? JSONDecoder().decode([CoverWatch.Alert].self, from: data)) ?? []
+    }
+
+    static func setCoverAlerts(_ alerts: [CoverWatch.Alert]) {
+        defaults?.set(alerts.isEmpty ? nil : try? JSONEncoder().encode(alerts), forKey: Keys.coverAlerts)
+    }
+
     public static func clear() {
         setCoverCount(nil)
+        setCoverAlerts([])
         setAppsReport(nil, at: .distantPast)
         setChildUser(nil)
         setAppLimits([])

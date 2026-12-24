@@ -39,7 +39,8 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
         peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, usage: usage, watch: watch,
-                                          pairing: pairing, user: peer.effectiveUserIdentifier)
+                                          pairing: pairing, user: peer.effectiveUserIdentifier,
+                                          pid: peer.processIdentifier)
         peer.resume()
         return true
     }
@@ -54,9 +55,10 @@ final class MenuAnswers: NSObject, MenuService {
     private let watch: MenuWatch
     private let pairingDesk: PairingDesk
     private let user: UInt32
+    private let pid: pid_t
 
     init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch,
-         pairing: PairingDesk, user: UInt32) {
+         pairing: PairingDesk, user: UInt32, pid: pid_t) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
@@ -64,6 +66,7 @@ final class MenuAnswers: NSObject, MenuService {
         self.watch = watch
         pairingDesk = pairing
         self.user = user
+        self.pid = pid
     }
 
     func press(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.press(by: $1) } }
@@ -72,9 +75,9 @@ final class MenuAnswers: NSObject, MenuService {
     func close(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.close(by: $1) } }
 
     func screen(showing: String, reply: @escaping (String, String) -> Void) {
-        Task { [screen, watch, user] in
+        Task { [screen, watch, user, pid] in
             await watch.heard(from: user)
-            let notice = await screen.screen(of: user, showing: ScreenNotice.Reason(rawValue: showing) ?? .open)
+            let notice = await screen.screen(of: user, showing: ScreenNotice.Reason(rawValue: showing) ?? .open, pid: pid)
             reply(notice.reason.rawValue, notice.until)
         }
     }

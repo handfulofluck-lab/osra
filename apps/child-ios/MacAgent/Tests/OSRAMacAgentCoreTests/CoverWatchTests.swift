@@ -11,10 +11,11 @@ final class CoverWatchTests: XCTestCase {
     private var outcome = SosRules.Outcome.delivered
     private var sent: [String] = []
     private var saved: CoverWatch.Count?
+    private var savedAlerts: [CoverWatch.Alert] = []
 
-    private func makeWatch() -> CoverWatch {
+    private func makeWatch(_ desk: ScreenDesk? = nil) -> CoverWatch {
         CoverWatch(CoverWatch.Environment(
-            cover: { [unowned self] in self.cover }, isChildOnScreen: { [unowned self] in self.isChildOnScreen },
+            cover: { [unowned self] in desk == nil ? self.cover : await desk?.cover() }, isChildOnScreen: { [unowned self] in self.isChildOnScreen },
             identity: { [unowned self] in
                 AgentIdentity(apiBaseURL: MacAgentServer.builtIn, deviceToken: "t", deviceId: self.deviceId,
                               childId: "child-1", familyId: "f", hmacSecret: "secret")
@@ -24,6 +25,7 @@ final class CoverWatchTests: XCTestCase {
                 return self.outcome
             },
             load: { [unowned self] in self.saved }, save: { [unowned self] in self.saved = $0 },
+            loadAlerts: { [unowned self] in self.savedAlerts }, saveAlerts: { [unowned self] in self.savedAlerts = $0 },
             now: { [unowned self] in self.clock }, log: { _ in }))
     }
 
@@ -119,6 +121,53 @@ final class CoverWatchTests: XCTestCase {
         deviceId = "mac-2"
         await pass(300, watch)
         XCTAssertEqual(sent, ["lock:1", "lock:1", "lock:2"])
+    }
+
+    // Mutant: an alert kept only in memory, sent again after the server's answer, or replaced by the next Lock's.
+    func testAWaitingAlertOutlivesARestart() async {
+        let first = makeWatch()
+        outcome = .retry
+        await first.look()
+        await pass(120, first)
+        cover = ScreenDesk.Cover(episode: "lock:2", isShown: false)
+        await pass(125, first)
+        cover = nil
+        sent = []
+        outcome = .delivered
+        await pass(300, makeWatch())
+        XCTAssertEqual(sent, ["lock:1", "lock:2"])
+        await pass(300, makeWatch())
+        XCTAssertEqual(sent, ["lock:1", "lock:2"])
+        XCTAssertEqual(savedAlerts, [])
+    }
+
+    // Mutant: a report that counts for ten seconds although its program is gone, or a menu that works taken for missing.
+    func testAMenuCoversTheScreenOnlyWhileItRuns() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osra-cover-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (every, isEnding, alerts) in [(10, true, 1), (2, false, 0)] {
+            sent = []
+            saved = nil
+            var running: pid_t?
+            let store = ScreenLockStore(url: folder.appendingPathComponent("screen-lock.json"))
+            try store.write(ScreenLock(lockedAt: clock))
+            let desk = ScreenDesk(ScreenDesk.Environment(
+                isChild: { _ in true }, bedtime: { (nil, nil) }, store: store, isRunning: { $0 == running },
+                now: { [unowned self] in self.clock }, calendar: { Calendar(identifier: .gregorian) }, sleep: { _ in },
+                log: { _ in }))
+            let watch = makeWatch(desk)
+            for second in 0..<180 {
+                if second % every == 0 {
+                    running = isEnding ? pid_t(1000 + second) : 1000
+                    _ = await desk.screen(of: 501, showing: .locked, pid: running ?? 0)
+                } else if isEnding {
+                    running = nil
+                }
+                await watch.look()
+                clock += 1
+            }
+            XCTAssertEqual(sent.count, alerts, "a report every \(every) seconds")
+        }
     }
 
     // Mutant: a type the server doesn't know, or a key that changes from try to try.
