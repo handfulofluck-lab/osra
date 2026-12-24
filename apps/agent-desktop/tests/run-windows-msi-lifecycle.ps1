@@ -14,6 +14,12 @@ param(
 
     [string]$OldMsiPath = '',
 
+    [string]$OldChangedFile = 'reset-proxy.bat',
+
+    [string]$OldChangedMarker = 'OSRA update probe 0.0.9',
+
+    [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
+
     [string]$LogDir = ''
 )
 
@@ -306,6 +312,14 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
         Assert-Ok "older version $oldVersion is recorded before the update" ((Get-ArpVersion) -eq $oldVersion)
     }
 
+    $changedPath = Join-Path $installDir $OldChangedFile
+    $oldOnlyPath = Join-Path $installDir $OldOnlyFile
+    Assert-Ok "older package installed the probe file $OldChangedFile with the 0.0.9 content" ((Test-Path -Path $changedPath -PathType Leaf) -and ((Get-Content -Raw -Path $changedPath) -match [regex]::Escape($OldChangedMarker)))
+    $oldChangedHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
+    $newChangedHash = (Get-FileHash -Path (Join-Path $publish $OldChangedFile) -Algorithm SHA256).Hash
+    Assert-Ok "the probe file differs between the older and the new package" ($oldChangedHash -ne $newChangedHash)
+    Assert-Ok "older package installed its extra file $OldOnlyFile" (Test-Path -Path $oldOnlyPath -PathType Leaf)
+
     $configPath = Join-Path $installDir 'agent.config.json'
     [System.IO.File]::WriteAllText($configPath, '{"probe":"kept-across-update"}')
     $configHash = (Get-FileHash -Path $configPath -Algorithm SHA256).Hash
@@ -329,6 +343,9 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     $extraAfter = @($afterPayload | Where-Object { $expectedPayload -notcontains $_ })
     Assert-Ok "the new version's payload is installed after the update ($($expectedPayload.Count) files)" ($missingAfter.Count -eq 0 -and $extraAfter.Count -eq 0)
     Assert-Ok 'pairing/config file in the install folder survives the update unchanged' ((Test-Path -Path $configPath) -and ((Get-FileHash -Path $configPath -Algorithm SHA256).Hash -eq $configHash))
+    $changedAfterHash = (Get-FileHash -Path $changedPath -Algorithm SHA256).Hash
+    Assert-Ok "the probe file kept its path and now holds the new package content ($OldChangedFile)" ((Test-Path -Path $changedPath -PathType Leaf) -and ($changedAfterHash -eq $newChangedHash) -and ((Get-Content -Raw -Path $changedPath) -notmatch [regex]::Escape($OldChangedMarker)))
+    Assert-Ok "the file present only in the older package is gone after the update ($OldOnlyFile)" (-not (Test-Path -Path $oldOnlyPath))
 
     $updateUninstallLog = Join-Path $LogDir 'update-uninstall.log'
     $updateUninstallCode = Invoke-Msi -MsiArguments @('/x', $msi, '/qn', '/norestart', '/l*v', $updateUninstallLog)
