@@ -45,6 +45,48 @@ class DialerOpeningTest {
     }
 
     @Test
+    fun `the opened dialer is remembered after it was seen, until the child leaves it`() {
+        val opening = DialerOpening()
+        assertEquals("never opened", null, opening.sinceOpenedMs(1_000L))
+        opening.tapped(1_000L)
+        opening.seen()
+        assertEquals(60_000L, opening.sinceOpenedMs(61_000L))
+        assertEquals("a clock that went back says nothing", null, opening.sinceOpenedMs(500L))
+        opening.left()
+        assertEquals(null, opening.sinceOpenedMs(61_000L))
+        opening.tapped(70_000L)
+        assertEquals(1L, opening.sinceOpenedMs(70_001L))
+    }
+
+    private fun behindPanel(active: String?, vararg windows: String, resumed: String? = null, reported: String? = null) =
+        LockEnforcementPolicy.isDialerBehindPanel(
+            WindowSnapshot(active, windows.map { VisibleWindow(it, inPictureInPicture = false) }), OWN, facts, resumed, reported,
+        )
+
+    @Test
+    fun `behind the panel the app that Android opened last decides`() {
+        val panel = "com.android.systemui"
+        assertTrue(behindPanel(panel, panel, resumed = DIALER))
+        assertTrue("our own window is still in the list", behindPanel(panel, panel, OWN, resumed = DIALER))
+        assertTrue("no window is named", behindPanel(null, resumed = DIALER))
+        assertFalse("the child is on the home screen", behindPanel(panel, panel, resumed = HOME, reported = DIALER))
+        assertFalse(behindPanel(panel, panel, resumed = GAME, reported = DIALER))
+        assertFalse("the panel is no dialer", behindPanel(panel, panel, resumed = panel))
+        assertFalse("home is in front", behindPanel(HOME, HOME, panel, resumed = DIALER))
+        assertFalse("another app is in sight", behindPanel(panel, panel, GAME, resumed = DIALER))
+    }
+
+    @Test
+    fun `without usage access the last app that reported something decides, with only the panel in sight`() {
+        val panel = "com.android.systemui"
+        assertTrue(behindPanel(panel, panel, reported = DIALER))
+        assertFalse(behindPanel(panel, panel, reported = HOME))
+        assertFalse(behindPanel(panel, panel, reported = null))
+        assertFalse("home is in sight", behindPanel(panel, panel, HOME, reported = DIALER))
+        assertFalse("our own window is in sight", behindPanel(panel, panel, OWN, reported = DIALER))
+    }
+
+    @Test
     fun `only the dialer, home, Android and our own windows may be in sight`() {
         assertTrue("no window is named yet", waits(null))
         assertTrue(waits(OWN, OWN))
