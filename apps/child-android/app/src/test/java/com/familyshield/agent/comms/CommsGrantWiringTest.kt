@@ -120,7 +120,7 @@ class CommsGrantWiringTest {
         assertTrue(consentState.contains("fun resumedAtMs(): Long"))
         assertTrue(
             "both values are persisted with the flag, so a reboot keeps the epoch",
-            consentState.contains("settings.saveConsentState(next, pauseEpoch, resumedAtMs)"),
+            consentState.contains("settings.saveConsentState(withdrawn, pauseEpoch, resumedAtMs)"),
         )
         assertTrue(
             "the logger compares epochs instead of writing its own paused marker",

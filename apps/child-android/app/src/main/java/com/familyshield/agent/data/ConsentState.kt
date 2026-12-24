@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 
 /**
@@ -46,9 +48,31 @@ object ConsentPolicy {
 }
 
 /**
+ * #2024: whether the family's plan pauses the service, and the highest version that came with "running", which
+ * always counts. "paused" needs a higher one, so an old answer that arrives late cannot switch protection off. An old
+ * "running" does not lower it.
+ * A server that does not send the field changes nothing.
+ */
+data class PlanPause(val paused: Boolean = false, val version: Int = 0) {
+    /** A "paused" answer that is not newer. Its rules are empty, so all of it is thrown away, not only this field. */
+    fun isLate(service: String?, serviceVersion: Int?): Boolean =
+        service == "paused" && !paused && (serviceVersion == null || serviceVersion <= version)
+
+    fun after(service: String?, serviceVersion: Int?): PlanPause = when {
+        isLate(service, serviceVersion) -> this
+        service == "running" -> PlanPause(false, maxOf(version, serviceVersion ?: 0))
+        service == "paused" -> PlanPause(true, version)
+        else -> this
+    }
+}
+
+/**
  * Process-wide consent-pause flag, persisted so a reboot while paused stays paused (AND-02 class).
  * Consulted by the accessibility monitor, social capture, comms logger, telemetry and location
  * upload: while [isPaused] every one of them is a no-op, and [RuleRepository.evaluate] answers ALLOW.
+ *
+ * #2024: a plan pause stops the same things. It does not lift the parent PIN on removal and it does not stop the
+ * services, the check-in or the permission reports; those ask [isWithdrawn].
  */
 @Singleton
 class ConsentState @Inject constructor(
@@ -57,7 +81,12 @@ class ConsentState @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile private var paused: Boolean = settings.consentPausedSync()
+    /** One write at a time, each reading the newest state, so two quick changes cannot be stored in the wrong order. */
+    private val saving = Mutex()
+
+    @Volatile private var withdrawn: Boolean = settings.consentPausedSync()
+    @Volatile private var plan = PlanPause(settings.planPausedSync(), settings.planPauseVersionSync())
+    @Volatile private var paused: Boolean = withdrawn || plan.paused
 
     /**
      * Issue #257 review: a counter that rises once per observed withdrawal, and the wall-clock moment
@@ -77,12 +106,28 @@ class ConsentState @Inject constructor(
     @Volatile private var resumedAtMs: Long = settings.consentResumedAtSync()
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
+    init {
+        // Another family's pause does not belong to this pairing.
+        settings.addPairingListener { _, _ -> set(plan = PlanPause(), reason = "new pairing") }
+    }
+
     fun addListener(listener: (Boolean) -> Unit) {
         listeners += listener
     }
 
-    /** True while the parent has withdrawn consent; collection and enforcement must stop. */
+    /** True while consent is withdrawn or the family's plan is paused; collection and enforcement must stop. */
     fun isPaused(): Boolean = paused
+
+    /** True only while consent is withdrawn. What must outlast a plan pause asks this one. */
+    fun isWithdrawn(): Boolean = withdrawn
+
+    /** True for a rules answer that must not be used at all, see [PlanPause.isLate]. */
+    fun isLate(service: String?, serviceVersion: Int?): Boolean = plan.isLate(service, serviceVersion)
+
+    /** Applies the two fields of a rules answer. */
+    @Synchronized
+    fun onService(service: String?, serviceVersion: Int?) =
+        set(plan = plan.after(service, serviceVersion), reason = "plan $service $serviceVersion")
 
     /** Counts observed withdrawals; unchanged since the last one is what tells a harvest to reset. */
     fun pauseEpoch(): Long = pauseEpoch
@@ -92,15 +137,15 @@ class ConsentState @Inject constructor(
 
     /** Applies a queued device command; returns true when the command was a consent command. */
     fun onCommand(type: String): Boolean {
-        val next = ConsentPolicy.afterCommand(paused, type)
+        val next = ConsentPolicy.afterCommand(withdrawn, type)
         val handled = type == ConsentPolicy.COMMAND_REVOKED || type == ConsentPolicy.COMMAND_GRANTED
-        if (handled) set(next, "command $type")
+        if (handled) set(next, reason = "command $type")
         return handled
     }
 
     /** Applies the outcome of a rules/commands poll: 428 pauses, 2xx resumes, anything else is ignored. */
     fun onPollStatus(httpStatus: Int) {
-        set(ConsentPolicy.afterPoll(paused, httpStatus), "poll status $httpStatus")
+        set(ConsentPolicy.afterPoll(withdrawn, httpStatus), reason = "poll status $httpStatus")
     }
 
     /** Convenience for `runCatching { api.x() }.onFailure { consent.onPollFailure(it) }`. */
@@ -123,8 +168,15 @@ class ConsentState @Inject constructor(
      *    new `resumedAtMs`, and restarts from it.
      */
     @Synchronized
-    private fun set(next: Boolean, reason: String) {
-        if (next == paused) return
+    private fun set(withdrawn: Boolean = this.withdrawn, plan: PlanPause = this.plan, reason: String) {
+        if (withdrawn == this.withdrawn && plan == this.plan) return
+        this.withdrawn = withdrawn
+        this.plan = plan
+        val next = withdrawn || plan.paused
+        if (next == paused) {
+            save()
+            return
+        }
         if (next) {
             paused = true
             pauseEpoch += 1 // after the flag: a harvest seeing the new epoch also sees paused == true
@@ -134,9 +186,18 @@ class ConsentState @Inject constructor(
             paused = false // after the time: a harvest seeing paused == false also sees the new resumedAtMs
         }
         runCatching { com.familyshield.agent.vpn.FilterVpnService.onConsentChanged(next) }
-        Log.i(TAG, if (next) "consent withdrawn — monitoring paused ($reason)" else "consent active — monitoring resumed ($reason)")
+        Log.i(TAG, if (next) "monitoring paused ($reason)" else "monitoring resumed ($reason)")
         listeners.forEach { it(next) }
-        scope.launch { runCatching { settings.saveConsentState(next, pauseEpoch, resumedAtMs) } }
+        save()
+    }
+
+    private fun save() {
+        scope.launch {
+            saving.withLock {
+                runCatching { settings.saveConsentState(withdrawn, pauseEpoch, resumedAtMs) }
+                runCatching { settings.savePlanPause(plan.paused, plan.version) }
+            }
+        }
     }
 
     private companion object {

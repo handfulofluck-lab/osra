@@ -27,7 +27,7 @@ class ServiceRevivalReceiver : BroadcastReceiver() {
             val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
             val settings = entry.agentSettings()
             val paired = settings.isPairedSync()
-            val consentPaused = entry.consentState().isPaused()
+            val consentPaused = entry.consentState().isWithdrawn()
             val unlinkPending = settings.unlinkPendingSync()
             if (action == ServiceRevivalPolicy.ACTION_STANDING_WATCHDOG) {
                 val nowElapsed = SystemClock.elapsedRealtime()

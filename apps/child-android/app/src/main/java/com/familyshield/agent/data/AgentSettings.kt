@@ -383,6 +383,9 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_DEVICE_TOKEN)
             it[KEY_DEVICE_ID] = deviceId
             it[KEY_ENROLLMENT_KEY] = enrollmentKey
+            // #2024: another family's pause does not belong to this pairing.
+            it.remove(KEY_PLAN_PAUSED)
+            it.remove(KEY_PLAN_PAUSE_VERSION)
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
             // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
@@ -449,6 +452,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_DEVICE_TOKEN)
             it.remove(KEY_DEVICE_ID)
             it.remove(KEY_ENROLLMENT_KEY)
+            it.remove(KEY_PLAN_PAUSED)
+            it.remove(KEY_PLAN_PAUSE_VERSION)
             it.remove(KEY_CHILD_ID)
             // Issue #221: a re-pair is a new device identity, so the next grant report is a first
             // report rather than a change the expedited upload should skip.
@@ -653,6 +658,18 @@ class AgentSettings @Inject constructor(
             it[KEY_CONSENT_RESUMED_AT] = resumedAtMs.toString()
         }
     }
+
+    /** #2024: the plan pause and the newest version of it, so a restart during a pause stays paused. */
+    suspend fun savePlanPause(paused: Boolean, version: Int) {
+        store.edit {
+            it[KEY_PLAN_PAUSED] = if (paused) "1" else "0"
+            it[KEY_PLAN_PAUSE_VERSION] = version.toString()
+        }
+    }
+
+    fun planPausedSync(): Boolean = runBlocking { read(KEY_PLAN_PAUSED) } == "1"
+
+    fun planPauseVersionSync(): Int = runBlocking { read(KEY_PLAN_PAUSE_VERSION) }?.toIntOrNull() ?: 0
 
     /** Epoch of observed withdrawals, for [ConsentState]'s in-memory copy. */
     fun consentPauseEpochSync(): Long = runBlocking { read(KEY_CONSENT_PAUSE_EPOCH) }?.toLongOrNull() ?: 0L
@@ -968,6 +985,8 @@ class AgentSettings @Inject constructor(
         // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
         private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
+        private val KEY_PLAN_PAUSED = stringPreferencesKey("plan_paused")
+        private val KEY_PLAN_PAUSE_VERSION = stringPreferencesKey("plan_pause_version")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms
         // watermark restart does not depend on a harvest happening to run at the right moment.
         private val KEY_CONSENT_PAUSE_EPOCH = stringPreferencesKey("consent_pause_epoch")

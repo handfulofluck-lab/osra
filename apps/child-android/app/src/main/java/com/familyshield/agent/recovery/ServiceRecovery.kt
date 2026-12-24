@@ -82,7 +82,7 @@ object ServiceRecovery {
         val unlinkPending = settings.unlinkPendingSync()
         return ServiceRecoveryPolicy.State(
             isPaired = isPaired,
-            consentPaused = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java).consentState().isPaused(),
+            consentPaused = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java).consentState().isWithdrawn(),
             unlinkPending = unlinkPending,
             filterWanted = VpnState.isEnabled(context),
             // Hydrogen's #1098 review: `VpnState.isEstablished` is a persisted flag cleared only in

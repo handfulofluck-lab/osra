@@ -64,7 +64,7 @@ class AppliedRulesReportTest {
     @Test
     fun `the immediate report respects consent and records only after a successful post`() {
         val body = reporter.substringAfter("suspend fun reportAppliedRulesIfChanged()").substringBefore("\n    }\n")
-        val pause = body.indexOf("if (consent.isPaused()) return")
+        val pause = body.indexOf("if (consent.isWithdrawn()) return")
         val post = body.indexOf("api.postTelemetry")
         val record = body.indexOf("settings.recordReportedAppliedRulesVersion")
         assertTrue("reads the consent flag before posting", pause in 0 until post)
