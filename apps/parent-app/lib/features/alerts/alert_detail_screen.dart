@@ -1106,7 +1106,7 @@ class _SocialAlertDetailBodyState
             availability != SocialPreviewAvailability.noPermission &&
             availability != SocialPreviewAvailability.expired) ...[
           const SizedBox(height: AppSpace.lg),
-          SocialVoteControls(eventId: latestSourceEventId),
+          SocialVoteControls(eventId: latestSourceEventId, reviewAlert: alert),
         ],
         const SizedBox(height: AppSpace.lg),
         const Divider(),
@@ -1562,7 +1562,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         if (voteEventId != null &&
             voteAvailability != SocialPreviewAvailability.noPermission &&
             voteAvailability != SocialPreviewAvailability.expired) ...[
-          SocialVoteControls(eventId: voteEventId),
+          SocialVoteControls(eventId: voteEventId, reviewAlert: alert),
           const SizedBox(height: AppSpace.lg),
         ] else if (!isAccessRequestAlert(alert) &&
             !((timeRequestActionsEnabled || alert.timeRequestExpired) &&

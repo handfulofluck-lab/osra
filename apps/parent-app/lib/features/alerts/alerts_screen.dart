@@ -293,24 +293,42 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
   }
 
-  Future<void> _ack(Alert alert, int index) async {
-    // Optimistic removal; reinsert on failure.
-    setState(() => _items.removeAt(index));
+  Future<void> _ack(Alert alert) async {
+    // Refresh or another swipe can move this row while the animation runs.
+    if (!mounted) return;
+    final current = _items.indexWhere((item) => item.id == alert.id);
+    if (current < 0) return;
+    if (alert.isSocialAlert &&
+        _items[current].attemptCount != alert.attemptCount) {
+      // The newer group has its own Dismissible key. Ignore the old gesture.
+      return;
+    }
+    setState(() => _items.removeAt(current));
     try {
-      await ref.read(apiClientProvider).raw.post('/v1/alerts/${alert.id}/ack');
+      // Keep the legacy feed's own optimistic removal. Invalidating its full
+      // page here can reinsert the swiped row from a stale snapshot.
+      await ref.read(apiClientProvider).raw.post(
+            '/v1/alerts/${alert.id}/ack',
+            data: alert.isSocialAlert ? {'seenCount': alert.attemptCount} : null,
+          );
+      if (!mounted) return;
       ref.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
     } on DioException catch (e) {
-      setState(() => _items.insert(index, alert));
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(
-              context.l10n, e, () => context.l10n.acknowledgeFailed),
-          onRetry: () => _ack(alert, index),
-        );
+      if (!mounted) return;
+      if (!_items.any((item) => item.id == alert.id)) {
+        setState(() => _items.insert(current.clamp(0, _items.length), alert));
       }
+      if (alert.isSocialAlert && e.response?.statusCode == 409) {
+        await _refreshLivePage();
+        return;
+      }
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(context.l10n, e, () => context.l10n.acknowledgeFailed),
+        onRetry: () => _ack(alert),
+      );
     }
   }
 
@@ -727,7 +745,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     ];
 
     Widget alertCard(Alert alert) {
-      final index = _items.indexOf(alert);
       final tile = AlertTile(
         alert: alert,
         newSinceCount: computeSocialNewSinceCount(alert, seen),
@@ -738,14 +755,16 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       );
       if (alert.requestedScreenTimeMinutes != null) return tile;
       return Dismissible(
-        key: ValueKey(alert.id),
+        key: alert.isSocialAlert
+            ? ValueKey((alert.id, alert.attemptCount))
+            : ValueKey(alert.id),
         background: Container(
           color: context.tokens.ok,
           alignment: AlignmentDirectional.centerStart,
           padding: const EdgeInsetsDirectional.only(start: AppSpace.xl),
           child: Icon(Icons.check, color: context.tokens.onOk),
         ),
-        onDismissed: (_) => _ack(alert, index),
+        onDismissed: (_) => _ack(alert),
         child: tile,
       );
     }
