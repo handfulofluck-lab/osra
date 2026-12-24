@@ -17,6 +17,7 @@
 "sos_expired_body" = "This computer had no internet for too long. If you still need help, press SOS again or call the emergency number.";
 "sos_close" = "Close";
 "block_title_blocked" = "This app is blocked by your parent";
+"closed_app_save_now" = "Save your work now. The app closes in a few seconds.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "This device is locked by your parent";
 "lock_locked_body" = "It will unlock when your parent allows it.";

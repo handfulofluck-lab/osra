@@ -110,6 +110,7 @@ final class AppGuardTests: XCTestCase {
         XCTAssertEqual(ended, [])
         let shown = await guarding.closedApp(of: Self.child)
         XCTAssertEqual(shown.number, 1, "the child hears it at once")
+        XCTAssertTrue(shown.wasOpen, "and that there is time to save")
         clock += AppGuard.timeToSave - 1
         await guarding.look()
         XCTAssertEqual(ended, [])

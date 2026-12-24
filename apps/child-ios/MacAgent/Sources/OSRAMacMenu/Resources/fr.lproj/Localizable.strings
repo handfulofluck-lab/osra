@@ -16,6 +16,8 @@
 "sos_expired_body" = "Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.";
 "sos_close" = "Fermer";
 "block_title_blocked" = "Cette app est bloquée par votre parent";
+/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
+"closed_app_save_now" = "";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Votre parent a verrouillé cet appareil";
 "lock_locked_body" = "Votre parent peut le déverrouiller.";
