@@ -7,7 +7,10 @@ import { deviceDisplayName } from "./deviceDisplayName.js";
 /** Alert `metadata.type`: a phone was opened with the parent PIN. Only this module writes it. */
 export const UNLOCKED_BY_PARENT_PIN = "unlocked_by_parent_pin";
 
-/** What the parent PIN ends on the phone, and the command that ends the same thing from the Parent app. */
+/**
+ * What the parent PIN ends on the phone, and the command that ends the same thing from the Parent app. Phones only: a
+ * computer has no PIN on its closed screen and doesn't send this report, so its `wind_down` is not in the list.
+ */
 const ENDED_BY_PIN: [string, string][] = [
   ["lock", "unlock"],
   ["pause", "resume"],
@@ -71,15 +74,22 @@ export async function recordPinUnlock(
 
     for (const [type, ending] of ENDED_BY_PIN) {
       const latest = await tx.deviceCommand.findFirst({
-        where: { deviceId: device.id, type: { in: [type, ending] }, createdAt: { lt: opened } },
+        // `expiresAt` only ends the waiting: a Lock the phone confirmed goes on after it. One that ran out unconfirmed
+        // never reached the phone, and must not hide the confirmed one before it.
+        where: {
+          deviceId: device.id,
+          type: { in: [type, ending] },
+          createdAt: { lt: opened },
+          OR: [{ status: "acked" }, { expiresAt: { gt: opened } }],
+        },
         orderBy: { createdAt: "desc" },
-        select: { type: true, expiresAt: true },
+        select: { type: true },
       });
       await tx.deviceCommand.updateMany({
         where: { deviceId: device.id, type, status: { in: ["pending", "delivered"] }, createdAt: { lt: opened } },
         data: { status: "expired" },
       });
-      if (latest?.type !== type || latest.expiresAt <= opened) continue;
+      if (latest?.type !== type) continue;
       // The Parent app reads the state from the newest command of the pair. Already done, so never offered to the phone.
       await tx.deviceCommand.create({
         data: {

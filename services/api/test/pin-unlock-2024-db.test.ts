@@ -108,6 +108,17 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
   });
 
+  /** Mutant: skip every command past its `expiresAt` -> the Parent app says "locked" for ever. */
+  it("a Lock confirmed two days ago gets its ending, also behind one that never reached the phone", async () => {
+    const d = await device(60);
+    await command(d.id, "lock", 48 * 60, "acked");
+    await command(d.id, "lock", 40 * 60);
+    await command(d.id, "pause", 48 * 60);
+    await unlock(d, 30);
+    expect(await newest(d.id, ["lock", "unlock"])).toMatchObject({ type: "unlock", status: "acked", result: { reason: "parent_pin" } });
+    expect((await newest(d.id, ["pause", "resume"])).type).toBe("pause"); // it never ran, so nothing ended
+  });
+
   /** Mutant: run the ending again for a known id -> the parent's new Lock is lost. */
   it("a repeated report changes nothing and pushes once, also when both arrive together", async () => {
     const d = await device(60);
