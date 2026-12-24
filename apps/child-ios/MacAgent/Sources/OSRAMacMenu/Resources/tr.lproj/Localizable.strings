@@ -21,3 +21,4 @@
 "lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
+"block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";

@@ -21,3 +21,4 @@
 "lock_locked_body" = "جب آپ کے والدین اجازت دیں گے تو یہ ان لاک ہو جائے گی۔";
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
 "block_window_bedtime" = "سونے کا وقت";
+"block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";

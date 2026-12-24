@@ -7,6 +7,8 @@ public enum MacAgentState {
     enum Keys {
         static let childUser = "mac.childUser"
         static let rulesVersion = "mac.rulesVersion"
+        static let appsFingerprint = "mac.appsFingerprint"
+        static let appsReportedAt = "mac.appsReportedAt"
     }
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
@@ -29,7 +31,19 @@ public enum MacAgentState {
         if let version { defaults?.set(version, forKey: Keys.rulesVersion) } else { defaults?.removeObject(forKey: Keys.rulesVersion) }
     }
 
+    /// The last list of apps the server took, and when.
+    static func appsReport() -> (fingerprint: String, at: Date)? {
+        guard let defaults, let fingerprint = defaults.string(forKey: Keys.appsFingerprint) else { return nil }
+        return (fingerprint, Date(timeIntervalSince1970: defaults.double(forKey: Keys.appsReportedAt)))
+    }
+
+    static func setAppsReport(_ fingerprint: String?, at now: Date) {
+        defaults?.set(fingerprint, forKey: Keys.appsFingerprint)
+        defaults?.set(now.timeIntervalSince1970, forKey: Keys.appsReportedAt)
+    }
+
     public static func clear() {
+        setAppsReport(nil, at: .distantPast)
         setChildUser(nil)
         setRulesVersion(nil)
     }

@@ -21,3 +21,4 @@
 "lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
+"block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";

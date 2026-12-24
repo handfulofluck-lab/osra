@@ -35,6 +35,11 @@ public struct MenuText {
         notice.reason == .locked ? line("lock_locked_body") : nil
     }
 
+    func reason(_ app: ClosedApp) -> String {
+        app.routine.isEmpty ? line("block_title_blocked") ?? ""
+            : String(format: line("block_window_line") ?? "", app.routine, app.until)
+    }
+
     func title(_ status: SosStatus) -> String {
         switch status.phase {
         case .idle: return line("sos_need_help") ?? ""

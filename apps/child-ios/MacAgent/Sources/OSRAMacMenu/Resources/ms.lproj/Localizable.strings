@@ -21,3 +21,4 @@
 "lock_locked_body" = "Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.";
 "block_window_line" = "Disekat oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_title_blocked" = "Apl ini disekat oleh ibu bapa anda";

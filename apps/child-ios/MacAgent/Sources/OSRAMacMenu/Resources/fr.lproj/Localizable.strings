@@ -20,3 +20,4 @@
 "lock_locked_body" = "Votre parent peut le déverrouiller.";
 "block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
 "block_window_bedtime" = "Heure du coucher";
+"block_title_blocked" = "Cette app est bloquée par votre parent";

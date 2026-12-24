@@ -1,0 +1,115 @@
+import Darwin
+import Foundation
+import Security
+
+/// One running program: enough to recognise it and to end exactly this one.
+struct AppProcess: Equatable {
+    var pid: pid_t
+    var user: uid_t
+    var startedAt: Date
+    /// The app's bundle identifier and the identifier it was signed with. A renamed or moved app keeps both.
+    var identifiers: Set<String>
+    /// The name on the app in the Finder.
+    var name: String
+}
+
+/// The programs running on this Mac, from the kernel's own list, so nothing in the child's session is needed.
+final class AppProcesses {
+    private struct Key: Hashable {
+        var pid: pid_t
+        var startedAt: Date
+    }
+
+    /// Reading a signature costs time, and it cannot change while the program runs.
+    private var known: [Key: AppProcess] = [:]
+
+    /// The programs of the accounts that `covers` names. macOS's own parts are left out: they are never closed.
+    func running(covers: (uid_t) -> Bool) -> [AppProcess] {
+        var next: [Key: AppProcess] = [:]
+        var accounts: [uid_t: Bool] = [:]
+        for pid in Self.pids() {
+            guard let (user, startedAt) = Self.owner(of: pid) else { continue }
+            let isCovered = accounts[user] ?? covers(user)
+            accounts[user] = isCovered
+            guard isCovered else { continue }
+            let key = Key(pid: pid, startedAt: startedAt)
+            if let process = known[key] {
+                next[key] = process
+            } else if let path = Self.path(of: pid) {
+                next[key] = AppProcess(pid: pid, user: user, startedAt: startedAt,
+                                       identifiers: Self.isPartOfMacOS(path) ? [] : Self.identifiers(pid: pid, path: path),
+                                       name: Self.name(path: path))
+            }
+        }
+        known = next
+        return next.values.filter { !$0.identifiers.isEmpty }
+    }
+
+    /// Ends a program, but only while that number still belongs to it.
+    static func end(_ process: AppProcess) -> Bool {
+        guard let (_, startedAt) = owner(of: process.pid), startedAt == process.startedAt else { return true }
+        return kill(process.pid, SIGKILL) == 0
+    }
+
+    // MARK: - From the kernel
+
+    private static func pids() -> [pid_t] {
+        let size = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
+        guard size > 0 else { return [] }
+        // Room for the programs that start between the two calls.
+        var pids = [pid_t](repeating: 0, count: Int(size) / MemoryLayout<pid_t>.stride + 64)
+        let filled = proc_listpids(UInt32(PROC_ALL_PIDS), 0, &pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        return pids.prefix(max(0, Int(filled)) / MemoryLayout<pid_t>.stride).filter { $0 > 0 }
+    }
+
+    static func owner(of pid: pid_t) -> (user: uid_t, startedAt: Date)? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        let seconds = TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000
+        return (info.pbi_uid, Date(timeIntervalSince1970: seconds))
+    }
+
+    static func path(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : nil
+    }
+
+    // MARK: - What it is
+
+    /// The Finder, the Dock, the login window: a standard account cannot write there. Apple's apps, such as Safari
+    /// and Chess, are elsewhere and can be blocked.
+    static func isPartOfMacOS(_ path: String) -> Bool {
+        ["/System/Library/", "/usr/", "/bin/", "/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) }
+    }
+
+    /// The app whose main program this is; nil for a helper inside an app and for a program outside one.
+    static func bundle(path: String) -> URL? {
+        let program = URL(fileURLWithPath: path)
+        let app = program.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let isMain = program.deletingLastPathComponent().path == app.path + "/Contents/MacOS"
+        let isInner = app.deletingLastPathComponent().path.contains(".app/")
+        return isMain && !isInner && app.pathExtension.lowercased() == "app" ? app : nil
+    }
+
+    private static func identifiers(pid: pid_t, path: String) -> Set<String> {
+        let inBundle = bundle(path: path).flatMap { Bundle(url: $0)?.bundleIdentifier }
+        return Set([inBundle, signingIdentifier(of: pid)].compactMap { $0 })
+    }
+
+    private static func name(path: String) -> String {
+        guard let app = bundle(path: path) else { return URL(fileURLWithPath: path).lastPathComponent }
+        return AppInventory.label(of: app)
+    }
+
+    static func signingIdentifier(of pid: pid_t) -> String? {
+        var code: SecCode?
+        let attributes = [kSecGuestAttributePid: pid] as CFDictionary
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code else { return nil }
+        var onDisk: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &onDisk) == errSecSuccess, let onDisk else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(onDisk, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoIdentifier as String] as? String
+    }
+}

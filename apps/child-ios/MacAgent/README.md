@@ -2,7 +2,7 @@
 
 The Mac's background agent: a launch daemon that runs as root with no window, and the OSRA menu with the child's SOS. It **pairs** with the server,
 **syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
-built here but not yet run on a signed Mac; app blocking is the rest of step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+built here but not yet run on a signed Mac; app blocking is in step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
 Issues #775 and #988.
 
 ## Where the code is, and why
@@ -180,7 +180,7 @@ in it stays "waiting" for the parent and takes effect when the child logs in.
   Mac removed from the family is released.
 - If the daemon is silent for 10 minutes, the menu uncovers the screen: a fault of ours must not shut a child out.
 - There is no parent PIN on the Mac yet, so Unlock comes only from the parent app.
-- School hours and routines do not lock the Mac, because it may be needed for school. They come with app blocking.
+- School hours and routines do not lock the Mac, because it may be needed for school.
 - Still reported `unavailable` until the signed rows below pass.
 
 | Test-Mac row | Expect |
@@ -193,6 +193,29 @@ in it stays "waiting" for the parent and takes effect when the child logs in.
 | Lock with nobody logged in | the parent reads "waiting"; covered at login |
 | Log in as the parent while locked | not covered |
 | Bedtime a few minutes ahead | covered with the end time; uncovered at the end |
+
+## Blocked apps (#628)
+
+The daemon looks at the child's running programs every two seconds and ends the ones the parent blocked, or that a
+running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
+menu tells the child which app and why.
+
+- An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
+  the child can save their work.
+- Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
+- A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
+- Not yet: time limits, school hours and blocked categories.
+- The parent's list of apps is sent after a rule sync when it changed, and once a day: identifier, name, icon. Never
+  what was opened, or when. The log never holds an app's name.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Open the Mac's apps in the parent app | the Mac's apps with their icons |
+| Block Chess, open it as the child | closes within about two seconds; the child reads why; `event=app_blocked was_open=false` |
+| Write a line in TextEdit, then block TextEdit | it asks to save; closed after 20 seconds at the latest |
+| Open the blocked app as the parent | stays open |
+| Unblock it | opens again |
 
 ## Build and test
 
