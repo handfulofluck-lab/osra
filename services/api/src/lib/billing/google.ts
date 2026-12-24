@@ -29,6 +29,8 @@ export interface VerifiedPurchase {
   periodRef?: string;
   /** When that period began, in ISO form. Play does not say; Apple always does. */
   periodStart?: string;
+  /** When the store refunded it, in ms. Only for `refunded`, and only when the store says it (Apple). */
+  refundedAt?: number;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;
@@ -249,8 +251,9 @@ export function createPlayClient(options: PlayClientOptions): PlayClient {
         ...init,
         headers: { authorization: `Bearer ${accessToken}`, ...(init.headers as Record<string, string> | undefined) },
       });
-    } catch (err) {
-      throw new PlayUnavailable(`transport:${(err as Error).message}`);
+    } catch {
+      // Not the error's own text: the address asked carries the purchase token, and the reason is logged.
+      throw new PlayUnavailable("transport");
     }
   }
 

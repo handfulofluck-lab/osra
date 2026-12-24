@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
+import { Environment } from "@apple/app-store-server-library";
 import { describe, expect, it, vi } from "vitest";
-import { createAppStoreStatusReader, type StatusFetch } from "../src/lib/billing/apple.js";
+import { StatusOnlyClient, createAppStoreStatusReader, type StatusFetch } from "../src/lib/billing/apple.js";
 import { authority } from "./appleAuthority.js";
 
 /** #815: the one question we put to Apple. Apple's own client and verifier, with only the network faked. */
@@ -39,9 +40,26 @@ describe("asking Apple for one subscription's status (#815)", () => {
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("https://api.storekit.apple.com/inApps/v1/subscriptions/100");
     expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.redirect).toBe("error");
     const [header, payload] = init.headers.Authorization.replace("Bearer ", "").split(".").map((part) => Buffer.from(part, "base64url").toString());
     expect(JSON.parse(header)).toMatchObject({ alg: "ES256", kid: "KEY1" });
     expect(JSON.parse(payload)).toMatchObject({ iss: "issuer-1", aud: "appstoreconnect-v1", bid: BUNDLE });
+  });
+
+  it.each([["POST", "/inApps/v1/subscriptions/100"], ["GET", "/inApps/v1/history/100"], ["PUT", "/inApps/v1/subscriptions/extend/100"]])(
+    "sends nothing for %s %s", async (method, path) => {
+      const fetchImpl = vi.fn();
+      class Any extends StatusOnlyClient {
+        call = () => this.makeFetchRequest(path, new URLSearchParams(), method, undefined, {});
+      }
+      const client = new Any({ privateKey, keyId: "KEY1", issuerId: "issuer-1" }, BUNDLE, Environment.PRODUCTION, fetchImpl);
+      await expect(client.call()).rejects.toThrow("only the subscription status may be read");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+  it("dates a refund by the refund itself", async () => {
+    const revocationDate = Date.now() - DAY;
+    expect(await reader(says(answer(item(5, { revocationDate })))).read("100")).toMatchObject({ state: "refunded", refundedAt: revocationDate });
   });
 
   it.each([[2, {}, "expired"], [3, {}, "on_hold"], [4, {}, "grace"], [5, {}, "revoked"], [5, { revocationDate: Date.now() }, "refunded"]])(
@@ -85,7 +103,8 @@ describe("asking Apple for one subscription's status (#815)", () => {
   });
 
   it.each([
-    ["another purchase's transaction under our id", answer(item(1, { originalTransactionId: "900" })), "status_of_another_purchase"],
+    ["another purchase's transaction under our id", answer(item(1, { originalTransactionId: "900" }, { originalTransactionId: "900" })), "status_of_another_purchase"],
+    ["another purchase's renewal", answer(item(1, {}, { originalTransactionId: "900" })), "renewal_of_another_purchase"],
     ["a sandbox transaction for a live purchase", answer(item(1, { environment: "Sandbox" }, { environment: "Sandbox" })), "status_of_another_purchase"],
     ["a transaction nobody signed", answer({ ...item(1), signedTransactionInfo: "a.b.c" }), "app_store_signature"],
     ["a transaction signed under another root", answer({ ...item(1), signedTransactionInfo: authority().sign({ originalTransactionId: "100" }) }), "app_store_signature"],

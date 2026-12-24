@@ -81,6 +81,11 @@ app_public_url = "https://app.osratech.com"
 email_provider = "ses"
 email_from     = "OSRA <no-reply@osratech.com>"
 
+# Who may create an account: SHA-256 digests of the allowed addresses, separated by commas. For each address
+# (lower case): printf '%s' "$ADDRESS" | sha256sum | cut -d' ' -f1
+# "open" lets everyone sign up: only after Ahmed's #637 sign-off and Karim's go.
+signup_allowed = "<64 hex>,<64 hex>"
+
 # VPC flow logs, WAF logs and PostgreSQL logs, each kept exactly 90 days (#766 item 2). ALB access logs stay off (the WebSocket ticket is in the query string).
 audit_logs_enabled = true
 
