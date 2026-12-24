@@ -104,6 +104,8 @@
     <string name="c05_checks_badge">کبھی چھپا ہوا نہیں</string>
     <string name="c05_checks_screen_time_title">آپ کا اسکرین ٹائم اور معمولات</string>
     <string name="c05_checks_screen_time_subtitle">جیسے آپ کی روزانہ حد اور سونے کا وقت</string>
+    <string name="c05_checks_apps_title">اس فون پر ایپس</string>
+    <string name="c05_checks_apps_subtitle">کون سی ایپس انسٹال ہیں، آپ کون سی ایپس استعمال کرتے ہیں اور کتنی دیر تک، اور کب کوئی نئی ایپ شامل کی جاتی ہے</string>
     <string name="c05_checks_location_title">آپ کا فون کہاں ہے</string>
     <string name="c05_checks_location_subtitle">تاکہ والدین آپ کو ڈھونڈ سکیں</string>
     <string name="c05_checks_messages_title">چیٹ، سوشل اور ویڈیو ایپس کا متن</string>

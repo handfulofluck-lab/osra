@@ -130,12 +130,16 @@
     <string name="c05_checks_badge">Never hidden</string>
     <string name="c05_checks_screen_time_title">Your screen time and routines</string>
     <string name="c05_checks_screen_time_subtitle">Like your daily limit and bedtime</string>
+    <string name="c05_checks_apps_title">Apps on this phone</string>
+    <string name="c05_checks_apps_subtitle">Which apps are installed, which ones you use and for how long, and when a new one is added</string>
     <string name="c05_checks_location_title">Where your phone is</string>
     <string name="c05_checks_location_subtitle">So a parent can find you</string>
     <string name="c05_checks_messages_title">Text in chat, social and video apps</string>
     <string name="c05_checks_messages_subtitle">OSRA checks new messages and other text on the screen, unless your parent turned that off. If something looks risky, your parent can see the beginning of that text.</string>
     <string name="c05_checks_searches_title">Searches</string>
     <string name="c05_checks_searches_subtitle">OSRA can check searches in browsers and some apps, and in other apps if your parent has it on. OSRA never reads searches inside maps, banking, health or helpline apps.</string>
+    <string name="c05_checks_websites_title">Websites</string>
+    <string name="c05_checks_websites_subtitle">OSRA checks website names to block unsafe sites. It can tell your parent when this phone tries to connect to a blocked site or to a help or crisis service. This can happen in the background, even if nobody opened the page.</string>
     <string name="c05_roadmap_heading">Next</string>
     <string name="c05_roadmap_step_1">1 · Allow a few things, one at a time. Each one says why.</string>
     <string name="c05_roadmap_step_2">2 · Connect your phone with your parent\'s code.</string>

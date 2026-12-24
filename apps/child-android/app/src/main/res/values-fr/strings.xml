@@ -93,6 +93,8 @@
     <string name="c05_checks_badge">Jamais caché</string>
     <string name="c05_checks_screen_time_title">Votre temps d’écran et vos routines</string>
     <string name="c05_checks_screen_time_subtitle">Comme votre limite quotidienne et l’heure du coucher</string>
+    <string name="c05_checks_apps_title">Applications sur ce téléphone</string>
+    <string name="c05_checks_apps_subtitle">Quelles applications sont installées, lesquelles vous utilisez et pendant combien de temps, et lorsqu’une nouvelle est ajoutée</string>
     <string name="c05_checks_location_title">Où se trouve votre téléphone</string>
     <string name="c05_checks_location_subtitle">Pour qu’un parent puisse vous retrouver</string>
     <string name="c05_checks_messages_title">Texte des applications de discussion, sociales et vidéo</string>

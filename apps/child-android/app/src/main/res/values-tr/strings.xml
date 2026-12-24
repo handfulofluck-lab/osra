@@ -107,6 +107,8 @@
     <string name="c05_checks_badge">Asla gizli değil</string>
     <string name="c05_checks_screen_time_title">Ekran süren ve rutinlerin</string>
     <string name="c05_checks_screen_time_subtitle">Günlük sınırın ve uyku vaktin gibi</string>
+    <string name="c05_checks_apps_title">Bu telefondaki uygulamalar</string>
+    <string name="c05_checks_apps_subtitle">Hangi uygulamaların yüklü olduğu, hangilerini ne kadar süre kullandığın ve yeni bir uygulama eklendiği</string>
     <string name="c05_checks_location_title">Telefonunun nerede olduğu</string>
     <string name="c05_checks_location_subtitle">Böylece ebeveynin seni bulabilir</string>
     <string name="c05_checks_messages_title">Sohbet, sosyal medya ve video uygulamalarındaki metinler</string>
