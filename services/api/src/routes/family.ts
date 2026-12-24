@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { checkActiveConsent } from "../lib/consent.js";
+import { checkConsentRecord } from "../lib/consent.js";
+import { birthYearClosesChild } from "../lib/marketGate.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
@@ -26,6 +27,8 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { helpRequestCutoff } from "../lib/helpRequests.js";
+import { decryptSnippet } from "../lib/snippetVault.js";
 
 /**
  * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
@@ -361,6 +364,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const parsed = ChildPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
+    // #1372: a year that would close the child is refused before anything is written. A typing mistake must not end
+    // rules, Lock, location and SOS, and requireConsent above would then refuse the correction as well.
+    if (parsed.data.birthYear !== undefined && await birthYearClosesChild(id, parsed.data.birthYear)) {
+      return reply.code(409).send({ error: "birth_year_closes_child" });
+    }
     const child = await prisma.child.update({ where: { id }, data: parsed.data });
     return child;
   });
@@ -463,7 +471,9 @@ export async function familyRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const family = await prisma.family.findUnique({ where: { id: user.familyId } });
     const [status, records] = await Promise.all([
-      checkActiveConsent(id, family?.region),
+      // The record itself: a child closed by the release gate (#1372) still has the consent the parent gave,
+      // and calling it missing would send the parent to give it again.
+      checkConsentRecord(id, family?.region),
       prisma.consentRecord.findMany({
         where: { childId: id },
         orderBy: { grantedAt: "desc" },
@@ -544,6 +554,8 @@ export async function familyRoutes(app: FastifyInstance) {
             geofences: true,
             alerts: { where: { heldDuringSetup: false } },
             pairingDecisions: true,
+            // #2031: only what this parent may read in the app: named by the child's screen and not expired.
+            helpRequests: { where: { recipientIds: { has: user.sub }, createdAt: { gt: helpRequestCutoff() } } },
           },
         },
       },
@@ -554,6 +566,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const exportChildren = family.children.map((c) => ({
       ...c,
       devices: c.devices.map(sanitizeDevice),
+      helpRequests: (c.helpRequests ?? []).map((h) => ({
+        id: h.id,
+        createdAt: h.createdAt,
+        message: decryptSnippet(h.messageEncrypted),
+      })),
     }));
     return {
       exportedAt: new Date().toISOString(),

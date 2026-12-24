@@ -57,6 +57,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
+import { recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
@@ -126,6 +127,12 @@ const AckSchema = z.object({
 const PushTokenSchema = z.object({ token: z.string().min(20).max(4096) });
 
 const PairSchema = z.object({ childId: z.string().min(1) });
+
+/** `waitedMs`: since the PIN, by the phone's running clock; at most a year, so that it stays a date. */
+const PinUnlockSchema = z.object({
+  id: z.string().uuid(),
+  waitedMs: z.number().int().min(0).max(366 * 24 * 3600 * 1000).optional(),
+});
 
 // The parent reads these on the Allow / Deny screen and the phone chose them: cleaned and capped
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
@@ -706,7 +713,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -775,6 +782,19 @@ export async function deviceRoutes(app: FastifyInstance) {
         status: "offline",
       },
     });
+    return reply.code(204).send();
+  });
+
+  /**
+   * #2024: the phone tells that it was opened with the parent PIN (`recordPinUnlock`). It sends this before it asks for
+   * commands and runs no Lock until it is answered: 204 also for a repeat. On 400 or 404 it drops the report for good.
+   */
+  app.post("/:id/pin-unlock", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = PinUnlockSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: PinUnlockDevice }).device;
+    if (!(await assertProcessingAllowed(device.childId, reply))) return;
+    await recordPinUnlock(device, parsed.data);
     return reply.code(204).send();
   });
 
