@@ -28,14 +28,14 @@
 /* For the whole computer (Neon, 25 December 2026). */
 "bedtime_title" = "Uyku vakti";
 "bedtime_body" = "Bu bilgisayar saat %@ olunca tekrar açılır.";
-/* The pairing window (#628). These are the iPhone's lines, unchanged. */
+/* The pairing window (#628). The iPhone's lines; the hint, the wait and the refused code speak to a parent (Neon). */
 "pair_title" = "Cihazı eşleştir";
 "pair_code_field" = "6 haneli eşleştirme kodu";
 "pair_button" = "Bu cihazı eşleştir";
 "pair_button_busy" = "Eşleştiriliyor…";
-"pair_hint" = "OSRA ebeveyn uygulamasında gösterilen eşleştirme kodunu ebeveyninden iste.";
-"pair_waiting" = "Ebeveyninin kendi telefonunda İzin Ver seçeneğine dokunması bekleniyor…";
-"pair_error_invalid" = "Kod geçersiz veya süresi dolmuş. Ebeveyninden yeni bir kod iste.";
+"pair_hint" = "OSRA ebeveyn uygulamasında gösterilen eşleştirme kodunu ebeveyninizden isteyin.";
+"pair_waiting" = "Ebeveyninizin kendi telefonunda İzin Ver seçeneğine dokunması bekleniyor…";
+"pair_error_invalid" = "Kod geçersiz veya süresi dolmuş. Ebeveyninizden yeni bir kod isteyin.";
 "status_paired" = "Eşleştirildi";
 /* The Windows app's lines. */
 "pair_error_claimed" = "Bu kod zaten başka bir cihazda kullanılıyor. Ebeveyninizden yeni bir kod isteyin.";
@@ -44,6 +44,6 @@
 "pair_error_consent" = "Bu bilgisayarın eşleştirilmesi için ebeveyninizin OSRA uygulamasında onay vermesi gerekir.";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Bu bilgisayardaki %@ hesabı yönetici yetkisine sahip olduğundan OSRA'yı kapatabilir. Tam koruma için standart bir hesap kullanın.";
-/* Waiting for the Bureau, 25 December 2026: left out until then. */
-"pair_account_question" = "";
-"pair_error_failed" = "";
+/* From Neon (#2198). */
+"pair_account_question" = "Çocuğunuz hangi hesabı kullanıyor?";
+"pair_error_failed" = "Bu bilgisayar eşleştirilemedi. İnternet bağlantısını kontrol edin ve yeni bir kodla tekrar deneyin.";

@@ -82,6 +82,8 @@ final class PairingTests: XCTestCase {
 
     // Mutant: a reason without words, the administrator's name missing, or a waiting line drawn as its key.
     func testEveryLanguageHasTheWords() {
+        // Their two new lines are still with the Bureaus.
+        let waiting = ["ar", "id", "ms"]
         for language in MenuText.languages {
             let text = MenuText(language: language)
             for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_hint", "pair_waiting", "status_paired"] {
@@ -89,10 +91,9 @@ final class PairingTests: XCTestCase {
             }
             XCTAssertTrue(text.line("pair_account_admin")?.contains("%@") ?? false, language)
             for problem in PairingState.Problem.allCases {
-                // The two new lines wait for the Bureaus in every language but English.
-                XCTAssertEqual(text.problem(problem) == nil, problem == .failed && language != "en", "\(language) \(problem)")
+                XCTAssertEqual(text.problem(problem) == nil, problem == .failed && waiting.contains(language), "\(language) \(problem)")
             }
-            XCTAssertEqual(text.line("pair_account_question") == nil, language != "en", language)
+            XCTAssertEqual(text.line("pair_account_question") == nil, waiting.contains(language), language)
         }
     }
 

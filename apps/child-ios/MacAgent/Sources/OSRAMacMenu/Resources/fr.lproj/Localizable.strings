@@ -36,13 +36,13 @@
 "pair_waiting" = "Votre parent doit toucher « Autoriser » sur son téléphone…";
 "pair_error_invalid" = "Code incorrect ou expiré. Demandez un nouveau code à votre parent.";
 "status_paired" = "Associé";
-/* The Windows app's lines. */
+/* The Windows app's lines; the last one says "associé" like the rest of the window (Neon). */
 "pair_error_claimed" = "Ce code est déjà utilisé par un autre appareil. Demandez un nouveau code à votre parent.";
 "pair_error_denied" = "Votre parent a refusé cet ordinateur. S’il s’agit d’une erreur, demandez-lui un nouveau code.";
 "pair_error_expired" = "Le code a expiré avant que votre parent n’autorise cet ordinateur. Demandez-lui un nouveau code.";
-"pair_error_consent" = "Votre parent doit donner son consentement dans l’application OSRA avant que cet ordinateur puisse être jumelé.";
+"pair_error_consent" = "Votre parent doit donner son consentement dans l’application OSRA avant que cet ordinateur puisse être associé.";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Le compte de %@ sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.";
-/* Waiting for the Bureau, 25 December 2026: left out until then. */
-"pair_account_question" = "";
-"pair_error_failed" = "";
+/* From Neon (#2198). */
+"pair_account_question" = "Quel compte votre enfant utilise-t-il ?";
+"pair_error_failed" = "Impossible d’associer cet ordinateur. Vérifiez la connexion Internet et réessayez avec un nouveau code.";
