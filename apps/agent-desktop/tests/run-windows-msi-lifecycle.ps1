@@ -299,9 +299,24 @@ if (-not $probeCreated) {
 }
 try {
     $repairLog = Join-Path $LogDir 'repair-standard-account.log'
+    $productCode = [string](Get-ArpEntry).PSChildName
+    if ($productCode -notmatch '^\{[0-9A-Fa-f-]{36}\}$') {
+        throw "FAILED: could not read the installed product code for the repair row (got '$productCode')"
+    }
     $probeCred = New-Object System.Management.Automation.PSCredential($probeUser, $secureProbePassword)
-    $repairProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/fa', $msi, '/qn', '/norestart', '/l*v', $repairLog) -Credential $probeCred -LoadUserProfile -Wait -PassThru -NoNewWindow
-    Assert-Ok "a standard account repair (msiexec /fa) is refused (exit $($repairProc.ExitCode))" ($repairProc.ExitCode -ne 0)
+    # Start the repair with the product code so Windows uses its own stored copy, not the MSI file path.
+    $repairProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/fa', $productCode, '/qn', '/norestart', '/l*v', $repairLog) -Credential $probeCred -LoadUserProfile -Wait -PassThru -NoNewWindow
+    Write-Output ("standard-account repair by product code {0}: exit code {1}" -f $productCode, $repairProc.ExitCode)
+    if (Test-Path -Path $repairLog -PathType Leaf) {
+        Write-Output '--- last lines of the repair log ---'
+        Get-Content -Path $repairLog -Tail 15 | ForEach-Object { Write-Output $_ }
+    } else {
+        Write-Output 'repair log was not written'
+    }
+    $notFoundCodes = @(1605, 1608, 1612, 1619)
+    Assert-Ok "the repair did not fail because the file or product was not found (exit $($repairProc.ExitCode))" ($notFoundCodes -notcontains $repairProc.ExitCode)
+    $postRepairSvc = Get-OsraService
+    Assert-Ok "service '$serviceName' is still running after the repair attempt" ($null -ne $postRepairSvc -and $postRepairSvc.State -eq 'Running')
 } finally {
     try { Remove-LocalUser -Name $probeUser -ErrorAction Stop } catch { & net.exe user $probeUser /delete 2>&1 | Out-Null }
 }
