@@ -26,6 +26,7 @@ import 'test_app.dart';
 /// - an iPhone counted as a sender: "an iPhone beside it".
 /// - the "used before it was off" part of `nothingSent` dropped: "minutes sent before".
 /// - the missing-phone line dropped from Home, or the notice from Insights: "two phones, one off".
+/// - the spoken parts joined with a space only, or one key for every missing phone: "three phones, two off".
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);
@@ -207,6 +208,18 @@ void main() {
     ]);
   });
 
+  testWidgets('three phones, two off: a screen reader pauses before each missing phone', (tester) async {
+    final l10n = await pump(tester, home, minutes: 45, devices: [
+      device('dev-1', 'Pixel 7a', sends: true),
+      device('dev-2', 'Galaxy Tab', sends: false),
+      device('dev-3', 'Redmi 12', sends: false),
+    ]);
+    final spoken = tester.getSemantics(find.byKey(const ValueKey('homeTimeBlock-child-1'))).label;
+    expect(spoken, matches(RegExp(r'[^.]\. \W*Galaxy Tab')));
+    expect(spoken, matches(RegExp('${l10n.appInfoOffTitle}\\. \\W*Redmi 12')));
+    expect(spoken, isNot(contains('..')));
+  });
+
   testWidgets('two phones, one off: the other one\'s minutes show, and the missing phone is named',
       (tester) async {
     for (final minutes in const [0, 45]) {
@@ -216,10 +229,12 @@ void main() {
       ];
       final l10n = await pump(tester, home, minutes: minutes, devices: devices);
       expect(find.text(l10n.homeRecordedOfLimit('$minutes min', '2 h')), findsOneWidget);
-      final missing = find.byKey(const ValueKey('homeTimeMissingPhone-child-1'));
+      final missing = find.byKey(const ValueKey('homeTimeMissingPhone-child-1-0'));
       expect(missing, findsOneWidget);
       expect(tester.widget<Text>(missing).data, contains('Galaxy Tab'));
       expect(tester.widget<Text>(missing).data, contains(l10n.appInfoOffTitle));
+      final spoken = tester.getSemantics(find.byKey(const ValueKey('homeTimeBlock-child-1'))).label;
+      expect(spoken, matches(RegExp(r'[^.]\. \W*Galaxy Tab')), reason: 'the name starts its own sentence');
 
       await pump(tester, reports, minutes: minutes, devices: devices);
       expect(find.text(l10n.insightsRingRecordedOnly('$minutes min')), findsOneWidget);

@@ -2453,18 +2453,21 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: [spoken, ...missing].join(' '),
+      // Each part is read as its own sentence, so a phone's name doesn't run on from the limit.
+      label: [
+        for (final part in [spoken, ...missing]) RegExp(r'[.۔]$').hasMatch(part) ? part : '$part.',
+      ].join(' '),
       excludeSemantics: true,
       child: Column(
         key: ValueKey('homeTimeBlock-$childId'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ...children,
-          for (final line in missing) ...[
+          for (final (i, line) in missing.indexed) ...[
             const SizedBox(height: AppSpace.xs),
             Text(
               line,
-              key: ValueKey('homeTimeMissingPhone-$childId'),
+              key: ValueKey('homeTimeMissingPhone-$childId-$i'),
               style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
             ),
           ],
