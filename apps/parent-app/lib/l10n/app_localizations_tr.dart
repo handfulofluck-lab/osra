@@ -1535,6 +1535,17 @@ class AppLocalizationsTr extends AppLocalizations {
       'Liste, çocuk cihazının bir sonraki bağlantısından sonra görünür (en fazla 15 dakika).';
 
   @override
+  String get appInfoOffTitle => 'Uygulamalar ve ekran süresi alınmıyor';
+
+  @override
+  String get appInfoOffBody =>
+      'Çocuğunuzun telefonu bunları göndermiyor. Açmak için o telefonda OSRA Kids’i açın ve kurulumu tamamlayın. Ebeveyn PIN’i gerekir. Belirlediğiniz kurallar çalışmaya devam eder.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Burada gösterilen uygulamalar listenin son gönderildiği zamana aittir; bu nedenle güncel olmayabilir.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Henüz uygulama seçilmedi';
 
   @override

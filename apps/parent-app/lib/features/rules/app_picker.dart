@@ -7,6 +7,7 @@ import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import 'app_info_off_notice.dart';
 
 /// U33 (#868): the one picker every app choice in the parent app opens.
 ///
@@ -213,11 +214,13 @@ class _AppPickerState extends ConsumerState<AppPicker> {
       return ListView(
         key: const ValueKey('appPickerEmpty'),
         padding: const EdgeInsets.all(AppSpace.lg),
-        children: [
-          Text(l10n.installedAppsEmpty, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: AppSpace.xs),
-          Text(l10n.installedAppsEmptyHint, style: Theme.of(context).textTheme.bodySmall),
-        ],
+        children: groups.isNotEmpty && groups.single.appInfoOff
+            ? const [AppInfoOffNotice()]
+            : [
+                Text(l10n.installedAppsEmpty, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: AppSpace.xs),
+                Text(l10n.installedAppsEmptyHint, style: Theme.of(context).textTheme.bodySmall),
+              ],
       );
     }
     final multiDevice = groups.length > 1;
@@ -233,6 +236,13 @@ class _AppPickerState extends ConsumerState<AppPicker> {
           padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.xs),
           child: Text(group.label, style: Theme.of(context).textTheme.titleSmall),
         ));
+      }
+      if (group.appInfoOff) {
+        rows.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          child: AppInfoOffNotice(olderListShown: group.report.apps.isNotEmpty),
+        ));
+        if (group.report.apps.isEmpty) continue;
       }
       // #872 condition 3 (UI/UX Bureau): the truncation notice belongs above the apps it describes, per
       // device, so a list cut short is not read as a definitive "this app is not installed".
