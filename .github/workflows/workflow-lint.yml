@@ -28,7 +28,8 @@ jobs:
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
       # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).
-      # The whole history is scanned, not just this PR's commits: about 7 s for the repo today.
+      # The checked-out history is scanned from its first commit: main's, plus this PR's own commits. Other
+      # branches are scanned by `secret-scan.yml`, so a finding there no longer fails every open PR.
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
@@ -36,8 +37,10 @@ jobs:
       - name: No secret in the git history or the tree (gitleaks)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          "$(go env GOPATH)/bin/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+          bash scripts/secret-scan.sh "$(go env GOPATH)/bin/gitleaks" HEAD
           "$(go env GOPATH)/bin/gitleaks" dir --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+      - name: A finding fails its own branch and the scan of all branches, and no other branch
+        run: bash scripts/check-secret-scan-scope.sh "$(go env GOPATH)/bin/gitleaks"
       - name: The gitleaks allowlist still catches a new key inside an allowlisted fixture file
         # Mutant guard (Antigravity, #767; deterministic canary after #727 and #831 flakes): without
         # `targetRules` the allowlist skips whole files. Assemble one fixed, vowel-free high-entropy probe
