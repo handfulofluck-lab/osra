@@ -509,6 +509,13 @@
     <string name="disclosure_agree">Setuju dan teruskan</string>
     <string name="disclosure_who_agrees">Jika anda ibu bapa, anda boleh membaca ini dan bersetuju semasa menyediakan telefon ini. Jika ini telefon anda, tanya ibu bapa anda jika ada yang kurang jelas.</string>
     <string name="disclosure_not_now">Bukan sekarang</string>
+    <string name="disclosure_app_info_title">Cara OSRA Kids menggunakan informasi aplikasi</string>
+    <string name="disclosure_app_info_intro">OSRA Kids mengumpulkan informasi tentang aplikasi di ponsel ini, bahkan saat OSRA Kids ditutup atau tidak sedang digunakan. Orang tuamu memerlukannya untuk melihat aplikasi apa saja yang terpasang, memilih aturannya, dan memantau durasi layar. OSRA Kids mengirim ke server OSRA:</string>
+    <string name="disclosure_app_info_point_list">daftar aplikasi terpasang, beserta nama dan ikonnya</string>
+    <string name="disclosure_app_info_point_use">durasi layar: aplikasi apa yang sedang terbuka, aplikasi apa saja yang digunakan, berapa lama, dan seberapa sering aplikasi yang terbuka berganti</string>
+    <string name="disclosure_app_info_point_new">saat aplikasi baru dipasang atau dibuka untuk pertama kalinya</string>
+    <string name="disclosure_app_info_closing">Orang tuamu dapat melihatnya di aplikasi OSRA. OSRA tidak menggunakannya untuk iklan dan tidak menjualnya. Penyiapan tidak dapat selesai tanpa persetujuanmu. Jika kamu memilih Nanti saja, semua data ini tidak dikirim, dan kamu dapat kembali ke langkah ini kapan saja. Jika ponsel ini sudah pernah disiapkan, aturan yang ditetapkan orang tuamu tetap bekerja, dan orang tuamu tetap menerima peringatan saat aplikasi yang diblokir dibuka.</string>
+    <string name="privacy_policy_link">Kebijakan privasi: %1$s</string>
     <string name="disclosure_accessibility_title">Cara OSRA Kids menggunakan Kebolehcapaian</string>
     <string name="disclosure_accessibility_intro">OSRA Kids menggunakan perkhidmatan Kebolehcapaian Android untuk menguatkuasakan peraturan yang ditetapkan oleh ibu bapa anda. Ia membenarkan OSRA Kids:</string>
     <string name="disclosure_accessibility_point_apps">melihat apl yang sedang dibuka, untuk menyekat apl serta mengawal had masa dan waktu tidur. Apl yang digunakan dan masa yang diluangkan dihantar ke pelayan OSRA untuk ibu bapa anda</string>

@@ -203,7 +203,8 @@ class DisclosureInstrumentedTest {
 
     /**
      * A phone that was paired before this build: the question never comes by itself, and "Finish setup" leads to the
-     * parent PIN first. Mutants: ask on resume, or open it from `onFinishSetup` outside `requirePin`, and this fails.
+     * parent PIN first. Mutants: ask on resume, or open it from `onFinishSetup` outside `requirePin`, and this fails;
+     * drop `askAgainFromList` and the list does not open after Not now.
      */
     @Test
     fun aPairedPhoneAsksAboutAppInformationOnlyBehindTheParentPin() {
@@ -223,6 +224,14 @@ class DisclosureInstrumentedTest {
         }
         assertEquals(AppInfoSharing.Choice.DECLINED, AppInfoSharing.choice(app))
         assertTrue("nothing is shared after Not now", !AppInfoSharing.isShared(app))
+
+        // Later, "Finish setup" opens the list behind the PIN, and its Usage access row asks again.
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(ownPkg)), 5_000L)
+        enterPin(openFinishSetupGuard())
+        val again = button(targetContext.getString(R.string.c05_grant_usage_button))
+        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { again.click() }
+        shownNow(DisclosureTopic.APP_INFO, R.string.disclosure_app_info_title)
     }
 
     /** Mutant: drop `AppInfoSharing.agree` from the agreed branch and this fails. */

@@ -1651,7 +1651,10 @@ class PairingActivity : ComponentActivity() {
     private fun showChecklist(rows: List<OnboardingPolicy.Row>, firstRun: Boolean) {
         statusScreenShown = false
         guidedFirstRun = firstRun
-        val nextStep = if (forceChecklistView) null else nextUngrantedPermissionStep(rows)
+        // #442: after Not now to app information the whole list opens, where its row can ask again. As a skipped step
+        // it would stay behind the other missing grants.
+        val askAgainFromList = !firstRun && AppInfoSharing.choice(this) == AppInfoSharing.Choice.DECLINED
+        val nextStep = if (forceChecklistView || askAgainFromList) null else nextUngrantedPermissionStep(rows)
         if (nextStep != null) {
             showPermissionStep(rows, nextStep, firstRun)
             return

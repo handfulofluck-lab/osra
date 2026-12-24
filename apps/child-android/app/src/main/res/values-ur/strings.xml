@@ -555,6 +555,13 @@
     <string name="disclosure_agree">اتفاق کریں اور جاری رکھیں</string>
     <string name="disclosure_who_agrees">اگر آپ والدین میں سے ہیں تو یہ فون سیٹ اپ کرتے ہوئے اسے پڑھ کر منظوری دے سکتے ہیں۔ اگر یہ فون آپ کا ہے تو جو بات واضح نہ ہو، اپنے والدین سے پوچھیں۔</string>
     <string name="disclosure_not_now">ابھی نہیں</string>
+    <string name="disclosure_app_info_title">OSRA Kids ایپ کی معلومات کیسے استعمال کرتی ہے</string>
+    <string name="disclosure_app_info_intro">OSRA Kids اس فون پر موجود ایپس کے بارے میں معلومات جمع کرتی ہے، چاہے OSRA Kids بند ہو یا استعمال میں نہ ہو۔ آپ کے والدین کو یہ دیکھنے کے لیے اس کی ضرورت ہوتی ہے کہ کون سی ایپس انسٹال ہیں، ان کے لیے قواعد منتخب کر سکیں اور اسکرین ٹائم دیکھ سکیں۔ OSRA Kids، OSRA کے سرورز کو یہ بھیجتی ہے:</string>
+    <string name="disclosure_app_info_point_list">انسٹال شدہ ایپس کی فہرست، ان کے ناموں اور آئیکنز کے ساتھ</string>
+    <string name="disclosure_app_info_point_use">اسکرین ٹائم: ابھی کون سی ایپ کھلی ہے، کون سی ایپس استعمال ہوتی ہیں، کتنی دیر کے لیے، اور کھلی ہوئی ایپ کتنی بار بدلتی ہے</string>
+    <string name="disclosure_app_info_point_new">جب کوئی نئی ایپ انسٹال ہو یا پہلی بار کھولی جائے</string>
+    <string name="disclosure_app_info_closing">آپ کے والدین یہ OSRA ایپ میں دیکھ سکتے ہیں۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔ آپ کی منظوری کے بغیر سیٹ اپ مکمل نہیں ہو سکتا۔ اگر آپ «ابھی نہیں» منتخب کریں تو ان میں سے کچھ بھی نہیں بھیجا جاتا، اور آپ کسی بھی وقت اس مرحلے پر واپس آ سکتے ہیں۔ اگر یہ فون پہلے سے سیٹ اپ تھا تو آپ کے والدین کے مقرر کردہ قواعد کام کرتے رہیں گے، اور کسی بلاک شدہ ایپ کے کھلنے پر آپ کے والدین کو پھر بھی الرٹ ملے گا۔</string>
+    <string name="privacy_policy_link">رازداری کی پالیسی: %1$s</string>
     <string name="disclosure_accessibility_title">OSRA Kids رسائی کی سہولت کیسے استعمال کرتی ہے</string>
     <string name="disclosure_accessibility_intro">OSRA Kids آپ کے والدین کے مقرر کردہ قواعد لاگو کرنے کے لیے Android کی رسائی کی سہولت استعمال کرتی ہے۔ اس سے OSRA Kids یہ کام کر سکتی ہے:</string>
     <string name="disclosure_accessibility_point_apps">یہ دیکھنا کہ کون سی ایپ کھلی ہے، تاکہ ایپس بلاک کی جا سکیں اور وقت کی حدیں اور سونے کا وقت لاگو رہیں۔ استعمال ہونے والی ایپس اور ان پر گزرا وقت آپ کے والدین کے لیے OSRA کے سرورز کو بھیجا جاتا ہے</string>

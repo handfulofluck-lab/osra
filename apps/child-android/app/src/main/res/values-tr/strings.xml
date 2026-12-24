@@ -558,6 +558,13 @@
     <string name="disclosure_agree">Kabul et ve devam et</string>
     <string name="disclosure_who_agrees">Ebeveynseniz bu telefonu kurarken bunu okuyup kabul edebilirsiniz. Bu telefon seninse anlamadığın her şeyi ebeveynine sorabilirsin.</string>
     <string name="disclosure_not_now">Şimdi değil</string>
+    <string name="disclosure_app_info_title">OSRA Kids uygulama bilgilerini nasıl kullanır</string>
+    <string name="disclosure_app_info_intro">OSRA Kids, kapalıyken veya kullanılmıyorken bile bu telefondaki uygulamalar hakkında bilgi toplar. Ebeveynin hangi uygulamaların yüklü olduğunu görmek, onlar için kurallar seçmek ve ekran süresini takip etmek için bu bilgilere ihtiyaç duyar. OSRA Kids, OSRA’nın sunucularına şunları gönderir:</string>
+    <string name="disclosure_app_info_point_list">yüklü uygulamaların adları ve simgeleriyle birlikte listesi</string>
+    <string name="disclosure_app_info_point_use">ekran süresi: şu anda hangi uygulamanın açık olduğu, hangi uygulamaların ne kadar süreyle kullanıldığı ve açık uygulamanın ne sıklıkla değiştiği</string>
+    <string name="disclosure_app_info_point_new">yeni bir uygulamanın ne zaman yüklendiği veya ilk kez açıldığı</string>
+    <string name="disclosure_app_info_closing">Ebeveynin bunları OSRA uygulamasında görebilir. OSRA bunları reklam için kullanmaz ve satmaz. Onayın olmadan kurulum tamamlanamaz. Şimdi değil’i seçersen bunların hiçbiri gönderilmez ve bu adıma istediğin zaman geri dönebilirsin. Bu telefon zaten kurulmuşsa, ebeveyninin belirlediği kurallar çalışmaya devam eder ve engellenen bir uygulama açıldığında ebeveynin yine uyarı alır.</string>
+    <string name="privacy_policy_link">Gizlilik politikası: %1$s</string>
     <string name="disclosure_accessibility_title">OSRA Kids Erişilebilirlik’i nasıl kullanır</string>
     <string name="disclosure_accessibility_intro">OSRA Kids, ebeveyninin belirlediği kuralları uygulamak için Android’in Erişilebilirlik hizmetini kullanır. Bu hizmet OSRA Kids’in şunları yapmasını sağlar:</string>
     <string name="disclosure_accessibility_point_apps">uygulamaları engellemek, süre sınırlarını ve uyku vaktini uygulamak için hangi uygulamanın açık olduğunu görmek. Kullanılan uygulamalar ve harcanan süre, ebeveynin için OSRA’nın sunucularına gönderilir</string>

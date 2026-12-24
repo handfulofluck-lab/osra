@@ -508,6 +508,13 @@
     <string name="disclosure_agree">Accepter et continuer</string>
     <string name="disclosure_who_agrees">Si vous êtes le parent, vous pouvez lire ceci et accepter pendant la configuration de ce téléphone. Si c’est votre téléphone, demandez à votre parent tout ce qui n’est pas clair.</string>
     <string name="disclosure_not_now">Pas maintenant</string>
+    <string name="disclosure_app_info_title">Comment OSRA Kids utilise les informations sur les applications</string>
+    <string name="disclosure_app_info_intro">OSRA Kids collecte des informations sur les applications installées sur ce téléphone, même lorsqu’OSRA Kids est fermée ou non utilisée. Votre parent en a besoin pour voir quelles applications sont installées, choisir des règles pour elles et suivre le temps d’écran. OSRA Kids envoie aux serveurs d’OSRA :</string>
+    <string name="disclosure_app_info_point_list">la liste des applications installées, avec leurs noms et leurs icônes</string>
+    <string name="disclosure_app_info_point_use">le temps d’écran : l’application actuellement ouverte, les applications utilisées, leur durée d’utilisation et la fréquence à laquelle l’application ouverte change</string>
+    <string name="disclosure_app_info_point_new">le moment où une nouvelle application est installée ou ouverte pour la première fois</string>
+    <string name="disclosure_app_info_closing">Votre parent peut voir ces informations dans l’application OSRA. OSRA ne les utilise pas pour la publicité et ne les vend pas. La configuration ne peut pas se terminer sans votre accord. Si vous choisissez « Pas maintenant », aucune de ces informations n’est envoyée, et vous pouvez revenir à cette étape à tout moment. Si ce téléphone était déjà configuré, les règles définies par votre parent continuent de fonctionner et votre parent reçoit toujours une alerte lorsqu’une application bloquée est ouverte.</string>
+    <string name="privacy_policy_link">Politique de confidentialité : %1$s</string>
     <string name="disclosure_accessibility_title">Comment OSRA Kids utilise l’Accessibilité</string>
     <string name="disclosure_accessibility_intro">OSRA Kids utilise le service d’accessibilité d’Android pour appliquer les règles définies par votre parent. Il permet à OSRA Kids de :</string>
     <string name="disclosure_accessibility_point_apps">voir quelle application est ouverte, pour bloquer des applications et appliquer les limites de temps et l’heure du coucher. Les applications utilisées et le temps passé sont envoyés aux serveurs d’OSRA pour votre parent</string>

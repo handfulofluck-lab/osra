@@ -623,7 +623,7 @@
     <string name="disclosure_app_info_point_list">the list of installed apps, with their names and icons</string>
     <string name="disclosure_app_info_point_use">screen time: which app is open now, which apps are used, for how long, and how often the open app changes</string>
     <string name="disclosure_app_info_point_new">when a new app is installed or opened for the first time</string>
-    <string name="disclosure_app_info_closing">Your parent can see this in the OSRA app. OSRA doesn\'t use it for ads and doesn\'t sell it. Setup can\'t finish without your agreement. If you choose Not now, the app list and screen time aren\'t sent, and you can come back to this step at any time. If this phone was already set up, the rules your parent set keep working, and your parent still gets an alert when a blocked app is opened.</string>
+    <string name="disclosure_app_info_closing">Your parent can see this in the OSRA app. OSRA doesn\'t use it for ads and doesn\'t sell it. Setup can\'t finish without your agreement. If you choose Not now, none of this is sent, and you can come back to this step at any time. If this phone was already set up, the rules your parent set keep working, and your parent still gets an alert when a blocked app is opened.</string>
     <!-- %1$s is the web address. -->
     <string name="privacy_policy_link">Privacy policy: %1$s</string>
     <string name="disclosure_location_title">How OSRA Kids uses location</string>
