@@ -253,7 +253,7 @@
     <string name="status_identity">الطفل: %1$s\nالجهاز: %2$s\nالخادم: %3$s</string>
     <string name="status_protection_owner">✓ الحماية: مالك الجهاز (النظام يمنع إلغاء التثبيت)</string>
     <string name="status_protection_admin">✓ مسؤول الجهاز مفعّل</string>
-    <string name="status_protection_alert_only">⚠️ الحماية: بالتنبيه فقط. مسؤول الجهاز غير مفعّل</string>
+    <string name="status_protection_alert_only">⚠️ مسؤول الجهاز غير مفعّل</string>
     <string name="status_open_accessibility">فتح إعدادات إمكانية الوصول</string>
     <string name="status_missing_label">الناقص:</string>
     <!-- #725 Bureau change 2: the missing-names line and the Arabic list comma, so the join reads
@@ -620,7 +620,7 @@
     <string name="oem_hint_huawei_battery">هواوي: افتح إعدادات تشغيل التطبيقات في البطارية لتطبيق «أسرة للأطفال»، وأوقف الإدارة التلقائية، واسمح بالتشغيل التلقائي والثانوي وبالعمل في الخلفية.</string>
     <string name="oem_hint_coloros_battery">نظام ColorOS: افتح إعدادات البطارية والتطبيقات لتطبيق «أسرة للأطفال»، واسمح بالنشاط في الخلفية وبالتشغيل التلقائي.</string>
     <string name="device_admin_add_explanation">تساعد صلاحية مسؤول الجهاز على حماية تطبيق أسرة للأطفال من الإزالة، وتتيح له قفل الشاشة عندما يطلب أهلك ذلك.</string>
-    <string name="device_admin_disable_warning">إلغاء صلاحية مسؤول الجهاز لتطبيق أسرة للأطفال يوقف حماية الرقابة الأبوية على هذا الجهاز، وسيُبلَّغ أهلك بذلك.</string>
+    <string name="device_admin_disable_warning">من دون صلاحية مسؤول الجهاز، تصبح إزالة تطبيق أسرة للأطفال أسهل، وقد لا يتمكن التطبيق من قفل شاشة هذا الهاتف. وسيحاول التطبيق تنبيه أهلك.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. Each sentence is a claim about the app: check it against the code before changing it. -->
     <string name="disclosure_agree">أوافق وأتابع</string>
     <string name="disclosure_who_agrees">إذا كنت وليّ الأمر، يمكنك قراءة هذا والموافقة أثناء إعداد هذا الهاتف. وإذا كان هذا هاتفك، فاسأل أهلك عن أي شيء غير واضح.</string>

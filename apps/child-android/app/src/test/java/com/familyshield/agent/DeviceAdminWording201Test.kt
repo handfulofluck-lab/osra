@@ -10,11 +10,11 @@ import org.w3c.dom.Element
 /**
  * osra-security#201: clearer wording for the eight device-admin strings, pinned as literals exactly as
  * the Bureaus settled them — English (Claude lead 7990146545, extras 7990895797), Arabic (Arabic Bureau
- * 7990186555, first six only), French (Neon 7990275361, extras 7990938325), Indonesian and Malay
+ * 7990186555 for six, 8034964578 for the two extras), French (Neon 7990275361, extras 7990938325), Indonesian and Malay
  * (Antigravity covering Hydrogen, 7995405088). A changed or missing settled value turns this red.
  *
- * The two Arabic extras and all Turkish/Urdu lines were still pending from their Bureaus when this PR was
- * opened; they keep the previous approved text and are only checked to exist and be non-empty here.
+ * The Turkish and Urdu lines were still pending from their Bureaus when this PR was opened; they keep the
+ * previous approved text and are only checked to exist and be non-empty here.
  */
 class DeviceAdminWording201Test {
 
@@ -47,6 +47,8 @@ class DeviceAdminWording201Test {
             "c05_grant_device_admin_why" to "يساعد على منع إزالة تطبيق أسرة للأطفال، ويتيح لأهلك قفل الجهاز.",
             "status_protection_admin" to "✓ مسؤول الجهاز مفعّل",
             "device_admin_add_explanation" to "تساعد صلاحية مسؤول الجهاز على حماية تطبيق أسرة للأطفال من الإزالة، وتتيح له قفل الشاشة عندما يطلب أهلك ذلك.",
+            "status_protection_alert_only" to "⚠️ مسؤول الجهاز غير مفعّل",
+            "device_admin_disable_warning" to "من دون صلاحية مسؤول الجهاز، تصبح إزالة تطبيق أسرة للأطفال أسهل، وقد لا يتمكن التطبيق من قفل شاشة هذا الهاتف. وسيحاول التطبيق تنبيه أهلك.",
         ),
         "values-fr/strings.xml" to mapOf(
             "device_admin_description" to "Permet à OSRA Kids de verrouiller le téléphone et aide à empêcher sa suppression. Si un code parental est défini, OSRA Kids le demande avant de désactiver la protection dans l’application.",
@@ -81,7 +83,6 @@ class DeviceAdminWording201Test {
     )
 
     private val pending = mapOf(
-        "values-ar/strings.xml" to listOf("status_protection_alert_only", "device_admin_disable_warning"),
         "values-tr/strings.xml" to listOf("device_admin_description", "setup_protect_body", "onboarding_grant_device_admin_why", "c05_grant_device_admin_why", "status_protection_admin", "device_admin_add_explanation", "status_protection_alert_only", "device_admin_disable_warning"),
         "values-ur/strings.xml" to listOf("device_admin_description", "setup_protect_body", "onboarding_grant_device_admin_why", "c05_grant_device_admin_why", "status_protection_admin", "device_admin_add_explanation", "status_protection_alert_only", "device_admin_disable_warning"),
     )
