@@ -626,8 +626,27 @@ check("G2 second device paired", !!d2.token && !!d2.deviceId, `status=${d2.statu
     if (winner?.data?.token && winnerDeviceId) {
       await call("POST", `/v1/devices/${winnerDeviceId}/telemetry`, { token: winner.data.token, body: { batteryPct: 100 } });
     }
-    const kidDevices = ((await call("GET", "/v1/devices", { token: tokenA })).data?.devices ?? []).filter((d) => d.model === "qa-unapproved");
-    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && kidDevices.length === 1, `polls=${racing.map((r) => r.status).join(",")} devices=${kidDevices.length}`);
+    // The server writes `pairedAt` after it has answered the telemetry report (`middleware/pairedAt.ts`, onResponse),
+    // so the first list can still be empty. Only a good answer without the device is asked again, at most 5 s. A failed
+    // request, a second device or another device ends the wait and fails the row. One more read then shows that
+    // "one device" is still one device a moment later.
+    const listed = async () => {
+      const res = await call("GET", "/v1/devices", { token: tokenA });
+      return { status: res.status, devices: (res.data?.devices ?? []).filter((d) => d.model === "qa-unapproved") };
+    };
+    const firstList = await listed();
+    let list = firstList;
+    const listDeadline = Date.now() + 5_000;
+    while (list.status === 200 && list.devices.length === 0 && Date.now() < listDeadline) {
+      await new Promise((r) => setTimeout(r, 200));
+      list = await listed();
+    }
+    if (list.status === 200) {
+      await new Promise((r) => setTimeout(r, 200));
+      list = await listed();
+    }
+    const oneWinner = list.status === 200 && list.devices.length === 1 && list.devices[0].id === winnerDeviceId;
+    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && oneWinner, `polls=${racing.map((r) => r.status).join(",")} list=${firstList.status}/${firstList.devices.length} then ${list.status}/${list.devices.length} winner=${oneWinner}`);
   } else {
     target("G2b–G2e a pending claim (no 202 claim here)", `pair code=${!!code} claim=${claim.status}`);
   }

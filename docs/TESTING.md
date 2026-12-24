@@ -450,7 +450,9 @@ limit is changed for the test.
 
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
-visible and witness-eligible. The `G2j` race does the same before reading the device list. Without it,
+visible and witness-eligible. The `G2j` race does the same before reading the device list. The server
+writes `pairedAt` after its answer, so `G2j` waits up to 5 s for the device to be listed and then reads
+the list once more; before that wait it failed with `devices=0` in 2 of 6 local runs on 24 Dec. Without the report,
 later checks can mistake a legitimately pending device for a missing device or `no_witness`.
 
 | Row | What fails if the guard goes |
