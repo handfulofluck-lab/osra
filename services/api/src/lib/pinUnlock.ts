@@ -35,7 +35,8 @@ export interface PinUnlockDevice {
  * Each id counts once: a repeat after a lost answer must not end a Lock sent since.
  *
  * While the server didn't know, the phone took newer Locks and ran none of them. They wait again with all their tries,
- * each at most once per report, so a phone that can't run one isn't asked for ever.
+ * once for each new report. A repeated report renews only one that no report has renewed yet, so a phone that can't
+ * run one isn't asked for ever.
  */
 export async function recordPinUnlock(
   device: PinUnlockDevice,
@@ -72,7 +73,8 @@ export async function recordPinUnlock(
       where: { deviceId: device.id, type: { in: Object.values(ENDS) }, status: "delivered", createdAt: { gte: opened }, expiresAt: { gt: now } },
       select: { id: true, result: true },
     });
-    const again = skipped.filter(({ result }) => (result as { pinReport?: string } | null)?.pinReport !== report.id);
+    // An unconfirmed command has a `result` only from here.
+    const again = skipped.filter(({ result }) => !alert.deduplicated || result === null);
     await tx.deviceCommand.updateMany({
       where: { id: { in: again.map(({ id }) => id) }, status: "delivered" },
       data: { status: "pending", attempts: 0, deliveredAt: null, result: { pinReport: report.id } },
