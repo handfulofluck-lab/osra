@@ -5620,8 +5620,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAgentUpdated => 'OSRA Kids bir telefonda güncellendi';
 
   @override
-  String get alertTitleDeviceSilent =>
-      'Bir cihaz bildirim göndermeyi durdurdu';
+  String get alertTitleDeviceSilent => 'Bir cihaz bildirim göndermeyi durdurdu';
 
   @override
   String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
