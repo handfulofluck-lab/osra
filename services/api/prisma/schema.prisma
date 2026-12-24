@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Family {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   name      String
   region    String
   /// ADR-0017/ADR-0020: IANA zone that decides when the family's digest is "evening". Backfilled to UTC
@@ -20,10 +20,18 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
   purchases FamilyPurchase[]
+  replacedPurchases ReplacedPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -79,6 +87,33 @@ model FamilyPurchase {
   @@map("family_purchases")
 }
 
+/// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
+/// can arrive before any family is bound to the purchase, so this row names no family: only the store and
+/// the SHA-256 of the store's reference.
+model RefundedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash], name: "source_storeRefHash")
+  @@map("refunded_purchases")
+}
+
+/// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
+/// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
+/// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
+model ReplacedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  familyId     String   @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([source, storeRefHash, familyId])
+  @@index([familyId])
+  @@map("replaced_purchases")
+}
+
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
 /// a DST-repeated hour cannot send twice. `period` is the local date (daily) or ISO week (weekly).
 model DigestSend {
@@ -97,7 +132,7 @@ model DigestSend {
 }
 
 model Parent {
-  id           String          @id @default(uuid())
+  id           String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId     String
   email        String          @unique
   passwordHash String
@@ -129,7 +164,7 @@ model Parent {
   createdAt    DateTime        @default(now())
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?
-  family       Family          @relation(fields: [familyId], references: [id])
+  family       Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
@@ -161,6 +196,10 @@ model PhoneVerificationChallenge {
   usedAt        DateTime?
   invalidatedAt DateTime?
   createdAt     DateTime  @default(now())
+  /// osra-security#151: for a sign-in challenge, the `Parent.sessionVersion` whose password check created it.
+  /// The text-message step issues a session only while the account still has this version. Null on other
+  /// purposes and on rows written before the column (such a sign-in challenge is refused; it lives 10 minutes).
+  parentSessionVersion Int?
   parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId, purpose])
@@ -282,6 +321,7 @@ model ParentPushToken {
   /// ADR-0034 A3: the build a parent's own requests report. A parent's header must never land on the
   /// child's Device row, so it goes here, on the row that belongs to that parent's install.
   clientApp     String?
+  clientVersion String?
   clientBuild   Int?
   clientFlavour String?
   createdAt  DateTime @default(now())
@@ -292,13 +332,24 @@ model ParentPushToken {
 }
 
 model Child {
-  id          String          @id @default(uuid())
+  id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
-  family      Family          @relation(fields: [familyId], references: [id])
+  family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   devices     Device[]
   ruleSet     RuleSet?
   locations   LocationPing[]
@@ -306,13 +357,39 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+  usageLocalDays AppUsageLocalDaily[]
+  usageTelemetryWindows UsageTelemetryWindow[]
+  helpRequests HelpRequest[]
+  /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
+  usageLocalStartDay DateTime? @db.Date
+  /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
+  /// persisted atomically with `usageLocalStartDay` so later timezone edits never shift the boundary.
+  usageCutoverAt DateTime? @db.Timestamptz(3)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -335,11 +412,14 @@ model PairingDecision {
 }
 
 model Device {
-  id         String         @id @default(uuid())
-  childId    String
-  platform   String
-  model      String
-  osVersion  String
+  id          String         @id @default(dbgenerated("gen_random_uuid()"))
+  childId     String
+  platform    String
+  model       String
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware `model`. A re-paired device starts null.
+  displayName String?
+  osVersion   String
   /// online | offline | locked | sos (mirrors DeviceStatus in packages/shared-types). Writers set
   /// `online` on telemetry, the command poll and location ping; pair/claim (`routes/devices.ts`), the
   /// silence job and the column default write `offline`. Nothing writes `active` — it was the job's
@@ -381,6 +461,9 @@ model Device {
   /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
   /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
+  /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
+  /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
+  legacyFullSeenAt DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -410,7 +493,14 @@ model Device {
   clientVersion String?
   clientBuild   Int?
   clientFlavour String?
-  child      Child          @relation(fields: [childId], references: [id])
+  /// ADR-0060 (#1683): server time of the last change to the four client fields above, and the version and
+  /// build the device reported before it. Written in the same statement as the change; an unchanged poll
+  /// writes nothing. Null until the device first changes build after this column existed.
+  clientChangedAt       DateTime? @db.Timestamptz(3)
+  previousClientVersion String?
+  previousClientBuild   Int?
+  clientBuilds DeviceClientBuild[]
+  child      Child          @relation(fields: [childId], references: [id], onDelete: Cascade)
   locations  LocationPing[]
   alerts     Alert[]
   commands   DeviceCommand[]
@@ -481,12 +571,16 @@ model ChildInternetOperation {
 }
 
 model RuleSet {
-  id                  String   @id @default(uuid())
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
   childId             String   @unique
   dailyLimitMinutes   Int      @default(180)
   weekendLimitMinutes Int      @default(300)
   bedtimeStart        String   @default("21:00")
   bedtimeEnd          String   @default("07:00")
+  /// #1172: Bedtime only applies when the parent switched it on. Rows from before the column keep it on.
+  bedtimeEnabled      Boolean  @default(true)
+  /// #1172: School-hours blocking only applies when on. Rows from before the column keep it on.
+  schoolHoursEnabled  Boolean  @default(true)
   schoolHoursStart    String   @default("08:00")
   schoolHoursEnd      String   @default("15:00")
   schoolDays          Int[]    @default([1,2,3,4,5])
@@ -498,6 +592,12 @@ model RuleSet {
   alwaysAllowedApps   String[] @default([])
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
+  socialMonitoringOrigin String?
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
+  /// ADR-0076 (#1981): `{appKey: number}`, one higher with every accepted change of that app's preview switch.
+  /// Server-owned: no save can set it and no answer carries it. It makes an off-and-on visible in the token.
+  incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
@@ -508,7 +608,7 @@ model RuleSet {
   /// yet" is a fact rather than a guess.
   rulesVersion        Int      @default(1)
   updatedAt           DateTime @updatedAt
-  child               Child    @relation(fields: [childId], references: [id])
+  child               Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
 }
 
 model ActivityEvent {
@@ -518,6 +618,7 @@ model ActivityEvent {
   ts        DateTime @default(now())
   type      String
   payload   Json     @default("{}")
+  usageLocalDay DateTime? @db.Date
   @@index([childId, ts])
 }
 
@@ -535,6 +636,40 @@ model AppUsageDaily {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   @@unique([childId, deviceId, day, app])
   @@index([childId, day])
+}
+
+/// Family-local reporting totals (#1712). `day` is the local calendar date, independent of the UTC archive.
+model AppUsageLocalDaily {
+  childId           String
+  deviceId          String   @default("")
+  day               DateTime @db.Date
+  app               String
+  telemetryMinutes  Int      @default(0)
+  activityMinutes   Int      @default(0)
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([childId, deviceId, day, app])
+  @@index([childId, day])
+  @@index([day])
+}
+
+/// #1729: accepted dated telemetry windows per device. Written in the same transaction as the
+/// daily usage rollup increments so retries and overlapping windows never double-count minutes.
+/// Subject to `RETENTION_DAYS` pruning and GDPR `eraseChildData()`.
+model UsageTelemetryWindow {
+  deviceId       String
+  windowId       String
+  childId        String
+  childLocalDate DateTime @db.Date
+  startedAt      DateTime @db.Timestamptz(3)
+  endedAt        DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  child          Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, windowId])
+  @@index([deviceId, startedAt, endedAt])
+  @@index([childId])
+  @@index([createdAt])
 }
 
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
@@ -563,6 +698,10 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
@@ -573,6 +712,11 @@ model SocialEvent {
   templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
+  /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
+  direction     String?
+  /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
+  /// never used as a training sample, and its context upload is held to the preview switches.
+  origin        String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -601,7 +745,6 @@ model SocialEventFeedback {
   socialEventId String
   parentId      String
   verdict       String
-  parentName    String
   firstVotedAt  DateTime    @default(now()) @db.Timestamptz(3)
   lastChangedAt DateTime    @default(now()) @db.Timestamptz(3)
   changeCount   Int         @default(0)
@@ -735,20 +878,20 @@ model InstallRequest {
 }
 
 model LocationPing {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   childId   String
   deviceId  String
   lat       Float
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
-  child     Child    @relation(fields: [childId], references: [id])
-  device    Device   @relation(fields: [deviceId], references: [id])
+  child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
 }
 
 model Geofence {
-  id            String  @id @default(uuid())
+  id            String  @id @default(dbgenerated("gen_random_uuid()"))
   childId       String
   label         String
   lat           Float
@@ -757,14 +900,14 @@ model Geofence {
   notifyOnEnter Boolean @default(true)
   notifyOnExit  Boolean @default(true)
   routineId     String?
-  child         Child   @relation(fields: [childId], references: [id])
+  child         Child   @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([childId])
 }
 
 model Alert {
-  id           String   @id @default(uuid())
+  id           String   @id @default(dbgenerated("gen_random_uuid()"))
   /// Nullable for family-level alerts (e.g. #1129 `child_deleted`) that must outlive a deleted child row.
   childId      String?
   /// Denormalised family owner so family-level alerts remain family-scoped when `childId` is null.
@@ -788,7 +931,7 @@ model Alert {
   acknowledged Boolean  @default(false)
   /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
   heldDuringSetup Boolean @default(false)
-  child        Child?   @relation(fields: [childId], references: [id])
+  child        Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
   family       Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
@@ -800,6 +943,9 @@ model Alert {
 }
 
 /// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.
+/// A database CHECK (`TimeRequestResolution_decision`, migrations 0048 and 0064) allows a grant of 15, 30 or
+/// 60 minutes, or a decline with no minutes. Keep it equal to `timeDecisionSchema` (src/lib/timeRequests.ts):
+/// a value added there without a migration makes the grant fail with a 500.
 model TimeRequestResolution {
   alertId    String   @id
   action     String
@@ -818,12 +964,12 @@ model AccessRequestResolution {
   alert         Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
-/// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
+/// ADR-0059 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
 ///
 /// This is the adult's own proof, not the child's monitoring consent (`ConsentRecord`): it answers "what
 /// wording was this parent shown, in which language, and what did they agree to". Deliberately **no IP
 /// address and no device id** — the proof is about the text and the act, not about where it came from. Rows
-/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0043 D2, existing flow).
+/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0059 D2, existing flow).
 model ParentConsentEvent {
   id              String   @id @default(uuid())
   parentId        String   @map("parent_id")
@@ -859,7 +1005,7 @@ model ParentConsentEvent {
 }
 
 model ConsentRecord {
-  id                String   @id @default(uuid())
+  id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
   parentId          String
   method            String
@@ -868,8 +1014,52 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
-  child             Child    @relation(fields: [childId], references: [id])
-  parent            Parent   @relation(fields: [parentId], references: [id])
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
+}
+
+/// ADR-0060 (#1683): one row per build a device has reported, written only when the build changes (in the same
+/// statement as the `Device.client*` update) and at pairing. `firstSeenAt` is SERVER time; nothing here comes
+/// from the device's clock. The newest 50 rows per device are kept. Ids and build facts only: no names.
+model DeviceClientBuild {
+  id          String   @id @default(uuid())
+  deviceId    String
+  app         String
+  version     String
+  build       Int
+  flavour     String
+  osVersion   String?
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Insertion order. Newest-first reads and the prune order by this, never by `firstSeenAt`: two changes in
+  /// the same millisecond share a timestamp, and a random `id` cannot break that tie in order (Codex 7648590920).
+  seq         BigInt   @default(autoincrement())
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, seq])
+}
+
+/// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
+/// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
+/// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
+model HelpRequest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()"))
+  familyId         String   @map("family_id")
+  childId          String   @map("child_id")
+  deviceId         String   @map("device_id")
+  clientRequestId  String   @map("client_request_id")
+  messageEncrypted String   @map("message_encrypted")
+  recipientIds     String[] @map("recipient_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  child            Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientRequestId])
+  @@index([familyId, createdAt])
+  @@index([childId, createdAt])
+  @@index([createdAt])
+  @@map("help_requests")
 }

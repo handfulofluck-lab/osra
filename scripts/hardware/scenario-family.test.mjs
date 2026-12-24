@@ -203,7 +203,7 @@ async function stubApi({ neutral = true } = {}) {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(payload));
       };
-      // ADR-0043 / #846 step 2: the runner reads the copy before it registers, and the body it sends must
+      // ADR-0059 / #846 step 2: the runner reads the copy before it registers, and the body it sends must
       // carry one of the versions this route serves.
       if (req.method === "GET" && req.url.startsWith("/v1/consent-copy")) {
         return send(200, { textVersion: "signup-v1", locale: "en", purposes: [{ key: "terms_privacy", required: true }] });

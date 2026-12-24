@@ -193,12 +193,13 @@ void main() {
 
       // Singular (=1) with named contact wrapped in first-strong isolate (FSI U+2068 ... PDI U+2069)
       expect(find.textContaining('1 concerning message on'), findsOneWidget);
-      expect(find.text('From ${firstStrongIsolate('Alex Smith')}'), findsOneWidget);
+      // #1735: these alerts carry no direction, so the line is the neutral one, not "From".
+      expect(find.text('Chat with ${firstStrongIsolate('Alex Smith')}'), findsOneWidget);
       expect(find.text('Latest ${ltrIsolate('09:05')}'), findsOneWidget);
 
       // Plural (other) with unknown-contact fallback + separate latest line
       expect(find.textContaining('4 concerning messages on'), findsOneWidget);
-      expect(find.text('From an unknown contact'), findsOneWidget);
+      expect(find.text('Chat with an unknown contact'), findsOneWidget);
       expect(find.text('Latest ${ltrIsolate('09:15')}'), findsOneWidget);
       expect(find.text('+2 new'), findsOneWidget);
 
@@ -388,7 +389,7 @@ void main() {
       // Initially: alert-other-1 (09:10) is above alert-social-1 (09:05), and NO "+N new" badge yet.
       expect(find.byKey(const ValueKey('alert-card-alert-social-1')), findsOneWidget);
       expect(find.textContaining('2 concerning messages on'), findsOneWidget);
-      expect(find.text('From ${firstStrongIsolate('Samira')}'), findsOneWidget);
+      expect(find.text('Chat with ${firstStrongIsolate('Samira')}'), findsOneWidget);
       expect(find.byKey(const ValueKey('alert-new-since-alert-social-1')), findsNothing);
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('alert-card-alert-other-1'))).dy,
@@ -401,7 +402,7 @@ void main() {
       expect(find.byKey(const ValueKey('alertDetailTitle')), findsOneWidget);
       expect(find.textContaining('2 concerning messages on'), findsOneWidget);
       expect(find.byKey(const ValueKey('alertDetailCountSub')), findsOneWidget);
-      expect(find.text('From ${firstStrongIsolate('Samira')}'), findsOneWidget);
+      expect(find.text('Chat with ${firstStrongIsolate('Samira')}'), findsOneWidget);
 
       // Return to feed.
       await tester.tap(find.byTooltip('Back'));
@@ -427,7 +428,7 @@ void main() {
       // Single card updated in place, moved to top above alert-other-1, showing "+2 new".
       expect(find.byKey(const ValueKey('alert-card-alert-social-1')), findsOneWidget);
       expect(find.textContaining('4 concerning messages on'), findsOneWidget);
-      expect(find.text('From ${firstStrongIsolate('Samira')}'), findsOneWidget);
+      expect(find.text('Chat with ${firstStrongIsolate('Samira')}'), findsOneWidget);
       expect(find.textContaining('09:15'), findsOneWidget);
       expect(find.byKey(const ValueKey('alert-new-since-alert-social-1')), findsOneWidget);
       expect(find.text('+2 new'), findsOneWidget);

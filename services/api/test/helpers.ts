@@ -33,9 +33,10 @@ export const MOCKED_MODELS = [
   "ruleSet",
   "geofence",
   "alert",
+  "helpRequest",
   "accessRequestResolution",
   "consentRecord",
-  // ADR-0043 D2 / #846 step 2: the adult's consent rows.
+  // ADR-0059 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
   "locationPing",
   "activityEvent",
@@ -51,13 +52,18 @@ export const MOCKED_MODELS = [
   "digestSend",
   "familyInvite",
   "familyPurchase",
+  "refundedPurchase",
+  "replacedPurchase",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",
   "deviceApp",
   "pairingDecision",
+  "childBirthYearChange",
   "installRequest",
   "appUsageDaily",
+  "appUsageLocalDaily",
+  "usageTelemetryWindow",
   "webVisit",
   "accountDeletionToken",
   "emailVerificationToken",
@@ -90,6 +96,9 @@ function makePrismaMock() {
   // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
   // existing social test keeps its behaviour without wiring this model itself.
   mock.socialSenderMute.findMany.mockResolvedValue([]);
+  // #1729: retention and telemetry window guards default to empty/zero so existing tests stay isolated.
+  mock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
+  mock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
   return mock;
 }
 
@@ -97,7 +106,7 @@ function makePrismaMock() {
 export const prismaMock = makePrismaMock();
 
 /**
- * ADR-0043 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
+ * ADR-0059 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
  * (`apps/parent-app/lib/providers/auth_provider.dart`). Shared so a new register row cannot forget it and
  * fail for the wrong reason.
  */
@@ -288,6 +297,8 @@ export function resetPrismaMock(): void {
   );
   // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
   prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
+  prismaMock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
+  prismaMock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
@@ -313,7 +324,8 @@ export function resetPrismaMock(): void {
     parentId: "parent-1",
     method: "sms_plus",
     jurisdiction: "US",
-    grantedAt: new Date(),
+    // Long ago, so protection has been running for longer than any silence window.
+    grantedAt: new Date("2026-01-01T00:00:00.000Z"),
     expiresAt: null,
     revokedAt: null,
     thirdPartySharing: false,

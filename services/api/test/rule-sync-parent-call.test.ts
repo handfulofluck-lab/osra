@@ -44,7 +44,9 @@ describe("parentCall agent projection", () => {
 
     const projected = await filterAgentRules(CHILD_ID, stored);
 
-    expect(projected).toEqual({ childId: CHILD_ID, appRules: [], parentCall: { contacts: [] } });
+    expect(projected).toEqual({
+      childId: CHILD_ID, appRules: [], parentCall: { contacts: [] }, adultNames: [], suggestiveSiteAlerts: false, incomingPreviewsEnabled: false, incomingPreviewsVersion: 0,
+    });
     expect(stored).toEqual({ childId: CHILD_ID, appRules: [] });
   });
 

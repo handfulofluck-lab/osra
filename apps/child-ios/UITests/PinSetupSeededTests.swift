@@ -1,4 +1,6 @@
 import XCTest
+import UIKit
+import FamilyShieldAgent
 
 /// #739: KP01's screens, reached through the Debug-only seed (Claude's decision 1, Ahmed's five conditions).
 ///
@@ -90,5 +92,67 @@ final class PinSetupSeededTests: XCTestCase {
 
         XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10),
                       "a gated action opened without asking for the parent PIN")
+    }
+
+    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
+        field.tap()
+        if !app.keyboards.element.waitForExistence(timeout: 3) {
+            field.tap()
+            _ = app.keyboards.element.waitForExistence(timeout: 3)
+        }
+    }
+
+    private func enter(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+        UIPasteboard.general.string = text
+        focus(field, in: app)
+        field.press(forDuration: 1.2)
+        let localizedPaste = app.menuItems.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Paste", "لصق")).firstMatch
+        field.press(forDuration: 1.2)
+        if !localizedPaste.waitForExistence(timeout: 3) {
+            field.tap()
+            field.press(forDuration: 1.2)
+        }
+        XCTAssertTrue(localizedPaste.waitForExistence(timeout: 5), "localized Paste menu item not found")
+        localizedPaste.tap()
+        let expected = String(repeating: "\u{2022}", count: text.count)
+        let deadline = Date().addingTimeInterval(4)
+        while ((field.value as? String) ?? "") != expected && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        XCTAssertEqual(field.value as? String, expected,
+                       "Arabic-Indic input did not reach the masked PIN field")
+    }
+
+    /// #771: Arabic-Indic PIN entries reach both SecureFields, are masked, and reach the weak-PIN and
+    /// mismatch refusals rather than the too-short message.
+    func testArabicIndicPinEntriesFillBothFieldsAndShowWeakAndMismatchMessages() {
+        var app = seededApp()
+        app.launch()
+        var new = app.secureTextFields["pin.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 30))
+        enter("١٢٣٤", into: new, in: app)
+        let repeatField = app.secureTextFields["pin.repeat"]
+        enter("١٢٣٤", into: repeatField, in: app)
+        XCTAssertEqual(new.value as? String, String(repeating: "\u{2022}", count: 4))
+        XCTAssertEqual(repeatField.value as? String, String(repeating: "\u{2022}", count: 4))
+        app.buttons["pin.save"].tap()
+        XCTAssertTrue(app.staticTexts[L10n.tr("pin_weak")].waitForExistence(timeout: 5),
+                      "weak Arabic-Indic PIN must show the weak-PIN refusal")
+        app.terminate()
+
+        app = seededApp()
+        app.launch()
+        new = app.secureTextFields["pin.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 30))
+        enter("٢٤٦٨", into: new, in: app)
+        let repeatMismatch = app.secureTextFields["pin.repeat"]
+        enter("٢٤٦٩", into: repeatMismatch, in: app)
+        XCTAssertEqual(new.value as? String, String(repeating: "\u{2022}", count: 4))
+        XCTAssertEqual(repeatMismatch.value as? String, String(repeating: "\u{2022}", count: 4))
+        app.buttons["pin.save"].tap()
+        XCTAssertTrue(app.staticTexts[L10n.tr("pin_mismatch")].waitForExistence(timeout: 5),
+                      "mismatched Arabic-Indic PINs must show the mismatch refusal")
+        app.terminate()
     }
 }

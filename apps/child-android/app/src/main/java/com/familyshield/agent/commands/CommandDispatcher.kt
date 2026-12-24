@@ -371,7 +371,7 @@ class CommandDispatcher @Inject constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.reset_code_title))
                 .setContentText(context.getString(R.string.reset_code_notification_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -473,7 +473,14 @@ class CommandDispatcher @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        return outcome
+        // Issue #1183 after-test follow-up (gated behind LockForceCloseFlags.enabled, Lock only):
+        // best-effort background process cleanup + honest ack detail after LockActivity takes foreground.
+        val closeDetail = com.familyshield.agent.enforcement.LockAppCloser.closeForLock(
+            context = context,
+            rules = rules,
+            devicePolicyManager = devicePolicyManager,
+        )
+        return com.familyshield.agent.enforcement.LockForceClosePolicy.mergeAckDetail(outcome, closeDetail)
     }
 
     /**
@@ -599,7 +606,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -639,7 +646,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.notification_wind_down_title))
                 .setContentText(
                     context.resources.getQuantityString(R.plurals.notification_wind_down_text, minutes, minutes),
@@ -729,7 +736,7 @@ class CommandDispatcher @Inject constructor(
 
     companion object {
         private const val TAG = "CommandDispatcher"
-        private const val CHANNEL_COMMANDS = "commands"
+        internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
 
         /** The ADR-0031 notice's notification; [ResetCodeActivity] cancels it when the notice ends. */

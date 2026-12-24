@@ -1,16 +1,23 @@
 import type { FastifyInstance } from "fastify";
 import type { Alert } from "@prisma/client";
 import { z } from "zod";
+import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
+import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
+import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
-import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
+import {
+  incompleteDedupeKey,
+  PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
+  shouldHoldTamperDuringSetup,
+  type SetupDevice,
+} from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
+import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { cleanByName } from "../lib/actingAdult.js";
@@ -30,6 +37,11 @@ import {
 } from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { resolveHelplineAlert } from "../lib/helplines.js";
+import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
+import { hasReadableHelpRequests } from "../lib/helpRequests.js";
+import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -43,6 +55,11 @@ function isAppAccessRequestAlert(alert: {
   const legacy = meta.requestType == null && alert.title === "Access requested";
   return marked || legacy;
 }
+
+// #1905: existing clients send no body. Never downgrade an invalid version to a blind review.
+const SocialReviewSchema = z.object({
+  seenCount: z.number().int().positive().max(2_147_483_647).optional(),
+}).strict();
 
 const ListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -70,8 +87,11 @@ const InternalAlertSchema = z.object({
     "tamper",
     "vpn_detected",
     "install_request",
+    "app_first_used",
+    "update_declined",
     "unknown_contact",
     "ring",
+    "helpline_visit",
   ]),
   title: z.string().min(1),
   body: z.string().min(1),
@@ -79,8 +99,9 @@ const InternalAlertSchema = z.object({
   /**
    * Issue #225: producer idempotency key. `<deviceId>|<type>|<event timestamp>` makes a retry of a
    * device-admin-removed alert return the existing row instead of paging the parent twice.
+   * Accepts `null` as absent (`#1825` safety net for older Windows agents serializing null fields).
    */
-  dedupeKey: z.string().min(1).max(200).optional(),
+  dedupeKey: z.string().min(1).max(200).nullish(),
   /**
    * Issue #227: attempts aggregated into one window alert. A repeat key with a higher count
    * updates the existing row instead of inserting or dropping the information.
@@ -88,7 +109,18 @@ const InternalAlertSchema = z.object({
   attemptCount: z.number().int().min(1).max(10_000).optional(),
 });
 
-type AuthedUser = { familyId: string };
+type AuthedUser = { sub: string; familyId: string };
+
+function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
+  switch (reason) {
+    case "notifications_blocked":
+      return "Notifications for OSRA Kids are off on that phone. Open OSRA Kids there to continue the update.";
+    case "verification_refused":
+      return "Android blocked the OSRA Kids update during verification. Open OSRA Kids on that phone to check the update.";
+    default:
+      return "The phone could not update OSRA Kids automatically. Open OSRA Kids on that phone and follow the update instructions.";
+  }
+}
 
 export async function alertsRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
@@ -111,6 +143,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       heldDuringSetup: false,
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(suggestiveSiteAlertsEnabled() ? {} : { NOT: { category: SUGGESTIVE_SITE_CATEGORY } }),
       ...(query.ack !== undefined ? { acknowledged: query.ack === "true" } : {}),
     };
     const total = await prisma.alert.count({ where });
@@ -140,7 +173,11 @@ export async function alertsRoutes(app: FastifyInstance) {
     const items = located.map((item) =>
       withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
     );
-    return { items, meta: { total, page: query.page, limit: query.limit } };
+    // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
+    // is no "Ask for help" message for this parent, and is absent while the feature is off.
+    const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
+    alertsFetchedByParent(user.sub, alerts);
+    return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
   /**
@@ -228,6 +265,23 @@ export async function alertsRoutes(app: FastifyInstance) {
     },
   );
 
+  /** Add a server-classified site's domain to the alerted child's rules for every enrolled device. */
+  app.post("/:id/block-site", {
+    preHandler: [requireParent, requirePermission("alerts"), requirePermission("rules"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    if (!emptyBlockSiteSchema.safeParse(req.body === undefined ? {} : req.body).success) {
+      return reply.code(400).send({ error: "invalid_request" });
+    }
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert) return reply.code(404).send({ error: "not_found" });
+    const outcome = await blockSiteFromAlert(alert);
+    if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
+    if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
+    if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
+    if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
+    return { blocked: true };
+  });
+
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
     const target = (
@@ -249,6 +303,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
+    const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
+    let seenCount: number | undefined;
+    if (isSocial && req.body !== undefined) {
+      const parsed = SocialReviewSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+      seenCount = parsed.data.seenCount;
+    }
     // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
@@ -275,7 +336,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       if ((transitioned?.count ?? 0) > 0) {
         shouldBroadcastAck = true;
-        const { sub } = req.user as AuthedUser & { sub?: string };
+        const { sub } = req.user as Partial<AuthedUser>;
         const parent = sub
           ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
           : null;
@@ -302,12 +363,35 @@ export async function alertsRoutes(app: FastifyInstance) {
       // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
       // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
       // still get the current row back.
-      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
-      shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      if (isSocial) {
+        // A new observation can land after the family lookup. Check the rendered count in
+        // the UPDATE itself. NULL retains the original unconditional behaviour for older apps.
+        const count = await prisma.$executeRaw`
+          UPDATE "Alert"
+          SET "acknowledged" = TRUE,
+              "metadata" = CASE WHEN jsonb_typeof("metadata") = 'object'
+                THEN jsonb_set("metadata", '{reviewedFlaggedCount}', to_jsonb("attemptCount"), true)
+                ELSE "metadata" END
+          WHERE "id" = ${id} AND "acknowledged" = FALSE
+            AND "attemptCount" = COALESCE(${seenCount ?? null}::integer, "attemptCount")
+        `;
+        shouldBroadcastAck = count > 0;
+      } else {
+        const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+        shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      }
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
-      })) ?? { ...target, id, acknowledged: true };
+      })) ?? (seenCount === undefined ? { ...target, id, acknowledged: true } : null);
+      if (!alert) return reply.code(404).send({ error: "not_found" });
+    }
+    // A second parent may already have reviewed this version (idempotent success).
+    // A reopened row must stay pending, even if ingest won just after our UPDATE.
+    if (seenCount !== undefined && !alert.acknowledged) {
+      const perms = await guardianPermissions(req);
+      const current = withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert);
+      return reply.code(409).send({ error: "alert_changed", alert: current });
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
@@ -385,7 +469,8 @@ export async function alertsRoutes(app: FastifyInstance) {
     }
     const parsed = InternalAlertSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { childId, deviceId, severity, category, title, body, dedupeKey, attemptCount } = parsed.data;
+    const { childId, deviceId, severity, category, title, body, dedupeKey: rawDedupeKey, attemptCount } = parsed.data;
+    const dedupeKey = rawDedupeKey ?? undefined;
     // Provider attribution and delivery identity are assigned by the server.
     const {
       providerOutcomes: _providerOutcomes,
@@ -396,6 +481,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
+
+    // #1647 follow-up: reserve `unpaired_by_parent_pin` strictly for its device-authenticated
+    // `tamper` producer before generic alert metadata is accepted.
+    if (metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN) {
+      if (!auth.device) {
+        return reply.code(403).send({ error: "unpaired_by_parent_pin_device_only" });
+      }
+      if (category !== "tamper") {
+        return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
+      }
+    }
+
+    // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
+    if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
+      return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
+    }
 
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no
@@ -470,17 +571,135 @@ export async function alertsRoutes(app: FastifyInstance) {
         )
       : false;
 
+    const isUpdateDeclined = category === "update_declined";
+    const isUpdateBlocked = isUpdateDeclined && acceptedMetadata.type === "update_blocked";
+    const rawTargetBuild = isUpdateDeclined ? acceptedMetadata.targetBuild : undefined;
+    const parsedTargetBuild =
+      typeof rawTargetBuild === "number"
+        ? rawTargetBuild
+        : typeof rawTargetBuild === "string" && /^[1-9]\d*$/.test(rawTargetBuild.trim())
+          ? Number.parseInt(rawTargetBuild.trim(), 10)
+          : null;
+    const updateDeclinedTargetBuild =
+      parsedTargetBuild !== null && Number.isInteger(parsedTargetBuild) && parsedTargetBuild > 0
+        ? parsedTargetBuild
+        : null;
+    const allowedUpdateReasons = new Set(["aborted", "blocked", "failure", "guide_dismissed"]);
+    const updateDeclinedReason =
+      isUpdateDeclined && !isUpdateBlocked && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
+        ? acceptedMetadata.reason
+        : "aborted";
+    const updateBlockedReason = acceptedMetadata.reason === "notifications_blocked" ||
+      acceptedMetadata.reason === "verification_refused" ? acceptedMetadata.reason : "system_blocked";
+    if (isUpdateBlocked) {
+      acceptedMetadata = {
+        type: "update_blocked",
+        ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
+        reason: updateBlockedReason,
+      };
+      if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
+        effectiveDedupeKey = updateBlockedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
+      }
+    } else if (isUpdateDeclined) {
+      acceptedMetadata = {
+        type: "update_declined",
+        ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
+        reason: updateDeclinedReason,
+      };
+      if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
+        effectiveDedupeKey = updateDeclinedDedupeKey(effectiveDeviceId, updateDeclinedTargetBuild);
+      }
+    }
+
+    // #1706 (Claude ruling 7638064433): when accessibility comes back on after a reported off
+    // episode, stamp `restoredAt` on open accessibility_off / accessibility alerts WITHOUT setting
+    // `acknowledged: true` (the child phone never marks an alert reviewed), and store ONE calm
+    // `info` update (`alertTitleAccessibilityRestored` / `alertBodyAccessibilityRestored`, deduped
+    // per off/on pair, matching `location_restored`).
+    const isAccessibilityRestored =
+      category === "tamper" && acceptedMetadata.type === "accessibility_restored" && Boolean(effectiveDeviceId);
+    if (isAccessibilityRestored && effectiveDeviceId) {
+      await markOpenAccessibilityOffAlertsRestored({
+        deviceId: effectiveDeviceId,
+        familyId: child.familyId,
+        restoredAt: new Date(),
+        source: "accessibility_restored",
+      }).catch((err) => req.log.warn({ err, deviceId: effectiveDeviceId }, "accessibility restored metadata stamp failed"));
+    }
+
+    // #1647 Part 2 (Item C): child phone clearing its pairing via the parent PIN posts
+    // `unpaired_by_parent_pin` right before `clearPairing()`. Mark the enrollment offline/disconnected,
+    // backfill `deviceFingerprint` if it was previously null (so the next re-pair from the same
+    // physical phone retires this row cleanly under #1409), strip the fingerprint from alert metadata,
+    // and emit an immediate critical tamper alert to the parent.
+    const isUnpairedByParentPin =
+      category === "tamper" && acceptedMetadata.type === "unpaired_by_parent_pin" && Boolean(auth.device);
+    let effectiveTitle = title;
+    let effectiveBody = body;
+    let effectiveSeverity = severity;
+    if (isUnpairedByParentPin && effectiveDeviceId) {
+      const rawFp = acceptedMetadata.deviceFingerprint;
+      const validFp = typeof rawFp === "string" && /^[0-9a-f]{64}$/.test(rawFp) ? rawFp : null;
+      const nowUnpaired = new Date();
+      try {
+        await prisma.device.update({
+          where: { id: effectiveDeviceId },
+          data: {
+            status: "offline",
+            protectionRemovedAt: nowUnpaired,
+            protectionRemovedReason: "unpaired_by_parent_pin",
+          },
+        });
+        if (validFp) {
+          await prisma.device.updateMany({
+            where: { id: effectiveDeviceId, deviceFingerprint: null },
+            data: { deviceFingerprint: validFp },
+          });
+        }
+      } catch (err) {
+        req.log.warn({ err, deviceId: effectiveDeviceId }, "unpaired_by_parent_pin device update failed");
+      }
+      acceptedMetadata = {
+        type: "unpaired_by_parent_pin",
+        titleKey: "alertTitleUnpairedByParentPin",
+        bodyKey: "alertBodyUnpairedByParentPin",
+      };
+      effectiveTitle = "Phone disconnected";
+      effectiveBody = `${child.displayName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.`;
+      effectiveSeverity = "critical";
+    }
+
+    if (isAccessibilityRestored) {
+      acceptedMetadata = {
+        type: "accessibility_restored",
+      };
+      effectiveTitle = "Accessibility turned back on";
+      effectiveBody = "Accessibility is back on for this device. Protection has resumed.";
+      effectiveSeverity = "info";
+    }
+
+    // #1811: helpline visits are alert-only (never blocked), severity warning, server-authoritative
+    // service name lookup from pack.json (zero URL/path stored), deduped once per service per UTC day.
+    const resolvedHelpline = category === "helpline_visit" ? resolveHelplineAlert(acceptedMetadata) : null;
+    if (resolvedHelpline) {
+      acceptedMetadata = resolvedHelpline.metadata;
+      effectiveTitle = resolvedHelpline.title;
+      effectiveBody = resolvedHelpline.body;
+      effectiveSeverity = "warning";
+    }
+
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
     // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
     const redactSite = category === "web_threat" && !siteNamesEnabled();
     const safeMetadata = redactSite ? redactBlockedSiteHost(metadata) : acceptedMetadata;
     // ADR-0047: held retries share a separate namespace so a real post-setup event with the
     // producer's original key creates a new visible row instead of deduplicating the held one.
+    const baseDedupeKey = resolvedHelpline ? resolvedHelpline.dedupeKey : effectiveDedupeKey;
     const safeDedupeKey = redactSite
       ? redactedBlockedSiteKey()
-      : heldDuringSetup && effectiveDedupeKey
-        ? `held|${effectiveDedupeKey}`
-        : effectiveDedupeKey;
+      : heldDuringSetup && baseDedupeKey
+        ? `held|${baseDedupeKey}`
+        : baseDedupeKey;
 
     // #1222 (Karim, 26 Nov): blocked sites and apps follow the #1139 grouped-alert rule. The first attempts
     // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
@@ -510,13 +729,38 @@ export async function alertsRoutes(app: FastifyInstance) {
       childId,
       familyId: child.familyId,
       deviceId: effectiveDeviceId,
-      severity,
+      severity: isUpdateDeclined ? "warning" : effectiveSeverity,
       category,
       // A redacted web_threat carries no client text either: the title and body are free text that could
       // name a site, so the server owns both while the flag is off (Fable's blocker B).
-      title: redactSite ? "Blocked site opened" : title,
-      body: redactSite ? "Your child tried to open a blocked site." : body,
-      ...ringAlertFields(category, acceptedMetadata, dedupeKey),
+      title: isUpdateBlocked
+        ? `OSRA update needed on ${child.displayName}'s phone`
+        : isUpdateDeclined
+          ? "OSRA update not installed"
+          : redactSite
+            ? "Blocked site opened"
+            : effectiveTitle,
+      body: isUpdateBlocked
+        ? updateBlockedAlertBody(updateBlockedReason)
+        : isUpdateDeclined
+          ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
+          : redactSite
+            ? "Your child tried to open a blocked site."
+            : effectiveBody,
+      ...(resolvedHelpline
+        ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }
+        : isUpdateBlocked
+          ? { bodyKey: "alertBodyUpdateBlocked" as const, params: { childName: child.displayName } }
+          : isUpdateDeclined
+            ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
+            : isUnpairedByParentPin
+              ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
+              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+      // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
+      // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
+      // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
+      // cannot collide with the update-declined or unpaired pairs above.
+      ...appAlertBodyFields(category, acceptedMetadata),
       // Issue #672: an SOS may carry where it was sent from, as the five flat keys the agent writes.
       // The location is normalised here — or dropped, keeping every other key — and never rejects the
       // alert: an SOS with no usable fix is still an SOS a parent must receive.

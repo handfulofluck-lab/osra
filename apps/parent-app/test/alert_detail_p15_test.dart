@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/providers/social_vote_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +19,7 @@ import 'fake_api_client.dart';
 
 Alert _socialAlert({String eventId = 'ev-1'}) => Alert(
       id: 'alert-1',
+      attemptCount: 2,
       childId: 'child-1',
       deviceId: 'dev-1',
       severity: 'high',
@@ -32,9 +38,11 @@ Alert _socialAlert({String eventId = 'ev-1'}) => Alert(
     );
 
 FakeApiClient _makeApi({
+  Map<String, FakeRoute> extraRoutes = const {},
   String platform = 'android',
   bool withContext = false,
   bool contactUncertain = false,
+  String? direction,
 }) =>
     FakeApiClient({
       ...standardRoutes(
@@ -45,7 +53,7 @@ FakeApiClient _makeApi({
               'id': 'child-1',
               'familyId': 'fam-1',
               'displayName': 'Alex',
-              'birthYear': 2014,
+              'birthDate': '2014-06-15',
             },
           ],
           'devices': [
@@ -59,6 +67,7 @@ FakeApiClient _makeApi({
           ],
         },
       ),
+      ...extraRoutes,
       'GET /v1/social/events': (_) => {
             'items': [
               {
@@ -69,6 +78,7 @@ FakeApiClient _makeApi({
                 'preview': 'Flagged excerpt',
                 'contactUncertain': contactUncertain,
                 'createdAt': '2026-11-26T11:42:00Z',
+                if (direction != null) 'flaggedDirection': direction,
                 if (withContext) ...{
                   'flaggedDirection': 'inbound',
                   'contextBefore': [
@@ -141,6 +151,308 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  group('#1905 grouped vote reviews', () {
+    const feedback = '/v1/social/events/ev-1/feedback';
+    const ack = '/v1/alerts/alert-1/ack';
+    Map<String, dynamic> saved(RecordedRequest req) => {
+      'feedback': {
+        'verdict': req.body['verdict'],
+        'parentDisplayName': 'QA',
+        'firstVotedAt': '2026-11-26T11:59:00Z',
+        'lastChangedAt': '2026-11-26T11:59:00Z',
+      },
+    };
+    Future<FakeApiClient> open(
+      WidgetTester tester, {
+      FakeRoute? vote,
+      FakeRoute? review,
+      FakeRoute? alerts,
+    }) async {
+      final api = _makeApi(
+        direction: 'inbound',
+        extraRoutes: {
+          if (alerts != null) 'GET /v1/alerts': alerts,
+          'POST $feedback': vote ?? saved,
+          'DELETE $feedback': (_) => {'feedback': null},
+          'POST $ack': review ?? (_) => {'ok': true},
+        },
+      );
+      await tester.pumpWidget(_harness(api: api, p15Enabled: true));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('p15VoteFooter')),
+        150,
+      );
+      return api;
+    }
+
+    Future<void> press(WidgetTester tester, String label) async {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> expire(WidgetTester tester) async {
+      // Start the snackbar timer after its entrance animation, then allow dismissal.
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      // Complete the invalidated detail, feed and family reads after a successful review.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+    }
+
+    // Mutants: omit the ack, ack on open, use a live count, or commit before Undo closes.
+    for (final choice in ['Concerning', 'Not concerning']) {
+      testWidgets(
+        '$choice sends exactly one guarded review after Undo closes',
+        (tester) async {
+          final api = await open(tester);
+          expect(api.calls('POST', ack), isEmpty);
+          await press(tester, choice);
+          expect(api.calls('POST', ack), isEmpty);
+          await expire(tester);
+          expect(api.calls('POST', feedback), hasLength(1));
+          expect(api.calls('POST', ack).single.body, {'seenCount': 2});
+        },
+      );
+    }
+    testWidgets(
+      'a successful vote refreshes the tab count and the Home summary',
+      (tester) async {
+        var reviewed = false;
+        final api = await open(
+          tester,
+          review: (_) {
+            reviewed = true;
+            return {'ok': true};
+          },
+          alerts: (req) {
+            final pendingOnly = req.query['ack'] == 'false';
+            final include = !pendingOnly || !reviewed;
+            return {
+              'items': [
+                if (include)
+                  {
+                    'id': 'alert-1',
+                    'childId': 'child-1',
+                    'deviceId': 'dev-1',
+                    'category': 'social_concern',
+                    'severity': 'warning',
+                    'attemptCount': 2,
+                    'acknowledged': reviewed,
+                    'metadata': {
+                      'app': 'whatsapp',
+                      'latestSourceEventId': 'ev-1',
+                      'flaggedCount': 2,
+                    },
+                  },
+              ],
+              'total': include ? 1 : 0,
+              'page': 1,
+              'limit': 50,
+            };
+          },
+        );
+        final scope = ProviderScope.containerOf(
+          tester.element(find.byType(AlertDetailP15Body)),
+          listen: false,
+        );
+        final feed = alertsProvider(const AlertFilter());
+        int tabCount() =>
+            computeP14BadgeCount(scope.read(feed).requireValue.items);
+        scope.read(unacknowledgedAlertsProvider);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpAndSettle();
+        expect(tabCount(), 1);
+        expect(scope.read(unacknowledgedAlertsProvider).requireValue.total, 1);
+        await press(tester, 'Concerning');
+        await expire(tester);
+        expect(scope.read(lastAcknowledgedAlertProvider)?.alertId, 'alert-1');
+        expect(tabCount(), 0);
+        scope.read(unacknowledgedAlertsProvider);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpAndSettle();
+        expect(scope.read(unacknowledgedAlertsProvider).requireValue.total, 0);
+        expect(api.calls('POST', ack), hasLength(1));
+      },
+    );
+    testWidgets('a reset during Undo invalidates the review', (tester) async {
+      final api = await open(tester);
+      await press(tester, 'Concerning');
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailP15Body)),
+        listen: false,
+      );
+      scope.read(socialVoteProvider('ev-1').notifier).reset();
+      await expire(tester);
+      expect(api.calls('POST', ack), isEmpty);
+    });
+    // Mutant: a late 200 must not mark an alert seen for the next signed-in parent.
+    testWidgets('a reset during the review drops the late response', (tester) async {
+      final reply = Completer<Object?>();
+      final api = await open(tester, review: (_) => FakeDeferred(reply.future));
+      await press(tester, 'Concerning');
+      // The pending line spins until the answer arrives, so nothing settles here.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(api.calls('POST', ack), hasLength(1));
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(AlertDetailP15Body)),
+        listen: false,
+      );
+      scope.read(socialVoteProvider('ev-1').notifier).reset();
+      reply.complete({'ok': true});
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(scope.read(lastAcknowledgedAlertProvider), isNull);
+    });
+    testWidgets('clearing the vote during Undo leaves review pending', (
+      tester,
+    ) async {
+      final api = await open(tester);
+      await press(tester, 'Concerning');
+      await press(tester, 'Clear vote');
+      await expire(tester);
+      expect(api.calls('DELETE', feedback), hasLength(1));
+      expect(api.calls('POST', ack), isEmpty);
+    });
+    testWidgets('Undo cancels review and withdraws the feedback', (
+      tester,
+    ) async {
+      final api = await open(tester);
+      await press(tester, 'Concerning');
+      await press(tester, 'Undo');
+      await expire(tester);
+      expect(api.calls('DELETE', feedback), hasLength(1));
+      expect(api.calls('POST', ack), isEmpty);
+    });
+    testWidgets('changing verdict does not commit the superseded review', (
+      tester,
+    ) async {
+      final api = await open(tester);
+      await press(tester, 'Concerning');
+      await press(tester, 'Not concerning');
+      expect(api.calls('POST', ack), isEmpty);
+      await expire(tester);
+      expect(api.calls('POST', feedback), hasLength(2));
+      expect(api.calls('POST', ack), hasLength(1));
+    });
+    testWidgets('failed feedback does not review until a successful retry', (
+      tester,
+    ) async {
+      var calls = 0;
+      final api = await open(
+        tester,
+        vote: (req) => ++calls == 1 ? const FakeNetworkError() : saved(req),
+      );
+      await press(tester, 'Concerning');
+      await expire(tester);
+      expect(api.calls('POST', ack), isEmpty);
+      await press(tester, 'Retry');
+      await expire(tester);
+      expect(api.calls('POST', feedback), hasLength(2));
+      expect(api.calls('POST', ack), hasLength(1));
+    });
+    testWidgets('a review retry never repeats the feedback', (tester) async {
+      var calls = 0;
+      final api = await open(
+        tester,
+        review: (_) => ++calls == 1 ? const FakeHttpError(503) : {'ok': true},
+      );
+      await press(tester, 'Concerning');
+      await expire(tester);
+      await press(tester, 'Retry');
+      expect(api.calls('POST', ack), hasLength(2));
+      expect(api.calls('POST', feedback), hasLength(1));
+    });
+    for (final status in [403, 409]) {
+      testWidgets(
+        'review $status leaves review pending without retrying feedback or ack',
+        (tester) async {
+          final api = await open(tester, review: (_) => FakeHttpError(status));
+          await press(tester, 'Concerning');
+          await expire(tester);
+          expect(find.text('Retry'), findsNothing);
+          await expire(tester);
+          expect(api.calls('POST', ack), hasLength(1));
+          expect(api.calls('POST', feedback), hasLength(1));
+        },
+      );
+    }
+    testWidgets(
+      'a new line after a vote replaces the stale detail without another ack',
+      (tester) async {
+        var changed = false;
+        final api = await open(
+          tester,
+          review: (_) {
+            changed = true;
+            return const FakeHttpError(409, {'error': 'alert_changed'});
+          },
+          alerts: (_) => {
+            'items': [
+              if (changed)
+                {
+                  'id': 'alert-1',
+                  'childId': 'child-1',
+                  'deviceId': 'dev-1',
+                  'category': 'social_concern',
+                  'attemptCount': 3,
+                  'acknowledged': false,
+                  'metadata': {
+                    'app': 'whatsapp',
+                    'contact': 'Jay',
+                    'flaggedCount': 3,
+                    'latestSourceEventId': 'ev-1',
+                  },
+                },
+            ],
+            'total': changed ? 1 : 0,
+            'page': 1,
+            'limit': 20,
+          },
+        );
+        await press(tester, 'Concerning');
+        await expire(tester);
+        expect(api.calls('POST', ack).single.body, {'seenCount': 2});
+        final body = tester.widget<AlertDetailP15Body>(
+          find.byType(AlertDetailP15Body),
+        );
+        expect(body.alert.attemptCount, 3);
+        expect(body.alert.acknowledged, isFalse);
+      },
+    );
+    testWidgets('leaving a detail after voting still commits only once', (
+      tester,
+    ) async {
+      final api = await open(tester);
+      await press(tester, 'Concerning');
+      await tester.tap(find.byType(BackButtonIcon));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailP15Body), findsNothing);
+      await expire(tester);
+      expect(api.calls('POST', ack).single.body, {'seenCount': 2});
+    });
+    testWidgets('unavailable vote restores explicit guarded review', (
+      tester,
+    ) async {
+      final api = await open(tester, vote: (_) => const FakeHttpError(403));
+      await press(tester, 'Concerning');
+      expect(api.calls('POST', ack), isEmpty);
+      await press(tester, 'Mark as reviewed');
+      await expire(tester);
+      expect(api.calls('POST', ack).single.body, {'seenCount': 2});
+    });
+  });
+
   // Mutant: showing the old activity link in place of the exact context leaves
   // the flagged message and both surrounding lines hidden on this route.
   testWidgets('the alert detail opens directly on its exact flagged context',
@@ -160,17 +472,18 @@ void main() {
     );
   });
 
-  // Mutant: ignoring the event's uncertainty renders the unconfirmed sender
-  // and both surrounding fragments on the alert detail.
-  testWidgets('an uncertain chat shows the exact flagged excerpt alone',
+  // Flip4, 11 Dec: closed-chat (notification) captures are always uncertain, and hiding their stored
+  // context left those alerts without it. Mutant: gating the lines on uncertainty again fails the two
+  // context finds; ignoring uncertainty for the sender fails the 'Jay' find.
+  testWidgets('an uncertain chat shows its stored context but not the unconfirmed sender',
       (tester) async {
     final api = _makeApi(withContext: true, contactUncertain: true);
     await tester.pumpWidget(_harness(api: api, p15Enabled: true));
     await tester.pumpAndSettle();
 
     expect(find.text('Flagged excerpt'), findsOneWidget);
-    expect(find.text('Earlier fixture'), findsNothing);
-    expect(find.text('Later fixture'), findsNothing);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Later fixture'), findsOneWidget);
     expect(find.textContaining('Jay'), findsNothing);
   });
 
@@ -195,7 +508,8 @@ void main() {
   // Mutant: forcing the P-15 switch branch to `if (false)` fails `p15AlertDetailScroll` / `p15Sender`.
   testWidgets('P-15 ON shows sender (#1059), can-be-wrong framing, Fix 2 Help Alex block Jay, #1065 vote footer, and NO Mark reviewed / encrypted banner',
       (tester) async {
-    final api = _makeApi();
+    // #1735: "Help Alex block Jay" belongs to a line the child received, so this row is an inbound one.
+    final api = _makeApi(direction: 'inbound');
     await tester.pumpWidget(_harness(api: api, p15Enabled: true));
     await tester.pumpAndSettle();
 
@@ -240,7 +554,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -268,7 +582,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -313,7 +627,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -339,7 +653,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -368,7 +682,7 @@ void main() {
     final baseFamily = {
       ...familyMeTwoChildren(),
       'children': [
-        {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+        {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
       ],
       'devices': [
         {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -498,7 +812,7 @@ void main() {
               'id': 'child-1',
               'familyId': 'fam-1',
               'displayName': 'Alex',
-              'birthYear': 2014,
+              'birthDate': '2014-06-15',
             },
           ],
           'devices': [

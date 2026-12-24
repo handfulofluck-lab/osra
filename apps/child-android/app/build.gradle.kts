@@ -116,6 +116,12 @@ require(updateChannel in setOf("", "production", "staging")) { "Invalid OSRA_FUL
 
 android {
     namespace = "com.familyshield.agent"
+    // #1638: the JVM suite now drives Android edges with Mockito (#1066 review), and a stubbed
+    // android.jar throws on every Log call, which made any test of a logging path impossible. Returning
+    // defaults is the standard AGP setting for this; it changes no device behaviour.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
     // tested; it warns and builds.
     compileSdk = 35
@@ -130,6 +136,7 @@ android {
         applicationId = "com.osratech.child"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Play refuses a second upload under a versionCode it already has, so the number must rise with every
         // published build. CI sets `OSRA_VERSION_CODE` from its own run number, which only ever increases; the
         // literal below is the floor for a local build and the value a tester's APK reports.
@@ -147,6 +154,11 @@ android {
         // staging channel (test families). The Play build has no guide activity at all.
         buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
         buildConfigField("boolean", "STAGING_UPDATE_ROUTING", "false")
+        // #741 / osra-security#161: build-time switch for the API 34 shade collapse fallback.
+        // Release builds hard-pin false below; debug builds default to true and may opt out at
+        // build time via OSRA_SHADE_HOME_FALLBACK=false or -Posra.shadeHomeFallback=false so CI
+        // can report switched-off behavior alongside the switched-on run.
+        buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -187,6 +199,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // #1148 (Karim's rule): fail Android Lint on any hardcoded user-visible XML string (run in CI for Play + Full).
+    lint {
+        checkOnly += "HardcodedText"
+        error += "HardcodedText"
+        abortOnError = true
+    }
     buildTypes {
         release {
             // Plan 1.8: shrunk and obfuscated; the keep rules in proguard-rules.pro cover Moshi's
@@ -240,6 +258,8 @@ android {
                 "SOCIAL_MESSAGE_CONTEXT_ENABLED",
                 (socialContextRequested && isStagingApiBase).toString(),
             )
+            // #741 / osra-security#161: release builds always keep the fallback off regardless of env/property.
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
         }
         debug {
             signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
@@ -250,6 +270,12 @@ android {
                     ?: "false"
                 ).toString().trim().equals("true", ignoreCase = true)
             buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", socialContextDebug.toString())
+            val shadeHomeFallbackDebug = (
+                System.getenv("OSRA_SHADE_HOME_FALLBACK")
+                    ?: project.findProperty("osra.shadeHomeFallback")
+                    ?: "true"
+                ).toString().trim().equals("true", ignoreCase = true)
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", shadeHomeFallbackDebug.toString())
         }
     }
     /**
@@ -387,7 +413,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("com.google.firebase:firebase-messaging-ktx:24.0.0")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // #741: not below 1.1.3. Older versions throw when the first write creates the file during a read
+    // (SettingsFirstWriteRace741Test), and the app then crashes at its first start.
+    implementation("androidx.datastore:datastore-preferences:1.1.3")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
@@ -416,6 +444,14 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+
+    // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
+    // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
@@ -425,6 +461,9 @@ dependencies {
 // disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    if (file("src/main/resources").isDirectory) {
+        inputs.dir("src/main/resources").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
     listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
         inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)

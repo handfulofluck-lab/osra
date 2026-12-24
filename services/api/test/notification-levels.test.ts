@@ -48,6 +48,14 @@ describe("notification levels: pure rules", () => {
       app_blocked: "app_only",
     });
   });
+
+  it("#1066 B: app_first_used is notifiable and not locked", () => {
+    // Additive category: a parent who has never chosen gets the safe default (a push), and the
+    // first-use notice is ordinary news rather than a safety event, so it can be quieted.
+    expect(NOTIFICATION_CATEGORIES).toContain("app_first_used");
+    expect(levelFor({}, "app_first_used")).toBe("alert");
+    expect(levelFor({ app_first_used: "app_only" }, "app_first_used")).toBe("app_only");
+  });
 });
 
 describe("GET/PUT /v1/me/notification-levels", () => {
@@ -63,7 +71,7 @@ describe("GET/PUT /v1/me/notification-levels", () => {
     const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.categories).toEqual([...NOTIFICATION_CATEGORIES]);
+    expect(body.categories).toEqual(NOTIFICATION_CATEGORIES.filter((category) => category !== "suggestive_site"));
     expect(Object.values(body.levels).every((v) => v === "alert")).toBe(true);
     expect(body.locked).toEqual(["sos", "tamper"]);
     expect(body.allowedLevels).toEqual(["alert", "quiet", "app_only"]);

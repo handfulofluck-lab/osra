@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
+import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/app_localizations.dart';
@@ -15,6 +16,37 @@ bool isAccessRequestAlert(Alert alert) {
 
 bool isParentDecisionAlert(Alert alert) =>
     isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null;
+
+/// Whether a parent-decision request already carries a recorded decision receipt
+/// (server resolution object or legacy metadata resolution), even if a delayed
+/// summary re-opened `acknowledged: false` (#1709).
+bool hasParentRequestResolution(Alert alert) {
+  if (alert.timeRequestResolution != null ||
+      alert.accessRequestResolution != null) {
+    return true;
+  }
+  final resolution = alert.metadata['resolution']?.toString();
+  return resolution == 'allowed' || resolution == 'kept_blocked';
+}
+
+/// Whether a request alert still needs a parent decision (#1709).
+/// Decided or expired requests never count on the Requests badge or pin as open.
+bool isPendingParentRequest(Alert alert) {
+  if (alert.acknowledged) return false;
+  if (hasParentRequestResolution(alert)) return false;
+  if (alert.timeRequestExpired) return false;
+  return true;
+}
+
+/// Local calendar day grouping key (`yyyy-MM-dd`) for Alerts / Requests sections (#1709).
+/// Always uses the phone's local date when a timestamp is present so section headers
+/// ("Today" / "Yesterday") match [formatP14DayHeader] and the local clock on each tile;
+/// falls back to [Alert.timeRequestDay] only when no timestamp exists.
+String alertLocalDayKey(Alert alert) {
+  final ts = alert.effectiveTimestamp;
+  if (ts != null) return dayKey(ts.toLocal());
+  return alert.timeRequestDay ?? 'Unknown';
+}
 
 /// Formats a server-supplied family-local calendar date (`yyyy-mm-dd`) without client clock maths (#1602).
 String? formatTimeRequestDay(String? isoDay, String localeName) {

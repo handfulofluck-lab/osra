@@ -257,7 +257,9 @@ class SnippetVaultModal extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 20),
-          CoachCardSection(card: coachCardFor('social_concern', concernTypes)),
+          CoachCardSection(
+              card: coachCardFor(
+                  'social_concern', concernTypes, flaggedDirection)),
         ],
       ),
     );

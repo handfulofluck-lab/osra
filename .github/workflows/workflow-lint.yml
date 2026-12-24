@@ -28,7 +28,8 @@ jobs:
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
       # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).
-      # The whole history is scanned, not just this PR's commits: about 7 s for the repo today.
+      # The checked-out history is scanned from its first commit: main's, plus this PR's own commits. Other
+      # branches are scanned by `secret-scan.yml`, so a finding there no longer fails every open PR.
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
@@ -36,8 +37,10 @@ jobs:
       - name: No secret in the git history or the tree (gitleaks)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          "$(go env GOPATH)/bin/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+          bash scripts/secret-scan.sh "$(go env GOPATH)/bin/gitleaks" HEAD
           "$(go env GOPATH)/bin/gitleaks" dir --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+      - name: A finding fails its own branch and the scan of all branches, and no other branch
+        run: bash scripts/check-secret-scan-scope.sh "$(go env GOPATH)/bin/gitleaks"
       - name: The gitleaks allowlist still catches a new key inside an allowlisted fixture file
         # Mutant guard (Antigravity, #767; deterministic canary after #727 and #831 flakes): without
         # `targetRules` the allowlist skips whole files. Assemble one fixed, vowel-free high-entropy probe
@@ -75,6 +78,16 @@ jobs:
         # the retry's own failure never classified) — none of them visible to any other check, because none of
         # them was a test. This runs the six fixtures; it needs no simulator and takes a second.
         run: bash apps/child-ios/scripts/test-classify-launch-failure.sh
+
+      - name: The iPhone real-API job's parent side retries and reports as its rows say (#1749)
+        # `live-api.mjs` seeds the job and allows the iPhone's pairing claim. Two failures in one night came from
+        # a slow runner and left no cause in the log. These rows drive its retry and its claim watch with a fake
+        # API and a fake clock: one retry and never a second, a 503 does not end the watch, nothing but the
+        # simulator's claim is allowed, and giving up names the polls and the last answer. The second line checks, on fixtures, that the log
+        # printer keeps the cause when five hundred claim polls follow it. No simulator needed.
+        run: |
+          node --test apps/child-ios/scripts/live-api.test.mjs
+          bash apps/child-ios/scripts/test-show-live-api-logs.sh
 
       - name: Each suite's path filter covers what the suite reads (2026-10-24)
         # The build-and-test workflows run only when their paths change, so a path list that misses an

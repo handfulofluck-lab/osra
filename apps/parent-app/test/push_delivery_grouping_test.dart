@@ -14,6 +14,8 @@ const _groupedAlert = 'fixture-contact-one';
 const _secondContact = 'fixture-contact-two';
 const _child = 'fixture-child';
 
+String _initialGenerationPayload(String alertId) => 'v1:0:$alertId';
+
 String _time(int minute) =>
     DateTime.utc(2026, 11, 26, 8, minute).toIso8601String();
 
@@ -64,7 +66,7 @@ Alert _groupedDelivery(
 class _WakeHarness {
   final notifier = FlutterLocalNotifier();
   final claimer = AlertPresentationClaimer();
-  Set<String> _shown = {};
+  final Set<String> _shown = {};
 
   // Each call constructs the same pipeline used by background/foreground
   // workers. The stored notification IDs outlive individual wakes.
@@ -77,8 +79,8 @@ class _WakeHarness {
         readJwt: () async => 'synthetic-session',
         fetchAlerts: (_) async => AlertFetchOk(alerts),
         notifier: notifier,
-        readShown: () async => {..._shown},
-        writeShown: (ids) async => _shown = {...ids},
+        readShown: (_) async => {..._shown},
+        writeShown: (ids) async => _shown.addAll(ids),
         toVisible: (alert) =>
             VisibleAlert.from(alert, l10n: _english, isEnglish: true),
         claimer: claimer,
@@ -139,7 +141,8 @@ void main() {
 
     expect(posts, hasLength(4));
     expect(posts.map((post) => post['id']).toSet(), hasLength(4));
-    expect(posts.map((post) => post['payload']), List.filled(4, _groupedAlert));
+    expect(posts.map((post) => post['payload']),
+        List.filled(4, _initialGenerationPayload(_groupedAlert)));
     expect(posts.map((post) => post['body']),
         everyElement(_english.alertPushBodyGeneric));
   });
@@ -165,7 +168,7 @@ void main() {
     expect(await wake.run([critical, older]), WakeOutcome.shown);
     expect(posts, hasLength(4));
     expect(posts.map((post) => post['id']).toSet(), hasLength(4));
-    expect(posts.last['payload'], _secondContact);
+    expect(posts.last['payload'], _initialGenerationPayload(_secondContact));
     expect(await wake.run([critical, older]), WakeOutcome.nothingNew);
   });
 
@@ -192,11 +195,11 @@ void main() {
 
     expect(await wake.run(page), WakeOutcome.shown);
     expect(posts.map((post) => post['payload']), [
-      _groupedAlert,
-      _groupedAlert,
-      separate.id,
-      _groupedAlert,
-      _groupedAlert,
+      _initialGenerationPayload(_groupedAlert),
+      _initialGenerationPayload(_groupedAlert),
+      _initialGenerationPayload(separate.id),
+      _initialGenerationPayload(_groupedAlert),
+      _initialGenerationPayload(_groupedAlert),
     ]);
     expect(posts.map((post) => post['id']).toSet(), hasLength(5));
     expect(await wake.run(page), WakeOutcome.nothingNew);
@@ -232,8 +235,8 @@ void main() {
     ];
     expect(await wake.run(page), WakeOutcome.shown);
     expect(posts.map((post) => post['payload']), [
-      page[13].id,
-      ...List.filled(4, page[14].id),
+      _initialGenerationPayload(page[13].id),
+      ...List.filled(4, _initialGenerationPayload(page[14].id)),
     ]);
     expect(posts.map((post) => post['id']).toSet(), hasLength(5));
 
@@ -244,7 +247,7 @@ void main() {
     final later = [historyFor(0, addDelivery: true), ...page.skip(1)];
     expect(await wake.run(later), WakeOutcome.shown);
     expect(posts, hasLength(6));
-    expect(posts.last['payload'], page.first.id);
+    expect(posts.last['payload'], _initialGenerationPayload(page.first.id));
     expect(await wake.run(later), WakeOutcome.nothingNew);
     expect(posts, hasLength(6));
   });
@@ -272,7 +275,8 @@ void main() {
     expect(await wake.run([recovered]), WakeOutcome.shown);
     expect(posts, hasLength(2));
     expect(posts.map((post) => post['id']).toSet(), hasLength(2));
-    expect(posts.map((post) => post['payload']), List.filled(2, _groupedAlert));
+    expect(posts.map((post) => post['payload']),
+        List.filled(2, _initialGenerationPayload(_groupedAlert)));
     expect(await wake.run([recovered]), WakeOutcome.nothingNew);
     expect(posts, hasLength(2));
   });
@@ -289,7 +293,8 @@ void main() {
 
     final legacy = _alert(_groupedAlert);
     expect(await wake.run([silent, legacy]), WakeOutcome.shown);
-    expect(posts.map((post) => post['payload']), [_groupedAlert]);
+    expect(posts.map((post) => post['payload']),
+        [_initialGenerationPayload(_groupedAlert)]);
 
     final legacyChanged =
         _alert(_groupedAlert, updatedMinute: 2, attemptCount: 2);
@@ -320,10 +325,14 @@ void main() {
 
     expect(await wake.run(page, presentGroupedDeliveries: false),
         WakeOutcome.shown);
-    expect(posts.map((post) => post['payload']), [legacy.id]);
+    expect(posts.map((post) => post['payload']),
+        [_initialGenerationPayload(legacy.id)]);
 
     expect(await wake.run(page), WakeOutcome.shown);
-    expect(posts.map((post) => post['payload']), [legacy.id, grouped.id]);
+    expect(posts.map((post) => post['payload']), [
+      _initialGenerationPayload(legacy.id),
+      _initialGenerationPayload(grouped.id),
+    ]);
     expect(await wake.run(page), WakeOutcome.nothingNew);
   });
 
@@ -363,7 +372,7 @@ void main() {
     }, 30);
     expect(await wake.run([upgrade]), WakeOutcome.shown);
     expect(posts, hasLength(2));
-    expect(posts.last['payload'], setupAlert);
+    expect(posts.last['payload'], _initialGenerationPayload(setupAlert));
 
     // A duplicate wake for the same delivery stays quiet.
     expect(await wake.run([upgrade]), WakeOutcome.nothingNew);

@@ -5,6 +5,8 @@ import { raiseAlert } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
 import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
+import { deviceDisplayName } from "../lib/deviceDisplayName.js";
+import { protectionRunningSince } from "../lib/consent.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -347,13 +349,21 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   const cutoff = new Date(now.getTime() - shortest * 60_000);
   const devices = await prisma.device.findMany({
     where: { status: "online", lastSeen: { lt: cutoff } },
-    select: { id: true, status: true, lastSeen: true, childId: true, model: true, platform: true, child: { select: { familyId: true, displayName: true } } },
+    select: { id: true, status: true, lastSeen: true, childId: true, model: true, displayName: true, platform: true, child: { select: { familyId: true, displayName: true } } },
   });
   const alerted: string[] = [];
+  // While protection is off the server refuses every report, so `lastSeen` stands still and proves nothing: no
+  // alert and no change of status. After a new start the normal time counts from that start. Whether protection is
+  // off is the server's own record; nothing a phone sends can silence this watch. The uninstall probe above is
+  // separate and still reports a removed app.
+  const runningSince = await protectionRunningSince(devices.map((d) => d.childId), now);
   for (const d of devices) {
     const isApple = isApplePlatform(d.platform);
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
-    if (!isSilent(d.status, d.lastSeen, now, windowMinutes)) continue;
+    const since = runningSince.get(d.childId);
+    if (!since) continue;
+    const quietSince = since > d.lastSeen ? since : d.lastSeen;
+    if (!isSilent(d.status, quietSince, now, windowMinutes)) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
     const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;
     const claim = await getRedis()
@@ -381,7 +391,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
               childId: d.childId,
               familyId: d.child.familyId,
               childName: d.child.displayName,
-              model: d.model,
+              model: deviceDisplayName(d, d.model),
               signal: "admin_removed_then_silent",
               discriminator: d.lastSeen.toISOString(),
             },
@@ -403,7 +413,7 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       continue;
     }
     await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
-    const elapsedMinutes = Math.round((now.getTime() - d.lastSeen.getTime()) / 60_000);
+    const elapsedMinutes = Math.round((now.getTime() - quietSince.getTime()) / 60_000);
     await raiseAlert({
       childId: d.childId,
       familyId: d.child.familyId,
@@ -416,9 +426,9 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
       // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
       // number they will act on. The window goes in the metadata, where the test and the audit read it.
-      body: `${d.model} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
       bodyKey: "alertBodyDeviceSilent",
-      params: { model: d.model, minutes: elapsedMinutes },
+      params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
       metadata: {
         type: "device_silent",
         // The app and the reports can tell the two apart without a schema change (#705 review).

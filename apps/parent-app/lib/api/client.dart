@@ -1,7 +1,14 @@
-import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'dart:convert';
+import 'dart:io' show SocketException;
 
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart' show SnackBar, Text;
+
+import '../app_messenger.dart';
+import '../core/owner_presence.dart';
+import '../l10n/app_copy.dart';
 import 'client_identity.dart';
+import 'session_token_store.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
 ///
@@ -76,47 +83,230 @@ class ApiClient {
   static const Duration receiveTimeout = Duration(seconds: 20);
   static const Duration sendTimeout = Duration(seconds: 15);
 
+  /// #742: the owner-presence gate for the irreversible actions (see [OwnerPresencePolicy]).
+  /// Null in tests and in any caller that has not opted in; the provider always passes one.
+  final OwnerPresenceGate? ownerPresence;
+  final SessionTokenStore sessionTokenStore;
+
   final _dio = createParentDio(_base)
     ..options.connectTimeout = connectTimeout
     ..options.receiveTimeout = receiveTimeout
     ..options.sendTimeout = sendTimeout;
-  final _storage = const FlutterSecureStorage();
   Future<String?>? _refreshFuture;
+  int? _refreshGeneration;
 
-  Future<String?> _refreshToken() async {
-    String? refresh;
+  Future<String?> _refreshToken(int generation) async {
+    final refresh = await this.sessionTokenStore.readRefresh(generation);
+    if (refresh == null || !this.sessionTokenStore.isCurrent(generation)) {
+      await this.sessionTokenStore.endSpentSession(generation);
+      return null;
+    }
     try {
-      refresh = await _storage.read(key: 'refresh');
-    } catch (_) {}
-    if (refresh == null) return null;
-    try {
-      final resp = await _dio.post('/v1/auth/token/refresh', data: {'refreshToken': refresh});
+      final resp = await _dio.post(
+        '/v1/auth/token/refresh',
+        data: {'refreshToken': refresh},
+        options: Options(extra: {'sessionGeneration': generation}),
+      );
       final data = resp.data is Map ? resp.data as Map : const <String, dynamic>{};
       final token = data['token'] as String?;
       if (token == null) throw const FormatException('refresh response missing token');
-      await _storage.write(key: 'jwt', value: token);
-      final newRefresh = data['refreshToken'] as String?;
-      if (newRefresh != null) await _storage.write(key: 'refresh', value: newRefresh);
-      return token;
+      final stored = await this.sessionTokenStore.completeRefresh(
+        generation,
+        refresh,
+        token,
+        data['refreshToken'] as String?,
+      );
+      return stored ? token : null;
     } catch (_) {
-      try {
-        await _storage.delete(key: 'jwt');
-        await _storage.delete(key: 'refresh');
-      } catch (_) {}
+      await this.sessionTokenStore.failRefresh(generation, refresh);
       rethrow;
     }
   }
 
-  ApiClient() {
+  /// osra#2088: a sign-in older than this is renewed when the app comes to the front, because only the open app
+  /// may renew it.
+  static const Duration renewAfter = Duration(days: 1);
+  static const Duration _renewRetryAfter = Duration(hours: 1);
+  final DateTime Function() _now;
+  DateTime? _lastEarlyRenewal;
+
+  /// Renews the stored sign-in when it is older than [renewAfter]. Call it only while the app is open: it uses
+  /// the same single renewal as a refused request, and a second one running elsewhere would look like theft.
+  /// Never signs the parent out because of a bad connection. Never throws.
+  Future<void> renewSessionIfOld() async {
+    try {
+      final now = _now();
+      final last = _lastEarlyRenewal;
+      if (_refreshFuture != null ||
+          (last != null && now.difference(last).abs() < _renewRetryAfter)) return;
+      final generation = this.sessionTokenStore.generation;
+      final access = await this.sessionTokenStore.readAccess(generation);
+      final times = access == null ? null : _signInTimes(access);
+      if (access == null || times == null) return;
+      // An expired one is the refused request's business. A sign-in "from the future" means the phone's clock
+      // is behind, so its age says nothing: renew.
+      final age = now.difference(times.issued);
+      if (!now.isBefore(times.expires) || (!age.isNegative && age < renewAfter)) return;
+      if (_refreshFuture != null || !this.sessionTokenStore.isCurrent(generation)) return;
+      _lastEarlyRenewal = now;
+      await _shareRenewal(generation, _renewEarly(generation, access));
+    } catch (_) {
+      // The sign-in in use is still valid; the next opening tries again.
+    }
+  }
+
+  static ({DateTime issued, DateTime expires})? _signInTimes(String jwt) {
+    try {
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))));
+      DateTime at(String name) =>
+          DateTime.fromMillisecondsSinceEpoch(((claims as Map)[name] as num).toInt() * 1000, isUtc: true);
+      return (issued: at('iat'), expires: at('exp'));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _renewEarly(int generation, String access) async {
+    final store = this.sessionTokenStore;
+    final refresh = await store.takeRefresh(generation, access);
+    if (refresh == null) return null;
+    final Response<dynamic> resp;
+    try {
+      resp = await _dio.post(
+        '/v1/auth/token/refresh',
+        data: {'refreshToken': refresh},
+        options: Options(extra: {'sessionGeneration': generation}),
+      );
+    } on DioException catch (e) {
+      final body = e.response?.data;
+      final error = body is Map ? body['error'] : null;
+      if (error == 'refresh_token_reused' || error == 'session_revoked') {
+        await store.endSpentSession(generation);
+      } else if (_leftTokenUnused(e)) {
+        await store.settleTakenRefresh(generation, access, refresh);
+      }
+      // Anything else may have used the token up. It stays out of storage, and the sign-in in use goes on to its
+      // end.
+      return null;
+    }
+    final data = resp.data is Map ? resp.data as Map : const <String, dynamic>{};
+    final token = data['token'];
+    final next = data['refreshToken'];
+    if (token is! String || next is! String) return null;
+    if (await store.settleTakenRefresh(generation, access, next, newAccess: token)) return token;
+    // The parent signed out while this ran: the session just issued belongs to nobody, so end it.
+    try {
+      await _dio.post('/v1/auth/logout', data: {'refreshToken': next});
+    } catch (_) {}
+    return null;
+  }
+
+  /// Whether a failed renewal certainly left the refresh token unused: the connection never opened, or the answer
+  /// is one that is given before the server looks at the token: too many requests, `overloaded`, or a 503 of the
+  /// balancer, which has no body of ours. The server uses the token before it reads the parent, so every other
+  /// answer, `temporarily_unavailable` and `invalid_input` included, may come after it was used.
+  static bool _leftTokenUnused(DioException e) {
+    final status = e.response?.statusCode;
+    if (status != null) {
+      final body = e.response?.data;
+      return status == 429 ||
+          (status == 503 && (body is! Map || body['error'] == 'overloaded'));
+    }
+    return e.type == DioExceptionType.connectionTimeout ||
+        (e.type == DioExceptionType.connectionError && e.error is SocketException);
+  }
+
+  /// Makes [created] the one renewal in flight: a request refused meanwhile waits for it instead of starting its
+  /// own.
+  Future<String?> _shareRenewal(int generation, Future<String?> created) {
+    void clearCompleted() {
+      if (identical(_refreshFuture, created)) {
+        _refreshFuture = null;
+        _refreshGeneration = null;
+      }
+    }
+
+    _refreshFuture = created;
+    _refreshGeneration = generation;
+    created.then((_) => clearCompleted(), onError: (_, __) => clearCompleted());
+    return created;
+  }
+
+  ApiClient({this.ownerPresence, SessionTokenStore? sessionTokenStore, DateTime Function()? now})
+      : sessionTokenStore = sessionTokenStore ?? SessionTokenStore(),
+        _now = now ?? DateTime.now {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        final generation = opts.extra['sessionGeneration'] as int? ??
+            this.sessionTokenStore.generation;
+        opts.extra['sessionGeneration'] = generation;
+        bool rejectStaleRetry() {
+          if (this.sessionTokenStore.isCurrent(generation) ||
+              opts.extra['retried'] != true) return false;
+          final original = opts.extra['sessionOriginalError'];
+          if (original is DioException) {
+            handler.reject(original);
+          } else {
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+            ));
+          }
+          return true;
+        }
+        if (rejectStaleRetry()) return;
+        // #1691: tell the server the language the app is showing, so a message it sends the parent
+        // (the WhatsApp sign-in code) is in that language. Absent before the first frame; the server
+        // then uses the language recorded at sign-up, or its fallback.
+        final language = AppCopy.current?.localeName;
+        if (language != null && language.isNotEmpty) {
+          opts.headers['Accept-Language'] = language.replaceAll('_', '-');
+        }
+        final gate = ownerPresence;
+        if (gate != null && OwnerPresencePolicy.requiresPresence(opts.method, opts.path)) {
+          // #742, no-text-in-code (Karim's rule): the prompt reason comes from the catalogue. If the
+          // catalogue is not available there is no sentence to show, so the request is refused rather
+          // than prompted in English — the gate fails closed and no user-facing string lives in code.
+          final reason = AppCopy.current?.ownerPresenceBody;
+          try {
+            if (reason == null || reason.isEmpty) {
+              throw const OwnerPresenceRequired(OwnerPresence.unavailable);
+            }
+            await guardRiskyAction(
+              method: opts.method,
+              path: opts.path,
+              askOwner: gate.authorise,
+              reason: reason,
+            );
+          } on OwnerPresenceRequired catch (e) {
+            // Speak once, with the short line that matches the answer; never with an identifier
+            // (Ahmed, #742 condition 5). Then reject before any byte is written: a refused or
+            // impossible prompt must never fall through to "allow".
+            final copy = AppCopy.current;
+            final message = e.result == OwnerPresence.unavailable
+                ? copy?.ownerPresenceNoLockTitle
+                : copy?.ownerPresenceCancelled;
+            if (message != null && message.isNotEmpty) {
+              appMessengerKey.currentState?.showSnackBar(
+                SnackBar(content: Text(message)),
+              );
+            }
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+              error: e,
+            ));
+            return;
+          }
+        }
         // A purpose-scoped token (the 15-minute `mfa_recovery` credential) is
         // passed per request and must win over the stored session: it is not a
         // session, and it must never be written to the 'jwt' key.
         final scoped = opts.extra['authToken'];
         final token = scoped is String && scoped.isNotEmpty
             ? scoped
-            : await _storage.read(key: 'jwt');
+            : await this.sessionTokenStore.readAccess(generation);
+        if (rejectStaleRetry()) return;
         if (token != null && token.isNotEmpty) {
           opts.headers['Authorization'] = 'Bearer $token';
         }
@@ -128,14 +318,22 @@ class ApiClient {
         // Credential-only auth routes (and the refresh call itself) answer their
         // own 401; the others refresh only when the 401 is the session's own.
         if (!shouldRefreshOn401(e.requestOptions, res)) return handler.next(e);
+        final generation = e.requestOptions.extra['sessionGeneration'] as int?;
+        if (generation == null || !this.sessionTokenStore.isCurrent(generation)) {
+          return handler.next(e);
+        }
 
         try {
-          _refreshFuture ??= _refreshToken().whenComplete(() {
-            _refreshFuture = null;
-          });
-          final newToken = await _refreshFuture;
-          if (newToken == null) return handler.next(e);
+          var refresh = _refreshFuture;
+          if (refresh == null || _refreshGeneration != generation) {
+            refresh = _shareRenewal(generation, _refreshToken(generation));
+          }
+          final newToken = await refresh;
+          if (newToken == null || !this.sessionTokenStore.isCurrent(generation)) {
+            return handler.next(e);
+          }
           e.requestOptions.extra['retried'] = true;
+          e.requestOptions.extra['sessionOriginalError'] = e;
           e.requestOptions.headers['Authorization'] = 'Bearer $newToken';
           return handler.resolve(await _dio.fetch<dynamic>(e.requestOptions));
         } catch (_) {
@@ -150,10 +348,16 @@ class ApiClient {
   /// #1443: store a session the server re-issued in place of the one it just
   /// revoked (today only `/mfa/verify` from a signed-in phone). Same keys as a
   /// sign-in, so the next request and the next refresh use the new pair.
-  Future<void> storeSession(String token, String? refreshToken) async {
-    await _storage.write(key: 'jwt', value: token);
-    if (refreshToken != null && refreshToken.isNotEmpty) {
-      await _storage.write(key: 'refresh', value: refreshToken);
-    }
+  Future<void> storeSession(
+    String token,
+    String? refreshToken, {
+    int? generation,
+  }) async {
+    final stored = await sessionTokenStore.writeSession(
+      generation ?? sessionTokenStore.generation,
+      token,
+      refreshToken != null && refreshToken.isNotEmpty ? refreshToken : null,
+    );
+    if (!stored) throw StateError('session_changed');
   }
 }

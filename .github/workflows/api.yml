@@ -12,7 +12,11 @@ name: API
 # production.tfvars.example (env/ and base/) is read by `services/api/test/privacy-summary.test.ts` (P-23), which
 # checks the privacy screen's log and backup periods against the published policy values.
 # family_plan_alarms.tf is read by `services/api/test/family-plan-alarms.test.ts` (#816), which pins the
-# production alarm patterns to the events entitlement.ts writes.
+# production alarm patterns to the events entitlement.ts writes. retention_alarms.tf is read the same way by
+# `services/api/test/retention-evidence.test.ts` (#1377) for the nightly deletion job, and help_request_alarms.tf by
+# `services/api/test/help-request-purge.test.ts` (#2031).
+# infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
+# (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
 on:
   push:
     branches: [main]
@@ -26,9 +30,14 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/data/WorkScheduler.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/LocationService.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/IdleCadence.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/social/MonitoredApps.kt"
       - "infra/terraform/env/family_plan_alarms.tf"
+      - "infra/terraform/env/retention_alarms.tf"
+      - "infra/terraform/env/help_request_alarms.tf"
       - "infra/terraform/env/production.tfvars.example"
       - "infra/terraform/base/production.tfvars.example"
+      - "infra/whatsapp/**"
+      - "apps/parent-app/lib/l10n/**"
       - ".github/workflows/api.yml"
   pull_request:
     paths:
@@ -41,9 +50,14 @@ on:
       - "apps/child-android/app/src/main/java/com/familyshield/agent/data/WorkScheduler.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/LocationService.kt"
       - "apps/child-android/app/src/main/java/com/familyshield/agent/services/IdleCadence.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/social/MonitoredApps.kt"
       - "infra/terraform/env/family_plan_alarms.tf"
+      - "infra/terraform/env/retention_alarms.tf"
+      - "infra/terraform/env/help_request_alarms.tf"
       - "infra/terraform/env/production.tfvars.example"
       - "infra/terraform/base/production.tfvars.example"
+      - "infra/whatsapp/**"
+      - "apps/parent-app/lib/l10n/**"
       - ".github/workflows/api.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -59,6 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       OSRA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_test_ci
+      OSRA_SHADOW_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_shadow_ci
       OSRA_FEEDBACK_DATABASE_URL: postgres://postgres@127.0.0.1:5432/osra_feedback_1065
       OSRA_REQUIRE_DATABASE_TESTS: "1"
       OSRA_TEST_REDIS_URL: redis://127.0.0.1:6379
@@ -92,5 +107,7 @@ jobs:
         run: pnpm --filter @familyshield/api run build
       - name: Provision isolated social-feedback database
         run: psql -U postgres -h 127.0.0.1 -d postgres -c "CREATE DATABASE osra_feedback_1065"
-      - name: API tests (mocked routes + isolated demo/feedback databases + Redis Lua)
+      - name: Provision dedicated disposable shadow database
+        run: psql -U postgres -h 127.0.0.1 -d postgres -c "CREATE DATABASE osra_shadow_ci"
+      - name: API tests (mocked routes + isolated demo/feedback/shadow databases + Redis Lua)
         run: pnpm --filter @familyshield/api run test

@@ -330,7 +330,7 @@ first, so "MFA required, no authenticator bound" is a real state and not a passw
 |---|---|---|
 | `POST /v1/auth/mfa/enroll` | mints a TOTP secret and its `otpauth://` URL; replacing an existing secret needs the account password or a current TOTP (#139) | a bare session for a replacement (`401 reauth_required`) |
 | `POST /v1/auth/mfa/verify` | enables MFA, revokes every session, and **returns ten recovery codes — the only time the plaintext exists** | a wrong TOTP (`401 invalid_code`), a verify with no secret (`400 mfa_not_enrolled`) |
-| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch (same re-authentication rule as a secret replacement) and returns the new ten codes | no proof of parentage when a secret exists (`401 reauth_required`) |
+| `POST /v1/auth/mfa/recovery-codes` | issues/replaces the batch and returns the new ten codes; always needs the account password, or a current authenticator code when one is set up | missing or wrong proof, with or without an authenticator (`401 reauth_required`) |
 | `POST /v1/auth/mfa/recover` | takes `{email, password, code}`; clears `mfaSecret` but **keeps `mfaEnabled`** (the policy outlives the factor, #183), spends the code, deletes the rest of the batch, revokes every session, emails a notice, and returns `{recoveryToken}` | everything else with the same `401 {"error":"invalid_recovery"}` — unknown address, wrong password, wrong/spent code, MFA not enabled |
 | `POST /v1/auth/mfa/enroll` + `/verify` with `mfa_recovery` | the 15-minute recovery token re-enrols and re-verifies | once a new batch of unused codes exists (a completed recovery), and every other route (`401 unauthorized`) |
 | `POST /v1/auth/login` on a recovered account | — | `401 {"error":"mfa_reenroll_required"}` for the correct password alone: no session, no refresh token, no recovery token. The recovery token is the only way back in |
@@ -860,20 +860,35 @@ and are deleted explicitly in the GDPR erasure cascade.
 finite expiry, renewal flag, last effective verification and cause. `(source, store_ref)` is unique;
 the raw store reference is never persisted or logged. Store changes are idempotent by effective time
 and cannot rebind a purchase to another family. `ended_at` records only the first transition into a
-revoking state; later verification cannot move that end forward. Serialization conflicts retry once.
+revoking state; later verification cannot move that end forward. Serialization conflicts
+retry the whole transaction, up to six attempts with random, growing waits; after that the route answers 503.
 `Family.storeAccountId` is random 128-bit hex, created
 on first use, stable, and removed with the family and its purchase rows on erasure.
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, until, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on }
   owner only: also { store_account_id }
 
-No plan: { plan: null, until: null, source: null, manage_on: null }.
+status: active | grace | pending | on_hold | paused | ended | none.
+No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
+Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
 ```
 
-`active` is eligible only before expiry. `grace` and `on_hold` remain eligible while the store keeps
+Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
+store grace is over) and `paused` give none until the store takes a payment, and nothing is unpaired (Karim,
+23 December 2026). A purchase is acknowledged to the store only when the store reports it on now and its own
+stored row gives the family the plan; the verify route answers that stored state, `expired` for a purchase
+whose expiry is past or missing. A `refunded`
+purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
+a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
+plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
+never grants again even if it expires in between or is first seen after its replacement, and even if the
+replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+`active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The

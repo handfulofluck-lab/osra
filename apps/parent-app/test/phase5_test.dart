@@ -139,7 +139,7 @@ void main() {
           'metadata': {'packageId': 'com.vile.app', 'appName': 'Vile App'},
         };
 
-    testWidgets('detail shows Block; Block appends a block appRule and PUTs it', (tester) async {
+    testWidgets('detail shows Block; Block appends a block appRule and PATCHes only appRules', (tester) async {
       final api = FakeApiClient(standardRoutes(alerts: [installAlert()]));
       await pumpScreen(tester, const AlertsScreen(), api);
 
@@ -151,9 +151,11 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      final puts = api.calls('PUT', '/v1/rules/child-1');
-      expect(puts, hasLength(1));
-      final appRules = puts.single.body['appRules'] as List;
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body.keys, ['appRules']);
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
+      final appRules = patches.single.body['appRules'] as List;
       expect(appRules, hasLength(2)); // fixture rule + the appended block
       expect(appRules.last, {
         'packageId': 'com.vile.app',
@@ -174,6 +176,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsNothing);
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
       expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
       expect(find.text('Allowed'), findsOneWidget);
       await runOutSnackbar(tester);
@@ -243,7 +246,7 @@ void main() {
   });
 
   group('Map sheet battery line (Feature #15)', () {
-    const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+    const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
     final ping = LocationPing(deviceId: 'dev-1', lat: 30.0, lng: 31.0, accuracyM: 10, timestamp: DateTime(2026, 9, 16, 12));
 
     Future<void> pumpSheet(WidgetTester tester, Device? device) async {

@@ -390,6 +390,21 @@ variable "email_from" {
   default     = ""
 }
 
+variable "signup_allowed" {
+  description = "Who may create an account (SIGNUP_ALLOWED_SHA256): \"open\", or up to 100 SHA-256 digests of the allowed e-mail addresses (trimmed, lower case), separated by commas. Empty = not set, which leaves sign-up open; production MUST set it."
+  type        = string
+  default     = ""
+
+  validation {
+    # Entry by entry: Terraform's regex engine refuses one pattern for the whole list (over 1,000 repeats).
+    condition = contains(["", "open"], var.signup_allowed) || (
+      length(split(",", var.signup_allowed)) <= 100 &&
+      alltrue([for d in split(",", var.signup_allowed) : can(regex("^[0-9a-f]{64}$", d))])
+    )
+    error_message = "signup_allowed must be \"open\" or 1 to 100 SHA-256 digests (64 lower-case hex characters), separated by commas without spaces."
+  }
+}
+
 variable "audit_logs_enabled" {
   description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
@@ -480,10 +495,16 @@ variable "staging_qa_analyzer" {
 }
 
 variable "staging_sms" {
-  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  description = "Optional staging-only AWS End User Messaging SMS v2 sender (#1305 B3; real parent-phone codes 10 Dec). Refused outside Stockholm staging. Every field is optional: the simulator + email mirror, or real sandbox SMS from Frankfurt to verified destination numbers."
   type = object({
-    origination_identity    = string
-    email_mirror_secret_arn = string
+    origination_identity    = optional(string)
+    email_mirror_secret_arn = optional(string)
+    # Region the API sends SMS from (AWS_SMS_REGION). Frankfurt holds the sandbox verified destination numbers.
+    sms_region = optional(string, "eu-north-1")
+    # ISO country list for parent phone numbers (SMS_ALLOWED_COUNTRIES); null keeps the API default.
+    allowed_countries = optional(string)
+    # Secrets Manager ARN of the HMAC key for SMS codes (SMS_CODE_HMAC_SECRET, required when NODE_ENV=production).
+    code_hmac_secret_arn = optional(string)
   })
   default  = null
   nullable = true
@@ -494,12 +515,79 @@ variable "staging_sms" {
       var.region == "eu-north-1" &&
       var.assume_role_arn == "" &&
       length(var.allowed_account_ids) == 1 &&
-      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
-      startswith(
+      contains(["eu-north-1", "eu-central-1"], var.staging_sms.sms_region) &&
+      (var.staging_sms.origination_identity == null ? true : can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity))) &&
+      (var.staging_sms.allowed_countries == null ? true : can(regex("^[A-Z]{2}(,[A-Z]{2})*$", var.staging_sms.allowed_countries))) &&
+      (var.staging_sms.email_mirror_secret_arn == null ? true : startswith(
         var.staging_sms.email_mirror_secret_arn,
         "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
-      )
+      )) &&
+      (var.staging_sms.code_hmac_secret_arn == null ? true : startswith(
+        var.staging_sms.code_hmac_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-code-hmac-",
+      ))
     )
-    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
+    error_message = "staging_sms requires Stockholm staging and a pinned account; sms_region must be eu-north-1 or eu-central-1, origination_identity a phone-* id, allowed_countries a comma list of ISO codes, and the secrets the full osra-staging/sms-email-mirror-* and osra-staging/sms-code-hmac-* Secrets Manager ARNs."
   }
+}
+
+variable "staging_whatsapp" {
+  description = "Optional live WhatsApp verification and sign-in codes for Stockholm staging. Use the AWS End User Messaging Social phone number ID linked in Frankfurt in the pinned staging account."
+  type = object({
+    phone_number_id    = string
+    template_name      = optional(string, "osra_verification_code")
+    template_language  = optional(string, "en")
+    template_languages = optional(set(string), [])
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_whatsapp == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-number-id-[0-9a-zA-Z]{1,99}$", var.staging_whatsapp.phone_number_id)) &&
+      can(regex("^[a-z0-9_]{1,64}$", var.staging_whatsapp.template_name)) &&
+      can(regex("^[a-z]{2}(_[A-Z]{2})?$", var.staging_whatsapp.template_language)) &&
+      alltrue([for language in var.staging_whatsapp.template_languages : contains(["en", "ar", "fr", "id", "ms", "tr", "ur"], language)])
+    )
+    error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
+  }
+}
+
+variable "ai_engine" {
+  description = "Production's private AI service (ai_engine.tf, ADR-0077): the image digest, the release record it serves, and the serving configurations the API accepts. Null = no service, and the API scores with its local rules."
+  type = object({
+    image_digest           = string
+    release                = string
+    release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
+    serving_config_sha256  = string
+    accepted_config_sha256 = list(string)
+    tasks                  = optional(number, 1)
+  })
+  default = null
+
+  validation {
+    condition = var.ai_engine == null ? true : (
+      var.environment == "production" &&
+      can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
+      can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
+      can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
+      contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
+      alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
+      contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
+      contains([1, 2], var.ai_engine.tasks)
+    )
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
 }

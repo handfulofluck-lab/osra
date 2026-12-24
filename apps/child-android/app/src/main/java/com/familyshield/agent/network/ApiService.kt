@@ -10,6 +10,7 @@ import com.familyshield.agent.network.dto.ProtectionRemovedDto
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SearchEventDto
+import com.familyshield.agent.network.dto.SuggestiveSiteVisitDto
 import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
@@ -42,6 +43,9 @@ interface ApiService {
     /** Uploads an aggregated usage delta for a device. */
     @POST("v1/devices/{id}/telemetry")
     suspend fun postTelemetry(@Path("id") deviceId: String, @Body telemetry: TelemetryDto)
+
+    @POST("v1/devices/{id}/suggestive-site-visit")
+    suspend fun postSuggestiveSiteVisit(@Path("id") deviceId: String, @Body visit: SuggestiveSiteVisitDto)
 
     /**
      * Roadmap 3.4: replaces this device's installed-launchable-app inventory. Device JWT, self-scoped

@@ -108,6 +108,7 @@ public sealed class DesktopCompositionTests
                 {
                     DeviceJwt = "identity-jwt",
                     DeviceId = "device-1",
+                    LocalEnrollmentId = "enrollment-a",
                     ChildId = "child-1",
                     HmacSecret = "identity-hmac",
                     ParentPin = "4821",

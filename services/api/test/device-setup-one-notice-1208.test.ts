@@ -252,7 +252,12 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(await evaluateDeviceSetupIncomplete(transitionDevice(), EXPIRY)).toEqual({ due: true, deduplicated: true });
     expect(await evaluateDeviceSetupIncomplete(transitionDevice(), EXPIRY)).toEqual({ due: true, deduplicated: true });
     expect(setupNotices()).toHaveLength(1);
-    expect(setupNotices()[0].metadata).toEqual(expect.objectContaining({ serverReminder: true, missing: ["notification_listener"] }));
+    expect(setupNotices()[0].metadata).toEqual(expect.objectContaining({
+      serverReminder: true,
+      missing: ["notification_listener"],
+      bodyKey: "alertBodySetupIncomplete",
+      bodyParams: { childName: "Child One", count: 1, steps: "notification_listener" },
+    }));
     expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(1);
     await app.close();
@@ -343,8 +348,16 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(posted.statusCode).toBe(201);
     expect(setupNotices()).toHaveLength(1);
     expect(setupNotices()[0]).toEqual(expect.objectContaining({ id: "first-setup", acknowledged: false, title: "Setup is not finished yet" }));
+    // #1973: the list and the bell go by the activity time. Mutant: leaving it at the first notice.
+    const raised = setupNotices()[0] as unknown as { createdAt: Date; lastActivityAt?: Date };
+    expect(raised.lastActivityAt).toEqual(raised.createdAt);
+    expect(raised.lastActivityAt!.getTime()).toBeGreaterThan(completedAt.getTime());
     // Codex 7204850059 point 2: the re-raised row carries its own server-issued delivery identity.
     const meta = setupNotices()[0].metadata as Record<string, unknown>;
+    expect(meta).toMatchObject({
+      bodyKey: "alertBodySetupIncomplete",
+      bodyParams: { childName: "Child One", count: 1, steps: "notification_listener" },
+    });
     expect(meta.pushDeliveryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(meta.pushDeliverySeq).toBe(1);
     expect(meta.pushDeliveries).toEqual([expect.objectContaining({ id: meta.pushDeliveryId, seq: 1 })]);

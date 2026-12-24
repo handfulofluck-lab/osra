@@ -23,7 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
-  task_role_arn            = local.staging_sms_enabled ? aws_iam_role.staging_api_task[0].arn : null
+  task_role_arn            = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : local.production_api_task_role_arn
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -64,7 +64,11 @@ resource "aws_ecs_task_definition" "api" {
         var.secrets_out_of_band ? [{ name = "DATABASE_TLS_VERIFY", value = "required" }] : [],
         var.app_public_url != "" ? [{ name = "APP_PUBLIC_URL", value = var.app_public_url }] : [],
         var.email_provider != "" ? [{ name = "EMAIL_PROVIDER", value = var.email_provider }] : [],
+        # The SES client reads its region from here; it must be the region of base's e-mail identity.
+        var.environment == "production" && var.email_provider == "ses" ? [{ name = "AWS_REGION", value = var.region }] : [],
         var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
+        # Who may create an account. The API lets everyone sign up when it is absent; production's guard requires it.
+        var.signup_allowed != "" ? [{ name = "SIGNUP_ALLOWED_SHA256", value = var.signup_allowed }] : [],
         # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
         # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.
         var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [{ name = "CORS_ALLOW_ANY_ORIGIN", value = "1" }],
@@ -81,9 +85,10 @@ resource "aws_ecs_task_definition" "api" {
         # Karim cleared it for staging (#1325); check-production-taskdef.mjs forbids it in production.
         var.environment == "staging" ? [{ name = "SOCIAL_MESSAGE_CONTEXT_ENABLED", value = "true" }] : [],
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
-        # only when the parent consents. Production stays parked until counsel clears it (ADR-0043).
+        # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
-        local.staging_qa_armed || local.staging_sms_enabled ? [
+        local.ai_engine_api_env,
+        local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
         local.staging_qa_armed ? [
@@ -93,7 +98,26 @@ resource "aws_ecs_task_definition" "api" {
         local.staging_sms_enabled ? [
           { name = "AWS_REGION", value = var.region },
           { name = "SMS_PROVIDER", value = "aws" },
+          { name = "AWS_SMS_REGION", value = local.staging_sms_region },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.origination_identity, null) != null ? [
           { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.allowed_countries, null) != null ? [
+          { name = "SMS_ALLOWED_COUNTRIES", value = var.staging_sms.allowed_countries },
+        ] : [],
+        local.staging_whatsapp_enabled ? [
+          { name = "OTP_CHANNEL", value = "whatsapp" },
+          { name = "WHATSAPP_PROVIDER", value = "aws" },
+          { name = "AWS_WHATSAPP_REGION", value = local.staging_whatsapp_region },
+          { name = "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID", value = var.staging_whatsapp.phone_number_id },
+          { name = "WHATSAPP_TEMPLATE_NAME", value = var.staging_whatsapp.template_name },
+          { name = "WHATSAPP_TEMPLATE_LANG", value = var.staging_whatsapp.template_language },
+          # Meta retired Graph API v20.0, the fallback in older API images that support WhatsApp.
+          { name = "WHATSAPP_META_API_VERSION", value = "v25.0" },
+        ] : [],
+        local.staging_whatsapp_enabled && try(length(var.staging_whatsapp.template_languages), 0) > 0 ? [
+          { name = "WHATSAPP_TEMPLATE_LANGS", value = join(",", sort(tolist(var.staging_whatsapp.template_languages))) },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
@@ -153,8 +177,11 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
           { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
         ]) : [],
-        local.staging_sms_enabled ? [
+        local.staging_sms_enabled && try(var.staging_sms.email_mirror_secret_arn, null) != null ? [
           { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.code_hmac_secret_arn, null) != null ? [
+          { name = "SMS_CODE_HMAC_SECRET", valueFrom = var.staging_sms.code_hmac_secret_arn },
         ] : [],
       )
 
@@ -358,9 +385,11 @@ resource "aws_ecs_service" "api" {
     aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
+    aws_ecs_service.ai_engine,
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,
+    aws_iam_role_policy.staging_api_whatsapp,
   ]
 
   tags = {

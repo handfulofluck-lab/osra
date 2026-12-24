@@ -167,7 +167,7 @@ fun BlockedAppScreen(
                                     text = copy.brandLabel,
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.primary,
                                 )
@@ -189,7 +189,7 @@ fun BlockedAppScreen(
                                     text = copy.brandLabel,
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.primary,
                                 )
@@ -224,7 +224,7 @@ fun BlockedAppScreen(
                         Text(
                             text = copy.headline,
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ink,
                             textAlign = TextAlign.Center,
@@ -232,7 +232,7 @@ fun BlockedAppScreen(
                         Text(
                             text = copy.subtitle,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                             textAlign = TextAlign.Center,
@@ -257,14 +257,14 @@ fun BlockedAppScreen(
                                     text = copy.backAgainLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.muted,
                                 )
                                 Text(
                                     text = copy.backAtValue,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.ink,
                                 )
@@ -289,7 +289,7 @@ fun BlockedAppScreen(
                                 text = copy.stillOpenLabel,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.muted,
                             )
@@ -333,7 +333,7 @@ fun BlockedAppScreen(
                                     Text(
                                         text = copy.requestSentTitle,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                         color = palette.ok,
                                         textAlign = TextAlign.Center,
@@ -341,7 +341,7 @@ fun BlockedAppScreen(
                                     Text(
                                         text = copy.requestWaitingLine,
                                         style = MaterialTheme.typography.bodySmall.copy(
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                         color = palette.muted,
                                         textAlign = TextAlign.Center,
@@ -366,14 +366,14 @@ fun BlockedAppScreen(
                                     Text(
                                         text = copy.requestDeniedTitle,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
                                         text = copy.requestDeniedLine,
                                         style = MaterialTheme.typography.bodySmall.copy(
-                                            textDirection = TextDirection.Content,
+                                            textDirection = TextDirection.Unspecified,
                                         ),
                                         textAlign = TextAlign.Center,
                                     )
@@ -400,7 +400,7 @@ fun BlockedAppScreen(
                                 Text(
                                     text = copy.primaryRequestLabel,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     textAlign = TextAlign.Center,
                                 )
@@ -463,7 +463,7 @@ fun BlockedAppScreen(
                         Text(
                             text = copy.sendSosLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             textAlign = TextAlign.Center,
                         )
@@ -476,7 +476,7 @@ fun BlockedAppScreen(
                         Text(
                             text = copy.exitHomeLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.primary,
                             textAlign = TextAlign.Center,
@@ -486,7 +486,7 @@ fun BlockedAppScreen(
                     Text(
                         text = copy.emergencyNote,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                         textAlign = TextAlign.Center,
@@ -513,7 +513,7 @@ fun BlockedAppScreen(
                 Text(
                     text = copy.rulesSheetTitle,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                 )
             },
@@ -523,7 +523,7 @@ fun BlockedAppScreen(
                         Text(
                             text = copy.rulesSheetEmpty,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                         )
@@ -532,7 +532,7 @@ fun BlockedAppScreen(
                             Text(
                                 text = line,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.ink,
                             )
@@ -570,7 +570,7 @@ private fun ReasonPill(text: String) {
             modifier = Modifier.padding(horizontal = spaces.md, vertical = spaces.xs),
             style = MaterialTheme.typography.bodySmall.copy(
                 fontWeight = FontWeight.SemiBold,
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
         )
     }
@@ -600,7 +600,7 @@ private fun StillOpenRow(
             Text(
                 text = item.label,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
             )
@@ -618,7 +618,7 @@ private fun StillOpenRow(
                     .weight(1f)
                     .padding(end = spaces.sm),
                 style = MaterialTheme.typography.titleSmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
             )
@@ -642,7 +642,7 @@ private fun AlwaysOpenPill(text: String) {
             modifier = Modifier.padding(horizontal = spaces.sm, vertical = spaces.xs),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.SemiBold,
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
         )
     }
@@ -669,7 +669,7 @@ private fun SecondaryActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
             textAlign = TextAlign.Center,
         )

@@ -33,7 +33,9 @@ final DateTime testNow = DateTime(2026, 10, 19, 12, 0);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(loadFrameFonts);
+  // Both faces are required: this file draws Arabic rows, and a frame with no Arabic face is solid blocks that
+  // still "passes" (#760).
+  setUpAll(() => loadFrameFonts(required: const {'Roboto', 'NotoNaskhArabicUI'}));
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
@@ -989,9 +991,10 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      final puts = api.calls('PUT', '/v1/rules/child-1');
-      expect(puts, hasLength(1));
-      expect(puts.single.body['contactAllowlist'], ['15551234567']);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body, {'contactAllowlist': ['15551234567']});
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
 
     testWidgets('Arabic digits are the same phone number (#771)',
@@ -1009,7 +1012,7 @@ void main() {
       expect(find.text('+١ (٥٥٥) ١٢٣-٤٥٦٧'), findsNothing);
     });
 
-    testWidgets('removing a chip and saving PUTs the updated contactAllowlist',
+    testWidgets('removing a chip and saving PATCHes only contactAllowlist',
         (tester) async {
       final api = FakeApiClient(
           socialRoutes(contactAllowlist: ['15550001122', '15553334445']));
@@ -1028,9 +1031,10 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      expect(
-          api.calls('PUT', '/v1/rules/child-1').single.body['contactAllowlist'],
-          ['15553334445']);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect(patches.single.body, {'contactAllowlist': ['15553334445']});
+      expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
     });
   });
 
@@ -1499,5 +1503,48 @@ void main() {
 
       expect(find.text('السبت، 14 نوفمبر 2026'), findsOneWidget);
     });
+  });
+
+  testWidgets(
+      'a phone that has not reported its app list says so, instead of listing every app as not on the phone (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsOneWidget);
+    expect(find.byKey(const ValueKey('socialNotInstalledGroup')), findsNothing);
+    for (final app in kSocialApps) {
+      expect(find.byKey(ValueKey('socialAppRow-${app.appKey}')), findsOneWidget);
+    }
+  });
+
+  testWidgets('a phone that reported an empty list still shows every app as not on the phone (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) =>
+          installedAppsPayload(apps: const [], reportedAt: '2026-10-19T08:30:00.000Z'),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsNothing);
+    expect(find.byKey(const ValueKey('socialNotInstalledGroup')), findsOneWidget);
+    expect(find.byKey(const ValueKey('socialAppRow-whatsapp')), findsNothing);
+  });
+
+  testWidgets('a report with apps but no timestamp is treated as reported, not pending (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) =>
+          installedAppsPayload(apps: socialInventory({'whatsapp'}), reportedAt: null),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsNothing);
+    expect(find.byKey(const ValueKey('socialAppRow-whatsapp')), findsOneWidget);
   });
 }

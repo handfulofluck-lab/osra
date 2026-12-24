@@ -23,6 +23,35 @@ final class CapabilityReportTests: XCTestCase {
         CapabilityReport.Group(id: id, label: label, counts: AppGroupCounts(apps: apps, categories: 1, sites: 0))
     }
 
+    // Mutant: report the initial undetermined observation as missing.
+    func testColdUndeterminedScreenTimeLeavesTheLastReportInPlace() {
+        var state = ScreenTimeReportingState()
+        XCTAssertNil(state.statusForReport(.notDetermined, protectedDataAvailable: true, foregroundActive: false))
+        XCTAssertNil(state.statusForReport(.notDetermined, protectedDataAvailable: true, foregroundActive: true))
+    }
+
+    // Mutant: ignore protected-data availability and remember the locked observation.
+    func testLockedScreenTimeReadDoesNotBecomeAConfirmedReport() {
+        var state = ScreenTimeReportingState()
+        XCTAssertNil(state.statusForReport(.approved, protectedDataAvailable: false, foregroundActive: false))
+        XCTAssertNil(state.statusForReport(.notDetermined, protectedDataAvailable: true, foregroundActive: true))
+        XCTAssertEqual(state.statusForReport(.approved, protectedDataAvailable: true, foregroundActive: false), .approved)
+    }
+
+    // Mutant: publish negative background observations or ignore a trusted foreground revocation.
+    func testOnlyTrustedForegroundReadCanDowngradeAnApproval() {
+        var state = ScreenTimeReportingState()
+        XCTAssertEqual(state.statusForReport(.approved, protectedDataAvailable: true, foregroundActive: true), .approved)
+        XCTAssertNil(state.statusForReport(.denied, protectedDataAvailable: true, foregroundActive: false))
+        XCTAssertNil(state.statusForReport(.notDetermined, protectedDataAvailable: true, foregroundActive: false))
+        XCTAssertEqual(state.statusForReport(.notDetermined, protectedDataAvailable: true, foregroundActive: true), .notDetermined)
+    }
+
+    func testTrustedFirstDenialCanBeReported() {
+        var state = ScreenTimeReportingState()
+        XCTAssertEqual(state.statusForReport(.denied, protectedDataAvailable: true, foregroundActive: true), .denied)
+    }
+
     func testTheClientNamesThisBuild() throws {
         let c = try XCTUnwrap(report().json["client"] as? [String: Any])
         XCTAssertEqual(c["app"] as? String, "child-ios")
