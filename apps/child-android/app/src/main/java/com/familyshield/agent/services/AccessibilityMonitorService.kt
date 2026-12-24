@@ -2244,11 +2244,11 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun isBatteryLowOrPowerSave(): Boolean {
         val powerSave = runCatching {
-            (getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+            (getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
         }.getOrDefault(false)
         if (powerSave) return true
         return runCatching {
-            val bm = getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+            val bm = getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager
                 ?: return@runCatching false
             val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
             val charging = bm.isCharging
