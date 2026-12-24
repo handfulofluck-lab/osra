@@ -455,7 +455,7 @@ internal class LocalRulesServer : Closeable {
     }
 }
 
-private open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
+internal open class SimpleActivityLifecycleCallbacks : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) = Unit
