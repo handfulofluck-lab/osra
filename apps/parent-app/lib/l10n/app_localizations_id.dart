@@ -6828,6 +6828,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Menunggu pemeriksaan lanjutan. Nonaktif sampai saat itu.';
 
   @override
+  String get aiLearningTurnOff => 'Nonaktifkan pembelajaran model AI';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Untuk saat ini, teks ini hanya tersedia dalam bahasa Inggris.';
+
+  @override
   String get aiLearningTickFirst =>
       'Untuk menyetujui, centang kotaknya terlebih dahulu.';
 

@@ -4544,6 +4544,8 @@
   "@aiLearningPending": {
     "description": "State under the row: the parent consented, but a further check is open, so nothing is on."
   },
+  "aiLearningTurnOff": "Turn off AI model learning",
+  "aiLearningEnglishOnly": "This text is available in English only for now.",
   "aiLearningTickFirst": "To consent, tick the box first.",
   "@aiLearningTickFirst": {
     "description": "Shown when the parent taps the consent button without the box."

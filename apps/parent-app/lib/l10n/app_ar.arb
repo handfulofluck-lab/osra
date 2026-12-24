@@ -2454,7 +2454,9 @@
   "aiLearningOn": "مفعّل. يمكنك تغيير ذلك في أي وقت.",
   "aiLearningOff": "اختياري. غير مفعّل.",
   "aiLearningPending": "بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.",
-  "aiLearningTickFirst": "للموافقة، ضع علامة في المربّع أولًا.",
+  "aiLearningTurnOff": "إيقاف تعلّم نماذج الذكاء الاصطناعي",
+  "aiLearningEnglishOnly": "هذا النص متاح بالإنجليزية فقط حاليًا.",
+  "aiLearningTickFirst": "للموافقة، حدّد المربع أولًا.",
   "aiLearningSaved": "تم حفظ اختيارك.",
-  "aiLearningUnavailable": "هذا غير متاح لحسابك."
+  "aiLearningUnavailable": "هذا الخيار غير متاح لحسابك."
 }

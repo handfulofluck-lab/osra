@@ -6827,6 +6827,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Menunggu semakan lanjut. Dimatikan sehingga itu.';
 
   @override
+  String get aiLearningTurnOff => 'Matikan pembelajaran model AI';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Buat masa ini, teks ini hanya tersedia dalam bahasa Inggeris.';
+
+  @override
   String get aiLearningTickFirst => 'Untuk bersetuju, tandakan kotak dahulu.';
 
   @override

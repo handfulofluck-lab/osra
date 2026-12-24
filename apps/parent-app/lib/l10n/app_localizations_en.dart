@@ -6764,6 +6764,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Waiting for a further check. Off until then.';
 
   @override
+  String get aiLearningTurnOff => 'Turn off AI model learning';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'This text is available in English only for now.';
+
+  @override
   String get aiLearningTickFirst => 'To consent, tick the box first.';
 
   @override

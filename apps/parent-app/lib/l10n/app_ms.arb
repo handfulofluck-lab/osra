@@ -1844,6 +1844,8 @@
   "aiLearningOn": "Hidup. Anda boleh mengubahnya pada bila-bila masa.",
   "aiLearningOff": "Pilihan. Dimatikan.",
   "aiLearningPending": "Menunggu semakan lanjut. Dimatikan sehingga itu.",
+  "aiLearningTurnOff": "Matikan pembelajaran model AI",
+  "aiLearningEnglishOnly": "Buat masa ini, teks ini hanya tersedia dalam bahasa Inggeris.",
   "aiLearningTickFirst": "Untuk bersetuju, tandakan kotak dahulu.",
   "aiLearningSaved": "Pilihan anda telah disimpan.",
   "aiLearningUnavailable": "Ini tidak tersedia untuk akaun anda."

@@ -7108,11 +7108,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.';
 
   @override
-  String get aiLearningTickFirst => 'للموافقة، ضع علامة في المربّع أولًا.';
+  String get aiLearningTurnOff => 'إيقاف تعلّم نماذج الذكاء الاصطناعي';
+
+  @override
+  String get aiLearningEnglishOnly => 'هذا النص متاح بالإنجليزية فقط حاليًا.';
+
+  @override
+  String get aiLearningTickFirst => 'للموافقة، حدّد المربع أولًا.';
 
   @override
   String get aiLearningSaved => 'تم حفظ اختيارك.';
 
   @override
-  String get aiLearningUnavailable => 'هذا غير متاح لحسابك.';
+  String get aiLearningUnavailable => 'هذا الخيار غير متاح لحسابك.';
 }

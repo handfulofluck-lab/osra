@@ -6878,18 +6878,25 @@ class AppLocalizationsFr extends AppLocalizations {
   String get aiLearningTitle => 'Apprentissage des modèles d’IA';
 
   @override
-  String get aiLearningOn => 'Activé. Vous pouvez changer cela à tout moment.';
+  String get aiLearningOn =>
+      'Activé. Vous pouvez modifier ce choix à tout moment.';
 
   @override
   String get aiLearningOff => 'Facultatif. Désactivé.';
 
   @override
   String get aiLearningPending =>
-      'En attente d’une vérification. Désactivé d’ici là.';
+      'En attente d’une vérification supplémentaire. Désactivé d’ici là.';
 
   @override
-  String get aiLearningTickFirst =>
-      'Pour donner votre accord, cochez d’abord la case.';
+  String get aiLearningTurnOff => 'Désactiver l’apprentissage des modèles d’IA';
+
+  @override
+  String get aiLearningEnglishOnly =>
+      'Ce texte est pour l’instant disponible uniquement en anglais.';
+
+  @override
+  String get aiLearningTickFirst => 'Pour consentir, cochez d’abord la case.';
 
   @override
   String get aiLearningSaved => 'Votre choix est enregistré.';

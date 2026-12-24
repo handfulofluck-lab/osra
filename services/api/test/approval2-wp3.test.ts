@@ -304,6 +304,34 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
     expect((await post("withdraw")).json().state).toBe("withdrawn");
   });
 
+  // Mutants: always null; report a withdrawn one; read the old yes as a yes to this text.
+  it("an old yes to the retired box is named for turning off, and is no yes to this text", async () => {
+    const app = await buildApp(async (instance) => {
+      await instance.register(meRoutes);
+      await instance.register(approval2Routes);
+    }, "/v1/me");
+    const headers = { authorization: `Bearer ${app.jwt.sign(PARENT)}` };
+    const row = (action: string) => ({ purpose: "ai_improvement", action, textVersion: "signup-v1", createdAt: NOW });
+    const get = async () => (await app.inject({ method: "GET", url: "/v1/me/consents/approval2?locale=ar", headers })).json();
+
+    expect((await get()).earlierYes).toBeNull();
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([row("withdrawn"), row("granted")]);
+    expect((await get()).earlierYes).toBeNull();
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([row("granted")]);
+    const body = await get();
+    expect(body.current?.effectiveState ?? null).toBeNull();
+
+    // The version it names is the one the withdrawal accepts.
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prismaMock));
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue(row("granted"));
+    const off = await app.inject({
+      method: "PUT", url: "/v1/me/consents/ai_improvement", headers,
+      payload: { granted: false, textVersion: body.earlierYes.textVersion, locale: "ar" },
+    });
+    expect([off.statusCode, off.json().granted]).toEqual([201, false]);
+  });
+
   // The signed text is the published one. Mutant: change one word of any part.
   it("every sentence is on the published schedules page", () => {
     const html = readFileSync(join(import.meta.dirname, "../../../site/legal/schedules/index.html"), "utf8")
@@ -342,6 +370,8 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
     expect(wBody.state).toBe("withdrawn");
     expect(wBody.consentId).toBe("existing-consent-uuid");
     expect(wBody.intakeStoppedAt).toBeTruthy();
+    // The record names the button the app shows for this, not the one for a first no.
+    expect(prismaMock.approval2ConsentEvent.create.mock.calls[0]![0].data.buttonWording).toBe("Turn off AI model learning");
     expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({
       where: { parentId: "parent-1" },
     });

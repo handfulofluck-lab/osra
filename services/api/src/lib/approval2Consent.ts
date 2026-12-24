@@ -44,6 +44,8 @@ export const APPROVAL2_SURFACES = [
   "post_approval1",
   "settings_privacy_ai_learning",
 ] as const;
+/** The button that takes a yes back. OSRA's own word: the signed text names none. The app shows it translated. */
+export const APPROVAL2_TURN_OFF_BUTTON = "Turn off AI model learning";
 export type Approval2Surface = (typeof APPROVAL2_SURFACES)[number];
 
 export type Approval2Action = "consent" | "decline" | "withdraw";
@@ -272,7 +274,7 @@ export async function recordApproval2Choice(
     intakeStoppedAt = now;
   } else if (input.action === "withdraw") {
     state = "withdrawn";
-    buttonWording = copy.declineButton;
+    buttonWording = APPROVAL2_TURN_OFF_BUTTON;
     verificationStatus = "not_required";
     intakeStoppedAt = now;
   } else {

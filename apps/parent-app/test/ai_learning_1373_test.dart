@@ -18,6 +18,7 @@ import 'fake_api_client.dart';
 /// #1373: the optional consent to AI model learning (Approval 2). The words are the server's; these rows use the signed
 /// ones from its source, so the screen is tested with the real length.
 const _path = '/v1/me/consents/approval2';
+const _oldPath = '/v1/me/consents/ai_improvement';
 
 String _signed(String key) {
   final source = File('../../services/api/src/lib/approval2Copy.ts').readAsStringSync();
@@ -29,7 +30,7 @@ const _keys = [
   'retentionAndModels', 'otherPeopleAndLimitations', 'checkboxWording', 'consentButton', 'declineButton', 'withdrawalRoute',
 ];
 
-Map<String, dynamic> _answer({bool offered = true, String? state, Map<String, dynamic> copy = const {}}) => {
+Map<String, dynamic> _answer({bool offered = true, String? state, String? earlier, Map<String, dynamic> copy = const {}}) => {
       'offered': offered,
       'copy': {
         'noticeVersion': 'approval2-test',
@@ -38,6 +39,7 @@ Map<String, dynamic> _answer({bool offered = true, String? state, Map<String, dy
         ...copy,
       },
       'current': state == null ? null : {'effectiveState': state},
+      'earlierYes': earlier == null ? null : {'textVersion': earlier},
       'trainingIntakeAvailable': false,
     };
 
@@ -63,6 +65,7 @@ void main() {
       'GET /v1/family/privacy': (_) => {'retention': {'alertDays': 365}},
       'GET $_path': get,
       'POST $_path': post ?? (_) => {'state': 'ok'},
+      'PUT $_oldPath': (_) => {'granted': false},
     });
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -96,6 +99,7 @@ void main() {
 
   final consent = find.byKey(const ValueKey('aiLearningConsent'));
   final decline = find.byKey(const ValueKey('aiLearningDecline'));
+  final turnOff = find.byKey(const ValueKey('aiLearningTurnOff'));
   final box = find.byKey(const ValueKey('aiLearningCheckbox'));
   final row = find.byKey(const ValueKey('privacyAiLearning'));
 
@@ -149,12 +153,52 @@ void main() {
       final client = await pump(tester, get: (_) => _answer(offered: false, state: state));
       expect(find.byKey(const ValueKey('aiLearningState')), findsOneWidget);
       expect(consent, findsNothing);
+      expect(decline, findsNothing);
       expect(box, findsNothing);
-      await tester.tap(decline);
+      expect(find.text(_signed('expandedNotice')), findsOneWidget);
+      await tester.tap(turnOff);
       await tester.pumpAndSettle();
       expect(client.calls('POST', _path).single.body['action'], 'withdraw');
+      expect(client.calls('PUT', _oldPath), isEmpty);
     });
   }
+
+  // Mutants: show the new text or its box for the old yes; send the old withdrawal to the new ledger.
+  for (final offered in [true, false]) {
+    testWidgets('a yes to the old short box can only be turned off (offered $offered)', (tester) async {
+      final client = await pump(tester, get: (_) => _answer(offered: offered, earlier: 'signup-v1'));
+      expect(find.text('On. You can change this at any time.'), findsOneWidget);
+      for (final gone in [consent, decline, box, find.byKey(const ValueKey('aiLearningNoticeTitle'))]) {
+        expect(gone, findsNothing);
+      }
+      await tester.tap(turnOff);
+      await tester.pumpAndSettle();
+      expect(client.calls('PUT', _oldPath).single.body, {'granted': false, 'textVersion': 'signup-v1', 'locale': 'en'});
+      expect(client.calls('POST', _path), isEmpty);
+    });
+  }
+
+  testWidgets('turning off takes back both when an old yes stands beside a new one', (tester) async {
+    final client = await pump(tester, get: (_) => _answer(state: 'consented', earlier: 'signup-v1'));
+    await tester.tap(turnOff);
+    await tester.pumpAndSettle();
+    expect(client.calls('PUT', _oldPath), hasLength(1));
+    expect(client.calls('POST', _path).single.body['action'], 'withdraw');
+  });
+
+  // Mutant: remove `ensureVisible`, and the line stays above the visible part.
+  testWidgets('without the tick, the line about it comes into view, at 320 wide and 200 % text', (tester) async {
+    await pump(tester, get: (_) => _answer(), size: const Size(320, 640), textScale: 2);
+    await tester.scrollUntilVisible(consent, 400, maxScrolls: 200);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    final line = find.byKey(const ValueKey('aiLearningTickFirst'));
+    final top = tester.getTopLeft(line).dy;
+    expect(top, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(line).dy, lessThan(640));
+    expect(tester.getTopLeft(box).dy, inInclusiveRange(top, 640));
+    expect(tester.getSemantics(line), matchesSemantics(label: 'To consent, tick the box first.', isLiveRegion: true));
+  });
 
   testWidgets('not offered: no box, no buttons', (tester) async {
     await pump(tester, get: (_) => _answer(offered: false, state: 'withdrawn'));
@@ -196,6 +240,7 @@ void main() {
       (_answer(offered: false), false),
       (_answer(offered: false, state: 'consented'), true),
       (_answer(offered: false, state: 'declined'), false),
+      (_answer(offered: false, earlier: 'signup-v1'), true),
       (const FakeHttpError(404), false),
     ]) {
       await tester.pumpWidget(const SizedBox());
@@ -247,6 +292,7 @@ void main() {
       ('not offered', _answer(offered: false)),
       ('already declined', _answer(state: 'declined')),
       ('withdrawn', _answer(state: 'withdrawn')),
+      ('an old yes', _answer(earlier: 'signup-v1')),
       ('the server fails', const FakeHttpError(500)),
       ('no connection', const FakeNetworkError()),
     ]) {
@@ -265,6 +311,7 @@ void main() {
       final client = await pump(tester,
           get: (_) => _answer(), locale: Locale(code), size: const Size(320, 640), textScale: 2);
       expect(client.calls('GET', _path).single.query['locale'], code);
+      expect(find.byKey(const ValueKey('aiLearningEnglishOnly')), code == 'en' ? findsNothing : findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(decline, 400, maxScrolls: 200);
       expect(tester.takeException(), isNull);

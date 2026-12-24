@@ -67,28 +67,36 @@ class AiLearningCopy {
 
 /// `GET /v1/me/consents/approval2`. [state] is null until the parent has made a choice.
 class AiLearning {
-  const AiLearning({required this.offered, required this.state, required this.copy});
+  const AiLearning({required this.offered, required this.state, required this.copy, this.earlierYes});
 
   final bool offered;
   final String? state;
   final AiLearningCopy copy;
 
+  /// The text version of a yes to the retired short box, or null. It is no yes to [copy]: it can only be turned off.
+  final String? earlierYes;
+
   /// A yes that is in force, or waits for a further check. Both can be taken back at any time.
   bool get active => state == 'consented' || state == 'pending_verification';
 
   /// The row in Settings. An active yes stays reachable after the offer has ended.
-  bool get visible => offered || active;
+  bool get visible => offered || canTurnOff;
+
+  bool get canTurnOff => active || earlierYes != null;
 
   /// The one automatic question, at the end of the setup.
-  bool get shouldAsk => offered && state == null;
+  bool get shouldAsk => offered && state == null && earlierYes == null;
 
   factory AiLearning.fromJson(Map<String, dynamic> json) {
     final current = json['current'];
     final state = current is Map ? current['effectiveState'] : null;
+    final earlier = json['earlierYes'];
+    final earlierVersion = earlier is Map ? earlier['textVersion'] : null;
     return AiLearning(
       offered: json['offered'] == true,
       state: state is String ? state : null,
       copy: AiLearningCopy.fromJson(Map<String, dynamic>.from(json['copy'] as Map)),
+      earlierYes: earlierVersion is String ? earlierVersion : null,
     );
   }
 }
@@ -118,12 +126,26 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
   bool _tickMissing = false;
   bool _saving = false;
   String? _error;
+  final _tickLine = GlobalKey();
+
+  /// At a large text size the button is a screen or more below the box, so the line has to come to the parent.
+  void _showTickLine() {
+    setState(() => _tickMissing = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final line = _tickLine.currentContext;
+      if (line == null || !line.mounted) return;
+      Scrollable.ensureVisible(
+        line,
+        duration: MediaQuery.of(line).disableAnimations ? Duration.zero : const Duration(milliseconds: 250),
+      );
+    });
+  }
 
   Future<void> _choose(AiLearning data, String action) async {
     final l10n = context.l10n;
     if (_saving) return;
     if (action == 'consent' && !_ticked) {
-      setState(() => _tickMissing = true);
+      _showTickLine();
       return;
     }
     setState(() {
@@ -131,14 +153,22 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
       _error = null;
     });
     final provider = aiLearningProvider(aiLearningLocale(context));
+    final locale = aiLearningLocale(context);
+    final api = ref.read(apiClientProvider).raw;
     try {
-      await ref.read(apiClientProvider).raw.post('/v1/me/consents/approval2', data: {
-        'action': action,
-        'noticeVersion': data.copy.noticeVersion,
-        'locale': data.copy.locale,
-        'checkboxChecked': action == 'consent',
-        'surface': widget.fromSetup ? 'post_approval1' : 'settings_privacy_ai_learning',
-      });
+      if (action == 'withdraw' && data.earlierYes != null) {
+        await api.put('/v1/me/consents/ai_improvement',
+            data: {'granted': false, 'textVersion': data.earlierYes, 'locale': locale});
+      }
+      if (action != 'withdraw' || data.active) {
+        await api.post('/v1/me/consents/approval2', data: {
+          'action': action,
+          'noticeVersion': data.copy.noticeVersion,
+          'locale': data.copy.locale,
+          'checkboxChecked': action == 'consent',
+          'surface': widget.fromSetup ? 'post_approval1' : 'settings_privacy_ai_learning',
+        });
+      }
       ref.invalidate(provider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.aiLearningSaved)));
@@ -213,6 +243,7 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
           textDirection: copy.direction,
           textAlign: align,
         );
+    final earlierOnly = data.earlierYes != null && !data.active;
     // Room for a second line inside the outline when the text is large.
     final buttonStyle = OutlinedButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
@@ -225,17 +256,30 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(header: true, child: served(copy.title, key: 'aiLearningNoticeTitle', style: text.titleLarge)),
-          if (data.active) ...[
-            const SizedBox(height: AppSpace.sm),
+          if (data.canTurnOff) ...[
             Text(aiLearningStateText(l10n, data), key: const ValueKey('aiLearningState'), style: text.titleSmall),
-          ],
-          for (final paragraph in copy.paragraphs) ...[
             const SizedBox(height: AppSpace.md),
-            served(paragraph),
           ],
-          const SizedBox(height: AppSpace.lg),
-          if (!data.active) ...[
+          // Only the text the parent said yes to, or may say yes to. The old short box had another one.
+          if (!earlierOnly) ...[
+            if (copy.locale != aiLearningLocale(context)) ...[
+              Text(l10n.aiLearningEnglishOnly, key: const ValueKey('aiLearningEnglishOnly'), style: text.bodyMedium),
+              const SizedBox(height: AppSpace.md),
+            ],
+            Semantics(header: true, child: served(copy.title, key: 'aiLearningNoticeTitle', style: text.titleLarge)),
+            for (final paragraph in copy.paragraphs) ...[
+              const SizedBox(height: AppSpace.md),
+              served(paragraph),
+            ],
+            const SizedBox(height: AppSpace.lg),
+          ],
+          if (!data.canTurnOff) ...[
+            if (_tickMissing)
+              Semantics(
+                key: _tickLine,
+                liveRegion: true,
+                child: Text(l10n.aiLearningTickFirst, key: const ValueKey('aiLearningTickFirst'), style: errorStyle),
+              ),
             Directionality(
               textDirection: copy.direction,
               child: CheckboxListTile(
@@ -253,21 +297,26 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
                 title: served(copy.checkbox),
               ),
             ),
-            if (_tickMissing)
-              Semantics(
-                liveRegion: true,
-                child: Text(l10n.aiLearningTickFirst, key: const ValueKey('aiLearningTickFirst'), style: errorStyle),
-              ),
             const SizedBox(height: AppSpace.md),
           ],
-          served(copy.withdrawalRoute),
-          const SizedBox(height: AppSpace.lg),
+          if (!earlierOnly) ...[
+            served(copy.withdrawalRoute),
+            const SizedBox(height: AppSpace.lg),
+          ],
           if (_error case final error?) ...[
             Semantics(liveRegion: true, child: Text(error, key: const ValueKey('aiLearningError'), style: errorStyle)),
             const SizedBox(height: AppSpace.md),
           ],
-          // Same kind, same width, one under the other: neither answer is pushed.
-          if (!data.active) ...[
+          if (data.canTurnOff)
+            // Our own word: the signed text names no button for a yes that is already there.
+            OutlinedButton(
+              key: const ValueKey('aiLearningTurnOff'),
+              style: buttonStyle,
+              onPressed: _saving ? null : () => _choose(data, 'withdraw'),
+              child: Text(l10n.aiLearningTurnOff, textAlign: TextAlign.center),
+            )
+          else ...[
+            // Same kind, same width, one under the other: neither answer is pushed.
             OutlinedButton(
               key: const ValueKey('aiLearningConsent'),
               style: buttonStyle,
@@ -275,13 +324,13 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
               child: served(copy.consentButton, style: const TextStyle(), align: TextAlign.center),
             ),
             const SizedBox(height: AppSpace.sm),
+            OutlinedButton(
+              key: const ValueKey('aiLearningDecline'),
+              style: buttonStyle,
+              onPressed: _saving ? null : () => _choose(data, 'decline'),
+              child: served(copy.declineButton, style: const TextStyle(), align: TextAlign.center),
+            ),
           ],
-          OutlinedButton(
-            key: const ValueKey('aiLearningDecline'),
-            style: buttonStyle,
-            onPressed: _saving ? null : () => _choose(data, data.active ? 'withdraw' : 'decline'),
-            child: served(copy.declineButton, style: const TextStyle(), align: TextAlign.center),
-          ),
         ],
       ),
     );
@@ -289,6 +338,7 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
 }
 
 String aiLearningStateText(AppLocalizations l10n, AiLearning data) => switch (data.state) {
+      _ when data.earlierYes != null => l10n.aiLearningOn,
       'consented' => l10n.aiLearningOn,
       'pending_verification' => l10n.aiLearningPending,
       _ => l10n.aiLearningOff,

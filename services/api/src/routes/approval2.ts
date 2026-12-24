@@ -11,6 +11,8 @@ import {
   currentApproval2State,
   recordApproval2Choice,
 } from "../lib/approval2Consent.js";
+import { consentCopyFor } from "../lib/consentCopy.js";
+import { AI_IMPROVEMENT_PURPOSE, currentConsents } from "../lib/parentConsent.js";
 import { TRAINING_INTAKE_PATH_AVAILABLE } from "../lib/trainingIntakeGate.js";
 
 /**
@@ -61,11 +63,15 @@ export async function approval2Routes(app: FastifyInstance) {
     const copy = approval2CopyFor(parsed.data.locale);
     const current = await currentApproval2State(user.sub, childId);
     const family = await prisma.family.findUnique({ where: { id: user.familyId }, select: { region: true } });
+    const earlier = (await currentConsents(user.sub))[AI_IMPROVEMENT_PURPOSE];
     return {
       // False: the app shows no way to say yes. A parent with an active yes can still withdraw it.
       offered: approval2Offered(family?.region),
       copy,
       current,
+      // A yes to the retired short box. It is no yes to this text; the app shows it only to turn it off, with
+      // `PUT /v1/me/consents/ai_improvement` at this version.
+      earlierYes: earlier?.granted ? { textVersion: consentCopyFor(parsed.data.locale, process.env, true).textVersion } : null,
       trainingIntakeAvailable: TRAINING_INTAKE_PATH_AVAILABLE,
     };
   });

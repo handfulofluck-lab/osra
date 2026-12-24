@@ -1889,11 +1889,13 @@
   "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
   "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
   "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor.",
-  "aiLearningTitle": "Yapay zekâ modellerinin öğrenmesi",
+  "aiLearningTitle": "Yapay Zekâ Model Öğrenimi",
   "aiLearningOn": "Açık. Bunu istediğiniz zaman değiştirebilirsiniz.",
   "aiLearningOff": "İsteğe bağlı. Kapalı.",
   "aiLearningPending": "Ek bir kontrol bekleniyor. O zamana kadar kapalı.",
+  "aiLearningTurnOff": "Yapay zekâ model öğrenimini kapat",
+  "aiLearningEnglishOnly": "Bu metin şimdilik yalnızca İngilizce olarak sunuluyor.",
   "aiLearningTickFirst": "Onay vermek için önce kutuyu işaretleyin.",
   "aiLearningSaved": "Seçiminiz kaydedildi.",
-  "aiLearningUnavailable": "Bu, hesabınız için kullanılamıyor."
+  "aiLearningUnavailable": "Bu seçenek hesabınız için kullanılamıyor."
 }

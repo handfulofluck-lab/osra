@@ -10790,6 +10790,18 @@ abstract class AppLocalizations {
   /// **'Waiting for a further check. Off until then.'**
   String get aiLearningPending;
 
+  /// No description provided for @aiLearningTurnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off AI model learning'**
+  String get aiLearningTurnOff;
+
+  /// No description provided for @aiLearningEnglishOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This text is available in English only for now.'**
+  String get aiLearningEnglishOnly;
+
   /// Shown when the parent taps the consent button without the box.
   ///
   /// In en, this message translates to:
