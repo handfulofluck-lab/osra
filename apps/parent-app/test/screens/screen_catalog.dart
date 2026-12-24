@@ -115,6 +115,11 @@ final _setup = [
       prefs: const {'onboarding_child_id': 'child-1'},
       open: (d) => d.tap('setupRoutineLimitSummary')),
   const ScreenCase('setup-pair', route: '/setup/pair', prefs: {'onboarding_child_id': 'child-1'}),
+  for (final (state, code) in [('not-yet-available', 'not_yet_available'), ('no-longer-available', 'monitoring_ended')])
+    ScreenCase('setup-pair.$state',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        routes: (_) => {'POST /v1/devices/pair': (_) => FakeHttpError(428, {'error': code})}),
   for (final status in ['pending', 'paired'])
     ScreenCase('setup-pair.$status',
         route: '/setup/pair',

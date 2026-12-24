@@ -175,7 +175,7 @@ const _frameKey = ValueKey('screenPicture');
 Future<ByteData> _fontFile(String path) async => ByteData.sublistView(File(path).readAsBytesSync());
 
 Future<void> loadGalleryFonts() async {
-  await loadFrameFonts();
+  await loadFrameFonts(required: const {'Roboto', 'MaterialIcons', 'NotoNaskhArabicUI'});
   // Phones draw Urdu in Nastaliq, whose lines are about twice as tall as Naskh. Checking Urdu in the Naskh
   // face the other frame tests use would miss exactly the clipping an Urdu reader sees.
   final urdu = FontLoader('NotoNastaliqUrdu')
@@ -194,7 +194,7 @@ Future<void> loadGalleryFonts() async {
 }
 
 ThemeData galleryTheme(ThemeData base, String language) {
-  final fallback = language == 'ur' ? const ['NotoNastaliqUrdu', 'NotoSansArrows'] : const ['NotoNaskhArabic', 'NotoSansArrows'];
+  final fallback = language == 'ur' ? const ['NotoNastaliqUrdu', 'NotoSansArrows'] : const ['NotoNaskhArabicUI', 'NotoSansArrows'];
   TextTheme fonts(TextTheme t) => t.apply(fontFamily: 'Roboto', fontFamilyFallback: fallback);
   return base.copyWith(textTheme: fonts(base.textTheme), primaryTextTheme: fonts(base.primaryTextTheme));
 }

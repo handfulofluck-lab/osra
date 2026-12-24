@@ -1057,7 +1057,7 @@ It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh
 `test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
 the report (`tool/screen_report.dart`), and rows that fail when an address, a dialog or a language has no picture.
 
-**What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic, which is close to
+**What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic UI, which is close to
 phones but not the exact font of each phone. A stroke painted outside its own line is not measured (see the P-07
 note above). Text is enlarged evenly, while Android 14 and later enlarge big headings less. Maps are grey, and
 nothing here tests touch or a screen reader.

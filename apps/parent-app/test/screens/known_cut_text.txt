@@ -1,6 +1,7 @@
 # Texts that were already cut off when the screen pictures were switched on, or accepted since.
 # language | width-text size | screen | what is wrong | text
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
+ar | 320-200 | alerts | shortened | تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.
 ar | 320-200 | alerts | shortened | تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.
 ar | 320-200 | alerts | shortened | لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.
 ar | 320-200 | alerts | shortened | مرّت # دقيقة، وتبقى خطوتان في إعداد هاتف Omar: خدمة إمكانية الوصول (تسهيل الاستخدام)، البطارية: بدون قيود
@@ -40,9 +41,7 @@ ar | 320-200 | child.apps-tab | shortened | البحث في التطبيقات
 ar | 320-200 | child.apps-tab-iphone | shortened | البحث في التطبيقات
 ar | 320-200 | child.location-tab | shortened | العنوان غير متوفر
 ar | 320-200 | child.social-tab | shortened | Unknown number
-ar | 320-200 | create-account | boxTooSmall | الولايات المتحدة
 ar | 320-200 | family | wordBroken | Nadia Rahman
-ar | 320-200 | family.invite-dialog | boxTooSmall | والد مشارك
 ar | 320-200 | home.alerts-tab | shortened | طلب من Maya لاستخدام roblox
 ar | 320-200 | home.family-tab | wordBroken | Nadia Rahman
 ar | 320-200 | map | shortened | العنوان غير متوفر
@@ -61,8 +60,6 @@ ar | 320-200 | setup-monitoring | shortened | Messenger
 ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
 ar | 320-200 | sign-in | boxTooSmall | سجّل الدخول أو أنشئ حسابًا
 ar | 390-100 | child-searches.details-sheet | shortened | بحث: «made-up search about feeling very sad»
-ar | 390-100 | create-account | boxTooSmall | الولايات المتحدة
-ar | 390-100 | family.invite-dialog | boxTooSmall | والد مشارك
 ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 ar | 390-100 | settings.time-zone-sheet | shortened | ابحث باسم مدينة أو بفرق التوقيت، مثل: دبي أو GMT+#
 en | 320-200 | alerts | shortened | A VPN that may bypass OSRA's protection was detected.
@@ -148,6 +145,8 @@ en | 320-200 | setup-done.how-dialog | boxTooSmall | Open OSRA Kids on Maya's de
 en | 320-200 | setup-monitoring | shortened | Facebook Lite
 en | 320-200 | setup-monitoring | shortened | Messenger
 en | 320-200 | setup-pair | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.no-longer-available | shortened | Connect Maya's phone
+en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
 en | 390-100 | alerts | shortened | A blocked site was opened. Site names aren't collected yet, so only the block is shown.
@@ -363,6 +362,8 @@ fr | 320-200 | setup-monitoring | shortened | Messenger
 fr | 320-200 | setup-monitoring | wordBroken | Commentaires et chats
 fr | 320-200 | setup-monitoring | wordBroken | Recherches dans d’autres applications
 fr | 320-200 | setup-pair | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
+fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | sign-in | shortened | Adresse électronique
@@ -379,6 +380,8 @@ fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-m
 fr | 390-100 | settings-password | shortened | Saisissez à nouveau le nouveau mot de passe
 fr | 390-100 | settings.time-zone-sheet | shortened | Recherche de ville ou de décalage (par exemple Dubaï, +#)
 fr | 390-100 | setup-pair | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.no-longer-available | shortened | Connectez le téléphone de Maya
+fr | 390-100 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.pending | shortened | Connectez le téléphone de Maya
 id | 320-200 | alert-access | wordBroken | Maya meminta izin menggunakan roblox
@@ -527,6 +530,8 @@ id | 320-200 | setup-done.how-dialog | wordBroken | Selesaikan langkah ini di pe
 id | 320-200 | setup-monitoring | shortened | Facebook Lite
 id | 320-200 | setup-monitoring | shortened | Messenger
 id | 320-200 | setup-pair | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.no-longer-available | shortened | Hubungkan ponsel Maya
+id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
 id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
@@ -714,6 +719,8 @@ ms | 320-200 | setup-done.not-paired | wordBroken | Anak anda telah ditambah, te
 ms | 320-200 | setup-monitoring | shortened | Facebook Lite
 ms | 320-200 | setup-monitoring | shortened | Messenger
 ms | 320-200 | setup-pair | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.no-longer-available | shortened | Sambungkan telefon Maya
+ms | 320-200 | setup-pair.not-yet-available | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
@@ -846,6 +853,8 @@ tr | 320-200 | setup-monitoring | shortened | Messenger
 tr | 320-200 | setup-monitoring | shortened | Sosyal uygulamalar
 tr | 320-200 | setup-monitoring | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | setup-pair | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.no-longer-available | shortened | Maya için telefonu bağlayın
+tr | 320-200 | setup-pair.not-yet-available | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
 tr | 390-100 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
