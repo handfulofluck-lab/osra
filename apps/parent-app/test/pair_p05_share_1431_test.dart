@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:familyshield_parent/features/pairing/install_link_sharer.dart';
 import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
@@ -182,6 +183,88 @@ void main() {
     expect(origin.right, lessThanOrEqualTo(view.width));
     expect(origin.bottom, lessThanOrEqualTo(view.height));
     expect(origin, equals(buttonRect));
+  }
+
+  List<SemanticsData> collectExposedSemantics() {
+    return find.semantics
+        .byPredicate((node) => true)
+        .evaluate()
+        .map((node) => node.getSemanticsData())
+        .toList();
+  }
+
+  List<String> exposedText(SemanticsData node) => <String>[
+        node.label,
+        node.hint,
+        node.value,
+      ];
+
+  const forbiddenDetails = <String>[
+    'Zainab-Sentinel-9x',
+    'child-1',
+    'Alex',
+    'Sam',
+    'family',
+    'fam-1',
+    '482913',
+    '482 · 913',
+    'Pixel 7a',
+    'dev-1',
+    'testserver',
+    'http',
+    '/install',
+    '@',
+    'jwt-token',
+    'pairing code',
+  ];
+
+  void expectNoDetails(SemanticsData node, String tag) {
+    final exposed = exposedText(node).join('|');
+    for (final forbidden in forbiddenDetails) {
+      expect(exposed.contains(forbidden), isFalse,
+          reason: '$tag exposed "$forbidden" in [$exposed]');
+    }
+  }
+
+  bool nodeExposesText(SemanticsData node, String needle) =>
+      exposedText(node).any((part) => part.contains(needle));
+
+  String describeExposed(SemanticsData node) =>
+      'label=[${node.label}] hint=[${node.hint}] value=[${node.value}]';
+
+  SemanticsNode uniqueButtonNode(String label, String tag) {
+    final matches = find.semantics
+        .byPredicate((n) => n.label == label)
+        .evaluate()
+        .toList();
+    expect(matches, hasLength(1),
+        reason:
+            '$tag: exactly one exposed node must carry the localized button label');
+    return matches.single;
+  }
+
+  void expectShareControlAndEnclosingClean(SemanticsNode node, String tag) {
+    final data = node.getSemanticsData();
+    expect(data.hint, isEmpty, reason: '$tag: hint must be empty');
+    expect(data.value, isEmpty, reason: '$tag: value must be empty');
+    expectNoDetails(data, tag);
+    var ancestor = node.parent;
+    var depth = 1;
+    while (ancestor != null) {
+      final d = ancestor.getSemanticsData();
+      expect(d.label, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a label (${describeExposed(d)})');
+      expect(d.hint, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a hint (${describeExposed(d)})');
+      expect(d.value, isEmpty,
+          reason:
+              '$tag: enclosing L$depth node ${ancestor.id} must not add a value (${describeExposed(d)})');
+      expectNoDetails(d, '$tag enclosing L$depth');
+      ancestor = ancestor.parent;
+      depth++;
+    }
   }
 
   OutlinedButton sendButton(WidgetTester tester) => tester
@@ -731,6 +814,224 @@ void main() {
       expect(await sharer.share('hello'), entry.value, reason: entry.key);
     }
   });
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets(
+        '#1431 T16 semantics ${locale.languageCode}: unique localized Send install link node, enabled+tap before/after cancel, disabled+no tap while pending, one share call',
+        (tester) async {
+      final api = buildApi();
+      final pending = Completer<InstallLinkShareOutcome>();
+      final sharer = _FakeInstallLinkSharer()..pending = pending;
+      await pumpP05(tester, api, sharer, locale: locale);
+      final handle = tester.ensureSemantics();
+      try {
+        final l = lookupAppLocalizations(locale);
+        final label = l.pairP05SendInstallLink;
+
+        SemanticsData onlyButton(String tag) {
+          final node = uniqueButtonNode(label, tag);
+          expectShareControlAndEnclosingClean(node, tag);
+          return node.getSemanticsData();
+        }
+
+        var node = onlyButton('before');
+        expect(node.flagsCollection.isButton, isTrue,
+            reason: 'before: exposed node must be a button');
+        expect(node.flagsCollection.isEnabled, ui.Tristate.isTrue,
+            reason: 'before: enabled flag must be true');
+        expect(node.hasAction(SemanticsAction.tap), isTrue,
+            reason: 'before: tap action must be present');
+
+        await tapSend(tester);
+        expect(sharer.calls, 1, reason: 'before: one share call');
+
+        node = onlyButton('pending');
+        expect(node.flagsCollection.isEnabled, ui.Tristate.isFalse,
+            reason: 'pending: enabled flag must be false');
+        expect(node.hasAction(SemanticsAction.tap), isFalse,
+            reason: 'pending: tap action must be absent');
+        await tester.tap(
+          find.byKey(const ValueKey('p05SendInstallLinkButton')),
+          warnIfMissed: false,
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(sharer.calls, 1, reason: 'pending: guard prevents a duplicate share');
+
+        pending.complete(InstallLinkShareOutcome.cancelled);
+        await flush(tester);
+
+        node = onlyButton('afterCancel');
+        expect(node.flagsCollection.isEnabled, ui.Tristate.isTrue,
+            reason: 'afterCancel: enabled flag must be restored');
+        expect(node.hasAction(SemanticsAction.tap), isTrue,
+            reason: 'afterCancel: tap action must be restored');
+        expect(sharer.calls, 1, reason: 'only one fake share call in the whole flow');
+        await unmount(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        '#1431 T17 fallback semantics ${locale.languageCode}: unavailable share copies URL and exposes the localized copied confirmation as a live region',
+        (tester) async {
+      final api = buildApi();
+      final sharer = _FakeInstallLinkSharer()
+        ..outcome = InstallLinkShareOutcome.unavailable;
+      await pumpP05(tester, api, sharer, locale: locale);
+      final handle = tester.ensureSemantics();
+      try {
+        final l = lookupAppLocalizations(locale);
+        await tapSend(tester);
+        await flush(tester);
+
+        expect(sharer.calls, 1);
+        expect(clipboardCalls, hasLength(1));
+        expect(clipboardCalls.single.method, 'Clipboard.setData');
+        expect((clipboardCalls.single.arguments as Map)['text'], kInstallShareUrl);
+
+        final nodes = collectExposedSemantics();
+        final confirmations = nodes
+            .where((d) => d.label == l.pairP05InstallLinkCopied)
+            .toList();
+        expect(confirmations, hasLength(1),
+            reason: 'copied confirmation must be exposed once in semantics');
+        final live = confirmations.single;
+        expect(live.flagsCollection.isLiveRegion, isTrue,
+            reason: 'copied confirmation must be exposed as a live region');
+        expect(live.hint, isEmpty);
+        expect(live.value, isEmpty);
+        expectNoDetails(live, 'fallback');
+
+        final fallbackButtonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'fallback');
+        expectShareControlAndEnclosingClean(fallbackButtonNode, 'fallback');
+        final fallbackButton = fallbackButtonNode.getSemanticsData();
+        expect(fallbackButton.flagsCollection.isEnabled, ui.Tristate.isTrue,
+            reason: 'fallback: button enabled again after copy fallback');
+        expect(fallbackButton.hasAction(SemanticsAction.tap), isTrue,
+            reason: 'fallback: tap action restored after copy fallback');
+        await unmount(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        '#1431 T18 fallback semantics ${locale.languageCode}: failed clipboard write leaves no false confirmation or live region',
+        (tester) async {
+      final api = buildApi();
+      final sharer = _FakeInstallLinkSharer()
+        ..outcome = InstallLinkShareOutcome.unavailable;
+      await pumpP05(tester, api, sharer, locale: locale);
+      final handle = tester.ensureSemantics();
+      try {
+        final l = lookupAppLocalizations(locale);
+        failNextClipboardSet = true;
+        await tapSend(tester);
+        await flush(tester);
+
+        expect(sharer.calls, 1);
+        expect(clipboardCalls, hasLength(1));
+        final nodes = collectExposedSemantics();
+        final falseConfirmations = nodes
+            .where((d) => nodeExposesText(d, l.pairP05InstallLinkCopied))
+            .toList();
+        expect(
+          falseConfirmations,
+          isEmpty,
+          reason:
+              'failed copy must not expose a false confirmation across label, hint or value '
+              '(${falseConfirmations.map(describeExposed).toList()})',
+        );
+        final falseLiveConfirmations = nodes
+            .where((d) =>
+                d.flagsCollection.isLiveRegion &&
+                nodeExposesText(d, l.pairP05InstallLinkCopied))
+            .toList();
+        expect(
+          falseLiveConfirmations,
+          isEmpty,
+          reason:
+              'failed copy must not expose a live-region confirmation across label, hint or value '
+              '(${falseLiveConfirmations.map(describeExposed).toList()})',
+        );
+        final failedCopyButtonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'failedCopy');
+        expectShareControlAndEnclosingClean(
+            failedCopyButtonNode, 'failedCopy');
+        final failedCopyButton = failedCopyButtonNode.getSemanticsData();
+        expect(failedCopyButton.flagsCollection.isEnabled, ui.Tristate.isTrue,
+            reason: 'failed copy: button enabled again');
+        expect(failedCopyButton.hasAction(SemanticsAction.tap), isTrue,
+            reason: 'failed copy: tap action restored');
+        expect(tester.takeException(), isNull);
+        await unmount(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        '#1431 T19 semantics ${locale.languageCode}: enclosing check accepts an unrelated sibling with a legitimate hint and ordinary labels elsewhere on screen',
+        (tester) async {
+      final api = buildApi();
+      final sharer = _FakeInstallLinkSharer();
+      useTallSurface(tester);
+      final screen = PairingQrScreen(
+        childId: 'child-1',
+        childName: 'Zainab-Sentinel-9x',
+        onSkip: () {},
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p05PairEnabledProvider.overrideWithValue(true),
+          installLinkSharerProvider.overrideWithValue(sharer),
+        ],
+        child: localizedTestApp(
+          Column(
+            children: [
+              Expanded(child: screen),
+              Semantics(
+                container: true,
+                hint: 'Opens the help page',
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('Help'),
+                ),
+              ),
+            ],
+          ),
+          locale: locale,
+        ),
+      ));
+      await flush(tester);
+      expect(find.byType(PairP05Screen), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      try {
+        final l = lookupAppLocalizations(locale);
+        final all = collectExposedSemantics();
+        expect(
+          all.where((d) => d.hint == 'Opens the help page'),
+          hasLength(1),
+          reason: 'the clean case needs a real sibling hit in the exposed tree',
+        );
+        expect(
+          all.where((d) => d.label.contains('Zainab-Sentinel-9x')),
+          isNotEmpty,
+          reason: 'ordinary visible labels elsewhere on screen remain exposed',
+        );
+        final buttonNode =
+            uniqueButtonNode(l.pairP05SendInstallLink, 'siblingClean');
+        expectShareControlAndEnclosingClean(buttonNode, 'siblingClean');
+        expect(tester.takeException(), isNull);
+        await unmount(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+  }
+
 }
 
 class _FakeInstallLinkSharer implements InstallLinkSharer {

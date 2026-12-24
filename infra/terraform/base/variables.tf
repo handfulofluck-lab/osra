@@ -210,3 +210,9 @@ variable "staging_qa_analyzer_publisher_enabled" {
     error_message = "The QA analyzer publisher requires the pinned Stockholm staging account and immutable OSRA GitHub OIDC subject."
   }
 }
+
+variable "email_domain" {
+  description = "Domain the production API sends e-mail as, e.g. osratech.com (email.tf). Creates the SES identity, its bounce subdomain and the API's send-only task role. Empty = no e-mail; ignored outside production."
+  type        = string
+  default     = ""
+}

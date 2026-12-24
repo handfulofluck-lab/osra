@@ -227,6 +227,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
                 const SizedBox(height: AppSpace.xxs),
                 Text(
                   l10n.daysShort(widget.days),
+                  semanticsLabel: l10n.reportWindowDays(widget.days),
                   style: Theme.of(context)
                       .textTheme
                       .bodySmall
