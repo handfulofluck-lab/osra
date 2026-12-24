@@ -6965,4 +6965,15 @@ class AppLocalizationsId extends AppLocalizations {
   String removeNamedItem(String name) {
     return 'Hapus $name';
   }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari terakhir',
+      one: 'Sehari terakhir',
+    );
+    return '$_temp0';
+  }
 }

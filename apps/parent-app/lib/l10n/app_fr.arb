@@ -3989,8 +3989,9 @@
   "insightsTimeByAppTitle": "Temps par appli et catégorie",
   "insightsLatest": "Dernière activité : {item}",
   "insightsItemWithKind": "{item} ({kind})",
-  "insightsMostUsed": "Le plus utilisé : {app}, {time}",
+  "insightsMostUsed": "La plus utilisée : {app}, {time}",
   "insightsCallsAndTextsCount": "{calls}, {texts}",
   "insightsHistoryRowNote": "Jour par jour, avec les sites visités",
-  "removeNamedItem": "Supprimer {name}"
+  "removeNamedItem": "Supprimer {name}",
+  "insightsLastDays": "{count, plural, =1{Dernier jour} other{{count} derniers jours}}"
 }

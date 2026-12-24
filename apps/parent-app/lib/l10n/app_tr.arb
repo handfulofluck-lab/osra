@@ -1898,8 +1898,8 @@
   "rulesAppsNone": "Engellenen veya sınırlanan uygulama yok",
   "rulesRoutinesNone": "Henüz rutin yok",
   "rulesRoutinesMore": "{count, plural, other{{count} tane daha}}",
-  "alertsNeedsYou": "Seni bekleyenler",
-  "alertsNothingNeedsYou": "Şu anda seni bekleyen bir şey yok",
+  "alertsNeedsYou": "Sizi bekleyenler",
+  "alertsNothingNeedsYou": "Şu anda sizi bekleyen bir şey yok",
   "alertsCountAtLeast": "{count}+",
   "alertsDayAndTime": "{day}, {time}",
   "alertReviewPending": "İncelendi olarak işaretleniyor…",
@@ -1917,5 +1917,6 @@
   "insightsMostUsed": "En çok kullanılan: {app}, {time}",
   "insightsCallsAndTextsCount": "{calls}, {texts}",
   "insightsHistoryRowNote": "Gün gün, ziyaret edilen sitelerle",
-  "removeNamedItem": "Kaldır: {name}"
+  "removeNamedItem": "Kaldır: {name}",
+  "insightsLastDays": "{count, plural, =1{Son 1 gün} other{Son {count} gün}}"
 }

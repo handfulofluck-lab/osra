@@ -11,7 +11,7 @@ import '../core/digits.dart';
 /// exposes no parse hook, so the entry is ours. Every word comes from [MaterialLocalizations], which is
 /// already translated for every locale the app ships — this widget adds no strings of its own.
 ///
-/// The clock follows the phone, as Claude (UI/UX Bureau, `7526…`) asked: 12-hour with AM/PM when
+/// The app sets a 24-hour clock for every page (`osraAppBuilder`, #2168). Without it: 12-hour with AM/PM when
 /// `MediaQuery.alwaysUse24HourFormat` is false, 24-hour otherwise. The stored value stays `HH:mm`.
 Future<TimeOfDay?> showOsraTimeEntry(
   BuildContext context, {

@@ -8,3 +8,5 @@
 - A device with a known iPhone system version reads "iOS 27.2.1", not "iPhone 27.2.1".
 - With large text on a small phone, "Allow" and "Keep blocked" stand one under the other and are never cut, and a request gives its words the whole row.
 - For a screen reader, every control on Edit rules, the app picker, Alerts, Insights and Screen time says its name and what it is, and alert and Insights controls are at least 48 high.
+- Every time in the Parent app is a 24-hour time, in the pages and in the dialogs. Rules and requests showed AM/PM beside 24-hour alerts before.
+- An app install request says which app and which child under its title. The Insights total says "Last 7 days". In Arabic and Urdu the chart icon is no longer mirrored.

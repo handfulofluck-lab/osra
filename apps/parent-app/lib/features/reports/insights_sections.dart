@@ -104,7 +104,12 @@ class InsightsSectionRow extends StatelessWidget {
     // On a narrow phone with large text the icon would leave too little room for
     // whole words, so the name gets that space.
     final tight = isTightForWords(context);
-    final leading = tight ? null : Icon(icon, color: tokens.primary);
+    final leading = tight ? null : Icon(
+            icon,
+            color: tokens.primary,
+            // A chart isn't turned around in Arabic and Urdu: its rising line would fall.
+            textDirection: icon == Icons.show_chart ? TextDirection.ltr : null,
+          );
     final titleText =
         Text(title, style: tight ? text.titleSmall : text.titleMedium);
     final padding = tight

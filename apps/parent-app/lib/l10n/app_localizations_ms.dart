@@ -6963,4 +6963,15 @@ class AppLocalizationsMs extends AppLocalizations {
   String removeNamedItem(String name) {
     return 'Alih keluar $name';
   }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari lepas',
+      one: 'Sehari lepas',
+    );
+    return '$_temp0';
+  }
 }

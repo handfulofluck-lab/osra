@@ -2011,8 +2011,10 @@ class AlertTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
-    final overview =
-        isAppBlocked ? ref.watch(familyProvider).valueOrNull : null;
+    final isInstallRequest = alert.category == 'install_request';
+    final overview = isAppBlocked || isInstallRequest
+        ? ref.watch(familyProvider).valueOrNull
+        : null;
     final child =
         overview?.children.where((c) => c.id == alert.childId).firstOrNull;
     final installed = isAppBlocked && !isTimeRequest
@@ -2098,9 +2100,22 @@ class AlertTile extends ConsumerWidget {
                           ?.toString(),
                 );
       socialLatestLine = null;
+      // An install request is named by its title already, so its second line says which app and whose phone.
+      final installedApp = isInstallRequest
+          ? ((alert.metadata['bodyParams'] as Map?)?['app'] ??
+                  alert.metadata['appName'])
+              ?.toString()
+              .trim()
+          : null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
-          : l10n.alertCategory(alert.category);
+          : isInstallRequest
+              ? [
+                  if (installedApp != null && installedApp.isNotEmpty)
+                    firstStrongIsolate(installedApp),
+                  firstStrongIsolate(child?.displayName ?? l10n.childFallback),
+                ].join(' · ')
+              : l10n.alertCategory(alert.category);
       final detail = switch (alert.category) {
         'ring' => alertBodyFor(alert, l10n),
         suggestiveSiteCategory =>
@@ -2197,6 +2212,7 @@ class AlertTile extends ConsumerWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
               leading: tight ? null : picture,

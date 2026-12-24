@@ -4751,5 +4751,14 @@
         "type": "String"
       }
     }
+  },
+  "insightsLastDays": "{count, plural, =1{Last day} other{Last {count} days}}",
+  "@insightsLastDays": {
+    "description": "Insights, under the recorded screen time: the days that the total covers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

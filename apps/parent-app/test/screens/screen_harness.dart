@@ -6,7 +6,6 @@ import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
-import 'package:familyshield_parent/l10n/app_copy.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
@@ -283,10 +282,7 @@ Future<CaseResult> runScreenCase(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
-            builder: (context, child) {
-              AppCopy.set(AppLocalizations.of(context));
-              return child!;
-            },
+            builder: osraAppBuilder,
           ),
         ),
       ),

@@ -314,10 +314,10 @@ class GalleryFamily {
 
   Map<String, dynamic> insights(String childId) {
     final video = _app('com.google.android.youtube', 'YouTube', 'video', 195, 35, 60);
-    final games = _app('com.roblox.client', 'Roblox', 'games', 135, 25, 45);
-    final social = _app('com.instagram.android', 'Instagram', 'social', 90, 65, 60);
-    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 60, 10);
-    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 30, 5);
+    final games = _app('com.roblox.client', 'Roblox', 'games', 135, 15, 45);
+    final social = _app('com.instagram.android', 'Instagram', 'social', 90, 32, 30);
+    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 60, 2);
+    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 30, 1);
     Map<String, dynamic> group(String category, int share, Map<String, dynamic> app) => {
           'category': category,
           'minutes': app['minutes'],
@@ -386,9 +386,11 @@ class GalleryFamily {
             {
               'day': _day(6 - i),
               'minutes': m,
+              // The server names an app by its package; today's minutes are the ones on Insights.
               'apps': [
-                {'app': 'YouTube', 'minutes': m ~/ 2},
-                {'app': 'Roblox', 'minutes': m ~/ 3},
+                {'app': 'com.google.android.youtube', 'minutes': i == 6 ? 35 : m ~/ 2},
+                {'app': 'com.instagram.android', 'minutes': i == 6 ? 32 : m ~/ 6},
+                {'app': 'com.roblox.client', 'minutes': i == 6 ? 15 : m ~/ 3},
               ],
             },
         ],
@@ -462,6 +464,10 @@ class GalleryFamily {
   List<Map<String, dynamic>> commands(String device) => [
         commandJson('c1-$device', 'lock', 'acked', now.subtract(const Duration(minutes: 30)),
             deviceId: device, ackedAt: now.subtract(const Duration(minutes: 29))),
+        if (device == 'dev-1')
+          commandJson('c5-$device', 'bonus_time', 'acked', now.subtract(const Duration(minutes: 50)),
+              deviceId: device, ackedAt: now.subtract(const Duration(minutes: 49)))
+            ..['payload'] = const {'minutes': 15},
         commandJson('c2-$device', 'ring', 'pending', now.subtract(const Duration(minutes: 3)), deviceId: device),
         commandJson('c3-$device', 'locate', 'failed', now.subtract(const Duration(hours: 2)),
             deviceId: device, result: const {'reason': 'background_location_missing'}),

@@ -7013,7 +7013,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String insightsMostUsed(String app, String time) {
-    return 'Le plus utilisé : $app, $time';
+    return 'La plus utilisée : $app, $time';
   }
 
   @override
@@ -7027,5 +7027,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String removeNamedItem(String name) {
     return 'Supprimer $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count derniers jours',
+      one: 'Dernier jour',
+    );
+    return '$_temp0';
   }
 }

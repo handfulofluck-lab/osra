@@ -432,11 +432,7 @@ class _RecordedTotal extends StatelessWidget {
         const SizedBox(height: AppSpace.xxs),
         Text(l10n.insightsRecordedMayBeIncomplete, style: small),
         const SizedBox(height: AppSpace.xxs),
-        Text(
-          l10n.daysShort(days),
-          semanticsLabel: l10n.reportWindowDays(days),
-          style: small,
-        ),
+        Text(l10n.insightsLastDays(days), style: small),
       ],
     );
   }

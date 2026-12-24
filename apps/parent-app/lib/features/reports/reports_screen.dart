@@ -454,7 +454,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             IconButton(
               key: const ValueKey('usageHistoryButton'),
               tooltip: l10n.screenTimeWebHistoryTooltip,
-              icon: const Icon(Icons.show_chart),
+              icon: const Icon(Icons.show_chart, textDirection: TextDirection.ltr),
               onPressed: _openHistory,
             ),
         ],

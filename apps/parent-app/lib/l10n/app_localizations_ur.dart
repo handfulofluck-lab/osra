@@ -6967,4 +6967,15 @@ class AppLocalizationsUr extends AppLocalizations {
   String removeNamedItem(String name) {
     return '$name کو ہٹائیں';
   }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'گزشتہ $count دن',
+      one: 'گزشتہ 1 دن',
+    );
+    return '$_temp0';
+  }
 }

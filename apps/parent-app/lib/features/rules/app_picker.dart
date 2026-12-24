@@ -383,6 +383,8 @@ class AppIconBadge extends StatelessWidget {
       child: ExcludeSemantics(
         child: Text(
           letter,
+          // The badge keeps its size at large text, so the letter does too; larger, it was cut.
+          textScaler: TextScaler.noScaling,
           style: TextStyle(
             color: scheme.onPrimaryContainer,
             fontWeight: FontWeight.w600,

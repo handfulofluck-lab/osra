@@ -235,6 +235,23 @@ void main() {
     }
   }
 
+  testWidgets('an install request names the app and the child under its title', (tester) async {
+    await pump(tester, feed: [
+      alert('install',
+          category: 'install_request',
+          title: 'App install requested',
+          metadata: {
+            'bodyParams': {'app': 'Snapchat'},
+          }),
+    ]);
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(find.text(l10n.alertTitleInstallRequest), findsOneWidget);
+    final line = tester
+        .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('alert-card-install')), matching: find.byType(Text)))
+        .map((t) => (t.data ?? '').replaceAll(RegExp('[\u2066-\u2069]'), ''));
+    expect(line, contains(startsWith('Snapchat · Layla · ')));
+  });
+
   testWidgets('a screen reader can use every control on the list', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester, feed: [site, alert('info'), request('req'), sos, alert('old', ago: const Duration(days: 2))]);

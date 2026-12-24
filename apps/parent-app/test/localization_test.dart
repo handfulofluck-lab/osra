@@ -468,6 +468,14 @@ void main() {
             findsWidgets,
             reason: '"$category" shows no localized body sentence under its title',
           );
+        } else if (category == 'install_request') {
+          // UI/UX Bureau (#2168): the label repeated the title, so the child's name stands there.
+          expect(label, ar.alertTitleInstallRequest);
+          expect(
+            find.textContaining(RegExp('^\u2068[^\u2069]+\u2069 · ')),
+            findsWidgets,
+            reason: '"$category" shows no name under its title',
+          );
         } else {
           expect(
             find.textContaining(RegExp('^${RegExp.escape(label)} · ')),

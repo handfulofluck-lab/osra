@@ -417,6 +417,18 @@ class _BadgePollLifecycleState extends State<BadgePollLifecycle> with WidgetsBin
   Widget build(BuildContext context) => widget.child;
 }
 
+/// What the app puts around every page. The screen pictures use it too.
+///
+/// UI/UX Bureau, 24 Dec 2026 (#2168): one time format. Alerts always showed 24-hour times, while rules
+/// and requests followed the phone and showed AM/PM beside them; now every time is 24-hour.
+Widget osraAppBuilder(BuildContext context, Widget? child) {
+  AppCopy.set(AppLocalizations.of(context));
+  return MediaQuery(
+    data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+    child: child ?? const SizedBox.shrink(),
+  );
+}
+
 class FamilyShieldApp extends ConsumerWidget {
   const FamilyShieldApp({super.key});
 
@@ -445,10 +457,7 @@ class FamilyShieldApp extends ConsumerWidget {
       routerConfig: router,
       // #742: the mutation gate runs inside a dio interceptor with no BuildContext; keep the current
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
-      builder: (context, child) {
-        AppCopy.set(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
-      },
+      builder: osraAppBuilder,
       ),
     );
   }

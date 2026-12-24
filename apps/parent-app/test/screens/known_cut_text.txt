@@ -6,7 +6,6 @@ ar | 320-200 | child-rules.app-picker | hidden | التطبيقات المثبت
 ar | 320-200 | child-rules.app-picker | shortened | البحث في التطبيقات
 ar | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 ar | 320-200 | child-rules.app-picker | wordBroken | messenger
-ar | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ar | 320-200 | child-searches | shortened | Google · قبل # دقيقة
 ar | 320-200 | child-searches | shortened | YouTube · قبل يوم
 ar | 320-200 | child-searches.details-sheet | hidden | # # # #:#:#
@@ -154,7 +153,6 @@ fr | 320-200 | child-rules.apps-tab | shortened | Limite (minutes/jour)
 fr | 320-200 | child-rules.leave-dialog | wordBroken | Quitter sans enregistrer ?
 fr | 320-200 | child-rules.routine-dialog | wordBroken | L’application n’est plus installée
 fr | 320-200 | child-rules.time-dialog | shortened | Minute
-fr | 320-200 | child-screen-time | wordBroken | L’application n’est plus installée
 fr | 320-200 | child-searches | hidden | Voir les détails du coffre-fort
 fr | 320-200 | child-searches | overflow | Voir les détails du coffre-fort
 fr | 320-200 | child-searches | shortened | Google · il y a # min
@@ -726,7 +724,6 @@ ur | 320-200 | child-rules.app-picker | hidden | Maya
 ur | 320-200 | child-rules.app-picker | hidden | انسٹال شدہ ایپس
 ur | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 ur | 320-200 | child-rules.app-picker | wordBroken | messenger
-ur | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ur | 320-200 | child-searches | shortened | Google · # منٹ پہلے
 ur | 320-200 | child-searches | shortened | YouTube · # دن پہلے
 ur | 320-200 | child-searches.details-sheet | hidden | # #، # #:#:#

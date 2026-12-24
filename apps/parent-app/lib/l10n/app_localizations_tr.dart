@@ -6866,10 +6866,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get alertsNeedsYou => 'Seni bekleyenler';
+  String get alertsNeedsYou => 'Sizi bekleyenler';
 
   @override
-  String get alertsNothingNeedsYou => 'Şu anda seni bekleyen bir şey yok';
+  String get alertsNothingNeedsYou => 'Şu anda sizi bekleyen bir şey yok';
 
   @override
   String alertsCountAtLeast(String count) {
@@ -6944,5 +6944,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String removeNamedItem(String name) {
     return 'Kaldır: $name';
+  }
+
+  @override
+  String insightsLastDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Son $count gün',
+      one: 'Son 1 gün',
+    );
+    return '$_temp0';
   }
 }

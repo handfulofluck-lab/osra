@@ -10939,6 +10939,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove {name}'**
   String removeNamedItem(String name);
+
+  /// Insights, under the recorded screen time: the days that the total covers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Last day} other{Last {count} days}}'**
+  String insightsLastDays(int count);
 }
 
 class _AppLocalizationsDelegate

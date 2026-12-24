@@ -2478,5 +2478,6 @@
   "insightsMostUsed": "الأكثر استخدامًا: {app}، {time}",
   "insightsCallsAndTextsCount": "{calls}، {texts}",
   "insightsHistoryRowNote": "يومًا بيوم، مع المواقع التي تمت زيارتها",
-  "removeNamedItem": "إزالة {name}"
+  "removeNamedItem": "إزالة {name}",
+  "insightsLastDays": "{count, plural, =1{آخر يوم} =2{آخر يومين} few{آخر {count} أيام} many{آخر {count} يومًا} other{آخر {count} يوم}}"
 }
