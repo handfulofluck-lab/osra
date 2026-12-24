@@ -243,6 +243,8 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        // A small phone at 200 % text doesn't fit all of it.
+        scrollable: true,
         title: Text(l10n.p06GuideTitle(firstStrongIsolate(childName))),
         content: Text(l10n.p06GuideBody(firstStrongIsolate(childName))),
         actions: [
