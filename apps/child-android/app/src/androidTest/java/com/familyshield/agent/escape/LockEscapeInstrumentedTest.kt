@@ -1024,8 +1024,16 @@ class LockEscapeInstrumentedTest {
 
     /**
      * #741 AL01 / osra-security#161: Active-call veto row (5/5).
-     * While AudioManager is in call mode (`MODE_IN_COMMUNICATION`) over Lock, triggering the shade
-     * must produce 0 Home fallbacks and 0 resync expands.
+     * While AudioManager is in call mode (`MODE_IN_COMMUNICATION`) backed by a silent
+     * `USAGE_VOICE_COMMUNICATION` `AudioTrack` over Lock, triggering the shade must produce
+     * 0 Home fallbacks and 0 resync expands across the full 8-second window of every round.
+     *
+     * Mutants that break this test:
+     * - Product mutant: removing the active-call veto in `ShadePolicy`/`AccessibilityMonitorService`
+     *   produces `homes > 0` or `resyncs > 0`.
+     * - Harness mutant: dropping the silent `USAGE_VOICE_COMMUNICATION` `AudioTrack` lets Android 14
+     *   reset `MODE_IN_COMMUNICATION` back to `MODE_NORMAL` (`0`) after ~5 s, triggering immediate
+     *   `"call state lost"` failure instead of counting a false pass.
      */
     @Test
     fun al01_e06_vetoCall_noHomeNoClose() {
@@ -1037,8 +1045,44 @@ class LockEscapeInstrumentedTest {
             android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES,
         )
         val prevMode = audioManager.mode
+        val sampleRate = 8_000
+        val minBufBytes = android.media.AudioTrack.getMinBufferSize(
+            sampleRate,
+            android.media.AudioFormat.CHANNEL_OUT_MONO,
+            android.media.AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(sampleRate * 2)
+        val frameCount = ((minBufBytes + 1) / 2).coerceAtLeast(sampleRate)
+        val silence = ShortArray(frameCount)
+        val voiceTrack = android.media.AudioTrack.Builder()
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setAudioFormat(
+                android.media.AudioFormat.Builder()
+                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setBufferSizeInBytes(frameCount * 2)
+            .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+            .build()
         automation.adoptShellPermissionIdentity(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
         try {
+            val written = voiceTrack.write(silence, 0, silence.size)
+            assertEquals("Silent voice track write must fill full buffer", silence.size, written)
+            val loopStatus = voiceTrack.setLoopPoints(0, frameCount, -1)
+            assertEquals("Silent voice track setLoopPoints must succeed", android.media.AudioTrack.SUCCESS, loopStatus)
+            voiceTrack.setVolume(0f)
+            voiceTrack.play()
+            assertEquals(
+                "Silent voice track must be playing during call veto row",
+                android.media.AudioTrack.PLAYSTATE_PLAYING,
+                voiceTrack.playState,
+            )
             audioManager.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
             assertEquals(
                 "AudioManager must enter non-normal call mode for call veto test",
@@ -1048,14 +1092,45 @@ class LockEscapeInstrumentedTest {
             for (r in 1..rounds) {
                 com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
                 try {
+                    val modeStart = audioManager.mode
+                    if (modeStart != android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                        android.util.Log.i(
+                            "OSRA_E06_ROWS",
+                            "OSRA_E06_VETO_CALL round=$r homes=0 resyncs=0 modeStart=$modeStart modeDuring= modeEnd=$modeStart callStateLost=true phase=start trackState=${voiceTrack.playState}",
+                        )
+                        org.junit.Assert.fail("call state lost (round=$r phase=start audioMode=$modeStart)")
+                    }
                     device.openNotification()
-                    java.util.concurrent.CountDownLatch(1).await(3_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val duringModes = mutableListOf<Int>()
+                    var lostPhase: String? = null
+                    var lostMode = modeStart
+                    for (sec in 1..8) {
+                        java.util.concurrent.CountDownLatch(1).await(1_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        val m = audioManager.mode
+                        duringModes += m
+                        if (m != android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                            lostPhase = if (sec < 8) "during_${sec}s" else "end_8s"
+                            lostMode = m
+                            break
+                        }
+                    }
+                    val modeEnd = audioManager.mode
+                    if (lostPhase == null && modeEnd != android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                        lostPhase = "end_8s"
+                        lostMode = modeEnd
+                    }
                     val homes = com.familyshield.agent.services.AccessibilityMonitorService.e06HomeFallbackCountForTest()
                     val resyncs = com.familyshield.agent.services.AccessibilityMonitorService.e06ResyncExpandCountForTest()
+                    val callStateLost = lostPhase != null
                     android.util.Log.i(
                         "OSRA_E06_ROWS",
-                        "OSRA_E06_VETO_CALL round=$r homes=$homes resyncs=$resyncs audioMode=${audioManager.mode}",
+                        "OSRA_E06_VETO_CALL round=$r homes=$homes resyncs=$resyncs modeStart=$modeStart modeDuring=${duringModes.joinToString(",")} modeEnd=$modeEnd callStateLost=$callStateLost trackState=${voiceTrack.playState}",
                     )
+                    if (callStateLost) {
+                        org.junit.Assert.fail(
+                            "call state lost (round=$r phase=$lostPhase audioMode=$lostMode homes=$homes resyncs=$resyncs)",
+                        )
+                    }
                     assertEquals("Call veto round $r must produce 0 Home fallbacks", 0, homes)
                     assertEquals("Call veto round $r must produce 0 resync expands", 0, resyncs)
                 } finally {
@@ -1067,6 +1142,8 @@ class LockEscapeInstrumentedTest {
                 }
             }
         } finally {
+            runCatching { voiceTrack.stop() }
+            runCatching { voiceTrack.release() }
             runCatching { audioManager.mode = prevMode }
             runCatching { automation.dropShellPermissionIdentity() }
         }
