@@ -103,7 +103,8 @@ final class SosDeskTests: XCTestCase {
     private func makeDesk(_ world: World) -> SosDesk {
         SosDesk(SosDesk.Environment(pairing: { world.pairing }, now: { world.now }, moment: { world.moment },
                                     sleep: { try await world.sleep($0) }, jitter: { 0 },
-                                    send: { press, _ in world.send(press) }, store: store, log: { world.log($0) }))
+                                    send: { press, _ in world.send(press) }, store: store, log: { world.log($0) },
+                                    saveAgainAfter: 0.02))
     }
 
     /// Waits until the SOS shows `phase`; the work runs in its own task.
@@ -147,6 +148,25 @@ final class SosDeskTests: XCTestCase {
         world.advance(60)
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(world.sent.count, 0)
+    }
+
+    // Mutant: a disk that refuses at the moment of Cancel asked only once, so a restart sends the cancelled SOS.
+    func testACancelReachesADiskThatRefusedAtFirst() async throws {
+        let world = World(.paired(identity()))
+        world.holdsSleeps = true
+        let desk = makeDesk(world)
+        _ = await desk.press(by: Self.child)
+        _ = await desk.press(by: Self.sibling)
+        XCTAssertEqual(file().count, 2)
+
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        _ = await desk.cancel(by: Self.child)
+        XCTAssertEqual(file().count, 2, "the disk did not refuse, so this test shows nothing")
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+
+        for _ in 0..<500 where file().count != 1 { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(file().map(\.user), [Self.sibling])
     }
 
     // Mutant: keeping the SOS only in memory during the countdown.
