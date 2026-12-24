@@ -1,9 +1,7 @@
 package com.familyshield.agent.escape
 
-import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Application
-import android.app.UiAutomation
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -41,9 +39,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 /**
- * Verification harness for PR #2134 Claims 1-3 on Android 16 (API 36).
+ * Verification harness for PR #2134 Claims 1-3 on Android 16 (API 36),
+ * including real two-app split-screen positive control (`PairingActivity` + `Settings`)
+ * before launching each of the six protected screens.
+ *
  * Lives ONLY on temporary verification branch `verify/2134-api36`; app `src/main` is untouched.
  */
 @RunWith(AndroidJUnit4::class)
@@ -99,6 +101,7 @@ class Android16Api36VerificationTest {
             )
         }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(targetContext) }
+        runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
         runCatching { runBlocking { entry.agentSettings().clearPairing() } }
         runCatching { server.close() }
         runCatching { EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings") }
@@ -220,27 +223,15 @@ class Android16Api36VerificationTest {
     }
 
     @Test
-    fun claim3_tablet600dpNoGateBlockLockRingOrSosEntersSplitScreen() {
+    fun claim3_tablet600dpRealSplitScreenControlAndSixProtectedScreens() {
         // Resize API 36 emulator to tablet width (800dp x 1280dp, sw=800dp >= 600dp).
         EscapeTestSupport.runShell(instrumentation, "wm size 1600x2560")
         EscapeTestSupport.runShell(instrumentation, "wm density 320")
-        SystemClock.sleep(1_000L)
-
-        // Positive control: PairingActivity has NO resizeableActivity=false, so on Android 16 sw800dp
-        // its Task MUST report resizable (proving our Task parser catches resizable tasks on API 36).
-        verifyScreenResizability(
-            cls = PairingActivity::class.java,
-            expectNonResizable = false,
-        ) {
-            app.startActivity(
-                Intent(app, PairingActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-            )
-        }
+        SystemClock.sleep(1_200L)
 
         val checks = listOf(
             "TamperGuardActivity" to {
-                verifyScreenResizability(TamperGuardActivity::class.java, expectNonResizable = true) {
+                verifyProtectedScreenBreaksSplitScreen(TamperGuardActivity::class.java) {
                     app.startActivity(
                         Intent(app, TamperGuardActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -249,7 +240,7 @@ class Android16Api36VerificationTest {
                 }
             },
             "TamperGuardTaskActivity" to {
-                verifyScreenResizability(TamperGuardTaskActivity::class.java, expectNonResizable = true) {
+                verifyProtectedScreenBreaksSplitScreen(TamperGuardTaskActivity::class.java) {
                     app.startActivity(
                         Intent(app, TamperGuardTaskActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -266,7 +257,7 @@ class Android16Api36VerificationTest {
                 val refreshed = runBlocking { entry.ruleRepository().refresh() }
                 assertNotNull("RuleRepository must refresh blocked rule", refreshed)
                 try {
-                    verifyScreenResizability(BlockActivity::class.java, expectNonResizable = true) {
+                    verifyProtectedScreenBreaksSplitScreen(BlockActivity::class.java) {
                         app.startActivity(
                             Intent(app, BlockActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -281,7 +272,7 @@ class Android16Api36VerificationTest {
             "LockActivity" to {
                 LockState.set(app, LockActivity.MODE_LOCKED)
                 try {
-                    verifyScreenResizability(LockActivity::class.java, expectNonResizable = true) {
+                    verifyProtectedScreenBreaksSplitScreen(LockActivity::class.java) {
                         app.startActivity(
                             Intent(app, LockActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
@@ -294,7 +285,7 @@ class Android16Api36VerificationTest {
             },
             "RingActivity" to {
                 try {
-                    verifyScreenResizability(RingActivity::class.java, expectNonResizable = true) {
+                    verifyProtectedScreenBreaksSplitScreen(RingActivity::class.java) {
                         instrumentation.runOnMainSync { Ringer.start(targetContext) }
                     }
                 } finally {
@@ -303,7 +294,7 @@ class Android16Api36VerificationTest {
             },
             "SosActivity" to {
                 try {
-                    verifyScreenResizability(SosActivity::class.java, expectNonResizable = true) {
+                    verifyProtectedScreenBreaksSplitScreen(SosActivity::class.java) {
                         app.startActivity(
                             Intent(app, SosActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT),
@@ -320,23 +311,138 @@ class Android16Api36VerificationTest {
         )
 
         for ((name, runCheck) in checks) {
-            // Open a resizable host app (Settings) before attempting adjacent/multi-window launch.
-            app.startActivity(
-                Intent(Settings.ACTION_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            SystemClock.sleep(500L)
+            // 1. REAL SPLIT-SCREEN CONTROL: put PairingActivity + Settings side-by-side in multi-window!
+            enterRealSplitScreen(screenLabel = name)
+            // 2. Launch the protected screen while real split-screen is active; it MUST refuse split-screen.
             runCheck()
             Log.i(TAG, "CLAIM3_SCREEN_PASS screen=$name")
         }
     }
 
-    private fun <T : Activity> verifyScreenResizability(
+    /**
+     * Puts two ordinary resizable apps (`PairingActivity` and Android `Settings`) into REAL
+     * Android 16 split-screen via Launcher Overview ("Split") and verifies `inMultiWindow=true`
+     * with genuinely reduced (half-display) bounds.
+     */
+    private fun enterRealSplitScreen(screenLabel: String) {
+        EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
+        device.pressHome()
+        SystemClock.sleep(400L)
+
+        // Open Settings (app 1)
+        app.startActivity(
+            Intent(Settings.ACTION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        assertTrue(
+            "Settings must open before entering split-screen",
+            device.wait(Until.hasObject(By.pkg("com.android.settings")), 8_000L),
+        )
+        SystemClock.sleep(600L)
+
+        // Open PairingActivity (app 2 — resizable positive control)
+        val pairing = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+            app.startActivity(
+                Intent(app, PairingActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        SystemClock.sleep(600L)
+
+        // Open Recents / Overview
+        device.pressRecentApps()
+        SystemClock.sleep(1_400L)
+
+        val splitPattern = Pattern.compile("Split.*", Pattern.CASE_INSENSITIVE)
+        var splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
+            ?: device.findObject(By.desc(splitPattern))
+
+        if (splitBtn == null) {
+            // Try opening the top-of-card app-icon menu in Overview
+            val iconBtn = device.findObject(By.res(Pattern.compile(".*:id/(icon|task_icon|menu_option|snapshot_header).*")))
+                ?: device.findObject(By.desc(Pattern.compile("OSRA.*", Pattern.CASE_INSENSITIVE)))
+            if (iconBtn != null) {
+                iconBtn.click()
+                SystemClock.sleep(1_000L)
+                splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
+                    ?: device.findObject(By.desc(splitPattern))
+            }
+        }
+
+        if (splitBtn == null) {
+            val overviewDump = dumpVisibleUiNodes()
+            Log.i(TAG, "OVERVIEW_NODES_NO_SPLIT before=$screenLabel nodes=$overviewDump")
+            throw AssertionError("Could not find Split button in Android 16 Overview before $screenLabel. Nodes: $overviewDump")
+        }
+
+        splitBtn.click()
+        SystemClock.sleep(1_200L)
+
+        // Select Settings as the second split-screen pane
+        val settingsCard = device.wait(Until.findObject(By.desc(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE))), 4_000L)
+            ?: device.findObject(By.text(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE)))
+            ?: device.findObject(By.res(Pattern.compile(".*:id/snapshot.*")))
+        if (settingsCard == null) {
+            val selectDump = dumpVisibleUiNodes()
+            Log.i(TAG, "SPLIT_SELECT_NO_SETTINGS before=$screenLabel nodes=$selectDump")
+            throw AssertionError("Could not find Settings card in split-select mode before $screenLabel. Nodes: $selectDump")
+        }
+        settingsCard.click()
+
+        // Wait up to 6s for PairingActivity to genuinely enter multi-window with reduced bounds
+        val deadline = SystemClock.uptimeMillis() + 6_000L
+        var inMw = false
+        var curStr = ""
+        var maxStr = ""
+        var reduced = false
+        var swDp = 0
+        while (SystemClock.uptimeMillis() < deadline) {
+            instrumentation.runOnMainSync {
+                if (!pairing.isFinishing && !pairing.isDestroyed) {
+                    inMw = pairing.isInMultiWindowMode
+                    swDp = pairing.resources.configuration.smallestScreenWidthDp
+                    val cur = pairing.windowManager.currentWindowMetrics.bounds
+                    val max = pairing.windowManager.maximumWindowMetrics.bounds
+                    curStr = cur.toShortString()
+                    maxStr = max.toShortString()
+                    reduced = (cur.width() < max.width() || cur.height() < max.height())
+                }
+            }
+            if (inMw && reduced) break
+            SystemClock.sleep(250L)
+        }
+
+        val multiWindowDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
+            .lines()
+            .filter { it.contains("mode=multi-window") }
+            .take(4)
+            .joinToString(" | ")
+
+        Log.i(
+            TAG,
+            "CLAIM3_SPLIT_CONTROL before=$screenLabel pairingInMultiWindow=$inMw reduced=$reduced " +
+                "swDp=$swDp cur=$curStr max=$maxStr multiWindowTasks=$multiWindowDump",
+        )
+        assertTrue(
+            "Control PairingActivity MUST actually be in split-screen (inMultiWindow=$inMw reduced=$reduced cur=$curStr max=$maxStr tasks=$multiWindowDump)",
+            inMw && reduced,
+        )
+    }
+
+    private fun dumpVisibleUiNodes(): String = runCatching {
+        device.findObjects(By.clickable(true))
+            .take(25)
+            .joinToString(" ; ") { obj ->
+                "res=${obj.resourceName}|txt=${obj.text}|desc=${obj.contentDescription}|b=${obj.visibleBounds.toShortString()}"
+            }
+    }.getOrDefault("unavailable")
+
+    private fun <T : Activity> verifyProtectedScreenBreaksSplitScreen(
         cls: Class<T>,
-        expectNonResizable: Boolean,
         launch: () -> Unit,
     ) {
         val activity = EscapeTestSupport.awaitActivityResumed(app, cls, timeoutMs = 12_000L, trigger = launch)
+        SystemClock.sleep(600L)
         var swDp = 0
         var taskId = -1
         var inMultiWindow = true
@@ -355,27 +461,8 @@ class Android16Api36VerificationTest {
             maxBounds = max.toShortString()
             boundsMatch = (cur == max)
         }
-        // Also actively request split-screen on this sw800dp Android 16 tablet to verify runtime behavior.
-        val uiAuto = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
-        val toggleAccepted = uiAuto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-        SystemClock.sleep(800L)
 
-        var inMultiWindowAfterToggle = true
-        var curBoundsAfterToggle = ""
-        var boundsMatchAfterToggle = false
-        instrumentation.runOnMainSync {
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                inMultiWindowAfterToggle = activity.isInMultiWindowMode
-                val cur = activity.windowManager.currentWindowMetrics.bounds
-                val max = activity.windowManager.maximumWindowMetrics.bounds
-                curBoundsAfterToggle = cur.toShortString()
-                boundsMatchAfterToggle = (cur == max)
-            }
-        }
-
-        // Read the FULL Task block from `dumpsys activity activities` (up to next Task) AND `dumpsys activity recents`.
         val actDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
-        val recentsDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity recents")
         val lines = actDump.lines()
         val taskIdx = lines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
         val taskLines = if (taskIdx >= 0) {
@@ -386,66 +473,22 @@ class Android16Api36VerificationTest {
         } else {
             emptyList()
         }
-        val recentsLines = recentsDump.lines().let { rLines ->
-            val rIdx = rLines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
-            if (rIdx >= 0) {
-                val rRest = rLines.subList(rIdx + 1, rLines.size)
-                val nextRec = rRest.indexOfFirst { it.trimStart().startsWith("* Recent #") }
-                val rEnd = if (nextRec >= 0) rIdx + 1 + nextRec else minOf(rLines.size, rIdx + 12)
-                rLines.subList(rIdx, minOf(rEnd, rIdx + 12))
-            } else {
-                emptyList()
-            }
-        }
-        val combinedLines = taskLines + recentsLines
-        val taskSummary = combinedLines.filter {
-            it.contains("Task{") ||
-                it.contains("resize", ignoreCase = true) ||
-                it.contains("multiWindow", ignoreCase = true) ||
-                it.contains("mResizeMode", ignoreCase = true) ||
-                it.contains("mSupportsMultiWindow", ignoreCase = true) ||
-                it.contains("appCompat", ignoreCase = true) ||
-                it.contains("compat", ignoreCase = true) ||
-                it.contains(cls.simpleName)
-        }.distinct().take(12)
-        val combinedText = combinedLines.joinToString("\n")
         val taskHeaderLine = taskLines.firstOrNull().orEmpty()
+        val taskText = taskLines.joinToString("\n")
         val reportsUnresizable = taskHeaderLine.contains(" nonResizable") ||
-            combinedText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE")
-        val reportsResizable = combinedText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
-            combinedText.contains("isResizeable=true")
+            taskText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE")
 
         Log.i(
             TAG,
-            "CLAIM3 screen=${cls.simpleName} taskId=$taskId expectNonResizable=$expectNonResizable " +
-                "swDp=$swDp inMultiWindow=$inMultiWindow afterToggle=$inMultiWindowAfterToggle toggleRet=$toggleAccepted " +
-                "inPip=$inPip cur=$curBounds afterToggleBounds=$curBoundsAfterToggle max=$maxBounds " +
-                "boundsMatch=$boundsMatch boundsMatchAfterToggle=$boundsMatchAfterToggle " +
-                "reportsUnresizable=$reportsUnresizable reportsResizable=$reportsResizable " +
-                "task=${taskSummary.joinToString(" | ").take(700)}",
+            "CLAIM3_PROTECTED screen=${cls.simpleName} taskId=$taskId swDp=$swDp " +
+                "inMultiWindow=$inMultiWindow inPip=$inPip cur=$curBounds max=$maxBounds " +
+                "boundsMatch=$boundsMatch reportsUnresizable=$reportsUnresizable header=$taskHeaderLine",
         )
         assertTrue("${cls.simpleName} must run on tablet >=600dp display (got swDp=$swDp)", swDp >= 600)
-        assertTrue("Task #$taskId for ${cls.simpleName} must appear in dumpsys activity activities", taskIdx >= 0)
-        if (expectNonResizable) {
-            assertFalse("${cls.simpleName} must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
-            assertFalse("${cls.simpleName} must NOT enter multi-window after TOGGLE_SPLIT_SCREEN on Android 16 tablet", inMultiWindowAfterToggle)
-            assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
-            assertTrue("${cls.simpleName} bounds ($curBounds) must match full display ($maxBounds)", boundsMatch)
-            assertTrue("${cls.simpleName} bounds after TOGGLE_SPLIT_SCREEN ($curBoundsAfterToggle) must match full display ($maxBounds)", boundsMatchAfterToggle)
-            assertFalse(
-                "${cls.simpleName} Task #$taskId must NOT report resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
-                reportsResizable,
-            )
-            assertTrue(
-                "${cls.simpleName} Task #$taskId must report non-resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
-                reportsUnresizable,
-            )
-        } else {
-            assertTrue(
-                "Control ${cls.simpleName} Task #$taskId must report resizable or enter split-screen on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
-                reportsResizable || inMultiWindowAfterToggle,
-            )
-        }
+        assertFalse("${cls.simpleName} must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
+        assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
+        assertTrue("${cls.simpleName} bounds ($curBounds) must cover full display ($maxBounds)", boundsMatch)
+        assertTrue("${cls.simpleName} Task #$taskId must report nonResizable ($taskHeaderLine)", reportsUnresizable)
         runCatching {
             instrumentation.runOnMainSync {
                 if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
