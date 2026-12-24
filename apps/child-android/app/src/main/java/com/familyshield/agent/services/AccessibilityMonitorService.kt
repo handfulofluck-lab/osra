@@ -3246,7 +3246,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (remainingMs == 0L) return false
         val inFront = windowSnapshot().activePackage
         if (!inFront.isNullOrBlank() && inFront != packageName && inFront != "com.android.systemui") {
-            Log.i(TAG, "no wait for SOS after dark: $inFront is in front")
+            Log.i(TAG, "no wait for SOS after dark: something else is in front")
             SosActivity.endWaitAfterDark()
             return false
         }
