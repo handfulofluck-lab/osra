@@ -101,6 +101,23 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   for (final a in incoming) {
     final prev = byId[a.id];
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
+    // A delayed fetch can repeat the identical group before its review.
+    // Carry only the review bit. Keep incoming presentation and metadata.
+    if (prev != null &&
+        prev.acknowledged &&
+        !a.acknowledged &&
+        a.isSocialAlert &&
+        a.category == prev.category &&
+        a.childId.isNotEmpty &&
+        a.childId == prev.childId &&
+        a.deviceId == prev.deviceId &&
+        a.attemptCount == prev.attemptCount &&
+        a.socialMessageCount == prev.socialMessageCount &&
+        a.newestSocialEventId == prev.newestSocialEventId &&
+        a.effectiveTimestamp == prev.effectiveTimestamp) {
+      byId[a.id] = a.copyWith(acknowledged: true);
+      continue;
+    }
     if (prev != null &&
         prev.requestedScreenTimeMinutes != null &&
         (prev.acknowledged || prev.timeRequestResolution != null) &&
@@ -488,18 +505,24 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                   if (childName != null && childName.isNotEmpty)
                     Text(l10n.alertChildLabel(childName)),
                   Text(l10n.categoryLabel(l10n.alertCategory(alert.category))),
-                  if (alert.createdAt != null)
-                    Text(
-                      l10n.alertDetailSent(
-                        formatAlertDetailTime(
+                  if (alert.createdAt != null) ...[
+                    Builder(
+                      builder: (_) {
+                        final formatted = formatAlertDetailTime(
                           alert.createdAt!,
                           l10n: l10n,
                           localeName: dialogContext.localeName,
                           now: widget.nowProvider?.call(),
-                        ),
-                      ),
-                      key: const ValueKey('alert-detail-time'),
+                        );
+                        return Text(
+                          isParentDecisionAlert(alert)
+                              ? l10n.alertDetailSent(formatted)
+                              : l10n.alertDetailRecorded(formatted),
+                          key: const ValueKey('alert-detail-time'),
+                        );
+                      },
                     ),
+                  ],
                   if (coachCard != null) ...[
                     const Divider(),
                     CoachCardSection(card: coachCard, compact: true),

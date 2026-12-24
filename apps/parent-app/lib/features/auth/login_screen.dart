@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, MaxLengthEnforcement;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -60,6 +60,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// #1259: the last code sent was not accepted; shown as the code field's own error.
   bool _mfaCodeWrong = false;
+
+  /// osra-security#168: a short or overlong texted code, shown as the field's own error and never sent.
+  bool _smsCodeWrong = false;
   bool _obscured = true;
   bool _serverTouched = false;
   String? _serverError;
@@ -89,7 +92,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final url = normalizeServerUrl(_server.text);
     setState(() => _serverError = url == null ? context.l10n.invalidServer : null);
     if (url == null) return null;
-    await ref.read(serverUrlProvider.notifier).setServerUrl(url);
+    try {
+      await ref.read(serverUrlProvider.notifier).setServerUrl(url);
+    } catch (_) {
+      if (!mounted) return null;
+      setState(() => _serverError = context.l10n.saveFailedServer);
+      return null;
+    }
     return url;
   }
 
@@ -414,7 +423,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final code = normalizeDigits(_code.text.trim());
     // Codex (#1670 claim 4): six digits, not six characters. The field filters what is typed or pasted,
     // and this guard holds whatever reaches the controller.
-    if (!_sixDigits.hasMatch(code) || ref.read(authProvider).loading) return;
+    if (ref.read(authProvider).loading) return;
+    // osra-security#168: the field no longer truncates a long paste, so this guard sees the real length.
+    // A short or overlong code is never sent; the field shows the existing wrong-code line instead.
+    if (!_sixDigits.hasMatch(code)) {
+      setState(() => _mfaCodeWrong = true);
+      return;
+    }
     await _submit(() => ref.read(authProvider.notifier).login(_email.text.trim(), _password.text, code));
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -478,6 +493,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 inputFormatters: [FilteringTextInputFormatter.allow(anyDigitPattern)],
                 autofillHints: const [AutofillHints.oneTimeCode],
                 maxLength: 6,
+                // osra-security#168: keep the cap for the counter, but let the exact-length checks see a
+                // longer paste rather than silently trimming it to six digits and submitting that.
+                maxLengthEnforcement: MaxLengthEnforcement.none,
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: l10n.mfaCodeFieldLabel,
@@ -540,8 +558,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // A wrong, expired or locked code is the code field's own error (UI/UX Bureau 7259617761 item 3).
     final raw = ref.read(authProvider).error;
     final onField = raw != null && raw.startsWith('sms:') && kCodeFieldErrors.contains(raw.substring(4));
-    Future<void> verify() => _submit(
-        () => ref.read(authProvider.notifier).verifySmsLogin(normalizeDigits(_smsCode.text.trim())));
+    Future<void> verify() async {
+      final code = normalizeDigits(_smsCode.text.trim());
+      if (ref.read(authProvider).loading) return;
+      // osra-security#168: a short or overlong code is never sent; the field says so.
+      if (!_sixDigits.hasMatch(code)) {
+        setState(() => _smsCodeWrong = true);
+        return;
+      }
+      if (_smsCodeWrong) setState(() => _smsCodeWrong = false);
+      await _submit(() => ref.read(authProvider.notifier).verifySmsLogin(code));
+    }
     final isWhatsApp = challenge.isWhatsApp;
     return Center(
       child: SingleChildScrollView(
@@ -578,14 +605,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
                 maxLength: 6,
+                // osra-security#168: keep the cap for the counter, but let the exact-length checks see a
+                // longer paste rather than silently trimming it to six digits and submitting that.
+                maxLengthEnforcement: MaxLengthEnforcement.none,
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: l10n.phoneCodeLabel,
                   counterText: '',
-                  errorText: onField ? errorText : null,
+                  errorText: onField
+                      ? errorText
+                      : _smsCodeWrong
+                          ? phoneMfaErrorText(l10n, 'invalid_code', atLogin: true, channel: challenge.channel)
+                          : null,
                   errorMaxLines: 3,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
+                onChanged: (_) {
+                  if (_smsCodeWrong) setState(() => _smsCodeWrong = false);
+                },
                 onSubmitted: loading ? null : (_) => verify(),
               ),
               if (errorText != null && !onField) ...[
@@ -615,6 +652,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 key: const ValueKey('smsLoginStartOver'),
                 onPressed: () {
                   _smsCode.clear();
+                  if (_smsCodeWrong) setState(() => _smsCodeWrong = false);
                   ref.read(authProvider.notifier).cancelSmsLogin();
                 },
                 child: Text(l10n.smsLoginStartOver),

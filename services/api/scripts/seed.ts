@@ -90,6 +90,7 @@ async function main() {
       allowedDomains: [],
       blockedDomains: [],
       safeSearchEnforced: true,
+      socialMonitoringOrigin: "seeded",
       appRules: [],
       routines: [],
     },

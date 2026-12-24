@@ -53,6 +53,8 @@ export const DEFAULT_RULESET = {
     sms: true,
     in_app_search: DEFAULT_IN_APP_SEARCH_ENABLED,
   } as Record<string, boolean>,
+  // ADR-0076 (#1981): no preview switch is on for a child until a parent turns it on.
+  incomingPreviews: {} as Record<string, boolean>,
   contactAllowlist: [] as string[],
 };
 
@@ -80,6 +82,7 @@ export function defaultRuleSetRow(childId: string) {
     alwaysAllowedApps: DEFAULT_RULESET.alwaysAllowedApps,
     bonusMinutesToday: DEFAULT_RULESET.bonusMinutesToday,
     socialMonitoring: DEFAULT_RULESET.socialMonitoring,
+    socialMonitoringOrigin: "seeded" as const,
     contactAllowlist: DEFAULT_RULESET.contactAllowlist,
   };
 }

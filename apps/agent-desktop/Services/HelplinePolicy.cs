@@ -5,9 +5,8 @@ namespace FamilyShield.Agent.Services;
 
 /// <summary>
 /// #1811: Pure matcher for alert-only helplines on Windows (domains + whole-segment `host/path`
-/// prefixes). Outside Pause Internet, helplines stay open over Web Filter blocks and produce
-/// at most one `helpline_visit` alert per service per UTC day (zero URL/path uploaded). During
-/// Pause Internet (#617 7690918085), helpline websites are blocked with zero helpline alerts.
+/// prefixes). Helplines are never blocked — even under Web Filter or Pause Internet — and produce
+/// at most one `helpline_visit` alert per service per UTC day (zero URL/path uploaded).
 /// </summary>
 public static class HelplinePolicy
 {

@@ -173,8 +173,8 @@ void main() {
         {'day': '2026-11-28', 'minutes': 150, 'limitMinutes': 180},
         {'day': '2026-11-29', 'minutes': 285, 'limitMinutes': 120},
       ],
-      // Today's daily ring is 285 min vs 120 min (105 + 15 bonus) => 165 min over
-      // ("Over by 2 h 45 min" / "تجاوز الحد: ساعتان و45 دقيقة" — Arabic Bureau's longest line).
+      // Today's daily ring is 285 min recorded against a 120 min effective limit
+      // (105 + 15 bonus); #1058 shows recorded and limit without left/over-by.
       'limitRings': {
         'daily': {
           'usedMinutes': 285,
@@ -299,9 +299,11 @@ void main() {
 
     expect(find.byKey(const ValueKey('insightsV2List')), findsOneWidget);
     if (locale.languageCode == 'ar') {
-      expect(find.text('تجاوز الحد: ساعتان و45 دقيقة'), findsOneWidget);
+      expect(find.text('المسجَّل: 4 ساعات و45 دقيقة'), findsOneWidget);
+      expect(find.text('الحد: ساعتان'), findsOneWidget);
     } else {
-      expect(find.text('Over by 2 h 45 min'), findsOneWidget);
+      expect(find.text('4 h 45 min recorded'), findsOneWidget);
+      expect(find.text('Limit 2 h'), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
 

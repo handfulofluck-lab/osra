@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Alert } from "@prisma/client";
 import { z } from "zod";
+import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
@@ -38,6 +39,7 @@ import { guardianPermissions, requireFamily, requireGuardianRead, requireParent,
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
+import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
 function isAppAccessRequestAlert(alert: {
@@ -52,6 +54,11 @@ function isAppAccessRequestAlert(alert: {
   const legacy = meta.requestType == null && alert.title === "Access requested";
   return marked || legacy;
 }
+
+// #1905: existing clients send no body. Never downgrade an invalid version to a blind review.
+const SocialReviewSchema = z.object({
+  seenCount: z.number().int().positive().max(2_147_483_647).optional(),
+}).strict();
 
 const ListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -101,7 +108,7 @@ const InternalAlertSchema = z.object({
   attemptCount: z.number().int().min(1).max(10_000).optional(),
 });
 
-type AuthedUser = { familyId: string };
+type AuthedUser = { sub: string; familyId: string };
 
 function updateBlockedAlertBody(reason: "notifications_blocked" | "verification_refused" | "system_blocked"): string {
   switch (reason) {
@@ -165,7 +172,10 @@ export async function alertsRoutes(app: FastifyInstance) {
     const items = located.map((item) =>
       withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
     );
-    return { items, meta: { total, page: query.page, limit: query.limit } };
+    // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
+    // is no "Ask for help" message for this parent, and is absent while the feature is off.
+    const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
+    return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
   /**
@@ -291,6 +301,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
+    const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
+    let seenCount: number | undefined;
+    if (isSocial && req.body !== undefined) {
+      const parsed = SocialReviewSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+      seenCount = parsed.data.seenCount;
+    }
     // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
@@ -317,7 +334,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       if ((transitioned?.count ?? 0) > 0) {
         shouldBroadcastAck = true;
-        const { sub } = req.user as AuthedUser & { sub?: string };
+        const { sub } = req.user as Partial<AuthedUser>;
         const parent = sub
           ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
           : null;
@@ -344,9 +361,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
       // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
       // still get the current row back.
-      const isSocial = target?.category === "social_concern" || target?.category === "gaming_chat";
       if (isSocial) {
-        // Record the review against the count at the same database transition without replacing metadata.
+        // A new observation can land after the family lookup. Check the rendered count in
+        // the UPDATE itself. NULL retains the original unconditional behaviour for older apps.
         const count = await prisma.$executeRaw`
           UPDATE "Alert"
           SET "acknowledged" = TRUE,
@@ -354,6 +371,7 @@ export async function alertsRoutes(app: FastifyInstance) {
                 THEN jsonb_set("metadata", '{reviewedFlaggedCount}', to_jsonb("attemptCount"), true)
                 ELSE "metadata" END
           WHERE "id" = ${id} AND "acknowledged" = FALSE
+            AND "attemptCount" = COALESCE(${seenCount ?? null}::integer, "attemptCount")
         `;
         shouldBroadcastAck = count > 0;
       } else {
@@ -363,7 +381,15 @@ export async function alertsRoutes(app: FastifyInstance) {
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
-      })) ?? { ...target, id, acknowledged: true };
+      })) ?? (seenCount === undefined ? { ...target, id, acknowledged: true } : null);
+      if (!alert) return reply.code(404).send({ error: "not_found" });
+    }
+    // A second parent may already have reviewed this version (idempotent success).
+    // A reopened row must stay pending, even if ingest won just after our UPDATE.
+    if (seenCount !== undefined && !alert.acknowledged) {
+      const perms = await guardianPermissions(req);
+      const current = withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert);
+      return reply.code(409).send({ error: "alert_changed", alert: current });
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
@@ -463,6 +489,11 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") {
         return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
       }
+    }
+
+    // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
+    if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
+      return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
     }
 
     if (auth.device) {

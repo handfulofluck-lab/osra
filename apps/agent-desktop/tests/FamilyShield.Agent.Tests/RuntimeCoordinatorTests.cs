@@ -34,6 +34,7 @@ public sealed class RuntimeCoordinatorTests
             ApiBase = "https://untrusted.invalid",
             DeviceJwt = "identity-jwt",
             DeviceId = "device-1",
+            LocalEnrollmentId = "enrollment-a",
             ChildId = "child-1",
             HmacSecret = "identity-hmac",
             ParentPin = "4821",
@@ -42,7 +43,7 @@ public sealed class RuntimeCoordinatorTests
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
         await coordinator.StartPairedRuntime(1, CancellationToken.None);
 
-        Assert.Equal(2, loadCalls);
+        Assert.Equal(3, loadCalls);
         Assert.Equal(1, host.StartCalls);
         Assert.True(coordinator.RuntimeStarted);
         Assert.Equal("identity-jwt", transport.DeviceJwt);
@@ -114,6 +115,7 @@ public sealed class RuntimeCoordinatorTests
                 ApiBase = "https://untrusted.invalid",
                 DeviceJwt = "identity-jwt",
                 DeviceId = "device-1",
+                LocalEnrollmentId = "enrollment-a",
                 ChildId = "child-1",
                 HmacSecret = "identity-hmac",
                 ParentPin = "4821",
@@ -185,6 +187,7 @@ public sealed class RuntimeCoordinatorTests
                 ApiBase = "https://untrusted.invalid",
                 DeviceJwt = "identity-jwt",
                 DeviceId = "device-1",
+                LocalEnrollmentId = "enrollment-a",
                 ChildId = "child-1",
                 HmacSecret = "identity-hmac",
                 ParentPin = "4821",

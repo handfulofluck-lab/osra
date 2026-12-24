@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/models.dart';
+import '../../api/session_token_store.dart';
+import '../../core/session_scope.dart';
 import '../../api/permission_errors.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
@@ -37,13 +39,30 @@ final setupRoutineCardPendingProvider = FutureProvider.family<bool, String>((ref
   return prefs.getBool(_setupRoutineCardKey(childId)) ?? false;
 });
 
-Future<void> setSetupRoutineCardPending(String childId, bool pending) async {
+Future<void> _writeRoutinePreference(
+  SessionTokenStore? store,
+  int? generation,
+  Future<void> Function() write,
+) {
+  if (store == null) return write();
+  return store.writePreferences(generation ?? store.generation, write);
+}
+
+Future<void> setSetupRoutineCardPending(
+  String childId,
+  bool pending, {
+  SessionTokenStore? tokenStore,
+  int? generation,
+}) async {
+  final sessionGeneration = generation ?? tokenStore?.generation;
   final prefs = await SharedPreferences.getInstance();
-  if (pending) {
-    await prefs.setBool(_setupRoutineCardKey(childId), true);
-  } else {
-    await prefs.remove(_setupRoutineCardKey(childId));
-  }
+  await _writeRoutinePreference(tokenStore, sessionGeneration, () async {
+    if (pending) {
+      await prefs.setBool(_setupRoutineCardKey(childId), true);
+    } else {
+      await prefs.remove(_setupRoutineCardKey(childId));
+    }
+  });
 }
 
 String _setupRoutineOwedKey(String childId) => 'setup_routine_owed:$childId';
@@ -51,14 +70,22 @@ String _setupRoutineOwedKey(String childId) => 'setup_routine_owed:$childId';
 /// The routine step is owed for [childId]: the child was created on this phone and the parent has not
 /// yet tapped Continue or Skip. Set at creation, cleared when the step finishes. A child that already
 /// existed is never owed the step, so setup never touches its rules (Bureau rule 4; Codex on #1672).
-Future<void> setSetupRoutineOwed(String childId, bool owed) async {
+Future<void> setSetupRoutineOwed(
+  String childId,
+  bool owed, {
+  SessionTokenStore? tokenStore,
+  int? generation,
+}) async {
   if (childId.isEmpty) return;
+  final sessionGeneration = generation ?? tokenStore?.generation;
   final prefs = await SharedPreferences.getInstance();
-  if (owed) {
-    await prefs.setBool(_setupRoutineOwedKey(childId), true);
-  } else {
-    await prefs.remove(_setupRoutineOwedKey(childId));
-  }
+  await _writeRoutinePreference(tokenStore, sessionGeneration, () async {
+    if (owed) {
+      await prefs.setBool(_setupRoutineOwedKey(childId), true);
+    } else {
+      await prefs.remove(_setupRoutineOwedKey(childId));
+    }
+  });
 }
 
 Future<bool> isSetupRoutineOwed(String childId) async {
@@ -198,6 +225,8 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
   /// hours and the Overview card, exactly as after Skip. Nothing is on until the parent confirms it.
   Future<void> _prepare() async {
     final childId = _childId;
+    final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
+    final generation = tokenStore.generation;
     if (mounted) setState(() => _loadFailed = false);
     try {
       final rules = await ref.read(rulesProvider(childId).future);
@@ -211,11 +240,23 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
         if (patch.isNotEmpty) {
           await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: patch);
         }
-        await setSetupRoutineCardPending(childId, true);
+        await setSetupRoutineCardPending(
+          childId,
+          true,
+          tokenStore: tokenStore,
+          generation: generation,
+        );
         // From the dashboard the step is no longer owed once "nothing on" is stored: Back is then the
         // same as Skip. Until it is stored the child stays owed, and `RoutineBeforePairing` keeps
         // it away from pairing. The wizard keeps the flag until Continue or Skip (it routes on it).
-        if (!widget.wizard) await setSetupRoutineOwed(childId, false);
+        if (!widget.wizard) {
+          await setSetupRoutineOwed(
+            childId,
+            false,
+            tokenStore: tokenStore,
+            generation: generation,
+          );
+        }
         if (mounted) ref.invalidate(setupRoutineCardPendingProvider(childId));
         saved = neutral;
       }
@@ -246,6 +287,8 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
     if (saved == null || _busy) return;
     final l10n = context.l10n;
     final childId = _childId;
+    final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
+    final generation = tokenStore.generation;
     setState(() {
       _busy = true;
       _error = null;
@@ -257,8 +300,18 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
         ref.invalidate(rulesProvider(childId));
         ref.invalidate(familyProvider);
       }
-      await setSetupRoutineOwed(childId, false);
-      await setSetupRoutineCardPending(childId, routineAllOff(chosen));
+      await setSetupRoutineOwed(
+        childId,
+        false,
+        tokenStore: tokenStore,
+        generation: generation,
+      );
+      await setSetupRoutineCardPending(
+        childId,
+        routineAllOff(chosen),
+        tokenStore: tokenStore,
+        generation: generation,
+      );
       ref.invalidate(setupRoutineCardPendingProvider(childId));
       if (!mounted) return;
       if (widget.wizard) {
@@ -597,7 +650,13 @@ class SetupRoutineCard extends ConsumerWidget {
                 TextButton(
                   key: const ValueKey('setupRoutineCardDismiss'),
                   onPressed: () async {
-                    await setSetupRoutineCardPending(childId, false);
+                    final store = ref.read(sessionScopeControllerProvider).tokenStore;
+                    await setSetupRoutineCardPending(
+                      childId,
+                      false,
+                      tokenStore: store,
+                      generation: store.generation,
+                    );
                     ref.invalidate(setupRoutineCardPendingProvider(childId));
                   },
                   child: Text(l10n.dismiss),

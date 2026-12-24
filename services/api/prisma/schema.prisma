@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Family {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   name      String
   region    String
   /// ADR-0017/ADR-0020: IANA zone that decides when the family's digest is "evening". Backfilled to UTC
@@ -20,10 +20,18 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
   purchases FamilyPurchase[]
+  replacedPurchases ReplacedPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -79,6 +87,33 @@ model FamilyPurchase {
   @@map("family_purchases")
 }
 
+/// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
+/// can arrive before any family is bound to the purchase, so this row names no family: only the store and
+/// the SHA-256 of the store's reference.
+model RefundedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash], name: "source_storeRefHash")
+  @@map("refunded_purchases")
+}
+
+/// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
+/// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
+/// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
+model ReplacedPurchase {
+  source       String
+  storeRefHash String   @map("store_ref") @db.Char(64)
+  familyId     String   @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@id([source, storeRefHash, familyId])
+  @@index([familyId])
+  @@map("replaced_purchases")
+}
+
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
 /// a DST-repeated hour cannot send twice. `period` is the local date (daily) or ISO week (weekly).
 model DigestSend {
@@ -97,7 +132,7 @@ model DigestSend {
 }
 
 model Parent {
-  id           String          @id @default(uuid())
+  id           String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId     String
   email        String          @unique
   passwordHash String
@@ -129,7 +164,7 @@ model Parent {
   createdAt    DateTime        @default(now())
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?
-  family       Family          @relation(fields: [familyId], references: [id])
+  family       Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
@@ -297,13 +332,13 @@ model ParentPushToken {
 }
 
 model Child {
-  id          String          @id @default(uuid())
+  id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
   birthYear   Int
   avatarUrl   String?
   createdAt   DateTime        @default(now())
-  family      Family          @relation(fields: [familyId], references: [id])
+  family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
   devices     Device[]
   ruleSet     RuleSet?
   locations   LocationPing[]
@@ -317,6 +352,7 @@ model Child {
   trainingFeedbackSamples TrainingFeedbackSample[]
   usageLocalDays AppUsageLocalDaily[]
   usageTelemetryWindows UsageTelemetryWindow[]
+  helpRequests HelpRequest[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
   /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
@@ -347,7 +383,7 @@ model PairingDecision {
 }
 
 model Device {
-  id          String         @id @default(uuid())
+  id          String         @id @default(dbgenerated("gen_random_uuid()"))
   childId     String
   platform    String
   model       String
@@ -396,6 +432,9 @@ model Device {
   /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
   /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
+  /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
+  /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
+  legacyFullSeenAt DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -432,7 +471,7 @@ model Device {
   previousClientVersion String?
   previousClientBuild   Int?
   clientBuilds DeviceClientBuild[]
-  child      Child          @relation(fields: [childId], references: [id])
+  child      Child          @relation(fields: [childId], references: [id], onDelete: Cascade)
   locations  LocationPing[]
   alerts     Alert[]
   commands   DeviceCommand[]
@@ -503,7 +542,7 @@ model ChildInternetOperation {
 }
 
 model RuleSet {
-  id                  String   @id @default(uuid())
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
   childId             String   @unique
   dailyLimitMinutes   Int      @default(180)
   weekendLimitMinutes Int      @default(300)
@@ -524,6 +563,12 @@ model RuleSet {
   alwaysAllowedApps   String[] @default([])
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
+  socialMonitoringOrigin String?
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
+  /// ADR-0076 (#1981): `{appKey: number}`, one higher with every accepted change of that app's preview switch.
+  /// Server-owned: no save can set it and no answer carries it. It makes an off-and-on visible in the token.
+  incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
@@ -534,7 +579,7 @@ model RuleSet {
   /// yet" is a fact rather than a guess.
   rulesVersion        Int      @default(1)
   updatedAt           DateTime @updatedAt
-  child               Child    @relation(fields: [childId], references: [id])
+  child               Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
 }
 
 model ActivityEvent {
@@ -636,6 +681,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
+  /// never used as a training sample, and its context upload is held to the preview switches.
+  origin        String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -797,20 +845,20 @@ model InstallRequest {
 }
 
 model LocationPing {
-  id        String   @id @default(uuid())
+  id        String   @id @default(dbgenerated("gen_random_uuid()"))
   childId   String
   deviceId  String
   lat       Float
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
-  child     Child    @relation(fields: [childId], references: [id])
-  device    Device   @relation(fields: [deviceId], references: [id])
+  child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
 }
 
 model Geofence {
-  id            String  @id @default(uuid())
+  id            String  @id @default(dbgenerated("gen_random_uuid()"))
   childId       String
   label         String
   lat           Float
@@ -819,14 +867,14 @@ model Geofence {
   notifyOnEnter Boolean @default(true)
   notifyOnExit  Boolean @default(true)
   routineId     String?
-  child         Child   @relation(fields: [childId], references: [id])
+  child         Child   @relation(fields: [childId], references: [id], onDelete: Cascade)
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([childId])
 }
 
 model Alert {
-  id           String   @id @default(uuid())
+  id           String   @id @default(dbgenerated("gen_random_uuid()"))
   /// Nullable for family-level alerts (e.g. #1129 `child_deleted`) that must outlive a deleted child row.
   childId      String?
   /// Denormalised family owner so family-level alerts remain family-scoped when `childId` is null.
@@ -850,7 +898,7 @@ model Alert {
   acknowledged Boolean  @default(false)
   /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
   heldDuringSetup Boolean @default(false)
-  child        Child?   @relation(fields: [childId], references: [id])
+  child        Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
   family       Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
@@ -924,7 +972,7 @@ model ParentConsentEvent {
 }
 
 model ConsentRecord {
-  id                String   @id @default(uuid())
+  id                String   @id @default(dbgenerated("gen_random_uuid()"))
   childId           String
   parentId          String
   method            String
@@ -933,8 +981,8 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
-  child             Child    @relation(fields: [childId], references: [id])
-  parent            Parent   @relation(fields: [parentId], references: [id])
+  child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
   @@index([childId, revokedAt])
 }
@@ -957,4 +1005,25 @@ model DeviceClientBuild {
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, seq])
+}
+
+/// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
+/// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
+/// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
+model HelpRequest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()"))
+  familyId         String   @map("family_id")
+  childId          String   @map("child_id")
+  deviceId         String   @map("device_id")
+  clientRequestId  String   @map("client_request_id")
+  messageEncrypted String   @map("message_encrypted")
+  recipientIds     String[] @map("recipient_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  child            Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientRequestId])
+  @@index([familyId, createdAt])
+  @@index([childId, createdAt])
+  @@index([createdAt])
+  @@map("help_requests")
 }

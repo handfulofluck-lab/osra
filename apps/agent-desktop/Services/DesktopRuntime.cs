@@ -12,6 +12,8 @@ public static class DesktopRuntime
         services.AddHttpClient<ApiClient>(client => client.BaseAddress = new Uri(config.ApiBase ?? AgentConfig.ProductionApiBase));
         services.AddSingleton<LocalRuleStore>();
         services.AddSingleton<ForegroundActivityAccumulator>();
+        services.AddSingleton<IEnrollmentActivityGate>(provider =>
+            provider.GetRequiredService<ForegroundActivityAccumulator>());
         services.AddSingleton<DesktopCapabilitiesStore>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();

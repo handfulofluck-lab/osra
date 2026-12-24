@@ -162,6 +162,11 @@ export async function retireSupersededDevices(
         if (typeof tx.$executeRaw === "function") {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(old.id)}))`;
         }
+        // #969: unpair/re-pair takes the shared child lock so a retry's roster check cannot pass
+        // and then be overtaken by this device leaving the roster.
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${current.childId} FOR UPDATE`;
+        }
 
         // Re-verify inside the transaction that `current` itself has not been superseded by a newer
         // concurrent proof before migrating history onto it.

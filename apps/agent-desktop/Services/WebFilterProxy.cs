@@ -231,37 +231,25 @@ public sealed class WebFilterProxy : BackgroundService
     }
 
     /// <summary>
-    /// #1811 (#617 7690918085): PauseGate (#11) runs BEFORE Precedence-0 helplines so Pause Internet
-    /// blocks helpline websites too (even if listed in AllowedDomains), emits zero helpline alerts
-    /// while paused (matching Android #1827), and never records helpline destinations in URL history
-    /// or diagnostic logs. Outside Pause Internet, helplines stay open over web filter blocks and
-    /// fire a non-blocking deduped background alert (returned in <c>AlertTask</c>).
+    /// #1811: Precedence 0 helpline check followed by PauseGate (#11). Exposed `internal` so direct
+    /// proxy unit tests can exercise real PauseGate + helpline alerting/dedupe + zero-URL-log behavior.
+    /// The helpline alert POST is fired in the background (returned in <c>AlertTask</c> for tests) and
+    /// NEVER awaited on the request path so a slow or hung API can never delay loading a helpline page.
     /// </summary>
     internal (HelplineOrPauseOutcome Outcome, Task AlertTask) EvaluateHelplineOrPause(string host, string url, DateTime utcNow)
     {
         var helplineServiceId = _store.MatchHelpline(host, url);
-
-        if (_store.Paused)
-        {
-            if (helplineServiceId is not null)
-            {
-                return (HelplineOrPauseOutcome.BlockPaused, Task.CompletedTask);
-            }
-
-            if (PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
-            {
-                _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
-                _store.LogUrl(host, url, null, true);
-                return (HelplineOrPauseOutcome.BlockPaused, Task.CompletedTask);
-            }
-
-            return (HelplineOrPauseOutcome.ContinueToWebFilter, Task.CompletedTask);
-        }
-
         if (helplineServiceId is not null)
         {
             var alertTask = RaiseHelplineAlertAsync(helplineServiceId, utcNow);
             return (HelplineOrPauseOutcome.AllowHelpline, alertTask);
+        }
+
+        if (_store.Paused && PauseGate.ShouldServeBlockPageWhenPaused(host, _store.Current?.AllowedDomains))
+        {
+            _log.LogInformation("Internet paused; sinkholed request to {Host}", host);
+            _store.LogUrl(host, url, null, true);
+            return (HelplineOrPauseOutcome.BlockPaused, Task.CompletedTask);
         }
 
         return (HelplineOrPauseOutcome.ContinueToWebFilter, Task.CompletedTask);

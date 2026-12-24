@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../api/models.dart';
+import '../providers/notification_levels_provider.dart' show kLockedNotificationCategories;
 
 /// Keep explicit delivery IDs separate from the legacy alert IDs persisted by
 /// earlier Parent builds. The alert ID still opens the alert's detail.
@@ -33,10 +34,13 @@ class NotificationPlan {
   /// Oldest first, so the newest delivery ends up on top.
   final List<NotificationDelivery> toShow;
 
-  /// Every fresh key, even those dropped by the display cap.
-  final List<String> remember;
+  /// Keep claim identity separate from stored sequence progress, even for
+  /// deliveries dropped by the display cap.
+  final List<NotificationDelivery> fresh;
 
-  const NotificationPlan({required this.toShow, required this.remember});
+  List<String> get remember => List.unmodifiable(fresh.map((delivery) => delivery.rememberKey));
+
+  const NotificationPlan({required this.toShow, required this.fresh});
 
   bool get isEmpty => toShow.isEmpty;
 }
@@ -52,6 +56,16 @@ bool hasGroupedDeliveryMetadata(Alert alert) =>
 /// New grouped alerts carry a sequence even when no notification was sent.
 /// Older alerts without delivery metadata keep one notification per alert.
 Iterable<NotificationDelivery> _deliveriesFor(Alert alert) sync* {
+  // Match shouldPush in services/api/src/lib/push/notify.ts (#889, #1010).
+  // An unrelated wake reads the whole unread page. These feed-only events
+  // must consume neither notification slots nor presentation history.
+  if (alert.severity == 'info' &&
+      (alert.category == 'device_restarted' ||
+          (alert.category == 'tamper' && alert.metadata['type'] == 'replaced'))) {
+    return;
+  }
+  // The API owns family-day expiry (#1602). Old servers may omit it.
+  if (alert.timeRequestExpired && alert.requestedScreenTimeMinutes != null) return;
   final metadata = alert.metadata;
   final history = metadata['pushDeliveries'];
   final latestId = _nonEmptyString(metadata['pushDeliveryId']);
@@ -150,6 +164,7 @@ NotificationPlan planNotifications({
   required List<Alert> alerts,
   required Set<String> alreadyShown,
   bool presentGroupedDeliveries = true,
+  bool Function(NotificationDelivery)? inAppOnly,
   int max = 5,
 }) {
   final fresh = <NotificationDelivery>[];
@@ -171,9 +186,26 @@ NotificationPlan planNotifications({
   }
   fresh.sort(_compareDeliveries);
 
-  final keep = fresh.length <= max ? fresh : fresh.sublist(fresh.length - max);
+  // In-app deliveries stay in history even after preferences change, but
+  // only eligible deliveries compete for the limited notification slots.
+  final eligible = inAppOnly == null ? fresh : fresh.where((item) => !inAppOnly(item)).toList();
+  final keep = eligible.length <= max ? eligible : _selectNotifications(eligible, max);
   return NotificationPlan(
     toShow: List.unmodifiable(keep),
-    remember: List.unmodifiable(fresh.map((delivery) => delivery.rememberKey)),
+    fresh: List.unmodifiable(fresh),
   );
+}
+
+/// Reserve slots for SOS, then other locked categories. Within each group
+/// take the newest first, but post the selected set in chronological order.
+List<NotificationDelivery> _selectNotifications(List<NotificationDelivery> eligible, int max) {
+  final newest = eligible.reversed;
+  final selected = newest
+      .where((d) => d.alert.category == 'sos')
+      .followedBy(newest.where((d) =>
+          d.alert.category != 'sos' && kLockedNotificationCategories.contains(d.alert.category)))
+      .followedBy(newest.where((d) => !kLockedNotificationCategories.contains(d.alert.category)))
+      .take(max)
+      .toSet();
+  return eligible.where(selected.contains).toList();
 }

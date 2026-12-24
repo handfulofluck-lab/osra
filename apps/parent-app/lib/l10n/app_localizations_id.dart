@@ -379,6 +379,59 @@ class AppLocalizationsId extends AppLocalizations {
   String get internet => 'Internet';
 
   @override
+  String get internetPausing => 'Menjeda internet…';
+
+  @override
+  String get internetResuming => 'Melanjutkan internet…';
+
+  @override
+  String get internetPauseConfirmed => 'Internet dijeda';
+
+  @override
+  String get internetResumeConfirmed => 'Internet dilanjutkan';
+
+  @override
+  String get internetPausePartial => 'Internet dijeda di sebagian perangkat';
+
+  @override
+  String get internetResumePartial =>
+      'Internet dilanjutkan di sebagian perangkat';
+
+  @override
+  String get internetPauseUnconfirmed => 'Jeda belum dikonfirmasi';
+
+  @override
+  String get internetResumeUnconfirmed => 'Pelanjutan belum dikonfirmasi';
+
+  @override
+  String get internetConfirmAll => 'Semua perangkat telah mengonfirmasi';
+
+  @override
+  String internetConfirmCount(int done, int total) {
+    return 'Dikonfirmasi di $done dari $total perangkat';
+  }
+
+  @override
+  String internetExcluded(String device) {
+    return '$device tidak disertakan';
+  }
+
+  @override
+  String internetUnavailable(String device) {
+    return '$device belum mengonfirmasi';
+  }
+
+  @override
+  String internetWaitingOn(String device) {
+    return 'Menunggu konfirmasi dari $device';
+  }
+
+  @override
+  String internetNotConfirmed(String device) {
+    return '$device tidak mengonfirmasi';
+  }
+
+  @override
   String pauseInternetTitle(String name) {
     return 'Jeda internet untuk $name?';
   }
@@ -392,8 +445,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get pauseInternetBody => 'Aplikasi edukasi tetap dapat digunakan.';
 
   @override
+  String get internetRetryPause =>
+      'Kirim ulang permintaan jeda ke semua perangkat';
+
+  @override
+  String get internetRetryResume =>
+      'Kirim ulang permintaan lanjutkan ke semua perangkat';
+
+  @override
   String get resumeInternetBody =>
-      'Semua aplikasi dan situs dapat digunakan kembali.';
+      'Aturan aplikasi dan situs yang tersimpan tetap berlaku.';
 
   @override
   String get pause => 'Jeda';
@@ -3766,6 +3827,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String alertDetailRecorded(String when) {
+    return 'Dicatat oleh OSRA $when';
+  }
+
+  @override
   String alertDeviceRestartedBodyMinutes(
       String device, String when, int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
@@ -4288,6 +4354,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Tautan pemasangan disalin untuk dibagikan.';
 
   @override
+  String get pairP05InstallShareText =>
+      'Buka tautan ini di perangkat anak untuk memasang OSRA Kids.';
+
+  @override
   String get pairP05SkipForNow => 'Lewati dulu';
 
   @override
@@ -4485,6 +4555,17 @@ class AppLocalizationsId extends AppLocalizations {
   String get privacyStorageIreland => 'Uni Eropa (Irlandia)';
 
   @override
+  String reportWindowDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hari',
+      one: '1 hari',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String privacyDays(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4599,6 +4680,39 @@ class AppLocalizationsId extends AppLocalizations {
   String homeDurationHoursMinutes(String hours, String minutes) {
     return '$hours $minutes';
   }
+
+  @override
+  String homeRecordedOfLimit(String used, String limit) {
+    return '$used tercatat · Batas $limit';
+  }
+
+  @override
+  String homeRecordedOnly(Object used) {
+    return '$used tercatat';
+  }
+
+  @override
+  String homeLimitOnly(Object limit) {
+    return 'Batas $limit';
+  }
+
+  @override
+  String homeRecordedNoLimit(Object used) {
+    return '$used tercatat · Tanpa batas hari ini';
+  }
+
+  @override
+  String get homeNoLimitToday => 'Tanpa batas hari ini';
+
+  @override
+  String get homeRecordedUnavailable =>
+      'Waktu tercatat hari ini belum tersedia.';
+
+  @override
+  String get homeNoDailyLimitSet => 'Belum ada batas harian';
+
+  @override
+  String get homeLimitUnavailable => 'Batas tidak tersedia saat ini';
 
   @override
   String homeTimeLeft(String duration) {
@@ -4846,6 +4960,60 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String insightsRingLeft(String minutes) {
     return 'Tersisa $minutes';
+  }
+
+  @override
+  String get insightsRecordedScreenTime => 'Durasi layar tercatat';
+
+  @override
+  String get insightsRecordedMayBeIncomplete =>
+      'Waktu tercatat mungkin belum lengkap atau berubah nanti.';
+
+  @override
+  String insightsRingRecordedOnly(String used) {
+    return '$used tercatat';
+  }
+
+  @override
+  String insightsRingLimitOnly(String limit) {
+    return 'Batas $limit';
+  }
+
+  @override
+  String get insightsAttributedToApps => 'Jumlah waktu aplikasi';
+
+  @override
+  String get insightsAttributedCenterCaption => 'semua aplikasi';
+
+  @override
+  String get insightsAppTimesMayDiffer =>
+      'Jumlah waktu aplikasi dapat melebihi atau kurang dari total tercatat.';
+
+  @override
+  String get insightsAppBreakdownUnavailable =>
+      'Rincian aplikasi tidak tersedia untuk periode ini';
+
+  @override
+  String insightsBreakdownHeaderA11y(String basis, String total) {
+    return '$basis, $total';
+  }
+
+  @override
+  String insightsAppShareA11y(String app, String amount, int pct) {
+    return '$app, $amount, $pct persen';
+  }
+
+  @override
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg) {
+    return 'Waktu tercatat · Tertinggi $peak · Rata-rata $avg/hari';
+  }
+
+  @override
+  String get insightsTrendDayList => 'Waktu tercatat per hari';
+
+  @override
+  String insightsTrendDayPointA11y(String date, String amount) {
+    return '$date, $amount tercatat';
   }
 
   @override
@@ -6530,4 +6698,20 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
+
+  @override
+  String get setupMonitoringInAppSearchOnNote =>
+      'Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchOffNote =>
+      'Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.';
+
+  @override
+  String get setupMonitoringInAppSearchLoading =>
+      'Memeriksa pengaturan saat ini…';
+
+  @override
+  String get setupMonitoringInAppSearchLoadFailed =>
+      'Tidak dapat memuat pengaturan pencarian saat ini.';
 }

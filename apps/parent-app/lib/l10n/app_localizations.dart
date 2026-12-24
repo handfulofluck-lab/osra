@@ -756,6 +756,90 @@ abstract class AppLocalizations {
   /// **'Internet'**
   String get internet;
 
+  /// No description provided for @internetPausing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pausing internet…'**
+  String get internetPausing;
+
+  /// No description provided for @internetResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming internet…'**
+  String get internetResuming;
+
+  /// No description provided for @internetPauseConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet paused'**
+  String get internetPauseConfirmed;
+
+  /// No description provided for @internetResumeConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet resumed'**
+  String get internetResumeConfirmed;
+
+  /// No description provided for @internetPausePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused on some devices'**
+  String get internetPausePartial;
+
+  /// No description provided for @internetResumePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumed on some devices'**
+  String get internetResumePartial;
+
+  /// No description provided for @internetPauseUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause not confirmed'**
+  String get internetPauseUnconfirmed;
+
+  /// No description provided for @internetResumeUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume not confirmed'**
+  String get internetResumeUnconfirmed;
+
+  /// No description provided for @internetConfirmAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed on all devices'**
+  String get internetConfirmAll;
+
+  /// No description provided for @internetConfirmCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed on {done} of {total} devices'**
+  String internetConfirmCount(int done, int total);
+
+  /// No description provided for @internetExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} is not included'**
+  String internetExcluded(String device);
+
+  /// No description provided for @internetUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} has not confirmed yet'**
+  String internetUnavailable(String device);
+
+  /// No description provided for @internetWaitingOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {device} to confirm'**
+  String internetWaitingOn(String device);
+
+  /// No description provided for @internetNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} did not confirm'**
+  String internetNotConfirmed(String device);
+
   /// No description provided for @pauseInternetTitle.
   ///
   /// In en, this message translates to:
@@ -774,10 +858,22 @@ abstract class AppLocalizations {
   /// **'Educational apps keep working.'**
   String get pauseInternetBody;
 
+  /// No description provided for @internetRetryPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Send pause to all devices again'**
+  String get internetRetryPause;
+
+  /// No description provided for @internetRetryResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Send resume to all devices again'**
+  String get internetRetryResume;
+
   /// No description provided for @resumeInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'All apps and sites work again.'**
+  /// **'Saved app and website rules still apply.'**
   String get resumeInternetBody;
 
   /// No description provided for @pause.
@@ -6156,6 +6252,12 @@ abstract class AppLocalizations {
   /// **'Sent {when}'**
   String alertDetailSent(String when);
 
+  /// Timestamp label for OSRA-recorded alerts, flagged messages, and searches where the timestamp is server recording time rather than original send time (#1575).
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded by OSRA {when}'**
+  String alertDetailRecorded(String when);
+
   /// No description provided for @alertDeviceRestartedBodyMinutes.
   ///
   /// In en, this message translates to:
@@ -6836,6 +6938,12 @@ abstract class AppLocalizations {
   /// **'Install link copied to share.'**
   String get pairP05InstallLinkCopied;
 
+  /// No description provided for @pairP05InstallShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link on the child\'s device to install OSRA Kids.'**
+  String get pairP05InstallShareText;
+
   /// No description provided for @pairP05SkipForNow.
   ///
   /// In en, this message translates to:
@@ -7142,6 +7250,12 @@ abstract class AppLocalizations {
   /// **'European Union (Ireland)'**
   String get privacyStorageIreland;
 
+  /// No description provided for @reportWindowDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String reportWindowDays(int count);
+
   /// No description provided for @privacyDays.
   ///
   /// In en, this message translates to:
@@ -7309,6 +7423,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours} {minutes}'**
   String homeDurationHoursMinutes(String hours, String minutes);
+
+  /// No description provided for @homeRecordedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · Limit {limit}'**
+  String homeRecordedOfLimit(String used, String limit);
+
+  /// No description provided for @homeRecordedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded'**
+  String homeRecordedOnly(Object used);
+
+  /// No description provided for @homeLimitOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {limit}'**
+  String homeLimitOnly(Object limit);
+
+  /// No description provided for @homeRecordedNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded · No limit today'**
+  String homeRecordedNoLimit(Object used);
+
+  /// No description provided for @homeNoLimitToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit today'**
+  String get homeNoLimitToday;
+
+  /// No description provided for @homeRecordedUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s recorded time isn\'t available yet.'**
+  String get homeRecordedUnavailable;
+
+  /// No description provided for @homeNoDailyLimitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit set'**
+  String get homeNoDailyLimitSet;
+
+  /// No description provided for @homeLimitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit not available right now'**
+  String get homeLimitUnavailable;
 
   /// No description provided for @homeTimeLeft.
   ///
@@ -7717,6 +7879,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{minutes} left'**
   String insightsRingLeft(String minutes);
+
+  /// No description provided for @insightsRecordedScreenTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded screen time'**
+  String get insightsRecordedScreenTime;
+
+  /// No description provided for @insightsRecordedMayBeIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time may be incomplete or change later.'**
+  String get insightsRecordedMayBeIncomplete;
+
+  /// No description provided for @insightsRingRecordedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} recorded'**
+  String insightsRingRecordedOnly(String used);
+
+  /// No description provided for @insightsRingLimitOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {limit}'**
+  String insightsRingLimitOnly(String limit);
+
+  /// No description provided for @insightsAttributedToApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Time attributed to apps'**
+  String get insightsAttributedToApps;
+
+  /// No description provided for @insightsAttributedCenterCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'across apps'**
+  String get insightsAttributedCenterCaption;
+
+  /// No description provided for @insightsAppTimesMayDiffer.
+  ///
+  /// In en, this message translates to:
+  /// **'App times can add up to more or less than the recorded total.'**
+  String get insightsAppTimesMayDiffer;
+
+  /// No description provided for @insightsAppBreakdownUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'App breakdown unavailable for this period'**
+  String get insightsAppBreakdownUnavailable;
+
+  /// No description provided for @insightsBreakdownHeaderA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{basis}, {total}'**
+  String insightsBreakdownHeaderA11y(String basis, String total);
+
+  /// No description provided for @insightsAppShareA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{app}, {amount}, {pct} percent'**
+  String insightsAppShareA11y(String app, String amount, int pct);
+
+  /// No description provided for @insightsTrendRecordedPeakAndAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time · Highest {peak} · Average {avg} a day'**
+  String insightsTrendRecordedPeakAndAvg(String peak, String avg);
+
+  /// No description provided for @insightsTrendDayList.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded time by day'**
+  String get insightsTrendDayList;
+
+  /// No description provided for @insightsTrendDayPointA11y.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {amount} recorded'**
+  String insightsTrendDayPointA11y(String date, String amount);
 
   /// No description provided for @insightsCategoriesTitle.
   ///
@@ -10345,6 +10585,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Before time zone update'**
   String get usageArchiveTailLabel;
+
+  /// Setup disclosure state line when socialMonitoring.in_app_search is ON for the loaded child profile (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'On for this profile. You can change this any time in Social monitoring.'**
+  String get setupMonitoringInAppSearchOnNote;
+
+  /// Setup disclosure state line when socialMonitoring.in_app_search is OFF or unset for the loaded child profile (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Off for this profile. You can change this any time in Social monitoring.'**
+  String get setupMonitoringInAppSearchOffNote;
+
+  /// Neutral loading line on the setup search disclosure while the child's ruleset is loading or refreshing (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking current setting…'**
+  String get setupMonitoringInAppSearchLoading;
+
+  /// Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882).
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the current search setting.'**
+  String get setupMonitoringInAppSearchLoadFailed;
 }
 
 class _AppLocalizationsDelegate

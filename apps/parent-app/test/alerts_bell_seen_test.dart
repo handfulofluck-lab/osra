@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -6,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -258,6 +261,27 @@ void main() {
         ),
         1,
       );
+    });
+
+    test('an old seen-state write cannot recreate state after a generation change', () async {
+      final store = SessionTokenStore();
+      final started = Completer<void>();
+      final preferences = Completer<SharedPreferences>();
+      final notifier = AlertsSeenNotifier(
+        tokenStore: store,
+        preferencesLoader: () {
+          if (!started.isCompleted) started.complete();
+          return preferences.future;
+        },
+      );
+      final pending = notifier.markAcknowledged('account-a-alert');
+      await started.future;
+      store.advanceGeneration();
+      final prefs = await SharedPreferences.getInstance();
+      preferences.complete(prefs);
+      await pending;
+      await notifier.markAcknowledged('late-account-a-alert');
+      expect(prefs.getString(kAlertsSeenStateKey), isNull);
     });
   });
 }
