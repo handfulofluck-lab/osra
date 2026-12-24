@@ -16,6 +16,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/time_entry.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../settings/notification_levels_screen.dart' show NotificationLevelsScreen;
@@ -386,11 +387,6 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     );
   }
 
-  String _clockLabel(DateTime ts) {
-    final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(ts.toLocal()));
-    return ltrIsolate(clock);
-  }
-
   String _levelLabel(AppLocalizations l10n, P14AlertLevel level) {
     return switch (level) {
       P14AlertLevel.urgent => l10n.p14LevelUrgent,
@@ -429,7 +425,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     }
     final level = p14LevelForSeverity(alert.severity);
     final ts = alert.effectiveTimestamp;
-    final clock = ts == null ? null : _clockLabel(ts);
+    final clock = ts == null ? null : phoneClockLabel(context, ts);
     final day = _dayLabel(context, alertLocalDayKey(alert));
     return _P14AlertRowCard(
       key: ValueKey('p14-row-${alert.id}'),

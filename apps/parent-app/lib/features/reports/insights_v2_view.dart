@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/time_entry.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import 'insights_sections.dart';
 
@@ -1998,7 +1999,7 @@ class _TimelineEntryRow extends StatelessWidget {
     final title = insightsTimelineItemTitle(l10n, item);
     final timeLabel = item.ts == null
         ? null
-        : '${DateFormat.MMMd(locale).format(item.ts!.toLocal())} · ${DateFormat.Hm(locale).format(item.ts!.toLocal())}';
+        : '${DateFormat.MMMd(locale).format(item.ts!.toLocal())} · ${phoneClockLabel(context, item.ts!)}';
     final targetRoute = insightsTimelineRoute(childId, item);
     final navigable = targetRoute != null;
 

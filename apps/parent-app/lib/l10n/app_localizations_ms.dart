@@ -6933,7 +6933,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
 
   @override
-  String get insightsTimeByAppTitle => 'Masa mengikut aplikasi dan kategori';
+  String get insightsTimeByAppTitle => 'Masa mengikut apl dan kategori';
 
   @override
   String insightsLatest(String item) {

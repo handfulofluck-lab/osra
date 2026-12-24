@@ -1,4 +1,3 @@
-import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/reports/insights_sections.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
@@ -9,11 +8,11 @@ import 'package:familyshield_parent/widgets/time_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// UI/UX Bureau, 24 Dec 2026 (#2168): what the whole app shows in one way.
+/// UI/UX Bureau, 24 Dec 2026 (#2168): what the pages show in one way. Times follow the phone (#1613).
 void main() {
-  Future<BuildContext> pump(WidgetTester tester, Locale locale, Widget child, {double textScale = 1}) async {
-    // A phone that is set to a 12-hour clock.
-    tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
+  Future<BuildContext> pump(WidgetTester tester, Locale locale, Widget child,
+      {double textScale = 1, bool use24 = false}) async {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pumpWidget(MaterialApp(
@@ -21,22 +20,26 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: AppTheme.light,
-      builder: osraAppBuilder,
       home: Scaffold(body: child),
     ));
     await tester.pumpAndSettle();
     return tester.element(find.byType(Scaffold));
   }
 
-  for (final locale in AppLocalizations.supportedLocales) {
-    testWidgets('$locale: a time is 24-hour on the page and in its dialog, also on a 12-hour phone', (tester) async {
-      final context = await pump(tester, locale, const SizedBox());
-      // Indonesian writes a time with a dot.
-      final mark = locale.languageCode == 'id' ? '.' : ':';
-      expect(displayTimeOnPhoneClock(context, const TimeOfDay(hour: 21, minute: 5)), '21${mark}05');
-      expect(displayTimeOnPhoneClock(context, const TimeOfDay(hour: 7, minute: 0)), '07${mark}00');
-      expect(usesMeridiem(context), isFalse);
-    });
+  // Without the invisible direction marks and with a plain space.
+  String plain(String label) => label.replaceAll(RegExp('[\u2066-\u2069]'), '').replaceAll('\u00A0', ' ');
+
+  for (final use24 in [false, true]) {
+    for (final locale in AppLocalizations.supportedLocales) {
+      testWidgets('$locale: an alert shows its time in the same clock as a rule, 24-hour phone: $use24', (tester) async {
+        final context = await pump(tester, locale, const SizedBox(), use24: use24);
+        final alert = plain(phoneClockLabel(context, DateTime(2026, 12, 24, 21, 5)));
+        expect(alert, displayTimeOnPhoneClock(context, const TimeOfDay(hour: 21, minute: 5)));
+        if (use24) expect(alert, matches(r'^21[:.]05$'));
+        if (!use24 && locale.languageCode == 'en') expect(alert, '9:05 PM');
+        if (!use24 && locale.languageCode == 'ar') expect(alert, '9:05 م');
+      });
+    }
   }
 
   testWidgets('a rising chart line is not turned around in Arabic', (tester) async {

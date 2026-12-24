@@ -6,6 +6,7 @@ import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/l10n/app_copy.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
@@ -249,6 +250,8 @@ Future<CaseResult> runScreenCase(
     if (text.contains('overflowed by')) return;
     result.broken.add('error: ${text.split('\n').first}');
   };
+  // English, Arabic and Urdu show a phone with a 12-hour clock, the others one with 24 hours.
+  tester.platformDispatcher.alwaysUse24HourFormatTestValue = !const {'en', 'ar', 'ur'}.contains(language);
   try {
     driver.resize(screenCase.open == null ? size.height : _tallPage);
     final container = ProviderContainer(
@@ -282,7 +285,10 @@ Future<CaseResult> runScreenCase(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
-            builder: osraAppBuilder,
+            builder: (context, child) {
+              AppCopy.set(AppLocalizations.of(context));
+              return child!;
+            },
           ),
         ),
       ),

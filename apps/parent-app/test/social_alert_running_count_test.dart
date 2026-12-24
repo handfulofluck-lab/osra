@@ -195,12 +195,12 @@ void main() {
       expect(find.textContaining('1 concerning message on'), findsOneWidget);
       // #1735: these alerts carry no direction, so the line is the neutral one, not "From".
       expect(find.text('Chat with ${firstStrongIsolate('Alex Smith')}'), findsOneWidget);
-      expect(find.text('Latest ${ltrIsolate('09:05')}'), findsOneWidget);
+      expect(find.text('Latest ${firstStrongIsolate('9:05\u00A0AM')}'), findsOneWidget);
 
       // Plural (other) with unknown-contact fallback + separate latest line
       expect(find.textContaining('4 concerning messages on'), findsOneWidget);
       expect(find.text('Chat with an unknown contact'), findsOneWidget);
-      expect(find.text('Latest ${ltrIsolate('09:15')}'), findsOneWidget);
+      expect(find.text('Latest ${firstStrongIsolate('9:15\u00A0AM')}'), findsOneWidget);
       expect(find.text('+2 new'), findsOneWidget);
 
       // The title is never cut; contact line enforces maxLines 2 + ellipsis (UI/UX 7117829072); latest line is unconstrained.
@@ -429,7 +429,7 @@ void main() {
       expect(find.byKey(const ValueKey('alert-card-alert-social-1')), findsOneWidget);
       expect(find.textContaining('4 concerning messages on'), findsOneWidget);
       expect(find.text('Chat with ${firstStrongIsolate('Samira')}'), findsOneWidget);
-      expect(find.textContaining('09:15'), findsOneWidget);
+      expect(find.textContaining('9:15\u00A0AM'), findsOneWidget);
       expect(find.byKey(const ValueKey('alert-new-since-alert-social-1')), findsOneWidget);
       expect(find.text('+2 new'), findsOneWidget);
       expect(

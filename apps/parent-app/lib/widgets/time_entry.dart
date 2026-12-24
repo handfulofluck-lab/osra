@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/digits.dart';
+import '../core/ltr_isolate.dart';
 
 /// #771 / #1613: the time a parent types is read in the three digit families the Bureaus accept —
 /// Western `0–9`, Arabic-Indic `٠–٩` and Extended Arabic-Indic `۰–۹` — in whichever clock the phone uses.
@@ -11,7 +12,7 @@ import '../core/digits.dart';
 /// exposes no parse hook, so the entry is ours. Every word comes from [MaterialLocalizations], which is
 /// already translated for every locale the app ships — this widget adds no strings of its own.
 ///
-/// The app sets a 24-hour clock for every page (`osraAppBuilder`, #2168). Without it: 12-hour with AM/PM when
+/// The clock follows the phone, as Claude (UI/UX Bureau, `7526…`) asked: 12-hour with AM/PM when
 /// `MediaQuery.alwaysUse24HourFormat` is false, 24-hour otherwise. The stored value stays `HH:mm`.
 Future<TimeOfDay?> showOsraTimeEntry(
   BuildContext context, {
@@ -34,6 +35,16 @@ bool usesMeridiem(BuildContext context) {
       .timeOfDayFormat(alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
   return format == TimeOfDayFormat.h_colon_mm_space_a ||
       format == TimeOfDayFormat.a_space_h_colon_mm;
+}
+
+/// The time of [at] in the phone's own clock (#1613), for a row of text: Western digits, never broken
+/// before AM/PM, and in its own reading direction (Arabic `10:05 م`, Latin `10:05 PM`).
+String phoneClockLabel(BuildContext context, DateTime at) {
+  final time = MaterialLocalizations.of(context).formatTimeOfDay(
+    TimeOfDay.fromDateTime(at.toLocal()),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return firstStrongIsolate(normalizeDigits(time).replaceAll(' ', '\u00A0'));
 }
 
 class _TimeEntryDialog extends StatefulWidget {

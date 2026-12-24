@@ -138,7 +138,7 @@ void main() {
     }
     // The SOS is from yesterday and no day heading stands above it.
     final time = tester.widget<Text>(find.byKey(const ValueKey('p14-time-sos'))).data!;
-    expect(time.replaceAll(RegExp('[\u2066-\u2069]'), ''), 'Yesterday, 13:00');
+    expect(time.replaceAll(RegExp('[\u2066-\u2069]'), ''), 'Yesterday, 1:00\u00A0PM');
     expect(find.widgetWithText(FilledButton, 'Allow'), findsOneWidget);
   });
 

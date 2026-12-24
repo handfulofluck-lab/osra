@@ -15,6 +15,7 @@ import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
+import '../../widgets/time_entry.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
@@ -2054,7 +2055,7 @@ class AlertTile extends ConsumerWidget {
       final latestAt = alert.effectiveTimestamp;
       final latestClock = latestAt == null
           ? ''
-          : ltrIsolate(normalizeDigits(DateFormat('HH:mm', 'en').format(latestAt.toLocal())));
+          : phoneClockLabel(context, latestAt);
       socialLatestLine = latestClock.isEmpty
           ? null
           : l10n.socialAlertLatestAtFor(alert, latestClock);
@@ -2070,11 +2071,8 @@ class AlertTile extends ConsumerWidget {
                   forceDate: alert.timeRequestExpired,
                 )
               : firstStrongIsolate(
-                  normalizeDigits(
-                    DateFormat.MMMd(context.localeName)
-                        .add_Hm()
-                        .format(alert.createdAt!.toLocal()),
-                  ),
+                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
+                  '${phoneClockLabel(context, alert.createdAt!)}',
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked

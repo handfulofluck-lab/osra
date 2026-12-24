@@ -572,7 +572,7 @@ void main() {
     }
   });
 
-  // Mutant: removing `normalizeDigits(...)` from `AlertTile`'s `DateFormat.MMMd().add_Hm()`
+  // Mutant: removing `normalizeDigits(...)` from `AlertTile`'s `DateFormat.MMMd()`
   // in `child_detail_screen.dart` renders Arabic-Indic digits (`\u0660-\u0669`) in the
   // Requests card subtitle and fails this test.
   testWidgets('P-14 Requests subtitle in Arabic uses Western digits only (no Arabic-Indic digits)', (tester) async {
@@ -616,7 +616,7 @@ void main() {
         .join('\n');
     expect(RegExp(r'[\u0660-\u0669]').hasMatch(allTexts), isFalse,
         reason: 'Found Arabic-Indic digits in P-14 Requests Arabic view:\n$allTexts');
-    expect(RegExp(r'\d{2}:\d{2}').hasMatch(allTexts), isTrue);
+    expect(RegExp(r'\d{1,2}:\d{2}').hasMatch(allTexts), isTrue);
     // Mutant: using `ltrIsolate` (`\u2066`) instead of `firstStrongIsolate` (`\u2068`)
     // flips Arabic day/month order visually ("نوفمبر 13:25 27") and fails this check.
     expect(allTexts.contains('\u206827 نوفمبر'), isTrue,

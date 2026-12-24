@@ -44,8 +44,8 @@ TimeOfDay parseTime(String value, TimeOfDay fallback) {
 
 String formatTime(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-/// A time is shown in the clock of the page: 24-hour in the app (`osraAppBuilder`, #2168), 12-hour with
-/// AM/PM only where a page is drawn without it (#1613). Always with Western digits, because the
+/// #1613 (Claude, UI/UX Bureau, 22:05 UAE): a time is *shown* in the phone's own clock — 12-hour with
+/// AM/PM where the phone is set that way, 24-hour otherwise — and always with Western digits, because the
 /// Arabic localizations format with Arabic-Indic numerals and the product shows `0–9` everywhere.
 String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => normalizeDigits(
       MaterialLocalizations.of(context)
