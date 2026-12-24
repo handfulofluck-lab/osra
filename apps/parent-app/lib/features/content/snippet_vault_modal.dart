@@ -119,6 +119,7 @@ class SnippetVaultModal extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: l10n.close,
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
               ),

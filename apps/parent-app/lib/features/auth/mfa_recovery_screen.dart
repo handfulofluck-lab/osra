@@ -111,6 +111,7 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
                   labelText: label,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                   suffixIcon: IconButton(
+                    tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
                     icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
                     onPressed: () => setState(() => _obscured = !_obscured),
                   ),

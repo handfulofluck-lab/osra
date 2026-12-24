@@ -96,6 +96,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
                 labelText: label,
                 border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
+                  tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
                   icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
                   onPressed: () => setState(() => _obscured = !_obscured),
                 ),
