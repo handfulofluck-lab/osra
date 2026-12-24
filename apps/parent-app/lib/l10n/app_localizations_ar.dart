@@ -7077,6 +7077,55 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحميل إعداد البحث الحالي.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'المرحلة $number من $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'الحساب';
+
+  @override
+  String get setupStageChild => 'الطفل';
+
+  @override
+  String get setupStagePhone => 'هاتف الطفل';
+
+  @override
+  String get setupStageFinish => 'الإنهاء';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'الآن إلى هاتف $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'الآن إلى هاتف الطفل';
+
+  @override
+  String get setupPhoneStep1 => 'ثبّت تطبيق أسرة للأطفال.';
+
+  @override
+  String get setupPhoneStep2 => 'اتبع خطواته واسمح بما يطلبه.';
+
+  @override
+  String get setupPhoneStep3 => 'عندما يطلب الرمز، امسح هذا الرمز أو أدخله.';
+
+  @override
+  String get setupCodeRenews =>
+      'يتجدد هذا الرمز تلقائيًا ما دامت هذه الصفحة مفتوحة.';
+
+  @override
+  String get setupOpeningNext => 'جارٍ فتح الخطوة التالية…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'هاتف $child محمي';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'هاتف الطفل محمي';
+
+  @override
   String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
 
   @override

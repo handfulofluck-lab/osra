@@ -15,6 +15,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import '../../widgets/layout_helpers.dart';
 import '../rules/rules_editor_screen.dart' show formatTime, kNoLimitMinutes, parseTime;
 import '../rules/screen_time_today.dart';
@@ -555,7 +556,9 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(l10n.setupRoutineTitle)),
-        body: SafeArea(child: body),
+        body: SafeArea(
+          child: widget.wizard ? SetupStages(stage: SetupStage.child, child: body) : body,
+        ),
       ),
     );
   }

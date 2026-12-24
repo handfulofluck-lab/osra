@@ -1834,6 +1834,47 @@
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "setupStageLine": "Peringkat {number} daripada {total}: {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Akaun",
+  "setupStageChild": "Anak",
+  "setupStagePhone": "Telefon anak",
+  "setupStageFinish": "Selesai",
+  "setupPickUpPhone": "Sekarang ambil telefon {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Sekarang ambil telefon anak",
+  "setupPhoneStep1": "Pasang OSRA Kids.",
+  "setupPhoneStep2": "Ikuti langkahnya dan benarkan apa yang diminta.",
+  "setupPhoneStep3": "Apabila kod diminta, imbas atau taip kod ini.",
+  "setupCodeRenews": "Kod ini diperbaharui sendiri selagi halaman ini dibuka.",
+  "setupOpeningNext": "Membuka langkah seterusnya…",
+  "setupPhoneProtected": "Telefon {child} dilindungi",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Telefon anak dilindungi",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
   "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
   "rulesDaysValue": "{days}: {value}",

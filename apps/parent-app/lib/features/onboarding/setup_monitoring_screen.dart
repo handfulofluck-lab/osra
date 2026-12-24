@@ -13,6 +13,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_app_catalog.dart';
 import '../social/social_screen.dart' show socialAppIcon;
@@ -505,7 +506,9 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
           onPressed: _saving ? null : _backToPair,
         ),
       ),
-      body: ListView(
+      body: SetupStages(
+        stage: SetupStage.finish,
+        child: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
           Text(l10n.setupMonitoringTitle,
@@ -542,6 +545,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
               data: (report) => _appList(report, childId),
             ),
         ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(

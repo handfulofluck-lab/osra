@@ -215,6 +215,39 @@ void main() {
       expect(container.read(authProvider).parent?.needsEmailVerification, isFalse);
     });
 
+    Future<void> leaveAndReturn(WidgetTester tester) async {
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('coming back after confirming moves on without a tap', (tester) async {
+      await pump(tester, familyMeSequence: [
+        familyMe(verified: false, required: true),
+        familyMe(verified: true, required: true),
+      ]);
+      await leaveAndReturn(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(VerifyEmailScreen)));
+      expect(container.read(authProvider).parent?.needsEmailVerification, isFalse);
+    });
+
+    testWidgets('coming back without confirming says nothing and keeps the button', (tester) async {
+      final api = await pump(tester, familyMeSequence: [familyMe(verified: false, required: true)]);
+      final before = api.requests.where((r) => r.path == '/v1/family/me').length;
+      await leaveAndReturn(tester);
+      expect(api.requests.where((r) => r.path == '/v1/family/me').length, before + 1);
+      expect(find.byKey(const ValueKey('verifyEmailNote')), findsNothing);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('verifyEmailCheck'))).onPressed, isNotNull);
+    });
+
     testWidgets('resend posts once and shows the same line whatever the server did', (tester) async {
       final api = await pump(tester, familyMeSequence: [familyMe(verified: false, required: true)]);
       await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));

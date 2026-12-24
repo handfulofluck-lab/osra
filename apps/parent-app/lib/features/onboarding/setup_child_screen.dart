@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
 import '../children/birth_date_field.dart';
@@ -203,6 +204,8 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // #1363: the hardware/gesture back must not leave a half-set-up account with nowhere to go.
         canPop: false,
         child: SafeArea(
+        child: SetupStages(
+        stage: SetupStage.child,
         child: family.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => _LoadFailed(
@@ -221,6 +224,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             }
             return _buildForm(context, l10n);
           },
+        ),
         ),
         ),
       ),
