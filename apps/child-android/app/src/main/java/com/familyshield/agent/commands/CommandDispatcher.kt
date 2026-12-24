@@ -376,7 +376,7 @@ class CommandDispatcher @Inject constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.reset_code_title))
                 .setContentText(context.getString(R.string.reset_code_notification_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -635,7 +635,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -675,7 +675,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.notification_wind_down_title))
                 .setContentText(
                     context.resources.getQuantityString(R.plurals.notification_wind_down_text, minutes, minutes),

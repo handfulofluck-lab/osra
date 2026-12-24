@@ -390,6 +390,21 @@ variable "email_from" {
   default     = ""
 }
 
+variable "signup_allowed" {
+  description = "Who may create an account (SIGNUP_ALLOWED_SHA256): \"open\", or up to 100 SHA-256 digests of the allowed e-mail addresses (trimmed, lower case), separated by commas. Empty = not set, which leaves sign-up open; production MUST set it."
+  type        = string
+  default     = ""
+
+  validation {
+    # Entry by entry: Terraform's regex engine refuses one pattern for the whole list (over 1,000 repeats).
+    condition = contains(["", "open"], var.signup_allowed) || (
+      length(split(",", var.signup_allowed)) <= 100 &&
+      alltrue([for d in split(",", var.signup_allowed) : can(regex("^[0-9a-f]{64}$", d))])
+    )
+    error_message = "signup_allowed must be \"open\" or 1 to 100 SHA-256 digests (64 lower-case hex characters), separated by commas without spaces."
+  }
+}
+
 variable "audit_logs_enabled" {
   description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
@@ -569,4 +584,10 @@ variable "ai_engine" {
     )
     error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
   }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
 }
