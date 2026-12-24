@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
@@ -144,10 +145,14 @@ void main() {
         'parent_last_session_identity_v1', 'http://testserver|par-1|fam-1');
   }
 
-  Future<void> pumpApp(WidgetTester tester, FakeApiClient api) async {
+  Future<void> pumpApp(WidgetTester tester, FakeApiClient api,
+      {bool p04AddChild = false}) async {
     await tester.pumpWidget(SessionScope(
       controller: SessionScopeController(tokenStore: api.sessionTokenStore),
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        if (p04AddChild) p04AddChildEnabledProvider.overrideWithValue(true),
+      ],
       child: const FamilyShieldApp(),
     ));
     await flush(tester);
@@ -355,6 +360,37 @@ void main() {
       await waitFor(tester, find.byType(SetupPairScreen));
       expect(currentPath(), '/setup/pair');
       expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('#1290: the first child added on the P-04 form gets the daily routine step before pairing',
+        (tester) async {
+      // Mutant: hand the new child to the "already existed" path. The wizard then opens pairing, and the
+      // server's default 3 h daily limit starts without the parent ever seeing it.
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+      });
+      await restoreMarkedSession();
+      final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
+      await pumpApp(tester, api, p04AddChild: true);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('p04ChildName')));
+      await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
+      await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), '12');
+      final guardian = find.byType(CheckboxListTile).first;
+      await scrollTo(tester, guardian);
+      await tester.tap(guardian);
+      await flush(tester, frames: 4);
+      final add = find.byKey(const ValueKey('p04Submit'));
+      await scrollTo(tester, add);
+      await tester.tap(add);
+      await flush(tester);
+
+      expect(api.calls('POST', '/v1/family/children'), hasLength(1));
+      await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+      expect(currentPath(), '/setup/routine');
       await unmount(tester);
     });
 
