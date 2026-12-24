@@ -664,8 +664,10 @@ class _InsightsLimitRingsSection extends StatelessWidget {
               );
 
               // With no finite daily target there is nothing for a ring to
-              // measure, so both the ring and its spacer go (#1968).
-              if (!hasFiniteLimit) {
+              // measure, so both the ring and its spacer go (#1968). At or over
+              // the limit it would be a full neutral circle, which reads as
+              // "fine" beside the red app rings, so the text stands alone (#2122).
+              if (!hasFiniteLimit || daily.usedMinutes >= effectiveLimit) {
                 return details;
               }
 
@@ -743,6 +745,7 @@ class _AppLimitRingTile extends StatelessWidget {
         ring.limitMinutes > 0 ? ring.usedMinutes / ring.limitMinutes : 0.0;
     final pct = limitRingPercent(ring.usedMinutes, ring.limitMinutes);
     final color = limitRingColor(tokens, ring.usedMinutes, ring.limitMinutes);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     return ConstrainedBox(
       key: ValueKey('appLimitRing-${ring.packageId}'),
@@ -761,21 +764,25 @@ class _AppLimitRingTile extends StatelessWidget {
                 strokeWidth: isIos ? 6 : 5,
                 layeredHalo: isIos,
               ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpace.xs),
-                    child: Text(
-                      l10n.insightsSharePercent(pct),
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              // Enlarged text would touch the ring; the line beside it already
+              // reads "used of limit" (#2122).
+              child: largeText
+                  ? null
+                  : Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.xs),
+                        child: Text(
+                          l10n.insightsSharePercent(pct),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(color: color, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
           const SizedBox(width: AppSpace.sm),

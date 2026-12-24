@@ -24,6 +24,8 @@ import 'fake_api_client.dart';
 /// - `limitRingPercent` without the 79 cap, or without the 99 cap: "percent label".
 /// - Screen time without `amountValid`, without `rulesKnown`, without `bonusHistoryKnown`: the
 ///   matching "Screen time:" test.
+/// - The daily ring drawn at or over the limit: "the daily ring in Insights".
+/// - The percent drawn at 200 % text: "left out of the ring only when text is enlarged".
 /// - Screen time using `stNoLimitSet` for a rest-of-today grant: "the same family".
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -380,6 +382,54 @@ void main() {
             findsOneWidget,
           );
         }
+      });
+    }
+
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('percent label is left out of the ring only when text is enlarged, x$scale',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final l10n = await pump(
+          tester,
+          const ReportsScreen(childId: 'child-1'),
+          apps: const [
+            {
+              'packageId': 'app.0',
+              'name': 'App 0',
+              'category': 'video',
+              'usedMinutes': 95,
+              'limitMinutes': 60,
+            },
+          ],
+        );
+        Finder inTile(String text) => find.descendant(
+              of: find.byKey(const ValueKey('appLimitRing-app.0')),
+              matching: find.text(text),
+            );
+        expect(inTile(l10n.insightsSharePercent(158)),
+            scale == 1.0 ? findsOneWidget : findsNothing);
+        expect(inTile(l10n.insightsRingUsedOfLimit('1 h 35 min', '1 h')),
+            findsOneWidget,
+            reason: 'the figures stay readable beside the ring');
+      });
+    }
+  });
+
+  // UI/UX review of #2122: a full neutral circle beside red app rings reads as "fine".
+  group('the daily ring in Insights (#2122)', () {
+    for (final (used, shown) in const [(1, true), (119, true), (120, false), (285, false)]) {
+      testWidgets('$used of 120 minutes ${shown ? 'has' : 'has no'} ring',
+          (tester) async {
+        final l10n = await pump(
+            tester, const ReportsScreen(childId: 'child-1'), used: used);
+        expect(find.byKey(const ValueKey('dailyLimitRing')),
+            shown ? findsOneWidget : findsNothing);
+        expect(
+            find.text(l10n.insightsRingRecordedOnly(
+                formatScreenMinutes(l10n, used))),
+            findsOneWidget);
+        expect(find.text(l10n.insightsRingLimitOnly('2 h')), findsOneWidget);
       });
     }
   });

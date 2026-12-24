@@ -504,20 +504,21 @@ void main() {
         final l10n = await pumpInsightsView(
           tester,
           dailyRing: const InsightsDailyLimitRing(
-            usedMinutes: 45,
+            // Nothing used yet: at or over the limit the ring is left out (#2122).
+            usedMinutes: 0,
             limitMinutes: 1,
             bonusMinutes: 0,
             effectiveLimitMinutes: 1,
           ),
           trend: const [
             InsightsTrendPoint(day: '2026-12-16', minutes: 45, limitMinutes: 1),
-            InsightsTrendPoint(day: '2026-12-17', minutes: 45, limitMinutes: 1),
+            InsightsTrendPoint(day: '2026-12-17', minutes: 0, limitMinutes: 1),
           ],
         );
 
         final dailyRingFinder = find.byKey(const ValueKey('dailyLimitRing'));
         expect(dailyRingFinder, findsOneWidget);
-        expect(ringPainterIn(tester, dailyRingFinder).progress, closeTo(45.0, 1e-6));
+        expect(ringPainterIn(tester, dailyRingFinder).progress, 0.0);
         expect(
           find.text(l10n.insightsRingLimitOnly(formatInsightsDuration(l10n, 1))),
           findsOneWidget,
