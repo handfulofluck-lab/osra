@@ -271,6 +271,30 @@ export type PhoneSetupNoticeResult =
   | typeof AWAIT_REPORT
   | typeof SETUP_WINDOW_OPEN;
 
+/**
+ * #2167 (Ahmed, 8043026597): after setup was completed the parent must not read a title about setup, nor "after 30
+ * minutes". The type is the server's own, because the phone sends the same one before and after the first setup.
+ * `missing` is what the server checked, never the phone's list.
+ */
+function permissionMissingNotice(
+  input: RaiseAlertInput,
+  metadata: Record<string, unknown> | undefined,
+  missing: readonly string[],
+): RaiseAlertInput {
+  const childName = input.childName?.trim() ?? "";
+  const steps = missing.map((grant) => grant.replaceAll("_", " ")).join(", ");
+  const whose = childName ? `${childName}'s phone` : "your child's phone";
+  return {
+    ...input,
+    title: "A permission is missing",
+    body: `OSRA needs this on ${whose}: ${steps}. Open OSRA Kids on that phone to allow it.`,
+    metadata: { ...metadata, type: "permission_missing", missing: [...missing] },
+    ...(childName
+      ? { bodyKey: "alertBodyPermissionMissing" as const, params: { childName, steps } }
+      : { bodyKey: "alertBodyTamper" as const, params: {} }),
+  };
+}
+
 /** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
 export async function alertMissingPermissionsFromReport(
   device: SetupTransitionDevice,
@@ -287,8 +311,8 @@ export async function alertMissingPermissionsFromReport(
     deviceId: device.id,
     severity: "warning",
     category: "tamper",
-    title: "Phone setup needs attention",
-    body: "Some required permissions are still missing on this device.",
+    title: "A permission is missing",
+    body: "Some required permissions are missing on this device.",
     metadata: { type: "setup_incomplete_permissions" },
     childName: device.child.displayName,
   }, now, "capability-report");
@@ -362,7 +386,7 @@ export async function raisePhoneSetupNotice(
       const noticeMetadata = reportedMissing
         ? { ...input.metadata, missingGrants: missing.join(", ") }
         : input.metadata;
-      const localizedInput = localizedSetupNotice(input, noticeMetadata);
+      const localizedInput = permissionMissingNotice(input, noticeMetadata, missing);
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
@@ -378,7 +402,7 @@ export async function raisePhoneSetupNotice(
             title: localizedInput.title,
             body: localizedInput.body,
             metadata: {
-              ...noticeMetadata,
+              ...localizedInput.metadata,
               bodyKey: localizedInput.bodyKey,
               bodyParams: localizedInput.params,
               ...nextPushDelivery(metadataObject(existing.metadata), nowIso),
@@ -397,7 +421,7 @@ export async function raisePhoneSetupNotice(
         ...localizedInput,
         dedupeKey: sharedKey,
         heldDuringSetup: false,
-        metadata: { ...noticeMetadata, ...nextPushDelivery(null, nowIso) },
+        metadata: { ...localizedInput.metadata, ...nextPushDelivery(null, nowIso) },
       }, tx);
       return { ...stored, upgrade: true };
     });

@@ -5784,8 +5784,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids bir telefonda güncellendi.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel OSRA\'ya yeniden bağlandı ve eski kaydı kaldırıldı. Bunu siz yapmadıysanız çocuğunuzun cihazlarını kontrol edin.';
   }
 
   @override
@@ -6184,6 +6184,48 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Bu telefon OSRA Kids\'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids\'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
+
+  @override
+  String get alertTitlePermissionMissing => 'Bir izin eksik';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA\'nın $childName adlı çocuğunuzun telefonunda şuna ihtiyacı var: $steps. İzin vermek için o telefonda OSRA Kids\'i açın.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'Telefon bir OSRA ekranını engelledi';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapattı. O telefonda OSRA Kids\'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Bir cihaz yeniden bağlandı';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'OSRA\'nın bir bölümü bilgisayarda başlatılamadı';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'OSRA\'nın bir bölümü bilgisayarda başlatılamadı. Bir kilit veya sınır etkinse ve bu durum devam ederse OSRA, korumayı sürdürmek için bilgisayarı kilitler.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA bilgisayarı kilitledi';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Bir kilit veya sınır etkinken OSRA\'nın bir bölümü bilgisayarda çalışmayı durdurdu, bu yüzden OSRA bilgisayarı kilitledi. Bu durum kendiliğinden veya biri kapattığında olabilir.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Bir kilit veya sınır bilgisayara kaydedilemedi';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA geçerli kilidi veya sınırı bilgisayara kaydedemedi. Kilit veya sınır hâlâ uygulanıyor ve OSRA kaydetmeyi denemeye devam ediyor.';
 
   @override
   String get changePasswordMenu => 'Şifreyi değiştir';

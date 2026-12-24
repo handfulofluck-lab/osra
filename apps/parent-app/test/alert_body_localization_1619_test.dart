@@ -53,6 +53,11 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLocationDisabled',
   'alertBodyLocationRestored',
   'alertBodyDeviceReplaced',
+  'alertBodyPermissionMissing',
+  'alertBodyPhoneBlockedScreen',
+  'alertBodyComputerPartNotStarted',
+  'alertBodyComputerLocked',
+  'alertBodyRestrictionNotSaved',
   'alertBodyVpnDetected',
   'alertBodyAppFirstUsed',
   'alertBodyAppFirstUsedNoName',
@@ -93,7 +98,7 @@ void main() {
         },
       );
 
-  test('all 39 #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
+  test('all #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
     for (final code in kSupportedLanguageCodes) {
       final raw = File('lib/l10n/app_$code.arb').readAsStringSync();
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -179,7 +184,8 @@ void main() {
       final l10n = catalogs[code]!;
       final rOut = formatGeneralAlertBody(replaced, l10n: l10n, localeName: code);
       expect(rOut, contains('\u2066Pixel 9\u2069'), reason: '$code replaced newModel LRI');
-      expect(rOut, contains('\u2066Redmi Note 13\u2069'), reason: '$code replaced replacedModel LRI');
+      // #2167: the same phone paired again, so the older name would only make it look like two phones.
+      expect(rOut, isNot(contains('Redmi Note 13')), reason: '$code names one phone');
       expect(rOut, isNot('SERVER ENGLISH BODY'));
 
       final sOut = formatGeneralAlertBody(silent, l10n: l10n, localeName: code);
@@ -204,6 +210,7 @@ void main() {
   test('missing required params on parameterized #1619 keys fail closed on non-English locales (zero English leak)', () {
     const missingCases = <(String, String)>[
       ('tamper', 'alertBodyDeviceReplaced'),
+      ('tamper', 'alertBodyPermissionMissing'),
       ('tamper', 'alertBodyDeviceSilent'),
       ('geofence', 'alertBodyGeofenceEnter'),
       ('geofence', 'alertBodyGeofenceExit'),
