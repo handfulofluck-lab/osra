@@ -114,9 +114,11 @@ final class ScreenModelTests: XCTestCase {
         for language in MenuText.languages {
             for (name, notice, status) in [("locked", ScreenNotice(.locked), SosStatus.idle),
                                            ("bedtime", ScreenNotice(.bedtime, until: "07:00"), .idle),
+                                           ("bedtime-12-hours", ScreenNotice(.bedtime, until: "07:00"), .idle),
                                            ("locked-sos-waiting", ScreenNotice(.locked), SosStatus(.waiting))] {
                 let panel = LockPanel(notice: notice, status: status, wasCancelled: false,
-                                      text: MenuText(language: language)) { _ in }
+                                      text: MenuText(language: language,
+                                                     hours: name == "bedtime-12-hours" ? .oneToTwelve : .zeroToTwentyThree)) { _ in }
                     .frame(width: 1280, height: 800)
                     .background(SosPanel.background)
                 let image = try XCTUnwrap(ImageRenderer(content: panel).cgImage, language)
