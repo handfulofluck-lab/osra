@@ -322,6 +322,18 @@ class EmergencyScreensInstrumentedTest {
         }
     }
 
+    /** What the service itself can read now: the panel is active, and no window of an app is listed. */
+    private fun onlyPanelInSight(): Boolean {
+        var only = false
+        instrumentation.runOnMainSync {
+            val service = service()
+            if (android.os.Build.VERSION.SDK_INT >= 33) service.clearCache()
+            val named = service.windows.mapNotNull { it.root?.packageName?.toString() }
+            only = service.rootInActiveWindow?.packageName == "com.android.systemui" && named.all { it == "com.android.systemui" }
+        }
+        return only
+    }
+
     private fun panelInFront() = "NotificationShade" in EscapeTestSupport.focusSummary(instrumentation)
 
     private fun lockStarted(sinceMs: Long) =
@@ -350,7 +362,7 @@ class EmergencyScreensInstrumentedTest {
                 },
                 panelOpen = {
                     // The panel covers the dialer before the service looks for the first time. From then on it looks by itself.
-                    assertTrue(inFront("the panel is open"), eventually { panelInFront() })
+                    assertTrue(inFront("only the panel is in sight"), eventually { onlyPanelInSight() })
                     val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
                     instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
