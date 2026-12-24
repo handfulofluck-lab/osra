@@ -26,7 +26,8 @@ public sealed class ServicePauseProxyTests : IDisposable
     private readonly Alerts _api;
     private readonly WebFilterProxy _filter;
     private readonly X509Certificate2 _site = Certificate("localhost");
-    private readonly X509Certificate2 _root;
+    // Signs in memory only. The agent's own root, loaded from its file, has a key that the proxy cannot read.
+    private readonly X509Certificate2 _root = SelfSigned("OSRA pause test", authority: true);
     private readonly TcpListener _server = new(IPAddress.Loopback, 0);
     private int _version;
 
@@ -36,8 +37,6 @@ public sealed class ServicePauseProxyTests : IDisposable
         _store = new LocalRuleStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalRuleStore>.Instance,
             Path.Combine(_dir, "agent.db"), Path.Combine(_dir, "status.json"));
         _api = new Alerts(config);
-        // The computer's own kind of root, made in a temp folder and installed nowhere.
-        _root = HttpsInterception.LoadOrGenerate(Path.Combine(_dir, "root.pfx"));
         _filter = new WebFilterProxy(_log, _store, _api, config);
         _server.Start();
     }
@@ -188,12 +187,18 @@ public sealed class ServicePauseProxyTests : IDisposable
         return text.ToString();
     }
 
-    private static X509Certificate2 Certificate(string name)
+    private static X509Certificate2 SelfSigned(string name, bool authority)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(authority, false, 0, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+    }
+
+    private static X509Certificate2 Certificate(string name)
+    {
+        using var made = SelfSigned(name, authority: false);
         // Windows cannot serve TLS with a key that only lives in memory.
         return new X509Certificate2(made.Export(X509ContentType.Pfx), (string?)null, X509KeyStorageFlags.Exportable);
     }
