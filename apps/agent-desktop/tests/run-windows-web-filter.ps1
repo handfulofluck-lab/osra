@@ -113,6 +113,23 @@ function Invoke-AsChild([string]$Command, [string]$Name) {
     return [string](Get-Content "$LogDir\$Name.out.txt" -Raw)
 }
 
+# Whether a program in the child's account may listen on port 53, for UDP and TCP.
+function Get-PortTry([string]$Address, [string]$Name) {
+    $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('listen', $Address, '0') $Name
+    if (-not $process.WaitForExit(60000)) { throw "$Name did not finish" }
+    return ([string](Get-Content "$LogDir\$Name.out.txt" -Raw)).Trim()
+}
+function Assert-PortKept([string]$When, [string]$Name) {
+    foreach ($address in '127.0.0.1', '0.0.0.0') {
+        $try = Get-PortTry $address "$Name-$address"
+        Assert-Ok "${When}, child: a program cannot take port 53 on $address ($try)" ($try -match '^udp=(?!taken)\w+ tcp=(?!taken)\w+$')
+    }
+}
+function Assert-PortFree([string]$When, [string]$Name) {
+    $try = Get-PortTry '127.0.0.1' $Name
+    Assert-Ok "${When}, child: port 53 is free ($try)" ($try -eq 'udp=taken tcp=taken')
+}
+
 # Keeps the filter busy from the child's account for a minute and returns the counts.
 function Invoke-Flood([string]$Kind) {
     $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('flood', $Kind, '60', $blocked, $outside) "flood-$Kind"
@@ -232,6 +249,21 @@ try {
     Write-Host "Windows' own definition of the encrypted DNS policy:`n$doh"
     Assert-Ok 'Windows knows the policy value DoHPolicy' ($doh -match 'DoHPolicy')
 
+    # The firewall rule by itself: it lets one program through, and that only in the account that made the rule.
+    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
+    $own = "$share\probe\WebFilterProbe.exe"
+    Write-Host "Port 53 before OSRA: $(@(Get-NetUDPEndpoint -LocalPort 53 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName)" }) -join ', ')"
+    Assert-PortFree 'before' 'port-before'
+    $rule = Start-Process $own @('rule', '300') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\rule.out.txt" -RedirectStandardError "$LogDir\rule.err.txt"
+    $started.Add($rule)
+    Assert-Ok 'the firewall rule alone is in place' ((Wait-Until 30 { [string](Get-Content "$LogDir\rule.out.txt" -Raw) -match 'rule=True' }) -gt 0)
+    Assert-Ok 'rule: the same program in the same account reaches a DNS server' ((& $own ask $outside $open) -eq 'answer=True')
+    Assert-Ok 'rule: another program does not' ((& $probe ask $outside $open) -eq 'answer=False')
+    $ask = Start-AsChild $own @('ask', $outside, $open) 'ask-rule'
+    Assert-Ok "rule: the same program in the child's account does not" ($ask.WaitForExit(60000) -and (Get-Content "$LogDir\ask-rule.out.txt" -Raw) -match 'answer=False')
+    & taskkill.exe /F /PID $rule.Id | Out-Null
+    Assert-Ok 'rule: it ends with the program that made it' ((Wait-Until 10 { (& $probe ask $outside $open) -eq 'answer=True' }) -gt 0)
+
     # Settings of the family's own, which must survive everything. The child still has the old filter's proxy.
     New-Item -Force -Path $chromePolicy | Out-Null
     Set-ItemProperty $chromePolicy HomepageLocation 'https://family.example'
@@ -272,6 +304,7 @@ try {
     Assert-Ok 'child: encrypted DNS on port 853 is closed too' ((Invoke-AsChild $tcp.Replace('PORT', '853') 'direct-dot') -match 'refused')
     Assert-Ok 'child: an ordinary connection still works' ((Invoke-AsChild $tcp.Replace('PORT', '443') 'direct-https') -match 'connected')
     Assert-Ok 'SafeSearch: Google answers from its SafeSearch host' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -contains 'forcesafesearch.google.com')
+    Assert-PortKept 'filter on' 'port-on'
     $took = Wait-Until 90 { (Get-ChildProxy) -eq 0 }
     Assert-Ok "the old filter's proxy is gone from the child's account ($took s)" ($took -gt 0)
     Assert-Ok "a proxy that is not OSRA's stays" ((Get-ItemProperty "HKCU:\$internet").ProxyServer -eq 'proxy.school.example:8080')
@@ -279,7 +312,6 @@ try {
     # The clean-up of the first filter's certificate reads entries that the child can write.
     $roots = 'Software\Microsoft\SystemCertificates\Root\Certificates'
     $target = 'HKEY_LOCAL_MACHINE\SOFTWARE\OsraLinkTarget'
-    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
     [Microsoft.Win32.Registry]::SetValue($target, 'Blob', (New-StoredCertificate), [Microsoft.Win32.RegistryValueKind]::Binary)
     $link = Start-AsChild "$share\probe\WebFilterProbe.exe" @('link', "$roots\AA01", '\Registry\Machine\SOFTWARE\OsraLinkTarget') 'link'
     if (-not $link.WaitForExit(60000)) { throw 'The link was not made in time' }
@@ -319,6 +351,8 @@ try {
     Assert-Ok 'child: questions without a pause do not open the blocked site' ($counts.sent -gt 100000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
     $counts = Invoke-Flood 'names'
     Assert-Ok 'child: names far longer than DNS allows do not open the blocked site' ($counts.sent -gt 10000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
+    $counts = Invoke-Flood 'busy'
+    Assert-Ok 'child: a program that takes the whole processor does not open the blocked site' ($counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 10)
     Assert-Ok 'the filter answers at once afterwards' ((Wait-Until 10 { Test-Blocked $blocked }) -gt 0)
     Assert-Ok 'the service kept running' ((Get-Service4).ProcessId -eq $serviceBefore)
     $gaveUp = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $floodStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'The web filter cannot run' })
@@ -334,6 +368,7 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
     Assert-Ok 'stopped: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-stopped') -match '\d+\.\d+\.\d+\.\d+')
     Assert-Ok 'stopped: browsers still use the computer''s DNS' ((Get-ItemProperty $chromePolicy).DnsOverHttpsMode -eq 'off')
+    Assert-PortKept 'stopped' 'port-stopped'
     Write-Rules 'blocked.example'
     Start-Service $serviceName
     Assert-Ok 'the filter is on again' ((Wait-Until 60 { Test-Blocked 'blocked.example' }) -gt 0)
@@ -343,6 +378,20 @@ try {
         Assert-Ok "child: $($browser.Name) opens the same site once the parent allows it ($took s)" ($took -gt 0)
         Close-Browser $browser
     }
+
+    # --- 4b. A program that may take port 53, such as another DNS server, was there first ------------------------
+    Stop-Service $serviceName
+    $holdStart = Get-Date
+    $holder = Start-Process $probe @('listen', '127.0.0.1', '300') -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\holder.out.txt" -RedirectStandardError "$LogDir\holder.err.txt"
+    $started.Add($holder)
+    Assert-Ok "port taken: an administrator's program holds it" ((Wait-Until 30 { [string](Get-Content "$LogDir\holder.out.txt" -Raw) -match 'udp=taken tcp=taken' }) -gt 0)
+    Start-Service $serviceName
+    $took = Wait-Until 30 { @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $holdStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Port 53 is already in use by: .*WebFilterProbe' }).Count -gt 0 }
+    Assert-Ok "port taken: the service's log names that program ($took s)" ($took -gt 0)
+    Assert-Ok 'port taken: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    & taskkill.exe /F /PID $holder.Id | Out-Null
+    $took = Wait-Until 90 { Test-Blocked 'blocked.example' }
+    Assert-Ok "port free again: the filter comes on by itself ($took s)" ($took -gt 0)
 
     # --- 5. A crash. Nothing of OSRA runs, and Windows is not told anything ----------------------
     Stop-Service $serviceName
@@ -360,6 +409,7 @@ try {
     $firstAnswer = [math]::Round($watch.Elapsed.TotalSeconds, 1)
     Assert-Ok "plan running, process killed: the first name resolves at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
     Assert-Ok 'and OSRA was not running yet' ((Get-Service4).State -ne 'Running')
+    Assert-PortKept 'after a crash' 'port-crash'
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "Windows starts OSRA again and the filter is back, before any clean-up ($took s)" ($took -gt 0 -and $took -lt 40)
 
@@ -375,6 +425,7 @@ try {
     Assert-Ok 'plan paused: both sites resolve while OSRA runs' ((Test-Unfiltered) -and (Get-Service4).State -eq 'Running')
     Assert-Ok 'plan paused: Google is not sent to SafeSearch' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -notcontains 'forcesafesearch.google.com')
     Assert-Ok 'plan paused, child: a program can ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-paused') -match '\d+\.\d+\.\d+\.\d+')
+    Assert-PortFree 'plan paused' 'port-paused'
     Stop-Service $serviceName
     Assert-Ok 'plan paused, service stopped: both sites resolve' (Test-Unfiltered)
     Start-Service $serviceName
@@ -398,12 +449,39 @@ try {
     $took = Wait-Until 60 { Test-Blocked $blocked }
     Assert-Ok "the plan runs again and so does the filter ($took s)" ($took -gt 0)
 
+    # --- 5c. Windows' own connection sharing, where this machine has a second connection for it ----------------
+    # It has a DNS service of its own. When Windows refuses here, it stays a hand check.
+    $sharing = @()
+    try {
+        $manager = New-Object -ComObject HNetCfg.HNetShare
+        $outer = (Get-NetAdapter -InterfaceIndex $connection).InterfaceGuid
+        $inner = Get-NetAdapter -IncludeHidden | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceGuid -ne $outer -and $_.Name -like 'vEthernet*' } | Select-Object -First 1
+        if (-not $inner) { throw 'no second connection' }
+        foreach ($entry in @(@($outer, 0), @($inner.InterfaceGuid, 1))) {
+            $found = @($manager.EnumEveryConnection) | Where-Object { $manager.NetConnectionProps.Invoke($_).Guid -eq $entry[0] } | Select-Object -First 1
+            if (-not $found) { throw 'Windows does not list the connection' }
+            $configuration = $manager.INetSharingConfigurationForINetConnection.Invoke($found)
+            $configuration.EnableSharing($entry[1])
+            $sharing += $configuration
+        }
+        Start-Sleep -Seconds 15
+        Write-Host "Port 53 with sharing on: $(@(Get-NetUDPEndpoint -LocalPort 53 | ForEach-Object { "$($_.LocalAddress) $((Get-Process -Id $_.OwningProcess).ProcessName)" }) -join ', ')"
+        Assert-Ok 'connection sharing: the filter stays on' (Test-Blocked $blocked)
+        Restart-Service $serviceName
+        Assert-Ok 'connection sharing: the filter also starts with it on' ((Wait-Until 90 { Test-Blocked $blocked }) -gt 0)
+    } catch {
+        Write-Host "NOT TESTED: connection sharing ($($_.Exception.Message))"
+    } finally {
+        foreach ($configuration in $sharing) { $configuration.DisableSharing() }
+    }
+
     # --- 6. Removal right after a crash ---------------------------------------------------------
     & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\web-uninstall.log")
     Assert-Ok 'removed: the service is gone' ($null -eq (Get-Service4))
     Assert-Ok 'removed: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     Assert-Ok 'removed: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-removed') -match '\d+\.\d+\.\d+\.\d+')
+    Assert-PortFree 'removed' 'port-removed'
     $after = Get-Settings
     Assert-Ok 'removed: every DNS and browser setting is as it was' ($after -eq $before)
     if ($after -ne $before) { Write-Host "Settings after:`n$after" }

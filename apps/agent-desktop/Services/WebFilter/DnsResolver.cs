@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace FamilyShield.Agent.Services;
 
@@ -37,6 +38,7 @@ internal sealed class DnsResolver : IDnsServer
     private readonly ILogger _log;
     private readonly int _port;
     private readonly Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>> _exchange;
+    private readonly Func<(TimeSpan Idle, TimeSpan Own)> _processor;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _waiting = new(MaxWaitingQuestions);
     private readonly SemaphoreSlim _waitingForOsra = new(8); // so the rules and the alerts still get through
@@ -51,7 +53,8 @@ internal sealed class DnsResolver : IDnsServer
         Action<DnsDecision, string> observe,
         ILogger log,
         int port = 53,
-        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
+        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null,
+        Func<(TimeSpan Idle, TimeSpan Own)>? processor = null)
     {
         _table = table;
         _upstreams = upstreams;
@@ -59,6 +62,7 @@ internal sealed class DnsResolver : IDnsServer
         _log = log;
         _port = port;
         _exchange = exchange ?? Exchange;
+        _processor = processor ?? Processor;
     }
 
     internal int BoundPort => _boundPort;
@@ -81,25 +85,31 @@ internal sealed class DnsResolver : IDnsServer
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             Dispose();
+            if (ex is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse or SocketError.AccessDenied })
+                _log.LogWarning("Port {Port} is already in use by: {Programs}", _port, PortHolders.Names(_port));
             throw;
         }
     }
 
-    public bool Probe(TimeSpan timeout)
+    public bool Probe(TimeSpan timeout) => ProbeAt(_boundPort, timeout);
+
+    internal bool ProbeAt(int port, TimeSpan timeout)
     {
         try
         {
             // A plain blocking socket: it must work when the thread pool is what has stopped.
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            socket.Connect(IPAddress.Loopback, _boundPort);
+            socket.Connect(IPAddress.Loopback, port);
             var query = DnsMessage.Query(Random.Shared.Next(ushort.MaxValue), ProbeName, DnsMessage.TypeA);
             var buffer = new byte[512];
             var before = Interlocked.Read(ref _received);
             var asked = 0;
-            for (var watch = Stopwatch.StartNew(); watch.Elapsed < timeout;)
+            var load = _processor();
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed < timeout)
             {
                 socket.ReceiveTimeout = (int)Math.Clamp((timeout - watch.Elapsed).TotalMilliseconds, 1, 250);
                 socket.Send(query);
@@ -116,13 +126,35 @@ internal sealed class DnsResolver : IDnsServer
                 }
             }
             // Busy is not broken: it took other questions meanwhile, more than the ones from here.
-            return Interlocked.Read(ref _received) - before > asked;
+            return Interlocked.Read(ref _received) - before > asked || HadNoTurn(load, watch.Elapsed);
         }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// True when other programs kept the whole processor busy, so that this one hardly ran. Then the missing answer says
+    /// nothing about the resolver. One that hangs in a loop uses the processor itself, and does not count.
+    /// </summary>
+    private bool HadNoTurn((TimeSpan Idle, TimeSpan Own) before, TimeSpan elapsed)
+    {
+        var now = _processor();
+        return now.Idle - before.Idle < elapsed * Environment.ProcessorCount * 0.05 && now.Own - before.Own < elapsed * 0.5;
+    }
+
+    private static (TimeSpan Idle, TimeSpan Own) Processor()
+    {
+        using var me = Process.GetCurrentProcess();
+        // Unknown counts as idle, so the filter then opens as before.
+        return (GetSystemTimes(out var idle, out _, out _) ? TimeSpan.FromTicks(idle) : TimeSpan.FromTicks(DateTime.UtcNow.Ticks * Environment.ProcessorCount),
+            me.TotalProcessorTime);
+    }
+
+    /// <summary>Each in units of 100 nanoseconds, added up over all processors.</summary>
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
     /// <summary>One question, one answer; null when it is not a question at all, or when too many wait already.</summary>
     internal async Task<byte[]?> AnswerAsync(byte[] query, bool tcp, CancellationToken ct)

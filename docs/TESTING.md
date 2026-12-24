@@ -970,7 +970,13 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - a changed DNS list is put right, and the first filter's old proxy setting is cleaned while another proxy stays;
 - the first filter's certificate is removed from the child's account; other entries beside it are left alone, and 20,000 of
   them don't delay the filter;
-- four kinds of very many DNS questions from the child's account, one minute each: the blocked site stays closed;
+- four kinds of very many DNS questions from the child's account, and a program that takes the whole processor, one minute
+  each: the blocked site stays closed;
+- port 53 belongs to the service: a program in the child's account cannot take it while the filter runs, is stopped or has
+  crashed, and can again when the plan is paused or OSRA is removed. When an administrator's program has it, websites open,
+  the service's log names the program, and the filter comes on by itself afterwards;
+- the firewall rule lets only the service through, and only in its own account;
+- Windows' connection sharing, only where the machine has a second connection; the log says `NOT TESTED` otherwise;
 - a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;
 - the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
   after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
@@ -978,7 +984,7 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
 Not covered there, so a hand check on Windows 11 before the first family: a home router, Wi-Fi changes and sleep, a
-network with IPv6 DNS, and a work VPN.
+network with IPv6 DNS, a work VPN, a VPN made in Windows' own settings from the child's account, and Mobile hotspot.
 
 One more hand check, on a disposable computer: end `OSRA.Service.exe` four times (`taskkill /F`), each time after Windows has
 started it again. After the fourth it stays off. Websites open, unfiltered, and within 30 to 35 minutes the parent gets

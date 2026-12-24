@@ -24,7 +24,7 @@ A filter for the whole computer sits in the path of everything the family does o
    allowed sites included (#617); then helplines are open; then allowed, blocked and category sites; then SafeSearch and YouTube Restricted Mode.
 2. **Every connection's DNS list becomes** `127.0.0.1, up to three of the network's own servers, 1.1.1.1, 8.8.8.8`
    (and the same for IPv6). When the resolver is gone, Windows goes on to the next server by itself.
-3. **A Windows Filtering Platform rule closes ports 53 and 853** for every program but `OSRA.Service.exe`. The rule is in
+3. **A Windows Filtering Platform rule closes ports 53 and 853** for every program but `OSRA.Service.exe` in the service's own account. The rule is in
    a dynamic session, so Windows deletes it when the process ends, however it ends.
 4. **Together, 2 and 3 are the crash plan.** No code has to run after a crash. A watchdog thread also takes the rule away
    when the resolver stops answering while the process lives on.
@@ -51,6 +51,13 @@ A filter for the whole computer sits in the path of everything the family does o
     32 connections of its own, and OSRA's server has 8 places of its own. A name longer than DNS allows (255 bytes) is no
     question and gets no answer.
 
+13. **Port 53 on this computer is kept for the service** by a second, lasting rule: programs of ordinary accounts cannot
+    listen on it, also while the service is stopped, has crashed or has not started yet. Services and administrators can.
+    It closes no connection, so it cannot take the internet away, and it goes with the browser policies (8). When another
+    program has the port all the same, the service's log names it.
+14. **A missing answer counts only when the resolver had its turn.** While other programs keep the whole processor busy and
+    the service hardly runs, the filter stays. A resolver that hangs, or loops, still opens the computer.
+
 ## Alternatives considered
 
 | Alternative | Why rejected |
@@ -59,6 +66,7 @@ A filter for the whole computer sits in the path of everything the family does o
 | `127.0.0.1` alone in the DNS list | A crash takes the internet away until the service is back |
 | Rules in Windows Defender Firewall | They stay after a crash, and there a block always beats an allow, so OSRA itself would be blocked |
 | A kernel driver | More control, but a driver to sign and support, and a fault can stop the whole computer |
+| Another 127.x.x.x address when 127.0.0.1 is taken | A program that listens on all addresses closes those too |
 | The hosts file | No categories, no pause, no wildcard; other tools write it too |
 
 ## Consequences

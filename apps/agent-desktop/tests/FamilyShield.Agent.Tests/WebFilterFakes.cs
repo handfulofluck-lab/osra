@@ -102,6 +102,11 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
 {
     public bool Active { get; set; }
     public Exception? Fails { get; set; }
+    public bool PortReserved { get; private set; }
+
+    public void ReservePort() => PortReserved = true;
+
+    public void FreePort() => PortReserved = false;
 
     public void Apply()
     {
