@@ -200,7 +200,6 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.w600,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               )
             else

@@ -26,6 +26,7 @@ import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
@@ -489,7 +490,7 @@ class _OverviewTab extends ConsumerWidget {
               if (compact || !_titleFitsTopBar(context, child, canEdit: canEditChild)) Card(
                 key: const ValueKey('overviewNameCard'),
                 child: ListTile(
-                  leading: CircleAvatar(child: Text(child.initials)),
+                  leading: isLargeText(context) ? null : CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
                   subtitle: Text(childBornText(context, child)),
                   trailing: canEditChild ? _EditBirthDateButton(child: child) : null,
@@ -550,9 +551,9 @@ class _OverviewTab extends ConsumerWidget {
             // of pushing the standalone /child/:id/social route.
             Card(
               child: ListTile(
-                leading: const Icon(Icons.forum_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
                 title: Text(l10n.socialMonitoringTitle),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: isLargeText(context) ? null : const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
               ),
             ),
@@ -566,10 +567,10 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
-                leading: const Icon(Icons.verified_user_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
-                trailing: const Icon(Icons.arrow_forward, size: 18),
+                trailing: isLargeText(context) ? null : const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
@@ -866,8 +867,6 @@ class _DeviceDeliverySummary extends ConsumerWidget {
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             // Issue #231: a device-side refusal arrives as an ack, so this card is often the only
             // place the parent ever sees why the command did not take effect.
