@@ -51,36 +51,44 @@ public enum PinUnlock {
 }
 
 #if os(iOS)
-/// The quiet row below SOS, and the PIN screen it opens.
+/// The quiet row below SOS.
 struct PinUnlockSection: View {
-    @State private var offered = false
-    @State private var asking = false
+    let open: () -> Void
 
     var body: some View {
         Section {
-            if offered {
-                Button(L10n.tr("pin_parent")) { asking = true }
-                    .accessibilityIdentifier(A11yID.pinUnlock)
-            }
+            Button(L10n.tr("pin_parent"), action: open)
+                .accessibilityIdentifier(A11yID.pinUnlock)
         }
-        // A Lock can start or end while this screen is open.
-        .task {
-            while !Task.isCancelled {
-                offered = PinUnlock.isOffered
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+    }
+}
+
+/// Keeps `offered` right and opens the PIN screen. It sits on the whole form: SwiftUI runs no task for a section
+/// without rows, so the row could never bring itself back.
+struct PinUnlockHost: ViewModifier {
+    @Binding var offered: Bool
+    @Binding var asking: Bool
+
+    func body(content: Content) -> some View {
+        content
+            // A Lock can start or end while this screen is open.
+            .task {
+                while !Task.isCancelled {
+                    offered = PinUnlock.isOffered
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                }
             }
-        }
-        .sheet(isPresented: $asking) {
-            NavigationStack {
-                PinGateView(title: L10n.tr("pin_parent")) {
-                    Task {
-                        if await PinUnlock.unlock() { asking = false }
-                        offered = PinUnlock.isOffered
-                        await CommandDrainer.drainNow() // tells the server, when there is a connection
+            .sheet(isPresented: $asking) {
+                NavigationStack {
+                    PinGateView(title: L10n.tr("pin_parent")) {
+                        Task {
+                            if await PinUnlock.unlock() { asking = false }
+                            offered = PinUnlock.isOffered
+                            await CommandDrainer.drainNow() // tells the server, when there is a connection
+                        }
                     }
                 }
             }
-        }
     }
 }
 #endif

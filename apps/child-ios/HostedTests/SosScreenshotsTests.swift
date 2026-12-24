@@ -49,7 +49,7 @@ final class SosScreenshotsTests: XCTestCase {
         let home = NavigationStack {
             Form {
                 SosHomeSection(sos: SosController()) {}
-                PinUnlockSection()
+                PinUnlockSection {}
                 Section(header: Text(L10n.tr("pair_section_title"))) {
                     Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 }

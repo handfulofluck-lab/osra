@@ -5,7 +5,7 @@ import XCTest
 /// XCUITest driver runs the same script in English and in Arabic.
 final class A11yIDTests: XCTestCase {
 
-    private static let views = ["PairingView.swift", "PairingCodeField.swift", "ParentPinViews.swift", "AppGroupsView.swift", "RingView.swift", "SosView.swift"]
+    private static let views = ["PairingView.swift", "PairingCodeField.swift", "ParentPinViews.swift", "AppGroupsView.swift", "RingView.swift", "SosView.swift", "PinUnlock.swift"]
     /// A control starts a line as `Button(`, `Button {`, `Menu(` and so on. Both call shapes count, so a control
     /// written with a `label:` closure is seen too.
     private static let controlPattern = try! NSRegularExpression(

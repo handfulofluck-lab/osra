@@ -126,6 +126,9 @@ public struct AgentRootView: View {
     @State private var showRepair = false
     @State private var pinConfigured = ParentPinStore.isConfigured
     @State private var askingRepairPin = false
+    /// #2024: something is on that the parent PIN can end.
+    @State private var pinUnlockOffered = PinUnlock.isOffered
+    @State private var askingUnlockPin = false
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
@@ -165,7 +168,7 @@ public struct AgentRootView: View {
                                 sos.start()
                                 showSos = true
                             }
-                            PinUnlockSection()
+                            if pinUnlockOffered { PinUnlockSection { askingUnlockPin = true } }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -276,6 +279,7 @@ public struct AgentRootView: View {
                             }
                         }
                         .navigationTitle(L10n.tr("status_title"))
+                        .modifier(PinUnlockHost(offered: $pinUnlockOffered, asking: $askingUnlockPin))
                         .sheet(isPresented: $askingRepairPin) {
                             NavigationStack {
                                 PinGateView(title: L10n.tr("repair_title")) {
