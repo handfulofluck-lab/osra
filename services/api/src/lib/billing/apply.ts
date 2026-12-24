@@ -2,18 +2,20 @@ import {
   grantEntitlement,
   isGranting,
   isRevoking,
+  refundEntitlement,
   revokeEntitlement,
   type EntitlementSource,
   type EntitlementState,
   type RowSeen,
 } from "../entitlement.js";
+import { AppStoreUnavailable } from "./apple.js";
 import { PlayUnavailable, PurchaseRejected, type PlayClient, type VerifiedPurchase } from "./google.js";
 
 export type BillingLog = (event: string, fields?: Record<string, unknown>) => void;
 
 /** Why the store gave no answer, for a log. Never the error's own text: it can carry what was sent. */
 export function storeFailureReason(err: unknown): string {
-  return err instanceof PlayUnavailable || err instanceof PurchaseRejected ? err.reason.split(":")[0] : "error";
+  return err instanceof PlayUnavailable || err instanceof AppStoreUnavailable || err instanceof PurchaseRejected ? err.reason.split(":")[0] : "error";
 }
 
 /**
@@ -87,4 +89,20 @@ export async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedP
   } catch (err) {
     log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, reason: storeFailureReason(err) });
   }
+}
+
+/** Remember the refund, and end the plan unless an earlier period than the running one was refunded. */
+export function refundAppStorePurchase(purchase: VerifiedPurchase, at: string, cause = "app_store_refund", ifStill?: RowSeen): Promise<string | null> {
+  return refundEntitlement({
+    source: "app_store",
+    productId: purchase.productId,
+    expiresAt: purchase.expiryTime,
+    autoRenews: false,
+    storeRef: purchase.storeRef,
+    periodRef: purchase.periodRef,
+    periodStart: purchase.periodStart,
+    effectiveAt: at,
+    cause,
+    ifStill,
+  });
 }

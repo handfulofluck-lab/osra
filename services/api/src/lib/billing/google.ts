@@ -28,6 +28,8 @@ export interface VerifiedPurchase {
   periodRef?: string;
   /** When that period began, in ISO form. Always given together with `periodRef`. */
   periodStart?: string;
+  /** When the store refunded it, in ms. Only for `refunded`, and only when the store says it (Apple). */
+  refundedAt?: number;
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;

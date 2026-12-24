@@ -900,7 +900,7 @@ checks it with AWS and lets that one role act as one service account, for one ho
 only. A missing setting or a refusal at any step answers 503 and changes no plan.
 
 App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
-pinned Apple root, the bundle id and the app id; the server holds no Apple credential and makes no call to
+pinned Apple root, the bundle id and the app id; this needs no Apple credential and no call to
 Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
 which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
 purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
@@ -926,7 +926,8 @@ reference: there is no lifetime plan. When eligibility ends,
 premium enforcement; the response still reports the store's expiry. A premium route answers exactly
 `402 { error: "plan_required" }`.
 
-**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google about a purchase that
+**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google, and with
+`APPLE_RECHECK_ENABLED=true` and a key it asks Apple, about a purchase that
 should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
 day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
 later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
@@ -934,7 +935,8 @@ a paid period whose notice was lost is not found this way, because no check is d
 The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
 answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
 this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a
-row, and it is refused unless its hash equals the row's.
+row, and it is refused unless its hash equals the row's. Apple's answer counts only through the signed transaction
+and renewal inside it, and only for the purchase asked about. One store being down does not hold up the other.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

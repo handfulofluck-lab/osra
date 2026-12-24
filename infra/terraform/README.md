@@ -346,6 +346,14 @@ prove it arrives; staging then gets no notices.
 **4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
 server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
 
+Asking Apple again about a purchase (#815) also needs an **In-App Purchase key** (Users and Access, Integrations,
+In-App Purchase; Account Holder or Admin). Apple names no way to limit it to the sandbox, to one app or to reading, so
+treat it as opening live purchases:
+- **Production:** only the closed exit holds it. `check-production-taskdef.mjs` refuses it on the API.
+- **Staging:** its own key, only until the first real sale. **Revoke that key before then.**
+- **To revoke:** the same page, Revoke Key. Account Holder or Admin. It cannot be undone; make a new key instead.
+- The key file downloads once. Never send it through chat, the repo or a log.
+
 **5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
 With one missing, that store's routes answer 503 and everything else works.
 
