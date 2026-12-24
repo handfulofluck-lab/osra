@@ -162,8 +162,8 @@ export default {
     lede: "Open this page on the phone or tablet your child uses.",
     steps: [
       { title: "Install the app", text: "Get OSRA Kids from the store below." },
-      { title: "Scan the code", text: "Open OSRA Kids, tap Scan QR code and point the camera at the code in the OSRA app on the parent's phone." },
-      { title: "Allow the device", text: "On the parent's phone, check that it names this device and tap Allow." },
+      { title: "Scan the code", text: 'Open OSRA Kids, tap "Scan QR code" and point the camera at the code in the OSRA app on the parent\'s phone. Then tap "Confirm and pair".' },
+      { title: "Allow the device", text: 'On the parent\'s phone, check that it names this device and tap "Allow".' },
     ],
     link: "Read the full guide",
   },
