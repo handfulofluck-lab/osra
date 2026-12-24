@@ -7,9 +7,9 @@ import { prisma } from "../db.js";
 import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
+import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { ackDeviceCommand, claimDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, listDeviceCommands, peekPendingCommands } from "../lib/deviceCommands.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -104,15 +104,6 @@ const CommandSchema = z.object({
   ]),
   payload: z.record(z.unknown()).optional(),
 });
-
-/**
- * Commands a parent may issue that reduce restriction on the child, so they never require active consent.
- *
- * `show_reset_code` is not in this set for the same reason it is not in the schema above: it is not
- * parent-issueable. It is safe-direction by ADR-0031 decision 2.3 (it restricts nothing), but that
- * classification belongs to the internal producer, not to a set that answers "may this parent send it".
- */
-const SAFE_DIRECTION_COMMANDS = new Set(["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]);
 
 const AckSchema = z.object({
   status: z.enum(["ok", "failed"]),
@@ -1013,9 +1004,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const user = req.user as { role?: string; deviceId?: string; sub?: string };
     if (user.role !== "device") return reply.code(403).send({ error: "device_role_required", hint: "parents: GET /v1/devices/:id/commands/history" });
     if ((user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
-    // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused.
+    // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
+    // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
+    // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
     const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
-    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    const peek = (req.query as { peek?: string })?.peek === "1";
+    const runsReleases = (req.query as { release?: string })?.release === "1";
+    const waiting = async () => {
+      if (peek) return { releaseCommands: await peekReleaseCommands(id) };
+      return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
+    };
+    if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
@@ -1023,7 +1022,6 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     const ack = (req.query as { ack?: string })?.ack;
     const ackCapable = ack === "1";
-    const peek = (req.query as { peek?: string })?.peek === "1";
     const commands = peek
       ? await peekPendingCommands(id)
       : await claimPendingCommands(id, { ackCapable, bonusAckCapable: ack === "bonus_time" });
@@ -1069,7 +1067,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const user = req.user as { role?: string; deviceId?: string; sub?: string };
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
-    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId && !(await isReleaseCommand(id, commandId)) && !(await assertProcessingAllowed(device.childId, reply))) return;
     const command = await claimDeviceCommand(id, commandId);
     if (!command) return reply.code(404).send({ error: "no_pending_command" });
     return { command };
