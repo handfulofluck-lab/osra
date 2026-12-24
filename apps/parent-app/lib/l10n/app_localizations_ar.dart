@@ -5956,7 +5956,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
 
   @override
-  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+  String get alertTitlePinLocked =>
+      'محاولات خاطئة كثيرة لإدخال رمز PIN للوالدين';
 
   @override
   String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
@@ -6221,11 +6222,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playProtectAnimDone => 'تم التحديث';
 
   @override
-  String get alertTitleUnlockedByParentPin => 'فُتح القفل برمز الوالدين';
+  String get alertTitleUnlockedByParentPin => 'فُتح القفل برمز PIN للوالدين';
 
   @override
   String alertBodyUnlockedByParentPin(String device) {
-    return 'فُتح قفل $device برمز الوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+    return 'فُتح قفل $device برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
   }
 
   @override
