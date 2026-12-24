@@ -32,8 +32,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly IDesktopSessionFallback _fallback;
     private readonly Func<DateTime> _clock;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly ISosPendingStore? _sosStore;
+    private readonly Func<long>? _sosTick;
+    private readonly object _sosGate = new();
+    private SosQueue? _sosQueue;
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
-    private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
     private readonly object _gate = new();
     private bool _disposed;
@@ -42,7 +45,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         ILogger<TrayServerWorker> log, ForegroundActivityAccumulator activity, ApiClient api,
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
-        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        ISosPendingStore? sosStore = null, SosQueue? sosQueue = null, Func<long>? sosTick = null)
     {
         _sessions = sessions;
         _factory = factory;
@@ -57,6 +61,39 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _fallback = fallback ?? new WtsSessionFallback();
         _clock = clock ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
+        _sosStore = sosStore;
+        _sosQueue = sosQueue;
+        _sosTick = sosTick;
+    }
+
+    /// <summary>The SOS queue, created on first use so a worker that never sees an SOS never touches the store.</summary>
+    private SosQueue EnsureSosQueue()
+    {
+        lock (_sosGate)
+        {
+            return _sosQueue ??= new SosQueue(
+                _sosStore ?? new FileSosPendingStore(),
+                async (alert, ct) => await _api.PostSosAlert(alert, ct),
+                wallMs: () => new DateTimeOffset(_clock()).ToUnixTimeMilliseconds(),
+                tickMs: _sosTick ?? (() => Environment.TickCount64),
+                log: _log);
+        }
+    }
+
+    /// <summary>One pass over the waiting SOS list: sends whatever is due (#2032).</summary>
+    internal Task<int> ProcessSosQueueAsync(CancellationToken cancellationToken = default) =>
+        EnsureSosQueue().ProcessDueAsync(cancellationToken);
+
+    private TimeSpan NextLoopDelay()
+    {
+        var wait = TimeSpan.FromSeconds(5);
+        if (_sosQueue?.NextDueTickMs is { } due)
+        {
+            var until = due - (_sosTick?.Invoke() ?? Environment.TickCount64);
+            if (until <= 0) return TimeSpan.FromMilliseconds(100);
+            if (until < wait.TotalMilliseconds) return TimeSpan.FromMilliseconds(until);
+        }
+        return wait;
     }
 
     public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
@@ -127,6 +164,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // #2032: a waiting SOS from before a service or computer restart belongs to this pairing only.
+        EnsureSosQueue().RetainFor(_config.DeviceId, _config.ChildId);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -139,6 +178,18 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             }
             try
             {
+                await ProcessSosQueueAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Could not retry a waiting SOS");
+            }
+            try
+            {
                 await EnforceFallback(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -148,7 +199,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             }
             try
             {
-                await _delay(TimeSpan.FromSeconds(5), stoppingToken);
+                await _delay(NextLoopDelay(), stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -207,6 +258,33 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         Metadata = new Dictionary<string, object> { ["type"] = type },
     });
 
+    /// <summary>The press from the tray: its own clocks, and the fix captured at the tap when the tray sent one (#2032).</summary>
+    private SosTapInput ParseTap(JsonElement? payload)
+    {
+        if (payload is { ValueKind: JsonValueKind.Object } element)
+        {
+            var wire = element.Deserialize<SosTapWire>();
+            if (wire is not null && wire.TappedAtMs > 0)
+                return new SosTapInput(wire.TappedAtMs, Math.Max(0, wire.TapTickMs), wire.Location?.ToFix());
+        }
+        return new SosTapInput(
+            new DateTimeOffset(DateTime.SpecifyKind(_clock(), DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
+            _sosTick?.Invoke() ?? Environment.TickCount64);
+    }
+
+    /// <summary>A fresh fix that arrived within 10 s of the press goes to the device location route (#2032). Best effort; the position is never logged.</summary>
+    private async Task PostSosLocationAsync(SosFix fix)
+    {
+        try
+        {
+            if (!await _api.PostLocationPing(fix)) _log.LogDebug("SOS fresh location follow-up was not accepted");
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("SOS fresh location follow-up failed: {Kind}", ex.GetType().Name);
+        }
+    }
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
@@ -215,17 +293,18 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
                 break;
             case TrayMessageKind.sos:
-                var now = _clock();
-                if (_lastSosUtc is { } lastSos && now - lastSos < TimeSpan.FromSeconds(60))
-                {
-                    _log.LogInformation("SOS ignored inside the per-device 60-second window");
-                    return new TrayMessage(TrayMessageKind.sos_result,
-                        JsonSerializer.SerializeToElement(new { accepted = true }));
-                }
-                var accepted = await _api.PostAlert(SosHotkey.BuildAlert(_config), cancellationToken);
-                if (accepted) _lastSosUtc = now;
+                var reply = await EnsureSosQueue().TapAsync(_config, ParseTap(message.Payload), cancellationToken);
                 return new TrayMessage(TrayMessageKind.sos_result,
-                    JsonSerializer.SerializeToElement(new { accepted }));
+                    JsonSerializer.SerializeToElement(new
+                    {
+                        accepted = reply.Outcome == SosOutcome.sent,
+                        outcome = reply.Outcome.ToString(),
+                        offline = reply.Offline,
+                    }));
+            case TrayMessageKind.sos_location:
+                if (message.Payload is { } fixPayload && fixPayload.Deserialize<SosFixWire>()?.ToFix() is { } fix)
+                    _ = PostSosLocationAsync(fix);
+                break;
             case TrayMessageKind.pairing_complete:
                 await _events.PairingComplete(sessionId, cancellationToken);
                 break;

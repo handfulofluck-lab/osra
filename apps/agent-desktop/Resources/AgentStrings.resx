@@ -97,13 +97,16 @@
     <value>OK</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>SOS sent to your parent</value>
+    <value>Alert sent</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>Couldn't send the SOS. Trying again.</value>
+    <value>Alert not sent</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>Sending SOS to your parent…</value>
+  </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>Not sent yet</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Blocked by OSRA</value>

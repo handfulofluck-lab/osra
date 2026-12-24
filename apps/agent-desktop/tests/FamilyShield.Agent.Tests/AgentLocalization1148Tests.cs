@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(32, en.Count);
+        Assert.Equal(33, en.Count);
 
         foreach (var (key, value) in en)
         {
@@ -135,10 +135,17 @@ public sealed class AgentLocalization1148Tests
         Assert.Contains(expectedRtl ? "dir=\"rtl\"" : "dir=\"ltr\"", html);
         Assert.Contains($"<h1>{System.Net.WebUtility.HtmlEncode(AgentStrings.WebFilterBlockedHeading(regionalCulture))}</h1>", html);
 
-        // SOS feedback helper resolves localized copy cleanly.
-        Assert.Equal(AgentStrings.SosFeedbackSent(regionalCulture), SosHotkey.FeedbackText(true, regionalCulture));
-        Assert.Equal(AgentStrings.SosFeedbackFailed(regionalCulture), SosHotkey.FeedbackText(false, regionalCulture));
-        Assert.Equal(AgentStrings.SosFeedbackSending(regionalCulture), SosHotkey.FeedbackText(null, regionalCulture));
+        // SOS feedback titles resolve localized copy cleanly (#2032: sent, queued, refused, sending).
+        Assert.Equal(AgentStrings.SosFeedbackSent(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.sent), regionalCulture));
+        Assert.Equal(AgentStrings.SosFeedbackFailed(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.refused), regionalCulture));
+        Assert.Equal(AgentStrings.SosNotSentTitle(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued), regionalCulture));
+        Assert.Equal(AgentStrings.SosFeedbackSending(regionalCulture), SosHotkey.FeedbackTitle(null, regionalCulture));
+        if (lang == "en")
+        {
+            Assert.Equal("Alert sent", AgentStrings.SosFeedbackSent(regionalCulture));
+            Assert.Equal("Alert not sent", AgentStrings.SosFeedbackFailed(regionalCulture));
+            Assert.Equal("Not sent yet", AgentStrings.SosNotSentTitle(regionalCulture));
+        }
     }
 
     // Mutant: replacing `c.TwoLetterISOLanguageName is "ar" or "ur"` with `"ar"` alone fails

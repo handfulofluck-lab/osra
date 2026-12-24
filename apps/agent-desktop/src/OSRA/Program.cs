@@ -1,6 +1,7 @@
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OSRA;
 
 #if DEBUG
 const bool allowEnvironmentOverrides = true;
@@ -36,6 +37,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory,
 });
 DesktopRuntime.AddTray(builder.Services, config);
+builder.Services.AddSingleton<ITrayLocationSource, WindowsLocationSource>();
 var host = builder.Build();
 if (!wasPaired)
     await host.Services.GetRequiredService<ITrayCommandSink>().SendAsync(new TrayMessage(TrayMessageKind.pairing_complete));

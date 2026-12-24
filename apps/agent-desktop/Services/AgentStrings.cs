@@ -64,7 +64,7 @@ internal static class AgentStrings
         return $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{heading}</title></head><body><h1>{heading}</h1></body></html>";
     }
 
-    // Strongly-named accessors for the 32 user-visible desktop UI strings.
+    // Strongly-named accessors for the 33 user-visible desktop UI strings.
     internal static string AppName(CultureInfo? c = null) => Get("AppName", c);
     internal static string PairingTitle(CultureInfo? c = null) => Get("PairingTitle", c);
     internal static string PairingCodeLabel(CultureInfo? c = null) => Get("PairingCodeLabel", c);
@@ -101,5 +101,6 @@ internal static class AgentStrings
     internal static string SosFeedbackSent(CultureInfo? c = null) => Get("SosFeedbackSent", c);
     internal static string SosFeedbackFailed(CultureInfo? c = null) => Get("SosFeedbackFailed", c);
     internal static string SosFeedbackSending(CultureInfo? c = null) => Get("SosFeedbackSending", c);
+    internal static string SosNotSentTitle(CultureInfo? c = null) => Get("SosNotSentTitle", c);
     internal static string WebFilterBlockedHeading(CultureInfo? c = null) => Get("WebFilterBlockedHeading", c);
 }

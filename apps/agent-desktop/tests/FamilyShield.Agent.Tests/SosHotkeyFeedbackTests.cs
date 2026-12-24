@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using FamilyShield.Agent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,19 +20,25 @@ public sealed class SosHotkeyFeedbackTests
         {
             var actions = new TrayUserActions(new AgentConfig(), store, NullLogger<TrayUserActions>.Instance);
             var sink = new RecordingSink();
-            var feedback = new List<bool?>();
+            var feedback = new List<SosFeedback?>();
             using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, actions, feedback.Add);
 
             hotkey.OnHotkeyPressed();
-            Assert.Equal([null], feedback);
+            Assert.Single(feedback);
+            Assert.Null(feedback[0]);
+            await WaitUntil(() => sink.Messages.Count == 1);
             Assert.Equal(TrayMessageKind.sos, Assert.Single(sink.Messages).Kind);
 
             await actions.HandleAsync(new TrayMessage(TrayMessageKind.sos_result,
-                JsonSerializer.SerializeToElement(new { accepted = false })));
+                JsonSerializer.SerializeToElement(new { accepted = false, outcome = "queued", offline = true })));
             await actions.HandleAsync(new TrayMessage(TrayMessageKind.sos_result,
-                JsonSerializer.SerializeToElement(new { accepted = true })));
+                JsonSerializer.SerializeToElement(new { accepted = true, outcome = "sent" })));
+            await actions.HandleAsync(new TrayMessage(TrayMessageKind.sos_result,
+                JsonSerializer.SerializeToElement(new { accepted = false, outcome = "refused" })));
 
-            Assert.Equal([null, false, true], feedback);
+            Assert.Equal(new SosFeedback(SosOutcome.queued, Offline: true), feedback[1]);
+            Assert.Equal(new SosFeedback(SosOutcome.sent), feedback[2]);
+            Assert.Equal(new SosFeedback(SosOutcome.refused), feedback[3]);
         }
         finally
         {
@@ -40,11 +48,98 @@ public sealed class SosHotkeyFeedbackTests
     }
 
     [Fact]
-    public void FeedbackCopyDoesNotPromiseDeliveryBeforeTheAcceptedResult()
+    public void FeedbackTitlesUseTheWordsAgreedForTheComputerAndNeverPromiseDeliveryWhileSending()
     {
-        Assert.DoesNotContain("sent", SosHotkey.FeedbackText(null), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Couldn't send the SOS. Trying again.", SosHotkey.FeedbackText(false));
-        Assert.Equal("SOS sent to your parent", SosHotkey.FeedbackText(true));
+        var en = new CultureInfo("en");
+        Assert.Equal("Sending SOS to your parent…", SosHotkey.FeedbackTitle(null, en));
+        Assert.DoesNotContain("Alert sent", SosHotkey.FeedbackTitle(null, en));
+        Assert.Equal("Alert sent", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.sent), en));
+        Assert.Equal("Not sent yet", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued, Offline: true), en));
+        Assert.Equal("Not sent yet", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued, Offline: false), en));
+        Assert.Equal("Alert not sent", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.refused), en));
+        Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), en));
+    }
+
+    [Fact]
+    public async Task SosMessageCarriesThePressOnBothClocksAndTheFixCapturedAtTheTap()
+    {
+        var fix = new SosFix(25.2769, 55.2962, 12.5, DateTimeOffset.UtcNow.AddSeconds(-30));
+        var sink = new RecordingSink();
+        using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, feedback: _ => { },
+            location: new FakeLocationSource { LastKnown = fix });
+
+        hotkey.OnHotkeyPressed();
+        await WaitUntil(() => sink.Messages.Count >= 1);
+
+        var payload = sink.Messages[0].Payload!.Value;
+        Assert.Equal(TrayMessageKind.sos, sink.Messages[0].Kind);
+        Assert.True(payload.GetProperty("tappedAtMs").GetInt64() > 0);
+        Assert.True(payload.GetProperty("tapTickMs").GetInt64() >= 0);
+        var location = payload.GetProperty("location");
+        Assert.Equal(fix.Lat, location.GetProperty("lat").GetDouble(), 10);
+        Assert.Equal(fix.Lng, location.GetProperty("lng").GetDouble(), 10);
+        Assert.Equal(fix.AccuracyM!.Value, location.GetProperty("accuracyM").GetDouble(), 6);
+    }
+
+    [Fact]
+    public async Task AWindowsLocationCallThatHangsNeverDelaysTheSos()
+    {
+        var sink = new RecordingSink();
+        using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, feedback: _ => { },
+            location: new FakeLocationSource { HangLastKnown = true });
+
+        var stopwatch = Stopwatch.StartNew();
+        hotkey.OnHotkeyPressed();
+        await WaitUntil(() => sink.Messages.Count >= 1, TimeSpan.FromSeconds(4));
+        stopwatch.Stop();
+
+        Assert.Equal(TrayMessageKind.sos, sink.Messages[0].Kind);
+        Assert.True(stopwatch.ElapsedMilliseconds >= 1_350, $"sent before the 1.5 s bound ({stopwatch.ElapsedMilliseconds} ms)");
+        Assert.True(stopwatch.ElapsedMilliseconds < 1_900, $"the SOS waited for a hanging location call ({stopwatch.ElapsedMilliseconds} ms)");
+        var location = sink.Messages[0].Payload!.Value.GetProperty("location");
+        Assert.Equal(JsonValueKind.Null, location.ValueKind);
+    }
+
+    [Fact]
+    public async Task AFreshFixWithinTenSecondsFollowsAsALocationMessage()
+    {
+        var fresh = new SosFix(25.28, 55.30, 8.0, DateTimeOffset.UtcNow);
+        var sink = new RecordingSink();
+        using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, feedback: _ => { },
+            location: new FakeLocationSource { LastKnown = null, Fresh = fresh, FreshDelay = TimeSpan.FromMilliseconds(50) });
+
+        hotkey.OnHotkeyPressed();
+        await WaitUntil(() => sink.Messages.Count >= 2, TimeSpan.FromSeconds(3));
+
+        Assert.Equal(TrayMessageKind.sos, sink.Messages[0].Kind);
+        Assert.Equal(TrayMessageKind.sos_location, sink.Messages[1].Kind);
+        var payload = sink.Messages[1].Payload!.Value;
+        Assert.Equal(fresh.Lat, payload.GetProperty("lat").GetDouble(), 10);
+        Assert.Equal(fresh.Lng, payload.GetProperty("lng").GetDouble(), 10);
+        Assert.Equal(fresh.TakenAt, payload.GetProperty("takenAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task NoFreshFixMeansNoFollowUpMessage()
+    {
+        var sink = new RecordingSink();
+        using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, feedback: _ => { },
+            location: new FakeLocationSource { LastKnown = null, Fresh = null });
+
+        hotkey.OnHotkeyPressed();
+        await WaitUntil(() => sink.Messages.Count >= 1);
+        await Task.Delay(250);
+        Assert.Equal(TrayMessageKind.sos, Assert.Single(sink.Messages).Kind);
+    }
+
+    private static async Task WaitUntil(Func<bool> condition, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(3));
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new Xunit.Sdk.XunitException("Timed out waiting for the SOS message.");
+            await Task.Delay(15);
+        }
     }
 
     private sealed class RecordingSink : ITrayCommandSink
@@ -52,8 +147,28 @@ public sealed class SosHotkeyFeedbackTests
         public List<TrayMessage> Messages { get; } = [];
         public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
         {
-            Messages.Add(message);
+            lock (Messages) Messages.Add(message);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeLocationSource : ITrayLocationSource
+    {
+        public bool IsAvailable => true;
+        public SosFix? LastKnown { get; init; }
+        public bool HangLastKnown { get; init; }
+        public SosFix? Fresh { get; init; }
+        public TimeSpan FreshDelay { get; init; } = TimeSpan.Zero;
+
+        public Task<bool> CheckAvailableAsync(TimeSpan maxWait, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<SosFix?> TryGetLastKnownAsync(TimeSpan maxWait, CancellationToken ct = default) =>
+            HangLastKnown ? new TaskCompletionSource<SosFix?>().Task : Task.FromResult(LastKnown);
+
+        public async Task<SosFix?> TryGetFreshAsync(TimeSpan maxWait, CancellationToken ct = default)
+        {
+            if (FreshDelay > TimeSpan.Zero) await Task.Delay(FreshDelay, ct);
+            return Fresh;
         }
     }
 }

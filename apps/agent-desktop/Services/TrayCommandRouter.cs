@@ -50,7 +50,7 @@ public sealed class TrayUserActions
     internal Action HideOverlay = LockOverlay.Hide;
     internal Action RingAction = Ring;
     internal Func<TimeSpan, CancellationToken, Task> Delay = Task.Delay;
-    internal Action<bool> SosResult = _ => { };
+    internal Action<SosFeedback?> SosResult = _ => { };
     internal string? LastArmRefusal { get; private set; }
 
     public TrayUserActions(AgentConfig config, LocalRuleStore store, ILogger<TrayUserActions> log)
@@ -85,7 +85,15 @@ public sealed class TrayUserActions
                 _ = Task.Run(RingAction, cancellationToken);
                 break;
             case TrayMessageKind.sos_result:
-                SosResult(message.Payload!.Value.GetProperty("accepted").GetBoolean());
+                var resultPayload = message.Payload!.Value;
+                var outcome = resultPayload.TryGetProperty("outcome", out var outcomeProp) &&
+                              outcomeProp.ValueKind == JsonValueKind.String &&
+                              Enum.TryParse<SosOutcome>(outcomeProp.GetString(), ignoreCase: true, out var parsed)
+                    ? parsed
+                    : resultPayload.GetProperty("accepted").GetBoolean() ? SosOutcome.sent : SosOutcome.queued;
+                var offline = resultPayload.TryGetProperty("offline", out var offlineProp) &&
+                              offlineProp.ValueKind == JsonValueKind.True;
+                SosResult(new SosFeedback(outcome, offline));
                 break;
             case TrayMessageKind.wind_down:
                 var minutes = TrayCommandRouter.ParseMinutes(message.Payload);

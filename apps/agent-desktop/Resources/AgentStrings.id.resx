@@ -97,13 +97,16 @@
     <value>OK</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>SOS terkirim ke orang tua Anda</value>
+    <value>Peringatan terkirim</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>Tidak dapat mengirim SOS. Mencoba lagi.</value>
+    <value>Peringatan tidak terkirim</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>Mengirim SOS ke orang tua Anda…</value>
+  </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>Belum terkirim</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Diblokir oleh OSRA</value>

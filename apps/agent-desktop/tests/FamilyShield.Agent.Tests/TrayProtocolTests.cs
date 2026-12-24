@@ -121,6 +121,48 @@ public sealed class TrayProtocolTests
     }
 
     [Fact]
+    public async Task SosTapPayloadFollowUpFixAndOutcomeRoundTripAndKeepTheirDirection()
+    {
+        await using var tap = new MemoryStream();
+        await TrayProtocol.WriteAsync(tap, new TrayMessage(TrayMessageKind.sos, Payload(
+            "{\"tappedAtMs\":1766000000000,\"tapTickMs\":5000,\"location\":{\"lat\":25.2769,\"lng\":55.2962,\"accuracyM\":12.5,\"takenAt\":\"2026-12-24T08:59:30+00:00\"}}")),
+            TrayDirection.ToService);
+        tap.Position = 0;
+        var decodedTap = await TrayProtocol.ReadAsync(tap, TrayDirection.ToService);
+        Assert.Equal(TrayMessageKind.sos, decodedTap.Kind);
+        Assert.Equal(1_766_000_000_000, decodedTap.Payload!.Value.GetProperty("tappedAtMs").GetInt64());
+        Assert.Equal(5_000, decodedTap.Payload!.Value.GetProperty("tapTickMs").GetInt64());
+        Assert.Equal(25.2769, decodedTap.Payload!.Value.GetProperty("location").GetProperty("lat").GetDouble(), 10);
+
+        // The press without a fix carries location: null, and a press without payload is still accepted.
+        await using var bare = new MemoryStream();
+        await TrayProtocol.WriteAsync(bare, new TrayMessage(TrayMessageKind.sos, Payload(
+            "{\"tappedAtMs\":1766000000000,\"tapTickMs\":5000,\"location\":null}")), TrayDirection.ToService);
+        await using var noPayload = new MemoryStream();
+        await TrayProtocol.WriteAsync(noPayload, new TrayMessage(TrayMessageKind.sos), TrayDirection.ToService);
+
+        await using var follow = new MemoryStream();
+        await TrayProtocol.WriteAsync(follow, new TrayMessage(TrayMessageKind.sos_location,
+            Payload("{\"lat\":25.28,\"lng\":55.30,\"accuracyM\":8.0,\"takenAt\":\"2026-12-24T09:00:00+00:00\"}")), TrayDirection.ToService);
+        follow.Position = 0;
+        Assert.Equal(TrayMessageKind.sos_location, (await TrayProtocol.ReadAsync(follow, TrayDirection.ToService)).Kind);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.sos_location,
+                Payload("{\"lat\":25.28,\"lng\":55.30,\"takenAt\":\"2026-12-24T09:00:00+00:00\"}")), TrayDirection.ToTray));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(new MemoryStream(),
+            new TrayMessage(TrayMessageKind.sos, Payload("{\"tappedAtMs\":1,\"tapTickMs\":2}")), TrayDirection.ToTray));
+
+        await using var result = new MemoryStream();
+        await TrayProtocol.WriteAsync(result, new TrayMessage(TrayMessageKind.sos_result,
+            Payload("{\"accepted\":false,\"outcome\":\"queued\",\"offline\":true}")), TrayDirection.ToTray);
+        result.Position = 0;
+        var decoded = await TrayProtocol.ReadAsync(result, TrayDirection.ToTray);
+        Assert.Equal("queued", decoded.Payload!.Value.GetProperty("outcome").GetString());
+        Assert.True(decoded.Payload!.Value.GetProperty("offline").GetBoolean());
+    }
+
+    [Fact]
     public async Task ValidWindDownRoundTripsExactly()
     {
         await using var stream = new MemoryStream();

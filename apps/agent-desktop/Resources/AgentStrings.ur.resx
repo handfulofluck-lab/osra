@@ -97,13 +97,16 @@
     <value>ٹھیک ہے</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>آپ کے والدین کو SOS بھیج دیا گیا</value>
+    <value>الرٹ بھیج دیا گیا</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>SOS نہیں بھیجا جا سکا۔ دوبارہ کوشش کی جا رہی ہے۔</value>
+    <value>الرٹ نہیں بھیجا گیا</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>آپ کے والدین کو SOS بھیجا جا رہا ہے…</value>
+  </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>ابھی نہیں بھیجا گیا</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA کی طرف سے بلاک کیا گیا</value>

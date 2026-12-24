@@ -88,18 +88,12 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
                 Timeout.InfiniteTimeSpan, cancellationToken);
             if (message.Kind == TrayMessageKind.sos_result)
             {
-                var accepted = message.Payload!.Value.GetProperty("accepted").GetBoolean();
+                // #2032: the service owns a waiting SOS now (persistent queue, retries by its own number).
+                // The tray clears its in-flight press whatever the outcome; only a lost connection (no
+                // result at all) resends it, and the dedupe key makes that resend harmless.
                 lock (_gate)
                 {
-                    if (_awaitingSos is { } sos)
-                    {
-                        _awaitingSos = null;
-                        if (!accepted)
-                        {
-                            _priority.Enqueue(sos);
-                            _sosRetryAfter = DateTime.UtcNow.AddSeconds(2);
-                        }
-                    }
+                    _awaitingSos = null;
                 }
             }
             await _actions.HandleAsync(message, cancellationToken);

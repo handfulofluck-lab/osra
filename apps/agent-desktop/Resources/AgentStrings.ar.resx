@@ -97,13 +97,16 @@
     <value>حسنًا</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>تم إرسال نداء الاستغاثة إلى أهلك</value>
+    <value>أُرسل التنبيه</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>تعذّر إرسال نداء الاستغاثة. جارٍ إعادة المحاولة.</value>
+    <value>لم تُرسل الاستغاثة</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>جارٍ إرسال نداء الاستغاثة إلى أهلك…</value>
+  </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>لم تُرسل الاستغاثة بعد</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>محجوب بواسطة تطبيق أسرة</value>

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows.Forms;
 
 namespace FamilyShield.Agent.Services;
@@ -9,6 +10,9 @@ namespace FamilyShield.Agent.Services;
 /// short topmost confirmation. The hotkey lives on a message-only window (HWND_MESSAGE) whose
 /// thread runs a classic GetMessage loop in the per-user tray. Release always registers it;
 /// Debug honors FS_SOS_HOTKEY for local development.
+/// #2032: the tray asks the Windows location service for the last known fix (at most 1.5 s) before
+/// sending the press to the service, and for a fresh fix within 10 s afterwards; neither ever delays
+/// or blocks the alert.
 /// </summary>
 public sealed class SosHotkey : BackgroundService
 {
@@ -24,17 +28,19 @@ public sealed class SosHotkey : BackgroundService
 
     private readonly ILogger<SosHotkey> _log;
     private readonly ITrayCommandSink? _sink;
-    private readonly Action<bool?> _feedback;
+    private readonly ITrayLocationSource? _location;
+    private readonly Action<SosFeedback?> _feedback;
     private HotkeyLoop? _loop;
 
     /// <summary>Creates the worker.</summary>
     public SosHotkey(ILogger<SosHotkey> log, ITrayCommandSink? sink = null,
-        TrayUserActions? actions = null, Action<bool?>? feedback = null)
+        TrayUserActions? actions = null, Action<SosFeedback?>? feedback = null, ITrayLocationSource? location = null)
     {
         _log = log;
         _sink = sink;
+        _location = location;
         _feedback = feedback ?? ShowFeedback;
-        if (actions is not null) actions.SosResult = accepted => _feedback(accepted);
+        if (actions is not null) actions.SosResult = result => _feedback(result);
     }
 
     /// <summary>True when FS_SOS_HOTKEY=1.</summary>
@@ -42,19 +48,30 @@ public sealed class SosHotkey : BackgroundService
         string.Equals(Environment.GetEnvironmentVariable(EnvVar), "1", StringComparison.Ordinal);
 
     /// <summary>Builds the SOS alert payload; the pure seam the unit tests assert against.</summary>
-    internal static AlertDto BuildAlert(AgentConfig config) => new()
+    internal static AlertDto BuildAlert(AgentConfig config) => BuildAlert(config, fix: null, now: DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Builds the SOS alert payload with the five location keys when there is a usable fix captured at
+    /// the tap (#2032); without one the metadata carries only the device id, as before.
+    /// </summary>
+    internal static AlertDto BuildAlert(AgentConfig config, SosFix? fix, DateTimeOffset now)
     {
-        DeviceId = config.DeviceId,
-        ChildId = config.ChildId,
-        Severity = "critical",
-        Category = "sos",
-        Title = $"SOS from {Environment.MachineName}",
-        Body = "The SOS hotkey (Shift+F11) was pressed",
-        Metadata = new Dictionary<string, object>
+        var metadata = new Dictionary<string, object>
         {
             ["deviceId"] = config.DeviceId ?? "",
-        },
-    };
+        };
+        foreach (var pair in SosLocationPolicy.Metadata(fix, now)) metadata[pair.Key] = pair.Value;
+        return new AlertDto
+        {
+            DeviceId = config.DeviceId,
+            ChildId = config.ChildId,
+            Severity = "critical",
+            Category = "sos",
+            Title = $"SOS from {Environment.MachineName}",
+            Body = "The SOS hotkey (Shift+F11) was pressed",
+            Metadata = metadata,
+        };
+    }
 
     /// <summary>Runs the hotkey loop until stopped; every failure is swallowed, never thrown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -85,35 +102,110 @@ public sealed class SosHotkey : BackgroundService
         if (_sink is null)
         {
             _log.LogError("SOS alert was not sent: no service sink is registered.");
-            _feedback(false);
+            _feedback(new SosFeedback(SosOutcome.refused));
             return;
         }
         _feedback(null);
-        _ = SendSos();
+        _ = SendSosAsync(DateTimeOffset.UtcNow, Environment.TickCount64);
     }
 
-    private async Task SendSos()
+    private async Task SendSosAsync(DateTimeOffset tappedAt, long tapTickMs)
     {
         try
         {
-            await _sink!.SendAsync(new TrayMessage(TrayMessageKind.sos));
+            var fix = await AcquireFixAsync(
+                _location is null ? null : (wait, ct) => _location.TryGetLastKnownAsync(wait, ct),
+                TimeSpan.FromMilliseconds(SosDeliveryPolicy.LastFixBudgetMs)).ConfigureAwait(false);
+            var payload = new SosTapWire
+            {
+                TappedAtMs = tappedAt.ToUnixTimeMilliseconds(),
+                TapTickMs = tapTickMs,
+                Location = SosFixWire.From(fix),
+            };
+            await _sink!.SendAsync(new TrayMessage(TrayMessageKind.sos, JsonSerializer.SerializeToElement(payload)));
+            _ = FollowUpFreshFixAsync(tappedAt);
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "SOS hotkey handling failed");
-            _feedback(false);
+            _feedback(new SosFeedback(SosOutcome.refused));
         }
     }
 
-    private void ShowFeedback(bool? accepted) =>
-        _loop?.Post(() => SosToast.Show(accepted));
-
-    internal static string FeedbackText(bool? accepted, System.Globalization.CultureInfo? culture = null) => accepted switch
+    /// <summary>
+    /// Waits for a Windows fix at most <paramref name="budget"/> — also when the Windows location call
+    /// itself hangs and never answers (#2032, Ahmed's first row). A fix that arrives late is dropped.
+    /// </summary>
+    private async Task<SosFix?> AcquireFixAsync(Func<TimeSpan, CancellationToken, Task<SosFix?>>? get, TimeSpan budget)
     {
-        true => AgentStrings.SosFeedbackSent(culture),
-        false => AgentStrings.SosFeedbackFailed(culture),
+        if (get is null || budget <= TimeSpan.Zero) return null;
+        Task<SosFix?> task;
+        try
+        {
+            task = get(budget, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("Windows location was not available: {Kind}", ex.GetType().Name);
+            return null;
+        }
+        var finished = await Task.WhenAny(task, Task.Delay(budget)).ConfigureAwait(false);
+        if (finished != task)
+        {
+            _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            return null;
+        }
+        try
+        {
+            return await task.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("Windows location was not available: {Kind}", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A fresh fix that arrives within 10 s of the press goes to the service as a location ping so it
+    /// reaches the open SOS (#2032). Best effort: it never makes a second alert and never changes the first.
+    /// </summary>
+    private async Task FollowUpFreshFixAsync(DateTimeOffset tappedAt)
+    {
+        if (_location is null || _sink is null) return;
+        try
+        {
+            var remaining = TimeSpan.FromMilliseconds(SosDeliveryPolicy.FreshFixBudgetMs) - (DateTimeOffset.UtcNow - tappedAt);
+            if (remaining <= TimeSpan.Zero) return;
+            var fresh = await AcquireFixAsync(_location.TryGetFreshAsync, remaining).ConfigureAwait(false);
+            if (fresh is null) return;
+            if (DateTimeOffset.UtcNow - tappedAt > TimeSpan.FromMilliseconds(SosDeliveryPolicy.FreshFixBudgetMs)) return;
+            await _sink.SendAsync(new TrayMessage(TrayMessageKind.sos_location, JsonSerializer.SerializeToElement(SosFixWire.From(fresh))));
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("SOS fresh fix follow-up did not complete: {Kind}", ex.GetType().Name);
+        }
+    }
+
+    private void ShowFeedback(SosFeedback? result) =>
+        _loop?.Post(() => SosToast.Show(result));
+
+    /// <summary>
+    /// The toast title for each state (#2032): Sending while in flight, then the words agreed for the
+    /// computer — "Alert sent" only after the server confirmed it, "Not sent yet" when it is waiting,
+    /// "Alert not sent" when it was refused. No countdown line on Windows; the key press sends at once.
+    /// </summary>
+    internal static string FeedbackTitle(SosFeedback? result, System.Globalization.CultureInfo? culture = null) => result?.Outcome switch
+    {
         null => AgentStrings.SosFeedbackSending(culture),
+        SosOutcome.sent => AgentStrings.SosFeedbackSent(culture),
+        SosOutcome.queued => AgentStrings.SosNotSentTitle(culture),
+        _ => AgentStrings.SosFeedbackFailed(culture),
     };
+
+    /// <summary>The body under the title; the long bodies are supplied by the Bureaus (see the #2032 draft).</summary>
+    internal static string FeedbackBody(SosFeedback? result, System.Globalization.CultureInfo? culture = null) => string.Empty;
 
     /// <summary>Message-only window + GetMessage loop on a dedicated STA thread.</summary>
     private sealed class HotkeyLoop
@@ -260,12 +352,12 @@ public sealed class SosHotkey : BackgroundService
     {
         private static SosToastForm? _open;
 
-        public static void Show(bool? accepted)
+        public static void Show(SosFeedback? result)
         {
             try
             {
                 _open?.Close();
-                _open = new SosToastForm(accepted);
+                _open = new SosToastForm(result);
                 _open.FormClosed += (_, __) => _open = null;
                 _open.Show();
             }
@@ -278,7 +370,7 @@ public sealed class SosHotkey : BackgroundService
 
     private sealed class SosToastForm : Form
     {
-        public SosToastForm(bool? accepted)
+        public SosToastForm(SosFeedback? result)
         {
             Text = AgentStrings.SosToastTitle();
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -288,22 +380,34 @@ public sealed class SosHotkey : BackgroundService
             MaximizeBox = false;
             MinimizeBox = false;
             Width = 380;
-            Height = 150;
+            var body = FeedbackBody(result);
+            Height = string.IsNullOrEmpty(body) ? 150 : 230;
             BackColor = Color.FromArgb(0x1F, 0x2A, 0x44);
             AgentStrings.ApplyFormDirection(this);
 
-            var messageLabel = new Label
+            var titleLabel = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = string.IsNullOrEmpty(body) ? 70 : 56,
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.White,
+                Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
+                Text = FeedbackTitle(result),
+            };
+            var bodyLabel = new Label
             {
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = Color.White,
-                Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
-                Text = FeedbackText(accepted),
+                Font = new Font(FontFamily.GenericSansSerif, 10.5f, FontStyle.Regular),
+                Text = body,
+                Visible = !string.IsNullOrEmpty(body),
             };
             var okButton = new Button { Text = AgentStrings.SosToastOk(), Dock = DockStyle.Bottom, Height = 34 };
             okButton.Click += (_, __) => Close();
 
-            Controls.Add(messageLabel);
+            Controls.Add(bodyLabel);
+            Controls.Add(titleLabel);
             Controls.Add(okButton);
 
             // WinForms Timer ticks on this thread's message loop; auto-dismiss after 10 s.
