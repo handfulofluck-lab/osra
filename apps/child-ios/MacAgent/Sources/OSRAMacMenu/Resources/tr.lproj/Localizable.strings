@@ -21,6 +21,6 @@
 "lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
-/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
-"bedtime_title" = "";
-"bedtime_body" = "";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "Uyku vakti";
+"bedtime_body" = "Bu bilgisayar saat %@ olunca tekrar açılır.";

@@ -21,6 +21,6 @@
 "lock_locked_body" = "جب آپ کے والدین اجازت دیں گے تو یہ ان لاک ہو جائے گی۔";
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
 "block_window_bedtime" = "سونے کا وقت";
-/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
-"bedtime_title" = "";
-"bedtime_body" = "";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "سونے کا وقت ہو گیا ہے";
+"bedtime_body" = "یہ کمپیوٹر %@ پر دوبارہ کھلے گا۔";
