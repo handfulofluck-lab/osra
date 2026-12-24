@@ -78,8 +78,7 @@ void main() {
           pushed: true,
         );
         expect(find.byType(BackButton), findsOneWidget);
-        // Breaks when the title is one line again, or when the bar keeps its fixed height. Leaving Back or the
-        // action out of the measurement makes the bar one line too low.
+        // Breaks when the title is one line again, or when the bar keeps its fixed height.
         expect(cut(tester), isEmpty);
         final title = tester.getRect(find.text(long));
         expect(title.height, greaterThan(28));
@@ -88,12 +87,21 @@ void main() {
       });
     }
 
-    testWidgets('a title that fits only without Back goes to a second line with Back', (tester) async {
+    testWidgets('a title that fits alone goes to a second line beside Back', (tester) async {
       const title = 'Luluskan permintaan penetapan';
       await show(tester, (c) => Scaffold(appBar: fittingAppBar(c, title: title)), width: 350);
       expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
       await show(tester, (c) => Scaffold(appBar: fittingAppBar(c, title: title)), width: 350, pushed: true);
       // Breaks when `hasLeading` is always false.
+      expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
+      expect(cut(tester), isEmpty);
+    });
+
+    testWidgets('a title that fits alone goes to a second line beside an action', (tester) async {
+      const title = 'Luluskan permintaan penetapan';
+      final action = IconButton(onPressed: () {}, icon: const Icon(Icons.refresh));
+      await show(tester, (c) => Scaffold(appBar: fittingAppBar(c, title: title, actions: [action])), width: 350);
+      // Breaks when `actions` are not counted.
       expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
       expect(cut(tester), isEmpty);
     });

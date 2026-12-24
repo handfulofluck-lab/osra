@@ -127,8 +127,7 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
                 autocorrect: false,
                 decoration: InputDecoration(
                   labelText: label,
-                  // A break is allowed after each hyphen, so large text does not split a group.
-                  hintText: l10n.mfaRecoveryCodeHint.replaceAll('-', '-\u200B'),
+                  hintText: l10n.mfaRecoveryCodeHint,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
                 onSubmitted: (_) {
