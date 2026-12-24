@@ -3221,7 +3221,9 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         if (afterDialerWait && homeBeforeLock()) return
         lastReraiseMs = System.currentTimeMillis()
-        val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName)
+        val lastReported = LockEnforcementPolicy.lastReportedApp(
+            lastSeenMsByPkg, packageName, com.familyshield.agent.commands.LockActivity.dialerOpening.tappedUptimeMs,
+        )
         Log.i(
             TAG,
             "Lock starts, own look: ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}, " +
@@ -3371,7 +3373,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val resumed = lastResumedApp(sinceOpenedMs)
         // Android reports with a delay. An older report about our own screen says nothing once the dialer was seen after it.
         val lastResumed = resumed?.first?.takeUnless { it == packageName && opening.seenSince(resumed.second) }
-        val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName)
+        val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName, opening.tappedUptimeMs)
         val behind = LockEnforcementPolicy.isDialerBehindPanel(snapshot, packageName, packageFacts, lastResumed, lastReported)
         if (!behind && lastResumed != null) opening.left()
         return behind
