@@ -10,6 +10,7 @@ import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_messages.dart';
 
 /// The four grantable permission scopes for an invited member (#13).
@@ -35,7 +36,7 @@ class FamilyScreen extends ConsumerWidget {
     final family = ref.watch(familyProvider);
     final invites = ref.watch(familyInvitesProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.familyMembersTitle)),
+      appBar: fittingAppBar(context, title: context.l10n.familyMembersTitle),
       body: family.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorRetryView(
@@ -229,22 +230,22 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.familyEmailLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                FittingLabel(
+                  label: context.l10n.familyEmailLabel,
+                  width: FittingLabel.dialogFieldWidth(context),
+                  builder: (context, label) => TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _role,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.familyRoleLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                  ),
+                FittingDropdown<String>(
+                  label: context.l10n.familyRoleLabel,
+                  value: _role,
                   items: [
                     DropdownMenuItem(value: 'co-parent', child: Text(context.l10n.familyRoleCoParent)),
                     DropdownMenuItem(value: 'guardian', child: Text(context.l10n.familyRoleGuardian)),
