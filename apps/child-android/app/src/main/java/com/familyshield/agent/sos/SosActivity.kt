@@ -383,6 +383,17 @@ class SosActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        /** Brings the screen of a running countdown back. It is no new press, and the countdown goes on as it is. */
+        fun showIfCounting(context: android.content.Context) {
+            if (!SosCountdown.isCounting || isShowing) return
+            runCatching {
+                context.startActivity(
+                    Intent(context, SosActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_REOPEN, true),
+                )
+            }.onFailure { Log.w(TAG, "the countdown could not be shown again", it) }
+        }
+
         private val opening = SosOpening()
 
         /** SOS was tapped and its screen is about to start. */

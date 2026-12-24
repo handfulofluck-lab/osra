@@ -18,9 +18,9 @@ adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" ||
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
 adb logcat -G 64M
 C=com.familyshield.agent.escape
-rows=$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterOneSecond,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterThreeSeconds,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesJustBeforeTheEnd,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenItsScreenIsRemoved,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderLock,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderARing,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderThePinScreen,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos,$C.EmergencyScreensInstrumentedTest#cancelAtTheEndOfTheCountdownStillWins,$C.EmergencyScreensInstrumentedTest#unpairingDeletesASavedPress,$C.EmergencyScreensInstrumentedTest#aSavedPressIsSentWithoutItsCountdown,$C.EmergencyScreensInstrumentedTest#sosClosedByTheChildDoesNotComeBack,$C.EmergencyScreensInstrumentedTest#aCancelledCountdownSendsNothingAndDoesNotComeBack
+rows=$C.EmergencyScreensInstrumentedTest#theNoticeStaysInThePanel,$C.EmergencyScreensInstrumentedTest#comingBackShowsTheSameCountdown,$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterOneSecond,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterThreeSeconds,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesJustBeforeTheEnd,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenItsScreenIsRemoved,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderLock,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderARing,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderThePinScreen,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos,$C.EmergencyScreensInstrumentedTest#cancelAtTheEndOfTheCountdownStillWins,$C.EmergencyScreensInstrumentedTest#unpairingDeletesASavedPress,$C.EmergencyScreensInstrumentedTest#aSavedPressIsSentWithoutItsCountdown,$C.EmergencyScreensInstrumentedTest#sosClosedByTheChildDoesNotComeBack,$C.EmergencyScreensInstrumentedTest#aCancelledCountdownSendsNothingAndDoesNotComeBack
 if [ "${1:-}" = cancel ]; then
-  rows=$C.EmergencyScreensInstrumentedTest#theNoticeShowsItself,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos
+  rows=$C.EmergencyScreensInstrumentedTest#theNoticeStaysInThePanel,$C.EmergencyScreensInstrumentedTest#comingBackShowsTheSameCountdown,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos
   mkdir -p shots
   adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep "STATUS: cancel" # warm
   ( for i in $(seq 1 40); do adb exec-out screencap -p > shots/$(date +%s%N | cut -c1-13).png; done ) &
@@ -34,7 +34,7 @@ while [ $SECONDS -lt $end ]; do
   adb shell am force-stop com.osratech.child; sleep 2; adb logcat -c
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered|leftCountdown|sosArrived|cancel)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered|leftCountdown|sosArrived|cancel|comingBack)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
