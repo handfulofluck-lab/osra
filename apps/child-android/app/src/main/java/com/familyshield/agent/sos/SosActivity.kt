@@ -386,7 +386,8 @@ class SosActivity : ComponentActivity() {
 
         /** Brings the screen of a running countdown back. It is no new press, and the countdown goes on as it is. */
         fun showIfCounting(context: android.content.Context) {
-            if (!SosCountdown.isCounting || isShowing) return
+            // Not asked whether it is showing: Android can tell the old screen seconds late that it is gone.
+            if (!SosCountdown.isCounting) return
             runCatching {
                 context.startActivity(
                     Intent(context, SosActivity::class.java)
