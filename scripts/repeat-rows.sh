@@ -29,7 +29,7 @@ S='app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService
 L='app/src/main/java/com/familyshield/agent/enforcement/LockState.kt'
 def sub(p,a,b):
     s=open(p).read(); assert s.count(a)==1,(a,s.count(a)); open(p,'w').write(s.replace(a,b))
-if which=='noanswer': sub(L,'(lastReported == null || isDialer(lastReported))','(lastReported != null && isDialer(lastReported))')
+if which.startswith('noanswer'): sub(L,'(lastReported == null || isDialer(lastReported))','(lastReported != null && isDialer(lastReported))')
 if which=='nocall': sub(S,'if (inCall || calls.isRinging() || shadeAudioModeNormal() == false) return true','Unit')
 E
 [ $? = 0 ] || exit 1
@@ -43,9 +43,9 @@ E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
-  near*) rows=$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#aSilentDialerBehindThePanelKeepsLockAway,$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=200 ;;
+  near*) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=60 ;;
   call*) rows=$E#aRunningCallBehindThePanelKeepsLockAway,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=60 ;;
-  noanswer) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=6 ;;
+  noanswer*) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=6 ;;
   nocall) rows=$E#aRunningCallBehindThePanelKeepsLockAway; max=6 ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
   old*|new*) rows=$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=200 ;;
@@ -70,7 +70,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
-  [ ${1:-fix} = nolate ] && grep -E 'TRACE|Lock starts|the dialer is' log.txt | awk 'NR%8==1' | cut -c1-330 | tail -60
+  case $1 in noanswer*) true ;; *) false ;; esac && grep -E "Lock starts|the dialer is" log.txt | awk 'NR>0' | cut -c1-330 | tail -60
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
