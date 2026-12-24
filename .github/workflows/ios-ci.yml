@@ -205,7 +205,10 @@ jobs:
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testNothingButTheDailyLimitAloneDerivesATimeRequest",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnyWindowActiveSeesBedtimeAcrossMidnightAndNothingOutsideIt",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testExcludingHelplinesStripsExactAndSubdomainMatches",
-              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testPauseInternetExceptionsCapsAtFiftyAndDeduplicates",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPauseAndPauseInternetDoNotExemptHelplineWebsites",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testCommandDrainerSeparatesLockAndPauseWebFilterAcrossCommandOrders",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testTwoStoreLiftOrdersAndFreshStandaloneLockAfterCompleteRelease",
+              "FamilyShieldAgentTests.HelplinePolicy1811Tests/testDeviceShieldPreservesFailureReadbacksAndPhoneRecovery",
               "FamilyShieldAgentTests.HelplinePolicy1811Tests/testBlocklistHelplinePackDecodesOnlyHelplines",
               # Renaming a rule-sync test still fails discovery if a replacement keeps the total at 476.
               "FamilyShieldAgentTests.RuleSyncTests/testFetchesHelplineExclusionsBeforeApplyingRules",
@@ -251,10 +254,12 @@ jobs:
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
           # #2030 adds 45 SOS cases (494 -> 539).
+          # The parent PIN: four cases for the wait after wrong tries (#2081), fifteen for a locked phone (#2024) (539 -> 558).
+          # #1811 follow-up (#1892#7696226355) adds three Lock/Pause command-order, lift-order, fresh-Lock, and failure-readback cases (558 -> 561).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 539:
-              print(f"macOS test count changed: expected 539, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 539:
+          if len(tests) != 561:
+              print(f"macOS test count changed: expected 561, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 561:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -741,6 +746,7 @@ jobs:
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'pin-*.png' | wc -l)" -eq 30
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

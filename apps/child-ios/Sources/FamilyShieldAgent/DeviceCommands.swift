@@ -171,6 +171,13 @@ public struct CommandClient {
         guard status == 200 else { throw CommandError.httpError(status: status) }
     }
 
+    /// Sends a prepared request and returns the answer, or nil without one.
+    func answer(to request: URLRequest) async -> (status: Int, body: Data)? {
+        guard let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (status, data)
+    }
+
     private func devicesURL(_ identity: AgentIdentity) -> URL {
         identity.apiBaseURL.appendingPathComponent("v1/devices").appendingPathComponent(identity.deviceId)
     }
@@ -240,6 +247,13 @@ public enum CommandDrainer {
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
+        // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
+        let unlockUnknown = await PinReports.flush(identity, client: client)
+        guard AgentIdentityStore.load() != nil else {
+            // The answer to the report was `device_revoked`: this phone has no family any more.
+            result.deviceRevoked = true
+            return result
+        }
         let commands: [DeviceCommand]
         do {
             let poll = try await client.poll(identity)
@@ -364,7 +378,14 @@ public enum CommandDrainer {
                     result.handled.append(command.type)
                 }
             case .shield(let set):
-                let outcome = await shield.shield(set)
+                // Perhaps older than the PIN. No ack: when the report arrives, the server ends an older one and lets a
+                // newer one wait again. By itself it would offer it only three times.
+                if unlockUnknown { continue }
+                let blockAllWebContent = ShieldWebContentPolicy.blocksAllWebContent(
+                    commandType: command.type,
+                    set: set
+                )
+                let outcome = await shield.shield(set, blockAllWebContent: blockAllWebContent)
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)

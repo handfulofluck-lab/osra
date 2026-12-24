@@ -30,10 +30,53 @@ final class SosScreenshotsTests: XCTestCase {
                           to: "\(directory)/sos-\(language)-home.png")
     }
 
-    private func capture<Content: View>(_ view: Content, to path: String) async throws {
+    /// #2024: the home screen of a locked phone with the "Parent PIN" button, and the page it opens.
+    func testCaptureTheParentPinOnALockedPhone() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Manual screenshot capture only")
+        }
+        let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let platform = PinUnlock.parts
+        PinUnlock.parts = { $0 == ShieldSet.lock.rawValue ? .apps : [] }
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        defer {
+            PinUnlock.parts = platform
+            ParentPinStore.clear()
+        }
+        XCTAssertTrue(PinUnlock.isOffered)
+        let home = NavigationStack {
+            Form {
+                SosHomeSection(sos: SosController()) {}
+                PinUnlockSection {}
+                Section(header: Text(L10n.tr("pair_section_title"))) {
+                    Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            }
+            .navigationTitle(L10n.tr("status_title"))
+        }
+        func page(_ message: String?) -> AnyView {
+            AnyView(PinUnlockPage(message: message) {})
+        }
+        let views = [("home", AnyView(home)), ("page", page(nil)),
+                     ("wrong", page(PinGateMessage.text(for: .wrong(attemptsLeft: 4)))),
+                     ("waiting", page(PinGateMessage.text(for: .locked(seconds: 30)))),
+                     ("failed", page(L10n.tr("sos_retry")))]
+        for (name, view) in views {
+            let path = "\(directory)/pin-\(language)-\(name)"
+            try await capture(view, to: "\(path)-light.png", style: .light)
+            try await capture(view, to: "\(path)-dark.png", style: .dark)
+            try await capture(view.environment(\.dynamicTypeSize, .accessibility5), to: "\(path)-largest-text.png", style: .light)
+        }
+    }
+
+    private func capture<Content: View>(_ view: Content, to path: String,
+                                        style: UIUserInterfaceStyle = .unspecified) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds
+        window.overrideUserInterfaceStyle = style
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         try await Task.sleep(nanoseconds: 200_000_000)

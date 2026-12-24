@@ -70,6 +70,8 @@ public enum ParentPin {
 
 /// After five wrong PINs in a row the gate locks, for 30 s at first and twice as long for each further wrong PIN,
 /// up to an hour. Nothing is ever wiped. A correct PIN resets it. Pure, so the tests drive the clock.
+///
+/// The gate passes `runningClock`, not the date.
 public struct PinLockout: Codable, Equatable {
     public static let freeAttempts = 5
     public static let firstDelay: TimeInterval = 30
@@ -84,14 +86,31 @@ public struct PinLockout: Codable, Equatable {
 
     public func remaining(now: Date) -> TimeInterval {
         guard let lockedUntil else { return 0 }
-        return max(0, lockedUntil.timeIntervalSince(now))
+        return min(delay, max(0, lockedUntil.timeIntervalSince(now)))
+    }
+
+    /// More than the whole wait is left only when the phone was restarted, which starts the running clock again (or when
+    /// an older version saved a date here). The whole wait then counts from the start of the phone. True when the end
+    /// changed: it must be saved, or the old end comes back when the new clock gets near it. The saved end is the
+    /// same for every later start, so another restart never shortens the wait. The second absorbs rounding.
+    mutating func adjustAfterRestart(now: Date) -> Bool {
+        guard let end = lockedUntil, end.timeIntervalSince(now) > delay + 1 else { return false }
+        lockedUntil = Date(timeIntervalSinceReferenceDate: delay)
+        return true
+    }
+
+    private var delay: TimeInterval {
+        min(Self.maxDelay, Self.firstDelay * pow(2, Double(max(0, failures - Self.freeAttempts))))
+    }
+
+    /// The time since the phone started, sleep included, as a `Date` after the reference date.
+    public static func runningClock() -> Date {
+        Date(timeIntervalSinceReferenceDate: TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000)
     }
 
     public mutating func recordFailure(now: Date) {
         failures += 1
         guard failures >= Self.freeAttempts else { return }
-        let doublings = Double(failures - Self.freeAttempts)
-        let delay = min(Self.maxDelay, Self.firstDelay * pow(2, doublings))
         lockedUntil = now.addingTimeInterval(delay)
     }
 
@@ -126,8 +145,9 @@ public enum ParentPinStore {
     }
 
     /// Checks `pin`, counting failures; while locked, the PIN is not even compared.
-    public static func check(_ pin: String, now: Date = Date()) -> Check {
+    public static func check(_ pin: String, now: Date = PinLockout.runningClock()) -> Check {
         var lockout = loadLockout()
+        if lockout.adjustAfterRestart(now: now) { saveLockout(lockout) }
         if lockout.isLocked(now: now) { return .locked(seconds: Int(lockout.remaining(now: now).rounded(.up))) }
         if ParentPin.verify(pin, stored: AgentIdentityStore.secrets.read(account)) {
             lockout.recordSuccess()
@@ -136,6 +156,10 @@ public enum ParentPinStore {
         }
         lockout.recordFailure(now: now)
         saveLockout(lockout)
+        if lockout.failures >= PinLockout.freeAttempts {
+            PinReports.add(failures: lockout.failures) // the parents hear of it, as from Android
+            PinReports.sendSoon()
+        }
         if lockout.isLocked(now: now) { return .locked(seconds: Int(lockout.remaining(now: now).rounded(.up))) }
         return .wrong(attemptsLeft: PinLockout.freeAttempts - lockout.failures)
     }
