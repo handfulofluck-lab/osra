@@ -63,8 +63,8 @@ first and reads the body second. `401` means the signature was refused (`invalid
 `400` means it was accepted and the empty batch refused; nothing is stored either way. Pairing stores the
 identity only after `accepted`. The daemon repeats the proof at every start and for every new pairing, and
 while it is refused it sends nothing as the device: no poll, no heartbeat, so the parent sees the Mac go
-offline. It only asks the rules route, every five minutes, whether the Mac was removed: a removal is confirmed
-twice before the device lets go (#690).
+offline. Unless the reason is a wrong key, it asks the rules route every five minutes whether the Mac was removed: a
+removal is confirmed twice before the device lets go (#690).
 
 ## Commands (all but `version` need root)
 
