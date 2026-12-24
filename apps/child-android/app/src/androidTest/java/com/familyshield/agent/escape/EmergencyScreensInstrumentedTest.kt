@@ -862,7 +862,7 @@ class EmergencyScreensInstrumentedTest {
                 return
             }
             assertEquals("without a tap the alert goes out", before + 1, alerts())
-            closeSos()
+            closeSosAndWait()
         }
         throw AssertionError("not measured in three tries")
     }
@@ -898,7 +898,7 @@ class EmergencyScreensInstrumentedTest {
                 return
             }
             assertEquals("without a tap the alert goes out", before + 1, alerts())
-            closeSos()
+            closeSosAndWait()
         }
         throw AssertionError("not measured in three tries")
     }
@@ -940,7 +940,7 @@ class EmergencyScreensInstrumentedTest {
         return pressed
     }
 
-    private fun closeSos() {
+    private fun closeSosAndWait() {
         app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_DISMISS, true))
         SystemClock.sleep(1_500L)
     }
