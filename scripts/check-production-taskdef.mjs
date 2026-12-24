@@ -14,6 +14,7 @@
  *   node scripts/check-production-taskdef.mjs --file taskdef.json            # launch configuration
  *   node scripts/check-production-taskdef.mjs --file taskdef.json --pre-launch
  *   node scripts/check-production-taskdef.mjs --file taskdef.json --account <12 digits>   # and it is this account
+ *   node scripts/check-production-taskdef.mjs --file engine.json --approval approval.json   # the AI service
  *   node scripts/check-production-taskdef.mjs --source                       # every variable the API reads is classified
  *   node scripts/check-production-taskdef.mjs --selftest                     # one fixture per rule
  *
@@ -25,6 +26,7 @@
  *
  * Exits 0 clean · 1 a finding · 2 the input could not be read or an argument is not one of the above.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import pathMod from 'node:path';
 
@@ -354,6 +356,183 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
   return { findings, pending };
 }
 
+// ── The AI service's task definition (ADR-0077 D1, D3) ───────────────────────────────────────────────────
+
+const AI_ENGINE_ENV = {
+  OSRA_DEPLOYMENT_SCOPE: (v) => (v === 'production' ? null : 'must be "production": any other scope mounts the staging routes and the keyword scorer'),
+  OSRA_AI_RELEASE: (v) => (/^release-[a-z0-9.-]+\.json$/.test(v) ? null : 'must name a release-*.json record'),
+  OSRA_AI_RELEASE_SHA256: (v) => (/^[0-9a-f]{64}$/.test(v) ? null : 'must be the SHA-256 of that record'),
+  OSRA_AI_APPROVAL_SHA256: (v) => (/^[0-9a-f]{64}$/.test(v) ? null : 'must be the SHA-256 of the approval file'),
+  OSRA_AI_RELEASE_BUCKET: (v) => (/^osra-production-ai-releases-\d{12}$/.test(v) ? null : 'must be the production release store'),
+};
+
+const AI_RELEASES_DIR = 'services/ai-engine/releases';
+const AI_REVIEWS = ['independent_verification', 'bureau_review', 'security_review', 'release_authorization'];
+const readAiRelease = (name) => fs.readFileSync(pathMod.join(AI_RELEASES_DIR, name));
+const digestOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+/**
+ * The record the task names must be the one in this checkout, and the approval it pins must name that record and
+ * the image that runs (services/ai-engine/releases/README.md, #1963). It does not read the four reviews on GitHub.
+ */
+function checkAiApproval(env, image, { readRelease, approval }) {
+  const name = env.get('OSRA_AI_RELEASE');
+  let record;
+  try {
+    record = readRelease(name);
+  } catch {
+    return [`OSRA_AI_RELEASE: ${name} is not in ${AI_RELEASES_DIR}; run from the repository root of the released commit`];
+  }
+  if (digestOf(record) !== env.get('OSRA_AI_RELEASE_SHA256')) return [`OSRA_AI_RELEASE_SHA256: not the digest of ${name} in this checkout`];
+  if (!approval) return ['approval: not given; pass the stored file with --approval <file>'];
+  if (digestOf(approval) !== env.get('OSRA_AI_APPROVAL_SHA256')) return ['OSRA_AI_APPROVAL_SHA256: not the digest of the approval file'];
+
+  let parsed;
+  let subject;
+  let servingConfig;
+  try {
+    parsed = JSON.parse(approval.toString('utf8'));
+    subject = JSON.parse(parsed.subject);
+    servingConfig = JSON.parse(record.toString('utf8')).serving_config.sha256;
+  } catch {
+    return ['approval: the approval or the release record is not in the expected format'];
+  }
+  const findings = [];
+  if (parsed.schema !== 'osra-ai-approval.v1' || digestOf(Buffer.from(parsed.subject, 'utf8')) !== parsed.subject_sha256) {
+    findings.push('approval: schema or subject_sha256 does not match its subject');
+  }
+  const [imageRepository, imageDigest] = image.split('@');
+  const expected = {
+    schema: 'osra-ai-subject.v1',
+    repository: 'handfulofluck-lab/osra',
+    environment: 'production',
+    region: 'eu-central-1',
+    release_file: name,
+    release_sha256: env.get('OSRA_AI_RELEASE_SHA256'),
+    serving_config_sha256: servingConfig,
+    image_repository: imageRepository,
+    image_digest: imageDigest,
+    platform: 'linux/amd64',
+  };
+  const other = Object.keys(expected).filter((key) => subject?.[key] !== expected[key]);
+  if (!/^[0-9a-f]{40}$/.test(String(subject?.source_commit))) other.push('source_commit');
+  if (other.length > 0) findings.push(`approval: given for something else than this task (${other.join(', ')})`);
+
+  const links = Object.values(parsed.reviews ?? {}).map((link) => /^https:\/\/github\.com\/handfulofluck-lab\/osra\/(?:issues|pull)\/\d+#issuecomment-(\d+)$/.exec(String(link))?.[1]);
+  if (Object.keys(parsed.reviews ?? {}).sort().join() !== [...AI_REVIEWS].sort().join() || links.includes(undefined) || new Set(links).size !== AI_REVIEWS.length) {
+    findings.push(`approval: needs four different review comments in this repository (${AI_REVIEWS.join(', ')})`);
+  }
+  return findings;
+}
+
+/** Everything this task may hold is listed here, so a staging, hybrid or provider setting is a finding by its presence. */
+export function checkAiEngineTaskDefinition(doc, { account = null, readRelease = readAiRelease, approval = null } = {}) {
+  const findings = [];
+  const task = doc?.taskDefinition ?? doc;
+  const containers = task?.containerDefinitions ?? [];
+  const engine = containers.find((c) => c.name === 'ai-engine');
+  if (!engine) return { findings: ['no container named "ai-engine"'], pending: [] };
+  if (containers.length > 1) findings.push(`${containers.length} containers; the AI service has one`);
+
+  const arn = /^arn:aws:ecs:eu-central-1:(\d{12}):task-definition\//.exec(String(task.taskDefinitionArn ?? ''));
+  const home = account ?? arn?.[1];
+  if (!arn || arn[1] !== home) findings.push('taskDefinitionArn: not in eu-central-1 in the production account');
+  const image = String(engine.image ?? '');
+  if (!/^\d{12}\.dkr\.ecr\.eu-central-1\.amazonaws\.com\/osra-production\/ai-engine@sha256:[0-9a-f]{64}$/.test(image) || image.slice(0, 12) !== home) {
+    findings.push('image: not a digest from this account\'s osra-production/ai-engine repository');
+  }
+  for (const [key, name] of [['taskRoleArn', 'osra-production-ai-engine-task'], ['executionRoleArn', 'osra-production-ai-engine-execution']]) {
+    if (task[key] !== `arn:aws:iam::${home}:role/${name}`) findings.push(`${key}: not ${name}, the only role reviewed for it`);
+  }
+  if (!String((engine.healthCheck?.command ?? []).join(' ')).includes('/health/ready')) {
+    findings.push('healthCheck: does not ask /health/ready, so a task whose models never answered would count as healthy');
+  }
+  if (engine.command || engine.entryPoint) findings.push('container: command or entryPoint overrides the image');
+  if (engine.privileged === true || (engine.linuxParameters?.capabilities?.add ?? []).length > 0) findings.push('container: privileged or with added capabilities');
+  if ((engine.secrets ?? []).length > 0) findings.push('secrets: the AI service needs none');
+  if ((engine.environmentFiles ?? []).length > 0) findings.push('environmentFiles: variables loaded from a file cannot be checked');
+  if ((task.volumes ?? []).length > 0 || (engine.mountPoints ?? []).length > 0) findings.push('volumes: the AI service has none (a mount can replace the models)');
+  const env = new Map((engine.environment ?? []).map((e) => [e.name, String(e.value ?? '')]));
+  if (env.size !== (engine.environment ?? []).length) findings.push('environment: a name is given twice');
+  for (const name of env.keys()) if (!AI_ENGINE_ENV[name]) findings.push(`${name}: not allowed on the production AI service`);
+  for (const [name, rule] of Object.entries(AI_ENGINE_ENV)) {
+    const reason = env.has(name) ? rule(env.get(name)) : 'missing';
+    if (reason) findings.push(`${name}: ${reason}`);
+  }
+  // Only for a task that is otherwise right: a broken pin or image is already a finding.
+  if (findings.length === 0) {
+    findings.push(...checkAiApproval(env, image, { readRelease, approval }));
+  }
+  return { findings, pending: [] };
+}
+
+const AI_RECORD = Buffer.from(JSON.stringify({ serving_config: { sha256: 'c'.repeat(64) } }));
+const AI_IMAGE = '000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine';
+const aiReviews = Object.fromEntries(AI_REVIEWS.map((role, n) => [role, `https://github.com/handfulofluck-lab/osra/issues/1963#issuecomment-${n + 1}`]));
+
+function aiApproval({ subject = {}, reviews = aiReviews, ...rest } = {}) {
+  const text = JSON.stringify({
+    schema: 'osra-ai-subject.v1', repository: 'handfulofluck-lab/osra', source_commit: 'f'.repeat(40),
+    environment: 'production', region: 'eu-central-1', release_file: 'release-1.json', release_sha256: digestOf(AI_RECORD),
+    serving_config_sha256: 'c'.repeat(64), image_repository: AI_IMAGE, image_digest: `sha256:${'a'.repeat(64)}`, platform: 'linux/amd64',
+    ...subject,
+  });
+  return Buffer.from(JSON.stringify({ schema: 'osra-ai-approval.v1', subject: text, subject_sha256: digestOf(Buffer.from(text)), reviews, ...rest }));
+}
+
+function goodAiEngineTask() {
+  return {
+    taskDefinitionArn: 'arn:aws:ecs:eu-central-1:000000000000:task-definition/osra-production-ai-engine:1',
+    family: 'osra-production-ai-engine',
+    taskRoleArn: 'arn:aws:iam::000000000000:role/osra-production-ai-engine-task',
+    executionRoleArn: 'arn:aws:iam::000000000000:role/osra-production-ai-engine-execution',
+    containerDefinitions: [{
+      name: 'ai-engine',
+      image: `${AI_IMAGE}@sha256:${'a'.repeat(64)}`,
+      environment: [
+        { name: 'OSRA_DEPLOYMENT_SCOPE', value: 'production' },
+        { name: 'OSRA_AI_RELEASE', value: 'release-1.json' },
+        { name: 'OSRA_AI_RELEASE_SHA256', value: digestOf(AI_RECORD) },
+        { name: 'OSRA_AI_APPROVAL_SHA256', value: digestOf(aiApproval()) },
+        { name: 'OSRA_AI_RELEASE_BUCKET', value: 'osra-production-ai-releases-000000000000' },
+      ],
+      healthCheck: { command: ['CMD', 'python', '-c', "urlopen('http://localhost:8000/health/ready')"] },
+    }],
+  };
+}
+
+/** Each case breaks one thing and must produce exactly one finding that starts with the given text. The last item replaces the files it reads. */
+const AI_ENGINE_CASES = [
+  ['staging scope', (t, c) => { c.environment[0].value = 'staging'; }, 'OSRA_DEPLOYMENT_SCOPE: must be'],
+  ['no release digest', (t, c) => { c.environment.splice(2, 1); }, 'OSRA_AI_RELEASE_SHA256: missing'],
+  ['staging bucket', (t, c) => { c.environment[4].value = 'osra-staging-qa-model-archives-000000000000'; }, 'OSRA_AI_RELEASE_BUCKET: must be'],
+  ['staging setting', (t, c) => { c.environment.push({ name: 'OSRA_STAGING_QA_ENGINE', value: 'bedrock' }); }, 'OSRA_STAGING_QA_ENGINE: not allowed'],
+  ['provider address', (t, c) => { c.environment.push({ name: 'BEDROCK_URL', value: 'x' }); }, 'BEDROCK_URL: not allowed'],
+  ['moving image tag', (t, c) => { c.image = c.image.replace(/@.*/, ':latest'); }, 'image:'],
+  ['another task role', (t) => { t.taskRoleArn = 'arn:aws:iam::000000000000:role/osra-production-api-task'; }, 'taskRoleArn:'],
+  ['liveness as the health check', (t, c) => { c.healthCheck.command[3] = "urlopen('http://localhost:8000/health')"; }, 'healthCheck:'],
+  ['a secret', (t, c) => { c.secrets = [{ name: 'X', valueFrom: 'y' }]; }, 'secrets:'],
+  ['no approval', (t, c) => { c.environment.splice(3, 1); }, 'OSRA_AI_APPROVAL_SHA256: missing'],
+  ['a digest of another record', (t, c) => { c.environment[2].value = 'b'.repeat(64); }, 'OSRA_AI_RELEASE_SHA256: not the digest'],
+  ['a record that is not in the checkout', () => {}, 'OSRA_AI_RELEASE: release-1.json is not in', { record: null }],
+  ['no approval file given', () => {}, 'approval: not given', { approval: null }],
+  ['another approval file', (t, c) => { c.environment[3].value = 'b'.repeat(64); }, 'OSRA_AI_APPROVAL_SHA256: not the digest'],
+  ['another image with the same record', (t, c) => { c.image = `${AI_IMAGE}@sha256:${'d'.repeat(64)}`; }, 'approval: given for something else than this task (image_digest)'],
+  ...[
+    ['another record', { subject: { release_sha256: 'd'.repeat(64) } }, 'approval: given for something else than this task (release_sha256)'],
+    ['another platform', { subject: { platform: 'linux/arm64' } }, 'approval: given for something else than this task (platform)'],
+    ['the proof environment', { subject: { environment: 'proof' } }, 'approval: given for something else than this task (environment)'],
+    ['no source commit', { subject: { source_commit: null } }, 'approval: given for something else than this task (source_commit)'],
+    ['a subject that was changed', { subject_sha256: 'd'.repeat(64) }, 'approval: schema or subject_sha256'],
+    ['one review used four times', { reviews: Object.fromEntries(AI_REVIEWS.map((role) => [role, aiReviews.security_review])) }, 'approval: needs four different'],
+    ['a missing review', { reviews: { ...aiReviews, bureau_review: undefined } }, 'approval: needs four different'],
+    ['a review elsewhere', { reviews: { ...aiReviews, bureau_review: 'https://example.test/#issuecomment-9' } }, 'approval: needs four different'],
+  ].map(([name, change, expected]) => {
+    const approval = aiApproval(change);
+    return [`approval with ${name}`, (t, c) => { c.environment[3].value = digestOf(approval); }, expected, { approval }];
+  }),
+];
+
 // ── --source: every variable the API reads is classified above ──────────────────────────────────────────
 
 function walk(dir) {
@@ -661,17 +840,30 @@ function selftest() {
   setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
   say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 15} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  const holding = ({ record = AI_RECORD, approval = aiApproval() } = {}) => ({
+    readRelease: () => { if (!record) throw new Error('ENOENT'); return record; },
+    approval,
+  });
+  say(checkAiEngineTaskDefinition(goodAiEngineTask(), holding()).findings.length === 0, 'the AI service as Terraform writes it passes');
+  for (const [name, change, expected, files] of AI_ENGINE_CASES) {
+    const broken = goodAiEngineTask();
+    change(broken, broken.containerDefinitions[0]);
+    const { findings } = checkAiEngineTaskDefinition(broken, holding(files));
+    say(findings.length === 1 && findings[0].startsWith(expected), `AI service: ${name}`);
+  }
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 16 + AI_ENGINE_CASES.length} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const argv = process.argv.slice(2);
-const ALLOWED_FLAGS = new Set(['--file', '--account', '--pre-launch', '--source', '--selftest']);
+const ALLOWED_FLAGS = new Set(['--file', '--account', '--approval', '--pre-launch', '--source', '--selftest']);
 const fileIndex = argv.indexOf('--file');
 const accountIndex = argv.indexOf('--account');
-const isValue = (i) => (fileIndex !== -1 && i === fileIndex + 1) || (accountIndex !== -1 && i === accountIndex + 1);
+const approvalIndex = argv.indexOf('--approval');
+const isValue = (i) => [fileIndex, accountIndex, approvalIndex].some((flag) => flag !== -1 && i === flag + 1);
 const unknown = argv.filter((a, i) => !ALLOWED_FLAGS.has(a) && !isValue(i));
 // A mistyped flag must not fall through to a run that checks nothing (docs/TESTING.md, `--self-test`).
 if (unknown.length > 0) {
@@ -717,9 +909,20 @@ if (argv.includes('--selftest')) {
     console.error(`check-production-taskdef: cannot read ${file}: ${err.code ?? 'not JSON'}`);
     process.exit(2);
   }
+  let approval = null;
+  if (approvalIndex !== -1) {
+    try {
+      approval = fs.readFileSync(argv[approvalIndex + 1] ?? '');
+    } catch (err) {
+      console.error(`check-production-taskdef: cannot read the approval file: ${err.code}`);
+      process.exit(2);
+    }
+  }
   const preLaunch = argv.includes('--pre-launch');
-  const { findings, pending } = checkTaskDefinition(doc, { preLaunch, account });
   const task = doc?.taskDefinition ?? doc;
+  const { findings, pending } = task?.family === 'osra-production-ai-engine'
+    ? checkAiEngineTaskDefinition(doc, { account, approval })
+    : checkTaskDefinition(doc, { preLaunch, account });
   console.log(`task definition: ${task?.family ?? '?'}:${task?.revision ?? '?'}`);
   for (const p of pending) console.log(`PENDING  ${p}`);
   for (const f of findings) console.log(`FINDING  ${f}`);
