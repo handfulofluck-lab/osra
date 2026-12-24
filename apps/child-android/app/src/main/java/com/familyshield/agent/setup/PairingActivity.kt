@@ -295,6 +295,8 @@ class PairingActivity : ComponentActivity() {
 
     private fun launchBackgroundLocationPermission() {
         awaitingExternalSetupReturn = true
+        // Android 11+ answers this request on a Settings page that stays open after the choice.
+        watchForReturn(OnboardingPolicy.Grant.LOCATION)
         TamperState.beginOwnPermissionPrompt()
         runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -722,6 +724,7 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        settingsReturnWatch?.cancel()
         // osra-security#143 (Codex): a dialog-style prompt pauses this screen without stopping it, so `onStart`
         // never runs on the way back. The age of the return is checked here too, before the flag is consumed.
         closeParentSettingsIfReturnIsStale()
@@ -1881,14 +1884,65 @@ class PairingActivity : ComponentActivity() {
                 }
             }
             else -> grants.fixIntent(g)?.let { intent ->
+                watchForReturn(g)
                 if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
                     launchAccessibilitySettings(intent)
+                } else if (g == OnboardingPolicy.Grant.USAGE_ACCESS) {
+                    launchUsageAccessSettings(intent)
                 } else {
                     awaitingExternalSetupReturn = true
                     runCatching { startActivity(intent) }
                 }
             }
         }
+    }
+
+    private var settingsReturnWatch: kotlinx.coroutines.Job? = null
+    private var usageDirectTried = false
+
+    /** First run: brings OSRA Kids back once [g] is on. See [SettingsReturnPolicy]; stopped by the next resume. */
+    private fun watchForReturn(g: OnboardingPolicy.Grant) {
+        settingsReturnWatch?.cancel()
+        // The overlay step has a second half on Xiaomi; coming back after the first one shows it.
+        val isOn = {
+            if (g == OnboardingPolicy.Grant.OVERLAY) Settings.canDrawOverlays(this) else grants.isGranted(g)
+        }
+        if (!SettingsReturnPolicy.shouldWatch(g, paired = settings.isPairedSync(), alreadyGranted = isOn())) return
+        settingsReturnWatch = lifecycleScope.launch {
+            val until = SystemClock.elapsedRealtime() + SettingsReturnPolicy.WATCH_MS
+            while (SystemClock.elapsedRealtime() < until) {
+                kotlinx.coroutines.delay(SettingsReturnPolicy.POLL_MS)
+                if (activityResumed || !isOn()) continue
+                runCatching {
+                    startActivity(
+                        Intent(this@PairingActivity, PairingActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        ),
+                    )
+                }.onFailure { android.util.Log.w("PairingActivity", "could not return from Settings", it) }
+                return@launch
+            }
+        }
+    }
+
+    /** Opens "Usage access" at OSRA Kids where the phone can, else (or if that page is missing) at the list. */
+    private fun launchUsageAccessSettings(list: Intent) {
+        awaitingExternalSetupReturn = true
+        val direct = SettingsReturnPolicy.opensUsageAccessDirectly(
+            sdkInt = Build.VERSION.SDK_INT,
+            manufacturer = Build.MANUFACTURER,
+            brand = Build.BRAND,
+            guideEnabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+            directTriedBefore = usageDirectTried,
+        )
+        if (direct) {
+            usageDirectTried = true
+            val own = Intent(list).setData(android.net.Uri.fromParts("package", packageName, null))
+            if (runCatching { startActivity(own) }.isSuccess) return
+        }
+        runCatching { startActivity(list) }
     }
 
     /**
