@@ -16,6 +16,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.DialerOpening
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
@@ -79,13 +80,7 @@ class EmergencyScreensInstrumentedTest {
     @After
     fun tearDown() {
         readAs(null)
-        runCatching {
-            app.startActivity(
-                Intent(app, SosActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(SosActivity.EXTRA_DISMISS, true),
-            )
-        }
+        runCatching { closeSos() }
         runCatching { rules(block = false) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(app) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(app) }
@@ -175,12 +170,63 @@ class EmergencyScreensInstrumentedTest {
 
     /** The notification panel is no way to hold on to the wait for the dialer. */
     @Test
-    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = panelDuringTheWait(home = true)
+    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = measured("homeAndPanel") { checkNotNull(panelDuringTheWait(home = true)) }
 
     @Test
-    fun thePanelDuringTheWaitForTheDialerEndsWithLock() = panelDuringTheWait(home = false)
+    fun thePanelDuringTheWaitForTheDialerEndsWithLock() {
+        val afterTheWait = panelDuringTheWait(home = false) ?: return
+        assertTrue("Lock is back $afterTheWait ms after the wait", afterTheWait <= 1_000L)
+    }
 
-    private fun panelDuringTheWait(home: Boolean) {
+    /**
+     * The dialer was in front, so the wait is over. The child is on the home screen by then, with the panel open, and Android
+     * tells the service nothing more. Lock still comes back.
+     */
+    @Test
+    fun lockComesBackWhenAndroidSaysNothingAfterTheDialer() {
+        val dialer = checkNotNull(Intent("com.android.phone.EmergencyDialer.DIAL").resolveActivity(app.packageManager)).packageName
+        val info = service().serviceInfo
+        val events = info.eventTypes
+        lock()
+        val begin = System.currentTimeMillis()
+        whenPaused(LockActivity::class.java) {
+            deliver(dialer, dialer, "com.android.phone.EmergencyDialer")
+            service().serviceInfo = info.apply { eventTypes = 0 }
+        }
+        try {
+            tap(R.string.lock_emergency_call)
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            SystemClock.sleep(7_000L)
+            val log = logSince(begin)
+            val tapped = checkNotNull(log.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }) { "the dialer was started" }.first
+            assertTrue("the dialer was seen", log.any { "one more look when the wait would be over" in it.second })
+            val started = log.firstOrNull { it.first >= tapped && "START u0" in it.second && LockActivity::class.java.name in it.second }?.first
+            report("noEvents", "lockStarted=${started?.minus(tapped)}")
+            assertTrue("Lock starts ${started?.minus(tapped)} ms after the tap", started != null && started - tapped <= 4_000L)
+            assertTrue(inFront("Lock is in front"), lockVisible())
+        } finally {
+            instrumentation.runOnMainSync { service().serviceInfo = info.apply { eventTypes = events } }
+        }
+    }
+
+    /**
+     * [MEASURED_ROUNDS] rounds of a time in ms. A real phone gets one second. A simulated one may take two if at least half of
+     * the rounds stay within one (osra-security#186). How many were over one second is written down either way.
+     */
+    private fun measured(key: String, round: () -> Long) {
+        val times = List(MEASURED_ROUNDS) { n ->
+            if (n > 0) closeOurScreens()
+            round()
+        }
+        report("measured", "row=$key over1s=${times.count { it > 1_000L }} of=${times.size} times=$times")
+        val limit = if (simulatedPhone) 2_000L else 1_000L
+        assertTrue("Lock is back at once: $times ms", times.all { it <= limit })
+        assertTrue("at least half within a second: $times ms", times.count { it <= 1_000L } * 2 >= times.size)
+    }
+
+    /** Milliseconds from the end of the wait until Lock is in front for good, or null when a dialer behind the panel keeps it away. */
+    private fun panelDuringTheWait(home: Boolean): Long? {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
@@ -194,9 +240,9 @@ class EmergencyScreensInstrumentedTest {
         // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
         val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
         report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
-        if (dialerUp && !home) return
+        if (dialerUp && !home) return null
         assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
-        assertTrue("Lock is back ${lockSince!! - tapped} ms after the tap", lockSince - tapped <= 4_000L)
+        return lockSince!! - tapped - DialerOpening.LIMIT_MS
     }
 
     /**
@@ -328,10 +374,12 @@ class EmergencyScreensInstrumentedTest {
 
     @Test
     fun homeFromASentSosGetsLockAtOnce() {
-        sentSos()
-        val visible = lockFocusedAfterHome("homeFromSos")
-        assertTrue("Lock comes at once: $visible ms", visible <= 1_000L)
-        assertEquals("one alert", 1, alerts())
+        var sent = 0
+        measured("homeFromSos") {
+            sentSos()
+            sent += 1
+            lockFocusedAfterHome("homeFromSos").also { assertEquals("one alert for each press", sent, alerts()) }
+        }
     }
 
     /** The alert has no network. SOS is not over then, and the alert arrives once when the network is back. */
@@ -387,6 +435,20 @@ class EmergencyScreensInstrumentedTest {
         assertNotNull(inFront("SOS is back"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
         assertFalse(inFront("Lock over SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 5_000L) == true)
         assertEquals("one alert", 1, alerts())
+    }
+
+    private fun closeSos() = app.startActivity(
+        Intent(app, SosActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(SosActivity.EXTRA_DISMISS, true),
+    )
+
+    /** Between two rounds: as at the start of a test. */
+    private fun closeOurScreens() {
+        closeSos()
+        EscapeTestSupport.clearLockAndDismiss(app)
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(app.packageName)), 3_000L)
     }
 
     private fun sentSos() {
