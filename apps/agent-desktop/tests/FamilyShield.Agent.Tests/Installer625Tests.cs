@@ -13,9 +13,10 @@ namespace FamilyShield.Agent.Tests;
 /// </summary>
 public sealed class Installer625Tests
 {
-    // reset 86,400 s; 4 actions; RESTART/15000, RESTART/60000, RESTART/300000, NONE/0.
+    // reset 86,400 s; reboot offset 0; command offset 0; 4 actions; actions offset 20;
+    // RESTART/15000, RESTART/60000, RESTART/300000, NONE/0 (SCM FailureActions binary layout, 52 bytes).
     private const string RecoveryHex =
-        "805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000";
+        "805101000000000000000000040000001400000001000000983a00000100000060ea000001000000e09304000000000000000000";
 
     private static string LocateDesktopRoot()
     {

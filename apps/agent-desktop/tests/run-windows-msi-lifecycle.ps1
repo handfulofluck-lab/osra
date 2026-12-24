@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
 Installs the unsigned per-machine "OSRA Kids" MSI on a clean Windows runner and checks every product claim:
-fresh install with the service running without pairing, the exact service recovery sequence, the full payload,
-the visible name, then an update from an older version that keeps pairing data and runs the new files, then a
-clean uninstall. Run only on a disposable runner (CI windows-latest); it changes Program Files and services.
-#625 acceptance rows.
+fresh install with the service running without pairing, the exact service recovery sequence (from the SCM
+FailureActions value and sc qfailure), the full payload, the visible name, then an update from an older
+version that keeps pairing data and runs the new files, then a clean uninstall.
+Run only on a disposable runner (CI windows-latest); it changes Program Files and services. #625 rows.
 #>
 [CmdletBinding()]
 param(
@@ -28,8 +28,12 @@ if ([string]::IsNullOrWhiteSpace($LogDir)) {
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 $serviceName = 'OSRA Service'
+$serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName"
 $installDir = Join-Path $env:ProgramFiles 'OSRA'
 $expectedRecovery = @('restart/15000', 'restart/60000', 'restart/300000', 'none')
+# reset 86400 s; reboot offset 0; command offset 0; 4 actions; actions offset 20;
+# RESTART/15000, RESTART/60000, RESTART/300000, NONE/0.
+$expectedRecoveryHex = '805101000000000000000000040000001400000001000000983a00000100000060ea000001000000e09304000000000000000000'
 
 function Invoke-Msi {
     param([string[]]$MsiArguments)
@@ -89,50 +93,104 @@ function Get-InstalledPayload {
         ForEach-Object { $_.FullName.Substring($prefix.Length).TrimStart('\') } | Sort-Object)
 }
 
-# --- ADR-0072 section 6 recovery-sequence parser and its negative cases ------------------------
-function Get-RecoveryConfig {
+# --- ADR-0072 section 6 recovery: binary value parser, qfailure reader, validator, self-tests ----
+function Convert-HexToBytes {
+    param([string]$Hex)
+    $bytes = New-Object byte[] ($Hex.Length / 2)
+    for ($i = 0; $i -lt $bytes.Length; $i++) {
+        $bytes[$i] = [Convert]::ToByte($Hex.Substring($i * 2, 2), 16)
+    }
+    return $bytes
+}
+
+function Get-RecoveryConfigFromBinary {
+    param([byte[]]$Bytes)
+    if ($null -eq $Bytes -or $Bytes.Length -lt 20) {
+        return @{ Reset = -1; Actions = @(); Error = 'FailureActions value missing or shorter than its header' }
+    }
+    $reset = [BitConverter]::ToUInt32($Bytes, 0)
+    $count = [BitConverter]::ToUInt32($Bytes, 12)
+    $offset = [BitConverter]::ToUInt32($Bytes, 16)
+    if ($offset -lt 20 -or ($offset + ([long]$count * 8)) -gt $Bytes.Length) {
+        return @{ Reset = [int]$reset; Actions = @(); Error = 'action table out of range' }
+    }
+    $actions = @()
+    for ($i = 0; $i -lt $count; $i++) {
+        $type = [BitConverter]::ToUInt32($Bytes, [int]$offset + $i * 8)
+        $delay = [BitConverter]::ToUInt32($Bytes, [int]$offset + $i * 8 + 4)
+        switch ($type) {
+            0 { $actions += 'none' }
+            1 { $actions += "restart/$delay" }
+            2 { $actions += 'reboot' }
+            3 { $actions += 'run' }
+            default { $actions += "unknown/$type" }
+        }
+    }
+    return @{ Reset = [int]$reset; Actions = $actions; Error = '' }
+}
+
+function Get-QFailureConfig {
     param([string[]]$Lines)
     $reset = $null
     $actions = @()
     foreach ($line in $Lines) {
         if ($line -match 'RESET_PERIOD.*:\s*(\d+)') { $reset = [int]$Matches[1] }
-        if ($line -match 'RESTART\s*--\s*DELAY:\s*(\d+)\s*milliseconds') { $actions += "restart/$($Matches[1])" }
+        if ($line -match 'RESTART\s*--\s*(?:Delay\s*=\s*|DELAY:\s*)(\d+)\s*milliseconds') { $actions += "restart/$($Matches[1])" }
         elseif ($line -match 'REBOOT\s*--') { $actions += 'reboot' }
-        elseif ($line -match 'RUN\s*--\s*COMMAND') { $actions += 'run' }
-        elseif ($line -match '(?:^|\s)NONE\s*$') { $actions += 'none' }
+        elseif ($line -match 'RUN\s*--') { $actions += 'run' }
     }
     return @{ Reset = $reset; Actions = $actions }
 }
 
 function Test-RecoveryConfig {
-    param([string[]]$Lines)
-    $cfg = Get-RecoveryConfig -Lines $Lines
-    if ($cfg.Reset -ne 86400) { return $false }
-    if ($cfg.Actions.Count -ne $expectedRecovery.Count) { return $false }
+    param($Config)
+    if ($null -eq $Config -or $Config.Reset -ne 86400) { return $false }
+    if ($Config.Actions.Count -ne $expectedRecovery.Count) { return $false }
     for ($i = 0; $i -lt $expectedRecovery.Count; $i++) {
-        if ($cfg.Actions[$i] -ne $expectedRecovery[$i]) { return $false }
+        if ($Config.Actions[$i] -ne $expectedRecovery[$i]) { return $false }
     }
     return $true
 }
 
 function Invoke-RecoverySelfTest {
-    $resetLine = '        RESET_PERIOD (in seconds)    : 86400'
+    $binaryGood = Get-RecoveryConfigFromBinary -Bytes (Convert-HexToBytes -Hex $expectedRecoveryHex)
+    $binaryOld = Get-RecoveryConfigFromBinary -Bytes (Convert-HexToBytes -Hex '805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000')
     $cases = @(
-        @{ Name = 'intended sequence (15, 60, 300 s, explicit NONE) passes';
-           Lines = @($resetLine, '  FAILURE_ACTIONS : RESTART -- DELAY: 15000 milliseconds', '                    RESTART -- DELAY: 60000 milliseconds', '                    RESTART -- DELAY: 300000 milliseconds', '                    NONE'); Expected = $true },
-        @{ Name = 'missing terminal stop is rejected';
-           Lines = @($resetLine, '  FAILURE_ACTIONS : RESTART -- DELAY: 15000 milliseconds', '                    RESTART -- DELAY: 60000 milliseconds', '                    RESTART -- DELAY: 300000 milliseconds'); Expected = $false },
-        @{ Name = 'extra restart before the stop is rejected';
-           Lines = @($resetLine, '  FAILURE_ACTIONS : RESTART -- DELAY: 15000 milliseconds', '                    RESTART -- DELAY: 60000 milliseconds', '                    RESTART -- DELAY: 300000 milliseconds', '                    RESTART -- DELAY: 300000 milliseconds', '                    NONE'); Expected = $false },
-        @{ Name = 'swapped delays are rejected';
-           Lines = @($resetLine, '  FAILURE_ACTIONS : RESTART -- DELAY: 60000 milliseconds', '                    RESTART -- DELAY: 15000 milliseconds', '                    RESTART -- DELAY: 300000 milliseconds', '                    NONE'); Expected = $false },
-        @{ Name = 'three identical 5 s delays are rejected';
-           Lines = @($resetLine, '  FAILURE_ACTIONS : RESTART -- DELAY: 5000 milliseconds', '                    RESTART -- DELAY: 5000 milliseconds', '                    RESTART -- DELAY: 5000 milliseconds', '                    NONE'); Expected = $false }
+        @{ Name = 'intended binary value decodes to reset 86400 with restart 15, 60, 300 s then none'; Config = $binaryGood; Expected = $true },
+        @{ Name = 'the earlier headerless 40-byte value is rejected'; Config = $binaryOld; Expected = $false },
+        @{ Name = 'missing terminal stop is rejected'; Config = @{ Reset = 86400; Actions = @('restart/15000', 'restart/60000', 'restart/300000') }; Expected = $false },
+        @{ Name = 'extra restart before the stop is rejected'; Config = @{ Reset = 86400; Actions = @('restart/15000', 'restart/60000', 'restart/300000', 'restart/300000', 'none') }; Expected = $false },
+        @{ Name = 'swapped delays are rejected'; Config = @{ Reset = 86400; Actions = @('restart/60000', 'restart/15000', 'restart/300000', 'none') }; Expected = $false },
+        @{ Name = 'three identical 5 s delays are rejected'; Config = @{ Reset = 86400; Actions = @('restart/5000', 'restart/5000', 'restart/5000', 'none') }; Expected = $false }
     )
     foreach ($case in $cases) {
-        $actual = Test-RecoveryConfig -Lines $case.Lines
+        $actual = Test-RecoveryConfig -Config $case.Config
         Assert-Ok "recovery self-test: $($case.Name)" ($actual -eq $case.Expected)
     }
+}
+
+function Assert-ServiceRecovery {
+    $bytes = @((Get-ItemProperty -Path $serviceKey -Name 'FailureActions' -ErrorAction Stop).FailureActions)
+    $hex = ([BitConverter]::ToString([byte[]]$bytes) -replace '-', '').ToLowerInvariant()
+    $binaryConfig = Get-RecoveryConfigFromBinary -Bytes ([byte[]]$bytes)
+    $qLines = @(& sc.exe qfailure $serviceName | ForEach-Object { [string]$_ })
+    $qConfig = Get-QFailureConfig -Lines $qLines
+    if (-not (Test-RecoveryConfig -Config $binaryConfig) -or $hex -ne $expectedRecoveryHex) {
+        Write-Output ("FailureActions hex: {0}" -f $hex)
+        Write-Output ("binary parsed: reset={0} actions={1} error={2}" -f $binaryConfig.Reset, ($binaryConfig.Actions -join ','), $binaryConfig.Error)
+    }
+    Assert-Ok "FailureActions value is the exact ADR-0072 sequence (reset 86400; restart 15 s, 60 s, 300 s; explicit none)" ((Test-RecoveryConfig -Config $binaryConfig) -and $hex -eq $expectedRecoveryHex)
+    $expectedQ = @('restart/15000', 'restart/60000', 'restart/300000')
+    $qOk = ($qConfig.Reset -eq 86400) -and ($qConfig.Actions.Count -eq $expectedQ.Count)
+    if ($qOk) {
+        for ($i = 0; $i -lt $expectedQ.Count; $i++) { if ($qConfig.Actions[$i] -ne $expectedQ[$i]) { $qOk = $false } }
+    }
+    if (-not $qOk) {
+        Write-Output '--- sc qfailure output ---'
+        $qLines | ForEach-Object { Write-Output $_ }
+        Write-Output ("qfailure parsed: reset={0} actions={1}" -f $qConfig.Reset, ($qConfig.Actions -join ','))
+    }
+    Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
 }
 
 function Get-MsiVersionFromName {
@@ -159,15 +217,7 @@ Assert-Ok "service '$serviceName' is running after a fresh install without pairi
 Assert-Ok "service '$serviceName' starts automatically" ($svc.StartMode -eq 'Auto')
 Assert-Ok "service '$serviceName' runs as LocalSystem" ($svc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
 
-$failureLines = @(& sc.exe qfailure $serviceName | ForEach-Object { [string]$_ })
-$recoveryCfg = Get-RecoveryConfig -Lines $failureLines
-if (-not (Test-RecoveryConfig -Lines $failureLines)) {
-    Write-Output ('--- sc qfailure output ---')
-    $failureLines | ForEach-Object { Write-Output $_ }
-    Write-Output ("parsed: reset={0} actions={1}" -f $recoveryCfg.Reset, ($recoveryCfg.Actions -join ','))
-}
-Assert-Ok "service '$serviceName' recovery sequence is exactly restart/15000, restart/60000, restart/300000, none" (Test-RecoveryConfig -Lines $failureLines)
-Assert-Ok "service '$serviceName' failure-free reset period is 86,400 seconds" ($recoveryCfg.Reset -eq 86400)
+Assert-ServiceRecovery
 
 $expectedPayload = Get-ExpectedPayload -Root $publish
 $installedPayload = Get-InstalledPayload
@@ -238,8 +288,7 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     $newSvc = Wait-ServiceState -State 'Running'
     Assert-Ok "service '$serviceName' is running after the update, with no restart needed" ($null -ne $newSvc -and $newSvc.State -eq 'Running')
     Assert-Ok "service '$serviceName' still runs as LocalSystem after the update" ($newSvc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
-    $failureAfterUpdate = @(& sc.exe qfailure $serviceName | ForEach-Object { [string]$_ })
-    Assert-Ok 'recovery sequence survives the update unchanged' (Test-RecoveryConfig -Lines $failureAfterUpdate)
+    Assert-ServiceRecovery
     if (-not [string]::IsNullOrWhiteSpace($msiVersion)) {
         Assert-Ok "Windows' list of apps records the new version $msiVersion" ((Get-ArpVersion) -eq $msiVersion)
     }
