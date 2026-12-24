@@ -494,18 +494,28 @@ try {
     # --- 5d. Ten crashes, and then the service stays dead. Only the rule for port 53 is left -----------------------
     $back = 0
     foreach ($i in 1..10) {
+        if ($i -eq 10) { [void](Test-Blocked $blocked) } # so that Windows has just remembered the answer "blocked"
         & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
         if ((Wait-Until 20 { (Get-Service4).State -eq 'Stopped' }) -eq 0) { throw "Windows did not notice crash $i" }
-        if ($i -eq 10) { break }
+        if ($i -eq 10) { $dead = [Diagnostics.Stopwatch]::StartNew(); break }
         Start-Service $serviceName
         if ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0) { $back++ }
     }
+    # Windows remembers the filter's answers as long as they say, 5 seconds for a blocked site, and nobody is there to clear
+    # that memory. So it is not cleared here either: the row measures how long a family would wait.
+    Write-Host "What Windows remembers: $(@(Get-DnsClientCache -ErrorAction SilentlyContinue | Where-Object { $_.Entry -eq $blocked } | ForEach-Object { "$($_.Entry) '$($_.Data)' for $($_.TimeToLive) s" }) -join ', ')"
+    function Test-ChildPage([string]$Site) {
+        $page = Invoke-AsChild "try { (Invoke-WebRequest 'http://$Site/' -UseBasicParsing -TimeoutSec 30).Content } catch { `$_.Exception.Message }" "page-$Site"
+        if ($page.Contains("<title>$($titles[$Site])</title>")) { return $true }
+        Write-Host "  $Site after $([math]::Round($dead.Elapsed.TotalSeconds, 1)) s: $($page.Substring(0, [math]::Min(200, $page.Length)).Trim())"
+        return $false
+    }
+    Assert-Ok "OSRA dead, child: $open resolves and opens at once" (Test-ChildPage $open)
+    $took = Wait-Until 30 { Test-ChildPage $blocked }
+    $after = [math]::Round($dead.Elapsed.TotalSeconds, 1)
+    Assert-Ok "OSRA dead, child: $blocked, blocked until the crash, opens within 10 s ($after s)" ($took -gt 0 -and $after -le 10)
     Assert-Ok "ten crashes: the filter came back after each start ($back of 9)" ($back -eq 9)
     Assert-Ok 'ten crashes: still one rule for IPv4 and one for IPv6' ((Get-PortRules) -eq 2)
-    foreach ($site in $open, $blocked) {
-        $page = Invoke-AsChild "try { (Invoke-WebRequest 'http://$site/' -UseBasicParsing -TimeoutSec 30).Content } catch { `$_.Exception.Message }" "page-$site"
-        Assert-Ok "OSRA dead, child: $site resolves and opens" ($page.Contains("<title>$($titles[$site])</title>"))
-    }
     Assert-PortKept 'OSRA dead' 'port-dead'
     Assert-Ok 'and OSRA was dead all that time' ((Get-Service4).State -eq 'Stopped')
 

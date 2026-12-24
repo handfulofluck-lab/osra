@@ -977,7 +977,7 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
   service was dead or stopped at that moment. When an administrator's program has it, websites open,
   the service's log names the program, and the filter comes on by itself afterwards;
 - after ten crashes Windows still has one rule for the port for IPv4 and one for IPv6, and with OSRA dead a site opens for the
-  child;
+  child at once. One that was blocked until the crash opens within 10 seconds; the log says after how many;
 - a program of the child has the port at the first installation: websites open, and the parent's alert arrives even though
   OSRA's server could not be reached at first. A small server on the runner takes the alert;
 - the firewall rule lets only the service through, and only in its own account;

@@ -27,10 +27,9 @@ internal sealed class WebFilterService : BackgroundService
     private readonly SemaphoreSlim _noticing = new(32);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private DateTime _retryAtUtc = DateTime.MinValue;
-    private DateTime _lastTamperAlertUtc = DateTime.MinValue;
-    private DateTime _lastFailedAlertUtc = DateTime.MinValue;
+    private readonly HourlyAlert _bypassed;
+    private readonly HourlyAlert _cannotRun;
     private volatile bool _stoppedAnswering;
-    private volatile bool _failedAlertLost;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
         : this(log, store, api, config, null, null)
@@ -46,6 +45,10 @@ internal sealed class WebFilterService : BackgroundService
         _config = config;
         _controller = controller ?? WebFilterController.ForWindows(log, Notice);
         _cleanOldSettings = cleanOldSettings ?? new OldProxyCleanup(new WindowsMachineRegistry(), log).Run;
+        _bypassed = new HourlyAlert(() => PostTamper("critical", "Web filter was bypassed",
+            "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled"));
+        _cannotRun = new HourlyAlert(() => PostTamper("warning", "Web filter failed to start",
+            "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed"));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -94,6 +97,8 @@ internal sealed class WebFilterService : BackgroundService
             _store.FilterRunning = false;
             _stoppedAnswering = false;
             _retryAtUtc = DateTime.MinValue;
+            _bypassed.Forget();
+            _cannotRun.Forget();
             return;
         }
 
@@ -110,13 +115,8 @@ internal sealed class WebFilterService : BackgroundService
             var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
-            if (tampered && now - _lastTamperAlertUtc >= AlertInterval)
-            {
-                _lastTamperAlertUtc = now;
-                _log.LogWarning("The web filter's settings were changed; they are back in place");
-                _ = PostTamper("critical", "Web filter was bypassed",
-                    "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled");
-            }
+            if (!tampered) _bypassed.SendAgainIfLost(now);
+            else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
         catch (Exception ex)
         {
@@ -131,18 +131,39 @@ internal sealed class WebFilterService : BackgroundService
         Quietly(_controller.Suspend);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        // One that did not arrive does not count: right after a start there may be no network yet.
-        if (now - _lastFailedAlertUtc < AlertInterval && !_failedAlertLost) return;
-        _lastFailedAlertUtc = now;
-        _failedAlertLost = false;
-        _ = TellFilterIsOff();
+        _cannotRun.Raise(now);
     }
 
-    private async Task TellFilterIsOff()
+    /// <summary>
+    /// At most once an hour. One that did not arrive does not count, and goes again after a minute: right after a start
+    /// there may be no network yet.
+    /// </summary>
+    private sealed class HourlyAlert(Func<Task<bool>> send)
     {
-        if (!await PostTamper("warning", "Web filter failed to start",
-                "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed"))
-            _failedAlertLost = true;
+        private DateTime _lastUtc = DateTime.MinValue;
+        private volatile bool _lost;
+
+        public bool Raise(DateTime now)
+        {
+            if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
+            _lastUtc = now;
+            _lost = false;
+            _ = Send();
+            return true;
+        }
+
+        public void SendAgainIfLost(DateTime now)
+        {
+            if (_lost) Raise(now);
+        }
+
+        /// <summary>#2024: what happened before a pause of the plan is not told after it.</summary>
+        public void Forget() => _lost = false;
+
+        private async Task Send()
+        {
+            if (!await send()) _lost = true;
+        }
     }
 
     /// <summary>

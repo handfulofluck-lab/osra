@@ -78,6 +78,8 @@ A filter for the whole computer sits in the path of everything the family does o
 - **Negative:** if the network's own servers do not answer, a question goes to Cloudflare or Google, as on Android.
 - **Negative:** another program that already uses port 53 on this computer keeps the filter off, and the parent is told. An
   alert that does not arrive is sent again a minute later, and the device's page shows the web filter as not available.
+- **Negative:** after a crash, a site that was blocked a moment before can stay closed for a few seconds more. Windows remembers
+  the answer for the 5 seconds that it allows, and nothing is left running that could clear it. A stop clears it.
 - **For support:** while OSRA is on the computer, a program in an ordinary account that wants port 53 for itself, such as a
   developer's own DNS server, is refused (13). It works again when OSRA is removed. An administrator can still run one, but
   then the filter is off.

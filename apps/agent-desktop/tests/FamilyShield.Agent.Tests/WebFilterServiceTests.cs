@@ -176,6 +176,32 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Equal(2, _api.Alerts.Count);
     }
 
+    // The settings are back at once, so nothing else would send it later. Mutants: count an alert that did not arrive; try
+    // at every check; send it again after it did arrive; keep it over a pause of the plan (#2024).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABypassAlertThatDidNotArriveIsSentAgain(bool pausedMeanwhile)
+    {
+        _service.Tick(Now);
+        _api.Offline = true;
+        _filter.Firewall.Active = false;
+        _service.Tick(Now.AddMinutes(1));
+        _service.Tick(Now.AddMinutes(1).AddSeconds(30));
+        Assert.Single(_api.Alerts);
+        if (pausedMeanwhile)
+        {
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            _service.Tick(Now.AddMinutes(2));
+            _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        }
+        _api.Offline = false;
+        _service.Tick(Now.AddMinutes(3));
+        _service.Tick(Now.AddMinutes(5));
+        Assert.Equal(pausedMeanwhile ? 1 : 2, _api.Alerts.Count);
+        Assert.All(_api.Alerts, alert => Assert.Equal("proxy_disabled", alert.Metadata!["type"]));
+    }
+
     [Fact]
     public void AComputerWithTheFilterSwitchedOffForTestsIsNotTouched()
     {
