@@ -17,7 +17,8 @@
          directly after InstallServices. Hex: reset 86400, count 4, RESTART/15000, RESTART/60000,
          RESTART/300000, NONE/0 (SC_ACTION_NONE = 0). -->
     <CustomAction Id="ConfigureServiceRecovery"
-                  ExeCommand='"[System64Folder]reg.exe" add "HKLM\SYSTEM\CurrentControlSet\Services\OSRA Service" /v FailureActions /t REG_BINARY /d 805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000 /f'
+                  Directory="System64Folder"
+                  ExeCommand='reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\OSRA Service" /v FailureActions /t REG_BINARY /d 805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000 /f'
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
