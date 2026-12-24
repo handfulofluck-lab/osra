@@ -9,18 +9,10 @@ public final class DaemonLink: @unchecked Sendable {
     public init() {}
 
     public func ask(_ question: SosModel.Question) async -> SosStatus? {
-        let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
-        connection.remoteObjectInterface = SosLink.interface()
-        connection.resume()
-        defer { connection.invalidate() }
-        return await withCheckedContinuation { continuation in
-            let once = Once(continuation)
+        await call { daemon, done in
             let answer: (String, Int) -> Void = { phase, seconds in
-                once.resume(SosStatus.Phase(rawValue: phase).map { SosStatus($0, secondsLeft: seconds) })
+                done(SosStatus.Phase(rawValue: phase).map { SosStatus($0, secondsLeft: seconds) })
             }
-            guard let daemon = connection.remoteObjectProxyWithErrorHandler({ _ in once.resume(nil) }) as? SosService
-            else { return once.resume(nil) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { once.resume(nil) }
             switch question {
             case .press: daemon.press(reply: answer)
             case .cancel: daemon.cancel(reply: answer)
@@ -30,19 +22,42 @@ public final class DaemonLink: @unchecked Sendable {
         }
     }
 
+    public func screen(showing: ScreenNotice.Reason) async -> ScreenNotice? {
+        await call { daemon, done in
+            daemon.screen(showing: showing.rawValue) { reason, until in
+                done(ScreenNotice.Reason(rawValue: reason).map { ScreenNotice($0, until: until) })
+            }
+        }
+    }
+
+    /// One question on its own connection; nil when the daemon does not answer in time.
+    private func call<Answer>(_ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
+        let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
+        connection.remoteObjectInterface = SosLink.interface()
+        connection.resume()
+        defer { connection.invalidate() }
+        return await withCheckedContinuation { continuation in
+            let once = Once(continuation)
+            guard let daemon = connection.remoteObjectProxyWithErrorHandler({ _ in once.resume(nil) }) as? MenuService
+            else { return once.resume(nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { once.resume(nil) }
+            question(daemon) { once.resume($0) }
+        }
+    }
+
     /// The first of answer, error and time limit counts; a continuation may be resumed only once.
-    private final class Once: @unchecked Sendable {
+    private final class Once<Answer>: @unchecked Sendable {
         private let lock = NSLock()
-        private var continuation: CheckedContinuation<SosStatus?, Never>?
+        private var continuation: CheckedContinuation<Answer?, Never>?
 
-        init(_ continuation: CheckedContinuation<SosStatus?, Never>) { self.continuation = continuation }
+        init(_ continuation: CheckedContinuation<Answer?, Never>) { self.continuation = continuation }
 
-        func resume(_ status: SosStatus?) {
+        func resume(_ answer: Answer?) {
             lock.lock()
             let waiting = continuation
             continuation = nil
             lock.unlock()
-            waiting?.resume(returning: status)
+            waiting?.resume(returning: answer)
         }
     }
 }

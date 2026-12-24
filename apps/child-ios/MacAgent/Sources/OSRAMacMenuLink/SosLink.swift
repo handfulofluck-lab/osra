@@ -44,7 +44,7 @@ public enum SosLink {
     public static let machService = "com.osratech.agent.sos"
     public static let menuIdentifier = "com.osratech.agent.host"
 
-    public static func interface() -> NSXPCInterface { NSXPCInterface(with: SosService.self) }
+    public static func interface() -> NSXPCInterface { NSXPCInterface(with: MenuService.self) }
 
     /// Who may ask the daemon: the OSRA app signed by the same team as the daemon itself.
     public static func requirement(team: String) -> String {

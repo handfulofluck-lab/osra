@@ -16,3 +16,8 @@
 "sos_refused_body" = "ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔";
 "sos_expired_body" = "یہ کمپیوٹر بہت دیر تک انٹرنیٹ کے بغیر رہا۔ اگر آپ کو اب بھی مدد چاہیے تو SOS دوبارہ دبائیں یا ہنگامی نمبر پر کال کریں۔";
 "sos_close" = "بند کریں";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "آپ کے والدین نے یہ ڈیوائس لاک کر دی ہے";
+"lock_locked_body" = "جب آپ کے والدین اجازت دیں گے تو یہ ان لاک ہو جائے گی۔";
+"block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
+"block_window_bedtime" = "سونے کا وقت";

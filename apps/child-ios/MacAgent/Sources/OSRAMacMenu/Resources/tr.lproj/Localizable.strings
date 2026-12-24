@@ -16,3 +16,8 @@
 "sos_refused_body" = "Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
 "sos_expired_body" = "Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.";
 "sos_close" = "Kapat";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Bu cihaz ebeveynin tarafından kilitlendi";
+"lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
+"block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
+"block_window_bedtime" = "Uyku Vakti";

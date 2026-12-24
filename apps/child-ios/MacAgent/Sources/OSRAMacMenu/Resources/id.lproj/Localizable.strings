@@ -16,3 +16,8 @@
 "sos_refused_body" = "Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.";
 "sos_expired_body" = "";
 "sos_close" = "Tutup";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Perangkat ini dikunci oleh orang tuamu";
+"lock_locked_body" = "Akan terbuka kembali saat orang tuamu mengizinkannya.";
+"block_window_line" = "Diblokir oleh %1$@ hingga %2$@";
+"block_window_bedtime" = "Waktu tidur";

@@ -23,6 +23,18 @@ public struct MenuText {
         return text.isEmpty || text == key ? nil : text
     }
 
+    func title(_ notice: ScreenNotice) -> String {
+        switch notice.reason {
+        case .open: return ""
+        case .locked: return line("lock_locked_title") ?? ""
+        case .bedtime: return String(format: line("block_window_line") ?? "", line("block_window_bedtime") ?? "", notice.until)
+        }
+    }
+
+    func detail(_ notice: ScreenNotice) -> String? {
+        notice.reason == .locked ? line("lock_locked_body") : nil
+    }
+
     func title(_ status: SosStatus) -> String {
         switch status.phase {
         case .idle: return line("sos_need_help") ?? ""

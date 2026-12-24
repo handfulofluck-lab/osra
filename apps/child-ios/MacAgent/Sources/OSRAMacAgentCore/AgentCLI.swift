@@ -118,9 +118,10 @@ public enum AgentCLI {
         // First, and apart from the cycle below: an SOS waits for no rule sync and no proof (#2032).
         let sos = SosDesk(.live())
         await sos.resume()
-        let menu = SosListener(desk: sos)
+        let screen = ScreenDesk(.live())
+        let menu = SosListener(desk: sos, screen: screen)
         menu.start()
-        let loop = AgentLoop(.live(sos: sos))
+        let loop = AgentLoop(.live(sos: sos, screen: screen))
         while true {
             let wait = await loop.tick()
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))

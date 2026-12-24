@@ -195,13 +195,15 @@ public final class AgentLoop {
 
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
-    public static func live(sos: SosDesk? = nil, log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
+    public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil,
+                            log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
+        let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
         return AgentLoop.Dependencies(
             loadIdentity: { AgentRuntime.loadIdentity() },
             prove: { await SecretProof.check($0) },
             drain: {
-                let result = await CommandDrainer.drainNow(locator: NoLocation(), shield: pause, sync: { await AgentRuntime.syncRules(log: log).outcome })
+                let result = await CommandDrainer.drainNow(locator: NoLocation(), shield: shield, sync: { await AgentRuntime.syncRules(log: log).outcome })
                 return AgentLoop.Drain(handled: result.handled.count, refused: result.refused.count,
                                        revoked: result.deviceRevoked)
             },
@@ -218,6 +220,8 @@ extension AgentLoop.Dependencies {
             reconcilePause: { pause.reconcile() },
             release: {
                 pause.release()
+                // Not while the keychain is only unreadable for a moment: that must not lift a Lock.
+                if !AgentIdentityStore.holdsPairingIds { ShieldSet.clearAllStores() }
                 if let sos { Task { await sos.pairingChanged() } }
             },
             log: log
@@ -238,6 +242,8 @@ public enum AgentRuntime {
     public static func configure() {
         SystemKeychainSecretStore.forbidPrompts()
         AgentIdentityStore.secrets = SystemKeychainSecretStore()
+        // The shared code calls this when a pairing ends or a new one starts: a Lock never outlives its family.
+        ShieldSet.clearAllStores = { try? ScreenLockStore().clear() }
         AgentIdentityStore.clearIfNotBuiltInServer(MacAgentServer.builtIn)
     }
 
@@ -273,6 +279,7 @@ public enum AgentRuntime {
             // sinking domains after the family revoked consent.
             do {
                 PauseStateStore().clear()
+                ShieldSet.clearAllStores()
                 let cleared = try MacPolicyPublisher.clear()
                 log(cleared.changed
                     ? "event=policy_cleared version=\(cleared.version)"

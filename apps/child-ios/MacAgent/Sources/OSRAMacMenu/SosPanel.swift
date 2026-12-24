@@ -9,7 +9,7 @@ struct SosPanel: View {
     let text: MenuText
     let act: (SosModel.Question) -> Void
 
-    private static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
+    static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
     private static let muted = Color(red: 0xAE / 255, green: 0xB0 / 255, blue: 0xB8 / 255)
     private static let failed = Color(red: 0xEF / 255, green: 0x9A / 255, blue: 0x9A / 255)
     private static let sent = Color(red: 0xA5 / 255, green: 0xD6 / 255, blue: 0xA7 / 255)
