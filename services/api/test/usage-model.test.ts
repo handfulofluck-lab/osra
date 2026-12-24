@@ -326,7 +326,7 @@ describe("usage model — reads and rollup", () => {
   it("the erasure list covers every child-scoped model that exists in the schema", () => {
     // If a child-scoped model is added to prisma/schema.prisma this list must grow with it.
     expect([...CHILD_SCOPED_DELETE_ORDER]).toEqual([
-      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
+      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "helpRequest", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
       // #1531: the mute rows are child-scoped and must be erased with the child.
       "socialSenderMute", "socialEvent", "installRequest",
       "webVisit", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
@@ -393,15 +393,15 @@ describe("usage rollup scheduler", () => {
     expect(rollupHourUtc({ ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBe(2);
     expect(rollupHourUtc({ ROLLUP_HOUR_UTC: "99" } as NodeJS.ProcessEnv)).toBe(2);
 
-    expect(await runUsageRollupDue(new Date("2026-10-16T03:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(await runUsageRollupDue(new Date("2026-10-16T03:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toEqual([]);
 
     redis.set.mockResolvedValueOnce("OK");
-    const run = await runUsageRollupDue(new Date("2026-10-16T02:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv);
+    const [run] = await runUsageRollupDue(new Date("2026-10-16T02:10:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv);
     expect(run?.day).toBe("2026-10-15");
     expect(redis.set).toHaveBeenCalledWith("jobs:usage-rollup:2026-10-15", expect.any(String), "EX", 36 * 3600, "NX");
 
     redis.set.mockResolvedValueOnce(null); // another instance already claimed it
-    expect(await runUsageRollupDue(new Date("2026-10-16T02:20:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(await runUsageRollupDue(new Date("2026-10-16T02:20:00Z"), { ROLLUP_HOUR_UTC: "2" } as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
 
