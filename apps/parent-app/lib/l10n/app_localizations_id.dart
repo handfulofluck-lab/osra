@@ -6869,4 +6869,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'Paket Anda tidak dapat dimuat.';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di $store, atau Anda akan terus ditagih.';
+  }
 }

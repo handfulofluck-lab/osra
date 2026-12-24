@@ -6867,4 +6867,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'آپ کا پلان لوڈ نہیں ہو سکا۔';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'اکاؤنٹ حذف کرنے سے آپ کی سبسکرپشن منسوخ نہیں ہوتی۔ پہلے اسے $store میں منسوخ کریں، ورنہ آپ سے رقم لی جاتی رہے گی۔';
+  }
 }

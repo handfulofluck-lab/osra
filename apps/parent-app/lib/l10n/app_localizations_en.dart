@@ -6804,4 +6804,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'Couldn’t load your plan.';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Deleting your account doesn’t cancel your subscription. Cancel it in $store first, or you’ll keep being charged.';
+  }
 }

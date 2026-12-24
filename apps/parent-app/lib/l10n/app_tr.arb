@@ -1901,5 +1901,6 @@
   "planConfirming": "Ödemeniz alındı, onaylamamız sürüyor. Tekrar ödeme yapmayın.",
   "planCheckAgain": "Yeniden kontrol et",
   "planOtherFamily": "Bu satın alım başka bir aile hesabına ait.",
-  "planLoadFailed": "Planınız yüklenemedi."
+  "planLoadFailed": "Planınız yüklenemedi.",
+  "deleteAccountStillBilled": "Hesabınızı silmek aboneliğinizi iptal etmez. Önce {store} üzerinden iptal edin, aksi halde sizden ücret alınmaya devam edilir."
 }

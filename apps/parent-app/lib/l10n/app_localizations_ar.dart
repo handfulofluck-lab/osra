@@ -7145,4 +7145,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'تعذّر تحميل باقتك.';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من $store، وإلا فسيستمر خصم المبالغ منك.';
+  }
 }

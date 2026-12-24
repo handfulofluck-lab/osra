@@ -1852,5 +1852,6 @@
   "planConfirming": "Pembayaran Anda berhasil dan kami masih mengonfirmasinya. Jangan membayar lagi.",
   "planCheckAgain": "Periksa lagi",
   "planOtherFamily": "Pembelian ini milik akun keluarga lain.",
-  "planLoadFailed": "Paket Anda tidak dapat dimuat."
+  "planLoadFailed": "Paket Anda tidak dapat dimuat.",
+  "deleteAccountStillBilled": "Menghapus akun tidak membatalkan langganan Anda. Batalkan dulu di {store}, atau Anda akan terus ditagih."
 }

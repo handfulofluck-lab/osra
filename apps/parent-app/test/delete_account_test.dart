@@ -6,6 +6,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/core/ltr_isolate.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
 import 'package:familyshield_parent/features/settings/delete_account_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
@@ -123,6 +125,21 @@ void main() {
     expect(button().onPressed, isNull);
   });
 
+  testWidgets('the address to type stands above the field, and is its name for screen readers, once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, fakeApi());
+    final field = find.byKey(const ValueKey('deleteAccountConfirm'));
+    final text = find.byKey(const ValueKey('deleteAccountTypeEmail'));
+    expect(tester.getBottomLeft(text).dy, lessThanOrEqualTo(tester.getTopLeft(field).dy));
+    expect(tester.widget<Text>(text).data, 'Type your email to confirm: ${ltrIsolateEmail('qa@osratech.com')}');
+    final named = find.bySemanticsLabel(RegExp('Type your email to confirm'));
+    expect(named, findsOneWidget);
+    final data = tester.getSemantics(field).getSemanticsData();
+    expect(data.label, startsWith('Type your email to confirm: qa@osratech.com'));
+    expect(data.flagsCollection.isTextField, isTrue);
+    semantics.dispose();
+  });
+
   testWidgets('R4 a refusal renders its sentence and deletes nothing', (tester) async {
     final api = fakeApi(
       onDelete: (_) => const FakeHttpError(409, {'error': 'consent_records_held'}),
@@ -189,6 +206,86 @@ void main() {
     expect(find.byKey(const ValueKey('deleteAccountRetry')), findsOneWidget);
     expect(find.textContaining('deletes your whole family'), findsNothing);
     // Mutant: keep the spinner and the parent waits on a screen that will never answer.
+  });
+
+  group('the store goes on charging after a deletion (#620)', () {
+    const text = 'Deleting your account doesn’t cancel your subscription.';
+    final notice = find.byKey(const ValueKey('deleteAccountStillBilled'));
+
+    Map<String, dynamic> plan(String status, {String? store = 'google_play', bool renews = true}) => {
+          'plan': 'family',
+          'status': status,
+          'until': '2099-01-01T00:00:00.000Z',
+          'auto_renews': renews,
+          'manage_on': store,
+          'store_account_id': 'a' * 32,
+        };
+
+    Future<FakeApiClient> pumpPlan(WidgetTester tester, FakeRoute answer, {bool enabled = true, String role = 'owner', String locale = 'en'}) async {
+      final me = familyMeTwoChildren();
+      (me['parent'] as Map<String, dynamic>)['role'] = role;
+      final client = FakeApiClient({...standardRoutes(familyMe: me), 'GET /v1/family/entitlement': answer});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(client),
+          planEnabledProvider.overrideWithValue(enabled),
+        ],
+        child: localizedTestApp(const DeleteAccountScreen(), locale: Locale(locale)),
+      ));
+      await tester.pumpAndSettle();
+      return client;
+    }
+
+    for (final (store, name) in [('google_play', 'Google Play'), ('app_store', 'the App Store')]) {
+      testWidgets('the owner is told to cancel in $name first, above the confirmation', (tester) async {
+        await pumpPlan(tester, (_) => plan('active', store: store));
+        expect(find.textContaining(text), findsOneWidget);
+        expect(find.textContaining(name), findsOneWidget);
+        final field = find.byKey(const ValueKey('deleteAccountConfirm'), skipOffstage: false);
+        expect(tester.getBottomLeft(notice).dy, lessThan(tester.getTopLeft(field).dy));
+      });
+    }
+
+    for (final status in ['grace', 'on_hold', 'paused', 'pending']) {
+      testWidgets('also while the plan is $status', (tester) async {
+        await pumpPlan(tester, (_) => plan(status, renews: false));
+        expect(find.textContaining(text), findsOneWidget);
+      });
+    }
+
+    testWidgets('not when the subscription is already cancelled, or no store bills the family', (tester) async {
+      await pumpPlan(tester, (_) => plan('active', renews: false));
+      expect(notice, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await pumpPlan(tester, (_) => plan('active', store: null));
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('not to a co-parent, and not in a build without the plan; neither asks the server', (tester) async {
+      final coParent = await pumpPlan(tester, (_) => plan('active'), role: 'co-parent');
+      expect(notice, findsNothing);
+      expect(coParent.calls('GET', '/v1/family/entitlement'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      final off = await pumpPlan(tester, (_) => plan('active'), enabled: false);
+      expect(notice, findsNothing);
+      expect(off.calls('GET', '/v1/family/entitlement'), isEmpty);
+    });
+
+    testWidgets('a plan that cannot be read says so, can be tried again, and does not block the deletion', (tester) async {
+      var fail = true;
+      await pumpPlan(tester, (_) => fail ? const FakeHttpError(500, {'error': 'x'}) : plan('active'));
+      expect(find.text('Couldn’t load your plan.'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('deleteAccountConfirm')), 'qa@osratech.com');
+      await tester.pump();
+      final submit = find.byKey(const ValueKey('deleteAccountSubmit'), skipOffstage: false);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      fail = false;
+      final retry = find.byKey(const ValueKey('deleteAccountPlanRetry'));
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
+    });
   });
 }
 

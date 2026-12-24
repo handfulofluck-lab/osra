@@ -6850,4 +6850,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get planLoadFailed => 'Planınız yüklenemedi.';
+
+  @override
+  String deleteAccountStillBilled(String store) {
+    return 'Hesabınızı silmek aboneliğinizi iptal etmez. Önce $store üzerinden iptal edin, aksi halde sizden ücret alınmaya devam edilir.';
+  }
 }

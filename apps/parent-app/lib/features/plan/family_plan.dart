@@ -78,6 +78,10 @@ class FamilyPlan {
   /// The store could not take a payment, so what helps is a new payment method.
   bool get paymentFailed => status == PlanStatus.grace || status == PlanStatus.onHold;
 
+  /// A store goes on charging, or trying to, until the subscription is cancelled there. Deleting the account does
+  /// not cancel it. A plan already cancelled in the store only runs out.
+  bool get stillBilled => manageOn != null && (autoRenews || status != PlanStatus.active);
+
   /// The last 7 days of a plan that will not renew.
   bool endsSoon(DateTime now) {
     final end = until;

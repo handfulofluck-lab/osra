@@ -2472,5 +2472,6 @@
   "planConfirming": "تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.",
   "planCheckAgain": "تحقّق مرة أخرى",
   "planOtherFamily": "عملية الشراء هذه تخص حساب عائلة أخرى.",
-  "planLoadFailed": "تعذّر تحميل باقتك."
+  "planLoadFailed": "تعذّر تحميل باقتك.",
+  "deleteAccountStillBilled": "حذف حسابك لا يلغي اشتراكك. ألغِه أولًا من {store}، وإلا فسيستمر خصم المبالغ منك."
 }

@@ -1852,5 +1852,6 @@
   "planConfirming": "Pembayaran anda berjaya dan kami masih mengesahkannya. Jangan bayar sekali lagi.",
   "planCheckAgain": "Semak semula",
   "planOtherFamily": "Pembelian ini milik akaun keluarga yang lain.",
-  "planLoadFailed": "Pelan anda tidak dapat dimuatkan."
+  "planLoadFailed": "Pelan anda tidak dapat dimuatkan.",
+  "deleteAccountStillBilled": "Memadamkan akaun tidak membatalkan langganan anda. Batalkan dahulu di {store}, atau anda akan terus dicaj."
 }
