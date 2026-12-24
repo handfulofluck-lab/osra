@@ -54,4 +54,21 @@ class SosOpenedAgainTest {
         opening.closed()
         assertFalse(opening.holdsForCountdown(1_100L))
     }
+
+    @Test
+    fun `after a dark screen SOS gets one second to be back, once`() {
+        val dark = SosOpening()
+        assertEquals("nothing was in front", 0L, dark.comesBackWithinMs(1_000L))
+        dark.leftInTheDark()
+        assertEquals(1_000L, dark.comesBackWithinMs(50_000L))
+        assertEquals("asking again doesn't make it longer", 400L, dark.comesBackWithinMs(50_600L))
+        assertEquals(0L, dark.comesBackWithinMs(51_000L))
+        assertEquals("only once", 0L, dark.comesBackWithinMs(52_000L))
+        dark.leftInTheDark()
+        dark.started()
+        assertEquals("it is back", 0L, dark.comesBackWithinMs(60_000L))
+        dark.leftInTheDark()
+        dark.closed()
+        assertEquals("the child closed it", 0L, dark.comesBackWithinMs(70_000L))
+    }
 }
