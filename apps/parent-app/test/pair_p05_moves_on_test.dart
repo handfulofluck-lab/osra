@@ -17,6 +17,10 @@ import 'fake_api_client.dart';
 /// - Renew while OSRA is in the background → row 3.
 /// - Drop the minimum life, so a fast phone clock asks for code after code → row 4.
 /// - Go on by itself outside setup, or go on twice → rows 5 and 6.
+/// - Move the 30 seconds at the end of a code → rows 7 and 8; move the five-minute floor → rows 9 and 10.
+/// - Renew under another page, or not at all once it is closed → rows 11 and 12.
+/// - Replace the code without the last look, or ignore its answer → rows 13 to 15.
+/// - Never stop → row 16.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -42,6 +46,7 @@ void main() {
             'expiresAt': now.add(life).toUtc().toIso8601String(),
           },
       for (var i = 0; i < 9; i++) 'GET /v1/devices/pair/10000$i/claim': (_) => claim,
+      'POST /v1/devices/pair/claims/c/approve': (_) => {'ok': true},
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
@@ -137,6 +142,158 @@ void main() {
     expect(continued, 0);
     await tester.tap(find.byKey(const ValueKey('p05ContinueButton')));
     expect(continued, 1);
+    await close(tester);
+  });
+
+  int reads(FakeApiClient api) =>
+      api.requests.where((r) => r.method == 'GET' && r.path.endsWith('/claim')).length;
+
+  const asked = {'status': 'pending', 'claimId': 'c', 'deviceName': 'Phone'};
+  final confirmCard = find.byKey(const ValueKey('p05ConfirmDeviceCard'));
+
+  testWidgets('7: refused with exactly 30 seconds left counts as run out', (tester) async {
+    await open(tester);
+    claim = const FakeHttpError(404);
+    await later(tester, const Duration(minutes: 9, seconds: 30));
+    expect(made, 2);
+    await close(tester);
+  });
+
+  testWidgets('8: refused with 31 seconds left is an early refusal', (tester) async {
+    await open(tester);
+    claim = const FakeHttpError(404);
+    await later(tester, const Duration(minutes: 9, seconds: 29));
+    expect(made, 1);
+    expect(find.text('Code expired'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('9: a code that lived just under five minutes is not replaced', (tester) async {
+    const life = Duration(minutes: 4, seconds: 59);
+    await open(tester, life: life);
+    await later(tester, life);
+    expect(made, 1);
+    expect(find.text('Code expired'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('10: a code that lived exactly five minutes is replaced', (tester) async {
+    const life = Duration(minutes: 5);
+    await open(tester, life: life);
+    await later(tester, life);
+    expect(made, 2);
+    await close(tester);
+  });
+
+  void cover(WidgetTester tester) {
+    tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('on top'))));
+  }
+
+  Future<void> uncover(WidgetTester tester) async {
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  testWidgets('11: no new code under another page; one when that page is closed', (tester) async {
+    await open(tester);
+    cover(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await later(tester, const Duration(minutes: 11));
+    await later(tester, const Duration(minutes: 11));
+    expect(made, 1);
+    await uncover(tester);
+    expect(made, 2);
+    await later(tester, const Duration(seconds: 5));
+    expect(made, 2);
+    await close(tester);
+  });
+
+  testWidgets('12: the page is closed and OSRA returns at the same moment: still one code', (tester) async {
+    await open(tester);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    cover(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    for (final s in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await later(tester, const Duration(minutes: 11));
+    for (final s in const [AppLifecycleState.hidden, AppLifecycleState.inactive]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(made, 2);
+    await close(tester);
+  });
+
+  testWidgets('13: a phone that asked in the last second is shown and can be allowed', (tester) async {
+    final api = await open(tester);
+    await later(tester, const Duration(minutes: 9, seconds: 58));
+    final before = reads(api);
+    claim = asked;
+    now = start.add(const Duration(minutes: 10));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(reads(api), before + 1, reason: 'one last look at the old code');
+    expect(made, 1);
+    expect(confirmCard, findsOneWidget);
+    expect(find.byKey(const ValueKey('p05QrImage')), findsNothing, reason: 'no other phone can start with it');
+
+    final allow = find.byKey(const ValueKey('p05ConfirmLinkButton'));
+    await tester.ensureVisible(allow);
+    await tester.pump();
+    await tester.tap(allow);
+    await tester.pump(const Duration(milliseconds: 50));
+    claim = {...asked, 'status': 'paired'};
+    await later(tester, const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('p05ConnectedCard')), findsOneWidget);
+    expect(made, 1);
+    await close(tester);
+  });
+
+  testWidgets('14: once the server drops that late request, the page says Code expired', (tester) async {
+    await open(tester);
+    await later(tester, const Duration(minutes: 9, seconds: 58));
+    claim = asked;
+    await later(tester, const Duration(seconds: 2));
+    expect(confirmCard, findsOneWidget);
+    claim = const FakeHttpError(404);
+    await later(tester, const Duration(seconds: 2));
+    expect(confirmCard, findsNothing);
+    expect(find.text('Code expired'), findsOneWidget);
+    expect(made, 1);
+    await close(tester);
+  });
+
+  testWidgets('15: when the last look fails, no phone is hidden behind a new code', (tester) async {
+    await open(tester);
+    claim = const FakeHttpError(503);
+    await later(tester, const Duration(minutes: 10));
+    expect(made, 1);
+    expect(find.text('Code expired'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('16: the seventh code does not come by itself; New code starts again', (tester) async {
+    await open(tester);
+    for (var i = 0; i < 8; i++) {
+      await later(tester, const Duration(minutes: 10));
+    }
+    expect(made, kPairCodesInARow);
+    expect(find.text('Code expired'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('p05NewCodeButton')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(made, 7);
+    await later(tester, const Duration(minutes: 10));
+    expect(made, 8);
     await close(tester);
   });
 }

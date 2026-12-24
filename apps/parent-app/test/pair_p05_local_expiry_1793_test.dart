@@ -290,7 +290,8 @@ void main() {
 
     // Karim, 24 Dec 2026: the code renews itself while its page is open, because the child's phone needs
     // its permissions first and that can take longer than one code lives.
-    expect(claimReads(api), readsBefore, reason: 'the old code is not read again');
+    expect(claimReads(api), readsBefore + 1,
+        reason: 'one last look: a phone may have asked after the last poll');
     expect(pairCreates(api), 2);
     expect(find.text('Code expired'), findsNothing);
     expect(find.textContaining('730'), findsOneWidget);
