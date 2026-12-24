@@ -6748,6 +6748,44 @@ class AppLocalizationsTr extends AppLocalizations {
       'Abonelik duraklatıldığı için OSRA duraklatıldı. Çocuklarınızın cihazları korunmuyor. Aile sahibinden aboneliği sürdürmesini isteyin.';
 
   @override
+  String planPausesOn(String date, String time) {
+    return 'OSRA şu tarihte duraklatılacak: $date, saat $time.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Aboneliğiniz $store üzerinde duraklatıldı. Kısa sürede oradan sürdürün, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'Ailenizin aboneliği duraklatıldı. Aile sahibinden aboneliği kısa sürede sürdürmesini isteyin, aksi halde OSRA duraklatılacak ve çocuklarınızın cihazlarını korumayı bırakacak.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA yeniden çalışıyor. Şu cihazlar bağlanana kadar korunmuyor: $devices. Her birini açın, internete bağlayın ve üzerinde OSRA Kids’i açın.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'OSRA duraklatılmışken bu kullanılamaz. Nedenini görmek için aile planını açın.';
+
+  @override
+  String get alertTitleServicePause => 'Koruma yakında duraklatılacak';
+
+  @override
+  String get alertBodyServicePause =>
+      'Korumanın ne zaman duraklatılacağını ve nasıl açık tutulacağını görmek için aile planını açın.';
+
+  @override
+  String get planEndedSoon =>
+      'Planınız sona erdi. Koruma şimdilik açık. Açık kalması için yeniden abone olun.';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'Ailenizin planı sona erdi. Koruma şimdilik açık. Açık kalması için aile sahibinden yeniden abone olmasını isteyin.';
+
+  @override
   String planPending(String store) {
     return 'Ödemeniz $store tarafından hâlâ işleniyor. Ödeme tamamlandığında plan başlar.';
   }

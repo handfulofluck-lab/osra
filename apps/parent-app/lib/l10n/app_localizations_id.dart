@@ -6766,6 +6766,44 @@ class AppLocalizationsId extends AppLocalizations {
       'OSRA dijeda karena langganan dijeda. Perangkat anak Anda tidak terlindungi. Minta pemilik keluarga melanjutkannya.';
 
   @override
+  String planPausesOn(String date, String time) {
+    return 'OSRA akan dijeda pada $date pukul $time.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Langganan Anda dijeda di $store. Segera lanjutkan di sana, atau OSRA akan dijeda dan berhenti melindungi perangkat anak Anda.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'Langganan keluarga Anda dijeda. Minta pemilik keluarga segera melanjutkannya, atau OSRA akan dijeda dan berhenti melindungi perangkat anak Anda.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA aktif lagi. Perangkat berikut tidak terlindungi sampai terhubung: $devices. Nyalakan setiap perangkat, sambungkan ke internet, lalu buka OSRA Kids di sana.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'Ini tidak dapat digunakan selama OSRA dijeda. Buka paket keluarga untuk melihat alasannya.';
+
+  @override
+  String get alertTitleServicePause => 'Perlindungan akan segera dijeda';
+
+  @override
+  String get alertBodyServicePause =>
+      'Buka paket keluarga untuk melihat kapan perlindungan dijeda dan cara menjaganya tetap aktif.';
+
+  @override
+  String get planEndedSoon =>
+      'Paket Anda telah berakhir. Perlindungan masih aktif untuk saat ini. Berlangganan lagi agar tetap aktif.';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'Paket keluarga Anda telah berakhir. Perlindungan masih aktif untuk saat ini. Minta pemilik keluarga berlangganan lagi agar tetap aktif.';
+
+  @override
   String planPending(String store) {
     return 'Pembayaran Anda masih diproses oleh $store. Paket dimulai setelah pembayaran berhasil.';
   }

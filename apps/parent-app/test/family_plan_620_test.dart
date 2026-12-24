@@ -76,8 +76,13 @@ class FakeStore implements StoreBilling {
 }
 
 Map<String, dynamic> _plan(String status,
-        {String? on, bool owner = true, bool renews = false, String until = '2099-01-12T09:00:00.000Z'}) =>
+        {String? on, bool owner = true, bool renews = false, String until = '2099-01-12T09:00:00.000Z',
+        bool? paused, String? pausesAt, String? resumedAt}) =>
     {
+      // As the server does: only its own word means that the devices are not protected (#2024).
+      'service': paused ?? const {'on_hold', 'paused', 'ended'}.contains(status) ? 'paused' : 'running',
+      'pauses_at': pausesAt,
+      'resumed_at': resumedAt,
       'plan': status == 'active' || status == 'grace' ? 'family' : null,
       'status': status,
       'until': status == 'active' ? until : null,
@@ -101,6 +106,7 @@ class _Rig {
   final PlanStore store;
   Map<String, dynamic> serverPlan;
   bool emailVerified;
+  List<Map<String, dynamic>> devices = const [];
   Object? Function()? verify;
   late final billing = FakeStore(store);
   late final api = FakeApiClient({
@@ -108,6 +114,7 @@ class _Rig {
     'GET /v1/family/me': (_) => {
           'family': {'id': 'f', 'name': 'F', 'region': 'AE'},
           'parent': {'id': 'p', 'email': 'p@example.com', 'emailVerified': emailVerified},
+          'devices': devices,
         },
     'POST /v1/billing/google/verify': (_) => _verified(),
     'POST /v1/billing/apple/verify': (_) => _verified(),
@@ -471,6 +478,60 @@ void main() {
       });
     }
 
+    // #2024. Mutants: read "not protected" from the plan's status; leave the date out; take a missing answer from an
+    // older server as "not protected".
+    testWidgets('a failed payment or an ended plan does not say "not protected" before the pause begins', (tester) async {
+      const at = '2027-03-05T06:00:00.000Z';
+      for (final (status, owner) in [('on_hold', true), ('on_hold', false), ('paused', true), ('paused', false),
+        ('ended', true), ('ended', false)]) {
+        for (final (plan, dated) in [
+          (_plan(status, on: 'google_play', owner: owner, paused: false, pausesAt: at), true),
+          (_plan(status, on: 'google_play', owner: owner, paused: false), false),
+          (_plan(status, on: 'google_play', owner: owner)..remove('service'), false),
+        ]) {
+          await _Rig(plan: plan).pump(tester, home: banner);
+          final t = l10n(tester);
+          final store = planStoreName(t, PlanStore.googlePlay);
+          final words = switch ((status, owner)) {
+            ('on_hold', true) => t.planGrace(store),
+            ('on_hold', false) => t.planGraceCoParent,
+            ('ended', true) => t.planEndedSoon,
+            ('ended', false) => t.planEndedSoonCoParent,
+            (_, true) => t.planStorePausedSoon(store),
+            _ => t.planStorePausedSoonCoParent,
+          };
+          expect(find.textContaining(words), findsOneWidget, reason: '$status $owner');
+          expect(find.textContaining('are not protected'), findsNothing);
+          expect(find.textContaining(RegExp(r'OSRA will pause on March 5, 2027 at \W?\d\d:00\W?\.')), dated ? findsOneWidget : findsNothing);
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    // Mutants: name every device; name none; say it during the pause; forget a device that was never seen.
+    testWidgets('after a pause it names the devices that have not connected since', (tester) async {
+      Map<String, dynamic> device(String id, String? seen) =>
+          {'id': id, 'childId': 'c', 'platform': 'ios', 'model': 'Model $id', 'lastSeen': seen};
+      Future<void> show({bool paused = false, bool all = false, Widget home = banner}) => (_Rig(
+              plan: _plan('active', on: 'google_play', renews: true, paused: paused, resumedAt: '2026-12-20T06:00:00.000Z'))
+            ..devices = [
+              device('back', '2026-12-20T06:00:01.000Z'),
+              if (!all) ...[device('late', '2026-12-20T05:59:59.000Z'), device('never', null)],
+            ])
+          .pump(tester, home: home);
+      for (final home in <Widget>[banner, const PlanScreen()]) {
+        await show(home: home);
+        final text = tester.widget<Text>(find.textContaining('OSRA is on again')).data!;
+        expect([for (final id in ['back', 'late', 'never']) text.contains('Model $id')], [false, true, true]);
+        await tester.pumpWidget(const SizedBox());
+      }
+      await show(all: true);
+      expect(find.textContaining('OSRA is on again'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await show(paused: true);
+      expect(find.textContaining('OSRA is on again'), findsNothing);
+    });
+
     for (final status in ['active', 'none', 'something_new']) {
       testWidgets('is silent for $status', (tester) async {
         await _Rig(plan: _plan(status)).pump(tester, home: banner);
@@ -487,7 +548,7 @@ void main() {
       }
 
       expect(await label(_plan('on_hold', on: 'google_play')), 'Update payment');
-      expect(await label(_plan('ended')), 'Subscribe again');
+      expect(await label(_plan('ended')), 'Resubscribe');
       // Billed by the other store: this phone cannot open its payment page.
       expect(await label(_plan('on_hold', on: 'app_store')), 'Family plan');
     });
@@ -601,6 +662,18 @@ void main() {
       'active': (_plan('active', on: 'google_play', renews: true), const PlanScreen(), null),
       'grace': (_plan('grace', on: 'google_play'), const PlanScreen(), null),
       'on_hold': (_plan('on_hold', on: 'google_play'), const PlanScreen(), null),
+      'pause_announced': (
+        _plan('on_hold', on: 'google_play', paused: false, pausesAt: '2027-03-05T06:00:00.000Z'),
+        const PlanScreen(),
+        null
+      ),
+      'ended_still_on': (_plan('ended', paused: false), const PlanScreen(), null),
+      'home_store_paused_soon': (
+        _plan('paused', on: 'google_play', paused: false, pausesAt: '2027-03-05T06:00:00.000Z'),
+        home,
+        null
+      ),
+      'home_resumed': (_plan('active', on: 'google_play', renews: true, resumedAt: '2026-12-20T06:00:00.000Z'), home, null),
       'on_hold_co_parent': (_plan('on_hold', on: 'google_play', owner: false), const PlanScreen(), null),
       'ending': (_ending(5), const PlanScreen(), null),
       'ended': (_plan('ended'), const PlanScreen(), null),
@@ -633,7 +706,10 @@ void main() {
             tester.platformDispatcher.textScaleFactorTestValue = 2;
             addTearDown(tester.platformDispatcher.clearAllTestValues);
           }
-          final rig = _Rig(plan: plan);
+          final rig = _Rig(plan: plan)
+            ..devices = [
+              {'id': 'd', 'childId': 'c', 'platform': 'ios', 'model': 'iPhone 13', 'lastSeen': '2026-12-19T06:00:00.000Z'},
+            ];
           await rig.pump(tester, home: screen, locale: locale, frame: true);
           await act?.call(tester, rig);
           expect(tester.takeException(), isNull);

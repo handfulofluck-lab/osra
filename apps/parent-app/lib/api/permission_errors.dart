@@ -118,6 +118,13 @@ String regionLabel(AppLocalizations l10n, String code) => switch (code) {
       _ => code,
     };
 
+/// #2024: a command or a change refused because the family's plan is paused (`409 service_paused`).
+String? servicePausedText(AppLocalizations l10n, Object error) {
+  if (error is! DioException || error.response?.statusCode != 409) return null;
+  final body = error.response?.data;
+  return body is Map && body['error'] == 'service_paused' ? l10n.servicePausedRefusal : null;
+}
+
 /// Logs technical failure details only to debug logs so raw exceptions, status
 /// codes, and Dio types never appear on screen (R-ID-1).
 void logParentError(Object error) {
@@ -152,6 +159,8 @@ String friendlyErrorText(
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  final paused = servicePausedText(l10n, error);
+  if (paused != null) return paused;
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;
@@ -169,6 +178,8 @@ String saveErrorText(AppLocalizations l10n, Object error) {
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  final paused = servicePausedText(l10n, error);
+  if (paused != null) return paused;
   // #801: the rules save can be refused for one reason the parent can act on, and the API names it with a
   // typed body. Answer it with the Bureaus' sentence, before the generic line, and never with the body's text.
   final overlap = scheduleOverlapText(l10n, error);

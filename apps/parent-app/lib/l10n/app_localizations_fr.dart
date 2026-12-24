@@ -6823,6 +6823,45 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.';
 
   @override
+  String planPausesOn(String date, String time) {
+    return 'OSRA sera suspendu le $date à $time.';
+  }
+
+  @override
+  String planStorePausedSoon(String store) {
+    return 'Votre abonnement est en pause dans $store. Réactivez-le vite, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planStorePausedSoonCoParent =>
+      'L’abonnement de votre famille est en pause. Demandez au propriétaire de la famille de le réactiver vite, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+
+  @override
+  String planResumeWaiting(String devices) {
+    return 'OSRA fonctionne de nouveau. Ces appareils ne sont pas protégés tant qu’ils ne sont pas connectés : $devices. Allumez chacun d’eux, connectez-le à Internet et ouvrez-y OSRA Kids.';
+  }
+
+  @override
+  String get servicePausedRefusal =>
+      'Cette action est impossible tant qu’OSRA est suspendu. Ouvrez le forfait famille pour savoir pourquoi.';
+
+  @override
+  String get alertTitleServicePause =>
+      'La protection va bientôt être suspendue';
+
+  @override
+  String get alertBodyServicePause =>
+      'Ouvrez le forfait famille pour voir quand la protection sera suspendue et comment la garder active.';
+
+  @override
+  String get planEndedSoon =>
+      'Votre forfait est terminé. La protection reste active pour le moment. Réabonnez-vous pour la garder active.';
+
+  @override
+  String get planEndedSoonCoParent =>
+      'Le forfait de votre famille est terminé. La protection reste active pour le moment. Demandez au propriétaire de la famille de se réabonner pour la garder active.';
+
+  @override
   String planPending(String store) {
     return 'Votre paiement est toujours en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
   }

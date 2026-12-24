@@ -58,6 +58,9 @@ class FamilyPlan {
     this.autoRenews = false,
     this.manageOn,
     this.storeAccountId,
+    this.protectionPaused = false,
+    this.pausesAt,
+    this.resumedAt,
   });
 
   final PlanStatus status;
@@ -69,6 +72,16 @@ class FamilyPlan {
 
   /// The opaque id a purchase must carry. The server gives it to the family owner only.
   final String? storeAccountId;
+
+  /// #2024: the children's devices are not protected. A failed payment alone does not mean that: the server warns the
+  /// parents first and pauses later, or not at all.
+  final bool protectionPaused;
+
+  /// The announced start of a pause.
+  final DateTime? pausesAt;
+
+  /// The end of the last pause. A device not seen since then may not be protected again yet.
+  final DateTime? resumedAt;
 
   bool get isOwner => storeAccountId != null;
 
@@ -96,6 +109,9 @@ class FamilyPlan {
       autoRenews: json['auto_renews'] == true,
       manageOn: PlanStore.parse(json['manage_on']),
       storeAccountId: id is String && id.isNotEmpty ? id : null,
+      protectionPaused: json['service'] == 'paused',
+      pausesAt: DateTime.tryParse('${json['pauses_at']}')?.toLocal(),
+      resumedAt: DateTime.tryParse('${json['resumed_at']}')?.toLocal(),
     );
   }
 }
