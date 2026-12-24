@@ -50,6 +50,7 @@ interface EntitlementChangeCore {
   /**
    * Only for an answer to our own question (#815): it counts only while the row is still as it was seen. A notice
    * that arrived meanwhile wins by having changed the row, because its store time can lie before the question.
+   * Otherwise `AnswerOvertaken` is thrown.
    * `null`: there was no row.
    */
   ifStill?: RowSeen | null;
@@ -93,7 +94,7 @@ export class PurchaseBoundElsewhere extends Error {
   }
 }
 
-/** A refund judged by the store's answer, but the row has moved on since. Nothing was written: ask the store again. */
+/** The row has moved on since the store was asked. Nothing was written, and the answer confirms nothing. */
 export class AnswerOvertaken extends Error {
   constructor() {
     super("answer_overtaken");
@@ -313,9 +314,7 @@ class PrismaEntitlementStore implements EntitlementStore {
       let effectiveAt = new Date(incoming.effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
       if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
-      if (overtaken(change.ifStill, existing)) {
-        return { result: "unchanged", state: existing ? reportedState(existing) : change.state };
-      }
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
       if (change.replacesStoreRef) {
         across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }

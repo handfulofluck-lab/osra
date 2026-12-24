@@ -1,6 +1,6 @@
 import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { openStoreRef } from "../lib/entitlement.js";
+import { AnswerOvertaken, openStoreRef } from "../lib/entitlement.js";
 import { acknowledgeIfPending, applyPurchase, storeFailureReason, type BillingLog } from "../lib/billing/apply.js";
 import { PlayUnavailable, type PlayClient } from "../lib/billing/google.js";
 import { playFromEnv } from "../routes/billing.js";
@@ -94,8 +94,7 @@ export async function runBillingRecheck(play: PlayClient, clock: () => Date = ()
       const state = await applyPurchase("google_play", purchase, row.familyId, "recheck", askedAt.toISOString(), log, { ifStill: { ...row, nextCheckAt: next } });
       await acknowledgeIfPending(play, purchase, state, "recheck", log);
       const after = await prisma.familyPurchase.findUnique({ where: { id: row.id } });
-      // A change with another cause was made by a notice, not by this answer.
-      const changed = after?.cause === "recheck" && (after.status !== row.status || after.expiresAt?.getTime() !== row.expiresAt?.getTime());
+      const changed = after?.status !== row.status || after?.expiresAt?.getTime() !== row.expiresAt?.getTime();
       run[changed ? "repaired" : "unchanged"]++;
       failures = 0;
       // Back in step with the store: nothing to ask until its paid time passes again.
@@ -103,6 +102,11 @@ export async function runBillingRecheck(play: PlayClient, clock: () => Date = ()
         await prisma.familyPurchase.updateMany({ where: { id: row.id, nextCheckAt: next }, data: { nextCheckAt: null } });
       }
     } catch (err) {
+      if (err instanceof AnswerOvertaken) {
+        run.unchanged++;
+        failures = 0;
+        continue;
+      }
       run.unresolved++;
       failures = err instanceof PlayUnavailable ? failures + 1 : 0;
       log("billing.recheck.unresolved", { familyId: row.familyId, ref: row.storeRefHash, reason: err instanceof Unresolved ? err.reason : storeFailureReason(err) });
