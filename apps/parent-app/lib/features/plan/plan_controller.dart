@@ -30,7 +30,10 @@ class PlanActivity {
 /// The store takes the money and the server decides the plan; this only reports. It listens for as long as the
 /// parent is signed in, because a payment can clear, or an interrupted one come back, on any screen.
 class PlanController extends Notifier<PlanActivity> {
+  /// Paid purchases the server has not answered yet. While one is open, [PlanActivity.busy] stays true, so none
+  /// can be bought next to it.
   final Set<String> _reporting = {};
+  bool _buying = false;
   bool _checkedOnce = false;
   int _recorded = 0;
   bool _signedOut = false;
@@ -56,7 +59,8 @@ class PlanController extends Notifier<PlanActivity> {
 
   /// The parent may sign out while the store or the server is answering.
   void _show(PlanActivity next) {
-    if (!_signedOut) state = next;
+    if (_signedOut) return;
+    state = PlanActivity(busy: next.busy || _reporting.isNotEmpty, notice: next.notice);
   }
 
   Future<void> _askStore() async {
@@ -66,8 +70,10 @@ class PlanController extends Notifier<PlanActivity> {
   }
 
   Future<void> buy(PlanOffer offer) async {
-    if (state.blocksBuying) return;
+    if (!ref.read(planEnabledProvider) || _buying || state.blocksBuying) return;
+    _buying = true;
     _show(const PlanActivity(busy: true));
+    final before = _recorded;
     try {
       // Read again right before the sheet opens: another phone or the other store may have paid since.
       final plan = await ref.refresh(familyPlanProvider.future);
@@ -83,6 +89,11 @@ class PlanController extends Notifier<PlanActivity> {
         _show(const PlanActivity(notice: PlanNotice.confirmEmail));
         return;
       }
+      // The store can hand over an earlier payment while the two answers above are on their way.
+      if (_reporting.isNotEmpty || _recorded != before || state.paymentOpen) {
+        _show(PlanActivity(notice: state.notice));
+        return;
+      }
       final opened = await ref.read(storeBillingProvider).buy(offer, accountId: plan.storeAccountId!);
       if (!opened) _show(const PlanActivity(notice: PlanNotice.failed));
     } catch (_) {
@@ -92,11 +103,13 @@ class PlanController extends Notifier<PlanActivity> {
       try {
         await _askStore();
       } catch (_) {}
+    } finally {
+      _buying = false;
     }
   }
 
   Future<void> restore() async {
-    if (state.busy) return;
+    if (!ref.read(planEnabledProvider) || state.busy) return;
     _show(const PlanActivity(busy: true));
     final before = _recorded;
     try {
@@ -114,6 +127,14 @@ class PlanController extends Notifier<PlanActivity> {
   }
 
   Future<void> _onPurchases(List<StorePurchase> purchases) async {
+    // All of them count as open from here on, also the ones that wait for their turn.
+    final paid = [
+      for (final purchase in purchases)
+        if ((purchase.status == StorePurchaseStatus.paid || purchase.status == StorePurchaseStatus.restored) &&
+            _reporting.add(purchase.proof))
+          purchase,
+    ];
+    if (paid.isNotEmpty) _show(PlanActivity(notice: state.notice));
     for (final purchase in purchases) {
       switch (purchase.status) {
         case StorePurchaseStatus.cancelled:
@@ -123,13 +144,19 @@ class PlanController extends Notifier<PlanActivity> {
         case StorePurchaseStatus.pending:
           _show(const PlanActivity(notice: PlanNotice.waitingForStore));
         case StorePurchaseStatus.paid || StorePurchaseStatus.restored:
-          await _report(purchase);
+          if (!paid.remove(purchase)) continue;
+          try {
+            await _report(purchase);
+          } finally {
+            _reporting.remove(purchase.proof);
+          }
+          if (!_signedOut) _show(PlanActivity(notice: state.notice));
       }
     }
   }
 
   Future<void> _report(StorePurchase purchase) async {
-    if (!_reporting.add(purchase.proof)) return;
+    if (_signedOut) return;
     final billing = ref.read(storeBillingProvider);
     try {
       final plan = await ref.read(familyPlanProvider.future);
@@ -167,8 +194,6 @@ class PlanController extends Notifier<PlanActivity> {
       }
       // Paid and not confirmed. The store keeps it and hands it over again, so it is left open on purpose.
       _show(const PlanActivity(notice: PlanNotice.confirming));
-    } finally {
-      _reporting.remove(purchase.proof);
     }
   }
 
