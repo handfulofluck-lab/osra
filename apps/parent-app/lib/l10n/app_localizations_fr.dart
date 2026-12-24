@@ -6797,12 +6797,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planGrace(String store) {
-    return 'Votre dernier paiement n’a pas abouti. Mettez vite à jour votre moyen de paiement dans $store, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+    return 'Votre dernier paiement n’a pas abouti. Mettez rapidement à jour votre moyen de paiement dans $store, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
   }
 
   @override
   String get planGraceCoParent =>
-      'Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre vite à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+      'Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre rapidement à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
 
   @override
   String planOnHold(String store) {
@@ -6815,7 +6815,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planPaused(String store) {
-    return 'OSRA est suspendu, car l’abonnement est en pause dans $store. Les appareils de vos enfants ne sont pas protégés. Réactivez-y l’abonnement pour reprendre.';
+    return 'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Réactivez l’abonnement dans $store pour reprendre.';
   }
 
   @override
@@ -6824,7 +6824,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planPending(String store) {
-    return 'Votre paiement est encore en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
+    return 'Votre paiement est toujours en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
   }
 
   @override
@@ -6880,7 +6880,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get planRestore => 'Restaurer les achats';
 
   @override
-  String get planRestoreNone => 'Aucun achat trouvé pour ce compte.';
+  String get planRestoreNone => 'Aucun achat trouvé pour ce compte sur la boutique.';
 
   @override
   String planManage(String store) {
@@ -6892,7 +6892,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planOtherStore(String store) {
-    return 'Ce forfait a été acheté sur $store et se gère là-bas.';
+    return 'Ce forfait a été acheté sur $store et y est géré.';
   }
 
   @override
@@ -6901,7 +6901,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get planConfirmEmail =>
-      'Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Vous n’avez pas été débité.';
+      'Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Aucun montant n’a été débité.';
 
   @override
   String planStoreUnavailable(String store) {
@@ -6910,12 +6910,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String planPurchaseFailed(String store) {
-    return 'L’opération a échoué. Si un paiement apparaît dans $store, touchez Restaurer les achats.';
+    return 'L’opération a échoué. Si un paiement apparaît dans $store, appuyez sur « Restaurer les achats ».';
   }
 
   @override
   String get planConfirming =>
-      'Votre paiement a été accepté et nous le confirmons encore. Ne payez pas une deuxième fois.';
+      'Votre paiement a été accepté et sa confirmation est toujours en cours. Ne payez pas une deuxième fois.';
 
   @override
   String get planCheckAgain => 'Vérifier à nouveau';
