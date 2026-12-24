@@ -25,6 +25,7 @@ export const PurchaseAnswer = z.object({
   state: z.enum(["pending", "active", "grace", "on_hold", "paused", "expired", "revoked", "refunded", "superseded", "abandoned"]),
   periodRef: z.string().optional(),
   periodStart: z.string().optional(),
+  refundedAt: z.number().optional(),
   expiryTime: z.string().nullable(),
   productId: z.string(),
   linkedStoreRef: z.string().nullable(),

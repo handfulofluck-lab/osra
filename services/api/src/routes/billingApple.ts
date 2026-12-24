@@ -61,7 +61,9 @@ export function statusReaderFromEnv(): ((storeRef: string) => Promise<VerifiedPu
   const options = optionsFromEnv();
   const exit = process.env.OSRA_PUSH_SENDER_URL;
   if (options && exit) return appStoreThroughExit(exit);
-  const { APPLE_IAP_KEY_P8: privateKey, APPLE_IAP_KEY_ID: keyId, APPLE_IAP_ISSUER_ID: issuerId } = process.env;
+  const privateKey = process.env.APPLE_IAP_KEY_P8;
+  const keyId = process.env.APPLE_IAP_KEY_ID?.trim();
+  const issuerId = process.env.APPLE_IAP_ISSUER_ID?.trim();
   if (!options || !privateKey || !keyId || !issuerId) return null;
   return createAppStoreStatusReader(options, { privateKey, keyId, issuerId });
 }

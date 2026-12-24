@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@prisma/client";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
@@ -26,6 +27,8 @@ const ACCOUNT = "a".repeat(32);
 
 /** What Play answers per token; a row changes it between calls. */
 let play: Record<string, Row | Error>;
+/** Happens once, after Play has made up its answer and before we have it. */
+let meanwhile: (() => Promise<unknown>) | undefined;
 let acknowledged: string[];
 let tables: PurchaseTables;
 let log: ReturnType<typeof vi.fn>;
@@ -48,6 +51,9 @@ async function start() {
     verifySubscription: async (token) => {
       const answer = play[token];
       if (answer instanceof Error) throw answer;
+      const happens = meanwhile;
+      meanwhile = undefined;
+      await happens?.();
       return normaliseSubscriptionPurchase(answer, token);
     },
     acknowledgeSubscription: async (token) => { acknowledged.push(token); },
@@ -264,6 +270,51 @@ describe("a Google refund touches only the order it names (osra-security#230)", 
     expect((await app.push(refund("t1", SECOND))).statusCode).toBe(204);
     expect(await entitlement("fam-1")).toMatchObject({ plan: null });
     expect(tables.unanswered).toEqual([]);
+  });
+
+  it("an old message about an earlier month never undoes the refund of a later one", async () => {
+    const app = await paid(FIRST);
+    // The notice of the second payment got lost, then that payment is refunded.
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(row("t1")).toMatchObject({ status: "refunded", periodRefHash: hashStoreRef(SECOND), heldCoverage: Prisma.DbNull });
+    playSays("t1", "ACTIVE", { lineItems: items(FIRST) });
+    await app.push(event("t1", 2), Date.now() - 3_600_000);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("a month paid while Play was being asked stays, and Play is asked again", async () => {
+    const app = await paid(FIRST);
+    meanwhile = () => renewed(app, SECOND);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(503);
+    expect(log).toHaveBeenCalledWith("billing.rtdn.play_unavailable", expect.objectContaining({ reason: "overtaken" }));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect(tables.unanswered).toEqual([]);
+  });
+
+  it("a purchase that a family binds at the same moment is not ended unasked", async () => {
+    const app = await paid(SECOND);
+    // Both reads before the refund ran just before the family was bound.
+    prismaMock.familyPurchase.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(503);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("logs neither the purchase nor the order", async () => {
+    const app = await paid(SECOND);
+    play.t1 = new PlayUnavailable("transport:GET /tokens/t1");
+    await app.push(refund("t1", SECOND));
+    expect(log).toHaveBeenCalledWith("billing.rtdn.play_unavailable", expect.objectContaining({ reason: "transport" }));
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(log).toHaveBeenCalledWith("billing.rtdn.refunded", expect.anything());
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/tokens|GPA/);
   });
 
   it.each([

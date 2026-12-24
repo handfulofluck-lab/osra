@@ -282,6 +282,72 @@ jobs:
           path: apps/parent-app/test/goldens/*.png
           retention-days: 14
 
+  # Every screen, sheet and dialog in 7 languages, light and dark, at normal and 200 % text, with a made-up
+  # family. Fails when a text is cut off that is not in `test/screens/known_cut_text.txt`, or when a screen of
+  # the app is in no picture. Not a required check. How to read it: docs/TESTING.md, "Pictures of every screen".
+  screen-pictures:
+    name: Pictures of every screen
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/parent-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+      - run: tool/screen_pictures.sh
+      - if: always()
+        run: cat build/screen-pictures/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-en-English
+          path: apps/parent-app/build/screen-pictures/en
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ar-Arabic
+          path: apps/parent-app/build/screen-pictures/ar
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-tr-Turkish
+          path: apps/parent-app/build/screen-pictures/tr
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ur-Urdu
+          path: apps/parent-app/build/screen-pictures/ur
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-id-Indonesian
+          path: apps/parent-app/build/screen-pictures/id
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ms-Malay
+          path: apps/parent-app/build/screen-pictures/ms
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-fr-French
+          path: apps/parent-app/build/screen-pictures/fr
+          retention-days: 7
+
   # Whether this run builds iOS. A macOS minute bills as ten Linux minutes once the repository is private,
   # and most parent-app changes are Dart only, which the Android release build above already compiles. So a
   # pull request or a push builds iOS only when it changes something the iOS build reads and the Android one

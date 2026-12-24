@@ -87,6 +87,7 @@ function describe(
   if (!tx.originalTransactionId || !tx.transactionId || !tx.productId || !tx.purchaseDate || !tx.expiresDate || !signedAt) {
     throw new PurchaseRejected("incomplete_transaction");
   }
+  if (renewal?.originalTransactionId && renewal.originalTransactionId !== tx.originalTransactionId) throw new PurchaseRejected("renewal_of_another_purchase");
   let state: EntitlementState;
   if (tx.revocationDate) state = tx.revocationType === "FAMILY_REVOKE" ? "revoked" : "refunded";
   else if (status === undefined) state = tx.expiresDate > now ? "active" : "expired";
@@ -112,6 +113,7 @@ function describe(
     acknowledgementState: "acknowledged",
     signedAt,
     ...chargeOf(tx),
+    ...(state === "refunded" ? { refundedAt: tx.revocationDate } : {}),
   };
 }
 
@@ -194,13 +196,13 @@ export interface AppStoreKey {
   issuerId: string;
 }
 
-export type StatusFetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
+export type StatusFetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal; redirect: "error" }) => Promise<Response>;
 
 const STATUS_TIMEOUT_MS = 10_000;
 const STATUS_PATH = /^\/inApps\/v1\/subscriptions\/\d+$/;
 
 /** Apple's own client signs the request; this class lets it make the one read and nothing else. */
-class StatusOnlyClient extends AppStoreServerAPIClient {
+export class StatusOnlyClient extends AppStoreServerAPIClient {
   constructor(key: AppStoreKey, bundleId: string, private readonly environment: Environment, private readonly fetchImpl: StatusFetch) {
     super(key.privateKey, key.keyId, key.issuerId, bundleId, environment);
   }
@@ -210,7 +212,7 @@ class StatusOnlyClient extends AppStoreServerAPIClient {
   ): ReturnType<AppStoreServerAPIClient["makeFetchRequest"]> {
     if (method !== "GET" || !STATUS_PATH.test(path)) throw new Error("only the subscription status may be read");
     const host = this.environment === Environment.SANDBOX ? "api.storekit-sandbox.apple.com" : "api.storekit.apple.com";
-    const response = await this.fetchImpl(`https://${host}${path}`, { headers, signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
+    const response = await this.fetchImpl(`https://${host}${path}`, { headers, signal: AbortSignal.timeout(STATUS_TIMEOUT_MS), redirect: "error" });
     return response as unknown as Awaited<ReturnType<AppStoreServerAPIClient["makeFetchRequest"]>>;
   }
 }
