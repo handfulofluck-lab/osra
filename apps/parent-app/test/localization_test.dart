@@ -852,6 +852,7 @@ void main() {
         'protection_ended',
         'setup_complete',
         'setup_incomplete',
+        'setup_incomplete_permissions',
         'location_disabled',
         'location_restored',
         'accessibility_restored',
@@ -872,6 +873,13 @@ void main() {
       for (final t in types) {
         expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
         expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      // #2167: a parent who was finishing the setup read "Protection tampered with". Mutant: the type without a title.
+      for (final l10n in [en, ar]) {
+        expect(
+          l10n.alertTitleFor('tamper', 'x', isEnglish: l10n == en, tamperType: 'setup_incomplete_permissions'),
+          l10n.alertTitleSetupIncomplete,
+        );
       }
       expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA Kids was updated on a phone');
       expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
