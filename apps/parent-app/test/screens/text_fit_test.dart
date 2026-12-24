@@ -89,6 +89,13 @@ void main() {
   fine('an e-mail address that has to break',
       const SizedBox(width: 90, child: Text('second.parent@example.com')));
 
+  // Mutant: drop the exception for hyphens.
+  fine('a code that breaks only after its hyphens',
+      const SizedBox(width: 90, child: Text('XXXX-XXXX-XXXX-XXXX')));
+  // Mutant: leave alone every text with a hyphen in it.
+  fault('a word broken in the middle beside a hyphen', CutKind.wordBroken,
+      const SizedBox(width: 60, child: Text('E-Mail-Benachrichtigung')));
+
   // Mutant: check a scroll view's other direction as if it scrolled too.
   fault('a list row cut at the side', CutKind.hidden,
       SizedBox(width: 100, height: 100, child: ListView(children: const [

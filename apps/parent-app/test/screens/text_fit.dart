@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -147,6 +149,18 @@ final _address = RegExp(r'\S@\S|\w\.\u200B?\w{2,}');
 
 String _px(double v) => '${v.toStringAsFixed(0)} px';
 
+/// Whether every piece between spaces and hyphens stands whole on one line. The longest word above counts
+/// "XXXX-XXXX" as one, although a line may end after its hyphen.
+bool _breaksOnlyAfterHyphens(RenderParagraph p) {
+  final text = p.text.toPlainText();
+  if (!text.contains('-')) return false;
+  return RegExp(r'[^\s-]+-?').allMatches(text).every((piece) {
+    final boxes = p.getBoxesForSelection(TextSelection(baseOffset: piece.start, extentOffset: piece.end),
+        boxHeightStyle: ui.BoxHeightStyle.max);
+    return boxes.every((box) => (box.top - boxes.first.top).abs() < 1);
+  });
+}
+
 CutText? _paragraphFault(RenderParagraph p, RenderObject root, Size screen) {
   final text = _plain(p);
   if (text.isEmpty || _isIcon(p) || !p.hasSize) return null;
@@ -163,7 +177,7 @@ CutText? _paragraphFault(RenderParagraph p, RenderObject root, Size screen) {
     return CutText(CutKind.boxTooSmall, text, '${_px(missingHeight)} too low');
   }
   final missingWord = p.getMinIntrinsicWidth(double.infinity) - width;
-  if (p.softWrap && missingWord > kFitTolerance && !_address.hasMatch(text)) {
+  if (p.softWrap && missingWord > kFitTolerance && !_address.hasMatch(text) && !_breaksOnlyAfterHyphens(p)) {
     return CutText(CutKind.wordBroken, text, 'longest word ${_px(missingWord)} too wide');
   }
   return _hiddenFault(p, text, root, screen);
