@@ -299,7 +299,10 @@ class EmergencyScreensInstrumentedTest {
             callMode(audio, true)
             val begin = System.currentTimeMillis()
             tap(R.string.lock_emergency_call)
-            assertTrue(inFront("the dialer opens"), eventually { "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation) })
+            assertTrue(inFront("the dialer opens"), eventually {
+                // Its window, not only its start: an app that is still opening closes the panel.
+                "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation).substringBefore(" | ")
+            })
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
             assertTrue(inFront("the panel is open"), eventually { panelInFront() })
             // As if the call had not started from Lock: from here on only the call itself can hold Lock back.
@@ -311,8 +314,11 @@ class EmergencyScreensInstrumentedTest {
             val panelStayed = panelInFront()
             val ended = System.currentTimeMillis()
             val during = logSince(begin)
-            report("callBehindPanel", "panelStayed=$panelStayed by=${lockStartsIn(during, begin)} ${drawing(during, begin)}")
-            assertTrue("Lock over a running call", during.none { "START u0" in it.second && LockActivity::class.java.name in it.second })
+            // Lock can still start itself again just before the tap. What counts is what comes once the dialer was started.
+            val dialerAt = checkNotNull(during.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }) { "the dialer was started" }.first
+            val locks = during.filter { it.first >= dialerAt && "START u0" in it.second && LockActivity::class.java.name in it.second }
+            report("callBehindPanel", "panelStayed=$panelStayed locks=${locks.map { it.first - dialerAt }} by=${lockStartsIn(during, dialerAt)}")
+            assertEquals("Lock over a running call, ms after the dialer was started", emptyList<Long>(), locks.map { it.first - dialerAt })
             assertTrue(inFront("the panel was open, or this proves nothing"), panelStayed)
             callMode(audio, false)
             assertTrue(inFront("Lock is back after the call"), eventually { LockActivity.isShowing && lockStarted(ended) })
@@ -359,17 +365,31 @@ class EmergencyScreensInstrumentedTest {
                         val reports = AccessibilityMonitorService::class.java.getDeclaredField("lastSeenMsByPkg")
                             .apply { isAccessible = true }.get(service()) as MutableMap<String, Long>
                         reports[checkNotNull(device.launcherPackageName)] = SystemClock.uptimeMillis()
+                        // Seeing the dialer counts as its report. Here the panel is over it before the service can see it.
+                        hook().set(service(), { real: WindowSnapshot ->
+                            val dialer = (real.windows.map { it.packageName } + real.activePackage).any { it == "com.android.phone" }
+                            if (dialer) WindowSnapshot("com.android.systemui", listOf(VisibleWindow("com.android.systemui"))) else real
+                        })
                     }
                 },
                 panelOpen = {
                     // The panel covers the dialer before the service looks for the first time. From then on it looks by itself.
-                    assertTrue(inFront("only the panel is in sight"), eventually { onlyPanelInSight() })
+                    // The dialer closes the panel while it is still opening, so the child pulls it down again.
+                    assertTrue(inFront("only the panel is in sight"), eventually {
+                        onlyPanelInSight() || run {
+                            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                            SystemClock.sleep(300L)
+                            onlyPanelInSight()
+                        }
+                    })
+                    instrumentation.runOnMainSync { hook().set(service(), null) }
                     val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
                     instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
                 meanwhile = { listen(events) },
             )
         } finally {
+            instrumentation.runOnMainSync { hook().set(service(), null) }
             listen(events)
         }
     }
