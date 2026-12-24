@@ -1032,6 +1032,44 @@ flutter test test/widget_screens_test.dart
 
 `configureDateFormatting()` applies Western digits to Arabic `DateFormat` output and awaits locale-data initialization; app startup and the background notification isolate each call it once. The direct test exercises that background entry point with no session, no network and no alert posted. The alert and social widget rows cover the locale-native day headers and reject Arabic-Indic digits in the alert detail. English expectations use `DateFormat.yMMMMEEEEd` too, not the old abbreviated `EEEE, MMM d, yyyy` pattern. Existing Arabic copy and number/plural paths are unchanged.
 
+### Pictures of every screen (roadmap 3.1, 2026-12-24)
+
+The job **Pictures of every screen** in `parent-app.yml` draws every page, sheet and dialog of the Parent app in
+all 7 languages, light and dark, 390 px wide at normal text and 320 px wide at 200 % text. It uses the same
+switches as the store build and one made-up family (`test/screens/screen_gallery_data.dart`), never real data.
+Each language is one download on the run's page: unpack it and open `index.html`, then filter by theme, size,
+screen, or "only with cut-off text".
+
+The job fails when
+
+- a text is cut off and is not in `test/screens/known_cut_text.txt`: ended with dots, part of a line missing, a
+  word broken in the middle, hidden behind an edge, outside the screen, or a row that does not fit;
+- a page, sheet or dialog of the app is in no picture, or a picture could not be made (the screen crashed, or it
+  asked the server something the made-up family has no answer for).
+
+It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh` (about 4 minutes on 4 cores);
+`OSRA_SCREENS_ONLY='^settings'` draws only the matching screens.
+
+**When it fails on your pull request**
+
+1. A new cut-off text: change the layout so the text wraps or scrolls. If the UI/UX Bureau accepts the cut on the
+   pull request, add the printed line to `known_cut_text.txt`.
+2. A new screen, sheet or dialog: add a line to `test/screens/screen_catalog.dart`.
+3. "no made-up answer for GET …": add the answer to `screen_gallery_data.dart`.
+4. A repaired text: the report names the lines to remove. Remove them in the same pull request. This never
+   fails the job.
+
+The list only gets shorter: a line is added only with a UI/UX yes on that pull request (lead's rule, 2026-12-24).
+
+`test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
+the report (`tool/screen_report.dart`). Whether an address, a dialog or a language has no picture is checked in
+`test/screens/complete.dart`, by the picture job only, so a new screen never turns anybody's other tests red.
+
+**What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic UI, which is close to
+phones but not the exact font of each phone. A stroke painted outside its own line is not measured (see the P-07
+note above). Text is enlarged evenly, while Android 14 and later enlarge big headings less. Maps are grey, and
+nothing here tests touch or a screen reader.
+
 ### The parent app's iOS build (roadmap 3.9, 2026-10-24)
 
 The `parent-app-ios` job in `parent-app.yml` is the **only** evidence the iOS target builds. Nothing about it
@@ -2429,6 +2467,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **Home accessibility (#1577).** The P-07 widget tests use synthetic child cards and a fake API. Compare the localized button name and feedback through touch and Flutter semantics in each supported locale. On supported cards, check the bedtime hint and verify that Undo restores the action after the local hold starts. These tests do not measure native VoiceOver or TalkBack behavior.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
+- **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 
