@@ -110,6 +110,25 @@ class DialerOpeningTest {
     }
 
     @Test
+    fun `a late report of our own and Android's windows do not hide the dialer`() {
+        val reports = mapOf(HOME to 1_000L, DIALER to 2_000L, OWN to 2_100L, "com.android.systemui" to 2_200L, "android" to 2_300L)
+        assertEquals(DIALER, LockEnforcementPolicy.lastReportedApp(reports, OWN))
+        assertEquals("home reported after it", HOME, LockEnforcementPolicy.lastReportedApp(reports + (HOME to 2_400L), OWN))
+        assertEquals("another app reported after it", GAME, LockEnforcementPolicy.lastReportedApp(reports + (GAME to 2_400L), OWN))
+        assertEquals(null, LockEnforcementPolicy.lastReportedApp(mapOf(OWN to 1L), OWN))
+    }
+
+    @Test
+    fun `only the first sight of the dialer after a tap counts as its report`() {
+        val opening = DialerOpening()
+        opening.tapped(1_000L)
+        assertTrue(opening.seen(1_500L))
+        assertFalse("an old window list can still name it", opening.seen(1_600L))
+        opening.tapped(2_000L)
+        assertTrue(opening.seen(2_500L))
+    }
+
+    @Test
     fun `only the dialer, home, Android and our own windows may be in sight`() {
         assertTrue("no window is named yet", waits(null))
         assertTrue(waits(OWN, OWN))
