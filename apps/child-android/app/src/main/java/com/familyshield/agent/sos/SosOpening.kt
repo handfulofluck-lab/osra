@@ -13,6 +13,11 @@ class SosOpening {
     /** The tap itself. Unlike [askedAtMs] it stays when the screen has started, because Android can still remove it. */
     @Volatile private var tappedAtMs: Long? = null
 
+    /** The screen went dark with SOS in front. Android brings SOS back a moment after the phone is used again. */
+    private var leftInTheDark = false
+
+    private var backByMs: Long? = null
+
     fun asked(nowElapsedMs: Long) {
         askedAtMs = nowElapsedMs
         tappedAtMs = nowElapsedMs
@@ -20,6 +25,7 @@ class SosOpening {
 
     fun started() {
         askedAtMs = null
+        leftInTheDark = false
     }
 
     fun counting(nowElapsedMs: Long) {
@@ -30,6 +36,23 @@ class SosOpening {
         askedAtMs = null
         tappedAtMs = null
         countingSinceMs = null
+        leftInTheDark = false
+    }
+
+    fun leftInTheDark() {
+        leftInTheDark = true
+        backByMs = null
+    }
+
+    /**
+     * Asked on a phone that is on and unlocked: how long SOS still has to be back in front. The time starts with the
+     * first question and is given once for each time the screen went dark.
+     */
+    fun comesBackWithinMs(nowElapsedMs: Long): Long {
+        if (!leftInTheDark) return 0L
+        val by = backByMs ?: (nowElapsedMs + BACK_AFTER_DARK_MS).also { backByMs = it }
+        if (nowElapsedMs >= by) leftInTheDark = false
+        return (by - nowElapsedMs).coerceAtLeast(0L)
     }
 
     fun isOpening(nowElapsedMs: Long): Boolean = askedAtMs.within(OPEN_LIMIT_MS, nowElapsedMs)
@@ -64,6 +87,8 @@ class SosOpening {
 
         /** By then the screen is normally up. */
         const val REOPEN_AFTER_MS: Long = 2_000L
+
+        const val BACK_AFTER_DARK_MS: Long = 1_000L
 
         /** The countdown (5 s) and the first tries to send. */
         const val COUNT_LIMIT_MS: Long = 30_000L
