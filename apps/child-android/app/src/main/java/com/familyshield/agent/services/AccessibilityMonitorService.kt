@@ -3298,11 +3298,45 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
             return false
         }
-        if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) return false
+        if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) {
+            if (!dialerBehindPanel(snapshot)) return false
+            main.removeCallbacks(dialerCheck)
+            main.postDelayed(dialerCheck, DIALER_BEHIND_CHECK_MS)
+            return true
+        }
         main.removeCallbacks(dialerCheck)
         main.postDelayed(dialerCheck, minOf(remainingMs, DIALER_CHECK_MS))
         return true
     }
+
+    /** The child pulled the notification panel over the dialer that was opened from here. */
+    private fun dialerBehindPanel(snapshot: WindowSnapshot): Boolean {
+        val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
+        val sinceOpenedMs = opening.sinceOpenedMs(SystemClock.elapsedRealtime()) ?: return false
+        val lastResumed = lastResumedApp(sinceOpenedMs)
+        val lastReported = lastSeenMsByPkg.filterKeys {
+            it != "com.android.systemui" && it != com.familyshield.agent.enforcement.EssentialPackages.FRAMEWORK_PACKAGE
+        }.maxByOrNull { it.value }?.key
+        val behind = LockEnforcementPolicy.isDialerBehindPanel(snapshot, packageName, packageFacts, lastResumed, lastReported)
+        if (behind) {
+            Log.i(TAG, "the dialer is open behind the panel, usage access: ${lastResumed != null}")
+        } else if (lastResumed != null) {
+            opening.left()
+        }
+        return behind
+    }
+
+    /** The app whose screen Android opened last in this time, or null when Android does not say. */
+    private fun lastResumedApp(withinMs: Long): String? = runCatching {
+        val now = System.currentTimeMillis()
+        val events = getSystemService(android.app.usage.UsageStatsManager::class.java)?.queryEvents(now - withinMs, now + 1_000L)
+        val event = android.app.usage.UsageEvents.Event()
+        var last: String? = null
+        while (events?.getNextEvent(event) == true) {
+            if (event.eventType == com.familyshield.agent.security.UnboundTamperPolicy.EVENT_ACTIVITY_RESUMED) last = event.packageName
+        }
+        last
+    }.getOrNull()
 
     /** When the windows were last read. */
     private var snapshotAtMs = 0L
@@ -3505,6 +3539,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     companion object {
         private const val SOS_RECHECK_MS = 500L
         private const val DIALER_CHECK_MS = 250L
+        private const val DIALER_BEHIND_CHECK_MS = 1_000L
         private const val SOS_LEFT_CHECK_MS = 100L
         private const val SOS_LEFT_LOOK_MS = 3_000L
         private const val SNAPSHOT_AGE_MS = 100L

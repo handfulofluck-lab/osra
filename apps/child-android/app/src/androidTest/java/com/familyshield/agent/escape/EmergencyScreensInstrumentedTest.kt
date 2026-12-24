@@ -92,6 +92,7 @@ class EmergencyScreensInstrumentedTest {
         SetupCompletionStore.markCompleted(app, DEVICE_ID)
         blocked = EscapeTestSupport.findNonEssentialLaunchableApp(app)
         rules(block = false)
+        usageAccess(true)
         device.pressHome()
     }
 
@@ -211,12 +212,44 @@ class EmergencyScreensInstrumentedTest {
 
     /** The notification panel is no way to hold on to the wait for the dialer. */
     @Test
-    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = measured("homeAndPanel") { panelDuringTheWait(home = true) }
+    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = measured("homeAndPanel") { homeAndPanelDuringTheWait() }
 
+    /** The child opens the dialer and pulls the panel over it. Lock stays away, and comes back once the child leaves the dialer. */
     @Test
-    fun thePanelDuringTheWaitForTheDialerEndsWithLock() {
-        val afterTheWait = panelDuringTheWait(home = false) ?: return
-        assertTrue("Lock is back $afterTheWait ms after the wait", afterTheWait <= 1_000L)
+    fun thePanelOverTheDialerKeepsLockAway() = panelOverTheDialer()
+
+    /** The same without usage access: Android then does not say which app it opened last. */
+    @Test
+    fun thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess() {
+        usageAccess(false)
+        panelOverTheDialer()
+    }
+
+    private fun panelOverTheDialer() {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(10_000L)
+        val log = logSince(begin)
+        val dialerAt = checkNotNull(log.firstOrNull { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }) { "the dialer opened" }.first
+        val locks = log.filter { it.first >= dialerAt && "START u0" in it.second && LockActivity::class.java.name in it.second }
+        report("panelOverDialer", "locks=${locks.map { it.first - dialerAt }} homes=${homesSince(begin)}")
+        assertEquals("Lock over the open dialer, ms after it opened", emptyList<Long>(), locks.map { it.first - dialerAt })
+        assertEquals("a Home of ours on the open dialer", 0, homesSince(begin))
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse")
+        SystemClock.sleep(2_000L)
+        assertFalse(inFront("the dialer is still there with the panel closed"), lockVisible())
+        assertTrue(inFront("the dialer is still there with the panel closed"), "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation))
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertTrue(inFront("Lock is back after the dialer"), eventually { lockVisible() })
+    }
+
+    private fun homesSince(fromMs: Long) =
+        logSince(fromMs).count { "START u0" in it.second && "android.intent.category.HOME" in it.second }
+
+    private fun usageAccess(allowed: Boolean) {
+        EscapeTestSupport.runShell(instrumentation, "appops set ${app.packageName} GET_USAGE_STATS ${if (allowed) "allow" else "ignore"}")
     }
 
     /**
@@ -272,22 +305,20 @@ class EmergencyScreensInstrumentedTest {
         assertTrue("at least half within a second: $times ms", times.count { it <= 1_000L } * 2 >= times.size)
     }
 
-    /** Milliseconds from the end of the wait until Lock is in front for good, or null when a dialer behind the panel keeps it away. */
-    private fun panelDuringTheWait(home: Boolean): Long? {
+    /** Milliseconds from the end of the wait until Lock is in front for good, or null when the dialer was in front to the end. */
+    private fun homeAndPanelDuringTheWait(): Long? {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
-        if (home) EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.pressHomeNow(instrumentation)
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
         SystemClock.sleep(7_000L)
         val log = logSince(begin)
         val tapped = log.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }?.first ?: begin
         val focus = log.filter { "Focus entering" in it.second && it.first >= tapped }
         val lockSince = focus.takeLastWhile { LockActivity::class.java.name in it.second }.firstOrNull()?.first
-        // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
         val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
-        report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} ${drawing(log, tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
-        if (dialerUp && !home) return null
+        report("panelInWait", "dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} ${drawing(log, tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
         if (lockSince == null && dialerCameLast(log)) return null
         assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
         return lockSince!! - tapped - DialerOpening.LIMIT_MS
