@@ -202,6 +202,7 @@ class _AppPickerState extends ConsumerState<AppPicker> {
           // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch: the check boxes below choose apps.
           if (!fitsOnOneLine(context, l10n.showSystemApps, Theme.of(context).textTheme.labelLarge, room)) {
             return SwitchListTile(
+              contentPadding: const EdgeInsetsDirectional.only(start: AppSpace.lg, end: AppSpace.sm),
               key: const ValueKey('appPickerSystemFilter'),
               title: Text(l10n.showSystemApps),
               value: _showSystem,

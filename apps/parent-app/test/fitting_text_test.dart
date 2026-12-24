@@ -296,5 +296,44 @@ void main() {
         }
       });
     }
+
+    testWidgets("a message's button stands below its words at large text", (tester) async {
+      await show(
+        tester,
+        (c) => LargeTextTheme(
+          child: Scaffold(
+            body: Builder(
+              builder: (c) => TextButton(
+                onPressed: () => ScaffoldMessenger.of(c).showSnackBar(
+                  SnackBar(content: const Text('Disemak'), action: SnackBarAction(label: 'Buat', onPressed: () {})),
+                ),
+                child: const Text('Show'),
+              ),
+            ),
+          ),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      // Breaks when the theme leaves Flutter's own limit, which measures the button without the large text.
+      expect(tester.getTopLeft(find.text('Buat')).dy, greaterThan(tester.getBottomLeft(find.text('Disemak')).dy));
+    });
+  });
+
+  testWidgets('a FittingChip holds its whole name at every width, at 200 %', (tester) async {
+    for (var width = 100.0; width <= 160; width += 4) {
+      await show(
+        tester,
+        (c) => Scaffold(body: Align(child: SizedBox(width: width, child: const Wrap(children: [FittingChip('Two words')])))),
+        width: 320,
+        scale: 2,
+      );
+      final chip = tester.getRect(find.byType(Chip));
+      final text = tester.getRect(find.text('Two words'));
+      // Breaks when the margins go back to the chip: where only they no longer fit, it is one line too low.
+      expect(chip.top <= text.top && chip.bottom >= text.bottom, isTrue, reason: 'width $width: $chip $text');
+    }
   });
 }

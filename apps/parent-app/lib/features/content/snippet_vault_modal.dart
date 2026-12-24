@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/social_context_thread.dart';
@@ -269,11 +270,7 @@ class SnippetVaultModal extends StatelessWidget {
               runSpacing: 4,
               children: [
                 for (final c in concernTypes)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(l10n.searchRiskCategory(c),
-                        style: theme.textTheme.bodySmall),
-                  ),
+                  FittingChip(l10n.searchRiskCategory(c)),
               ],
             ),
           ],

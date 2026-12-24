@@ -207,12 +207,45 @@ class LargeTextTheme extends StatelessWidget {
               filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style)),
               elevatedButtonTheme: ElevatedButtonThemeData(style: button.merge(theme.elevatedButtonTheme.style)),
               outlinedButtonTheme: OutlinedButtonThemeData(style: button.merge(theme.outlinedButtonTheme.style)),
+              // Rows with a picture or a switch leave the words more room.
+              listTileTheme: theme.listTileTheme.copyWith(horizontalTitleGap: AppSpace.sm),
+              // A message's button below its words, not beside them.
+              snackBarTheme: theme.snackBarTheme.copyWith(actionOverflowThreshold: 0),
               dialogTheme: theme.dialogTheme.copyWith(
                 insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
               ),
             )
           : theme,
       child: child,
+    );
+  }
+}
+
+/// A chip whose name may take two lines at large text, where Flutter's own chip cuts it.
+class FittingChip extends StatelessWidget {
+  const FittingChip(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = isLargeText(context);
+    final text = Text(
+      name,
+      softWrap: true,
+      maxLines: large ? 4 : 1,
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+    if (!large) return Chip(visualDensity: VisualDensity.compact, label: text);
+    // Flutter measures the name without the chip's own margins, so here they belong to the name.
+    return Chip(
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      labelPadding: EdgeInsets.zero,
+      label: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xs),
+        child: text,
+      ),
     );
   }
 }
