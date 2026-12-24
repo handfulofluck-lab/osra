@@ -150,14 +150,8 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun tapsWhileTheOtherAppIsOpen() = lockIsBackOverAnotherApp(
         "tapsOpen",
-        whileOpen = {
-            var taps = 0
-            while (!lockVisible() && taps < 30) {
-                device.click(device.displayWidth / 2, device.displayHeight / 8)
-                taps++
-            }
-            report("taps", "$taps")
-        },
+        whileOpen = {},
+        taps = true,
     ) {
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.pressHomeNow(instrumentation)
@@ -167,7 +161,7 @@ class EmergencyScreensInstrumentedTest {
      * How long the child sees the other app: from Android's own "Displayed" line until Lock has the focus. A try whose log
      * lacks one of the two is reported as not measured and done again; a measured one always counts.
      */
-    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
+    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, taps: Boolean = false, before: () -> Unit) {
         repeat(3) {
             // Only an app that starts fresh gets a "Displayed" line.
             EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
@@ -177,6 +171,25 @@ class EmergencyScreensInstrumentedTest {
             // From the shell: Android holds an app's own start back for five seconds after Home.
             val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
             EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+            if (taps) {
+                // Without asking UiAutomator what is on screen: that waits until everything is quiet.
+                val end = SystemClock.elapsedRealtime() + 5_000L
+                var n = 0
+                fun lockResumed(): Boolean {
+                    var resumed = false
+                    instrumentation.runOnMainSync {
+                        resumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).any { it is LockActivity }
+                    }
+                    return resumed
+                }
+                while (SystemClock.elapsedRealtime() < end && !lockResumed()) {
+                    device.click(device.displayWidth / 2, device.displayHeight / 3)
+                    n++
+                    SystemClock.sleep(50)
+                }
+                report("taps", "$n")
+            }
             assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
             val noticed = SystemClock.elapsedRealtime()
             whileOpen()
