@@ -96,7 +96,18 @@
   "phoneChangedBody2": "Jika itu anda, tiada tindakan diperlukan. Jika anda tidak membuat perubahan ini, tetapkan semula kata laluan anda dengan segera.",
   "childDeletedFallbackChild": "Anak anda",
   "childDeletedFallbackActor": "Pemilik keluarga",
+  "helpRequestSubjectNamed": "{childName} meminta bantuan",
+  "helpRequestSubjectGeneric": "Anak anda meminta bantuan",
+  "helpRequestBody1": "Anak anda menghantar mesej melalui “Minta bantuan” dalam OSRA Kids. Ini bukan SOS.",
+  "helpRequestBody2": "Demi privasi, mesej itu tidak dipaparkan dalam e-mel ini. Anda boleh membacanya dalam aplikasi OSRA Parent.",
+  "helpRequestCta": "Buka OSRA",
   "childDeletedSubject": "{child} telah dikeluarkan daripada keluarga OSRA anda",
   "childDeletedTitle": "{child} telah dikeluarkan",
-  "childDeletedBody": "{who} telah mengeluarkan {child} daripada keluarga anda di OSRA. Data {child} telah dipadam dan telefonnya tidak lagi dilindungi. Jika ini satu kesilapan, {who} boleh menambah {child} semula dan menggandingkan telefonnya."
+  "childDeletedBody": "{who} telah mengeluarkan {child} daripada keluarga anda di OSRA. Data {child} telah dipadam dan telefonnya tidak lagi dilindungi. Jika ini satu kesilapan, {who} boleh menambah {child} semula dan menggandingkan telefonnya.",
+  "protectionEndedTitle": "Perlindungan OSRA telah tamat",
+  "protectionEndedBody": "{who} mengesahkan tarikh lahir yang menamatkan OSRA untuk {child}. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti {child}.",
+  "timeZoneEndedBody": "Dengan zon masa keluarga, OSRA tamat untuk {child}. Peraturan, Kunci, lokasi, amaran dan SOS tidak lagi berfungsi pada peranti {child}.",
+  "timeZoneCheckTitle": "Semak zon masa keluarga",
+  "timeZoneCheckOwnerBody": "Dengan zon masa {zone}, OSRA telah berhenti untuk {child}. Adakah zon masa ini betul? Buka apl OSRA untuk menjawab.",
+  "timeZoneCheckBody": "Dengan zon masa keluarga, OSRA telah berhenti untuk {child}. Pemilik keluarga diminta menyemaknya."
 }
