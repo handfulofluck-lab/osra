@@ -128,17 +128,45 @@ final class ParentPinTests: XCTestCase {
     private func up(_ seconds: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
 
     /// Mutant: drop the restart case -> a phone that ran for days before the restart stays locked for days.
+    /// Mutant: don't save the new end -> the old one counts down a second time when the new clock gets near it.
     func testARestartKeepsTheWaitAndNoLonger() {
-        var lockout = PinLockout()
-        for _ in 0..<5 { lockout.recordFailure(now: up(500_000)) }
-        XCTAssertEqual(lockout.remaining(now: up(500_010)), 20, accuracy: 0.001)
-        XCTAssertEqual(lockout.remaining(now: up(12)), 18, accuracy: 0.001)
-        XCTAssertFalse(lockout.isLocked(now: up(30)))
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        for _ in 0..<5 { _ = ParentPinStore.check("1357", now: up(500_000)) }
+        XCTAssertEqual(ParentPinStore.check("4729", now: up(500_010)), .locked(seconds: 20))
+        XCTAssertEqual(ParentPinStore.check("4729", now: up(12)), .locked(seconds: 18))
+        for uptime: TimeInterval in [30, 31, 60, 499_969, 499_999, 500_000, 500_029, 500_030, 600_000] {
+            XCTAssertEqual(ParentPinStore.loadLockout().remaining(now: up(uptime)), 0, "\(uptime)")
+        }
+        XCTAssertEqual(ParentPinStore.check("4729", now: up(499_999)), .ok)
+    }
+
+    /// Mutant: keep the old end, or count from the check -> a restart ends the wait early or makes it longer.
+    func testEveryRestartStartsTheWholeWaitAgain() {
+        for (failures, wait) in [(5, 30.0), (6, 60.0), (12, 3600.0)] {
+            var lockout = PinLockout()
+            for _ in 0..<failures { lockout.recordFailure(now: up(500_000)) }
+            for restart in 1...4 {
+                for uptime in [2.0, 9.0, wait - 1] {
+                    _ = lockout.adjustAfterRestart(now: up(uptime))
+                    XCTAssertEqual(lockout.remaining(now: up(uptime)), wait - uptime, accuracy: 0.001, "start \(restart)")
+                }
+            }
+            XCTAssertFalse(lockout.isLocked(now: up(wait)))
+        }
+        // Never more than the wait on the screen, also when the first look after a restart comes near the old end.
+        var late = PinLockout()
+        for _ in 0..<5 { late.recordFailure(now: up(500_000)) }
+        XCTAssertFalse(late.adjustAfterRestart(now: up(499_999.5)))
+        XCTAssertEqual(late.remaining(now: up(499_999.5)), 30, accuracy: 0.001)
+    }
+
+    func testAWaitNeverEndsTheMomentItStarts() {
         // Mutant: no room for rounding -> a wait can end the moment it starts.
         for step in 1...200 {
             var fresh = PinLockout()
             let now = up(123_456.789 * Double(step) / 7)
             for _ in 0..<5 { fresh.recordFailure(now: now) }
+            XCTAssertFalse(fresh.adjustAfterRestart(now: now))
             XCTAssertEqual(fresh.remaining(now: now), 30, accuracy: 0.001)
         }
     }
