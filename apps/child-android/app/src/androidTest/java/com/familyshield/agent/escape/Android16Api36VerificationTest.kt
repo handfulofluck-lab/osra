@@ -258,13 +258,24 @@ class Android16Api36VerificationTest {
                 }
             },
             "BlockActivity" to {
-                verifyScreenResizability(BlockActivity::class.java, expectNonResizable = true) {
-                    app.startActivity(
-                        Intent(app, BlockActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-                            .putExtra(BlockActivity.EXTRA_PACKAGE, "com.android.settings")
-                            .putExtra(BlockActivity.EXTRA_REASON, "blocked_app"),
-                    )
+                val blockedPkg = "com.example.blocked"
+                server.rulesJsonBody =
+                    """{"id":"rules-2134","rulesVersion":10,"childId":"$TEST_CHILD_ID",""" +
+                    """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},""" +
+                    """"appRules":[{"packageId":"$blockedPkg","appName":"Blocked App","action":"block","dailyLimitMinutes":0}]}"""
+                val refreshed = runBlocking { entry.ruleRepository().refresh() }
+                assertNotNull("RuleRepository must refresh blocked rule", refreshed)
+                try {
+                    verifyScreenResizability(BlockActivity::class.java, expectNonResizable = true) {
+                        app.startActivity(
+                            Intent(app, BlockActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                                .putExtra(BlockActivity.EXTRA_PACKAGE, blockedPkg)
+                                .putExtra(BlockActivity.EXTRA_REASON, "blocked_app"),
+                        )
+                    }
+                } finally {
+                    runCatching { runBlocking { entry.ruleRepository().forgetRules() } }
                 }
             },
             "LockActivity" to {
