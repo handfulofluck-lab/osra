@@ -86,6 +86,7 @@ function Get-Settings {
     })
     return (@($lines) | Sort-Object) -join "`n"
 }
+function Get-ChildProxy { return [Microsoft.Win32.Registry]::GetValue("HKEY_USERS\$childSid\$internet", 'ProxyEnable', -1) }
 function Get-Service4 { return Get-CimInstance Win32_Service -Filter "Name='$serviceName'" }
 
 # --- The child: a standard account ---
@@ -167,7 +168,7 @@ try {
     Assert-Ok 'before: a program can ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-before') -match '\d+\.\d+\.\d+\.\d+')
     # The value this code writes must be the one Windows documents for "do not use encrypted DNS".
     $admx = Get-Content "$env:SystemRoot\PolicyDefinitions\DnsClient.admx" -Raw
-    $doh = [regex]::Match($admx, '(?s)<policy name="[^"]*DoH[^"]*".*?</policy>').Value
+    $doh = @([regex]::Matches($admx, '(?s)<policy .*?</policy>') | ForEach-Object Value | Where-Object { $_ -match 'DoH' }) -join "`n"
     Write-Host "Windows' own definition of the encrypted DNS policy:`n$doh"
     Assert-Ok 'Windows knows the policy value DoHPolicy' ($doh -match 'DoHPolicy')
 
@@ -177,7 +178,7 @@ try {
     Set-ItemProperty "HKCU:\$internet" ProxyServer 'proxy.school.example:8080'
     $keeper = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-Command',
         "reg add 'HKCU\$internet' /v ProxyServer /d 127.0.0.1:8877 /f; reg add 'HKCU\$internet' /v ProxyEnable /t REG_DWORD /d 1 /f; Start-Sleep 3600") 'child-session'
-    Assert-Ok 'the child starts with the old proxy setting' ((Wait-Until 30 { (Get-ItemProperty "Registry::HKEY_USERS\$childSid\$internet" -ErrorAction SilentlyContinue).ProxyEnable -eq 1 }) -gt 0)
+    Assert-Ok 'the child starts with the old proxy setting' ((Wait-Until 30 { (Get-ChildProxy) -eq 1 }) -gt 0)
 
     foreach ($browser in $browsers) {
         Start-AsChild $browser.Driver @("--port=$($browser.Port)") $browser.Name | Out-Null
@@ -213,7 +214,7 @@ try {
     Assert-Ok 'child: encrypted DNS on port 853 is closed too' ((Invoke-AsChild $tcp.Replace('PORT', '853') 'direct-dot') -match 'refused')
     Assert-Ok 'child: an ordinary connection still works' ((Invoke-AsChild $tcp.Replace('PORT', '443') 'direct-https') -match 'connected')
     Assert-Ok 'SafeSearch: Google answers from its SafeSearch host' (@(Resolve-DnsName www.google.com -Type A -DnsOnly | ForEach-Object { $_.PSObject.Properties['NameHost'] } | Where-Object { $_ } | ForEach-Object Value) -contains 'forcesafesearch.google.com')
-    $took = Wait-Until 90 { (Get-ItemProperty "Registry::HKEY_USERS\$childSid\$internet").ProxyEnable -eq 0 }
+    $took = Wait-Until 90 { (Get-ChildProxy) -eq 0 }
     Assert-Ok "the old filter's proxy is gone from the child's account ($took s)" ($took -gt 0)
     Assert-Ok "a proxy that is not OSRA's stays" ((Get-ItemProperty "HKCU:\$internet").ProxyServer -eq 'proxy.school.example:8080')
 
@@ -234,6 +235,9 @@ try {
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
     Assert-Ok 'stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
+    Assert-Ok 'stopped: the DNS list from the row above is in place' ((Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ',' -eq $outside)
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
     Assert-Ok 'stopped: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-stopped') -match '\d+\.\d+\.\d+\.\d+')
     Assert-Ok 'stopped: browsers still use the computer''s DNS' ((Get-ItemProperty $chromePolicy).DnsOverHttpsMode -eq 'off')
     Write-Rules 'blocked.example'
@@ -266,7 +270,6 @@ try {
     Assert-Ok 'removed: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     Assert-Ok 'removed: a program can ask an outside DNS server again' ((Invoke-AsChild $direct 'direct-removed') -match '\d+\.\d+\.\d+\.\d+')
     $after = Get-Settings
-    # Row 3 changed the list by hand while the filter ran; the filter treats that as tampering, so the earlier list returns.
     Assert-Ok 'removed: every DNS and browser setting is as it was' ($after -eq $before)
     if ($after -ne $before) { Write-Host "Settings after:`n$after" }
     Assert-Ok 'removed: nothing of the filter stays in the registry' (-not (Test-Path 'HKLM:\SOFTWARE\OSRA\WebFilter'))
