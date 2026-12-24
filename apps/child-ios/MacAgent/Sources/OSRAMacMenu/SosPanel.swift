@@ -1,3 +1,4 @@
+import AppKit
 import OSRAMacMenuLink
 import SwiftUI
 
@@ -71,7 +72,12 @@ struct SosPanel: View {
         case .idle:
             sosButton
         case .counting:
-            plain("sos_cancel", .cancel)
+            Button {
+                if CancelKeys.allow(NSApp?.currentEvent) { act(.cancel) }
+            } label: { plainLabel("sos_cancel") }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .focusable(false) // never preselected; VoiceOver still reaches it
         case .sending:
             EmptyView()
         case .waiting:
@@ -98,19 +104,34 @@ struct SosPanel: View {
     }
 
     private func plain(_ key: String, _ question: SosModel.Question) -> some View {
-        Button { act(question) } label: {
-            Text(text.line(key) ?? "")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        Button { act(question) } label: { plainLabel(key) }
+            .buttonStyle(.plain)
+    }
+
+    private func plainLabel(_ key: String) -> some View {
+        Text(text.line(key) ?? "")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     /// VoiceOver hears each new state, but not every second of the countdown.
     private func announce(_ status: SosStatus) {
         if status.phase == .counting, status.secondsLeft != 5 { return }
         AccessibilityNotification.Announcement(text.title(status)).post()
+    }
+}
+
+/// A frightened child hits keys. Escape cancels an SOS; Return and Space, the keys that press a selected button, never
+/// do, whatever macOS has selected (lead, UI/UX Bureau, 24 Dec).
+enum CancelKeys {
+    private static let `return`: UInt16 = 36
+    private static let space: UInt16 = 49
+    private static let enter: UInt16 = 76
+
+    static func allow(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown || event.type == .keyUp else { return true }
+        return ![`return`, space, enter].contains(event.keyCode)
     }
 }

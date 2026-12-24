@@ -219,6 +219,19 @@ final class SosDeskTests: XCTestCase {
         XCTAssertEqual(file(), [])
     }
 
+    // Mutant: a second press during the countdown cancelling it, starting it anew or adding a second alert.
+    func testASecondPressDuringTheCountdownChangesNothing() async {
+        let world = World(.paired(identity()))
+        world.holdsSleeps = true
+        let desk = makeDesk(world)
+        _ = await desk.press(by: Self.child)
+        let first = file()
+        world.advance(3)
+        let second = await desk.press(by: Self.child)
+        XCTAssertEqual(second, SosStatus(.counting, secondsLeft: 2))
+        XCTAssertEqual(file(), first)
+    }
+
     // Mutant: a second alert for an impatient second click, or none for a new call for help a minute later.
     func testASecondPressCountsOnlyAfterAMinute() async {
         let world = World(.paired(identity()), otherwise: .retry, holdsAfterTries: 1)

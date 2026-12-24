@@ -160,7 +160,8 @@ the child logs out or the Mac restarts.
 | Test-Mac row | Expect |
 |---|---|
 | Open the app as the child, press SOS, wait | countdown, "Sending SOS…", "Alert sent"; one alert in the parent app |
-| Press SOS, then Cancel | nothing arrives |
+| Press SOS, then Cancel; again with Escape | nothing arrives |
+| Press SOS, then hit Return, Space and SOS during the countdown | the countdown goes on; one alert arrives |
 | Press SOS and end the app during the countdown | the alert arrives |
 | Wi-Fi off, press SOS, restart the Mac, Wi-Fi on | "Not sent yet", the warning icon in the menu bar after the restart, then "Alert sent"; one alert |
 | Pause the internet, then press SOS | "Alert sent" |

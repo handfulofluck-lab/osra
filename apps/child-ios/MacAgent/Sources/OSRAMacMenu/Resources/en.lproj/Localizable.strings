@@ -1,9 +1,10 @@
-/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032, unchanged. */
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032.
+   "press Cancel" instead of "tap Cancel" is the lead's choice for a computer (24 December 2026). */
 "menu_name" = "OSRA Kids";
 "sos_need_help" = "Need help right now?";
 "sos_button" = "SOS";
 "sos_sending" = "Sending SOS in %@…";
-"sos_stay_calm" = "Stay calm — tap Cancel if this was accidental.";
+"sos_stay_calm" = "Stay calm — press Cancel if this was accidental.";
 "sos_cancel" = "Cancel";
 "sos_cancelled" = "SOS cancelled.";
 "sos_sending_title" = "Sending SOS…";

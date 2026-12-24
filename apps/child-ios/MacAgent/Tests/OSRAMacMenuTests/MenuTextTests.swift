@@ -58,6 +58,21 @@ final class MenuTextTests: XCTestCase {
         }
     }
 
+    // Mutant: Return, Enter or Space stopping a frightened child's SOS; or Escape and the mouse no longer doing so.
+    func testOnlyEscapeAndAClickCancel() throws {
+        func key(_ code: UInt16, _ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                           context: nil, characters: "", charactersIgnoringModifiers: "",
+                                           isARepeat: false, keyCode: code))
+        }
+        for code: UInt16 in [36, 49, 76] {
+            XCTAssertFalse(CancelKeys.allow(try key(code, .keyDown)), "\(code)")
+            XCTAssertFalse(CancelKeys.allow(try key(code, .keyUp)), "\(code)")
+        }
+        XCTAssertTrue(CancelKeys.allow(try key(53, .keyDown)))
+        XCTAssertTrue(CancelKeys.allow(nil))
+    }
+
     func testArabicAndUrduRunFromTheRight() {
         XCTAssertEqual(MenuText.languages.filter { MenuText(language: $0).isRightToLeft }, ["ar", "ur"])
     }
