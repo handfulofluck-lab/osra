@@ -71,9 +71,10 @@
     <string name="setup_welcome_title">Ayo siapkan ponsel ini</string>
     <string name="setup_welcome_body">Beberapa langkah singkat agar orang tuamu bisa membantu menjaga keamanan ponsel ini.</string>
     <string name="setup_welcome_start">Mulai</string>
-    <string name="c05_step_badge_1">Langkah 1 dari 3</string>
-    <string name="c05_step_badge_2">Langkah 2 dari 3</string>
-    <string name="c05_step_badge_3">Langkah 3 dari 3</string>
+    <string name="setup_stage_line">Tahap %1$s dari %2$s: %3$s</string>
+    <string name="setup_stage_child_phone">Ponsel anak</string>
+    <string name="setup_stage_finish">Selesai</string>
+    <string name="setup_next_page_switch">Di halaman berikutnya, aktifkan ini:</string>
     <string name="c05_pair_title">Hubungkan ke orang tuamu</string>
     <string name="c05_pair_code_label">Kode dari orang tuamu</string>
     <string name="c05_pair_code_hint">Kode 6 digit</string>
