@@ -2477,5 +2477,6 @@
   "insightsItemWithKind": "{item} ({kind})",
   "insightsMostUsed": "الأكثر استخدامًا: {app}، {time}",
   "insightsCallsAndTextsCount": "{calls}، {texts}",
-  "insightsHistoryRowNote": "يومًا بيوم، مع المواقع التي تمت زيارتها"
+  "insightsHistoryRowNote": "يومًا بيوم، مع المواقع التي تمت زيارتها",
+  "removeNamedItem": "إزالة {name}"
 }

@@ -6958,4 +6958,9 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get insightsHistoryRowNote =>
       'Hari demi hari, serta laman yang dilawati';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Alih keluar $name';
+  }
 }

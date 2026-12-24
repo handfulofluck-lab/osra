@@ -12,6 +12,7 @@ import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'spoken_controls.dart';
 
 /// P-10 Screen time. The ring has to show the limit the child's phone applies today (school days vs
 /// Saturday/Sunday, `RuleEngine.kt`), and the steppers have to write only the limit they change.
@@ -482,6 +483,13 @@ void main() {
     final pause = find.byKey(const ValueKey('screenTimePause'));
     expect(pause, findsOneWidget);
     expect(find.ancestor(of: pause, matching: find.byType(Card)), findsNothing);
+  });
+
+  testWidgets('S29c a screen reader can use every control', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, api(ruleSet: rules(daily: 120, weekend: 120)));
+    expect(unusableControls(tester), isEmpty);
+    handle.dispose();
   });
 
   testWidgets('S30 the ring is drawn only when today has a limit', (tester) async {

@@ -7023,4 +7023,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get insightsHistoryRowNote => 'Jour par jour, avec les sites visités';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Supprimer $name';
+  }
 }

@@ -7257,4 +7257,9 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get insightsHistoryRowNote =>
       'يومًا بيوم، مع المواقع التي تمت زيارتها';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'إزالة $name';
+  }
 }

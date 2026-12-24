@@ -1916,5 +1916,6 @@
   "insightsItemWithKind": "{item} ({kind})",
   "insightsMostUsed": "سب سے زیادہ استعمال: {app}، {time}",
   "insightsCallsAndTextsCount": "{calls}، {texts}",
-  "insightsHistoryRowNote": "دن بہ دن، دیکھی گئی سائٹس کے ساتھ"
+  "insightsHistoryRowNote": "دن بہ دن، دیکھی گئی سائٹس کے ساتھ",
+  "removeNamedItem": "{name} کو ہٹائیں"
 }

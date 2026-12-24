@@ -6962,4 +6962,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get insightsHistoryRowNote => 'دن بہ دن، دیکھی گئی سائٹس کے ساتھ';
+
+  @override
+  String removeNamedItem(String name) {
+    return '$name کو ہٹائیں';
+  }
 }

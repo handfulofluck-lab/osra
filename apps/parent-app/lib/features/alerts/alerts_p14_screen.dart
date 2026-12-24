@@ -1012,20 +1012,26 @@ class _P14AlertRowCard extends ConsumerWidget {
     );
 
     if (compact) {
-      return InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
-          child: row,
+      return Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
+            child: row,
+          ),
         ),
       );
     }
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: onTap,
-        child: Padding(padding: const EdgeInsets.all(AppSpace.md), child: row),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(AppSpace.md), child: row),
+        ),
       ),
     );
   }

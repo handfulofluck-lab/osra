@@ -2179,6 +2179,9 @@ class AlertTile extends ConsumerWidget {
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
         onTap: onTap,
+        // The tile below carries the name and the action; a screen reader should not meet a second,
+        // nameless area.
+        excludeFromSemantics: true,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,

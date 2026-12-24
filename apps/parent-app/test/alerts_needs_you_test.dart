@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
+import 'spoken_controls.dart';
 
 /// The Alerts page as one list: what waits for the parent first, then the history by day.
 void main() {
@@ -233,4 +234,11 @@ void main() {
       });
     }
   }
+
+  testWidgets('a screen reader can use every control on the list', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, feed: [site, alert('info'), request('req'), sos, alert('old', ago: const Duration(days: 2))]);
+    expect(unusableControls(tester, minSize: 48), isEmpty);
+    handle.dispose();
+  });
 }

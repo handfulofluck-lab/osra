@@ -1061,7 +1061,7 @@ class _CategoryFilterPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.sm),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.md,
@@ -1834,9 +1834,12 @@ class _InsightsTrend extends StatelessWidget {
             childrenPadding: EdgeInsets.zero,
             shape: const Border(),
             collapsedShape: const Border(),
-            title: Text(
-              l10n.insightsTrendDayList,
-              style: Theme.of(context).textTheme.titleSmall,
+            title: Semantics(
+              button: true,
+              child: Text(
+                l10n.insightsTrendDayList,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             ),
             children: [dayList],
           ),
@@ -2071,21 +2074,24 @@ class _TimelineEntryRow extends StatelessWidget {
       child: navigable
           ? Material(
               color: Colors.transparent,
-              child: InkWell(
-                key: ValueKey('timelineTap-${item.id}'),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                onTap: () {
-                  if (onItemTap != null) {
-                    onItemTap!(item);
-                  } else {
-                    GoRouter.maybeOf(context)?.push(targetRoute);
-                  }
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-                    child: rowContent,
+              child: Semantics(
+                button: true,
+                child: InkWell(
+                  key: ValueKey('timelineTap-${item.id}'),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  onTap: () {
+                    if (onItemTap != null) {
+                      onItemTap!(item);
+                    } else {
+                      GoRouter.maybeOf(context)?.push(targetRoute);
+                    }
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+                      child: rowContent,
+                    ),
                   ),
                 ),
               ),

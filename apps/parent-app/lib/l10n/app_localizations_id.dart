@@ -6960,4 +6960,9 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get insightsHistoryRowNote =>
       'Hari demi hari, beserta situs yang dikunjungi';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Hapus $name';
+  }
 }

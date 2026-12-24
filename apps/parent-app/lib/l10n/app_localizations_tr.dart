@@ -6940,4 +6940,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get insightsHistoryRowNote => 'Gün gün, ziyaret edilen sitelerle';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Kaldır: $name';
+  }
 }

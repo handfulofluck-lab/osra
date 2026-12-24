@@ -1867,5 +1867,6 @@
   "insightsItemWithKind": "{item} ({kind})",
   "insightsMostUsed": "Paling lama digunakan: {app}, {time}",
   "insightsCallsAndTextsCount": "{calls}, {texts}",
-  "insightsHistoryRowNote": "Hari demi hari, beserta situs yang dikunjungi"
+  "insightsHistoryRowNote": "Hari demi hari, beserta situs yang dikunjungi",
+  "removeNamedItem": "Hapus {name}"
 }

@@ -4742,5 +4742,14 @@
   "insightsHistoryRowNote": "Day by day, with the sites visited",
   "@insightsHistoryRowNote": {
     "description": "Insights, under the \"Screen time & web history\" row, which opens a page with the time of each day and the visited sites."
+  },
+  "removeNamedItem": "Remove {name}",
+  "@removeNamedItem": {
+    "description": "Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

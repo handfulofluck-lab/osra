@@ -136,7 +136,8 @@ class InsightsSectionRow extends StatelessWidget {
       tilePadding: padding,
       controller: controller,
       leading: leading,
-      title: titleText,
+      // The tile itself doesn't tell a screen reader that it can be tapped.
+      title: Semantics(button: true, child: titleText),
       subtitle: subtitle,
       shape: const Border(),
       collapsedShape: const Border(),

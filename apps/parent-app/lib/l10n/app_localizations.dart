@@ -10933,6 +10933,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Day by day, with the sites visited'**
   String get insightsHistoryRowNote;
+
+  /// Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeNamedItem(String name);
 }
 
 class _AppLocalizationsDelegate

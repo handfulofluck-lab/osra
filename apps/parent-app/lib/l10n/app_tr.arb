@@ -1916,5 +1916,6 @@
   "insightsItemWithKind": "{item} ({kind})",
   "insightsMostUsed": "En çok kullanılan: {app}, {time}",
   "insightsCallsAndTextsCount": "{calls}, {texts}",
-  "insightsHistoryRowNote": "Gün gün, ziyaret edilen sitelerle"
+  "insightsHistoryRowNote": "Gün gün, ziyaret edilen sitelerle",
+  "removeNamedItem": "Kaldır: {name}"
 }

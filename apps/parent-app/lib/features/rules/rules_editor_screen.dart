@@ -974,6 +974,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   InputChip(
                     avatar: _chipIcon(names, pkg),
                     label: Text(_nameOf(names, pkg)),
+                    deleteButtonTooltipMessage: l10n.removeNamedItem(_nameOf(names, pkg)),
                     onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
                   )
                 else
@@ -1146,7 +1147,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               leading: const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${r.startTime}–${r.endTime} · ${r.days.map(l10n.weekdayShort).join(' ')}'),
-              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => update([..._draft.routines]..remove(r))),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: l10n.removeNamedItem(r.name),
+                onPressed: () => update([..._draft.routines]..remove(r)),
+              ),
               onTap: () => edit(r),
             ),
           ),
@@ -1351,7 +1356,13 @@ class _AppRuleTileState extends State<_AppRuleTile> {
                   // remove action must not announce "Name not available yet". Only a row without a name
                   // carries the state's label.
                   tooltip: widget.app != null || _hasRealName(r.appName, r.packageId)
-                      ? null
+                      ? l10n.removeNamedItem(appDisplayName(
+                          context,
+                          {if (widget.app != null) r.packageId: widget.app!},
+                          r.packageId,
+                          savedName: r.appName,
+                          reportKnown: widget.reportKnown,
+                        ))
                       : appRemoveLabel(context, reportKnown: widget.reportKnown),
                   onPressed: widget.onRemove,
                 ),
@@ -1564,6 +1575,8 @@ class _RoutineAppsField extends StatelessWidget {
                       key: ValueKey('$keyPrefix-$id'),
                       avatar: appDisplayAvatar(apps, id),
                       label: Text(appDisplayName(context, apps, id, reportKnown: reportKnown)),
+                      deleteButtonTooltipMessage:
+                          l10n.removeNamedItem(appDisplayName(context, apps, id, reportKnown: reportKnown)),
                       onDeleted: () => onRemove(id),
                     )
                   else
@@ -1641,7 +1654,6 @@ class _FallbackChip extends StatelessWidget {
               icon: const Icon(Icons.close, size: 18),
               tooltip: tooltip,
               onPressed: onDeleted,
-              visualDensity: VisualDensity.compact,
             ),
           ],
         ),

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
 import 'rules_sections.dart';
+import 'spoken_controls.dart';
 
 /// The Edit rules list: every rule on one page with its current setting, one draft and one Save.
 void main() {
@@ -71,8 +72,9 @@ void main() {
     bool dark = false,
     RulesSection? initialSection,
     bool pushed = false,
+    double height = 844,
   }) async {
-    tester.view.physicalSize = Size(width, 844);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = FakeApiClient({
@@ -242,5 +244,29 @@ void main() {
         }
       });
     }
+  }
+
+  for (final section in [null, ...RulesSection.values]) {
+    testWidgets('a screen reader can use every control: ${section?.name ?? 'the list'}', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        payload(
+          appRules: [appRule('com.a', 'block'), appRule('com.b', 'time_limit')],
+          always: ['com.c'],
+          routines: [routine('Homework', '16:00', '18:00')],
+        ),
+        initialSection: section,
+        height: 2400,
+      );
+      expect(unusableControls(tester, minSize: 48), isEmpty);
+      if (section == RulesSection.routines) {
+        expect(find.byTooltip('Remove Homework'), findsOneWidget);
+        await tester.tap(find.text('Homework'));
+        await tester.pumpAndSettle();
+        expect(unusableControls(tester, minSize: 48), isEmpty, reason: 'the routine itself');
+      }
+      handle.dispose();
+    });
   }
 }

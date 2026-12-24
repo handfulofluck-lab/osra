@@ -3991,5 +3991,6 @@
   "insightsItemWithKind": "{item} ({kind})",
   "insightsMostUsed": "Le plus utilisé : {app}, {time}",
   "insightsCallsAndTextsCount": "{calls}, {texts}",
-  "insightsHistoryRowNote": "Jour par jour, avec les sites visités"
+  "insightsHistoryRowNote": "Jour par jour, avec les sites visités",
+  "removeNamedItem": "Supprimer {name}"
 }

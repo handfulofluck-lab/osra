@@ -16,6 +16,7 @@ import 'fake_api_client.dart';
 import 'frame_capture.dart';
 import 'insights_frame_payload.dart';
 import 'insights_rows.dart';
+import 'spoken_controls.dart';
 
 /// Insights in the order a parent asks: today against the limit, then the last days, then named rows
 /// that say their main fact and open in place.
@@ -216,4 +217,15 @@ void main() {
       });
     }
   }
+
+  testWidgets('a screen reader can use every control, with the rows closed and open', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, height: 6000);
+    expect(unusableControls(tester, minSize: 48), isEmpty);
+    for (final row in allRows) {
+      await tapInsightsRow(tester, row);
+    }
+    expect(unusableControls(tester, minSize: 48), isEmpty, reason: 'open');
+    handle.dispose();
+  });
 }

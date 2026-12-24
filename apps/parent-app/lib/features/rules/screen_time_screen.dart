@@ -693,23 +693,29 @@ class _LimitStepper extends StatelessWidget {
                 // with 200 % text the row has no width left for a fourth control, and a control that
                 // clips is worse than one that wraps.
                 if (onNoLimit != null)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Transform.scale(
-                        scale: 0.8,
-                        child: Switch(
-                          key: ValueKey('screenTimeNoLimit-$keyName'),
-                          value: noLimit,
-                          onChanged: onNoLimit,
+                  // One stop for a screen reader: whose limit it is, and "No limit".
+                  MergeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Transform.scale(
+                          scale: 0.8,
+                          child: Semantics(
+                            label: label,
+                            child: Switch(
+                              key: ValueKey('screenTimeNoLimit-$keyName'),
+                              value: noLimit,
+                              onChanged: onNoLimit,
+                            ),
+                          ),
                         ),
-                      ),
-                      Flexible(
-                        child: Text(l10n.appsNoLimit,
-                            key: ValueKey('screenTimeNoLimitLabel-$keyName'),
-                            style: theme.textTheme.labelSmall),
-                      ),
-                    ],
+                        Flexible(
+                          child: Text(l10n.appsNoLimit,
+                              key: ValueKey('screenTimeNoLimitLabel-$keyName'),
+                              style: theme.textTheme.labelSmall),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
