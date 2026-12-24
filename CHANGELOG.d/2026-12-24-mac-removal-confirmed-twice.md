@@ -1,0 +1,2 @@
+### Mac: a removal is confirmed twice before the device lets go, also after it was switched off (#690)
+- When the server refuses the Mac's secret, the daemon also asks whether the Mac was removed: at start and then every five minutes. Two such answers end the pairing; a good answer in between starts again.
