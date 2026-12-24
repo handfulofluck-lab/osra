@@ -35,10 +35,11 @@ bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's
 /// language and text size and makes the bar as tall as the title needs. A title that fits on one line gets
-/// the usual bar. [actions] are icon buttons.
+/// the usual bar. [subtitle] stands below it in small letters. [actions] are icon buttons.
 AppBar fittingAppBar(
   BuildContext context, {
   required String title,
+  String? subtitle,
   Widget? leading,
   bool automaticallyImplyLeading = true,
   List<Widget> actions = const [],
@@ -52,21 +53,38 @@ AppBar fittingAppBar(
       (hasLeading ? kToolbarHeight : 0) -
       actions.length * kMinInteractiveDimension -
       2 * NavigationToolbar.kMiddleSpacing;
-  final painter = _layOut(
-    context,
-    title,
-    style,
-    scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: _titleMaxScale),
-    width: math.max(width, 0),
-  );
-  final severalLines = painter.computeLineMetrics().length > 1;
-  final height = severalLines ? math.max(kToolbarHeight, painter.height + AppSpace.lg) : kToolbarHeight;
-  painter.dispose();
+  final subtitleStyle = theme.textTheme.bodySmall;
+  (int, double) measure(String text, TextStyle? style) {
+    final painter = _layOut(
+      context,
+      text,
+      style,
+      scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: _titleMaxScale),
+      width: math.max(width, 0),
+    );
+    final size = (painter.computeLineMetrics().length, painter.height);
+    painter.dispose();
+    return size;
+  }
+
+  final (titleLines, titleHeight) = measure(title, style);
+  final (subtitleLines, subtitleHeight) = subtitle == null ? (0, 0.0) : measure(subtitle, subtitleStyle);
+  final severalLines = titleLines > 1 || subtitleLines > 1;
+  final needed = titleHeight + subtitleHeight;
+  final height = severalLines || needed > kToolbarHeight ? math.max(kToolbarHeight, needed + AppSpace.lg) : kToolbarHeight;
+  Text whole(String text, [TextStyle? style]) =>
+      severalLines ? Text(text, style: style, softWrap: true, overflow: TextOverflow.visible) : Text(text, style: style);
   return AppBar(
     toolbarHeight: height.ceilToDouble(),
     leading: leading,
     automaticallyImplyLeading: automaticallyImplyLeading,
-    title: severalLines ? Text(title, softWrap: true, overflow: TextOverflow.visible) : Text(title),
+    title: subtitle == null
+        ? whole(title)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [whole(title), whole(subtitle, subtitleStyle)],
+          ),
     actions: actions.isEmpty ? null : actions,
   );
 }

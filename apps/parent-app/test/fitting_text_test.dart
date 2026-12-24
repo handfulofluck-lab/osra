@@ -105,6 +105,16 @@ void main() {
       expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
       expect(cut(tester), isEmpty);
     });
+
+    testWidgets('a subtitle keeps the usual bar at normal text and stands whole at large text', (tester) async {
+      Widget page(BuildContext c) => Scaffold(appBar: fittingAppBar(c, title: short, subtitle: 'Maya'));
+      await show(tester, page);
+      expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+      await show(tester, page, width: 320, scale: 2);
+      // Breaks when the height of the subtitle is not counted.
+      expect(cut(tester), isEmpty);
+      expect(tester.getSize(find.byType(AppBar)).height, greaterThan(kToolbarHeight));
+    });
   });
 
   group('FittingLabel', () {

@@ -3,3 +3,4 @@
 - The privacy, family members and web filter pages put things below each other instead of squeezing words to one letter a line.
 - Rows, cards and map pins that open something are announced as buttons by screen readers.
 - At large text, buttons have room above and below their words, also when the words take two lines and in Urdu.
+- The list of a child's apps shows its title, its search field and "Show system apps" whole, and keeps room for the apps while typing.
