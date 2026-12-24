@@ -400,7 +400,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("com.google.firebase:firebase-messaging-ktx:24.0.0")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // #741: not below 1.1.3. Older versions throw when the first write creates the file during a read
+    // (SettingsFirstWriteRace741Test), and the app then crashes at its first start.
+    implementation("androidx.datastore:datastore-preferences:1.1.3")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
