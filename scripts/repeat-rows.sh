@@ -22,10 +22,20 @@ assert s.count(a)==1
 open(p,'w').write(s.replace(a,''))
 E
 fi
-if [ "${1:-fix}" = nolate ]; then
-  grep -q 'it != ownPackage && it != "com.android.systemui"' app/src/main/java/com/familyshield/agent/enforcement/LockState.kt || exit 1
-  sed -i 's/it != ownPackage \&\& it != "com.android.systemui"/it != "com.android.systemui"/' app/src/main/java/com/familyshield/agent/enforcement/LockState.kt
-fi
+python3 - "$1" <<'E'
+import sys
+which=sys.argv[1]
+S='app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt'
+L='app/src/main/java/com/familyshield/agent/enforcement/LockState.kt'
+def sub(p,a,b):
+    s=open(p).read(); assert s.count(a)==1,(a,s.count(a)); open(p,'w').write(s.replace(a,b))
+if which=='nolate' or which.startswith('old'):
+    sub(L,'it != ownPackage && it != "com.android.systemui"','it != "com.android.systemui"')
+if which.startswith('old'):
+    sub(S,'snapshot.activePackage?.let { lastSeenMsByPkg[it] = maxOf(lastSeenMsByPkg[it] ?: 0L, snapshotAtMs) }','Unit')
+sub(S,'        if (!behind && lastResumed != null) opening.left()\n','        if (!behind && lastResumed != null) opening.left()\n        val traceNow = SystemClock.uptimeMillis()\n        Log.i(TAG, "TRACE behind=$behind resumed=${LockEnforcementPolicy.kindOf(lastResumed, packageName, packageFacts)} sinceOpened=$sinceOpenedMs reports=${lastSeenMsByPkg.entries.sortedByDescending { it.value }.take(5).map { LockEnforcementPolicy.kindOf(it.key, packageName, packageFacts) + "@" + (traceNow - it.value) }} ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}")\n')
+E
+[ $? = 0 ] || exit 1
 ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --console=plain -q || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
@@ -37,6 +47,7 @@ rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
+  old*|new*) rows=$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=200 ;;
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway; max=20 ;;
   panel*) rows=$E#homeDuringTheWaitForTheDialerEndsWithLock,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#thePanelDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
@@ -58,6 +69,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
+  [ ${1:-fix} = nolate ] && grep -E 'TRACE|Lock starts|the dialer is' log.txt | awk 'NR%8==1' | cut -c1-330 | tail -60
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do

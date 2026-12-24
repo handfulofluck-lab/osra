@@ -258,7 +258,7 @@ class EmergencyScreensInstrumentedTest {
         val open = android.app.PendingIntent.getActivity(app, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE)
         try {
             lockIsBackOverAnotherApp(
-                "appFromPanel",
+                "appFromPanel", limitMs = 1_000L,
                 start = {
                     val notice = checkNotNull(device.wait(Until.findObject(By.text(NOTICE)), WAIT_MS)) { "the notice is in the panel" }
                     notice.click()
@@ -324,7 +324,7 @@ class EmergencyScreensInstrumentedTest {
 
     /**
      * Without usage access the doubt ends with the panel: the child left the dialer for the home screen, and the panel is
-     * open over it. Once it closes, Lock is back within a second. Five times in a row, because a child can try it again.
+     * open over it. Once it closes, Lock is back within a second. Five rounds in a row.
      */
     @Test
     fun theDoubtWithoutUsageAccessEndsWithThePanel() {
@@ -439,7 +439,10 @@ class EmergencyScreensInstrumentedTest {
      * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
      * shows that the app never came up is left out and done again. Without that proof a try that has no time counts as too late.
      */
-    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, start: ((String) -> Unit)? = null, before: () -> Unit) {
+    private fun lockIsBackOverAnotherApp(
+        key: String, whileOpen: () -> Unit = {}, start: ((String) -> Unit)? = null,
+        limitMs: Long = if (simulatedPhone) 2_000L else 1_000L, before: () -> Unit,
+    ) {
         val times = mutableListOf<Long>()
         repeat(MEASURED_ROUNDS * 3) {
             // Only an app that starts fresh gets a "Displayed" line.
@@ -481,8 +484,7 @@ class EmergencyScreensInstrumentedTest {
                 assertTrue("no time, and the other app was up: $seen", seen.isEmpty() && log.any { "START u0" in it.second && otherApp in it.second })
             } else {
                 times += visible
-                val limit = if (simulatedPhone) 2_000L else 1_000L
-                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limit)
+                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limitMs)
             }
             if (times.size == MEASURED_ROUNDS) {
                 assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
