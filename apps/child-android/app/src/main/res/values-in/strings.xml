@@ -153,6 +153,7 @@
     <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>
     <string name="setup_protect_title">Lindungi perangkat ini</string>
     <string name="setup_protect_body">Di layar berikutnya, ketuk \"Aktifkan\" untuk memberi OSRA hak admin perangkat. Dengan ini, aplikasi tidak bisa dicopot tanpa PIN orang tua dan orang tua dapat mengunci perangkat dari jarak jauh. Tanpanya, perlindungan hanya berupa peringatan.</string>
+    <string name="setup_second_space_xiaomi">Periksa apakah ada \"Ruang kedua\" di Pengaturan ponsel ini: OSRA tidak dapat melihat atau melindungi apa pun di dalamnya.</string>
     <string name="setup_activate_admin">Aktifkan admin perangkat</string>
     <string name="setup_skip">Lewati dulu</string>
     <string name="setup_try_activate_again">Coba Aktifkan lagi</string>

@@ -1,9 +1,11 @@
 package com.familyshield.agent.setup
 
+import com.familyshield.agent.R
 import com.familyshield.agent.ui.pairing.SetupStage
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +33,27 @@ class SetupStageScreensTest {
         val frame = screens.substringAfter("private fun SetupFinishPage(", "").substringBefore("\n}")
         assertTrue(frame.contains(".verticalScroll(rememberScrollState())"))
         assertTrue("the buttons must be inside the scrolling page", frame.indexOf("content = actions") > frame.indexOf(".verticalScroll("))
+    }
+
+    /** Mutant: show the line on every make, or on none. */
+    @Test
+    fun `only Xiaomi phones get the second space line`() {
+        for (make in listOf("Xiaomi", "Redmi", " POCO ")) {
+            assertEquals(make, R.string.setup_second_space_xiaomi, OnboardingPolicy.secondSpaceNoticeRes(make))
+        }
+        for (make in listOf("samsung", "Google", "HUAWEI", "", null)) {
+            assertNull("$make", OnboardingPolicy.secondSpaceNoticeRes(make))
+        }
+    }
+
+    /** Mutant: take the line off the device admin page, or let it replace what that page says about the next screen. */
+    @Test
+    fun `the device admin page shows the second space line after its own text`() {
+        val body = activity.substringAfter("private fun showProtectionSetup() {", "").substringBefore("\n    }")
+        val own = body.indexOf("getString(R.string.setup_protect_body)")
+        val space = body.indexOf("OnboardingPolicy.secondSpaceNoticeRes(Build.MANUFACTURER)")
+        assertTrue("the page's own text must stay", own >= 0)
+        assertTrue("the second space line must follow it", space > own)
     }
 
     /** Mutant: keep the PIN in `rememberSaveable`, which writes it into the activity's saved state. */

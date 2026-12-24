@@ -153,6 +153,7 @@
     <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>
     <string name="setup_protect_title">Lindungi peranti ini</string>
     <string name="setup_protect_body">Pada skrin seterusnya, ketik \"Aktifkan\" untuk memberi OSRA hak pentadbir peranti. Dengannya, apl ini tidak boleh dinyahpasang tanpa PIN ibu bapa dan ibu bapa anda boleh mengunci peranti dari jauh. Tanpanya, perlindungan hanyalah amaran sahaja.</string>
+    <string name="setup_second_space_xiaomi">Semak sama ada terdapat \"Ruang kedua\" dalam Tetapan telefon ini: OSRA tidak dapat melihat atau melindungi apa-apa di dalamnya.</string>
     <string name="setup_activate_admin">Aktifkan pentadbir peranti</string>
     <string name="setup_skip">Langkau buat masa ini</string>
     <string name="setup_try_activate_again">Cuba Aktifkan semula</string>

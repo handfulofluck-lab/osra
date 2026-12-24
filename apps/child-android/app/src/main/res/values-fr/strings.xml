@@ -170,6 +170,7 @@
     <string name="c05_grant_notification_button">Autoriser l’accès aux notifications</string>
     <string name="setup_protect_title">Protégez cet appareil</string>
     <string name="setup_protect_body">Sur l’écran suivant, appuyez sur « Activer » pour donner à OSRA les droits d’administrateur de l’appareil. Avec cette autorisation, cette application ne peut pas être désinstallée sans le code parental et votre parent peut verrouiller l’appareil à distance. Sans elle, la protection se limite aux alertes.</string>
+    <string name="setup_second_space_xiaomi">Vérifiez dans les paramètres de ce téléphone s’il existe un « Second espace » : OSRA ne peut ni voir ni protéger ce qu’il contient.</string>
     <string name="setup_activate_admin">Activer l’administrateur de l’appareil</string>
     <string name="setup_skip">Ignorer pour l’instant</string>
     <string name="setup_try_activate_again">Réessayez d’activer</string>
