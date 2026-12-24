@@ -38,11 +38,11 @@ final class SosScreenshotsTests: XCTestCase {
         }
         let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        let platform = PinUnlock.isShielded
-        PinUnlock.isShielded = { $0 == ShieldSet.lock.rawValue }
+        let platform = PinUnlock.parts
+        PinUnlock.parts = { $0 == ShieldSet.lock.rawValue ? .apps : [] }
         XCTAssertTrue(ParentPinStore.set("4729"))
         defer {
-            PinUnlock.isShielded = platform
+            PinUnlock.parts = platform
             ParentPinStore.clear()
         }
         XCTAssertTrue(PinUnlock.isOffered)

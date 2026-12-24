@@ -4,9 +4,11 @@ import XCTest
 /// #2024: the parent PIN ends a Lock without internet. The stores are fakes; the real shields need a real iPhone.
 final class PinUnlockTests: XCTestCase {
     private var shielded: Set<String> = []
+    /// What the stores in `shielded` still block.
+    private var parts: ShieldParts = .apps
     private var bedtimeRefuses = false
     private var calendar = Calendar(identifier: .gregorian)
-    private let platformIsShielded = PinUnlock.isShielded
+    private let platformParts = PinUnlock.parts
     private let platformClearBedtime = PinUnlock.clearBedtime
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private let every: Set<String> = ["osraLock", "osraPauseInternet", "bedtime.bedtime"]
@@ -19,12 +21,12 @@ final class PinUnlockTests: XCTestCase {
         StubProtocol.reset()
         defaults.set("21:30", forKey: "rules.bedtimeStart")
         defaults.set("06:45", forKey: "rules.bedtimeEnd")
-        PinUnlock.isShielded = { [unowned self] in shielded.contains($0) }
+        PinUnlock.parts = { [unowned self] in shielded.contains($0) ? parts : [] }
         PinUnlock.clearBedtime = { [unowned self] in if !bedtimeRefuses { shielded.remove("bedtime.bedtime") } }
     }
 
     override func tearDown() {
-        PinUnlock.isShielded = platformIsShielded
+        PinUnlock.parts = platformParts
         PinUnlock.clearBedtime = platformClearBedtime
         AgentIdentityStore.clear()
         ParentPinStore.clear()
@@ -94,6 +96,27 @@ final class PinUnlockTests: XCTestCase {
         bedtimeRefuses = true
         let bedtime = await PinUnlock.unlock(shield: FakeShield(outcomes: []), now: at(5, 23), calendar: calendar)
         XCTAssertFalse(bedtime)
+    }
+
+    /// Mutant: look only at the apps -> the second try finds nothing to clear, calls the phone open and takes the
+    /// button away while websites stay blocked.
+    func testAHalfClearedShieldIsTriedAgain() async {
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        for name in every {
+            for left in [ShieldParts.apps, .websites, .webFilter] {
+                shielded = [name]
+                parts = left
+                bedtimeRefuses = true
+                for _ in 1...2 {
+                    let done = await PinUnlock.unlock(shield: FakeShield(outcomes: [.failed("shield_still_applied")]),
+                                                      now: at(5, 23), calendar: calendar)
+                    XCTAssertFalse(done, "\(name) \(left)")
+                    XCTAssertTrue(PinUnlock.isOffered, "\(name) \(left)")
+                }
+            }
+        }
+        shielded = []
+        XCTAssertFalse(PinUnlock.isOffered)
     }
 
     // MARK: - What the server and the parents hear
