@@ -152,6 +152,18 @@ the gates on 2026-10-18), so a row below is the floor, not the gate:
 A change is not done on the strength of a locally green suite whose build step was never exercised: the
 release-assembly step is where a release-only failure lives.
 
+For Android Child CI test reporting (`handfulofluck-lab/osra-security#161`), `.github/workflows/child-android.yml`
+runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping the emulator instrumentation suite with
+`python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
+followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
+(`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
+The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
+identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
+error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
+with `python3 -m unittest scripts/test-extract-e06-diag.py scripts/test-report-e06-switch-off.py -v` and
+`cd apps/child-android && ./gradlew :app:testPlayDebugUnitTest :app:testFullDebugUnitTest --tests "com.familyshield.agent.security.E06ShadeDiagnosticsTest" --tests "com.familyshield.agent.services.ShadePolicyTest"`.
+Release builds keep the fallback switch hard-pinned off; further context stays in `handfulofluck-lab/osra-security#161`.
+
 For localized invitation and digest emails (#796), run `pnpm --filter @familyshield/api exec vitest run
 test/email-localization.test.ts test/email.test.ts --maxWorkers=1 --minWorkers=1`. The 52 tests cover four
 inviter/family-name combinations, whole-sentence roles, a missing display name, HTML `<bdi>` and text
@@ -438,7 +450,10 @@ limit is changed for the test.
 
 After a successful poll, `claimApproved()` posts one minimal telemetry report. Since #790 a claimed
 device is pending and invisible until its first accepted API request; this setup step is what makes it
-visible and witness-eligible. The `G2j` race does the same before reading the device list. Without it,
+visible and witness-eligible. The `G2j` race does the same before reading the device list. The server
+writes `pairedAt` after its answer, so `G2j` asks again for up to 5 s while a good answer is empty.
+The first list with a device in it decides, and a right one is read once more
+(`services/api/scripts/qa-probe-g2j.mjs`); before that wait it failed with `devices=0` in 2 of 6 local runs on 24 Dec. Without the report,
 later checks can mistake a legitimately pending device for a missing device or `no_witness`.
 
 | Row | What fails if the guard goes |

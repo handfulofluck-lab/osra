@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Alert } from "@prisma/client";
 import { z } from "zod";
+import { UNLOCKED_BY_PARENT_PIN } from "../lib/pinUnlock.js";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
@@ -488,6 +489,11 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (category !== "tamper") {
         return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
       }
+    }
+
+    // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
+    if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
+      return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
     }
 
     if (auth.device) {
