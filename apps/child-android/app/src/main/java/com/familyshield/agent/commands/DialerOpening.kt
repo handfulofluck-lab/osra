@@ -10,7 +10,12 @@ class DialerOpening {
     @Volatile private var openedAtMs: Long? = null
     @Volatile private var seenAtMs: Long? = null
 
-    fun tapped(nowElapsedMs: Long) {
+    /** The tap on the clock of Android's events, which stands still while the phone sleeps. */
+    @Volatile var tappedUptimeMs: Long = 0L
+        private set
+
+    fun tapped(nowElapsedMs: Long, nowUptimeMs: Long) {
+        tappedUptimeMs = nowUptimeMs
         tappedAtMs = nowElapsedMs
         openedAtMs = nowElapsedMs
         seenAtMs = null

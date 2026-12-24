@@ -27,7 +27,7 @@ class DialerOpeningTest {
     fun `the wait starts with the tap and ends by itself`() {
         val opening = DialerOpening()
         assertEquals("no tap, no wait", 0L, opening.remainingMs(1_000L))
-        opening.tapped(1_000L)
+        opening.tapped(1_000L, 1_000L)
         assertEquals(DialerOpening.LIMIT_MS, opening.remainingMs(1_000L))
         assertEquals("asking does not make it longer", 1L, opening.remainingMs(1_000L + DialerOpening.LIMIT_MS - 1L))
         assertEquals(0L, opening.remainingMs(1_000L + DialerOpening.LIMIT_MS))
@@ -37,10 +37,10 @@ class DialerOpeningTest {
     @Test
     fun `the dialer in front ends the wait and a new tap starts a new one`() {
         val opening = DialerOpening()
-        opening.tapped(1_000L)
+        opening.tapped(1_000L, 1_000L)
         opening.seen(1_050L)
         assertEquals(0L, opening.remainingMs(1_100L))
-        opening.tapped(2_000L)
+        opening.tapped(2_000L, 2_000L)
         assertEquals(DialerOpening.LIMIT_MS, opening.remainingMs(2_000L))
     }
 
@@ -48,7 +48,7 @@ class DialerOpeningTest {
     fun `the opened dialer is remembered after it was seen, until the child leaves it`() {
         val opening = DialerOpening()
         assertEquals("never opened", null, opening.sinceOpenedMs(1_000L))
-        opening.tapped(1_000L)
+        opening.tapped(1_000L, 1_000L)
         opening.seen(1_500L)
         assertTrue("a report from before says nothing", opening.seenSince(1_400L))
         assertFalse(opening.seenSince(1_600L))
@@ -56,7 +56,7 @@ class DialerOpeningTest {
         assertEquals("a clock that went back says nothing", null, opening.sinceOpenedMs(500L))
         opening.left()
         assertEquals(null, opening.sinceOpenedMs(61_000L))
-        opening.tapped(70_000L)
+        opening.tapped(70_000L, 70_000L)
         assertEquals(1L, opening.sinceOpenedMs(70_001L))
         assertFalse("a new tap forgets the old sighting", opening.seenSince(1_400L))
     }
@@ -104,7 +104,7 @@ class DialerOpeningTest {
         val panel = "com.android.systemui"
         assertTrue(behindPanel(panel, panel, reported = DIALER))
         assertFalse(behindPanel(panel, panel, reported = HOME))
-        assertFalse(behindPanel(panel, panel, reported = null))
+        assertTrue("nobody said anything since the tap", behindPanel(panel, panel, reported = null))
         assertFalse("home is in sight", behindPanel(panel, panel, HOME, reported = DIALER))
         assertFalse("our own window is in sight", behindPanel(panel, panel, OWN, reported = DIALER))
     }
@@ -112,19 +112,20 @@ class DialerOpeningTest {
     @Test
     fun `a late report of our own and Android's windows do not hide the dialer`() {
         val reports = mapOf(HOME to 1_000L, DIALER to 2_000L, OWN to 2_100L, "com.android.systemui" to 2_200L, "android" to 2_300L)
-        assertEquals(DIALER, LockEnforcementPolicy.lastReportedApp(reports, OWN))
-        assertEquals("home reported after it", HOME, LockEnforcementPolicy.lastReportedApp(reports + (HOME to 2_400L), OWN))
-        assertEquals("another app reported after it", GAME, LockEnforcementPolicy.lastReportedApp(reports + (GAME to 2_400L), OWN))
-        assertEquals(null, LockEnforcementPolicy.lastReportedApp(mapOf(OWN to 1L), OWN))
+        assertEquals(DIALER, LockEnforcementPolicy.lastReportedApp(reports, OWN, sinceMs = 1_500L))
+        assertEquals("home reported after it", HOME, LockEnforcementPolicy.lastReportedApp(reports + (HOME to 2_400L), OWN, sinceMs = 1_500L))
+        assertEquals("another app reported after it", GAME, LockEnforcementPolicy.lastReportedApp(reports + (GAME to 2_400L), OWN, sinceMs = 1_500L))
+        assertEquals(null, LockEnforcementPolicy.lastReportedApp(mapOf(OWN to 1L), OWN, sinceMs = 0L))
+        assertEquals("a report from before the tap is old", null, LockEnforcementPolicy.lastReportedApp(mapOf(HOME to 1_000L), OWN, sinceMs = 1_500L))
     }
 
     @Test
     fun `only the first sight of the dialer after a tap counts as its report`() {
         val opening = DialerOpening()
-        opening.tapped(1_000L)
+        opening.tapped(1_000L, 1_000L)
         assertTrue(opening.seen(1_500L))
         assertFalse("an old window list can still name it", opening.seen(1_600L))
-        opening.tapped(2_000L)
+        opening.tapped(2_000L, 2_000L)
         assertTrue(opening.seen(2_500L))
     }
 
