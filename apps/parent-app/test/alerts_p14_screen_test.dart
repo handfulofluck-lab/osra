@@ -6,6 +6,7 @@ import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -98,9 +99,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  // Mutant: counting plain `info` blocked-site alerts on the badge (or
-  // omitting `info`-severity requests) fails the expected count of 3.
-  test('computeP14BadgeCount counts unacked Urgent, Check soon, and Requests only (G9)', () {
+  // Mutant: counting plain `info` blocked-site alerts (or omitting `info`-severity requests) fails.
+  test('"Needs you" holds unacked Urgent, Check soon, and Requests only (G9)', () {
     final alerts = [
       Alert.fromJson(_sampleAlert(id: 'u1', severity: 'critical', category: 'sos')),
       Alert.fromJson(_sampleAlert(id: 'w1', severity: 'warning', category: 'tamper')),
@@ -110,9 +110,9 @@ void main() {
         category: 'app_blocked',
         metadata: {'requestType': 'access', 'appName': 'Roblox'},
       )),
-      // Plain info blocked attempt stays OFF the badge.
+      // Plain info blocked attempt stays out of "Needs you".
       Alert.fromJson(_sampleAlert(id: 'i1', severity: 'info', category: 'web_threat')),
-      // Acknowledged critical alert stays OFF the badge.
+      // Acknowledged critical alert stays out of "Needs you".
       Alert.fromJson(_sampleAlert(
         id: 'u-ack',
         severity: 'critical',
@@ -121,7 +121,9 @@ void main() {
       )),
     ];
 
-    expect(computeP14BadgeCount(alerts), 3);
+    final split = splitP14Alerts(alerts, AlertsBulkState.empty);
+    expect(split.needsYou.map((a) => a.id), unorderedEquals(['u1', 'w1', 'req1']));
+    expect(split.rest.map((a) => a.id), unorderedEquals(['i1', 'u-ack']));
     expect(p14LevelForSeverity('critical'), P14AlertLevel.urgent);
     expect(p14LevelForSeverity('warning'), P14AlertLevel.checkSoon);
     expect(p14LevelForSeverity('info'), P14AlertLevel.info);
@@ -210,9 +212,8 @@ void main() {
     expect(find.byType(Dismissible), findsNothing);
   });
 
-  // Mutant: routing requests into Alerts (or ignoring child chips) fails the
-  // segment and child-filter assertions.
-  testWidgets('P-14 segments Alerts vs Requests, filters by child chip (A25), and shows grouped count + latest time', (tester) async {
+  // Mutant: leaving requests out of the list (or ignoring child chips) fails.
+  testWidgets('P-14 shows alerts and requests in one list, filters by child chip (A25), and shows grouped count + latest time', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/family': (_) => _familyJson(),
@@ -256,12 +257,12 @@ void main() {
     await tester.pumpWidget(_p14RouterHarness(api: api, p14Enabled: true));
     await tester.pumpAndSettle();
 
-    // Alerts segment shows urgent + grouped alert, NOT the access request.
+    // One list: the urgent alert, the access request and the grouped info alert.
     expect(find.byKey(const ValueKey('p14-row-a-urgent')), findsOneWidget);
     expect(find.byKey(const ValueKey('p14-row-a-grouped')), findsOneWidget);
-    expect(find.byKey(const ValueKey('p14-row-r-access')), findsNothing);
+    expect(find.byKey(const ValueKey('p14-row-r-access')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('p14-needs-you-count'))).data, '2');
     expect(find.text('Urgent'), findsOneWidget);
-    expect(find.text('Info'), findsOneWidget);
     expect(find.textContaining('3 times'), findsOneWidget);
 
     // Filter to Layla (child-1): Omar's grouped alert disappears.
@@ -270,10 +271,13 @@ void main() {
     expect(find.byKey(const ValueKey('p14-row-a-urgent')), findsOneWidget);
     expect(find.byKey(const ValueKey('p14-row-a-grouped')), findsNothing);
 
-    // Switch to Requests segment: Layla's access request appears.
-    await tester.tap(find.byKey(const ValueKey('p14-seg-requests')));
-    await tester.pumpAndSettle();
+    // Layla's access request stays; Omar has nothing waiting.
     expect(find.byKey(const ValueKey('p14-row-r-access')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('p14-child-child-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('p14-row-r-access')), findsNothing);
+    expect(find.byKey(const ValueKey('p14-row-a-grouped')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p14-nothing-needs-you')), findsOneWidget);
   });
 
   // Mutant: calling POST /v1/alerts/:id/ack on tap (or not pushing
@@ -463,7 +467,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('DioException'), findsNothing);
 
-    // 3) Empty state (Alerts + Requests)
+    // 3) Empty state
     final emptyApi = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/family': (_) => _familyJson(),
@@ -472,12 +476,10 @@ void main() {
     await tester.pumpWidget(_p14RouterHarness(api: emptyApi, p14Enabled: true));
     await tester.pumpAndSettle();
     expect(find.text('No alerts yet'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('p14-seg-requests')));
-    await tester.pumpAndSettle();
-    expect(find.text('No requests yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('p14-nothing-needs-you')), findsNothing);
   });
 
-  // Mutant: any fixed-width Row in segment bar or alert card overflows at
+  // Mutant: any fixed-width Row in the heading or an alert row overflows at
   // 320x568 @ 2.0x in EN or AR.
   testWidgets('P-14 has zero layout overflows at 320x568 @ 2.0x in EN and AR', (tester) async {
     final api = FakeApiClient({

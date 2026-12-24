@@ -1178,12 +1178,10 @@
   "p15AdjustLimits": "Ekran süresini ve uyku vaktini düzenleyin",
   "p15ReviewAppRules": "Uygulama kurallarını inceleyin",
   "p15IphoneNotYet": "iPhone'da henüz kullanılamıyor",
-  "p14SegmentRequests": "İstekler",
   "p14LevelUrgent": "Acil",
   "p14LevelCheckSoon": "Yakında incele",
   "p14LevelInfo": "Bilgi",
   "p14FilterAll": "Tümü",
-  "p14NoRequestsYet": "Henüz istek yok",
   "p14GroupedCount": "{count, plural, =1{1 kez · son {time}} other{{count} kez · son {time}}}",
   "p12NotBlockingYet": "Henüz engellemiyor",
   "p12IphoneBlockedSitesOnly": "iPhone'da engellediğiniz siteler Safari ve diğer tarayıcılarda engellenir. Kategoriler ve Güvenli Arama henüz iPhone'da kullanılamıyor.",
@@ -1901,5 +1899,9 @@
   "rulesAppsAlwaysAllowed": "{count, plural, other{{count} uygulama her zaman izinli}}",
   "rulesAppsNone": "Engellenen veya sınırlanan uygulama yok",
   "rulesRoutinesNone": "Henüz rutin yok",
-  "rulesRoutinesMore": "{count, plural, other{{count} tane daha}}"
+  "rulesRoutinesMore": "{count, plural, other{{count} tane daha}}",
+  "alertsNeedsYou": "Seni bekleyenler",
+  "alertsNothingNeedsYou": "Şu anda seni bekleyen bir şey yok",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}, {time}"
 }

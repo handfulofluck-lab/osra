@@ -87,12 +87,7 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(
         path: 'alerts',
-        builder: (_, s) => AlertsRouteEntry(
-          initialChildId: s.uri.queryParameters['childId'],
-          initialSegment: s.uri.queryParameters['segment'] == 'requests'
-              ? P14Segment.requests
-              : P14Segment.alerts,
-        ),
+        builder: (_, s) => AlertsRouteEntry(initialChildId: s.uri.queryParameters['childId']),
         routes: [
           GoRoute(
             path: ':id',

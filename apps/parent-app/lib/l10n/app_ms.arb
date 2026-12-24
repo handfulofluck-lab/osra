@@ -1178,12 +1178,10 @@
   "p15AdjustLimits": "Laraskan masa skrin & waktu tidur",
   "p15ReviewAppRules": "Semak peraturan apl",
   "p15IphoneNotYet": "Belum tersedia pada iPhone",
-  "p14SegmentRequests": "Permintaan",
   "p14LevelUrgent": "Segera",
   "p14LevelCheckSoon": "Semak segera",
   "p14LevelInfo": "Maklumat",
   "p14FilterAll": "Semua",
-  "p14NoRequestsYet": "Belum ada permintaan",
   "p14GroupedCount": "{count, plural, =1{1 kali · terakhir {time}} other{{count} kali · terakhir {time}}}",
   "p12NotBlockingYet": "Belum menyekat lagi",
   "p12IphoneBlockedSitesOnly": "Pada iPhone, laman yang anda sekat akan disekat dalam Safari dan pelayar lain. Kategori dan SafeSearch belum tersedia pada iPhone lagi.",
@@ -1852,5 +1850,9 @@
   "rulesAppsAlwaysAllowed": "{count, plural, other{{count} apl sentiasa dibenarkan}}",
   "rulesAppsNone": "Tiada apl disekat atau dihadkan",
   "rulesRoutinesNone": "Belum ada rutin",
-  "rulesRoutinesMore": "{count, plural, other{{count} lagi}}"
+  "rulesRoutinesMore": "{count, plural, other{{count} lagi}}",
+  "alertsNeedsYou": "Perlu perhatian anda",
+  "alertsNothingNeedsYou": "Tiada apa yang perlu perhatian anda sekarang",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}, {time}"
 }

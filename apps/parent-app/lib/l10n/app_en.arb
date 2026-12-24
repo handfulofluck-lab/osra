@@ -2969,12 +2969,10 @@
   "p15AdjustLimits": "Adjust screen time & bedtime",
   "p15ReviewAppRules": "Review app rules",
   "p15IphoneNotYet": "Not yet available on iPhone",
-  "p14SegmentRequests": "Requests",
   "p14LevelUrgent": "Urgent",
   "p14LevelCheckSoon": "Check soon",
   "p14LevelInfo": "Info",
   "p14FilterAll": "All",
-  "p14NoRequestsYet": "No requests yet",
   "p14GroupedCount": "{count, plural, =1{1 time · last {time}} other{{count} times · last {time}}}",
   "@p14GroupedCount": {
     "placeholders": {
@@ -4626,6 +4624,35 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "alertsNeedsYou": "Needs you",
+  "@alertsNeedsYou": {
+    "description": "Alerts page: heading of the group of alerts and requests that still wait for the parent."
+  },
+  "alertsNothingNeedsYou": "Nothing needs you right now",
+  "@alertsNothingNeedsYou": {
+    "description": "Alerts page: shown above the history when no alert or request waits for the parent."
+  },
+  "alertsCountAtLeast": "{count}+",
+  "@alertsCountAtLeast": {
+    "description": "Alerts page: count next to \"Needs you\" when more may wait than the app has loaded, e.g. \"50+\".",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsDayAndTime": "{day}, {time}",
+  "@alertsDayAndTime": {
+    "description": "Alerts page: an alert from an earlier day in the \"Needs you\" group, day then time, e.g. \"Yesterday, 14:05\".",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
       }
     }
   }

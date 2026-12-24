@@ -4567,9 +4567,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get p15IphoneNotYet => 'Belum tersedia pada iPhone';
 
   @override
-  String get p14SegmentRequests => 'Permintaan';
-
-  @override
   String get p14LevelUrgent => 'Segera';
 
   @override
@@ -4580,9 +4577,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Semua';
-
-  @override
-  String get p14NoRequestsYet => 'Belum ada permintaan';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -6891,5 +6885,22 @@ class AppLocalizationsMs extends AppLocalizations {
       other: '$count lagi',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Perlu perhatian anda';
+
+  @override
+  String get alertsNothingNeedsYou =>
+      'Tiada apa yang perlu perhatian anda sekarang';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
   }
 }

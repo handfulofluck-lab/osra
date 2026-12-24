@@ -7250,12 +7250,6 @@ abstract class AppLocalizations {
   /// **'Not yet available on iPhone'**
   String get p15IphoneNotYet;
 
-  /// No description provided for @p14SegmentRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Requests'**
-  String get p14SegmentRequests;
-
   /// No description provided for @p14LevelUrgent.
   ///
   /// In en, this message translates to:
@@ -7279,12 +7273,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All'**
   String get p14FilterAll;
-
-  /// No description provided for @p14NoRequestsYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No requests yet'**
-  String get p14NoRequestsYet;
 
   /// No description provided for @p14GroupedCount.
   ///
@@ -10843,6 +10831,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more} other{{count} more}}'**
   String rulesRoutinesMore(int count);
+
+  /// Alerts page: heading of the group of alerts and requests that still wait for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get alertsNeedsYou;
+
+  /// Alerts page: shown above the history when no alert or request waits for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now'**
+  String get alertsNothingNeedsYou;
+
+  /// Alerts page: count next to "Needs you" when more may wait than the app has loaded, e.g. "50+".
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+'**
+  String alertsCountAtLeast(String count);
+
+  /// Alerts page: an alert from an earlier day in the "Needs you" group, day then time, e.g. "Yesterday, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String alertsDayAndTime(String day, String time);
 }
 
 class _AppLocalizationsDelegate

@@ -4575,9 +4575,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get p15IphoneNotYet => 'ابھی iPhone پر دستیاب نہیں';
 
   @override
-  String get p14SegmentRequests => 'درخواستیں';
-
-  @override
   String get p14LevelUrgent => 'فوری';
 
   @override
@@ -4588,9 +4585,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'سب';
-
-  @override
-  String get p14NoRequestsYet => 'ابھی کوئی درخواست نہیں';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -6897,5 +6891,21 @@ class AppLocalizationsUr extends AppLocalizations {
       one: '1 اور',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'آپ کی توجہ درکار';
+
+  @override
+  String get alertsNothingNeedsYou => 'ابھی کسی چیز پر آپ کی توجہ درکار نہیں';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day، $time';
   }
 }

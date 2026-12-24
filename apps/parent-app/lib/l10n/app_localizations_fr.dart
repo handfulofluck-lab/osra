@@ -4607,9 +4607,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get p15IphoneNotYet => 'Pas encore disponible sur iPhone';
 
   @override
-  String get p14SegmentRequests => 'Demandes';
-
-  @override
   String get p14LevelUrgent => 'Urgent';
 
   @override
@@ -4620,9 +4617,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Tous';
-
-  @override
-  String get p14NoRequestsYet => 'Aucune demande pour le moment';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -6881,7 +6875,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String rulesTimeRange(String start, String end) {
-    return 'De $start à $end';
+    return '$start – $end';
   }
 
   @override
@@ -6958,5 +6952,21 @@ class AppLocalizationsFr extends AppLocalizations {
       one: '1 autre',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'À traiter';
+
+  @override
+  String get alertsNothingNeedsYou => 'Rien à traiter pour le moment';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
   }
 }

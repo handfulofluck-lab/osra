@@ -4557,9 +4557,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get p15IphoneNotYet => 'iPhone\'da henüz kullanılamıyor';
 
   @override
-  String get p14SegmentRequests => 'İstekler';
-
-  @override
   String get p14LevelUrgent => 'Acil';
 
   @override
@@ -4570,9 +4567,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Tümü';
-
-  @override
-  String get p14NoRequestsYet => 'Henüz istek yok';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -6875,5 +6869,21 @@ class AppLocalizationsTr extends AppLocalizations {
       other: '$count tane daha',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Seni bekleyenler';
+
+  @override
+  String get alertsNothingNeedsYou => 'Şu anda seni bekleyen bir şey yok';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
   }
 }

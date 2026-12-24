@@ -1178,12 +1178,10 @@
   "p15AdjustLimits": "اسکرین ٹائم اور سونے کا وقت ایڈجسٹ کریں",
   "p15ReviewAppRules": "ایپ کے اصولوں کا جائزہ لیں",
   "p15IphoneNotYet": "ابھی iPhone پر دستیاب نہیں",
-  "p14SegmentRequests": "درخواستیں",
   "p14LevelUrgent": "فوری",
   "p14LevelCheckSoon": "جلد دیکھیں",
   "p14LevelInfo": "معلومات",
   "p14FilterAll": "سب",
-  "p14NoRequestsYet": "ابھی کوئی درخواست نہیں",
   "p14GroupedCount": "{count, plural, =1{1 بار · آخری {time}} other{{count} بار · آخری {time}}}",
   "p12NotBlockingYet": "ابھی بلاکنگ فعال نہیں",
   "p12IphoneBlockedSitesOnly": "iPhone پر آپ کی بلاک کردہ سائٹس Safari اور دیگر براؤزرز میں بلاک رہتی ہیں۔ زمرے اور محفوظ تلاش ابھی iPhone پر دستیاب نہیں ہیں۔",
@@ -1901,5 +1899,9 @@
   "rulesAppsAlwaysAllowed": "{count, plural, =1{1 ایپ کی ہمیشہ اجازت ہے} other{{count} ایپس کی ہمیشہ اجازت ہے}}",
   "rulesAppsNone": "کوئی ایپ بلاک یا محدود نہیں",
   "rulesRoutinesNone": "ابھی کوئی روٹین نہیں",
-  "rulesRoutinesMore": "{count, plural, =1{1 اور} other{{count} مزید}}"
+  "rulesRoutinesMore": "{count, plural, =1{1 اور} other{{count} مزید}}",
+  "alertsNeedsYou": "آپ کی توجہ درکار",
+  "alertsNothingNeedsYou": "ابھی کسی چیز پر آپ کی توجہ درکار نہیں",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}، {time}"
 }

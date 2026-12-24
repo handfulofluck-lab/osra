@@ -4840,9 +4840,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get p15IphoneNotYet => 'غير متاح بعد على آيفون';
 
   @override
-  String get p14SegmentRequests => 'الطلبات';
-
-  @override
   String get p14LevelUrgent => 'عاجل';
 
   @override
@@ -4853,9 +4850,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'الكل';
-
-  @override
-  String get p14NoRequestsYet => 'لا توجد طلبات بعد';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -7192,5 +7186,21 @@ class AppLocalizationsAr extends AppLocalizations {
       one: 'وروتين آخر',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'بانتظارك';
+
+  @override
+  String get alertsNothingNeedsYou => 'لا شيء بانتظارك الآن';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day، $time';
   }
 }
