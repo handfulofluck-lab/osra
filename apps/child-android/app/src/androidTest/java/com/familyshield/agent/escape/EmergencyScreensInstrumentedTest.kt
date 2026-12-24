@@ -236,10 +236,30 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun homeRightAfterDarkGetsNoWait() = afterDarkWithSos("homeAfterDark", sosStays = true) {
         wake()
-        val home = System.currentTimeMillis()
+        lockFocusedAfterHome("homeAfterDark")
+    }
+
+    /**
+     * The child presses Home. Two times are written down until Lock has the focus: from the press, and from the moment the
+     * home screen can take a tap. The second is what the child has of it, and it is returned.
+     */
+    private fun lockFocusedAfterHome(key: String): Long {
+        val pressed = System.currentTimeMillis()
         EscapeTestSupport.pressHomeNow(instrumentation)
         assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
-        checkNotNull(lockFocusedAfter(home)) { "Lock came after Home" }
+        SystemClock.sleep(1_000L)
+        val home = "${device.launcherPackageName}/"
+        val log = logSince(pressed)
+        fun first(what: String, whose: String) = log.firstOrNull { what in it.second && whose in it.second }?.first
+        val lock = checkNotNull(first("Focus entering", LockActivity::class.java.name)) { "Lock came after Home" }
+        val focused = first("Focus entering", home)
+        report(
+            "homeTimes",
+            "row=$key homeFocused=${focused?.minus(pressed)} sosStopped=${first("wm_on_stop_called", SosActivity::class.java.name)?.minus(pressed)} " +
+                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed}",
+        )
+        // Never in front, or only after Lock was: then the child never had it.
+        return lock - (focused?.takeIf { it < lock } ?: lock)
     }
 
     /** The same with another app. The test starts it the way a tap on a notification would. */
