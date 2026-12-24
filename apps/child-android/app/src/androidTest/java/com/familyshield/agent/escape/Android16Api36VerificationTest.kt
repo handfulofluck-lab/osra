@@ -377,7 +377,14 @@ class Android16Api36VerificationTest {
         }
         val recentsLines = recentsDump.lines().let { rLines ->
             val rIdx = rLines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
-            if (rIdx >= 0) rLines.subList(rIdx, minOf(rLines.size, rIdx + 30)) else emptyList()
+            if (rIdx >= 0) {
+                val rRest = rLines.subList(rIdx + 1, rLines.size)
+                val nextRec = rRest.indexOfFirst { it.trimStart().startsWith("* Recent #") }
+                val rEnd = if (nextRec >= 0) rIdx + 1 + nextRec else minOf(rLines.size, rIdx + 12)
+                rLines.subList(rIdx, minOf(rEnd, rIdx + 12))
+            } else {
+                emptyList()
+            }
         }
         val combinedLines = taskLines + recentsLines
         val taskSummary = combinedLines.filter {
@@ -391,13 +398,11 @@ class Android16Api36VerificationTest {
                 it.contains(cls.simpleName)
         }.distinct().take(12)
         val combinedText = combinedLines.joinToString("\n")
-        val reportsUnresizable = combinedText.contains("isResizeable=false") ||
-            combinedText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
-            combinedText.contains("mSupportsMultiWindow=false") ||
-            combinedText.contains("mResizeMode=0")
-        val reportsResizable = combinedText.contains("isResizeable=true") ||
-            combinedText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
-            combinedText.contains("mSupportsMultiWindow=true")
+        val taskHeaderLine = taskLines.firstOrNull().orEmpty()
+        val reportsUnresizable = taskHeaderLine.contains(" nonResizable") ||
+            combinedText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE")
+        val reportsResizable = combinedText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
+            combinedText.contains("isResizeable=true")
 
         Log.i(
             TAG,
