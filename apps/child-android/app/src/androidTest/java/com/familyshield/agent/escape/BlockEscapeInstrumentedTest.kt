@@ -318,6 +318,68 @@ class BlockEscapeInstrumentedTest {
     }
 
     /**
+     * The service left the app, and the block screen is not there yet. The child opens the app again in that gap: it is
+     * gone within a second again, and the block screen comes. Ten rounds. A round in which the block screen was faster than
+     * the second opening is done again and counted.
+     */
+    @Test
+    fun ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        val app = "${target.packageName}/"
+        val times = mutableListOf<List<Long?>>()
+        var leftOut = 0
+        while (times.size < 10) {
+            device.pressHome()
+            val rest = SystemClock.elapsedRealtime() + 2_500L
+            while (SystemClock.elapsedRealtime() < rest) device.waitForIdle(250L)
+            val from = System.currentTimeMillis()
+            awaitBlockOverlay {
+                openFromHome(target)
+                val limit = SystemClock.elapsedRealtime() + 5_000L
+                while (SystemClock.elapsedRealtime() < limit &&
+                    logSince(from).none { "wm_pause_activity" in it.second && app in it.second }
+                ) Unit
+                openFromHome(target)
+            }
+            assertTrue(
+                "The block screen must be in front (currentPkg=${device.currentPackageName})",
+                device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 5_000L),
+            )
+            device.waitForIdle()
+            val log = logSince(from)
+            val block = log.firstOrNull { "Focus entering" in it.second && BlockActivity::class.java.name in it.second }?.first
+            val opened = log.filter { "START u0" in it.second && app in it.second }.map { it.first }
+            val inFront = timesInFront(log, app)
+            val inTheGap = opened.size == 2 && inFront.size >= 2 && (block == null || opened[1] < block)
+            instrumentation.sendStatus(
+                2, Bundle().apply { putString("gap", "inFront=$inFront second=${opened.getOrNull(1)?.minus(from)} blockScreen=${block?.minus(from)} counts=$inTheGap") },
+            )
+            assertTrue("the app was in front for $inFront ms", inFront.all { it != null && it <= 1_000L })
+            if (inTheGap) {
+                times += inFront
+            } else {
+                leftOut += 1
+                assertTrue("$leftOut rounds left out, only ${times.size} were measured", leftOut <= 10)
+            }
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("openedInTheGap", "times=$times leftOut=$leftOut") })
+    }
+
+    /** For every time the app was opened: how long it had the focus. 0 when it never got it, null when it never left. */
+    private fun timesInFront(log: List<Pair<Long, String>>, app: String): List<Long?> {
+        val own = log.filter { app in it.second }
+        val opened = own.indices.filter { "wm_resume_activity" in own[it].second || "wm_restart_activity" in own[it].second }
+        return opened.map { start ->
+            val after = own.drop(start)
+            val gone = after.firstOrNull { "wm_pause_activity" in it.second }?.first ?: return@map null
+            after.firstOrNull { "Focus entering" in it.second }?.first?.let { maxOf(0L, gone - it) } ?: 0L
+        }
+    }
+
+    /**
      * The app is gone within a second of having the focus, and the block screen follows. Returns how long the child had
      * the app in front. How long the block screen took is written down next to it.
      */
@@ -335,10 +397,9 @@ class BlockEscapeInstrumentedTest {
         val app = "${target.packageName}/"
         val opened = first("wm_resume_activity", app) ?: first("wm_restart_activity", app)
         assertTrue("the blocked app was opened", opened != null)
-        val focused = first("Focus entering", app, opened!!)
-        val gone = first("wm_pause_activity", app, focused ?: opened)
-        val inFront = if (focused == null) 0L else gone?.minus(focused)
-        val covered = first("Focus entering", BlockActivity::class.java.name, opened)?.minus(opened)
+        val fronts = timesInFront(log, app)
+        val inFront = if (null in fronts) null else fronts.filterNotNull().maxOrNull()
+        val covered = first("Focus entering", BlockActivity::class.java.name, opened!!)?.minus(opened)
         instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents inFront=$inFront blockScreen=$covered") })
         assertTrue("the app was in front for $inFront ms (recents=$recents)", inFront != null && inFront <= 1_000L)
         return inFront!!
