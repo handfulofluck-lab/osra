@@ -1,7 +1,7 @@
 /* #511: iPhone block screen (Urdu Language Bureau, #1148). */
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
 "block_request_access" = "رسائی کی درخواست کریں";
-"block_open_osra" = "OSRA Kids کھولیں";
+"block_open_osra" = "⁨OSRA Kids⁩ کھولیں";
 "block_exit_home" = "ایپ بند کریں";
 /* %1$@ is the window (سونے کا وقت, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
@@ -104,7 +104,7 @@
 
 
 "ring_alarm_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
-"ring_dismiss" = "OSRA Kids کھولیں";
+"ring_dismiss" = "⁨OSRA Kids⁩ کھولیں";
 "ring_alert_ok" = "ٹھیک ہے";
 "ring_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
 "ring_explanation" = "آپ کے والدین اس فون کو تلاش کرنے یا آپ سے رابطہ کرنے کی کوشش کر رہے ہیں۔ جب وہ اپنی ایپ سے اسے بند کریں گے یا یہاں والدین کا ⁨PIN⁩ درج کریں گے تو گھنٹی رک جائے گی۔ یہ ⁨5⁩ منٹ بعد خود بخود بند ہو جاتی ہے۔";
@@ -115,7 +115,7 @@
 "alarm_denied_button" = "ترتیبات میں آن کریں";
 "ring_pin_title" = "والدین کا PIN";
 "ring_notification_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
-"ring_notification_body" = "OSRA Kids کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+"ring_notification_body" = "⁨OSRA Kids⁩ کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
 
 /* Setup, one permission at a time: the same four stages as the Parent app and Android. */
 "setup_stage_line" = "مرحلہ %1$@ از %2$@: %3$@";
