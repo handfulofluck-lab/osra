@@ -87,6 +87,8 @@ struct PinUnlockHost: ViewModifier {
                             await CommandDrainer.drainNow() // tells the server, when there is a connection
                         }
                     }
+                    // A large title is cut in Arabic at the largest text size.
+                    .navigationBarTitleDisplayMode(.inline)
                 }
             }
     }

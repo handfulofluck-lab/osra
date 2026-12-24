@@ -56,8 +56,17 @@ final class SosScreenshotsTests: XCTestCase {
             }
             .navigationTitle(L10n.tr("status_title"))
         }
-        let gate = NavigationStack { PinGateView(title: L10n.tr("pin_parent")) {} }
-        for (name, view) in [("home", AnyView(home)), ("page", AnyView(gate))] {
+        func page(_ message: String?) -> AnyView {
+            AnyView(NavigationStack {
+                PinGateView(title: L10n.tr("pin_parent"), pin: .constant(""), message: .constant(message), onUnlock: {},
+                            showsButtons: true)
+                    .navigationBarTitleDisplayMode(.inline)
+            })
+        }
+        let views = [("home", AnyView(home)), ("page", page(nil)),
+                     ("wrong", page(PinGateMessage.text(for: .wrong(attemptsLeft: 4)))),
+                     ("waiting", page(PinGateMessage.text(for: .locked(seconds: 30))))]
+        for (name, view) in views {
             let path = "\(directory)/pin-\(language)-\(name)"
             try await capture(view, to: "\(path)-light.png", style: .light)
             try await capture(view, to: "\(path)-dark.png", style: .dark)
