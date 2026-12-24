@@ -235,7 +235,12 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         'helpline_visit' => alertTitleHelplineVisit,
-        'service_pause' => alertTitleServicePause,
+        // #2024: a plan that ends does not come back by itself, so it "stops" and does not "pause".
+        'service_pause' => switch (tamperType) {
+            'plan_ending' => alertTitlePlanEnding,
+            'stop_announced' => alertTitleProtectionStops,
+            _ => alertTitleServicePause,
+          },
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
@@ -297,7 +302,11 @@ extension AppLocalizationsLabels on AppLocalizations {
 
 
 String alertBodyFor(Alert alert, AppLocalizations l10n) {
-  if (alert.category == 'service_pause') return l10n.alertBodyServicePause;
+  if (alert.category == 'service_pause') {
+    return const {'plan_ending', 'stop_announced'}.contains(alert.metadata['type'])
+        ? l10n.alertBodyProtectionStops
+        : l10n.alertBodyServicePause;
+  }
   if (alert.category != 'ring') return alert.body;
   final bodyKey = alert.metadata['bodyKey'];
   if (bodyKey == 'alertBodyRingGeneric') return l10n.alertBodyRingGeneric;

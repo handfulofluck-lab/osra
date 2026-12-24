@@ -6739,6 +6739,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.';
 
   @override
+  String planEndingDated(String date) {
+    return 'Your family plan ends on $date.';
+  }
+
+  @override
+  String planStopsOn(String date, String time) {
+    return 'Protection stops on $date at $time.';
+  }
+
+  @override
+  String get alertTitlePlanEnding => 'Your family plan is ending';
+
+  @override
+  String get alertTitleProtectionStops => 'Protection will stop soon';
+
+  @override
+  String get alertBodyProtectionStops =>
+      'Open the family plan to see when protection stops.';
+
+  @override
   String planPending(String store) {
     return 'Your payment is still being processed by $store. The plan starts when it goes through.';
   }

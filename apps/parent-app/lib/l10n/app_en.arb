@@ -4700,6 +4700,39 @@
   "@planEndedSoonCoParent": {
     "description": "The plan ran out, and OSRA still protects the devices for now (#2024). For a parent who is not the family owner."
   },
+  "planEndingDated": "Your family plan ends on {date}.",
+  "@planEndingDated": {
+    "description": "First paragraph when a plan ends and planStopsOn follows with the end of protection (#2024).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planStopsOn": "Protection stops on {date} at {time}.",
+  "@planStopsOn": {
+    "description": "Second paragraph when a plan ends or has ended: the announced end of protection (#2024).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitlePlanEnding": "Your family plan is ending",
+  "@alertTitlePlanEnding": {
+    "description": "Alert title: renewal is off or the plan is over (#2024). Same words as the e-mail subject."
+  },
+  "alertTitleProtectionStops": "Protection will stop soon",
+  "@alertTitleProtectionStops": {
+    "description": "Alert title: 48 hours before protection stops (#2024). Same words as the e-mail subject."
+  },
+  "alertBodyProtectionStops": "Open the family plan to see when protection stops.",
+  "@alertBodyProtectionStops": {
+    "description": "Alert body under both titles (#2024)."
+  },
   "planPending": "Your payment is still being processed by {store}. The plan starts when it goes through.",
   "@planPending": {
     "description": "First payment has not cleared yet.",

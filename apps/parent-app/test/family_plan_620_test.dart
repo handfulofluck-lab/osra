@@ -502,9 +502,26 @@ void main() {
           };
           expect(find.textContaining(words), findsOneWidget, reason: '$status $owner');
           expect(find.textContaining('are not protected'), findsNothing);
-          expect(find.textContaining(RegExp(r'OSRA will pause on March 5, 2027 at \W?\d\d:00\W?\.')), dated ? findsOneWidget : findsNothing);
+          expect(find.textContaining(RegExp(r'OSRA will pause on March 5, 2027 at \W?\d\d:00\W?\.')), dated && status != 'ended' ? findsOneWidget : findsNothing);
+          expect(find.textContaining(RegExp(r'Protection stops on March 5, 2027 at \W?\d\d:00\W?\.')),
+              dated && status == 'ended' ? findsOneWidget : findsNothing);
           await tester.pumpWidget(const SizedBox());
         }
+      }
+    });
+
+    // Mutants: wait for the last 7 days; leave the time out; say it although the plan renews.
+    testWidgets('a plan that will not renew says at once when protection stops', (tester) async {
+      for (final (renews, at, shown) in [
+        (false, '2099-01-13T06:00:00.000Z', true),
+        (false, null, false),
+        (true, '2099-01-13T06:00:00.000Z', false),
+      ]) {
+        await _Rig(plan: _plan('active', on: 'google_play', renews: renews, pausesAt: at)).pump(tester, home: banner);
+        expect(find.textContaining('Your family plan ends on January 12, 2099'), shown ? findsOneWidget : findsNothing);
+        expect(find.textContaining('Protection stops on January 13, 2099'), shown ? findsOneWidget : findsNothing);
+        expect(find.textContaining('After that, OSRA stops protecting'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
@@ -667,7 +684,8 @@ void main() {
         const PlanScreen(),
         null
       ),
-      'ended_still_on': (_plan('ended', paused: false), const PlanScreen(), null),
+      'ended_still_on': (_plan('ended', paused: false, pausesAt: '2027-03-05T06:00:00.000Z'), const PlanScreen(), null),
+      'ending_announced': (_plan('active', on: 'google_play', pausesAt: '2099-01-13T06:00:00.000Z'), const PlanScreen(), null),
       'home_store_paused_soon': (
         _plan('paused', on: 'google_play', paused: false, pausesAt: '2027-03-05T06:00:00.000Z'),
         home,
