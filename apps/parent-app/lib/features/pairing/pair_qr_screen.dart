@@ -359,6 +359,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 ? null
                 : () => completeStandalonePairing(context, widget.childId)),
         onSkip: widget.onSkip,
+        continueByItself: widget.onboarding,
       );
     }
     final l10n = context.l10n;

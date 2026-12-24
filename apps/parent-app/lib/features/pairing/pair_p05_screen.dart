@@ -43,6 +43,10 @@ const String kInstallShareUrl = 'https://osratech.com/install';
 /// - `approved` acknowledges approval and keeps polling until `paired`; only
 ///   `paired` shows the connected card / Continue.
 /// - `denied` hides the burned QR and offers a fresh code.
+/// - A code that runs out while the page is open and no phone has asked yet is replaced by itself: the
+///   child's phone needs its permissions before it can use a code, which can take longer than one code
+///   lives. Each code keeps its 10 minutes. A code the server refused early is never replaced by itself.
+/// - During setup "Phone connected" goes on by itself after a moment; Continue stays for whoever taps first.
 /// - "Send install link" opens the system share sheet with the localized share
 ///   line and the public URL, falling back to copying the link when sharing is
 ///   unavailable or fails; "Skip for now" when `onSkip != null`.
@@ -55,6 +59,10 @@ class PairP05Screen extends ConsumerStatefulWidget {
   final VoidCallback? onContinue;
   final VoidCallback? onSkip;
 
+  /// Setup only: "Phone connected" opens the next step after a moment. Outside setup the parent leaves
+  /// this page with Continue.
+  final bool continueByItself;
+
   const PairP05Screen({
     super.key,
     required this.childId,
@@ -63,6 +71,7 @@ class PairP05Screen extends ConsumerStatefulWidget {
     this.onBack,
     this.onContinue,
     this.onSkip,
+    this.continueByItself = false,
   });
 
   @override
@@ -91,6 +100,20 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   /// #1288: the server answered 404/410 for this code, so it is dead whatever the local clock says.
   bool _codeDead = false;
 
+  /// The refusal came at the end of the code's life (a small clock difference), not in the middle of it.
+  bool _diedOfAge = false;
+
+  DateTime? _shownAt;
+
+  Timer? _continueTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  /// A phone whose clock runs fast sees every code end early. Without this floor it would ask the server
+  /// for one code after another; with it the parent gets today's "Code expired" and New code.
+  static const _minLifeToRenew = Duration(minutes: 5);
+  static const _clockSlack = Duration(seconds: 30);
+  static const _connectedPause = Duration(seconds: 2);
+
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
   Duration get _remaining {
@@ -107,6 +130,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _renewIfRunOut);
     _generate();
   }
 
@@ -115,7 +139,39 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     _generation += 1;
     _timer?.cancel();
     _claimTimer?.cancel();
+    _continueTimer?.cancel();
+    _lifecycle.dispose();
     super.dispose();
+  }
+
+  /// Replaces a code that ran out, only while the parent has this page in front of them and only when no
+  /// phone has asked to join with it. A pending, approved or declined phone keeps today's states.
+  void _renewIfRunOut() {
+    if (!mounted || _loading || _completed || !_expired) return;
+    if (_codeDead && !_diedOfAge) return;
+    final shownAt = _shownAt;
+    if (shownAt == null || _now.difference(shownAt) < _minLifeToRenew) return;
+    final status = _claim?['status'];
+    if (status != null && status != 'waiting') return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (!_isCurrentRoute()) return;
+    _generate();
+  }
+
+  void _goOn() {
+    if (_continueAccepted) return;
+    _continueTimer?.cancel();
+    setState(() => _continueAccepted = true);
+    widget.onContinue?.call();
+  }
+
+  void _goOnAfterPause() {
+    if (!widget.continueByItself || widget.onContinue == null) return;
+    _continueTimer?.cancel();
+    _continueTimer = Timer(_connectedPause, () {
+      if (mounted && _completed && _isCurrentRoute()) _goOn();
+    });
   }
 
   static int _claimStatusRank(Object? status) => switch (status) {
@@ -131,6 +187,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     _latestAppliedClaimReadSeq = 0;
     _timer?.cancel();
     _claimTimer?.cancel();
+    _continueTimer?.cancel();
     setState(() {
       _loading = true;
       _code = null;
@@ -144,6 +201,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _decisionError = null;
       _pollError = null;
       _codeDead = false;
+      _diedOfAge = false;
     });
     try {
       final res = await ref.read(apiClientProvider).raw.post(
@@ -168,6 +226,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         _code = code;
         _payload = payload;
         _expiresAt = expiresAt;
+        _shownAt = _now;
         _claim = null;
         _deciding = false;
         _decisionError = null;
@@ -182,6 +241,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         if (!mounted || generation != _generation) return;
         if (_remaining == Duration.zero) _timer?.cancel();
         setState(() {});
+        _renewIfRunOut();
       });
       _claimTimer = Timer.periodic(
         const Duration(seconds: 2),
@@ -266,6 +326,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
             _decisionError = null;
             _deciding = false;
           });
+          _goOnAfterPause();
         }
       } else if (incomingStatus == 'denied') {
         _claimTimer?.cancel();
@@ -293,8 +354,10 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         _clearActiveSession(code);
         setState(() {
           _codeDead = true;
+          _diedOfAge = _remaining <= _clockSlack;
           _pollError = null;
         });
+        _renewIfRunOut();
         return;
       }
       // An answer that raced the local expiry is not worth a card either: `_readClaim` cannot run again.
@@ -748,11 +811,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               key: const ValueKey('p05ContinueButton'),
                               onPressed: _continueAccepted
                                   ? null
-                                  : () {
-                                      if (_continueAccepted) return;
-                                      setState(() => _continueAccepted = true);
-                                      widget.onContinue?.call();
-                                    },
+                                  : _goOn,
                               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                               child: Text(l10n.setupMonitoringContinue),
                             ),

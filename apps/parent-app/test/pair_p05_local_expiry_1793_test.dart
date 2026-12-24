@@ -244,18 +244,20 @@ void main() {
     expect(claimReads(api), readsBeforeExpiry);
   });
 
-  testWidgets('waiting state at expiry: generic waiting line retires, expired pill and New code remain, no new code auto-minted',
+  testWidgets('waiting state at expiry: no phone has asked, so a fresh code replaces the old one by itself',
       (tester) async {
     final start = DateTime(2026, 11, 26, 17, 45);
     var now = start;
+    var made = 0;
     final api = FakeApiClient({
       ...standardRoutes(),
       'POST /v1/devices/pair': (_) => {
-            'code': code,
+            'code': made++ == 0 ? code : '730164',
             'expiresAt':
-                start.add(const Duration(minutes: 10)).toUtc().toIso8601String(),
+                now.add(const Duration(minutes: 10)).toUtc().toIso8601String(),
           },
       'GET /v1/devices/pair/$code/claim': (_) => {'status': 'waiting'},
+      'GET /v1/devices/pair/730164/claim': (_) => {'status': 'waiting'},
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -286,15 +288,17 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(claimReads(api), readsBefore);
-    expect(find.text('Code expired'), findsOneWidget);
+    // Karim, 24 Dec 2026: the code renews itself while its page is open, because the child's phone needs
+    // its permissions first and that can take longer than one code lives.
+    expect(claimReads(api), readsBefore, reason: 'the old code is not read again');
+    expect(pairCreates(api), 2);
+    expect(find.text('Code expired'), findsNothing);
+    expect(find.textContaining('730'), findsOneWidget);
+    expect(find.byKey(const ValueKey('p05WaitingLine')), findsOneWidget);
     expect(find.byKey(const ValueKey('p05NewCodeButton')), findsOneWidget);
-    expect(find.byKey(const ValueKey('p05WaitingLine')), findsNothing,
-        reason: 'generic waiting line must retire when polling has stopped');
-    expect(find.textContaining('Waiting for'), findsNothing);
-    expect(find.byKey(const ValueKey('p05ApprovedCard')), findsNothing);
-    expect(find.byKey(const ValueKey('p05ConnectedCard')), findsNothing);
-    expect(pairCreates(api), 1);
+    await tester.pump(const Duration(seconds: 4));
+    expect(pairCreates(api), 2, reason: 'one fresh code, not one after another');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('pending state at expiry: polling stops, no approved spinner or waiting line, expired recovery stays',
