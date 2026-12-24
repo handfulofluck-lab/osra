@@ -1032,6 +1032,44 @@ flutter test test/widget_screens_test.dart
 
 `configureDateFormatting()` applies Western digits to Arabic `DateFormat` output and awaits locale-data initialization; app startup and the background notification isolate each call it once. The direct test exercises that background entry point with no session, no network and no alert posted. The alert and social widget rows cover the locale-native day headers and reject Arabic-Indic digits in the alert detail. English expectations use `DateFormat.yMMMMEEEEd` too, not the old abbreviated `EEEE, MMM d, yyyy` pattern. Existing Arabic copy and number/plural paths are unchanged.
 
+### Pictures of every screen (roadmap 3.1, 2026-12-24)
+
+The job **Pictures of every screen** in `parent-app.yml` draws every page, sheet and dialog of the Parent app in
+all 7 languages, light and dark, 390 px wide at normal text and 320 px wide at 200 % text. It uses the same
+switches as the store build and one made-up family (`test/screens/screen_gallery_data.dart`), never real data.
+Each language is one download on the run's page: unpack it and open `index.html`, then filter by theme, size,
+screen, or "only with cut-off text".
+
+The job fails when
+
+- a text is cut off and is not in `test/screens/known_cut_text.txt`: ended with dots, part of a line missing, a
+  word broken in the middle, hidden behind an edge, outside the screen, or a row that does not fit;
+- a page, sheet or dialog of the app is in no picture, or a picture could not be made (the screen crashed, or it
+  asked the server something the made-up family has no answer for).
+
+It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh` (about 4 minutes on 4 cores);
+`OSRA_SCREENS_ONLY='^settings'` draws only the matching screens.
+
+**When it fails on your pull request**
+
+1. A new cut-off text: change the layout so the text wraps or scrolls. If the UI/UX Bureau accepts the cut on the
+   pull request, add the printed line to `known_cut_text.txt`.
+2. A new screen, sheet or dialog: add a line to `test/screens/screen_catalog.dart`.
+3. "no made-up answer for GET …": add the answer to `screen_gallery_data.dart`.
+4. A repaired text: the report names the lines to remove. Remove them in the same pull request. This never
+   fails the job.
+
+The list only gets shorter: a line is added only with a UI/UX yes on that pull request (lead's rule, 2026-12-24).
+
+`test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
+the report (`tool/screen_report.dart`). Whether an address, a dialog or a language has no picture is checked in
+`test/screens/complete.dart`, by the picture job only, so a new screen never turns anybody's other tests red.
+
+**What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic UI, which is close to
+phones but not the exact font of each phone. A stroke painted outside its own line is not measured (see the P-07
+note above). Text is enlarged evenly, while Android 14 and later enlarge big headings less. Maps are grey, and
+nothing here tests touch or a screen reader.
+
 ### The parent app's iOS build (roadmap 3.9, 2026-10-24)
 
 The `parent-app-ios` job in `parent-app.yml` is the **only** evidence the iOS target builds. Nothing about it
