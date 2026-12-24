@@ -4309,7 +4309,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissing(String model) {
-    return 'OSRA اس وقت $model پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم خود کمپیوٹر دیکھ لیں۔';
+    return 'OSRA اس وقت $model پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
   }
 
   @override

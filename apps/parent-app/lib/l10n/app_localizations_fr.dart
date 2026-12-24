@@ -4340,7 +4340,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissing(String model) {
-    return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Vérifiez vous-même l’ordinateur.';
+    return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
   }
 
   @override

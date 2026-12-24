@@ -3471,7 +3471,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids dicopot pemasangannya';
 
   @override
-  String get alertTitleLockScreenMissing => 'Layar kunci tidak tampil';
+  String get alertTitleLockScreenMissing => 'Layar kunci tidak muncul';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4299,7 +4299,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissing(String model) {
-    return 'OSRA saat ini tidak dapat menampilkan layar kunci di $model dan terus mencoba. Ini juga bisa disebabkan oleh kesalahan. Harap periksa sendiri komputernya.';
+    return 'OSRA saat ini tidak dapat menampilkan layar kunci di $model dan terus mencoba. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.';
   }
 
   @override
