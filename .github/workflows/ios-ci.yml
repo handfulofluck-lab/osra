@@ -259,9 +259,9 @@ jobs:
           # #2031 adds 17 Ask-for-help cases (517 -> 534).
           # #1179 adds four child home and block screen cases (534 -> 538).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 538:
-              print(f"macOS test count changed: expected 538, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 538:
+          if len(tests) != 539:
+              print(f"macOS test count changed: expected 539, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 539:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
