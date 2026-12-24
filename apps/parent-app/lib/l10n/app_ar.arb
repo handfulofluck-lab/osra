@@ -1107,6 +1107,7 @@
   "alertTitleAppFirstUsed": "استُخدم تطبيق جديد لأول مرة",
   "alertTitleUnknownContact": "تواصل من جهة غير معروفة",
   "alertTitleGeneric": "تنبيه",
+  "alertPushTitleGeneric": "تنبيه من تطبيق أسرة",
   "alertPushBodyGeneric": "افتح تطبيق أسرة لمشاهدة التفاصيل\nحماية لعائلتك بكل الأوقات",
   "@alertSosWhereMinutes": {
     "description": "#672, Arabic Language Bureau: the SOS fix named with its coordinates and its age (whole line per plural case). The coordinates are inserted wrapped in LRI/PDI by the app.",
@@ -2437,5 +2438,7 @@
   "setupMonitoringInAppSearchOnNote": "مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
-  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي."
+  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
+  "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل."
 }

@@ -3391,6 +3391,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleGeneric => 'Peringatan';
 
   @override
+  String get alertPushTitleGeneric => 'Peringatan OSRA';
+
+  @override
   String get alertPushBodyGeneric =>
       'Buka OSRA untuk melihat detailnya.\nMelindungi keluarga Anda setiap saat.';
 
@@ -6729,4 +6732,11 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA tidak lagi tersedia untuk anak ini.';
 }

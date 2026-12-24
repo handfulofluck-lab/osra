@@ -3398,6 +3398,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleGeneric => 'الرٹ';
 
   @override
+  String get alertPushTitleGeneric => 'OSRA الرٹ';
+
+  @override
   String get alertPushBodyGeneric =>
       'تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔';
 
@@ -6728,4 +6731,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔';
+
+  @override
+  String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
 }

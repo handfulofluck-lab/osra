@@ -3420,6 +3420,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleGeneric => 'Alerte';
 
   @override
+  String get alertPushTitleGeneric => 'Alerte OSRA';
+
+  @override
   String get alertPushBodyGeneric =>
       'Ouvrez OSRA pour voir les détails.\nVotre famille protégée à tout moment.';
 
@@ -6787,4 +6790,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Impossible de charger le réglage de recherche actuel.';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA n’est pas encore disponible pour cet enfant.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA n’est plus disponible pour cet enfant.';
 }

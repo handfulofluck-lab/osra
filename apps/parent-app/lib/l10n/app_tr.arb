@@ -911,6 +911,7 @@
   "alertTitleAppFirstUsed": "Yeni uygulama ilk kez kullanıldı",
   "alertTitleUnknownContact": "Bilinmeyen kişi",
   "alertTitleGeneric": "Uyarı",
+  "alertPushTitleGeneric": "OSRA uyarısı",
   "alertPushBodyGeneric": "Ayrıntıları görmek için OSRA'yı açın.\nAilenizi her an koruyoruz.",
   "alertSosWhereMinutes": "{n, plural, =1{Son konum: {coords}, 1 dk önce} other{Son konum: {coords}, {n} dk önce}}",
   "alertSosWhereHours": "{n, plural, =1{Son konum: {coords}, 1 saatten uzun süre önce} other{Son konum: {coords}, {n} saatten uzun süre önce}}",
@@ -1866,5 +1867,7 @@
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
-  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
 }

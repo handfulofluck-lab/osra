@@ -3,9 +3,16 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireOwner, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { checkActiveConsent } from "../lib/consent.js";
+import { checkConsentRecord } from "../lib/consent.js";
+import { birthYearClosesChild } from "../lib/marketGate.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
+import {
+  FAMILY_PREVIEW_SELECT,
+  FamilyIncomingPreviewsSchema,
+  familyPreviewState,
+} from "../lib/incomingPreviews.js";
+import { publishFamilyPreviewChange } from "../lib/ruleSync.js";
 import { familyAppliedVersion } from "../lib/rulesApplied.js";
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
@@ -20,6 +27,8 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { helpRequestCutoff } from "../lib/helpRequests.js";
+import { decryptSnippet } from "../lib/snippetVault.js";
 
 /**
  * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
@@ -214,6 +223,50 @@ export async function familyRoutes(app: FastifyInstance) {
     return { family: { id: family.id, timezone: family.timezone, timezoneSource: family.timezoneSource } };
   });
 
+  /** ADR-0076 (#1981): the family switch for incoming message previews. Every adult of the family may read it. */
+  app.get("/incoming-previews", { preHandler: requireParent }, async (req, reply) => {
+    const { familyId } = req.user as AuthedUser;
+    const family = await prisma.family.findUnique({ where: { id: familyId }, select: FAMILY_PREVIEW_SELECT });
+    if (!family) return reply.code(404).send({ error: "family_not_found" });
+    return familyPreviewState(family);
+  });
+
+  /**
+   * ADR-0076 (#1981): the owner turns the family switch on or off. The request names the version the owner saw.
+   * A stale version changes nothing and answers 409 with the current state: the app shows it and waits for a new
+   * tap. No child's rules or rules version change here.
+   */
+  app.patch("/incoming-previews", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
+    const parsed = FamilyIncomingPreviewsSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const { sub: parentId, familyId } = req.user as AuthedUser;
+    const { incomingPreviewsEnabled, incomingPreviewsVersion } = parsed.data;
+    // One conditional statement, so two owners' sessions cannot both win from the same version.
+    const changed = await prisma.family.updateMany({
+      where: { id: familyId, incomingPreviewsVersion, incomingPreviewsEnabled: !incomingPreviewsEnabled },
+      data: {
+        incomingPreviewsEnabled,
+        incomingPreviewsVersion: { increment: 1 },
+        incomingPreviewsChangedAt: new Date(),
+        incomingPreviewsChangedBy: parentId,
+      },
+    });
+    if (changed.count === 0) {
+      const family = await prisma.family.findUnique({ where: { id: familyId }, select: FAMILY_PREVIEW_SELECT });
+      if (!family) return reply.code(404).send({ error: "family_not_found" });
+      const current = familyPreviewState(family);
+      // Already the value the owner asked for, seen at the current version: nothing to change.
+      if (current.incomingPreviewsVersion === incomingPreviewsVersion) return current;
+      return reply.code(409).send({ error: "incoming_previews_version_conflict", ...current });
+    }
+    // The change is stored. A phone that misses this notice learns it at its next sync, and the server refuses
+    // its uploads meanwhile, so a failed notice must not answer the owner with an error.
+    await publishFamilyPreviewChange(familyId).catch((err) => {
+      req.log.warn({ err }, "incoming previews notice failed");
+    });
+    return { incomingPreviewsEnabled, incomingPreviewsVersion: incomingPreviewsVersion + 1 };
+  });
+
   /** ADR-0020: an authenticated owner's phone may fill an unset zone once. */
   app.patch("/me/device-timezone", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
     const parsed = z.object({ familyId: z.string().min(1), timezone: z.string().max(64) }).safeParse(req.body);
@@ -311,6 +364,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const parsed = ChildPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const { id } = req.params as { id: string };
+    // #1372: a year that would close the child is refused before anything is written. A typing mistake must not end
+    // rules, Lock, location and SOS, and requireConsent above would then refuse the correction as well.
+    if (parsed.data.birthYear !== undefined && await birthYearClosesChild(id, parsed.data.birthYear)) {
+      return reply.code(409).send({ error: "birth_year_closes_child" });
+    }
     const child = await prisma.child.update({ where: { id }, data: parsed.data });
     return child;
   });
@@ -413,7 +471,9 @@ export async function familyRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const family = await prisma.family.findUnique({ where: { id: user.familyId } });
     const [status, records] = await Promise.all([
-      checkActiveConsent(id, family?.region),
+      // The record itself: a child closed by the release gate (#1372) still has the consent the parent gave,
+      // and calling it missing would send the parent to give it again.
+      checkConsentRecord(id, family?.region),
       prisma.consentRecord.findMany({
         where: { childId: id },
         orderBy: { grantedAt: "desc" },
@@ -494,6 +554,8 @@ export async function familyRoutes(app: FastifyInstance) {
             geofences: true,
             alerts: { where: { heldDuringSetup: false } },
             pairingDecisions: true,
+            // #2031: only what this parent may read in the app: named by the child's screen and not expired.
+            helpRequests: { where: { recipientIds: { has: user.sub }, createdAt: { gt: helpRequestCutoff() } } },
           },
         },
       },
@@ -504,6 +566,11 @@ export async function familyRoutes(app: FastifyInstance) {
     const exportChildren = family.children.map((c) => ({
       ...c,
       devices: c.devices.map(sanitizeDevice),
+      helpRequests: (c.helpRequests ?? []).map((h) => ({
+        id: h.id,
+        createdAt: h.createdAt,
+        message: decryptSnippet(h.messageEncrypted),
+      })),
     }));
     return {
       exportedAt: new Date().toISOString(),

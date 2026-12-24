@@ -3381,6 +3381,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleGeneric => 'Uyarı';
 
   @override
+  String get alertPushTitleGeneric => 'OSRA uyarısı';
+
+  @override
   String get alertPushBodyGeneric =>
       'Ayrıntıları görmek için OSRA\'yı açın.\nAilenizi her an koruyoruz.';
 
@@ -6711,4 +6714,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Mevcut arama ayarı yüklenemedi.';
+
+  @override
+  String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA artık bu çocuk için kullanılamıyor.';
 }

@@ -46,6 +46,8 @@ concurrency:
 
 jobs:
   play-upload:
+    # main only: an older branch may lack the hold file or this check.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,6 +71,17 @@ jobs:
             case "$RUN_ID" in
               ''|*[!0-9]*) echo "::error::run_id must be the numeric id of a green build run"; exit 1 ;;
             esac
+          fi
+      - name: Refuse the child app while its publish hold is on
+        env:
+          APP: ${{ inputs.app }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          # The same file as the `publish-hold` job in child-android.yml, read from the branch this run started on.
+          # `check` sends nothing, so it stays possible.
+          if [ "$APP" = child ] && [ "$MODE" != check ] && [ -e .github/child-android-publish-hold ]; then
+            echo "::error::Publishing the child app is on hold, see .github/child-android-publish-hold. Nothing was sent."
+            exit 1
           fi
       - name: Download the bundle
         if: inputs.mode != 'check'
