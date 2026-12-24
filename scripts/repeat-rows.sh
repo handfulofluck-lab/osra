@@ -23,6 +23,7 @@ E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
+  other*) rows=$E#anotherAppEndsTheWaitForTheDialer; max=8 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
   dark*) rows=$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile; max=24 ;;
   aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
