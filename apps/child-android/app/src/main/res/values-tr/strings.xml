@@ -8,7 +8,7 @@
     <string name="accessibility_service_label">OSRA Kids erişilebilirlik</string>
     <string name="accessibility_description">OSRA Kids; uygulamaları engellemek, ekran süresi sınırlarını uygulamak, kendi ayarlarını korumak ve ebeveynin kapatmadıysa aramaları ve sohbet, sosyal medya ve video uygulamalarında ekrandaki metinleri kontrol etmek için Erişilebilirlik’i kullanır.</string>
     <string name="device_admin_label">OSRA Kids ebeveyn denetimleri</string>
-    <string name="device_admin_description">OSRA\'nın cihazı kilitlemesine izin verir ve uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler.</string>
+    <string name="device_admin_description">OSRA Kids’in telefonu kilitlemesine izin verir ve kaldırılmasını önlemeye yardımcı olur. Ebeveyn PIN’i ayarlandıysa, OSRA Kids uygulamada korumayı kapatmadan önce bunu ister.</string>
 
     <!-- ADR-0031 show_reset_code -->
     <string name="reset_code_title">Ebeveynin için bir kod</string>
@@ -164,7 +164,7 @@
     <string name="c05_grant_overlay_why">Kilit ve duraklatma ekranlarını diğer uygulamaların üzerinde gösterir.</string>
     <string name="c05_grant_overlay_button">Uygulamaların üzerinde göstermeye izin ver</string>
     <string name="c05_grant_device_admin_title">Cihaz yöneticisi</string>
-    <string name="c05_grant_device_admin_why">OSRA\'nın ebeveynin olmadan kaldırılmasını önler.</string>
+    <string name="c05_grant_device_admin_why">OSRA Kids’in kaldırılmasını önlemeye yardımcı olur ve ebeveyninin telefonu kilitlemesine izin verir.</string>
     <string name="c05_grant_device_admin_button">Cihaz yöneticisine izin ver</string>
     <string name="c05_grant_web_filter_title">Web filtresi</string>
     <string name="c05_grant_web_filter_why">Güvenli olmayan siteleri engeller ve aramaları güvenli tutar.</string>
@@ -186,7 +186,7 @@
 
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>
-    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan koruma yalnızca uyarı verir.</string>
+    <string name="setup_protect_body">Sonraki ekranda OSRA Kids için cihaz yöneticisini etkinleştir. Bu, ebeveyninin telefonu uzaktan kilitlemesine izin verir ve uygulamanın kaldırılmasını önlemeye yardımcı olur. Ebeveyn PIN’i ayarlandıysa, OSRA Kids uygulamada korumayı kapatmadan önce bunu ister. Cihaz yöneticisi olmadan da OSRA Kids kaldırma girişimlerini ebeveynine bildirebilir.</string>
     <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
     <string name="setup_skip">Şimdilik atla</string>
     <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>
@@ -213,8 +213,8 @@
     <string name="status_paired_title">Bu cihaz eşleştirildi</string>
     <string name="status_identity">Çocuk: %1$s\nCihaz: %2$s\nSunucu: %3$s</string>
     <string name="status_protection_owner">✓ Koruma: cihaz sahibi (kaldırma işlemi işletim sistemi tarafından engellenir)</string>
-    <string name="status_protection_admin">✓ Koruma: cihaz yöneticisi (kaldırmak için ebeveyn PIN\'i gerekir)</string>
-    <string name="status_protection_alert_only">⚠️ Koruma: yalnızca uyarı — cihaz yöneticisi etkin değil</string>
+    <string name="status_protection_admin">✓ Cihaz yöneticisi etkin</string>
+    <string name="status_protection_alert_only">⚠️ Cihaz yöneticisi etkin değil</string>
     <string name="status_open_accessibility">Erişilebilirlik ayarlarını aç</string>
     <string name="status_missing_label">Eksik:</string>
     <string name="status_missing">Eksik: %1$s</string>
@@ -246,7 +246,7 @@
     <string name="onboarding_grant_overlay_title">Diğer uygulamaların üzerinde göster</string>
     <string name="onboarding_grant_overlay_why">Kilit, duraklatma ve PIN ekranlarını açık olan uygulamanın üzerinde gösterir.</string>
     <string name="onboarding_grant_device_admin_title">Cihaz yöneticisi</string>
-    <string name="onboarding_grant_device_admin_why">Uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler ve ebeveynin cihazı kilitlemesine izin verir.</string>
+    <string name="onboarding_grant_device_admin_why">Uygulamanın kaldırılmasını önlemeye yardımcı olur ve ebeveynin telefonu kilitlemesine izin verir.</string>
     <string name="onboarding_grant_web_filter_title">Web filtresi (VPN onayı)</string>
     <string name="onboarding_grant_web_filter_why">Siteleri ve kategorileri engeller, Güvenli Arama\'yı zorunlu kılar ve interneti duraklatmayı etkinleştirir.</string>
     <string name="onboarding_grant_location_title">Konum (her zaman izin ver)</string>
@@ -552,8 +552,8 @@
     <string name="oem_hint_samsung_accessibility">Samsung: Ayarlar › Erişilebilirlik › Yüklü uygulamalar › \"OSRA Kids\" → Açık. Kendiliğinden kapanırsa \"OSRA Kids\" uygulamasını hiç uyku moduna alınmayan uygulamalar listesine ekleyin (Ayarlar › Pil › Arka plan kullanım sınırları).</string>
     <string name="oem_hint_huawei_battery">Huawei: \"OSRA Kids\" için pil uygulama başlatma ayarlarını açın, otomatik yönetimi kapatın ve otomatik başlatma, ikincil başlatma ile arka planda çalışmaya izin verin.</string>
     <string name="oem_hint_coloros_battery">ColorOS: \"OSRA Kids\" için pil ve uygulama ayarlarını açın; arka plan etkinliğine ve otomatik başlatmaya izin verin.</string>
-    <string name="device_admin_add_explanation">OSRA, bu uygulamanın kaldırılmasını önlemek ve ebeveynin istediğinde cihazı kilitlemek için cihaz yöneticisi iznine ihtiyaç duyar.</string>
-    <string name="device_admin_disable_warning">OSRA cihaz yöneticisini kaldırmak bu cihazdaki ebeveyn denetimi korumasını kapatır. Ebeveyninize bildirim gönderilir.</string>
+    <string name="device_admin_add_explanation">Cihaz yöneticisi, OSRA Kids’i kaldırılmaya karşı korumaya yardımcı olur ve ebeveynin istediğinde ekranı kilitlemesine izin verir.</string>
+    <string name="device_admin_disable_warning">Cihaz yöneticisi olmadan OSRA Kids’i kaldırmak daha kolaydır ve bu telefonun ekranını kilitleyemeyebilir. OSRA Kids ebeveynine uyarı göndermeyi deneyecektir.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. Draft from the Bureau (#442); Kimi-Mac checks it. -->
     <string name="disclosure_agree">Kabul et ve devam et</string>
     <string name="disclosure_who_agrees">Ebeveynseniz bu telefonu kurarken bunu okuyup kabul edebilirsiniz. Bu telefon seninse anlamadığın her şeyi ebeveynine sorabilirsin.</string>

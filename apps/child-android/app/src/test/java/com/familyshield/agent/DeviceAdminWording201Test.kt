@@ -13,8 +13,9 @@ import org.w3c.dom.Element
  * 7990186555 for six, 8034964578 for the two extras), French (Neon 7990275361, extras 7990938325), Indonesian and Malay
  * (Antigravity covering Hydrogen, 7995405088). A changed or missing settled value turns this red.
  *
- * The Turkish and Urdu lines were still pending from their Bureaus when this PR was opened; they keep the
- * previous approved text and are only checked to exist and be non-empty here.
+ * Turkish and Urdu were added afterwards (Neon 8036383120 for both; the two Turkish lines in the
+ * child's "sen" form from 8036455482). A changed or missing value in any of the seven languages turns
+ * this red.
  */
 class DeviceAdminWording201Test {
 
@@ -80,11 +81,26 @@ class DeviceAdminWording201Test {
             "status_protection_alert_only" to "⚠️ Pentadbir peranti tidak aktif",
             "device_admin_disable_warning" to "Tanpa pentadbir peranti, OSRA Kids lebih mudah dibuang dan mungkin tidak dapat mengunci skrin telefon ini. OSRA Kids akan cuba memberi amaran kepada ibu bapa anda.",
         ),
-    )
-
-    private val pending = mapOf(
-        "values-tr/strings.xml" to listOf("device_admin_description", "setup_protect_body", "onboarding_grant_device_admin_why", "c05_grant_device_admin_why", "status_protection_admin", "device_admin_add_explanation", "status_protection_alert_only", "device_admin_disable_warning"),
-        "values-ur/strings.xml" to listOf("device_admin_description", "setup_protect_body", "onboarding_grant_device_admin_why", "c05_grant_device_admin_why", "status_protection_admin", "device_admin_add_explanation", "status_protection_alert_only", "device_admin_disable_warning"),
+        "values-tr/strings.xml" to mapOf(
+            "device_admin_description" to "OSRA Kids’in telefonu kilitlemesine izin verir ve kaldırılmasını önlemeye yardımcı olur. Ebeveyn PIN’i ayarlandıysa, OSRA Kids uygulamada korumayı kapatmadan önce bunu ister.",
+            "setup_protect_body" to "Sonraki ekranda OSRA Kids için cihaz yöneticisini etkinleştir. Bu, ebeveyninin telefonu uzaktan kilitlemesine izin verir ve uygulamanın kaldırılmasını önlemeye yardımcı olur. Ebeveyn PIN’i ayarlandıysa, OSRA Kids uygulamada korumayı kapatmadan önce bunu ister. Cihaz yöneticisi olmadan da OSRA Kids kaldırma girişimlerini ebeveynine bildirebilir.",
+            "onboarding_grant_device_admin_why" to "Uygulamanın kaldırılmasını önlemeye yardımcı olur ve ebeveynin telefonu kilitlemesine izin verir.",
+            "c05_grant_device_admin_why" to "OSRA Kids’in kaldırılmasını önlemeye yardımcı olur ve ebeveyninin telefonu kilitlemesine izin verir.",
+            "status_protection_admin" to "✓ Cihaz yöneticisi etkin",
+            "device_admin_add_explanation" to "Cihaz yöneticisi, OSRA Kids’i kaldırılmaya karşı korumaya yardımcı olur ve ebeveynin istediğinde ekranı kilitlemesine izin verir.",
+            "status_protection_alert_only" to "⚠️ Cihaz yöneticisi etkin değil",
+            "device_admin_disable_warning" to "Cihaz yöneticisi olmadan OSRA Kids’i kaldırmak daha kolaydır ve bu telefonun ekranını kilitleyemeyebilir. OSRA Kids ebeveynine uyarı göndermeyi deneyecektir.",
+        ),
+        "values-ur/strings.xml" to mapOf(
+            "device_admin_description" to "یہ OSRA Kids کو فون لاک کرنے کی اجازت دیتا ہے اور ایپ کو ہٹائے جانے سے روکنے میں مدد کرتا ہے۔ اگر والدین کا پِن سیٹ ہو تو OSRA Kids ایپ میں تحفظ بند کرنے سے پہلے یہ پِن مانگتا ہے۔",
+            "setup_protect_body" to "اگلی اسکرین پر OSRA Kids کے لیے ڈیوائس ایڈمن فعال کریں۔ اس سے آپ کے والدین دور سے فون لاک کر سکتے ہیں اور یہ ایپ کو ہٹائے جانے سے روکنے میں مدد کرتا ہے۔ اگر والدین کا پِن سیٹ ہو تو OSRA Kids ایپ میں تحفظ بند کرنے سے پہلے یہ پِن مانگتا ہے۔ ڈیوائس ایڈمن کے بغیر بھی OSRA Kids ایپ ہٹانے کی کوششوں پر آپ کے والدین کو اطلاع دے سکتا ہے۔",
+            "onboarding_grant_device_admin_why" to "ایپ کو ہٹائے جانے سے روکنے میں مدد کرتا ہے اور والدین کو فون لاک کرنے کی اجازت دیتا ہے۔",
+            "c05_grant_device_admin_why" to "یہ OSRA Kids کو ہٹائے جانے سے روکنے میں مدد کرتا ہے اور آپ کے والدین کو فون لاک کرنے کی اجازت دیتا ہے۔",
+            "status_protection_admin" to "✓ ڈیوائس ایڈمن فعال ہے",
+            "device_admin_add_explanation" to "ڈیوائس ایڈمن OSRA Kids کو ہٹائے جانے سے بچانے میں مدد کرتا ہے اور آپ کے والدین کے کہنے پر اسکرین لاک کرنے کی اجازت دیتا ہے۔",
+            "status_protection_alert_only" to "⚠️ ڈیوائس ایڈمن فعال نہیں ہے",
+            "device_admin_disable_warning" to "ڈیوائس ایڈمن کے بغیر OSRA Kids کو ہٹانا آسان ہو جاتا ہے اور ممکن ہے یہ اس فون کی اسکرین لاک نہ کر سکے۔ OSRA Kids آپ کے والدین کو اطلاع دینے کی کوشش کرے گا۔",
+        ),
     )
 
     @Test
@@ -93,17 +109,6 @@ class DeviceAdminWording201Test {
             val strings = strings(file)
             for ((key, want) in expected) {
                 assertEquals("$file:$key", want, strings[key])
-            }
-        }
-    }
-
-    @Test
-    fun `every pending device-admin string still exists and is not empty`() {
-        for ((file, keys) in pending) {
-            val strings = strings(file)
-            for (key in keys) {
-                assertTrue("$file:$key is missing", strings.containsKey(key))
-                assertTrue("$file:$key is empty", !strings[key].isNullOrBlank())
             }
         }
     }
