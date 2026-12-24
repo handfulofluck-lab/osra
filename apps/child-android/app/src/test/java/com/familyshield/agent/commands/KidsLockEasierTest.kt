@@ -84,17 +84,25 @@ class KidsLockEasierTest {
 
     @Test
     fun `large text and the return line stay readable for a child`() {
+        // The app's line, then the device's: under "Bedtime" some languages must name the device or say "unlocks".
         val back = mapOf(
-            "" to "Back", "-ar" to "يعود", "-fr" to "Retour", "-tr" to "Yeniden", "-ur" to "دوبارہ",
-            "-in" to "Kembali", "-ms" to "Kembali",
+            "" to ("Back" to "Back"), "-ar" to ("يعود" to "الجهاز"), "-fr" to ("Retour" to "Déverrouillage"),
+            "-tr" to ("Yeniden" to "Yeniden"), "-ur" to ("دوبارہ" to "ڈیوائس"), "-in" to ("Kembali" to "Terbuka lagi"),
+            "-ms" to ("Kembali" to "Dibuka semula"),
         )
-        for ((language, word) in back) {
+        for ((language, words) in back) {
             val strings = source("src/main/res/values$language/strings.xml")
-            for (key in listOf("c02_back_at_today", "c02_back_at_tomorrow")) {
+            for ((key, word) in listOf(
+                "c02_back_at_today" to words.first,
+                "c02_back_at_tomorrow" to words.first,
+                "lock_bedtime_back_at_today" to words.second,
+                "lock_bedtime_back_at_tomorrow" to words.second,
+            )) {
                 val text = strings.substringAfter("name=\"$key\">").substringBefore("<")
                 assertTrue("$language $key says it comes back: $text", text.contains(word) && text.contains("%1\$s"))
             }
         }
+        assertTrue(lock.contains("R.string.lock_bedtime_back_at_tomorrow else R.string.lock_bedtime_back_at_today"))
         assertTrue(overlay.contains("appsAsList = LocalDensity.current.fontScale >= 1.3f"))
         assertTrue(overlay.contains("asRow = appsAsList"))
         assertTrue(block.contains("if (compactLayout) Arrangement.Top else Arrangement.SpaceBetween"))

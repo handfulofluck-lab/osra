@@ -434,9 +434,10 @@
     <string name="c02_subtitle_routine">جدول «%1$s» سارٍ الآن.</string>
     <string name="c02_subtitle_paused_internet">الإنترنت متوقف مؤقتًا الآن.</string>
     <string name="c02_subtitle_blocked">هذا التطبيق محظور حسب قواعد أهلك.</string>
-    <string name="c02_back_again_label">يعود متاحًا</string>
     <string name="c02_back_at_today">يعود متاحًا الساعة %1$s</string>
     <string name="c02_back_at_tomorrow">يعود متاحًا غدًا الساعة %1$s</string>
+    <string name="lock_bedtime_back_at_today">يعود الجهاز متاحًا الساعة %1$s</string>
+    <string name="lock_bedtime_back_at_tomorrow">يعود الجهاز متاحًا غدًا الساعة %1$s</string>
     <string name="c02_still_open_label">ما زال متاحًا لك</string>
     <string name="c02_messages_and_calls">الرسائل والمكالمات</string>
     <string name="c02_always_open_pill">متاح دائمًا</string>

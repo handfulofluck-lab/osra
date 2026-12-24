@@ -382,7 +382,7 @@ class LockActivity : ComponentActivity() {
         }
     }
 
-    /** "Back at 07:00" or "Back tomorrow at 07:00" for bedtime, in the block screen's words; null for a parent's lock. */
+    /** "Back at 07:00" or "Back tomorrow at 07:00" for bedtime (some languages name the device); null for a parent's lock. */
     private fun bedtimeBackAt(mode: String): String? {
         if (mode != MODE_BEDTIME) return null
         // A lock screen without the time is fine; a lock screen that fails to open is not.
@@ -391,7 +391,7 @@ class LockActivity : ComponentActivity() {
                 .ruleRepository()
                 .cachedRules()
             BedtimeLockPolicy.activeWindowEnd(rules, ZonedDateTime.now())?.let { end ->
-                val text = if (end.isTomorrow) R.string.c02_back_at_tomorrow else R.string.c02_back_at_today
+                val text = if (end.isTomorrow) R.string.lock_bedtime_back_at_tomorrow else R.string.lock_bedtime_back_at_today
                 getString(text, BlockExplainPolicy.ltrIsolate(end.hhMm))
             }
         }.getOrNull()

@@ -381,9 +381,10 @@
     <string name="c02_subtitle_routine">ابھی %1$s جاری ہے۔</string>
     <string name="c02_subtitle_paused_internet">ابھی انٹرنیٹ روکا ہوا ہے۔</string>
     <string name="c02_subtitle_blocked">یہ ایپ آپ کے خاندانی قوانین کے تحت بلاک ہے۔</string>
-    <string name="c02_back_again_label">دوبارہ دستیاب</string>
-    <string name="c02_back_at_today">دوبارہ %1$s پر</string>
-    <string name="c02_back_at_tomorrow">کل دوبارہ %1$s پر</string>
+    <string name="c02_back_at_today">آج %1$s پر دوبارہ دستیاب</string>
+    <string name="c02_back_at_tomorrow">کل %1$s پر دوبارہ دستیاب</string>
+    <string name="lock_bedtime_back_at_today">ڈیوائس آج %1$s پر دوبارہ دستیاب</string>
+    <string name="lock_bedtime_back_at_tomorrow">ڈیوائس کل %1$s پر دوبارہ دستیاب</string>
     <string name="c02_still_open_label">آپ کے لیے اب بھی کھلا ہے</string>
     <string name="c02_messages_and_calls">پیغامات اور کالز</string>
     <string name="c02_always_open_pill">ہمیشہ کھلا</string>
