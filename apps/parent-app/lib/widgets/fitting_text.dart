@@ -168,6 +168,9 @@ class FittingDropdown<T> extends StatelessWidget {
 /// Gives dialogs the width a large text needs: from 130 % text up, a dialog leaves 12 beside it instead of 40.
 ///
 /// On a small phone the usual margins leave so little room that single words split in the middle.
+///
+/// Filled, raised and outlined buttons get room above and below their text. Flutter gives them none, so a second
+/// line touches the edge. Urdu gets twice as much, because its letters reach below their line.
 class LargeTextTheme extends StatelessWidget {
   const LargeTextTheme({super.key, required this.child});
 
@@ -176,9 +179,16 @@ class LargeTextTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final urdu = Localizations.maybeLocaleOf(context)?.languageCode == 'ur';
+    final button = ButtonStyle(
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: urdu ? AppSpace.lg : AppSpace.sm)),
+    );
     return Theme(
       data: isLargeText(context)
           ? theme.copyWith(
+              filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style)),
+              elevatedButtonTheme: ElevatedButtonThemeData(style: button.merge(theme.elevatedButtonTheme.style)),
+              outlinedButtonTheme: OutlinedButtonThemeData(style: button.merge(theme.outlinedButtonTheme.style)),
               dialogTheme: theme.dialogTheme.copyWith(
                 insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
               ),

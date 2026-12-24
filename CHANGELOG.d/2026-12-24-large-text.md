@@ -2,3 +2,4 @@
 - With large text, windows that ask a question use the full width of the phone.
 - The privacy, family members and web filter pages put things below each other instead of squeezing words to one letter a line.
 - Rows, cards and map pins that open something are announced as buttons by screen readers.
+- At large text, buttons have room above and below their words, also when the words take two lines and in Urdu.

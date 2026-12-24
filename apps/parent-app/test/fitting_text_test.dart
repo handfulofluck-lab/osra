@@ -261,5 +261,30 @@ void main() {
       // Breaks when every text size gets the wide dialog.
       expect(await dialogWidths(tester, 1), (192.0, 192.0));
     });
+
+    for (final (scale, room) in [(1.0, 0.0), (2.0, 8.0)]) {
+      testWidgets('a button with several lines has $room above and below them at $scale× text', (tester) async {
+        await show(
+          tester,
+          (c) => LargeTextTheme(
+            child: Scaffold(
+              body: Column(children: [
+                FilledButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+                OutlinedButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+                ElevatedButton(onPressed: () {}, child: const Text('A long name for a button that needs several lines')),
+              ]),
+            ),
+          ),
+          width: 180,
+          scale: scale,
+        );
+        for (final type in [FilledButton, OutlinedButton, ElevatedButton]) {
+          final shape = find.descendant(of: find.byType(type), matching: find.byType(Material));
+          final text = find.descendant(of: find.byType(type), matching: find.byType(Text));
+          // Breaks when one of the three kinds is left out of the theme, or when normal text gets the room too.
+          expect(tester.getSize(shape).height, tester.getSize(text).height + 2 * room, reason: '$type');
+        }
+      });
+    }
   });
 }
