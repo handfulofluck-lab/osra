@@ -911,6 +911,7 @@
   "alertTitleAppFirstUsed": "Yeni uygulama ilk kez kullanıldı",
   "alertTitleUnknownContact": "Bilinmeyen kişi",
   "alertTitleGeneric": "Uyarı",
+  "alertPushTitleGeneric": "OSRA uyarısı",
   "alertPushBodyGeneric": "Ayrıntıları görmek için OSRA'yı açın.\nAilenizi her an koruyoruz.",
   "alertSosWhereMinutes": "{n, plural, =1{Son konum: {coords}, 1 dk önce} other{Son konum: {coords}, {n} dk önce}}",
   "alertSosWhereHours": "{n, plural, =1{Son konum: {coords}, 1 saatten uzun süre önce} other{Son konum: {coords}, {n} saatten uzun süre önce}}",
@@ -1903,5 +1904,7 @@
       }
     }
   },
-  "setupPhoneProtectedGeneric": "Çocuğun telefonu korunuyor"
+  "setupPhoneProtectedGeneric": "Çocuğun telefonu korunuyor",
+  "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
 }

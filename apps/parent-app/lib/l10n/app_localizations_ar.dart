@@ -3557,6 +3557,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleGeneric => 'تنبيه';
 
   @override
+  String get alertPushTitleGeneric => 'تنبيه من تطبيق أسرة';
+
+  @override
   String get alertPushBodyGeneric =>
       'افتح تطبيق أسرة لمشاهدة التفاصيل\nحماية لعائلتك بكل الأوقات';
 
@@ -7042,4 +7045,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get setupPhoneProtectedGeneric => 'هاتف الطفل محمي';
+
+  @override
+  String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
+
+  @override
+  String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
 }

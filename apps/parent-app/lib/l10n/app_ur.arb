@@ -911,6 +911,7 @@
   "alertTitleAppFirstUsed": "نئی ایپ پہلی بار استعمال ہوئی",
   "alertTitleUnknownContact": "نامعلوم رابطہ",
   "alertTitleGeneric": "الرٹ",
+  "alertPushTitleGeneric": "OSRA الرٹ",
   "alertPushBodyGeneric": "تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔",
   "alertSosWhereMinutes": "{n, plural, =1{آخری مقام: {coords}، 1 منٹ پہلے} other{آخری مقام: {coords}، {n} منٹ پہلے}}",
   "alertSosWhereHours": "{n, plural, =1{آخری مقام: {coords}، 1 گھنٹے سے زیادہ پہلے} other{آخری مقام: {coords}، {n} گھنٹوں سے زیادہ پہلے}}",
@@ -1903,5 +1904,7 @@
       }
     }
   },
-  "setupPhoneProtectedGeneric": "بچے کا فون محفوظ ہے"
+  "setupPhoneProtectedGeneric": "بچے کا فون محفوظ ہے",
+  "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔"
 }

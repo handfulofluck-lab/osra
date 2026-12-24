@@ -5604,6 +5604,12 @@ abstract class AppLocalizations {
   /// **'Alert'**
   String get alertTitleGeneric;
 
+  /// No description provided for @alertPushTitleGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alert'**
+  String get alertPushTitleGeneric;
+
   /// No description provided for @alertPushBodyGeneric.
   ///
   /// In en, this message translates to:
@@ -10693,6 +10699,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The child\'s phone is protected'**
   String get setupPhoneProtectedGeneric;
+
+  /// No description provided for @childNotAvailableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA isn\'t available for this child yet.'**
+  String get childNotAvailableYet;
+
+  /// No description provided for @childNoLongerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is no longer available for this child.'**
+  String get childNoLongerAvailable;
 }
 
 class _AppLocalizationsDelegate

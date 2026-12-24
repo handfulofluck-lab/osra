@@ -3364,6 +3364,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleGeneric => 'Alert';
 
   @override
+  String get alertPushTitleGeneric => 'OSRA alert';
+
+  @override
   String get alertPushBodyGeneric =>
       'Open OSRA to see the details.\nProtecting your family at all times.';
 
@@ -6699,4 +6702,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setupPhoneProtectedGeneric => 'The child\'s phone is protected';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA isn\'t available for this child yet.';
+
+  @override
+  String get childNoLongerAvailable =>
+      'OSRA is no longer available for this child.';
 }

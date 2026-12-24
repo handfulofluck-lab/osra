@@ -1,0 +1,200 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../db.js";
+import { isValidTimeZone } from "./digestSchedule.js";
+
+/**
+ * #1372: which restricted features are released, and for whom (final legal pack of 29 Nov 2026).
+ *
+ * Everything here is a reviewed constant. There is deliberately no environment variable, database column,
+ * request field or support route that can turn one on: Terms section 4 says no such feature may be activated
+ * "through a support request, manual backend change, test account, older app version or unofficial download".
+ * Turning one on is a reviewed change to this file, and `test/market-gate.test.ts` fails until it is changed
+ * with it.
+ */
+export const LEGAL_FLAGS = Object.freeze({
+  /** Schedule 2: OFF until the signed C22 opinion and a written activation notice. */
+  chat_check_us: false,
+  /** Schedule 11: OFF until each region's own release. */
+  ai_model_learning_us: false,
+  ai_model_learning_other_regions: false,
+  // The four below have no code path in this API. The test asserts that nothing reads them.
+  third_party_ai_processing: false,
+  external_labeling: false,
+  behavioral_advertising_child_app: false,
+  sale_or_third_party_marketing_data: false,
+} as const satisfies Record<string, boolean>);
+
+export type Market = "US" | "EU" | "UK" | "PK" | "OTHER";
+
+/**
+ * D5: the markets where Chat Check is released. Empty until Karim signs the list. US needs
+ * `LEGAL_FLAGS.chat_check_us` as well, so adding it here alone does nothing.
+ */
+export const CHAT_CHECK_RELEASED_MARKETS: readonly Market[] = Object.freeze([]);
+
+/** D2: no US under-13 pairing until a consent method meeting 16 C.F.R. §312.5 is approved and built. */
+export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
+
+/** The year difference from which a child may already be a legal adult (only the birth year is stored). */
+export const ADULT_YEAR_DIFFERENCE = 18;
+/** The year difference up to which a child may still be under 13. */
+const UNDER_13_YEAR_DIFFERENCE = 13;
+
+/**
+ * Whether the gates apply. They do in every `NODE_ENV=production` stack except staging and load test, which
+ * hold synthetic families only. `scripts/check-production-taskdef.mjs` requires `NODE_ENV=production` and
+ * refuses `OSRA_DEPLOYMENT_SCOPE` on a production task, so a production stack cannot opt out.
+ */
+export function releaseGatesEnforced(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NODE_ENV !== "production") return false;
+  return env.OSRA_DEPLOYMENT_SCOPE !== "staging" && env.OSRA_DEPLOYMENT_SCOPE !== "loadtest";
+}
+
+const US_ZONES = new Set([
+  ..."Adak Anchorage Boise Chicago Denver Detroit Fort_Wayne Indianapolis Juneau Knox_IN Los_Angeles Louisville Menominee Metlakatla New_York Nome Phoenix Puerto_Rico Shiprock Sitka St_Thomas Virgin Yakutat"
+    .split(" ").map((city) => `America/${city}`),
+  "Pacific/Honolulu", "Pacific/Johnston", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Pacific/Samoa", "Pacific/Midway",
+  "Navajo", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT", "EST", "MST", "HST",
+]);
+const US_ZONE_PREFIXES = ["US/", "America/Indiana/", "America/Kentucky/", "America/North_Dakota/"];
+const UK_ZONES = new Set(["Europe/London", "Europe/Belfast", "GB", "GB-Eire"]);
+const PK_ZONES = new Set(["Asia/Karachi"]);
+/** EU and EEA: the family region "EU" covers both. */
+const EU_ZONES = new Set([
+  ..."Amsterdam Athens Berlin Bratislava Brussels Bucharest Budapest Busingen Copenhagen Dublin Helsinki Lisbon Ljubljana Luxembourg Madrid Malta Mariehamn Nicosia Oslo Paris Prague Riga Rome Sofia Stockholm Tallinn Vaduz Vienna Vilnius Warsaw Zagreb"
+    .split(" ").map((city) => `Europe/${city}`),
+  "Asia/Nicosia", "Asia/Famagusta", "Atlantic/Reykjavik", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Azores", "Africa/Ceuta",
+  "Arctic/Longyearbyen", "Eire", "Iceland", "Poland", "Portugal",
+]);
+
+/** The market an IANA zone lies in, or null when the zone says nothing about a place (UTC, Etc/…, invalid). */
+export function marketOfTimeZone(timeZone: string | null | undefined): Market | null {
+  if (!timeZone || !isValidTimeZone(timeZone)) return null;
+  if (US_ZONES.has(timeZone) || US_ZONE_PREFIXES.some((prefix) => timeZone.startsWith(prefix))) return "US";
+  if (UK_ZONES.has(timeZone)) return "UK";
+  if (PK_ZONES.has(timeZone)) return "PK";
+  if (EU_ZONES.has(timeZone)) return "EU";
+  return /^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(timeZone) ? "OTHER" : null;
+}
+
+export interface MarketSignals {
+  region: string | null | undefined;
+  timezone: string | null | undefined;
+  timezoneSource: string | null | undefined;
+}
+
+/** The time zone counts only when a device or a parent set it; the column's default says nothing. */
+function zoneMarket(signals: MarketSignals): Market | null {
+  if (signals.timezoneSource !== "device" && signals.timezoneSource !== "parent") return null;
+  return marketOfTimeZone(signals.timezone);
+}
+
+/**
+ * The family's market, or null when it is unknown or the signals disagree (a null keeps restricted features
+ * off). `region` is US/EU/UK/OTHER, so Pakistan is only visible through the time zone; a family without a
+ * usable zone is therefore unknown, whatever its region says.
+ */
+export function resolveMarket(signals: MarketSignals): Market | null {
+  const zone = zoneMarket(signals);
+  if (zone === null) return null;
+  const region = signals.region?.trim().toUpperCase();
+  if (region === "OTHER") return zone === "PK" || zone === "OTHER" ? zone : null;
+  return region === zone ? zone : null;
+}
+
+export type ChatCheckAvailability =
+  | { available: true }
+  | { available: false; reason: "market_unknown" | "market_not_released" };
+
+export function chatCheckAvailability(
+  signals: MarketSignals,
+  env: NodeJS.ProcessEnv = process.env,
+  released: readonly Market[] = CHAT_CHECK_RELEASED_MARKETS,
+): ChatCheckAvailability {
+  if (!releaseGatesEnforced(env)) return { available: true };
+  const market = resolveMarket(signals);
+  if (market === null) return { available: false, reason: "market_unknown" };
+  if (market === "US" && !LEGAL_FLAGS.chat_check_us) return { available: false, reason: "market_not_released" };
+  return released.includes(market) ? { available: true } : { available: false, reason: "market_not_released" };
+}
+
+/** AI learning from family content, per region. Consent is a separate check and never replaces this one. */
+export function aiModelLearningReleased(
+  regions: readonly (string | null | undefined)[],
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!releaseGatesEnforced(env)) return true;
+  const us = regions.some((region) => region?.trim().toUpperCase() === "US");
+  return us ? LEGAL_FLAGS.ai_model_learning_us : LEGAL_FLAGS.ai_model_learning_other_regions;
+}
+
+/** Neutral codes: neither says why, because the answer also reaches the child's phone. */
+export type ChildGateReason = "not_yet_available" | "monitoring_ended";
+
+/**
+ * Whether OSRA may process this child's data at all.
+ * - A child who may be a legal adult is closed (Terms section 3). With only a birth year stored, that is from
+ *   1 January of the year they turn 18.
+ * - A child who may be under 13 is closed when any signal says US (Schedule 3, D2). The signals need not
+ *   agree: a US time zone on an "OTHER" family is enough.
+ */
+export function childGate(
+  birthYear: number | null | undefined,
+  signals: MarketSignals,
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): ChildGateReason | null {
+  if (!releaseGatesEnforced(env)) return null;
+  const years = typeof birthYear === "number" && Number.isInteger(birthYear) && birthYear > 0
+    ? now.getUTCFullYear() - birthYear
+    : null;
+  if (years !== null && years >= ADULT_YEAR_DIFFERENCE) return "monitoring_ended";
+  const mayBeUs = signals.region?.trim().toUpperCase() === "US" || zoneMarket(signals) === "US";
+  if (mayBeUs && !US_UNDER_13_PAIRING_RELEASED && (years === null || years <= UNDER_13_YEAR_DIFFERENCE)) {
+    return "not_yet_available";
+  }
+  return null;
+}
+
+/** [childGate] for a stored child. A child or family that cannot be read is closed. */
+export async function childGateFor(
+  childId: string,
+  db: Pick<Prisma.TransactionClient, "child"> = prisma,
+  now: Date = new Date(),
+): Promise<ChildGateReason | null> {
+  if (!releaseGatesEnforced()) return null;
+  const child = await db.child.findUnique({
+    where: { id: childId },
+    select: { birthYear: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  if (!child?.family) return "not_yet_available";
+  return childGate(child.birthYear, child.family, now);
+}
+
+/** Whether [childGate] would close this child if the given year were stored. */
+export async function birthYearClosesChild(childId: string, birthYear: number, now: Date = new Date()): Promise<boolean> {
+  if (!releaseGatesEnforced()) return false;
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: { family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  return childGate(birthYear, child?.family ?? { region: null, timezone: null, timezoneSource: null }, now) !== null;
+}
+
+/** Every rule key that lets a phone read chat text. Kept equal to the agent's `MonitoredApps.APP_KEYS` plus SMS. */
+export const CHAT_CHECK_RULE_KEYS = Object.freeze([
+  "whatsapp", "instagram", "tiktok", "snapchat", "twitter", "x", "discord", "roblox", "line", "youtube",
+  "telegram", "reddit", "messenger", "facebook", "facebook_lite", "sms",
+]);
+
+/**
+ * The switches a phone receives while Chat Check is closed: every chat key explicitly off, because the agent
+ * reads a missing key as on. The parent's stored choices are not changed. `youtube` is one switch on the phone
+ * for both on-screen text and YouTube searches, so both stop; web search keeps its own switch.
+ */
+export function closeChatCheckSwitches(socialMonitoring: unknown): Record<string, boolean> {
+  const stored = socialMonitoring && typeof socialMonitoring === "object" && !Array.isArray(socialMonitoring)
+    ? (socialMonitoring as Record<string, boolean>)
+    : {};
+  return { ...stored, ...Object.fromEntries(CHAT_CHECK_RULE_KEYS.map((key) => [key, false])) };
+}
