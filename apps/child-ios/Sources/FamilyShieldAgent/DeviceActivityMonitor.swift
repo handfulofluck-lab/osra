@@ -227,6 +227,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// on a day it doesn't run shields nothing (5.5 PR C).
     public override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        defer { ProtectionCheck.runAndWait() } // after the shield: a slow network must not delay a bedtime
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return
@@ -254,6 +255,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Does NOT clear `parentRules` or other overlapping routines.
     public override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        defer { ProtectionCheck.runAndWait() }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return

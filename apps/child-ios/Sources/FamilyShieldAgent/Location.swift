@@ -116,6 +116,7 @@ public struct LocationClient {
         request.httpMethod = "POST"
         request.httpBody = try? JSONSerialization.data(withJSONObject: Self.pingBody(identity, pings))
         let status = await send(&request, identity)
+        if status == 428 { await askForRules() }
         switch status {
         case 200, 201: return .stored
         case 428: return .consentWithdrawn
@@ -144,9 +145,17 @@ public struct LocationClient {
     public func reportGrant(_ identity: AgentIdentity, _ grant: LocationGrant,
                             appliedRulesVersion: Int? = RuleStore.appliedRulesVersion(),
                             capabilities: CapabilityReport? = nil) async -> Int {
-        await postTelemetry(identity, Self.telemetryBody(grant: grant, appliedRulesVersion: appliedRulesVersion,
-                                                         capabilities: capabilities?.json),
-                            clientHeader: capabilities?.clientHeader)
+        let status = await postTelemetry(identity, Self.telemetryBody(grant: grant, appliedRulesVersion: appliedRulesVersion,
+                                                                      capabilities: capabilities?.json),
+                                         clientHeader: capabilities?.clientHeader)
+        if status == 428 { await askForRules() }
+        return status
+    }
+
+    /// A 428 to an upload decides nothing, but iOS may have started the app only for that upload, so the phone asks now.
+    /// Not after `reportAppliedRulesVersion`, which is itself part of a rule sync.
+    private func askForRules() async {
+        await RuleSyncer.syncNow(client: RuleSyncClient(session: session))
     }
 
     /// #475: right after a rule set was applied, so the parent's "not picked up yet" line clears.

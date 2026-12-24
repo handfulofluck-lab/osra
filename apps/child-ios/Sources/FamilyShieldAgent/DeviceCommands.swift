@@ -72,6 +72,14 @@ public enum CommandAction: Equatable {
     /// Not something this agent can do; acked `failed` with the reason.
     case unsupported
 
+    /// Refused while protection is off. What lets go of the phone always runs.
+    var needsProtection: Bool {
+        switch self {
+        case .shield, .ring, .locateNow, .bonusTime: return true
+        case .syncRules, .consentRevoked, .stopRing, .unshield, .unsupported: return false
+        }
+    }
+
     public static func forType(_ type: String) -> CommandAction {
         switch type {
         case "rules_updated", "consent_granted": return .syncRules
@@ -116,6 +124,16 @@ public struct CommandClient {
         case unusableResponse
         /// #690: `401 device_revoked`, the parent removed this phone.
         case deviceRevoked
+        /// 428: the kind of end when it carries the server's mark (`ProtectionEnd`), and the commands that let go.
+        case monitoringOff(ProtectionEnd.Kind?, releaseCommands: [DeviceCommand])
+    }
+
+    /// The only commands taken from a 428: the server's `SAFE_DIRECTION_COMMANDS`. They let go of the phone and switch
+    /// nothing on.
+    private static let releaseTypes: Set<String> = ["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]
+
+    private struct ReleaseCommands: Decodable {
+        let releaseCommands: [DeviceCommand]
     }
 
     /// Claims the pending commands by default (`ack=1`: they come back until acked, as Android's
@@ -127,7 +145,8 @@ public struct CommandClient {
         var components = URLComponents(url: devicesURL(identity).appendingPathComponent("commands"),
                                        resolvingAgainstBaseURL: false)
         var queryItems = [URLQueryItem(name: "ack", value: "1")]
-        if !claim { queryItems.append(URLQueryItem(name: "peek", value: "1")) }
+        // `release=1`: this build runs the commands inside a 428, so the server may hand them out. A peek runs none.
+        queryItems.append(URLQueryItem(name: claim ? "release" : "peek", value: "1"))
         components?.queryItems = queryItems
         guard let url = components?.url else { throw CommandError.unusableResponse }
         var request = URLRequest(url: url)
@@ -136,6 +155,11 @@ public struct CommandClient {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
+        if status == 428 {
+            let waiting = (try? JSONDecoder().decode(ReleaseCommands.self, from: data))?.releaseCommands ?? []
+            throw CommandError.monitoringOff(ProtectionEnd.kind(status: status, body: data),
+                                             releaseCommands: waiting.filter { Self.releaseTypes.contains($0.type) })
+        }
         guard status == 200 else { throw CommandError.httpError(status: status) }
         guard let commands = try? JSONDecoder().decode([DeviceCommand].self, from: data) else {
             throw CommandError.unusableResponse
@@ -253,9 +277,14 @@ public enum CommandDrainer {
             DeviceRevocation.unpair()
             result.deviceRevoked = true
             return result
-        } catch CommandClient.CommandError.httpError(status: 428) {
-            // ADR-0008 §2b: monitoring is paused. The rules endpoint answers 428 too, which clears them.
+        } catch CommandClient.CommandError.monitoringOff(let kind, let waiting) {
+            // ADR-0008 §2b. A real end is enough here: the phone is let go even if the rule sync below fails. Without
+            // the mark the ring and the location stop, and the rules stay.
+            if let kind { ProtectionEnd.release(identity, kind: kind, stopRing: false) }
             result.consentWithdrawn = true
+            for command in waiting {
+                await letGo(command, identity: identity, client: client, ring: ring, shield: shield, result: &result)
+            }
             await ring.stopForConsentWithdrawal()
             _ = await sync()
             return result
@@ -266,8 +295,17 @@ public enum CommandDrainer {
         var firstSync: RuleSyncer.Outcome?
         var located = false
         var locateAck: LocateAck?
+        // The server answers again after an end: the rules come first, and only they switch protection on.
+        if ProtectionEnd.isOff(identity) { firstSync = await sync() }
         for command in commands {
-            switch CommandAction.forType(command.type) {
+            let action = CommandAction.forType(command.type)
+            if ProtectionEnd.isOff(identity), action.needsProtection {
+                try? await client.ack(identity, commandId: command.id, ok: false,
+                                      detail: ["reason": "protection_ended"])
+                result.refused.append(command.type)
+                continue
+            }
+            switch action {
             case .syncRules:
                 // Several rules_updated in one drain cost one fetch.
                 let outcome: RuleSyncer.Outcome
@@ -353,33 +391,42 @@ public enum CommandDrainer {
                     try? await client.ack(identity, commandId: command.id, ok: true)
                     result.handled.append(command.type)
                 }
-            case .stopRing:
-                let targetId = command.payload.map { $0["ringId"] ?? "" }
-                if let error = await ring.stopRing(targetId: targetId) {
-                    try? await client.ack(identity, commandId: command.id, ok: false,
-                                          detail: ["reason": error.rawValue])
-                    result.refused.append(command.type)
-                } else {
-                    try? await client.ack(identity, commandId: command.id, ok: true)
-                    result.handled.append(command.type)
-                }
+            case .stopRing, .unshield, .unsupported:
+                await letGo(command, identity: identity, client: client, ring: ring, shield: shield, result: &result)
             case .shield(let set):
                 let outcome = await shield.shield(set)
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)
-            case .unshield(let set):
-                let outcome = await shield.unshield(set)
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
-                result.handled.append(command.type)
-            case .unsupported:
-                try? await client.ack(identity, commandId: command.id, ok: false,
-                                      detail: ["reason": "not_supported", "type": command.type])
-                result.refused.append(command.type)
             }
         }
         return result
+    }
+
+    /// Stop ring, Unlock and Resume run whether protection is on or off. What this agent can't do (`sos_clear`) is acked
+    /// as such, so that the server does not send it again.
+    private static func letGo(_ command: DeviceCommand, identity: AgentIdentity, client: CommandClient,
+                              ring: RingCommandHandling, shield: DeviceShielding, result: inout Result) async {
+        switch CommandAction.forType(command.type) {
+        case .stopRing:
+            let targetId = command.payload.map { $0["ringId"] ?? "" }
+            if let error = await ring.stopRing(targetId: targetId) {
+                try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": error.rawValue])
+                result.refused.append(command.type)
+            } else {
+                try? await client.ack(identity, commandId: command.id, ok: true)
+                result.handled.append(command.type)
+            }
+        case .unshield(let set):
+            let outcome = await shield.unshield(set)
+            try? await client.ack(identity, commandId: command.id,
+                                  ok: outcome == .cleared, detail: shieldDetail(outcome))
+            result.handled.append(command.type)
+        default:
+            try? await client.ack(identity, commandId: command.id, ok: false,
+                                  detail: ["reason": "not_supported", "type": command.type])
+            result.refused.append(command.type)
+        }
     }
 }
 

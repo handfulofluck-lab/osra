@@ -387,9 +387,14 @@ final class RuleSyncTests: XCTestCase {
     func testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply() async {
         pair()
         HelplineStore.save(["previous.example"])
+        var ended = false
         StubProtocol.responder = { request in
-            if request.url?.path == "/v1/blocklists" { return (428, Data()) }
-            return (200, Data(self.rulesJSON.utf8))
+            if request.url?.path == "/v1/blocklists" {
+                ended = true
+                return (428, Data(#"{"error":"parental_consent_required"}"#.utf8))
+            }
+            return ended ? (428, Data(#"{"error":"parental_consent_required","protectionEnded":true}"#.utf8))
+                : (200, Data(self.rulesJSON.utf8))
         }
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false, apply: { _ in
             XCTFail("Rules must not be applied after consent is withdrawn")
@@ -454,7 +459,7 @@ final class RuleSyncTests: XCTestCase {
     func testWithdrawnConsentClearsTheStoredRules() async throws {
         pair()
         RuleStore.save(try JSONDecoder().decode(RuleSet.self, from: Data(rulesJSON.utf8)))
-        StubProtocol.response = (428, Data(#"{"error":"parental_consent_required"}"#.utf8))
+        StubProtocol.response = (428, Data(#"{"error":"parental_consent_required","protectionEnded":true}"#.utf8))
         let outcome = await RuleSyncer.syncNow(client: stubbedClient, enforce: false)
         XCTAssertEqual(outcome, .consentWithdrawn)
         XCTAssertNil(defaults.stringArray(forKey: "apps.blockedBundleIdentifiers"))
