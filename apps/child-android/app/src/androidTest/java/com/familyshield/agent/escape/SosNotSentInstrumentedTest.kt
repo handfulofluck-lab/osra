@@ -119,18 +119,23 @@ class SosNotSentInstrumentedTest {
             )
         }
         SosNotSentNotice.show(app, Status.EXPIRED)
-        // Lock can come back before Android has created the screen with the words. Then there is no onDestroy to wait for.
+        // Lock can come back before Android has created the screen with the words. Then it is never destroyed either, so
+        // the row watches for 5 seconds that the words do not open, and stops early once their screen is gone.
         val wordsShown = AtomicBoolean(false)
+        val wordsGone = AtomicBoolean(false)
         val watch = object : SimpleActivityLifecycleCallbacks() {
             override fun onActivityResumed(activity: Activity) {
                 if (activity is SosNotSentActivity) wordsShown.set(true)
             }
+
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity is SosNotSentActivity) wordsGone.set(true)
+            }
         }
         app.registerActivityLifecycleCallbacks(watch)
         try {
-            EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
-                app.startActivity(SosNotSentActivity.intent(app, Status.EXPIRED))
-            }
+            app.startActivity(SosNotSentActivity.intent(app, Status.EXPIRED))
+            awaitTrue(5_000L) { wordsShown.get() || wordsGone.get() }
         } finally {
             app.unregisterActivityLifecycleCallbacks(watch)
         }

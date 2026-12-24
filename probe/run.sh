@@ -11,7 +11,7 @@ P
 case $1 in
   old-forced) cp probe/old.kt $T; force;;
   new-forced) force;;
-  mutant) sed -i 's/if (SosNotSentNotice.isLocked(this)) finish()/if (false) finish()/' $M; grep -n "if (false)" $M;;
+  mutant*) sed -i 's/if (SosNotSentNotice.isLocked(this)) finish()/if (false) finish()/' $M; grep -n "if (false)" $M;;
 esac
 cd apps/child-android; mkdir -p shots; adb logcat -G 16M
 for i in $(seq 1 12); do

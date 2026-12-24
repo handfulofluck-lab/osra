@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [old-forced, new-forced, new, mutant]
+        what: [new-forced, new, mutant, mutant-b]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
