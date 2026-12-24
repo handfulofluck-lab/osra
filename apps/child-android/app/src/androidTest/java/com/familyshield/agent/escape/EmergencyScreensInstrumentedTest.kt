@@ -495,6 +495,43 @@ class EmergencyScreensInstrumentedTest {
         throw AssertionError("not measured in three tries")
     }
 
+    /** Back in OSRA Kids while it counts: the same countdown is there, not a new one, and its own Cancel ends it. */
+    @Test
+    fun comingBackShowsTheSameCountdown() {
+        repeat(3) {
+            val before = alerts()
+            openSosAndPress { SystemClock.sleep(2_500L) }
+            val press = checkNotNull(SosCountdown.press)
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            SystemClock.sleep(700L)
+            val kids = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)?.component).flattenToString()
+            EscapeTestSupport.runShell(instrumentation, "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $kids")
+            val cancel = device.wait(Until.findObject(text(R.string.sos_cancel)), 3_000L)
+            val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
+            val left = (SosCountdown.state.value as? SosStateMachine.State.Counting)?.remainingMs ?: 0L
+            val sincePress = System.currentTimeMillis() - press.atMs
+            // Too late on a slow emulator is no answer, so it is done again.
+            val inTime = left > 300L
+            report("comingBack", "found=${at != null} left=$left sincePress=$sincePress measured=$inTime")
+            if (inTime) {
+                checkNotNull(at) { inFront("the countdown and its Cancel are there again") }
+                assertTrue("the same press", SosCountdown.press === press)
+                assertTrue("no new five seconds: $left left, $sincePress after the press", left + sincePress <= 6_000L)
+                device.click(at.x, at.y)
+            }
+            // The saved press would go out ten seconds after it.
+            SystemClock.sleep(14_000L)
+            device.pressHome()
+            if (inTime) {
+                assertEquals("no alert", before, alerts())
+                assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+                return
+            }
+            assertEquals("without a tap the alert goes out", before + 1, alerts())
+        }
+        throw AssertionError("not measured in three tries")
+    }
+
     private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
 
     @Test
