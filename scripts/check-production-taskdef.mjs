@@ -54,6 +54,8 @@ const REQUIRED_SECURITY = {
   EMAIL_PROVIDER: (v) => (v === 'ses' ? null : 'must be "ses": without a provider no reset, invite or deletion mail is sent'),
   EMAIL_FROM: (v) => (/@/.test(v) ? null : 'must be a sender address'),
   APP_PUBLIC_URL: (v) => (/^https:\/\/[a-z0-9.-]+(\/.*)?$/i.test(v) && !/localhost|127\.0\.0\.1/.test(v) ? null : 'must be the public https:// address that mailed links open'),
+  // Who may create an account (services/api/src/lib/signupList.ts). Left out, sign-up would be open to everyone.
+  SIGNUP_ALLOWED_SHA256: (v) => (/^(open|[0-9a-f]{64}(,[0-9a-f]{64}){0,99})$/.test(v) ? null : 'must be "open" or 1 to 100 SHA-256 digests of the allowed addresses, separated by commas'),
 };
 
 /** REDIS_URL may be plain (no credential) or a secret (it carries the AUTH token). Checked on its own below. */
@@ -612,6 +614,7 @@ function goodTask() {
           { name: 'EMAIL_PROVIDER', value: 'ses' },
           { name: 'EMAIL_FROM', value: 'no-reply@osratech.com' },
           { name: 'APP_PUBLIC_URL', value: 'https://app.osratech.com' },
+          { name: 'SIGNUP_ALLOWED_SHA256', value: `${'a'.repeat(64)},${'b'.repeat(64)}` },
           { name: 'APNS_KEY_ID', value: 'x' }, { name: 'APNS_TEAM_ID', value: 'x' }, { name: 'APNS_BUNDLE_ID', value: 'x' },
           { name: 'PLAY_PACKAGE_NAME', value: 'x' }, { name: 'PLAY_SERVICE_ACCOUNT_SECRET_NAME', value: 'x' },
           { name: 'PLAY_RTDN_AUDIENCE', value: 'x' }, { name: 'PLAY_RTDN_SERVICE_ACCOUNT_EMAIL', value: 'x' },
@@ -659,6 +662,9 @@ function selftest() {
     ['service secret missing', (t) => dropSecret(t, 'INTERNAL_HMAC_SECRET'), 'INTERNAL_HMAC_SECRET: missing'],
     ['secret from another region', (t) => { api(t).secrets[0].valueFrom = api(t).secrets[0].valueFrom.replace('eu-central-1', 'eu-north-1'); }, 'DATABASE_URL: its secret is not'],
     ['no mail provider', (t) => dropEnv(t, 'EMAIL_PROVIDER'), 'EMAIL_PROVIDER: missing'],
+    ['nobody said who may sign up', (t) => dropEnv(t, 'SIGNUP_ALLOWED_SHA256'), 'SIGNUP_ALLOWED_SHA256: missing'],
+    ['an address instead of its digest in the sign-up list', (t) => setEnv(t, 'SIGNUP_ALLOWED_SHA256', 'someone@example.test'), 'SIGNUP_ALLOWED_SHA256: must be "open" or'],
+    ['sign-up opened with a misspelt word', (t) => setEnv(t, 'SIGNUP_ALLOWED_SHA256', 'Open'), 'SIGNUP_ALLOWED_SHA256: must be "open" or'],
     ['links to localhost', (t) => setEnv(t, 'APP_PUBLIC_URL', 'http://localhost:3000'), 'APP_PUBLIC_URL: must be the public'],
     ['internet retry advertisement malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'true'), 'INTERNET_CONDITIONAL_RETRY_ADVERTISE: must be "0" or "1"'],
     ['internet retry reject-all malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'yes'), 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL: must be "0" or "1"'],
