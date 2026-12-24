@@ -346,7 +346,10 @@ Windows service does in D4.
    or Windows is refused even if the same key signed it.
 3. It holds the version, the build number, whether it is urgent, and the package's address, size and SHA-256. An equal or lower build is
    refused, and so is a manifest older than the newest one this Mac ever accepted. Its release time is its own number.
-4. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
+4. It ends 30 days after its release, and then no Mac updates any more. So it is signed again every 14 days, also without
+   a new version: by Claude on the maintainer's computer, as in ADR-0039 S1. If that was forgotten, the team's lookup
+   shows `expired_manifest` for the Macs (U5).
+5. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
 
 ### U2: One file is checked and installed
 
