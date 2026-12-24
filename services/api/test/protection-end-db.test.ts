@@ -71,13 +71,13 @@ describeDatabase("commands around the end of protection, on real Postgres", () =
   it("the five safe kinds are handed out once, in order, and nothing else is", async () => {
     const d = await device();
     const safe = ["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"];
-    for (const type of ["lock", ...safe, "rules_updated"]) await enqueueDeviceCommand(d.id, type);
+    for (const type of ["locate_now", ...safe, "rules_updated"]) await enqueueDeviceCommand(d.id, type);
     expect(types(await peekReleaseCommands(d.id))).toEqual(safe);
     expect(types(await claimReleaseCommands(d.id))).toEqual(safe);
     await later();
     expect(await claimReleaseCommands(d.id)).toEqual([]);
     const waiting = await prisma.deviceCommand.findMany({ where: { deviceId: d.id, status: "pending" } });
-    expect(types(waiting).sort()).toEqual(["lock", "rules_updated"]);
+    expect(types(waiting).sort()).toEqual(["locate_now", "rules_updated"]);
   });
 
   it("two reads at once never hand out the same Unlock twice", async () => {
@@ -102,7 +102,8 @@ describeDatabase("commands around the end of protection, on real Postgres", () =
     await enqueueDeviceCommand(d.id, "unlock");
     await expireCommandsBeforeNewStart(d.childId);
     await enqueueDeviceCommand(d.id, "lock");
-    expect(types(await claimPendingCommands(d.id, { ackCapable: true }))).toEqual(["unlock", "lock"]);
+    // The new Lock also ends the Unlock that nobody confirmed (#2024).
+    expect(types(await claimPendingCommands(d.id, { ackCapable: true }))).toEqual(["lock"]);
   });
 
   it("an Unlock handed out during the end is not offered again after a new Lock", async () => {
