@@ -3953,5 +3953,17 @@
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
-  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel."
+  "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "socialPreviewsFamilyTitle": "Vérifier les aperçus des messages entrants",
+  "socialPreviewsFamilyDesc": "Ce réglage s’applique à toute la famille. Choisissez ci-dessous les applications à vérifier pour cet enfant.",
+  "socialAppPreviewLabel": "Aperçus des messages entrants",
+  "socialPreviewWhatsappNote": "Couvre WhatsApp et WhatsApp Business.",
+  "socialPreviewsEarlierChoicesNote": "Activer cette option lance aussi la vérification dans les applications déjà choisies pour vos enfants.",
+  "socialPreviewActiveNote": "Vérifie uniquement les aperçus des messages entrants. La vérification des aperçus de messages exclut les messages envoyés, le contenu multimédia et les aperçus masqués par l’application de discussion.",
+  "socialPreviewMissingPermission": "L’accès aux notifications est désactivé sur le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
+  "socialPreviewNeedsStoreUpdate": "La version d’OSRA Kids installée sur le téléphone de votre enfant ne permet pas de vérifier les aperçus de messages. Une version plus récente est nécessaire sur ce téléphone.",
+  "socialMixedPhonesNotConfirmed": "Tous les téléphones n’ont pas encore confirmé leur statut.",
+  "socialPreviewsOwnerOnlyNote": "Seul le propriétaire de la famille peut modifier ce réglage.",
+  "socialPreviewsMasterConflict": "Ce réglage a été modifié. Vérifiez le dernier choix affiché et touchez à nouveau pour le modifier.",
+  "socialPreviewsConflictUnconfirmed": "Ce réglage a été modifié et le choix actuel n’a pas pu être chargé. Réessayez pour le vérifier avant toute modification."
 }

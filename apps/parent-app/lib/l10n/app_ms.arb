@@ -1813,5 +1813,17 @@
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
-  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa."
+  "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
+  "socialPreviewsFamilyTitle": "Semak pratonton mesej masuk",
+  "socialPreviewsFamilyDesc": "Tetapan ini terpakai kepada seluruh keluarga. Pilih apl yang hendak disemak untuk anak ini di bawah.",
+  "socialAppPreviewLabel": "Pratonton mesej masuk",
+  "socialPreviewWhatsappNote": "Merangkumi WhatsApp dan WhatsApp Business.",
+  "socialPreviewsEarlierChoicesNote": "Menghidupkan ini turut memulakan semakan dalam mana-mana apl yang sudah dipilih untuk anak-anak anda.",
+  "socialPreviewActiveNote": "Hanya menyemak pratonton mesej masuk. Semakan pratonton mesej tidak merangkumi mesej yang dihantar, kandungan media dan pratonton yang disembunyikan oleh apl sembang.",
+  "socialPreviewMissingPermission": "Akses pemberitahuan dimatikan pada telefon anak anda. Buka OSRA Kids pada telefon itu untuk membenarkannya.",
+  "socialPreviewNeedsStoreUpdate": "Versi OSRA Kids pada telefon anak anda tidak dapat menyemak pratonton mesej. Versi yang lebih baharu diperlukan pada telefon itu.",
+  "socialMixedPhonesNotConfirmed": "Belum semua telefon mengesahkan statusnya.",
+  "socialPreviewsOwnerOnlyNote": "Hanya pemilik keluarga boleh menukar tetapan ini.",
+  "socialPreviewsMasterConflict": "Tetapan ini telah berubah. Semak pilihan terkini dan ketik sekali lagi untuk menukarnya.",
+  "socialPreviewsConflictUnconfirmed": "Tetapan ini telah berubah, dan pilihan semasa tidak dapat dimuatkan. Cuba lagi untuk menyemaknya sebelum membuat perubahan."
 }

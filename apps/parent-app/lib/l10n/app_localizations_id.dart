@@ -6714,4 +6714,50 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String get socialPreviewsFamilyTitle => 'Periksa pratinjau pesan masuk';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'Pengaturan ini berlaku untuk seluruh keluarga. Pilih aplikasi yang ingin diperiksa untuk anak ini di bawah.';
+
+  @override
+  String get socialAppPreviewLabel => 'Pratinjau pesan masuk';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'Mencakup WhatsApp dan WhatsApp Business.';
+
+  @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Mengaktifkan ini juga memulai pemeriksaan di aplikasi apa pun yang sudah dipilih untuk anak-anak Anda.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'Hanya memeriksa pratinjau pesan masuk. Pemeriksaan pratinjau pesan tidak mencakup pesan terkirim, konten media, dan pratinjau yang disembunyikan aplikasi obrolan.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'Akses notifikasi nonaktif di ponsel anak Anda. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'Versi OSRA Kids di ponsel anak Anda tidak dapat memeriksa pratinjau pesan. Diperlukan versi yang lebih baru di ponsel tersebut.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'Belum semua ponsel mengonfirmasi statusnya.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'Hanya pemilik keluarga yang dapat mengubah pengaturan ini.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'Pengaturan ini telah berubah. Tinjau pilihan terbaru lalu ketuk lagi untuk mengubahnya.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'Pengaturan ini telah berubah, dan pilihan saat ini tidak dapat dimuat. Coba lagi untuk memeriksanya sebelum melakukan perubahan.';
 }

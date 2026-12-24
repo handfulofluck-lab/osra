@@ -6712,4 +6712,50 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuatkan tetapan carian semasa.';
+
+  @override
+  String get socialPreviewsFamilyTitle => 'Semak pratonton mesej masuk';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'Tetapan ini terpakai kepada seluruh keluarga. Pilih apl yang hendak disemak untuk anak ini di bawah.';
+
+  @override
+  String get socialAppPreviewLabel => 'Pratonton mesej masuk';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'Merangkumi WhatsApp dan WhatsApp Business.';
+
+  @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Menghidupkan ini turut memulakan semakan dalam mana-mana apl yang sudah dipilih untuk anak-anak anda.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'Hanya menyemak pratonton mesej masuk. Semakan pratonton mesej tidak merangkumi mesej yang dihantar, kandungan media dan pratonton yang disembunyikan oleh apl sembang.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'Akses pemberitahuan dimatikan pada telefon anak anda. Buka OSRA Kids pada telefon itu untuk membenarkannya.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'Versi OSRA Kids pada telefon anak anda tidak dapat menyemak pratonton mesej. Versi yang lebih baharu diperlukan pada telefon itu.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'Belum semua telefon mengesahkan statusnya.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'Hanya pemilik keluarga boleh menukar tetapan ini.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'Tetapan ini telah berubah. Semak pilihan terkini dan ketik sekali lagi untuk menukarnya.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'Tetapan ini telah berubah, dan pilihan semasa tidak dapat dimuatkan. Cuba lagi untuk menyemaknya sebelum membuat perubahan.';
 }

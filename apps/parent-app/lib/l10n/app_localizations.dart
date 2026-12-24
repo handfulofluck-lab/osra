@@ -10609,6 +10609,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
+
+  /// ADR-0076 (#1981): family switch title.
+  ///
+  /// In en, this message translates to:
+  /// **'Check incoming message previews'**
+  String get socialPreviewsFamilyTitle;
+
+  /// ADR-0076 (#1981): explanation under the family switch.
+  ///
+  /// In en, this message translates to:
+  /// **'This setting applies to the whole family. Choose which apps to check for this child below.'**
+  String get socialPreviewsFamilyDesc;
+
+  /// ADR-0076 (#1981): switch under one app.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming message previews'**
+  String get socialAppPreviewLabel;
+
+  /// ADR-0076 (#1981): note under the WhatsApp switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Covers WhatsApp and WhatsApp Business.'**
+  String get socialPreviewWhatsappNote;
+
+  /// ADR-0076 (#1981): shown to the owner under the limits while the family switch is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on also starts checks in any apps already chosen for your children.'**
+  String get socialPreviewsEarlierChoicesNote;
+
+  /// ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.'**
+  String get socialPreviewActiveNote;
+
+  /// ADR-0076 (#1981): a phone lacks notification access.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification access is off on your child\'s phone. Open OSRA Kids on that phone to allow it.'**
+  String get socialPreviewMissingPermission;
+
+  /// ADR-0076 (#1981): an older Play edition; never for Full.
+  ///
+  /// In en, this message translates to:
+  /// **'The OSRA Kids version on your child\'s phone can\'t check message previews. A newer version is needed on that phone.'**
+  String get socialPreviewNeedsStoreUpdate;
+
+  /// ADR-0076 (#1981): a phone has not reported, or its report is old.
+  ///
+  /// In en, this message translates to:
+  /// **'Not every phone has confirmed its status yet.'**
+  String get socialMixedPhonesNotConfirmed;
+
+  /// ADR-0076 (#1981): shown to a co-parent or guardian.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the family owner can change this setting.'**
+  String get socialPreviewsOwnerOnlyNote;
+
+  /// ADR-0076 (#1981): another adult changed a preview switch; nothing was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'This setting changed. Review the latest choice and tap again to change it.'**
+  String get socialPreviewsMasterConflict;
+
+  /// ADR-0076 (#1981): as socialPreviewsMasterConflict, when the reload failed.
+  ///
+  /// In en, this message translates to:
+  /// **'This setting changed, and the current choice couldn\'t be loaded. Retry to check it before making changes.'**
+  String get socialPreviewsConflictUnconfirmed;
 }
 
 class _AppLocalizationsDelegate

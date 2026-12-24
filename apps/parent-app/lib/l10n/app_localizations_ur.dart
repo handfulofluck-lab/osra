@@ -6713,4 +6713,51 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get socialPreviewsFamilyTitle =>
+      'آنے والے پیغامات کے پیش نظارے چیک کریں';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'یہ ترتیب پورے خاندان پر لاگو ہوتی ہے۔ نیچے منتخب کریں کہ اس بچے کے لیے کون سی ایپس چیک کی جائیں۔';
+
+  @override
+  String get socialAppPreviewLabel => 'آنے والے پیغامات کے پیش نظارے';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'WhatsApp اور WhatsApp Business شامل ہیں۔';
+
+  @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'اسے آن کرنے سے ان ایپس میں بھی جانچ شروع ہو جائے گی جو آپ کے بچوں کے لیے پہلے ہی منتخب ہیں۔';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'صرف آنے والے پیغامات کے پیش نظارے چیک کیے جاتے ہیں۔ بھیجے گئے پیغامات، میڈیا کا مواد اور وہ پیش نظارے جو چیٹ ایپ چھپاتی ہے، پیغام کے پیش نظارے کی جانچ میں شامل نہیں۔';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'آپ کے بچے کے فون پر اطلاعات تک رسائی بند ہے۔ اجازت دینے کے لیے اس فون پر OSRA Kids کھولیں۔';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'آپ کے بچے کے فون پر OSRA Kids کا ورژن پیغامات کے پیش نظارے چیک نہیں کر سکتا۔ اس فون پر نیا ورژن درکار ہے۔';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'کچھ فونز نے ابھی اپنی صورتحال کی تصدیق نہیں کی۔';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'صرف خاندان کا مالک ہی یہ ترتیب تبدیل کر سکتا ہے۔';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'یہ ترتیب بدل گئی ہے۔ تازہ ترین انتخاب دیکھیں اور اسے تبدیل کرنے کے لیے دوبارہ ٹیپ کریں۔';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'یہ ترتیب بدل گئی ہے اور موجودہ انتخاب لوڈ نہیں ہو سکا۔ تبدیلی کرنے سے پہلے اسے دیکھنے کے لیے دوبارہ کوشش کریں۔';
 }

@@ -4505,5 +4505,53 @@
   "setupMonitoringInAppSearchLoadFailed": "Could not load the current search setting.",
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
+  },
+  "socialPreviewsFamilyTitle": "Check incoming message previews",
+  "@socialPreviewsFamilyTitle": {
+    "description": "ADR-0076 (#1981): family switch title."
+  },
+  "socialPreviewsFamilyDesc": "This setting applies to the whole family. Choose which apps to check for this child below.",
+  "@socialPreviewsFamilyDesc": {
+    "description": "ADR-0076 (#1981): explanation under the family switch."
+  },
+  "socialAppPreviewLabel": "Incoming message previews",
+  "@socialAppPreviewLabel": {
+    "description": "ADR-0076 (#1981): switch under one app."
+  },
+  "socialPreviewWhatsappNote": "Covers WhatsApp and WhatsApp Business.",
+  "@socialPreviewWhatsappNote": {
+    "description": "ADR-0076 (#1981): note under the WhatsApp switch."
+  },
+  "socialPreviewsEarlierChoicesNote": "Turning this on also starts checks in any apps already chosen for your children.",
+  "@socialPreviewsEarlierChoicesNote": {
+    "description": "ADR-0076 (#1981): shown to the owner under the limits while the family switch is off."
+  },
+  "socialPreviewActiveNote": "Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.",
+  "@socialPreviewActiveNote": {
+    "description": "ADR-0076 (#1981): what preview checking leaves out, shown under the family switch in every state."
+  },
+  "socialPreviewMissingPermission": "Notification access is off on your child's phone. Open OSRA Kids on that phone to allow it.",
+  "@socialPreviewMissingPermission": {
+    "description": "ADR-0076 (#1981): a phone lacks notification access."
+  },
+  "socialPreviewNeedsStoreUpdate": "The OSRA Kids version on your child's phone can't check message previews. A newer version is needed on that phone.",
+  "@socialPreviewNeedsStoreUpdate": {
+    "description": "ADR-0076 (#1981): an older Play edition; never for Full."
+  },
+  "socialMixedPhonesNotConfirmed": "Not every phone has confirmed its status yet.",
+  "@socialMixedPhonesNotConfirmed": {
+    "description": "ADR-0076 (#1981): a phone has not reported, or its report is old."
+  },
+  "socialPreviewsOwnerOnlyNote": "Only the family owner can change this setting.",
+  "@socialPreviewsOwnerOnlyNote": {
+    "description": "ADR-0076 (#1981): shown to a co-parent or guardian."
+  },
+  "socialPreviewsMasterConflict": "This setting changed. Review the latest choice and tap again to change it.",
+  "@socialPreviewsMasterConflict": {
+    "description": "ADR-0076 (#1981): another adult changed a preview switch; nothing was saved."
+  },
+  "socialPreviewsConflictUnconfirmed": "This setting changed, and the current choice couldn't be loaded. Retry to check it before making changes.",
+  "@socialPreviewsConflictUnconfirmed": {
+    "description": "ADR-0076 (#1981): as socialPreviewsMasterConflict, when the reload failed."
   }
 }

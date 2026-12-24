@@ -6649,4 +6649,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Could not load the current search setting.';
+
+  @override
+  String get socialPreviewsFamilyTitle => 'Check incoming message previews';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'This setting applies to the whole family. Choose which apps to check for this child below.';
+
+  @override
+  String get socialAppPreviewLabel => 'Incoming message previews';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'Covers WhatsApp and WhatsApp Business.';
+
+  @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Turning this on also starts checks in any apps already chosen for your children.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'Checks incoming message previews only. Message preview checking excludes sent messages, media content, and previews the chat app hides.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'Notification access is off on your child\'s phone. Open OSRA Kids on that phone to allow it.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'The OSRA Kids version on your child\'s phone can\'t check message previews. A newer version is needed on that phone.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'Not every phone has confirmed its status yet.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'Only the family owner can change this setting.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'This setting changed. Review the latest choice and tap again to change it.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'This setting changed, and the current choice couldn\'t be loaded. Retry to check it before making changes.';
 }

@@ -6696,4 +6696,51 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Mevcut arama ayarı yüklenemedi.';
+
+  @override
+  String get socialPreviewsFamilyTitle =>
+      'Gelen mesaj önizlemelerini kontrol et';
+
+  @override
+  String get socialPreviewsFamilyDesc =>
+      'Bu ayar tüm aile için geçerlidir. Bu çocuk için hangi uygulamaların kontrol edileceğini aşağıdan seçin.';
+
+  @override
+  String get socialAppPreviewLabel => 'Gelen mesaj önizlemeleri';
+
+  @override
+  String get socialPreviewWhatsappNote =>
+      'WhatsApp ve WhatsApp Business’ı kapsar.';
+
+  @override
+  String get socialPreviewsEarlierChoicesNote =>
+      'Bunu açtığınızda, çocuklarınız için daha önce seçilmiş uygulamalarda da kontrol başlar.';
+
+  @override
+  String get socialPreviewActiveNote =>
+      'Yalnızca gelen mesaj önizlemelerini kontrol eder. Mesaj önizleme kontrolü; gönderilen mesajları, medya içeriğini ve sohbet uygulamasının gizlediği önizlemeleri kapsamaz.';
+
+  @override
+  String get socialPreviewMissingPermission =>
+      'Çocuğunuzun telefonunda bildirim erişimi kapalı. İzin vermek için o telefonda OSRA Kids’i açın.';
+
+  @override
+  String get socialPreviewNeedsStoreUpdate =>
+      'Çocuğunuzun telefonundaki OSRA Kids sürümü mesaj önizlemelerini kontrol edemiyor. O telefonda daha yeni bir sürüm gerekiyor.';
+
+  @override
+  String get socialMixedPhonesNotConfirmed =>
+      'Bazı telefonlar durumunu henüz doğrulamadı.';
+
+  @override
+  String get socialPreviewsOwnerOnlyNote =>
+      'Bu ayarı yalnızca aile sahibi değiştirebilir.';
+
+  @override
+  String get socialPreviewsMasterConflict =>
+      'Bu ayar değişti. En son seçimi inceleyin ve değiştirmek için yeniden dokunun.';
+
+  @override
+  String get socialPreviewsConflictUnconfirmed =>
+      'Bu ayar değişti ve geçerli seçim yüklenemedi. Değişiklik yapmadan önce kontrol etmek için tekrar deneyin.';
 }
