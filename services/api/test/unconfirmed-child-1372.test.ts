@@ -35,7 +35,7 @@ describe("the date a new child gets", () => {
     const app = await buildApp(familyRoutes, "/v1/family");
     prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [] });
     prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", ...family });
-    prismaMock.child.create.mockResolvedValue({ id: "child-1" });
+    prismaMock.child.create.mockResolvedValue({ id: "child-1", consentDueAt: DUE });
     prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-1" });
     const res = await app.inject({
       method: "POST", url: "/v1/family/children", headers: authHeader(app),
@@ -43,6 +43,7 @@ describe("the date a new child gets", () => {
     });
     await app.close();
     expect(res.statusCode).toBe(201);
+    expect(res.json().child).toEqual({ id: "child-1" }); // the date is the server's own
     return prismaMock.child.create.mock.calls[0][0].data.consentDueAt;
   }
 

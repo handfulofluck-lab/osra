@@ -2,7 +2,8 @@ import type { Prisma, UsChildConsent } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { ageGroup } from "./childAge.js";
-import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { checkActiveConsent } from "./consent.js";
+import { enqueueDeviceCommand, expireCommandsBeforeNewStart } from "./deviceCommands.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { usConsentNoticeEmail } from "./email/usConsentEmails.js";
 import {
@@ -187,6 +188,8 @@ export async function completeUsConsents(familyId?: string, limit = 100): Promis
 }
 
 async function completeOne(id: string, childId: string, chargeId: string): Promise<boolean> {
+  // A new start never brings an old Lock or Pause back.
+  if (!(await checkActiveConsent(childId)).active) await expireCommandsBeforeNewStart(childId);
   const now = new Date();
   const done = await prisma.$transaction(async (tx) => {
     // The lock the 30-day deletion (#1372) and a withdrawal take too. If the child is gone, nothing is stored.
@@ -196,6 +199,7 @@ async function completeOne(id: string, childId: string, chargeId: string): Promi
       tx.usChildConsent.findUnique({ where: { id } }),
     ]);
     if (!child || !row?.agreedAt || row.withdrawnAt || row.confirmedAt) return null;
+    const startsNow = !(await checkActiveConsent(childId, undefined, tx)).active;
     const consent = await tx.consentRecord.create({
       data: {
         childId,
@@ -208,7 +212,7 @@ async function completeOne(id: string, childId: string, chargeId: string): Promi
     await tx.usChildConsent.update({ where: { id }, data: { confirmedAt: now, chargeId, consentRecordId: consent.id } });
     await tx.child.update({
       where: { id: childId },
-      data: { consentDueAt: null, protectionEndConfirmedAt: null, protectionEndConfirmedBy: null },
+      data: { consentDueAt: null, protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, ...(startsNow ? { protectionRestartedAt: now } : {}) },
     });
     await tx.ruleSet.updateMany({ where: { childId }, data: { rulesVersion: { increment: 1 } } });
     return child;
