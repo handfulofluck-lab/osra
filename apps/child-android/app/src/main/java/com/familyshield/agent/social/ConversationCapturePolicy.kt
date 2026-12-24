@@ -426,7 +426,6 @@ internal object ConversationCapturePolicy {
                     (windowGeneration == null || link.windowGeneration == null || link.windowGeneration == windowGeneration)
                 if (withinBridge) {
                     val bridgedKey = link!!.namedKey
-                    borrowedNamedBucket = true
                     val priorViewport = winKey?.let { activeViewportByWindow[it] }?.takeIf { it.bucketKey == bridgedKey }
                     viewportUpdate = ActiveWindowViewport(
                         bucketKey = bridgedKey,

@@ -368,4 +368,32 @@ class UnnamedWindowContinuity1721Test {
         assertEquals(listOf("msg C"), namedNew.map { it.text })
         assertEquals("Telegram Peer", namedNew.single().contact)
     }
+
+    @Test
+    fun `same-generation 5 s bridge preserves main behavior when header blinks and returns (#1721)`() {
+        // Mutant: setting borrowedNamedBucket = true inside `withinBridge` forks to an anonymous
+        // bucket and drops activeNamedByWindow, causing the returning named read to emit line C twice.
+        var nowMs = 7_000_000L
+        var monoMs = 70_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(clock = { nowMs }, monotonicClock = { monoMs })
+
+        val base = outgoingBubble("line B", "r1", windowId = 42) + neutralBubble("line A", "r2", windowId = 42)
+        val namedBase = listOf(header("Peer One", windowId = 42)) + base
+        assertEquals(listOf("line B", "line A"), tracker.newCaptures("whatsapp", namedBase, windowGeneration = 1L).map { it.text })
+
+        // Header disappears for 2 s with NO window-state change (same generation=1) and a new line arrives:
+        // emitted once with contact=null and recorded in the same named chat bucket (same as main).
+        nowMs += 2_000L
+        monoMs += 2_000L
+        val withNewLine = base + neutralBubble("line C", "r3", windowId = 42)
+        val duringBlink = tracker.newCaptures("whatsapp", withNewLine, windowGeneration = 1L)
+        assertEquals(listOf("line C"), duringBlink.map { it.text })
+        assertNull(duringBlink.single().contact)
+
+        // Header returns 1 s later on the same open chat: line C was already sent once, so nothing is re-sent.
+        nowMs += 1_000L
+        monoMs += 1_000L
+        val namedReturn = listOf(header("Peer One", windowId = 42)) + withNewLine
+        assertEquals(emptyList<String>(), tracker.newCaptures("whatsapp", namedReturn, windowGeneration = 1L).map { it.text })
+    }
 }
