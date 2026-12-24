@@ -55,11 +55,6 @@ on:
         required: false
         default: ""
         type: string
-      play_staging_apk:
-        description: "Only build the shrunk Play release APK for the staging server (phone tests, never for the store)"
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
   group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
@@ -74,7 +69,7 @@ permissions:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && !inputs.play_staging_apk)
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -407,7 +402,7 @@ jobs:
     # and paired Child Home setup/re-pair PIN gate AY01).
     # Runs in parallel with `child-android` so emulator boot never delays `publish-staging`,
     # and inherits the workflow's path filter + weekly Monday 02:11 cron (#613 guardrails).
-    if: github.event_name != 'workflow_dispatch' || (inputs.version_code == '' && !inputs.play_staging_apk)
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -487,57 +482,6 @@ jobs:
               print(f"::error::Expected >={min_tests} executed instrumentation tests with 0 failures, 0 errors, and 0 skipped")
               sys.exit(1)
           PY
-
-  # The store bundle talks to the live server only, and the debug APK is not shrunk. A phone test of what Play
-  # users get needs this third build: the Play flavour, release, shrunk by R8, against the staging server.
-  # No secret reaches this job: the runner's throwaway debug key signs it, and without the Firebase config
-  # commands arrive by polling. It is an artifact only and can't be uploaded to Play.
-  play-staging-apk:
-    if: github.event_name == 'workflow_dispatch' && inputs.play_staging_apk && inputs.version_code == ''
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/child-android
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-      - name: Build the Play release APK for staging
-        env:
-          OSRA_API_BASE: https://api.staging.osratech.com
-          OSRA_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assemblePlayRelease --console=plain
-      - name: Check it and print its receipt
-        run: |
-          APK=app/build/outputs/apk/play/release/app-play-release.apk
-          [ -f "$APK" ] || { echo "::error::$APK is missing"; exit 1; }
-          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          BADGING=$("$TOOLS/aapt2" dump badging "$APK")
-          grep -q "package: name='com.osratech.child' versionCode='${{ github.run_number }}'" <<<"$BADGING" || { echo "::error::wrong package or build number"; exit 1; }
-          if grep -q "application-debuggable" <<<"$BADGING"; then echo "::error::this APK is debuggable"; exit 1; fi
-          grep -q 'https://api.staging.osratech.com' app/build/generated/source/buildConfig/play/release/com/familyshield/agent/BuildConfig.java \
-            || { echo "::error::this APK is not built for staging"; exit 1; }
-          [ -s app/build/outputs/mapping/playRelease/mapping.txt ] || { echo "::error::no R8 mapping, so the APK is not shrunk"; exit 1; }
-          SIGNER=$("$TOOLS/apksigner" verify --print-certs "$APK")
-          OUT=osra-child-${{ github.run_number }}-play-release-staging-test.apk
-          mv "$APK" "$OUT"
-          {
-            echo "commit $GITHUB_SHA"
-            grep -E "^(package|targetSdkVersion|sdkVersion|minSdkVersion)" <<<"$BADGING"
-            grep "SHA-256" <<<"$SIGNER"
-            sha256sum "$OUT"
-          } | tee receipt.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: child-android-play-release-staging-test
-          path: |
-            apps/child-android/osra-child-*-play-release-staging-test.apk
-            apps/child-android/receipt.txt
-          retention-days: 14
-          if-no-files-found: error
 
   publish-hold:
     # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
