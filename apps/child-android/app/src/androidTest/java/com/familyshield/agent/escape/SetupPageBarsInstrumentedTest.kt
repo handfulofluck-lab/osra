@@ -96,6 +96,8 @@ class SetupPageBarsInstrumentedTest {
     @Test
     fun setupPagePictures() {
         runBlocking { entry.agentSettings().clearPairing() }
+        EscapeTestSupport.runShell(instrumentation, "settings put global hide_error_dialogs 1")
+        EscapeTestSupport.runShell(instrumentation, "am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
         try {
             for (night in listOf(false, true)) for (tag in listOf("en", "ar")) {
                 EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
@@ -120,6 +122,7 @@ class SetupPageBarsInstrumentedTest {
     }
 
     private fun barsTakeThePageColour(night: Boolean) {
+        EscapeTestSupport.runShell(instrumentation, "settings put global hide_error_dialogs 1")
         EscapeTestSupport.runShell(instrumentation, "cmd uimode night ${if (night) "yes" else "no"}")
         device.pressHome()
         device.waitForIdle()
@@ -143,6 +146,8 @@ class SetupPageBarsInstrumentedTest {
                     .first { it.text.toString() == targetContext.getString(R.string.pin_gate_continue) }.performClick()
             }
         }
+        Thread.sleep(3_000)
+        picture("settings-before-${if (night) "dark" else "light"}")
         reach(targetContext.getString(R.string.status_paired_title))
         picture("settings-${if (night) "dark" else "light"}")
         checkBars("parent settings", pairing, light = true)
