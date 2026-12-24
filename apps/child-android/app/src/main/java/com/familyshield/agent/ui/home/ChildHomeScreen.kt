@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -62,7 +61,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
@@ -605,15 +606,16 @@ private fun TodayTabContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(spaces.md),
                 ) {
+                    val showCaption = ringCaptionFits(copy.ringUnit)
                     TimeLeftRing(
                         fraction = copy.ringFraction,
                         number = copy.ringNumber,
-                        unit = copy.ringUnit,
+                        unit = copy.ringUnit.takeIf { showCaption },
                         description = copy.timeLeftHeadline,
                         warning = !copy.windDownBanner.isNullOrBlank(),
                     )
-                    // Above 1.3x text the caption leaves the ring, so the sentence says what the number means.
-                    if (!ChildHomePolicy.shouldShowRingCaption(LocalDensity.current.fontScale)) {
+                    // Without the caption in the ring, the sentence under it says what the number means.
+                    if (!showCaption) {
                         Text(
                             text = copy.timeLeftHeadline,
                             modifier = Modifier.clearAndSetSemantics {},
@@ -1123,11 +1125,28 @@ private fun CallParentPill(label: String, shape: RoundedCornerShape, onClick: ()
     }
 }
 
+/** Whether "min left" fits on one line inside the ring: the longest one, Arabic, does so only up to about 1.1x text. */
+@Composable
+private fun ringCaptionFits(unit: String): Boolean {
+    val density = LocalDensity.current
+    val style = ringCaptionStyle()
+    val measurer = rememberTextMeasurer()
+    val widthPx = remember(unit, density, style, measurer) {
+        measurer.measure(AnnotatedString(unit), style = style, softWrap = false, maxLines = 1).size.width
+    }
+    return unit.isNotBlank() &&
+        ChildHomePolicy.shouldShowRingCaption(density.fontScale) &&
+        ChildHomePolicy.ringCaptionFits(widthPx / density.density)
+}
+
+@Composable
+private fun ringCaptionStyle() = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified)
+
 @Composable
 private fun TimeLeftRing(
     fraction: Float,
     number: String,
-    unit: String,
+    unit: String?,
     description: String,
     warning: Boolean,
 ) {
@@ -1168,11 +1187,10 @@ private fun TimeLeftRing(
                 maxLines = 1,
                 softWrap = false,
             )
-            if (ChildHomePolicy.shouldShowRingCaption(fontScale) && unit.isNotBlank()) {
+            if (unit != null) {
                 Text(
                     text = unit,
-                    modifier = Modifier.widthIn(max = 116.dp),
-                    style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Unspecified),
+                    style = ringCaptionStyle(),
                     color = palette.muted,
                     maxLines = 1,
                 )

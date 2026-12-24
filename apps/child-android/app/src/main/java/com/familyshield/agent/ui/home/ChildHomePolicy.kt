@@ -91,6 +91,12 @@ object ChildHomePolicy {
     /** True when the ring's unit caption fits inside the ring without colliding with the number or stroke. */
     fun shouldShowRingCaption(fontScale: Float): Boolean = fontScale <= RING_CAPTION_MAX_FONT_SCALE
 
+    /** Room for the caption, which sits lower than the number, where the ring is narrower. */
+    private const val RING_CAPTION_WIDTH_DP = 110f
+
+    /** True when a caption this wide stays clear of the ring's stroke on one line. */
+    fun ringCaptionFits(widthDp: Float): Boolean = widthDp <= RING_CAPTION_WIDTH_DP
+
     /**
      * The size of the number inside the ring. It is as big as the design allows (48 sp), and smaller when more
      * digits or larger text would run past the ring: a clipped "1380" reads "138", which is a wrong answer.

@@ -15,6 +15,7 @@ import java.io.File
  * - M3: send from an amount tile again -> `only the Send button sends a request` fails.
  * - M4: move SOS below Parent settings, or shrink it -> `SOS keeps its place and size` fails.
  * - M5: stop reading the routine sentence to TalkBack -> `the picture signs still say the whole sentence` fails.
+ * - M6: show the caption at any width, or drop the sentence that replaces it -> `the child always reads that ...` fails.
  */
 class KidsHomeEasierTest {
 
@@ -70,6 +71,15 @@ class KidsHomeEasierTest {
         assertTrue(today.contains("description = copy.nextRoutineLine"))
         assertTrue(today.contains("description = copy.timeLeftHeadline"))
         assertTrue(screen.contains("modifier.clearAndSetSemantics { contentDescription = description }"))
+    }
+
+    @Test
+    fun `the child always reads that the minutes are what is left`() {
+        assertTrue(ChildHomePolicy.ringCaptionFits(110f))
+        assertFalse("runs into the ring", ChildHomePolicy.ringCaptionFits(110.1f))
+        assertTrue(screen.functionBody("private fun ringCaptionFits(").contains("ChildHomePolicy.ringCaptionFits(widthPx / density.density)"))
+        val instead = screen.substringAfter("if (!showCaption) {").substringBefore("color =")
+        assertTrue("no caption, then the sentence", instead.contains("text = copy.timeLeftHeadline"))
     }
 
     @Test

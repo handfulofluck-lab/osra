@@ -7,5 +7,6 @@
   its 48 dp height, its full width and its place under the cards.
 - Asking for time: pick +15 min, +30 min or +1 h, see what the parents will read, then press one Send button. Before,
   touching an amount sent it at once. After sending, three steps show sent, waiting and answer.
-- No new words: every string already existed in all seven languages. TalkBack still reads the full sentences.
+- In Arabic the ring now says that the minutes are what is left («المتبقي بالدقائق»). Where the caption doesn't fit inside the
+  ring, the sentence under it says so. No other words changed. TalkBack still reads the full sentences.
 - Not yet seen on a phone.
