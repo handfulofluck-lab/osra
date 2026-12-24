@@ -186,7 +186,6 @@ fr | 320-200 | create-account | shortened | Nom de la famille
 fr | 320-200 | family | wordBroken | Nadia Rahman
 fr | 320-200 | family | wordBroken | coparent · Alertes, Localisation, Social
 fr | 320-200 | family.invite-dialog | wordBroken | Localisation
-fr | 320-200 | home | shortened | Afficher sur la carte
 fr | 320-200 | home.alerts-tab | shortened | Demande d’installation d’application
 fr | 320-200 | home.alerts-tab | shortened | Limite quotidienne atteinte
 fr | 320-200 | home.alerts-tab | shortened | Maya demande à utiliser roblox
@@ -197,10 +196,7 @@ fr | 320-200 | home.alerts-tab | shortened | Service d’aide ou d’urgence con
 fr | 320-200 | home.alerts-tab | shortened | Tentative d’accès à un site bloqué
 fr | 320-200 | home.family-tab | wordBroken | Nadia Rahman
 fr | 320-200 | home.family-tab | wordBroken | coparent · Alertes, Localisation, Social
-fr | 320-200 | home.phone-not-paired | shortened | Afficher sur la carte
-fr | 320-200 | home.reset-request | shortened | Afficher sur la carte
 fr | 320-200 | home.settings-tab | wordBroken | Confidentialité et données
-fr | 320-200 | home.time-zone-question | shortened | Afficher sur la carte
 fr | 320-200 | map | shortened | Adresse non disponible
 fr | 320-200 | map | wordBroken | Plus tôt aujourd’hui
 fr | 320-200 | map.add-place-dialog | wordBroken | Ajouter une zone géographique
@@ -452,7 +448,6 @@ ms | 320-200 | child.social-tab | wordBroken | Tidak membimbangkan
 ms | 320-200 | child.wind-down-dialog | wordBroken | Persediaan tidur
 ms | 320-200 | create-account | boxTooSmall | Amerika Syarikat
 ms | 320-200 | family | wordBroken | Nadia Rahman
-ms | 320-200 | home | shortened | Tunjukkan pada peta
 ms | 320-200 | home.alerts-tab | shortened | Apl baharu digunakan buat kali pertama
 ms | 320-200 | home.alerts-tab | shortened | Cubaan mengakses laman disekat
 ms | 320-200 | home.alerts-tab | shortened | Kemas kini OSRA Kids tidak dipasang
@@ -462,10 +457,7 @@ ms | 320-200 | home.alerts-tab | shortened | Perkhidmatan bantuan atau krisis di
 ms | 320-200 | home.alerts-tab | shortened | Permintaan pemasangan apl
 ms | 320-200 | home.alerts-tab | wordBroken | # mesej membimbangkan di WhatsApp
 ms | 320-200 | home.family-tab | wordBroken | Nadia Rahman
-ms | 320-200 | home.phone-not-paired | shortened | Tunjukkan pada peta
-ms | 320-200 | home.reset-request | shortened | Tunjukkan pada peta
 ms | 320-200 | home.settings-tab | wordBroken | Pemberitahuan amaran
-ms | 320-200 | home.time-zone-question | shortened | Tunjukkan pada peta
 ms | 320-200 | map | shortened | Alamat tidak tersedia
 ms | 320-200 | mfa-recovery-codes.leave-dialog | wordBroken | Keluar tanpa menyimpan?
 ms | 320-200 | mfa-reset-approve.decline-dialog | wordBroken | Tolak permintaan ini?
