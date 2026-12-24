@@ -36,6 +36,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  sed -n '/started: anotherAppEndsTheWait/,/\(finished\|failed\): anotherAppEndsTheWait/p' log.txt | grep -E 'START u0.*(EmergencyDialer|deskclock|LockActivity)|on_resume_called.*(DeskClock|LockActivity)|Displayed.*deskclock' | cut -c1-170 | sed 's/^/STEP /'
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
