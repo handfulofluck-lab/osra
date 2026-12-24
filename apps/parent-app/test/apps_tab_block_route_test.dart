@@ -18,7 +18,7 @@ void main() {
   Map<String, dynamic> familyWithDevices(List<Map<String, dynamic>> devices) => {
         'family': {'id': 'fam-1', 'name': 'Family', 'utcOffsetMinutes': 240},
         'children': [
-          {'id': 'child-1', 'displayName': 'Omar', 'birthYear': 2015},
+          {'id': 'child-1', 'displayName': 'Omar', 'birthDate': '2015-06-15'},
         ],
         'devices': devices,
         'summary': [],

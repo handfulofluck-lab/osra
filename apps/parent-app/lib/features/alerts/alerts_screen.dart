@@ -447,6 +447,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
                       childName: childName,
+                      viewerIsOwner: dialogRef
+                              .watch(familyProvider)
+                              .valueOrNull
+                              ?.parent
+                              .role ==
+                          'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     return Text(localizedBody);
