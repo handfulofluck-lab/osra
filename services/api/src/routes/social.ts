@@ -19,6 +19,7 @@ import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
   EDITION_UNCONFIRMED,
@@ -203,14 +204,14 @@ function analyzeModelSnapshot(data: unknown): FlagTimeSnapshot | undefined {
  * point a): a call that reached the engine and timed out after five seconds was still paid for, and for a
  * cost floor under-counting is the unsafe direction.
  */
-async function analyzeWithAi(text: string, childAge?: number): Promise<ScanAnalysis> {
+async function analyzeWithAi(text: string): Promise<ScanAnalysis> {
   const base = process.env.AI_ENGINE_URL;
   if (!base) return { verdict: null, attempted: false };
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context: "message", ...(childAge !== undefined ? { child_age: childAge } : {}) }),
+      body: JSON.stringify({ text, context: "message" }),
       signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     });
     if (!res.ok) return { verdict: null, attempted: true };
@@ -365,7 +366,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
-      family: { select: { timezone: true, ...(allChildren && { region: true }) } },
+      family: { select: { timezone: true, region: true, timezoneSource: true } },
       ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
     },
   });
@@ -376,6 +377,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
+  // final, so the phone deletes the queued text instead of retrying it.
+  if (!chatCheckAvailability(child.family).available) {
+    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
   // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
@@ -403,9 +409,6 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const refusedBefore = await previewRefusal();
   if (refusedBefore) return previewRefused(refusedBefore, childId);
 
-  const childAge = typeof (child as { birthYear?: number }).birthYear === "number"
-    ? new Date().getFullYear() - (child as { birthYear: number }).birthYear
-    : undefined;
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
   const timeZone = child.family?.timezone ?? "UTC";
@@ -421,7 +424,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
   const ai = qa && reservation?.allowed !== false ? await analyzeStagingFixture(text, qa, batchDeadline)
     : stagingOrInvalidBroadFlag ? { verdict: null, attempted: false }
-      : await analyzeWithAi(text, childAge);
+      : await analyzeWithAi(text);
   const local = localKeywordCheck(text);
   // Union, not "model wins" (Antigravity, #938 B3): when both flag, the concern types are merged and the
   // higher severity stands. The earlier short-circuit kept the model's verdict whole, so a mixed message
@@ -886,7 +889,7 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
-      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
+      child?: { id?: string; familyId?: string } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({
@@ -971,7 +974,6 @@ export async function socialRoutes(app: FastifyInstance) {
         path: event.path,
         severity: event.severity,
         origin: event.origin,
-        childBirthYear: event.child?.birthYear,
         resetExportedBatch: !verdictUnchanged,
       });
     }

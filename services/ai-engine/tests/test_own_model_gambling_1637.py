@@ -133,3 +133,68 @@ def test_eight_class_reply_passes_the_receipt_check_end_to_end(armed_env, monkey
     assert english["flagged_categories"] == (["gambling"] if flagged else [])
     turkish = run(TURKISH_TEXT)
     assert turkish["model"] == "v9" and set(turkish["categories"]) == set(svc.LABELS)
+
+
+def test_gambling_in_a_later_part_of_a_long_text_is_found():
+    # Mutant: leaving the seven labels in `score_in_parts` refuses every reply of an eight-class checkpoint.
+    def run(parts):
+        return [[0.01] * 7 + [0.9 if 200 in part else 0.02] for part in parts]
+
+    whole = list(range(300))
+    parts = svc.split_parts(whole, [whole[start:start + 30] for start in range(0, 300, 30)], 126, 40)
+    scores = svc.score_in_parts(parts, run, labels=svc.LABELS_WITH_GAMBLING)
+    assert tuple(scores) == svc.LABELS_WITH_GAMBLING
+    assert (scores["gambling"], scores["hate_speech"]) == (0.9, 0.01)
+    with pytest.raises(svc.AdapterUnavailable):
+        svc.score_in_parts(parts, run)
+
+
+def test_a_partly_read_eight_class_text_says_so_and_keeps_gambling(tmp_path):
+    # Mutant: losing the part counts or the eighth class when the registry rebuilds the scores.
+    cfg = svc.load_serving_config(_write_mixed_config(tmp_path), expected_sha256=None)
+    read = svc.PartScores(_zero_probs(gambling=0.75), parts_read=3, parts_total=9)
+    registry = svc.OwnModelRegistry(
+        config=cfg, models={"v11": svc.LoadedModel("v11", "osra-own-v11", "c" * 64, lambda _t: read)})
+    _, _, probs, flagged, _ = registry.score("anything", "en")
+    assert flagged == ("gambling",) and tuple(probs) == svc.LABELS_WITH_GAMBLING
+    assert (probs.parts_read, probs.parts_total) == (3, 9)
+
+
+def test_the_loader_hands_its_eight_classes_to_the_part_reader(tmp_path, monkeypatch):
+    # Mutant: calling `score_in_parts` without `labels` in `load_hf_cpu_model` makes every eight-class answer fail.
+    import contextlib
+    import sys
+    import types
+
+    class Rows(list):
+        cpu = lambda self: self  # noqa: E731
+        tolist = lambda self: list(self)  # noqa: E731
+
+    class Tokenizer:
+        pad_token_id = 1
+        num_special_tokens_to_add = staticmethod(lambda pair: 2)
+        build_inputs_with_special_tokens = staticmethod(lambda part: [0, *part, 2])
+
+        def __call__(self, text, **_):
+            return {"input_ids": [10 + len(word) for word in text.split()]}
+
+    class Model:
+        eval = staticmethod(lambda: None)
+
+        def __call__(self, input_ids, attention_mask):
+            return types.SimpleNamespace(logits=[[0.01] * 7 + [0.9 if 19 in row else 0.02] for row in input_ids])
+
+    torch = types.SimpleNamespace(
+        set_num_threads=lambda _n: None, no_grad=contextlib.nullcontext, long=None, sigmoid=Rows,
+        tensor=lambda rows, dtype: rows)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(
+        AutoTokenizer=types.SimpleNamespace(from_pretrained=lambda *_a, **_k: Tokenizer()),
+        AutoModelForSequenceClassification=types.SimpleNamespace(from_pretrained=lambda *_a, **_k: Model())))
+    (tmp_path / "config.json").write_text(
+        json.dumps({"id2label": dict(enumerate(svc.LABELS_WITH_GAMBLING))}), encoding="utf-8")
+    monkeypatch.setattr(svc, "manifest_of", lambda _dir: {"model.safetensors": "c" * 64})
+
+    loaded = svc.load_hf_cpu_model("v11", tmp_path, labels=svc.LABELS_WITH_GAMBLING)
+    scores = loaded.scorer("one two " * 200 + "\nblackjack")
+    assert tuple(scores) == svc.LABELS_WITH_GAMBLING and scores["gambling"] == 0.9
