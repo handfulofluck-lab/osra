@@ -260,6 +260,14 @@ class BlockEscapeInstrumentedTest {
         // The buried screen may still be on its way out, so wait for the service's own extra raise first.
         val deadline = SystemClock.elapsedRealtime() + 5_000L
         while (raisedAgain() == 0 && !notForced.get() && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
+        if (raisedAgain() == 0 && !notForced.get() && blockOrder.read().contains("service check late")) {
+            // The emulator ran the check after its limit, so the service rightly raised nothing over whatever was
+            // there by then. What counts is that the blocked app is covered as soon as it is opened again.
+            instrumentation.sendStatus(2, Bundle().apply { putString("lateCheck", "yes") })
+            assertBlockedAtOnce(target, recents = false)
+            assertEquals("a second opening is a second attempt", attemptsBefore + 2, countedAttempts(target.packageName))
+            return
+        }
         if (!notForced.get()) assertEquals("The service must raise the buried block screen again", 1, raisedAgain())
         assertTrue(
             "The block screen must be back in front (currentPkg=${device.currentPackageName})",
@@ -268,6 +276,105 @@ class BlockEscapeInstrumentedTest {
         assertFalse("and it must stay", device.wait(Until.gone(By.pkg(ownPkg)), 3_000L))
         assertTrue("raised again once, not twice", raisedAgain() <= 1)
         assertEquals("one opening is one attempt", attemptsBefore + 1, countedAttempts(target.packageName))
+    }
+
+    /**
+     * The check of a raise comes too late, so the block screen is not raised again. The app is then opened again,
+     * from Home and from Recents: it is covered at once, ten times out of ten.
+     *
+     * The test dates the raise back, so the check is late on every emulator. Rounds in which the check ran before
+     * that are done again and counted.
+     */
+    @Test
+    fun ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        device.pressHome()
+        device.waitForIdle()
+        val times = mutableListOf<Long>()
+        var leftOut = 0
+        while (times.size < 10) {
+            val from = System.currentTimeMillis()
+            awaitBlockOverlay { openFromHome(target) }
+            val late = dateRaiseBack()
+            assertTrue("Android must accept the test's Home", EscapeTestSupport.pressHomeNow(instrumentation))
+            // Two openings within two seconds are one for the service.
+            val deadline = SystemClock.elapsedRealtime() + 2_500L
+            while (SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
+            if (!late || logSince(from).none { it.second.endsWith("check late") }) {
+                leftOut += 1
+                assertTrue("$leftOut rounds left out, only ${times.size} were measured", leftOut <= 10)
+            } else {
+                assertTrue("Home is in front", device.wait(Until.gone(By.pkg(targetContext.packageName)), 5_000L))
+                times += assertBlockedAtOnce(target, recents = times.size % 2 == 1)
+            }
+            device.pressHome()
+            val rest = SystemClock.elapsedRealtime() + 2_500L
+            while (SystemClock.elapsedRealtime() < rest) device.waitForIdle(250L)
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("openedAgain", "times=$times leftOut=$leftOut") })
+    }
+
+    /** The app comes to the front, and our screen has the focus within a second. Returns the time in between. */
+    private fun assertBlockedAtOnce(target: EscapeTestSupport.TargetAppIntent, recents: Boolean): Long {
+        val from = System.currentTimeMillis()
+        awaitBlockOverlay { if (recents) openFromRecents(target) else openFromHome(target) }
+        assertTrue(
+            "The block screen must be in front (currentPkg=${device.currentPackageName})",
+            device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 5_000L),
+        )
+        device.waitForIdle()
+        val log = logSince(from)
+        val opened = log.firstOrNull { (_, line) ->
+            "${target.packageName}/" in line && ("wm_resume_activity" in line || "wm_restart_activity" in line)
+        }?.first
+        assertTrue("the blocked app was opened", opened != null)
+        val covered = log.firstOrNull { it.first >= opened!! && "Focus entering" in it.second && BlockActivity::class.java.name in it.second }?.first
+        val time = covered?.minus(opened!!)
+        instrumentation.sendStatus(2, Bundle().apply { putString("againCovered", "recents=$recents ms=$time") })
+        assertTrue("covered at once: $time ms (recents=$recents)", time != null && time <= 1_000L)
+        return time!!
+    }
+
+    /** From the shell: Android holds an app's own start back for five seconds after Home. */
+    private fun openFromHome(target: EscapeTestSupport.TargetAppIntent) {
+        val screen = checkNotNull(targetContext.packageManager.getLaunchIntentForPackage(target.packageName)?.component)
+        EscapeTestSupport.runShell(
+            instrumentation,
+            "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${screen.flattenToString()}",
+        )
+    }
+
+    private fun openFromRecents(target: EscapeTestSupport.TargetAppIntent) {
+        device.pressRecentApps()
+        val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
+        val taskCard = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
+            ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
+        if (taskCard != null) taskCard.click() else device.pressRecentApps()
+    }
+
+    /** Makes the waiting check of the last raise a late one. False when no check is waiting any more. */
+    private fun dateRaiseBack(): Boolean {
+        val type = AccessibilityMonitorService::class.java
+        val service = type.getDeclaredField("activeInstance").apply { isAccessible = true }.get(null) ?: return false
+        val field = type.getDeclaredField("raiseToCheck").apply { isAccessible = true }
+        var waiting = false
+        instrumentation.runOnMainSync {
+            val raise = field.get(service) as Pair<*, *>? ?: return@runOnMainSync
+            field.set(service, raise.first to raise.second as Long - BlockRaiseCheckPolicy.CHECK_WINDOW_MS)
+            waiting = true
+        }
+        return waiting
+    }
+
+    /** Android's own log since [fromMs], with the time of each line. */
+    private fun logSince(fromMs: Long): List<Pair<Long, String>> {
+        val since = String.format(java.util.Locale.US, "%d.%03d", fromMs / 1000, fromMs % 1000)
+        val time = Regex("""^\s*(\d+)\.(\d{3})""")
+        return EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,main,system -v epoch -T $since").lines()
+            .mapNotNull { line -> time.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line.trimEnd() } }
     }
 
     /**
@@ -374,17 +481,7 @@ class BlockEscapeInstrumentedTest {
         // card (Pixel Launcher snapshot or label), falling back to Android's native double-tap
         // Recents quick-switch if Overview exposes no clickable task node.
         syncBlockedPackages(listOf(target.packageName))
-        val blockActivity = awaitBlockOverlay {
-            device.pressRecentApps()
-            val snapshotPattern = Pattern.compile(".*:id/(snapshot|task_view_thumbnail)")
-            val taskCard = device.wait(Until.findObject(By.res(snapshotPattern)), 4_000L)
-                ?: device.wait(Until.findObject(By.descContains(target.label)), 2_000L)
-            if (taskCard != null) {
-                taskCard.click()
-            } else {
-                device.pressRecentApps()
-            }
-        }
+        val blockActivity = awaitBlockOverlay { openFromRecents(target) }
         val visible = device.wait(Until.hasObject(By.pkg(ownPkg)), 5_000L)
         assertTrue(
             "BlockActivity must cover ${target.packageName} reopened from Recents " +
