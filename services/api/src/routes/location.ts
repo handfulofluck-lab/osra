@@ -1,3 +1,4 @@
+import type { Geofence, LocationPing } from "@prisma/client";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -9,6 +10,8 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { deviceVerdict } from "../lib/deviceRevocation.js";
+import { isTransientDbError } from "../lib/errorHandler.js";
 
 const SinglePingItemSchema = z.object({
   childId: z.string().min(1).optional(),
@@ -107,6 +110,21 @@ function formatStaleGap(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+type GeofenceContext = { fences: Geofence[]; previous: LocationPing | null };
+
+/** What a crossing is judged against. Read before the upload is saved: afterwards the newest row is the upload itself. */
+async function loadGeofenceContext(childId: string, deviceId: string): Promise<GeofenceContext | null> {
+  const fences = await prisma.geofence.findMany({ where: { childId } });
+  if (fences.length === 0) return null;
+  // Review API-9: scope the previous ping to THIS device — with multiple devices a
+  // cross-device latest ping would misfire enter/exit transitions.
+  const previous = await prisma.locationPing.findFirst({
+    where: { childId, deviceId },
+    orderBy: { timestamp: "desc" },
+  });
+  return { fences, previous };
+}
+
 /**
  * Evaluate geofence enter/exit transitions for this upload and raise alerts.
  *
@@ -115,20 +133,13 @@ function formatStaleGap(minutes: number): string {
  * newest ping (issue #243 review, F2).
  */
 async function evaluateGeofences(
+  { fences, previous }: GeofenceContext,
   childId: string,
   familyId: string,
   upload: GeofencePoint[],
   deviceId: string,
   receivedAt: Date,
 ): Promise<void> {
-  const fences = await prisma.geofence.findMany({ where: { childId } });
-  if (fences.length === 0) return;
-  // Review API-9: scope the previous ping to THIS device — with multiple devices a
-  // cross-device latest ping would misfire enter/exit transitions.
-  const previous = await prisma.locationPing.findFirst({
-    where: { childId, deviceId },
-    orderBy: { timestamp: "desc" },
-  });
   // Issue #243: `null` means the upload is not newer than what is stored; `{ baseline: true }` means
   // there is no `before` at all (first ping ever, or retention deleted the history). Neither raises
   // an alert, and neither fires the school-routine nudge.
@@ -176,6 +187,35 @@ async function evaluateGeofences(
       await publishChildRules(childId, "geofence_routine");
     }
   }
+}
+
+/**
+ * The answer when a position could not be saved. The body was valid, so it is never the phone's fault:
+ * a temporary fault is `503` and the phone keeps its positions. `401 device_revoked` is said only when a
+ * foreign key refused the row **and** [deviceVerdict] says the device is gone.
+ */
+async function replyToFailedSave(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  error: unknown,
+  deviceId: string,
+  childId: string,
+) {
+  // Known outages go through the shared handler: also a 503, and it resets a broken connection pool.
+  if (isTransientDbError(error)) throw error;
+  const prismaCode = (error as { code?: unknown } | null)?.code;
+  // The code only: a database message can quote the row, and that row is the child's position.
+  req.log.error({ prismaCode }, "location upload not stored");
+  if (prismaCode === "P2003") {
+    try {
+      if ((await deviceVerdict(deviceId)) === "revoked") return reply.code(401).send({ error: "device_revoked" });
+      const child = await prisma.child.findUnique({ where: { id: childId }, select: { id: true } });
+      if (!child) return reply.code(404).send({ error: "child_not_found" });
+    } catch {
+      // The question itself failed, so nothing is known about the device: a temporary fault.
+    }
+  }
+  return reply.code(503).send({ error: "temporarily_unavailable" });
 }
 
 export async function locationRoutes(app: FastifyInstance) {
@@ -261,33 +301,41 @@ export async function locationRoutes(app: FastifyInstance) {
     // merges the stored previous ping; a ping with no `timestamp` is stored with the schema's
     // `now()` default, so it counts as received at `receivedAt`.
     const receivedAt = new Date();
-    await evaluateGeofences(
-      effectiveChildId,
-      child.familyId,
-      pingsList.map((p) => ({ lat: p.lat, lng: p.lng, timestamp: p.timestamp ?? null })),
-      effectiveDeviceId,
-      receivedAt,
-    );
-
-    let createdPings;
+    let geofences: GeofenceContext | null;
+    let createdPings: LocationPing[];
     try {
-      createdPings = await Promise.all(
-        pingsList.map((p) =>
-          prisma.locationPing.create({
-            data: {
-              childId: effectiveChildId,
-              deviceId: effectiveDeviceId,
-              lat: p.lat,
-              lng: p.lng,
-              accuracyM: p.accuracyM,
-              timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
-            },
-          }),
-        ),
-      );
-    } catch {
-      // Foreign key violation or missing device record -> 401 device_revoked
-      return reply.code(401).send({ error: "device_revoked" });
+      geofences = await loadGeofenceContext(effectiveChildId, effectiveDeviceId);
+      // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
+      createdPings = await prisma.locationPing.createManyAndReturn({
+        data: pingsList.map((p) => ({
+          childId: effectiveChildId,
+          deviceId: effectiveDeviceId,
+          lat: p.lat,
+          lng: p.lng,
+          accuracyM: p.accuracyM,
+          timestamp: p.timestamp ? new Date(p.timestamp) : undefined,
+        })),
+      });
+    } catch (error) {
+      return replyToFailedSave(req, reply, error, effectiveDeviceId, effectiveChildId);
+    }
+
+    // Only after the save, so a repeated upload cannot announce the same arrival twice. When this fails the
+    // positions are safe and the answer stays 201: a 503 would make the phone store them a second time.
+    if (geofences) {
+      try {
+        await evaluateGeofences(
+          geofences,
+          effectiveChildId,
+          child.familyId,
+          pingsList.map((p) => ({ lat: p.lat, lng: p.lng, timestamp: p.timestamp ?? null })),
+          effectiveDeviceId,
+          receivedAt,
+        );
+      } catch (error) {
+        const prismaCode = (error as { code?: unknown } | null)?.code;
+        req.log.error({ prismaCode }, "geofences not judged after a saved upload");
+      }
     }
 
     // A device that pings is alive — keep lastSeen fresh for the parent app while preserving
