@@ -1075,6 +1075,9 @@ Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which cos
 draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
 with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
 accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and
