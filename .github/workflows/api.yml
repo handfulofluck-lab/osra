@@ -17,11 +17,16 @@ name: API
 # `services/api/test/help-request-purge.test.ts` (#2031).
 # infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
 # (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
+# site/terms, site/privacy and site/legal/schedules are read by `services/api/test/approval1-server.test.ts` (#1382), which
+# compares the page hashes recorded at sign-up with the published pages.
 on:
   push:
     branches: [main]
     paths:
       - "services/api/**"
+      - "site/terms/index.html"
+      - "site/privacy/index.html"
+      - "site/legal/schedules/index.html"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -42,6 +47,9 @@ on:
   pull_request:
     paths:
       - "services/api/**"
+      - "site/terms/index.html"
+      - "site/privacy/index.html"
+      - "site/legal/schedules/index.html"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
