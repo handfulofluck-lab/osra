@@ -209,7 +209,7 @@ public final class AgentLoop {
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
     public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil, usage: AppUsage? = nil,
-                            menu: MenuWatch? = nil, cover: CoverWatch? = nil,
+                            menu: MenuWatch? = nil, cover: CoverWatch? = nil, updater: Updater? = nil,
                             log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
         let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
@@ -237,12 +237,16 @@ extension AgentLoop.Dependencies {
             syncRules: { await AgentRuntime.syncRules(log: log).summary },
             heartbeat: { identity in
                 let report = await makeReport()
+                let problem = await updater?.problemToTell()
                 let status = await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
                                                        confirm: { await usage?.sent($0) },
                                                        refuse: { await usage?.refused($0) }) {
-                    await HeartbeatClient().send(identity, report: report, usage: $0)
+                    await HeartbeatClient().send(identity, report: report, usage: $0, updateProblem: problem)
                 }
-                if status == 202 { reported = report.features }
+                if status == 202 {
+                    reported = report.features
+                    if let problem { await updater?.told(problem) }
+                }
                 return status
             },
             isReportOutdated: {

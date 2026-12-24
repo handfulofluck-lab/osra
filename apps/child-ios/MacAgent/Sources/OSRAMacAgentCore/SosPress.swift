@@ -139,6 +139,12 @@ public struct SosStore {
         return ((try? JSONDecoder().decode([SosPress].self, from: data)) ?? []).filter { $0.stage.isOpen }
     }
 
+    /// Whether the disk takes an SOS and gives it back. Only asked while nothing is waiting.
+    func isWorking() -> Bool {
+        let empty = Data("[]".utf8)
+        return (try? PrivateFile.write(empty, to: url)) != nil && (try? Data(contentsOf: url)) == empty
+    }
+
     public func save(_ presses: [SosPress]) throws {
         let open = presses.filter { $0.stage.isOpen }
         if open.isEmpty { try PrivateFile.remove(url) } else { try PrivateFile.write(JSONEncoder().encode(open), to: url) }

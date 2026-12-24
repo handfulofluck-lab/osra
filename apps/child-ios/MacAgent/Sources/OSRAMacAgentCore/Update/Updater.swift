@@ -1,0 +1,240 @@
+import Foundation
+import IOKit
+
+/// The Mac updates itself (ADR-0041 D4, amendment of 2026-12-25). Only the signed manifest starts an update: no command
+/// from the server, no request from the menu and no file on the Mac does.
+///
+/// Off while the build knows no manifest key (`UpdateChannel.builtIn`): then it asks nobody and writes nothing.
+public actor Updater {
+    struct Environment {
+        var channel: UpdateChannel
+        var build: Int
+        var folder: UpdateFolder
+        var now: () -> Date
+        var fetch: () async -> (json: Data, signature: Data)?
+        var download: (UpdateManifest) async -> UpdateProblem?
+        var isWhole: (UpdateManifest) async -> Bool
+        var check: (UpdateManifest) async -> UpdateProblem?
+        var moment: () async -> UpdatePolicy.Moment
+        var launch: () async -> Bool
+        var log: (String) -> Void
+    }
+
+    static let askEvery: TimeInterval = 6 * 60 * 60
+    /// The install that just restarted the daemon gets time to end, and a Mac that just started gets its network.
+    static let restAfterStart: TimeInterval = 10 * 60
+    private static let cycle: TimeInterval = 60
+
+    private let environment: Environment
+    private var memory: UpdateMemory
+    private var wanted: UpdateManifest?
+    private var nextQuestion: Date
+    private var nextDownload = Date.distantPast
+    /// The SHA-256 of the package in the folder, so a wait of days does not read the file every minute.
+    private var held: String?
+    private var lastHold: UpdatePolicy.Hold?
+
+    init(_ environment: Environment) {
+        self.environment = environment
+        memory = environment.folder.loadMemory()
+        nextQuestion = environment.now().addingTimeInterval(Self.restAfterStart)
+    }
+
+    public func run() async {
+        started()
+        guard environment.channel.isOn else { return environment.log("event=updates_off") }
+        while true {
+            await look()
+            try? await Task.sleep(nanoseconds: UInt64(Self.cycle * 1_000_000_000))
+        }
+    }
+
+    /// First, so the job that installed this version learns that it runs.
+    func started() {
+        guard let installing = memory.installing, installing.build <= environment.build else { return }
+        memory.installing = nil
+        memory.problem = nil
+        environment.log(save() ? "event=updated build=\(environment.build)" : "event=update_save_failed")
+    }
+
+    func look() async {
+        guard environment.channel.isOn else { return }
+        let now = environment.now()
+        if let installing = memory.installing {
+            guard let problem = ended(installing, now: now) else { return }
+            environment.folder.removeResult()
+            memory.installing = nil
+            removePackage()
+            fail(problem)
+        }
+        if now >= nextQuestion {
+            nextQuestion = now.addingTimeInterval(Self.askEvery)
+            await ask()
+        }
+        guard let wanted, wanted.build > environment.build, now < wanted.expiresAt,
+              UpdatePolicy.mayTry(memory, now: now) else { return }
+
+        if held != wanted.sha256 {
+            if await !environment.isWhole(wanted) {
+                guard now >= nextDownload else { return }
+                if let problem = await environment.download(wanted) { return downloadFailed(problem, now: now) }
+            }
+            held = wanted.sha256
+        }
+        guard await mayStart(wanted) else { return }
+        if let problem = await environment.check(wanted) {
+            removePackage()
+            return fail(problem)
+        }
+        // The checks take a while. The question that counts is the last one.
+        guard await mayStart(wanted) else { return }
+        await install(wanted)
+    }
+
+    /// The word for the next heartbeat.
+    func problemToTell() -> UpdateProblem? { memory.problemToTell(now: environment.now()) }
+
+    func told(_ problem: UpdateProblem) {
+        memory.told(problem, now: environment.now())
+        save()
+    }
+
+    private func ask() async {
+        guard let answer = await environment.fetch() else { return }
+        let now = environment.now()
+        do {
+            let manifest = try UpdateManifest.read(answer.json, signature: answer.signature,
+                                                   channel: environment.channel, now: now)
+            let before = memory
+            try memory.take(manifest, now: now)
+            // What can't be remembered isn't used: an older manifest could follow it.
+            guard memory == before || save() else {
+                memory = before
+                return
+            }
+            if wanted != manifest { nextDownload = .distantPast }
+            wanted = manifest
+        } catch {
+            // What was wanted before is still signed and still the newest.
+            let problem = error as? UpdateProblem ?? .badManifest
+            memory.problem = problem
+            save()
+            environment.log("event=update_refused reason=\(problem.rawValue)")
+        }
+    }
+
+    private func mayStart(_ manifest: UpdateManifest) async -> Bool {
+        let hold = UpdatePolicy.hold(await environment.moment(), firstSeen: memory.firstSeen, urgent: manifest.urgent,
+                                     now: environment.now())
+        if hold != lastHold, let hold { environment.log("event=update_waits reason=\(hold.rawValue)") }
+        lastHold = hold
+        return hold == nil
+    }
+
+    private func install(_ manifest: UpdateManifest) async {
+        environment.folder.removeResult()
+        memory.installing = UpdateMemory.Installing(build: manifest.build, sha256: manifest.sha256, startedAt: environment.now())
+        // Without this entry a version that never starts would be installed again and again.
+        guard save() else {
+            memory.installing = nil
+            return
+        }
+        if await environment.launch() { return }
+        memory.installing = nil
+        removePackage()
+        fail(.installerFailed)
+    }
+
+    /// Nil while the job may still be at work. After a power cut nobody is left to say how it ended.
+    private func ended(_ installing: UpdateMemory.Installing, now: Date) -> UpdateProblem? {
+        if let result = environment.folder.loadResult(), result.build == installing.build { return result.problem }
+        // A date before the start means that the clock was set back.
+        let age = now.timeIntervalSince(installing.startedAt)
+        return (0..<UpdatePolicy.longestInstall).contains(age) ? nil : .interrupted
+    }
+
+    private func downloadFailed(_ problem: UpdateProblem, now: Date) {
+        removePackage()
+        guard problem == .cutOff else { return fail(problem) }
+        // A bad connection says nothing about the package, so it uses up no try.
+        nextDownload = now.addingTimeInterval(60 * 60)
+        memory.problem = problem
+        save()
+        environment.log("event=update_failed reason=\(problem.rawValue)")
+    }
+
+    private func removePackage() {
+        held = nil
+        environment.folder.removePackage()
+    }
+
+    private func fail(_ problem: UpdateProblem) {
+        memory.failed(problem, now: environment.now())
+        save()
+        environment.log("event=update_failed reason=\(problem.rawValue) tries=\(memory.tries)")
+    }
+
+    @discardableResult
+    private func save() -> Bool {
+        do {
+            try environment.folder.prepare()
+            try environment.folder.save(memory)
+            return true
+        } catch {
+            environment.log("event=update_save_failed")
+            return false
+        }
+    }
+}
+
+extension Updater {
+    public static func live(sos: SosDesk, screen: ScreenDesk) -> Updater {
+        let channel = UpdateChannel.builtIn
+        let folder = UpdateFolder()
+        return Updater(Environment(
+            channel: channel,
+            build: MacCapabilityReport().build,
+            folder: folder,
+            now: { Date() },
+            fetch: {
+                guard let json = await UpdateDownload.small(channel.manifestURL),
+                      let signature = await UpdateDownload.small(channel.signatureURL) else { return nil }
+                return (json, signature)
+            },
+            download: {
+                guard (try? folder.prepare()) != nil else { return .cutOff }
+                return await UpdateDownload.package($0, to: folder.package)
+            },
+            isWhole: { manifest in await apart { UpdateDownload.isWhole(folder.package, sha256: manifest.sha256) } },
+            check: { manifest in
+                await apart {
+                    PackageCheck(team: PackageCheck.ownTeam())
+                        .problem(of: folder.package, manifest: manifest, scratch: folder.scratch)
+                }
+            },
+            moment: {
+                let reason = await screen.reason()
+                return UpdatePolicy.Moment(isSosOpen: await !sos.isSettledOnDisk(), isLocked: reason == .locked,
+                                           isBedtime: reason == .bedtime, idleFor: secondsSinceInput())
+            },
+            launch: { await UpdateJob(folder: folder).launch() },
+            log: AgentLog.write
+        ))
+    }
+
+    /// Long work on a thread of its own: Swift's few shared threads also carry an SOS.
+    private static func apart<Value>(_ work: @escaping () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: work()) }
+        }
+    }
+
+    /// Since the last key or mouse movement of anybody. Zero, "in use", when macOS does not say.
+    private static func secondsSinceInput() -> TimeInterval {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+        guard service != 0 else { return 0 }
+        defer { IOObjectRelease(service) }
+        let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)
+        return ((value?.takeRetainedValue() as? NSNumber)?.doubleValue ?? 0) / 1_000_000_000
+    }
+}
