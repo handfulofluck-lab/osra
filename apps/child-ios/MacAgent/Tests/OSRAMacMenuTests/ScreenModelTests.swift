@@ -89,7 +89,7 @@ final class ScreenModelTests: XCTestCase {
         for language in MenuText.languages {
             XCTAssertEqual(MenuText(language: language, hours: .zeroToTwentyThree).clock("19:30"), "19:30", language)
             let twelve = MenuText(language: language, hours: .oneToTwelve).clock("19:30")
-            XCTAssertTrue(twelve.contains("7:30") && !twelve.contains("19"), "\(language): \(twelve)")
+            XCTAssertTrue(twelve.contains(language == "id" ? "7.30" : "7:30") && !twelve.contains("19"), "\(language): \(twelve)")
             XCTAssertNotEqual(twelve, MenuText(language: language, hours: .oneToTwelve).clock("07:30"), language)
         }
     }
