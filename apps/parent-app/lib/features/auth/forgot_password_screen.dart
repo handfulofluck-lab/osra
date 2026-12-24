@@ -5,6 +5,7 @@ import '../../api/password_reset_api.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 final passwordResetApiProvider =
     Provider<PasswordResetApi>((ref) => PasswordResetApi(ref.watch(apiClientProvider)));
@@ -71,7 +72,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.forgotPasswordTitle)),
+      appBar: fittingAppBar(context, title: l10n.forgotPasswordTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -94,18 +95,21 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             ] else ...[
               Text(l10n.forgotPasswordIntro, style: theme.textTheme.bodyMedium),
               const SizedBox(height: AppSpace.lg),
-              TextField(
-                key: const ValueKey('forgotPasswordEmail'),
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(
-                  labelText: l10n.emailLabel,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+              FittingLabel(
+                label: l10n.emailLabel,
+                builder: (context, label) => TextField(
+                  key: const ValueKey('forgotPasswordEmail'),
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: InputDecoration(
+                    labelText: label,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  ),
+                  onSubmitted: (_) {
+                    if (!_sending) _submit();
+                  },
                 ),
-                onSubmitted: (_) {
-                  if (!_sending) _submit();
-                },
               ),
               if (_error != null) ...[
                 const SizedBox(height: AppSpace.md),
