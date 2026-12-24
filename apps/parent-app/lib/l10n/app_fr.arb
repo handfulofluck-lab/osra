@@ -435,6 +435,7 @@
     }
   },
   "mapPreview": "Aperçu de la carte",
+  "mapLoadFailed": "Impossible de charger la carte.",
   "locationHistoryLoadFailed": "Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.",
   "noLocationHistoryToday": "Pas d’historique de localisation pour aujourd’hui",
   "todaysRoute": "Trajet du jour",

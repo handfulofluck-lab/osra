@@ -217,6 +217,7 @@
   "accuracyLabel": "Akurasi ±{meters} m · {time}",
   "accuracyShort": "±{meters} m",
   "mapPreview": "Pratinjau peta",
+  "mapLoadFailed": "Tidak dapat memuat peta.",
   "locationHistoryLoadFailed": "Tidak dapat memuat riwayat lokasi. Periksa koneksi Anda dan coba lagi.",
   "noLocationHistoryToday": "Belum ada riwayat lokasi hari ini",
   "todaysRoute": "Rute hari ini",

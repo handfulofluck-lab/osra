@@ -810,6 +810,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mapPreview => 'Aperçu de la carte';
 
   @override
+  String get mapLoadFailed => 'Impossible de charger la carte.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.';
 

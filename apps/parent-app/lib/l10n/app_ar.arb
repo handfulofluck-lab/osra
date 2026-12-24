@@ -224,6 +224,7 @@
   "accuracyLabel": "الدقة ±{meters} م · {time}",
   "accuracyShort": "الدقة ±{meters} م",
   "mapPreview": "معاينة الخريطة",
+  "mapLoadFailed": "تعذّر تحميل الخريطة.",
   "locationHistoryLoadFailed": "تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "noLocationHistoryToday": "لا يوجد سجل مواقع لليوم",
   "todaysRoute": "مسار اليوم",

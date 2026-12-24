@@ -472,6 +472,7 @@
     }
   },
   "mapPreview": "Map preview",
+  "mapLoadFailed": "Couldn't load the map.",
   "locationHistoryLoadFailed": "Couldn't load location history. Check your connection and try again.",
   "noLocationHistoryToday": "No location history for today",
   "todaysRoute": "Today's route",

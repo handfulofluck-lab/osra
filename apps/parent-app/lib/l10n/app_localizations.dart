@@ -1422,6 +1422,12 @@ abstract class AppLocalizations {
   /// **'Map preview'**
   String get mapPreview;
 
+  /// No description provided for @mapLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the map.'**
+  String get mapLoadFailed;
+
   /// No description provided for @locationHistoryLoadFailed.
   ///
   /// In en, this message translates to:
