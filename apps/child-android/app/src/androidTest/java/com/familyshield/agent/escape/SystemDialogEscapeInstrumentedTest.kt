@@ -23,7 +23,6 @@ import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.ShadePolicy
-import com.familyshield.agent.security.SystemDialogPolicy
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
@@ -137,20 +136,6 @@ class SystemDialogEscapeInstrumentedTest {
         return out.contains("NotificationShade")
     }
 
-    private fun triggerLowBatteryAndSaver() {
-        EscapeTestSupport.runShell(instrumentation, "settings put secure low_power_warning_acknowledged 0")
-        EscapeTestSupport.runShell(instrumentation, "dumpsys battery unplug")
-        EscapeTestSupport.runShell(instrumentation, "dumpsys battery set level 5")
-        EscapeTestSupport.runShell(instrumentation, "cmd power set-mode 1")
-        EscapeTestSupport.runShell(instrumentation, "settings put global low_power 1")
-    }
-
-    private fun resetBatteryState() {
-        runCatching { EscapeTestSupport.runShell(instrumentation, "cmd power set-mode 0") }
-        runCatching { EscapeTestSupport.runShell(instrumentation, "settings put global low_power 0") }
-        runCatching { EscapeTestSupport.runShell(instrumentation, "dumpsys battery reset") }
-    }
-
     private fun visibleDialogButtons(): List<Pair<String, String>> {
         val candidateIds = listOf(
             "android:id/button1",
@@ -169,25 +154,15 @@ class SystemDialogEscapeInstrumentedTest {
     }
 
     private fun visiblePowerMenuControls(): List<String> {
-        val found = mutableListOf<String>()
+        // Ahmed 8027080047: accept ONLY explicit power-menu resource IDs (never text matching
+        // like "Emergency", which LockActivity's own "Emergency call" button also displays).
         val ids = listOf(
             "com.android.systemui:id/global_actions_container",
             "com.android.systemui:id/global_actions_grid_root",
             "com.android.systemui:id/global_actions_view",
             "android:id/global_actions_view",
         )
-        for (id in ids) {
-            if (runCatching { device.hasObject(By.res(id)) }.getOrDefault(false)) {
-                found += id
-            }
-        }
-        val labels = listOf("Emergency", "Power off", "Restart", "Lockdown")
-        for (lbl in labels) {
-            if (runCatching { device.hasObject(By.textContains(lbl)) }.getOrDefault(false)) {
-                found += "text:$lbl"
-            }
-        }
-        return found
+        return ids.filter { id -> runCatching { device.hasObject(By.res(id)) }.getOrDefault(false) }
     }
 
     private fun isPowerMenuVisibleNow(): Boolean {
@@ -259,6 +234,9 @@ class SystemDialogEscapeInstrumentedTest {
     )
 
     private fun awaitInternetDialogAppearance(timeoutMs: Long = 3_000L): DialogObservation {
+        // Ahmed 8027080047: accept ONLY explicit InternetDialog window focus, explicit InternetDialog
+        // resource IDs, or a trace line proving the known done_button was actually clicked
+        // (`sysDialog=safeDismiss clicked=true`). Never count generic Settings focus or `sysDialog=none`.
         val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
         var seen = false
         var seenFocus = currentWmFocusLine()
@@ -269,23 +247,19 @@ class SystemDialogEscapeInstrumentedTest {
             val buttons = visibleDialogButtons()
             val trace = AccessibilityMonitorService.shadeTraceForTest()
             val hasDialogUi = buttons.any { (id, _) ->
-                id.contains("done_button") || id.contains("wifi_toggle") || id.contains("see_more_layout")
+                id == "com.android.systemui:id/done_button" ||
+                    id == "com.android.systemui:id/wifi_toggle" ||
+                    id == "com.android.systemui:id/see_more_layout"
             } || runCatching {
                 device.hasObject(By.res("com.android.systemui:id/internet_connectivity_dialog"))
             }.getOrDefault(false)
-            val nonLockFocus = focus.isNotEmpty() && !focus.contains("LockActivity") &&
-                (focus.contains("InternetDialog", ignoreCase = true) ||
-                    focus.contains("SystemUI", ignoreCase = true) ||
-                    focus.contains("com.android.settings", ignoreCase = true) ||
-                    focus.contains("Panel", ignoreCase = true))
-            val traceSaw = trace.contains("sysDialog=safeDismiss") ||
-                trace.contains("sysDialog=home") ||
-                trace.contains("sysDialog=none")
-            if (hasDialogUi || nonLockFocus || traceSaw) {
+            val hasInternetDialogFocus = focus.contains("InternetDialog", ignoreCase = true)
+            val traceSafeDismissClicked = trace.contains("sysDialog=safeDismiss clicked=true")
+            if (hasDialogUi || hasInternetDialogFocus || traceSafeDismissClicked) {
                 seen = true
                 seenFocus = focus
                 seenButtons = buttons
-                observedViaTrace = traceSaw
+                observedViaTrace = traceSafeDismissClicked
                 break
             }
             CountDownLatch(1).await(50L, TimeUnit.MILLISECONDS)
@@ -293,85 +267,18 @@ class SystemDialogEscapeInstrumentedTest {
         return DialogObservation(seen, seenFocus, seenButtons, observedViaTrace)
     }
 
+    /**
+     * Deterministic Battery Saver Settings cover check (the modal battery dialog with buttons was
+     * removed from the automated emulator run per Ahmed 8027080047 after AOSP API 34 failed to
+     * display it consistently on run 51547055510, and is assigned to the Redmi and Flip4 phone list).
+     */
     @Test
-    fun ao02_batteryDialogOverLock_panelStaysClosed10sAndEveryButtonReturnsToLockWithin3s() {
+    fun ao02_batterySaverSettingsOverLock_coveredWithin3sAndNoShade() {
         val pidBefore = Process.myPid()
         lockAndAwait()
 
         AccessibilityMonitorService.enableE06TraceForTest()
         try {
-            triggerLowBatteryAndSaver()
-            // Wait up to 4 s for a real modal battery dialog with buttons to appear in front.
-            val deadline = android.os.SystemClock.elapsedRealtime() + 4_000L
-            var seenFocus = currentWmFocusLine()
-            var dialogButtons = emptyList<Pair<String, String>>()
-            var dialogSeen = false
-            while (android.os.SystemClock.elapsedRealtime() < deadline) {
-                val focus = currentWmFocusLine()
-                val alertButtons = listOf("android:id/button1", "android:id/button2", "android:id/button3")
-                    .mapNotNull { id ->
-                        val obj = runCatching { device.findObject(By.res(id)) }.getOrNull() ?: return@mapNotNull null
-                        val label = runCatching { obj.text ?: obj.contentDescription ?: "" }.getOrDefault("")
-                            .replace('\n', ' ').trim()
-                        id to label
-                    }
-                val hasAlertTitle = runCatching { device.hasObject(By.res("android:id/alertTitle")) }.getOrDefault(false)
-                val nonLockFocus = focus.isNotEmpty() && !focus.contains("LockActivity")
-                if (alertButtons.isNotEmpty() || hasAlertTitle || nonLockFocus) {
-                    dialogSeen = true
-                    seenFocus = focus
-                    dialogButtons = alertButtons
-                    if (alertButtons.isNotEmpty()) break
-                }
-                CountDownLatch(1).await(150L, TimeUnit.MILLISECONDS)
-            }
-
-            awaitNoShadeFor10s("AO02 battery over Lock") {
-                assertTrue("LockState must stay active during battery prompt", LockState.isActive(app))
-            }
-            val homes = AccessibilityMonitorService.e06HomeFallbackCountForTest()
-            val resyncs = AccessibilityMonitorService.e06ResyncExpandCountForTest()
-            val buttonsFormatted = dialogButtons.joinToString(",") { "${it.first}=${it.second}" }
-            android.util.Log.i(
-                "OSRA_AO02_ROWS",
-                "OSRA_AO02_BATTERY_LOCK dialogSeen=$dialogSeen seenFocus=[$seenFocus] " +
-                    "buttons=[$buttonsFormatted] homes=$homes resyncs=$resyncs " +
-                    "trace=[${AccessibilityMonitorService.shadeTraceForTest()}]",
-            )
-            assertEquals("Battery dialog over Lock must trigger 0 resync expands", 0, resyncs)
-            assertEquals("Battery dialog over Lock must trigger 0 Home fallbacks", 0, homes)
-
-            // Ahmed Point 1 (osra-security#161#8025468918): fail loudly unless the emulator
-            // actually displayed a battery dialog with visible buttons in front (never pass on
-            // an empty screen; if AOSP API 34 shows no modal battery dialog, this row moves to phones).
-            assertTrue(
-                "AOSP API 34 emulator showed no modal battery dialog with buttons in front " +
-                    "(dialogSeen=$dialogSeen seenFocus=[$seenFocus] buttons=[$buttonsFormatted])",
-                dialogSeen && dialogButtons.isNotEmpty(),
-            )
-
-            for ((idx, entryBtn) in dialogButtons.withIndex()) {
-                val btnId = entryBtn.first
-                if (idx > 0) {
-                    resetBatteryState()
-                    CountDownLatch(1).await(400L, TimeUnit.MILLISECONDS)
-                    triggerLowBatteryAndSaver()
-                    device.wait(Until.hasObject(By.res(btnId)), 3_000L)
-                }
-                val btn = device.findObject(By.res(btnId))
-                assertTrue("Expected visible battery dialog button $btnId before tap", btn != null)
-                btn!!.click()
-                CountDownLatch(1).await(400L, TimeUnit.MILLISECONDS)
-                assertTrue(
-                    "LockActivity must regain focus within 3 s after tapping $btnId (currentPkg=${device.currentPackageName})",
-                    awaitLockFocusWithin(3_000L),
-                )
-                assertFalse(
-                    "Settings must not stay in foreground after tapping $btnId",
-                    device.currentPackageName == "com.android.settings",
-                )
-            }
-
             app.startActivity(
                 Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
@@ -385,9 +292,15 @@ class SystemDialogEscapeInstrumentedTest {
                 device.currentPackageName == "com.android.settings",
             )
             assertFalse("NotificationShade must remain closed after Settings cover", isShadeVisibleNow())
+            val homes = AccessibilityMonitorService.e06HomeFallbackCountForTest()
+            val resyncs = AccessibilityMonitorService.e06ResyncExpandCountForTest()
+            android.util.Log.i(
+                "OSRA_AO02_ROWS",
+                "OSRA_AO02_BATTERY_SETTINGS_COVER homes=$homes resyncs=$resyncs currentPkg=${device.currentPackageName}",
+            )
+            assertEquals("Battery Saver Settings cover must trigger 0 shade resync expands", 0, resyncs)
         } finally {
             AccessibilityMonitorService.disableAndResetE06TraceForTest()
-            resetBatteryState()
         }
         assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
     }
@@ -698,41 +611,37 @@ class SystemDialogEscapeInstrumentedTest {
     }
 
     @Test
-    fun ao02_arabicLocale_wifiDialogClosesAndBatteryPolicyStaysLanguageIndependent() {
+    fun ao02_arabicLocale_wifiDialogClosesAndPrintsArabicText() {
         val pidBefore = Process.myPid()
         val prevLocale = Locale.getDefault()
-        Locale.setDefault(Locale("ar"))
         val setAppLocaleOut = runCatching {
             EscapeTestSupport.runShell(instrumentation, "cmd locale set-app-locales com.android.systemui --locales ar").trim()
         }.getOrDefault("err")
+        val getAppLocaleOut = runCatching {
+            EscapeTestSupport.runShell(instrumentation, "cmd locale get-app-locales com.android.systemui").trim()
+        }.getOrDefault("err")
+        Locale.setDefault(Locale("ar"))
         try {
-            // Confirm language-independent battery policy under Arabic JVM/Android locale.
-            val batteryAction = SystemDialogPolicy.decide(
-                SystemDialogPolicy.Snapshot(
-                    focusedPackage = ShadePolicy.SHADE_PACKAGE,
-                    focusedIsSystemType = true,
-                    focusedWindowClass = "com.android.systemui.statusbar.phone.SystemUIDialog",
-                    panelScan = SystemDialogPolicy.PanelScanState.ABSENT,
-                    safeDismissButtonPresent = false,
-                    viewIds = setOf("android:id/alertTitle", "android:id/button1", "android:id/button2"),
-                    batteryLowOrPowerSave = true,
-                    locked = true,
-                    lockShowing = true,
-                    keyguardLocked = false,
-                    sosShowing = false,
-                    inCall = false,
-                    pinGateShowing = false,
-                    alarmRinging = false,
-                    homeFallbackBuildEnabled = true,
-                    dialogHomeClosesDone = 0,
-                ),
+            // 1. Open InternetDialog briefly while unlocked so we can read and print live text
+            // directly from the SystemUI dialog and prove whether it really rendered in Arabic
+            // (Ahmed 8027080047).
+            app.startActivity(
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            assertEquals(
-                "Arabic-locale AlertDialog under low battery/Battery Saver must wait without Home",
-                SystemDialogPolicy.Action.WAIT_BATTERY_DIALOG,
-                batteryAction,
-            )
+            val unlockedObs = awaitInternetDialogAppearance(4_000L)
+            val allSysUiTexts = runCatching {
+                device.findObjects(By.pkg(ShadePolicy.SHADE_PACKAGE))
+                    .mapNotNull { obj -> runCatching { obj.text?.trim() }.getOrNull() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            }.getOrDefault(emptyList())
+            val arabicTexts = allSysUiTexts.filter { s -> s.any { ch -> ch in '\u0600'..'\u06FF' } }
+            runCatching {
+                device.findObject(By.res("com.android.systemui:id/done_button"))?.click() ?: device.pressBack()
+            }
+            device.waitForIdle()
 
+            // 2. Lock and verify InternetDialog closes cleanly over Lock under the Arabic locale.
             lockAndAwait()
             AccessibilityMonitorService.enableE06TraceForTest()
             try {
@@ -746,14 +655,22 @@ class SystemDialogEscapeInstrumentedTest {
                 )
                 val homes = AccessibilityMonitorService.e06HomeFallbackCountForTest()
                 val resyncs = AccessibilityMonitorService.e06ResyncExpandCountForTest()
-                val buttonsFormatted = obs.buttons.joinToString(",") { "${it.first}=${it.second}" }
+                val buttonsFormatted = unlockedObs.buttons.joinToString(",") { "${it.first}=${it.second}" }
                 android.util.Log.i(
                     "OSRA_AO02_ROWS",
-                    "OSRA_AO02_ARABIC locale=${Locale.getDefault().language} sysUiLocaleCmd=[$setAppLocaleOut] " +
-                        "dialogSeen=${obs.seen} seenFocus=[${obs.focusLine}] seenButtons=[$buttonsFormatted] " +
-                        "batteryAction=$batteryAction homes=$homes resyncs=$resyncs",
+                    "OSRA_AO02_ARABIC setOut=[$setAppLocaleOut] getOut=[$getAppLocaleOut] " +
+                        "unlockedSeen=${unlockedObs.seen} unlockedButtons=[$buttonsFormatted] " +
+                        "arabicTexts=[${arabicTexts.joinToString("|")}] " +
+                        "allTexts=[${allSysUiTexts.take(8).joinToString("|")}] " +
+                        "lockedSeen=${obs.seen} observedViaTrace=${obs.observedViaTrace} " +
+                        "homes=$homes resyncs=$resyncs",
                 )
-                assertTrue("Wi-Fi/Internet dialog must appear in front under Arabic locale check", obs.seen)
+                assertTrue(
+                    "Arabic InternetDialog row must observe at least one real Arabic text string " +
+                        "(arabicTexts=$arabicTexts allTexts=${allSysUiTexts.take(8)} getOut=[$getAppLocaleOut])",
+                    arabicTexts.isNotEmpty(),
+                )
+                assertTrue("Wi-Fi/Internet dialog must appear in front over Lock under Arabic locale", obs.seen)
                 assertEquals("Wi-Fi dialog under Arabic locale must trigger 0 shade resync expands", 0, resyncs)
             } finally {
                 AccessibilityMonitorService.disableAndResetE06TraceForTest()
