@@ -217,6 +217,9 @@ export const AWAIT_REPORT = "await_report" as const;
 export const SETUP_NOTICE_REPORT_WAIT_MS = 10 * 60_000;
 export const setupNoticeWaitKey = (deviceId: string) => `setup_notice_wait:${deviceId}`;
 
+/** #2167: first setup is still inside its 30 minutes; the server's own check sends the one notice if it stays open. */
+export const SETUP_WINDOW_OPEN = "setup_window_open" as const;
+
 /** When this pairing's pending notice was first seen (kept for an hour), or null when Redis cannot say. */
 async function noticeFirstSeen(deviceId: string, now: Date): Promise<number | null> {
   try {
@@ -262,6 +265,12 @@ function localizedSetupNotice(input: RaiseAlertInput, metadata: Record<string, u
   };
 }
 
+export type PhoneSetupNoticeResult =
+  | PhoneSetupNoticeOutcome
+  | null
+  | typeof AWAIT_REPORT
+  | typeof SETUP_WINDOW_OPEN;
+
 /** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
 export async function alertMissingPermissionsFromReport(
   device: SetupTransitionDevice,
@@ -287,7 +296,10 @@ export async function alertMissingPermissionsFromReport(
 
 /**
  * #1208 + Codex (osra-security#82): the phone's own setup notice, decided under the Device row lock.
- * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it; otherwise it is stored.
+ * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it. Otherwise, inside the
+ *   30-minute window it is SETUP_WINDOW_OPEN and nothing is written (#2167): the parent is in the middle of the
+ *   setup, and `evaluateDeviceSetupIncomplete` sends the one notice when the window ends. That check needs no
+ *   further report from the phone. After the window, a notice that comes before the check is stored.
  * - Setup complete and the server-validated grants show a required grant missing (an app upgrade added one):
  *   a real notice. It is stored under the shared key, pushed once, and the completion latch is left set. A row
  *   from the first-setup episode (written before completion) is re-raised in place, because the unique key
@@ -307,12 +319,12 @@ export async function raisePhoneSetupNotice(
   input: RaiseAlertInput,
   now: Date = new Date(),
   source: "phone-notice" | "capability-report" = "phone-notice",
-): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> {
-  let outcome: PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT;
+): Promise<PhoneSetupNoticeResult> {
+  let outcome: PhoneSetupNoticeResult;
   let clearWait = false;
   const nowIso = now.toISOString();
   try {
-    outcome = await withSetupLock(deviceId, async (tx, state): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> => {
+    outcome = await withSetupLock(deviceId, async (tx, state): Promise<PhoneSetupNoticeResult> => {
       if (!state.setupCompletedAt) {
         if (source === "capability-report") return null;
         // #1419 (Ahmed finding 1): a parent who removed protection with the PIN asked for protection to be
@@ -321,6 +333,8 @@ export async function raisePhoneSetupNotice(
         if (state.protectionRemovedAt) return null;
         const existing = await findSetupNotice(tx, deviceId, pairedAt);
         if (existing) return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
+        // The locked row's pairing time, never the phone's clock: the phone cannot make this wait longer.
+        if (state.pairedAt && now.getTime() - new Date(state.pairedAt).getTime() < SETUP_WINDOW_MS) return SETUP_WINDOW_OPEN;
         return { ...(await storeAlertOnce(localizedSetupNotice(input, input.metadata), tx)), upgrade: false };
       }
       // #1419 (Ahmed finding 1): an authorised PIN removal excuses the missing Device Admin grant, which is
@@ -372,6 +386,9 @@ export async function raisePhoneSetupNotice(
             acknowledged: false,
             heldDuringSetup: false,
             createdAt: now,
+            // The list and the bell go by this time. Left at the first notice, a problem that came back stayed
+            // down the list under its old date and the bell did not ring for it (#1973).
+            lastActivityAt: now,
           },
         });
         return { alert: reraised, deduplicated: false, dispatch: newAlertDispatch(localizedInput, reraised), upgrade: true };
@@ -392,7 +409,7 @@ export async function raisePhoneSetupNotice(
     return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
   }
   if (clearWait) await clearNoticeWait(deviceId);
-  if (outcome && outcome !== AWAIT_REPORT) await outcome.dispatch();
+  if (outcome && typeof outcome !== "string") await outcome.dispatch();
   return outcome;
 }
 

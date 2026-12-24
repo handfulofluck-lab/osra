@@ -861,7 +861,6 @@ describe("device JWT compatibility (spec §14.1)", () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
 
     const res = await app.inject({
       method: "POST",
