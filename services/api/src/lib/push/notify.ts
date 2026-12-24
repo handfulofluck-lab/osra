@@ -5,6 +5,7 @@ import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
 import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 import { deviceDisplayName } from "../deviceDisplayName.js";
+import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
 
 /**
@@ -322,6 +323,8 @@ export interface NotifyOptions {
   excludeParentId?: string;
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
+  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), which plans the next one itself. */
+  repeat?: boolean;
 }
 
 export async function notifyParentsOfAlert(
@@ -499,6 +502,13 @@ export async function notifyParentsOfAlert(
         severity: alert.severity,
       });
       return { ...outcome, skipped: "coalesced" };
+    }
+    if (!options?.repeat) {
+      await rememberUnreadCritical(alert, {
+        familyId,
+        bypassPrefs: options?.bypassPrefs,
+        excludeParentId: options?.excludeParentId,
+      });
     }
     const dead: string[] = [];
     let failed = 0;
