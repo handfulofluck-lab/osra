@@ -40,6 +40,7 @@ public enum A11yID {
     public static let pinContinue = "pin.continue"
     /// The row that ends a Lock with the PIN (#2024).
     public static let pinUnlock = "pin.unlock"
+    public static let pinClose = "pin.close"
     /// #760: the keyboard's twin of `pin.continue`. It must be a different identifier: two elements answering
     /// to `pin.continue` make every `app.buttons["pin.continue"]` tap ambiguous (escape suite, 24 Nov).
     public static let pinContinueKeyboard = "pin.continue.keyboard"
@@ -74,7 +75,8 @@ public enum A11yID {
         statusPaired, statusChildName, statusServer, statusLastSynced, statusSyncNow, statusSyncFailed,
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusGroups, statusRepair,
         statusTechnicalDetails,
-        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, ringView,
+        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, pinClose,
+        ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
     ]

@@ -79,18 +79,46 @@ struct PinUnlockHost: ViewModifier {
                 }
             }
             .sheet(isPresented: $asking) {
-                NavigationStack {
-                    PinGateView(title: L10n.tr("pin_parent")) {
-                        Task {
-                            if await PinUnlock.unlock() { asking = false }
-                            offered = PinUnlock.isOffered
-                            await CommandDrainer.drainNow() // tells the server, when there is a connection
-                        }
-                    }
-                    // A large title is cut in Arabic at the largest text size.
-                    .navigationBarTitleDisplayMode(.inline)
-                }
+                PinUnlockPage(unlock: {
+                    let done = await PinUnlock.unlock()
+                    offered = PinUnlock.isOffered
+                    Task { _ = await CommandDrainer.drainNow() } // tells the server, when there is a connection
+                    return done
+                }, close: { asking = false })
             }
+    }
+}
+
+/// The PIN screen over the home screen. "Close" gives the child SOS back; a swipe alone is easy to miss.
+struct PinUnlockPage: View {
+    @State private var pin = ""
+    @State private var message: String?
+    /// False when something stayed locked after the right PIN.
+    private let unlock: @MainActor () async -> Bool
+    private let close: () -> Void
+
+    init(message: String? = nil, unlock: @escaping @MainActor () async -> Bool, close: @escaping () -> Void) {
+        _message = State(initialValue: message)
+        self.unlock = unlock
+        self.close = close
+    }
+
+    var body: some View {
+        NavigationStack {
+            PinGateView(title: L10n.tr("pin_parent"), pin: $pin, message: $message, onUnlock: {
+                Task {
+                    if await unlock() { close() } else { message = L10n.tr("sos_retry") }
+                }
+            }, showsButtons: true)
+                // A large title is cut in Arabic at the largest text size.
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.tr("sos_close"), action: close)
+                            .accessibilityIdentifier(A11yID.pinClose)
+                    }
+                }
+        }
     }
 }
 #endif
