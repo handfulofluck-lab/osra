@@ -116,24 +116,16 @@ function Invoke-AsChild([string]$Command, [string]$Name) {
 # --- Browsers, driven over WebDriver. Each user has set the browser's own encrypted DNS to "always". ---
 $dohServer = 'https://1.1.1.1/dns-query'
 $browsers = @(
-    @{ Name = 'Chrome'; Port = 9601; Driver = "$env:CHROMEWEBDRIVER\chromedriver.exe"; Log = '--verbose' }
-    @{ Name = 'Edge'; Port = 9611; Driver = "$env:EDGEWEBDRIVER\msedgedriver.exe"; Log = '--verbose' }
-    @{ Name = 'Firefox'; Port = 9621; Driver = "$env:GECKOWEBDRIVER\geckodriver.exe"; Log = '-v' }
+    @{ Name = 'Chrome'; Port = 9601; Driver = "$env:CHROMEWEBDRIVER\chromedriver.exe" }
+    @{ Name = 'Edge'; Port = 9611; Driver = "$env:EDGEWEBDRIVER\msedgedriver.exe" }
+    @{ Name = 'Firefox'; Port = 9621; Driver = "$env:GECKOWEBDRIVER\geckodriver.exe" }
 )
-# A browser started from a build job for another account may refuse to run. What counts here is the browser's DNS, which
-# its sandbox does not touch, so a weaker way is used when the better one fails, and every row says which one it was.
-$ways = @(
-    @{ Name = "in the child's account"; Child = $true; Sandbox = $true }
-    @{ Name = "in the child's account, its sandbox off"; Child = $true; Sandbox = $false }
-    @{ Name = "in the runner's account, not the child's"; Child = $false; Sandbox = $true }
-)
-function Get-Capabilities([string]$Name, [bool]$Sandbox) {
+function Get-Capabilities([string]$Name) {
     if ($Name -eq 'Firefox') {
         return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @('-headless')
                 prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } }
     }
-    $arguments = @('--headless=new', '--disable-gpu') + @(if (-not $Sandbox) { '--no-sandbox' })
-    $options = @{ args = $arguments; localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
+    $options = @{ args = @('--headless=new', '--disable-gpu'); localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
     if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options } }
     return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options }
 }
@@ -142,61 +134,49 @@ function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) 
     if ($null -ne $Body) { $request.Body = $Body | ConvertTo-Json -Depth 10 }
     return (Invoke-RestMethod @request).value
 }
-# Starts the browser in the first way in which it opens the allowed site. False when none does.
+# Starts the browser in the child's account. False when it doesn't open the allowed site.
 function Open-Browser($Browser) {
-    foreach ($way in $ways) {
-        $label = "$($Browser.Name)-$($Browser.Port)"
-        $folder = "$share\$label"
-        New-Item -ItemType Directory -Force -Path $folder | Out-Null
-        $set = "set TEMP=$folder&& set TMP=$folder&& "
-        # The process inherits the runner's folders, which the child may not write to.
-        if ($way.Child) { $set += "set USERPROFILE=$childHome&& set APPDATA=$childHome\AppData\Roaming&& set LOCALAPPDATA=$childHome\AppData\Local&& " }
-        if (-not $way.Sandbox) { $set += 'set MOZ_DISABLE_CONTENT_SANDBOX=1&& ' }
-        $line = @("/c $set`"$($Browser.Driver)`" --port=$($Browser.Port) $($Browser.Log)")
-        $driver = if ($way.Child) { Start-AsChild "$env:SystemRoot\System32\cmd.exe" $line $label } else {
-            $own = Start-Process "$env:SystemRoot\System32\cmd.exe" -ArgumentList $line -PassThru -WindowStyle Hidden `
-                -RedirectStandardOutput "$LogDir\$label.out.txt" -RedirectStandardError "$LogDir\$label.err.txt"
-            $started.Add($own); $own
+    $folder = "$share\$($Browser.Name)"
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+    # The process inherits the runner's folders, which the child may not write to: Chrome and Edge do not start then.
+    $set = "set TEMP=$folder&& set TMP=$folder&& set USERPROFILE=$childHome&& set APPDATA=$childHome\AppData\Roaming&& set LOCALAPPDATA=$childHome\AppData\Local&& "
+    Start-AsChild "$env:SystemRoot\System32\cmd.exe" @("/c $set`"$($Browser.Driver)`" --port=$($Browser.Port)") $Browser.Name | Out-Null
+    try {
+        if ((Wait-Until 30 { try { Invoke-Driver $Browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -eq 0) { throw 'its driver does not answer' }
+        $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = (Get-Capabilities $Browser.Name) } }
+        $Browser['Session'] = $created.sessionId
+        Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
+        $page = Get-Page $Browser $open
+        if ($page -ne "$open|$($titles[$open])") { throw "the allowed site shows '$page'" }
+        $Browser['Opened'] = $true
+        return $true
+    } catch {
+        Write-Host "$($Browser.Name): $(Get-Reason $_ 700)"
+        foreach ($stream in 'out', 'err') {
+            Get-Content "$LogDir\$($Browser.Name).$stream.txt" -Tail 30 -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "  $($_.Substring(0, [math]::Min(300, $_.Length)))" }
         }
-        try {
-            if ((Wait-Until 30 { try { Invoke-Driver $Browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -eq 0) { throw 'its driver does not answer' }
-            $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = (Get-Capabilities $Browser.Name $way.Sandbox) } }
-            $Browser['Session'] = $created.sessionId
-            Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
-            $page = Get-Page $Browser $open
-            if ($page -ne "$open|Example Domain") { throw "the allowed site shows '$page'" }
-            $Browser['Way'] = $way.Name
-            return $true
-        } catch {
-            Write-Host "NOTE: $($Browser.Name) does not run $($way.Name): $(Get-Reason $_ 700)"
-            foreach ($stream in 'out', 'err') {
-                Get-Content "$LogDir\$label.$stream.txt" -Tail 30 -ErrorAction SilentlyContinue |
-                    ForEach-Object { Write-Host "  $($_.Substring(0, [math]::Min(300, $_.Length)))" }
-            }
-            & taskkill.exe /F /T /PID $driver.Id 2>&1 | Out-Null
-            $Browser.Port++
-        }
+        return $false
     }
-    return $false
 }
 function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
-# The page's own heading, or '' when the browser shows its error page.
+# The page's address and title. A browser's error page has another title.
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
         return [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                script = 'var h = document.querySelector("h1"); return location.hostname + "|" + (h ? h.textContent : "");'; args = @() })
+                script = 'return location.hostname + "|" + document.title;'; args = @() })
     } catch {
-        return 'error: ' + (Get-Reason $_ 160)
+        return 'error: ' + (Get-Reason $_ 300)
     }
 }
 function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
     return $message.Substring(0, [math]::Min($Length, $message.Length))
 }
-function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|Example Domain" }
+function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
 function Write-Rules([string]$Blocked) {
     New-Item -ItemType Directory -Force -Path (Split-Path $database) | Out-Null
@@ -206,6 +186,7 @@ function Write-Rules([string]$Blocked) {
 
 $hostsBefore = [IO.File]::ReadAllBytes($hostsFile)
 $connection = $null
+$titles = @{}
 try {
     # The service must never reach the real server from here.
     Add-Content $hostsFile "`r`n127.0.0.1 api.osratech.com"
@@ -217,6 +198,9 @@ try {
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
+    # Read now, not fixed here: these sites belong to others and change (22 Dec 2026: their heading went).
+    foreach ($site in $open, $blocked) { $titles[$site] = [regex]::Match((Invoke-WebRequest "http://$site/" -TimeoutSec 30).Content, '<title>([^<]+)</title>').Groups[1].Value }
+    Assert-Ok "before: both sites have a page with a title ($($titles.Values -join ', '))" (@($titles.Values | Where-Object { $_ }).Count -eq 2)
     $direct = "try { (Resolve-DnsName $blocked -Type A -Server $outside -DnsOnly -NoHostsFile -ErrorAction Stop | Where-Object IPAddress | Select-Object -First 1).IPAddress } catch { 'refused' }"
     Assert-Ok 'before: a program can ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-before') -match '\d+\.\d+\.\d+\.\d+')
     # The value this code writes must be the one Windows documents for "do not use encrypted DNS".
@@ -271,10 +255,10 @@ try {
 
     foreach ($browser in $browsers) {
         $opened = Open-Browser $browser
-        Assert-Ok "$($browser.Name): the allowed site opens$(if ($opened) { ' ' + $browser.Way })" $opened
+        Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
         $page = Get-Page $browser $blocked
-        Assert-Ok "$($browser.Name) $($browser.Way): the blocked site does not open, with the browser's own encrypted DNS chosen ($page)" ($page -notmatch 'Example Domain')
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -294,9 +278,9 @@ try {
     Start-Service $serviceName
     Assert-Ok 'the filter is on again' ((Wait-Until 60 { Test-Blocked 'blocked.example' }) -gt 0)
     foreach ($browser in $browsers) {
-        if (-not $browser.ContainsKey('Way')) { continue } # already a failed row
+        if (-not $browser.ContainsKey('Opened')) { continue } # already a failed row
         $took = Wait-Until 40 { Test-Page $browser $blocked }
-        Assert-Ok "$($browser.Name) $($browser.Way): the same site opens once the parent allows it ($took s)" ($took -gt 0)
+        Assert-Ok "child: $($browser.Name) opens the same site once the parent allows it ($took s)" ($took -gt 0)
         Close-Browser $browser
     }
 
