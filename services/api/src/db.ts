@@ -44,8 +44,8 @@ export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
 /** One try at reaching the database. Longer than Prisma's 5 s connect timeout, so a refused or lost connection ends as an error. */
 const PROBE_TIMEOUT_MS = 6_000;
 const PROBE_PAUSE_MS = 2_000;
-/** Longer than any transaction this service opens (`timeout` is 20 s at most), so work in progress can finish. */
-const RETIRE_AFTER_MS = 30_000;
+/** The longest transaction timeout in this service (`searchAlertWindow.ts`), so work in progress can finish. */
+const RETIRE_AFTER_MS = 60_000;
 
 async function reaches(client: PrismaClient, timeoutMs: number): Promise<"yes" | "no" | "silent"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
