@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 
 /// #1305 item 12 (ADR-0051): a new parent confirms their email before OSRA shows the family or pairs a phone.
 ///
@@ -92,6 +93,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.verifyEmailTitle), automaticallyImplyLeading: false),
       body: SafeArea(
+        child: SetupStages(
+        stage: SetupStage.account,
         child: ListView(
           key: const ValueKey('verifyEmailList'),
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -142,6 +145,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
               child: Text(l10n.settingsSignOut),
             ),
           ],
+        ),
         ),
       ),
     );

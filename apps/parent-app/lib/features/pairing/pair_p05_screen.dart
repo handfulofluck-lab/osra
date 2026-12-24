@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
@@ -59,9 +60,9 @@ class PairP05Screen extends ConsumerStatefulWidget {
   final VoidCallback? onContinue;
   final VoidCallback? onSkip;
 
-  /// Setup only: "Phone connected" opens the next step after a moment. Outside setup the parent leaves
-  /// this page with Continue.
-  final bool continueByItself;
+  /// Part of setting up a child's phone: the page shows the stage line, says which phone to pick up, and
+  /// "Phone connected" opens the next step after a moment. Outside setup the parent leaves with Continue.
+  final bool inSetup;
 
   const PairP05Screen({
     super.key,
@@ -71,7 +72,7 @@ class PairP05Screen extends ConsumerStatefulWidget {
     this.onBack,
     this.onContinue,
     this.onSkip,
-    this.continueByItself = false,
+    this.inSetup = false,
   });
 
   @override
@@ -167,7 +168,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   }
 
   void _goOnAfterPause() {
-    if (!widget.continueByItself || widget.onContinue == null) return;
+    if (!widget.inSetup || widget.onContinue == null) return;
     _continueTimer?.cancel();
     _continueTimer = Timer(_connectedPause, () {
       if (mounted && _completed && _isCurrentRoute()) _goOn();
@@ -488,6 +489,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return ltrIsolate('$mins:$secs');
   }
 
+  Widget _withStage(Widget page) =>
+      widget.inSetup ? SetupStages(stage: SetupStage.phone, child: page) : page;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -517,7 +521,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: _withStage(SingleChildScrollView(
           key: const ValueKey('p05ScrollView'),
           padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpace.lg,
@@ -528,7 +532,10 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (claimStatus != 'paired') ...[
+              if (claimStatus != 'paired' && widget.inSetup) ...[
+                _PickUpPhone(child: safeChild),
+                const SizedBox(height: AppSpace.lg),
+              ] else if (claimStatus != 'paired') ...[
                 Text(
                   safeChild != null
                       ? l10n.pairP05Subtitle(safeChild)
@@ -704,6 +711,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                             ),
                           ],
                         ),
+                        if (!_expired)
+                          Text(
+                            l10n.setupCodeRenews,
+                            key: const ValueKey('p05CodeRenews'),
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+                          ),
                       ],
                     ),
                   ),
@@ -805,6 +819,13 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               ),
                             ],
                           ),
+                          if (widget.inSetup && widget.onContinue != null) ...[
+                            const SizedBox(height: AppSpace.xs),
+                            Text(
+                              l10n.setupOpeningNext,
+                              style: textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                            ),
+                          ],
                           if (widget.onContinue != null) ...[
                             const SizedBox(height: AppSpace.md),
                             FilledButton(
@@ -945,8 +966,47 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
               ],
             ],
           ),
-        ),
+        )),
       ),
+    );
+  }
+}
+
+/// During setup the parent now works on the other phone: which one, and the three things to do there.
+class _PickUpPhone extends StatelessWidget {
+  const _PickUpPhone({required this.child});
+
+  final String? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final textTheme = Theme.of(context).textTheme;
+    final steps = [l10n.setupPhoneStep1, l10n.setupPhoneStep2, l10n.setupPhoneStep3];
+    return Column(
+      key: const ValueKey('p05PickUpPhone'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            child != null ? l10n.setupPickUpPhone(child!) : l10n.setupPickUpPhoneGeneric,
+            style: textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        for (var i = 0; i < steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${ltrIsolate('${i + 1}')}. ', style: textTheme.bodyLarge),
+                Expanded(child: Text(steps[i], style: textTheme.bodyLarge)),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

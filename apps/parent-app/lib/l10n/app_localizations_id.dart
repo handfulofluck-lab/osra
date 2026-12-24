@@ -6714,4 +6714,55 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Tidak dapat memuat pengaturan pencarian saat ini.';
+
+  @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Tahap $number dari $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Akun';
+
+  @override
+  String get setupStageChild => 'Anak';
+
+  @override
+  String get setupStagePhone => 'Ponsel anak';
+
+  @override
+  String get setupStageFinish => 'Selesai';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Sekarang ambil ponsel $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Sekarang ambil ponsel anak';
+
+  @override
+  String get setupPhoneStep1 => 'Pasang OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Ikuti langkah-langkahnya dan izinkan yang diminta.';
+
+  @override
+  String get setupPhoneStep3 =>
+      'Saat diminta kode, pindai atau ketik kode ini.';
+
+  @override
+  String get setupCodeRenews =>
+      'Kode ini diperbarui otomatis selama halaman ini terbuka.';
+
+  @override
+  String get setupOpeningNext => 'Membuka langkah berikutnya…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'Ponsel $child terlindungi';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'Ponsel anak terlindungi';
 }

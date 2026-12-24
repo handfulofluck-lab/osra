@@ -1862,5 +1862,46 @@
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
-  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi."
+  "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
+  "setupStageLine": "Aşama {number}/{total}: {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Hesap",
+  "setupStageChild": "Çocuk",
+  "setupStagePhone": "Çocuğun telefonu",
+  "setupStageFinish": "Bitiş",
+  "setupPickUpPhone": "Şimdi {child} için kurulacak telefonu elinize alın",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Şimdi çocuğun telefonunu elinize alın",
+  "setupPhoneStep1": "OSRA Kids uygulamasını yükleyin.",
+  "setupPhoneStep2": "Adımlarını izleyin ve istediği izinleri verin.",
+  "setupPhoneStep3": "Kod istediğinde bu kodu tarayın veya girin.",
+  "setupCodeRenews": "Bu sayfa açıkken kod kendiliğinden yenilenir.",
+  "setupOpeningNext": "Sonraki adım açılıyor…",
+  "setupPhoneProtected": "{child} için telefon korunuyor",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Çocuğun telefonu korunuyor"
 }

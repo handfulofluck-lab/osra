@@ -53,7 +53,7 @@ void main() {
           childId: 'child-1',
           childName: 'Alex',
           clock: () => now,
-          continueByItself: setup,
+          inSetup: setup,
           onContinue: () => continued++,
         ),
       ),

@@ -4505,5 +4505,82 @@
   "setupMonitoringInAppSearchLoadFailed": "Could not load the current search setting.",
   "@setupMonitoringInAppSearchLoadFailed": {
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
+  },
+  "setupStageLine": "Stage {number} of {total}: {name}",
+  "@setupStageLine": {
+    "description": "Line above every page of setting up a child's phone. name is one of the four stage names. OSRA Kids shows the same line.",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Account",
+  "@setupStageAccount": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupStageChild": "Child",
+  "@setupStageChild": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupStagePhone": "Child's phone",
+  "@setupStagePhone": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupStageFinish": "Finish",
+  "@setupStageFinish": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupPickUpPhone": "Now pick up {child}'s phone",
+  "@setupPickUpPhone": {
+    "description": "Heading on the pairing page during setup: the parent now works on the child's phone.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Now pick up the child's phone",
+  "@setupPickUpPhoneGeneric": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupPhoneStep1": "Install OSRA Kids.",
+  "@setupPhoneStep1": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupPhoneStep2": "Follow its steps and allow what it asks for.",
+  "@setupPhoneStep2": {
+    "description": "Step 2 of 3 on the pairing page: the permissions in OSRA Kids."
+  },
+  "setupPhoneStep3": "When it asks for the code, scan or type this one.",
+  "@setupPhoneStep3": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupCodeRenews": "This code renews itself while this page is open.",
+  "@setupCodeRenews": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupOpeningNext": "Opening the next step…",
+  "@setupOpeningNext": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
+  },
+  "setupPhoneProtected": "{child}'s phone is protected",
+  "@setupPhoneProtected": {
+    "description": "Heading once every required permission is confirmed by the child's phone.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "The child's phone is protected",
+  "@setupPhoneProtectedGeneric": {
+    "description": "Setting up a child's phone, four stages (Karim, 24 Dec 2026)."
   }
 }

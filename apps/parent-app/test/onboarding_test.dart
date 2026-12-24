@@ -677,8 +677,10 @@ void main() {
     expect(sentMap['instagram'], isFalse);
     expect(sentMap['whatsapp'], isTrue);
 
+    // This phone reported every required permission, so the last page says it is protected.
     expect(currentPath(), '/setup/done');
-    expect(find.textContaining('Finish setting up'), findsOneWidget);
+    expect(find.textContaining('is protected'), findsOneWidget);
+    expect(find.textContaining('Finish setting up'), findsNothing);
     expect(find.byKey(const ValueKey('onboardingDoneTitle')), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const ValueKey('onboardingFinish')));

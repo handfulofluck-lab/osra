@@ -2433,5 +2433,46 @@
   "setupMonitoringInAppSearchOnNote": "مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
-  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي."
+  "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
+  "setupStageLine": "المرحلة {number} من {total}: {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "الحساب",
+  "setupStageChild": "الطفل",
+  "setupStagePhone": "هاتف الطفل",
+  "setupStageFinish": "الإنهاء",
+  "setupPickUpPhone": "الآن إلى هاتف {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "الآن إلى هاتف الطفل",
+  "setupPhoneStep1": "ثبّت تطبيق أسرة للأطفال.",
+  "setupPhoneStep2": "اتبع خطواته واسمح بما يطلبه.",
+  "setupPhoneStep3": "عندما يطلب الرمز، امسح هذا الرمز أو أدخله.",
+  "setupCodeRenews": "يتجدد هذا الرمز تلقائيًا ما دامت هذه الصفحة مفتوحة.",
+  "setupOpeningNext": "جارٍ فتح الخطوة التالية…",
+  "setupPhoneProtected": "هاتف {child} محمي",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "هاتف الطفل محمي"
 }

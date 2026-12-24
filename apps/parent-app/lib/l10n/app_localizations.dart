@@ -10609,6 +10609,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
+
+  /// Line above every page of setting up a child's phone. name is one of the four stage names. OSRA Kids shows the same line.
+  ///
+  /// In en, this message translates to:
+  /// **'Stage {number} of {total}: {name}'**
+  String setupStageLine(String number, String total, String name);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get setupStageAccount;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Child'**
+  String get setupStageChild;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Child\'s phone'**
+  String get setupStagePhone;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get setupStageFinish;
+
+  /// Heading on the pairing page during setup: the parent now works on the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Now pick up {child}\'s phone'**
+  String setupPickUpPhone(String child);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Now pick up the child\'s phone'**
+  String get setupPickUpPhoneGeneric;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Install OSRA Kids.'**
+  String get setupPhoneStep1;
+
+  /// Step 2 of 3 on the pairing page: the permissions in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow its steps and allow what it asks for.'**
+  String get setupPhoneStep2;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'When it asks for the code, scan or type this one.'**
+  String get setupPhoneStep3;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'This code renews itself while this page is open.'**
+  String get setupCodeRenews;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the next step…'**
+  String get setupOpeningNext;
+
+  /// Heading once every required permission is confirmed by the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'{child}\'s phone is protected'**
+  String setupPhoneProtected(String child);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'The child\'s phone is protected'**
+  String get setupPhoneProtectedGeneric;
 }
 
 class _AppLocalizationsDelegate

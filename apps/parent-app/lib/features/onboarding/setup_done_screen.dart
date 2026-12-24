@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import '../children/phone_setup_section.dart';
 
 /// Final wizard step. It completes only for the child being onboarded and only
@@ -98,7 +99,9 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
         leading: BackButton(onPressed: backFromDone),
       ),
       body: SafeArea(
-        child: RefreshIndicator(
+        child: SetupStages(
+          stage: SetupStage.finish,
+          child: RefreshIndicator(
           onRefresh: _refreshFamily,
           child: ref.watch(familyProvider).when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -150,11 +153,25 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpace.lg),
+                          if (complete) ...[
+                            ExcludeSemantics(
+                              child: Icon(Icons.verified_user,
+                                  key: const ValueKey('setupProtectedIcon'),
+                                  size: 56,
+                                  color: tokens.ok),
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                          ],
                           Semantics(
                             header: true,
                             child: Text(
-                              l10n.p06ProgressTitle(
-                                  firstStrongIsolate(childName)),
+                              !complete
+                                  ? l10n.p06ProgressTitle(
+                                      firstStrongIsolate(childName))
+                                  : childName.trim().isEmpty
+                                      ? l10n.setupPhoneProtectedGeneric
+                                      : l10n.setupPhoneProtected(
+                                          firstStrongIsolate(childName)),
                               key: const ValueKey('onboardingDoneTitle'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
@@ -214,6 +231,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                   );
                 },
               ),
+          ),
         ),
       ),
       ),
