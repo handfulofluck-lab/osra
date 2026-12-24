@@ -843,6 +843,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         val eventPkg = event?.packageName?.toString() ?: return
+        lastEventMsByPkg[eventPkg] = event.eventTime
         calls.onEvent()
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             ShadePolicy.shouldCollapse(
@@ -2715,6 +2716,16 @@ class AccessibilityMonitorService : AccessibilityService() {
         return true
     }
 
+    /** When each app last reported something. */
+    private val lastEventMsByPkg = HashMap<String, Long>()
+
+    /** Home or another app is in front of an SOS that has nothing pending, on a phone that is on and unlocked. */
+    private fun childLeftSos(snapshot: WindowSnapshot): Boolean =
+        SosActivity.canBeLeft &&
+            LockEnforcementPolicy.isSosLeftFor(snapshot, packageName, packageFacts, SosActivity.pausedAtMs) { lastEventMsByPkg[it] } &&
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) {
@@ -2729,7 +2740,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
-        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening
+        val leftSos = childLeftSos(snapshot)
+        val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !leftSos
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,
@@ -2771,6 +2783,11 @@ class AccessibilityMonitorService : AccessibilityService() {
                 surface = com.familyshield.agent.setup.MiuiBackstopSurface.LOCK,
                 decision = backstop,
             )
+            return
+        }
+        // Read again right before the start: the child can have come back to SOS.
+        if (leftSos && SosActivity.isOpenOrOpening && !childLeftSos(windowSnapshot())) {
+            clearLockBackstop()
             return
         }
         lockBackstopCover.remove()

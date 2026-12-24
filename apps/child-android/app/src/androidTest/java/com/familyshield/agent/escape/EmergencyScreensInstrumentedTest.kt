@@ -141,11 +141,33 @@ class EmergencyScreensInstrumentedTest {
     fun anotherAppEndsTheWaitForTheDialer() = lockIsBackOverAnotherApp("otherApp") {
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.pressHomeNow(instrumentation)
+        // Otherwise Home can land after the app's start and cover it.
+        assertTrue(inFront("Home is in front first"), eventually { opened(device.launcherPackageName) || lockVisible() })
+    }
+
+    /** Home right after "Emergency call": the wait for the dialer may leave the home screen in front, but not for longer than the wait. */
+    @Test
+    fun homeDuringTheWaitForTheDialerEndsWithLock() {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertTrue(inFront("Home is in front first"), eventually { opened(device.launcherPackageName) || lockVisible() })
+        assertTrue(inFront("Lock is back"), eventually { lockVisible() })
+        SystemClock.sleep(1_500L)
+        val log = logSince(begin)
+        fun first(what: String, whose: String, from: Long = begin) = log.firstOrNull { it.first >= from && what in it.second && whose in it.second }?.first
+        val dialer = first("START u0", "EmergencyDialer") ?: begin
+        val home = first("Focus entering", "${device.launcherPackageName}/", dialer)
+        val lock = checkNotNull(first("Focus entering", LockActivity::class.java.name, home ?: dialer)) { "Lock has the focus" }
+        val started = first("START u0", LockActivity::class.java.name, dialer)
+        report("homeInWait", "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockFocused=${lock - dialer}")
+        assertTrue("the child has the home screen for ${lock - (home ?: lock)} ms", lock - (home ?: lock) <= 3_000L)
     }
 
     /**
      * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
-     * lacks one of the two is reported as not measured and done again; a measured one always counts.
+     * shows that the app never came up is left out and done again. Without that proof a try that has no time counts as too late.
      */
     private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
         val times = mutableListOf<Long>()
@@ -179,7 +201,14 @@ class EmergencyScreensInstrumentedTest {
                 "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
                     "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null}",
             )
-            if (visible != null) {
+            if (visible == null) {
+                // The resume line names the screen only, the others name the app too.
+                val screen = checkNotNull(ComponentName.unflattenFromString(target)).className
+                val seen = log.filter { (_, line) ->
+                    "wm_on_resume_called" in line && screen in line || otherApp in line && ("Focus entering" in line || "Displayed " in line)
+                }
+                assertTrue("no time, and the other app was up: $seen", seen.isEmpty() && log.any { "START u0" in it.second && otherApp in it.second })
+            } else {
                 times += visible
                 val limit = if (simulatedPhone) 2_000L else 1_000L
                 assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limit)
@@ -260,6 +289,73 @@ class EmergencyScreensInstrumentedTest {
         )
         // Never in front, or only after Lock was: then the child never had it.
         return lock - (focused?.takeIf { it < lock } ?: lock)
+    }
+
+    @Test
+    fun homeFromASentSosGetsLockAtOnce() {
+        sentSos()
+        val visible = lockFocusedAfterHome("homeFromSos")
+        assertTrue("Lock comes at once: $visible ms", visible <= 1_000L)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** The alert has no network. SOS is not over then, and the alert arrives once when the network is back. */
+    @Test
+    fun homeWhileTheAlertWaitsForTheNetwork() {
+        server.alertsOffline = true
+        lock()
+        openSosAndPress()
+        assertTrue(inFront("the countdown ends"), device.wait(Until.gone(text(R.string.sos_stay_calm)), WAIT_MS) == true)
+        SystemClock.sleep(1_000L)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertFalse("an alert that waits is not over", SosActivity.canBeLeft)
+        assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
+        assertEquals("nothing arrived yet", 0, alerts())
+        server.alertsOffline = false
+        val until = SystemClock.elapsedRealtime() + 60_000L
+        while (alerts() == 0 && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+        SystemClock.sleep(3_000L)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** Home and straight back: once SOS is in front again, Lock never comes on top of it. */
+    @Test
+    fun homeAndStraightBackKeepsSosInFront() {
+        sentSos()
+        val pressed = System.currentTimeMillis()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        app.startActivity(
+            Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_REOPEN, true),
+        )
+        SystemClock.sleep(5_000L)
+        val focus = logSince(pressed).filter { "Focus entering" in it.second }.map { it.second }
+        report("sosBack", "focus=${focus.map { line -> FOCUSED.find(line)?.groupValues?.get(1) }}")
+        val sinceSos = focus.dropWhile { SosActivity::class.java.name !in it }
+        assertTrue("SOS came back: $focus", sinceSos.isNotEmpty())
+        assertFalse("Lock on top of SOS: $focus", sinceSos.any { LockActivity::class.java.name in it })
+        assertTrue(inFront("SOS is in front"), device.hasObject(text(R.string.sos_sent_title)))
+        assertEquals("one alert", 1, alerts())
+    }
+
+    @Test
+    fun aSentSosIsBackAfterTheScreenWasOff() {
+        sentSos()
+        device.sleep()
+        try {
+            assertTrue("the screen is dark", eventually { !device.isScreenOn })
+            SystemClock.sleep(3_000L)
+        } finally {
+            wake()
+        }
+        assertNotNull(inFront("SOS is back"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+        assertFalse(inFront("Lock over SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 5_000L) == true)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    private fun sentSos() {
+        lock()
+        openSosAndPress()
+        assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
     }
 
     /** The same with another app. The test starts it the way a tap on a notification would. */
@@ -691,6 +787,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     private companion object {
+        val FOCUSED = Regex("Focus entering \\S+ (\\S+)")
         val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
         const val MEASURED_ROUNDS = 5
 

@@ -160,12 +160,24 @@ class SosActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         opening.started()
+        latest = java.lang.ref.WeakReference(this)
         // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
         // and Location-off overlays never re-raise over SOS during task-switch transitions.
         if (!markedVisible) {
             markedVisible = true
             onStartedVisible()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed.started()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed.stopped()
+        pausedAtMs = SystemClock.uptimeMillis()
     }
 
     override fun onStop() {
@@ -362,6 +374,13 @@ class SosActivity : ComponentActivity() {
         val isShowing: Boolean
             get() = visible.isShowing
 
+        private val resumed = VisibleScreens()
+
+        /** On the clock of accessibility events. */
+        @Volatile
+        internal var pausedAtMs: Long? = null
+            private set
+
         private val opening = SosOpening()
 
         /** SOS was tapped and its screen is about to start. */
@@ -380,6 +399,16 @@ class SosActivity : ComponentActivity() {
         /** The phone was just switched on: how long SOS, in front when it went dark, still has to be there again. */
         internal fun comesBackWithinMs(): Long =
             if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
+
+        /** The screen that was started last. Gone or unknown counts as pending. */
+        private var latest: java.lang.ref.WeakReference<SosActivity>? = null
+
+        /** SOS is paused and nothing of it is pending. With something else in front the child has left it, also before Android stops it. */
+        internal val canBeLeft: Boolean
+            get() = !resumed.isShowing && opening.canBeLeft(
+                SystemClock.elapsedRealtime(),
+                pending = latest?.get()?.let { it.progress.isPending(it.machine.state) } ?: true,
+            )
 
         internal fun endWaitAfterDark() = opening.endWaitAfterDark()
 
