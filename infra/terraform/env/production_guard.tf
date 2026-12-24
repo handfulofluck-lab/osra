@@ -19,8 +19,8 @@ resource "terraform_data" "production_guard" {
       error_message = "production: staging_sms must be null (SMS simulator and email mirror are staging-only)."
     }
     precondition {
-      condition     = var.db_backup_retention_days >= 7
-      error_message = "production: db_backup_retention_days must be 7 or more."
+      condition     = var.db_backup_retention_days == 14
+      error_message = "production: db_backup_retention_days must be exactly 14 (the published backup period, legal pack Schedule 5.1)."
     }
     precondition {
       condition     = var.db_deletion_protection
