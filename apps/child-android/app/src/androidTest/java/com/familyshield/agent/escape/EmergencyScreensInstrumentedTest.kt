@@ -342,7 +342,7 @@ class EmergencyScreensInstrumentedTest {
 
     /**
      * Without usage access the doubt ends with the panel: the child left the dialer for the home screen, and the panel is
-     * open over it. Once it closes, Lock is back within a second. Five times in a row, because a child can try it again.
+     * open over it. Once it closes, Lock is back within a second. Five rounds in a row.
      */
     @Test
     fun theDoubtWithoutUsageAccessEndsWithThePanel() {
