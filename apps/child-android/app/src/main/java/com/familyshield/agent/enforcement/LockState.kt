@@ -192,6 +192,14 @@ object LockEnforcementPolicy {
         return named && facts.isSystemApp(pkg)
     }
 
+    /** The home screen or another app is in front of SOS. Our own windows, Android's own, a dialer and a call are not. */
+    fun isSosLeftFor(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): Boolean {
+        val active = snapshot.activePackage
+        if (active.isNullOrBlank() || active == ownPackage || isEmergencyOrSystemExempt(active, facts)) return false
+        return snapshot.windows.mapNotNull { it.packageName }
+            .none { it != "com.android.systemui" && it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
+    }
+
     /** The active window is a dialer or a call. The system UI is exempt from Lock too, but it is no dialer. */
     fun isDialerInFront(snapshot: WindowSnapshot, facts: PackageFacts): Boolean {
         val active = snapshot.activePackage ?: return false

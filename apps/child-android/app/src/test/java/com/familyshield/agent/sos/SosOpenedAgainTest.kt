@@ -75,4 +75,31 @@ class SosOpenedAgainTest {
         dark.endWaitAfterDark()
         assertEquals("something else is in front", 0L, dark.comesBackWithinMs(80_100L))
     }
+
+    @Test
+    fun `SOS can be left only when it is not opening and nothing is pending`() {
+        val sos = SosOpening()
+        sos.asked(10_000L)
+        assertFalse("it is opening", sos.canBeLeft(10_100L, pending = false))
+        sos.started()
+        assertFalse("it still comes back once", sos.canBeLeft(11_999L, pending = false))
+        assertTrue(sos.canBeLeft(12_000L, pending = false))
+        assertFalse(sos.canBeLeft(12_000L, pending = true))
+    }
+
+    @Test
+    fun `an alert is pending until the server has it`() {
+        val progress = SosDeliveryProgress()
+        assertFalse("never pressed", progress.isPending(SosStateMachine.State.Idle))
+        assertFalse(progress.isPending(SosStateMachine.State.Cancelled))
+        assertTrue(progress.isPending(SosStateMachine.State.Counting(0L, 1L)))
+        val fired = SosStateMachine.State.Fired
+        assertTrue("on its way", progress.isPending(fired))
+        progress.queued()
+        assertTrue("waiting for the network", progress.isPending(fired))
+        progress.failed()
+        assertTrue("failed", progress.isPending(fired))
+        progress.delivered()
+        assertFalse(progress.isPending(fired))
+    }
 }

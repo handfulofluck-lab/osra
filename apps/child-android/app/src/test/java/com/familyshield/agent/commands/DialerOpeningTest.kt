@@ -54,6 +54,22 @@ class DialerOpeningTest {
         assertFalse("another app beside it", waits(HOME, HOME, GAME))
     }
 
+    private fun sosLeft(active: String?, vararg windows: String) = LockEnforcementPolicy.isSosLeftFor(
+        WindowSnapshot(active, windows.map { VisibleWindow(it, inPictureInPicture = false) }), OWN, facts,
+    )
+
+    @Test
+    fun `only home or another app means that the child left SOS`() {
+        assertTrue(sosLeft(HOME))
+        assertTrue(sosLeft(HOME, HOME, "com.android.systemui"))
+        assertTrue(sosLeft(GAME, GAME))
+        assertFalse("no window is named", sosLeft(null))
+        assertFalse("our own window", sosLeft(OWN, OWN, HOME))
+        assertFalse("the panel", sosLeft("com.android.systemui", HOME))
+        assertFalse("the dialer", sosLeft(DIALER, DIALER))
+        assertFalse("a dialer beside it", sosLeft(HOME, HOME, DIALER))
+    }
+
     @Test
     fun `the system UI in front is no dialer`() {
         assertFalse(LockEnforcementPolicy.isDialerInFront(WindowSnapshot("com.android.systemui", emptyList()), facts))

@@ -262,6 +262,73 @@ class EmergencyScreensInstrumentedTest {
         return lock - (focused?.takeIf { it < lock } ?: lock)
     }
 
+    @Test
+    fun homeFromASentSosGetsLockAtOnce() {
+        sentSos()
+        val visible = lockFocusedAfterHome("homeFromSos")
+        assertTrue("Lock comes at once: $visible ms", visible <= 1_000L)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** The alert has no network. SOS is not over then, and the alert arrives once when the network is back. */
+    @Test
+    fun homeWhileTheAlertWaitsForTheNetwork() {
+        server.alertsOffline = true
+        lock()
+        openSosAndPress()
+        assertTrue(inFront("the countdown ends"), device.wait(Until.gone(text(R.string.sos_stay_calm)), WAIT_MS) == true)
+        SystemClock.sleep(1_000L)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertFalse("an alert that waits is not over", SosActivity.canBeLeft)
+        assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
+        assertEquals("nothing arrived yet", 0, alerts())
+        server.alertsOffline = false
+        val until = SystemClock.elapsedRealtime() + 60_000L
+        while (alerts() == 0 && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+        SystemClock.sleep(3_000L)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    /** Home and straight back: once SOS is in front again, Lock never comes on top of it. */
+    @Test
+    fun homeAndStraightBackKeepsSosInFront() {
+        sentSos()
+        val pressed = System.currentTimeMillis()
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        app.startActivity(
+            Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_REOPEN, true),
+        )
+        SystemClock.sleep(5_000L)
+        val focus = logSince(pressed).filter { "Focus entering" in it.second }.map { it.second }
+        report("sosBack", "focus=${focus.map { line -> FOCUSED.find(line)?.groupValues?.get(1) }}")
+        val sinceSos = focus.dropWhile { SosActivity::class.java.name !in it }
+        assertTrue("SOS came back: $focus", sinceSos.isNotEmpty())
+        assertFalse("Lock on top of SOS: $focus", sinceSos.any { LockActivity::class.java.name in it })
+        assertTrue(inFront("SOS is in front"), device.hasObject(text(R.string.sos_sent_title)))
+        assertEquals("one alert", 1, alerts())
+    }
+
+    @Test
+    fun aSentSosIsBackAfterTheScreenWasOff() {
+        sentSos()
+        device.sleep()
+        try {
+            assertTrue("the screen is dark", eventually { !device.isScreenOn })
+            SystemClock.sleep(3_000L)
+        } finally {
+            wake()
+        }
+        assertNotNull(inFront("SOS is back"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+        assertFalse(inFront("Lock over SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 5_000L) == true)
+        assertEquals("one alert", 1, alerts())
+    }
+
+    private fun sentSos() {
+        lock()
+        openSosAndPress()
+        assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+    }
+
     /** The same with another app. The test starts it the way a tap on a notification would. */
     @Test
     fun anotherAppRightAfterDarkGetsNoWait() = afterDarkWithSos("appAfterDark", sosStays = true) {
@@ -691,6 +758,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     private companion object {
+        val FOCUSED = Regex("Focus entering \\S+ (\\S+)")
         val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
         const val MEASURED_ROUNDS = 5
 
