@@ -53,7 +53,7 @@
 "location_off" = "Nonaktif";
 "location_allow" = "Izinkan lokasi";
 "location_open_settings" = "Buka Pengaturan";
-"location_footer" = "Orang tuamu melihat perangkat ini di peta mereka saat berpindah cukup jauh, dan menerima peringatan untuk tempat yang mereka atur. Pilih \"Izinkan Saat Aplikasi Digunakan\", lalu \"Ubah ke Selalu Izinkan\".";
+"location_footer" = "Orang tuamu melihat perangkat ini di peta mereka saat berpindah cukup jauh, dan menerima peringatan untuk tempat yang mereka atur. Pilih \"Izinkan Saat Menggunakan App\", lalu \"Ubah ke Selalu Izinkan\".";
 "location_footer_settings" = "Agar perangkat ini terlihat di peta orang tuamu dan mereka mendapat peringatan untuk tempat yang mereka atur, ketuk \"Buka Pengaturan\", lalu \"Lokasi\", lalu \"Selalu\".";
 "groups" = "Grup aplikasi";
 "groups_status_footer" = "Khusus orang tua: pilih aplikasi yang ingin diblokir di sini. Aplikasi yang diblokir akan menampilkan layar OSRA dengan \"Minta akses\".";
