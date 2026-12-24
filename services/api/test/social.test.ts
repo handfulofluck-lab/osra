@@ -558,6 +558,19 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("stores a long message cut between whole characters and marks", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { self_harm: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    // Mutant: a plain slice stores "[pho" at the end.
+    const res = await postScan(app, scanBody({ text: `${"x".repeat(236)}[phone] and more` }));
+    expect(res.statusCode).toBe(200);
+    const stored = (prismaMock.socialEvent.create.mock.calls[0][0] as { data: { previewCipher: string } }).data;
+    const payload = JSON.parse(stored.previewCipher) as Parameters<typeof decryptForFamily>[0];
+    expect(decryptForFamily(payload, VAULT_KEY)).toBe("x".repeat(236));
+    await app.close();
+  });
+
   it("fails open to a local keyword check when the AI engine is down", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("ECONNREFUSED"); }));

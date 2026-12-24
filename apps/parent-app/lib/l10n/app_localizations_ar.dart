@@ -6996,4 +6996,34 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'تعذّر تحميل إعداد البحث الحالي.';
+
+  @override
+  String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.';
+
+  @override
+  String get alertReviewUpdated =>
+      'تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.';
+
+  @override
+  String get alertReviewOffline =>
+      'تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailed => 'تعذّر تأكيد المراجعة. حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 }

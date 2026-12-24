@@ -788,7 +788,7 @@ void main() {
         unackedItemsSnapshot: first50,
       );
 
-      // Accepted known limit: an old off-page row tying seenPageFloor exactly stays +1 rather than risking undercount.
+      // An old off-page row that ties the 50th row's time was still below the feed page, so it is seen.
       final floorTieRow = Alert(
         id: 'ft-50-tie',
         childId: 'c1',
@@ -807,7 +807,7 @@ void main() {
           ),
           notifier110.state,
         ),
-        1,
+        0,
       );
 
       // Unfiltered page fullness under local marks: baseline=1 (cursor=t0), 10 new (>t0) + 40 old (<=t0)
@@ -1075,7 +1075,7 @@ void main() {
         12,
       );
 
-      // markAlertOpened preserves seenActivityCursor and seenPageFloor through row-51 external-ack shift.
+      // markAlertOpened preserves seenActivityCursor and feedFloor through row-51 external-ack shift.
       final socialFirst50 = [
         Alert(
           id: 'soc-0',
@@ -1099,7 +1099,10 @@ void main() {
       );
       await nSocial.markAlertOpened(socialFirst50.first);
       expect(nSocial.state.seenActivityCursor, t0);
-      expect(nSocial.state.seenPageFloor, first50.last.lastActivityAt);
+      expect(nSocial.state.feedFloor, (
+        activity: socialFirst50[19].lastActivityAt!.microsecondsSinceEpoch,
+        id: socialFirst50[19].id,
+      ));
       expect(
         computeUnseenAlertCount(
           UnacknowledgedAlertsSummary(total: 109, items: all110.sublist(1, 51)),

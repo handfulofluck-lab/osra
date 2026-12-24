@@ -25,6 +25,7 @@ import '../children/child_detail_screen.dart' show AlertTile;
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../../widgets/error_retry_view.dart';
+import 'alert_review.dart';
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
@@ -157,10 +158,12 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
     if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
-    if (ta == null && tb == null) return 0;
+    if (ta == null && tb == null) return b.id.compareTo(a.id);
     if (ta == null) return 1;
     if (tb == null) return -1;
-    return tb.compareTo(ta);
+    // The server's own order (`lastActivityAt desc, id desc`), so rows with one time never swap.
+    final byTime = tb.compareTo(ta);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
   });
   return merged;
 }
@@ -271,6 +274,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         final summary = ref.read(unacknowledgedAlertsProvider).valueOrNull;
         ref.read(alertsSeenProvider.notifier).markFeedViewed(
               pageData.items,
+              feedTotal: pageData.total,
               unackedTotalSnapshot: summary?.total,
               unackedItemsSnapshot: summary?.items,
             );
@@ -304,32 +308,39 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       return;
     }
     setState(() => _items.removeAt(current));
+    final container = ProviderScope.containerOf(context, listen: false);
+    void putBack() {
+      if (_items.any((item) => item.id == alert.id)) return;
+      setState(() => _items.insert(current.clamp(0, _items.length), alert));
+    }
+
     try {
       // Keep the legacy feed's own optimistic removal. Invalidating its full
       // page here can reinsert the swiped row from a stale snapshot.
-      await ref.read(apiClientProvider).raw.post(
-            '/v1/alerts/${alert.id}/ack',
-            data: alert.isSocialAlert ? {'seenCount': alert.attemptCount} : null,
-          );
+      await postAlertReview(container, alert);
       if (!mounted) return;
-      ref.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
       ref.invalidate(unacknowledgedAlertsProvider);
       ref.invalidate(unacknowledgedCountProvider);
+    } on AlertChangedException catch (e) {
+      if (!mounted) return;
+      putBack();
+      _showReviewError(alert, e);
+      await _refreshLivePage();
     } on DioException catch (e) {
       if (!mounted) return;
-      if (!_items.any((item) => item.id == alert.id)) {
-        setState(() => _items.insert(current.clamp(0, _items.length), alert));
-      }
-      if (alert.isSocialAlert && e.response?.statusCode == 409) {
-        await _refreshLivePage();
-        return;
-      }
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(context.l10n, e, () => context.l10n.acknowledgeFailed),
-        onRetry: () => _ack(alert),
-      );
+      putBack();
+      _showReviewError(alert, e);
     }
+  }
+
+  void _showReviewError(Alert alert, Object error) {
+    showErrorSnackBar(
+      context,
+      alertReviewErrorText(context.l10n, error, alert),
+      onRetry: alertReviewOutcomeOf(error, alert).canRetry
+          ? () => _ack(alert)
+          : null,
+    );
   }
 
   void _requestResolved(Alert alert, String resolution, DateTime at) {

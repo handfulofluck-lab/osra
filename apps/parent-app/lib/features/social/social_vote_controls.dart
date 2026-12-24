@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/social_vote_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../alerts/alert_acknowledge_button.dart';
+import '../alerts/alert_review.dart';
 
 double _measureVoteButtonWidth(BuildContext context, String label) {
   final painter = TextPainter(
@@ -43,6 +43,9 @@ class SocialVoteControls extends ConsumerStatefulWidget {
 
   /// Only a vote cast from an alert detail can review that alert (#1905).
   final Alert? reviewAlert;
+
+  /// The review is on its way: the answer behind it cannot change now (#1908).
+  final bool reviewing;
   final bool compact;
   final bool? editing;
   final ValueChanged<bool>? onEditingChanged;
@@ -51,6 +54,7 @@ class SocialVoteControls extends ConsumerStatefulWidget {
     super.key,
     required this.eventId,
     this.reviewAlert,
+    this.reviewing = false,
     this.compact = false,
     this.editing,
     this.onEditingChanged,
@@ -89,7 +93,15 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       return;
     }
     _setEditing(false);
+    _clearReviewNotice();
     unawaited(_castAndConfirm(verdict, controller));
+  }
+
+  /// The notice under an earlier answer does not belong to the next one.
+  void _clearReviewNotice() {
+    final alert = widget.reviewAlert;
+    if (alert == null) return;
+    ref.read(alertReviewProvider(alert.id).notifier).clearNotice();
   }
 
   /// #1531: the confirmation names what the vote did, so it waits for the response that carries
@@ -152,34 +164,14 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     int revision,
     AppLocalizations l10n,
   ) async {
-    if (!controller.isCurrent(revision)) return;
-    try {
-      await acknowledgeAlertOnServer(
-        scope,
-        alert,
-        isCurrent: () => controller.isCurrent(revision),
-      );
-    } on DioException catch (error) {
-      if (!controller.isCurrent(revision) || !messenger.mounted) return;
-      final status = error.response?.statusCode;
-      if (status == 409 || status == 404) return;
-      final retryable = status == null || status == 429 || status >= 500;
-      messenger.showSnackBar(SnackBar(
-        content: Text(status == 403
-            ? l10n.readPermissionRequired
-            : l10n.acknowledgeFailed),
-        action: retryable
-            ? SnackBarAction(
-                label: l10n.retry,
-                onPressed: () => unawaited(_review(
-                    scope, messenger, alert, controller, revision, l10n)),
-              )
-            : null,
-      ));
-    }
+    bool isCurrent() => controller.isCurrent(revision);
+    if (!isCurrent()) return;
+    await reviewAlert(scope, messenger, l10n, alert,
+        answerSaved: true, isCurrent: isCurrent);
   }
 
   void _clear() {
+    _clearReviewNotice();
     final controller = ref.read(socialVoteProvider(widget.eventId).notifier);
     _setEditing(false);
     unawaited(controller.withdraw());
@@ -199,7 +191,11 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       final alert = widget.reviewAlert;
       return alert == null
           ? const SizedBox.shrink()
-          : AlertAcknowledgeButton(alert: alert, fullWidth: true);
+          : AlertAcknowledgeButton(
+              alert: alert,
+              fullWidth: true,
+              reviewing: widget.reviewing,
+            );
     }
     final l10n = context.l10n;
     final latestVerdict = vote.verdict;
@@ -293,7 +289,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
                 label: l10n.flagVoteA11yClear,
                 button: true,
                 child: TextButton(
-                  onPressed: _clear,
+                  onPressed: widget.reviewing ? null : _clear,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: Text(l10n.flagVoteClear),
                 ),
@@ -323,7 +319,7 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     final icon = verdict == 'concerning' ? Icons.flag : Icons.check_circle;
     if (!selected) {
       return OutlinedButton.icon(
-        onPressed: () => _cast(verdict),
+        onPressed: widget.reviewing ? null : () => _cast(verdict),
         icon: Icon(icon, size: 18),
         label: Text(label),
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),

@@ -6,6 +6,7 @@ import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/s
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
@@ -51,8 +52,6 @@ const SearchHistoryQuerySchema = z.object({
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
-
-const PREVIEW_MAX_CHARS = 240;
 
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
@@ -306,7 +305,7 @@ export async function contentRoutes(app: FastifyInstance) {
     const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
     const qaProof = buildContentQaProof(qa, ai, localVerdict, childId, query.length);
     const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
+    const previewCipher = encryptSnippet(cutPreview(query));
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
@@ -474,7 +473,7 @@ export async function contentRoutes(app: FastifyInstance) {
         }
       : {};
 
-    const previewCipher = encryptSnippet(`[YouTube] ${title} (Channel: ${channel})`.slice(0, PREVIEW_MAX_CHARS));
+    const previewCipher = encryptSnippet(cutPreview(`[YouTube] ${title} (Channel: ${channel})`));
     const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,

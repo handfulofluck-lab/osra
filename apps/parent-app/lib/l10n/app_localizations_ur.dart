@@ -6716,4 +6716,35 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get alertReviewPending => 'جائزہ مکمل نشان زد کیا جا رہا ہے…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'ایک اور پیغام کی نشاندہی ہوئی ہے۔ یہ الرٹ ہٹانے کے لیے اس کا جائزہ لیں۔';
+
+  @override
+  String get alertReviewUpdated =>
+      'یہ الرٹ اپ ڈیٹ ہو گیا ہے۔ جائزہ مکمل نشان زد کرنے سے پہلے اسے دوبارہ دیکھیں۔';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'آپ کا جواب محفوظ ہو گیا ہے۔ خاندان کے مالک سے کہیں کہ وہ آپ کو الرٹس جائزہ مکمل نشان زد کرنے کی اجازت دیں۔';
+
+  @override
+  String get alertReviewOffline =>
+      'جائزہ مکمل نشان زد نہیں کیا جا سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertReviewRateLimited =>
+      'اس وقت بہت زیادہ درخواستیں ہیں۔ تھوڑی دیر انتظار کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertReviewFailed =>
+      'جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
 }

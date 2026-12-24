@@ -26,6 +26,7 @@ import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
+import '../alerts/alert_review.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../settings/phone_verify_screen.dart';
@@ -1217,7 +1218,9 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
           .read(apiClientProvider)
           .raw
           .post('/v1/alerts/$alertId/ack');
-      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container
+          .read(alertsSeenProvider.notifier)
+          .markAcknowledged(alertId, reviewed: widget.alert);
       container.invalidate(unacknowledgedAlertsProvider);
       container.invalidate(unacknowledgedCountProvider);
       container.invalidate(alertsProvider);
@@ -1287,7 +1290,9 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
-      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container
+          .read(alertsSeenProvider.notifier)
+          .markAcknowledged(alertId, reviewed: widget.alert);
       container.invalidate(unacknowledgedAlertsProvider);
       container.invalidate(unacknowledgedCountProvider);
       container.invalidate(alertsProvider);
@@ -1388,19 +1393,24 @@ class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
 
 class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
   bool _acknowledging = false;
-  final Set<String> _acknowledgedIds = <String>{};
+
+  /// The versions reviewed here, by alert id. A version that arrives later stays on the card.
+  final Map<String, Alert> _reviewed = {};
+
+  bool _isReviewed(Alert alert) {
+    final reviewed = _reviewed[alert.id];
+    return reviewed != null && !alert.isNewerThan(reviewed);
+  }
 
   bool get _allCurrentAcknowledged =>
       widget.alerts.isNotEmpty &&
-      widget.alerts.every(
-        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
-      );
+      widget.alerts.every((a) => a.acknowledged || _isReviewed(a));
 
   @override
   void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final currentIds = {for (final a in widget.alerts) a.id};
-    _acknowledgedIds.retainWhere(currentIds.contains);
+    _reviewed.removeWhere((id, _) => !currentIds.contains(id));
   }
 
   /// #1562 (UI/UX Bureau 7447294404): Mark (all) as reviewed hides the alerts here at once and offers
@@ -1413,13 +1423,13 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final targets = [
       for (final alert in widget.alerts)
-        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+        if (!alert.acknowledged && !_isReviewed(alert)) alert,
     ];
     if (targets.isEmpty) return;
     setState(() {
       _acknowledging = true;
       for (final alert in targets) {
-        _acknowledgedIds.add(alert.id);
+        _reviewed[alert.id] = alert;
       }
     });
 
@@ -1439,7 +1449,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         if (mounted) {
           setState(() {
             for (final alert in targets) {
-              _acknowledgedIds.remove(alert.id);
+              _reviewed.remove(alert.id);
             }
             _acknowledging = false;
           });
@@ -1448,38 +1458,41 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
       }
     }
 
-    Object? firstError;
-    final newlyAcknowledged = <String>[];
-    final failed = <String>[];
+    (Alert, Object)? firstError;
+    (Alert, Object)? firstChanged;
+    var reviewedAny = false;
+    final kept = <String>[];
     try {
       for (final alert in targets) {
+        // It grew while Undo was on the screen: the parent has not seen this version.
+        final newer = mounted &&
+            widget.alerts.any((a) => a.id == alert.id && a.isNewerThan(alert));
         try {
-          await container
-              .read(apiClientProvider)
-              .raw
-              .post('/v1/alerts/${alert.id}/ack');
-          container
-              .read(alertsSeenProvider.notifier)
-              .markAcknowledged(alert.id);
+          if (newer) throw AlertChangedException(grew: alert.isSocialAlert);
+          await postAlertReview(container, alert);
           container.invalidate(alertByIdProvider(alert.id));
-          newlyAcknowledged.add(alert.id);
+          reviewedAny = true;
+        } on AlertChangedException catch (e) {
+          firstChanged ??= (alert, e);
+          kept.add(alert.id);
         } catch (e) {
-          firstError ??= e;
-          failed.add(alert.id);
+          firstError ??= (alert, e);
+          kept.add(alert.id);
         }
       }
-      if (failed.isNotEmpty && mounted) {
-        setState(() => _acknowledgedIds.removeAll(failed));
+      if (kept.isNotEmpty && mounted) {
+        setState(() => _reviewed.removeWhere((id, _) => kept.contains(id)));
       }
-      if (newlyAcknowledged.isNotEmpty) {
+      if (reviewedAny || firstChanged != null) {
         container.invalidate(unacknowledgedAlertsProvider);
         container.invalidate(unacknowledgedCountProvider);
         container.invalidate(alertsProvider);
         container.invalidate(familyProvider);
       }
-      if (firstError != null) {
-        messenger?.showSnackBar(SnackBar(
-          content: Text(friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed)),
+      final problem = firstError ?? firstChanged;
+      if (problem != null && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(alertReviewErrorText(l10n, problem.$2, problem.$1)),
         ));
       }
     } finally {
@@ -1510,7 +1523,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     // #1562 (UI/UX Bureau 7447294404, Codex #1562 review): an alert marked reviewed leaves the card at once,
     // during the Undo window too; Undo brings it back. Only the rest of the list stays on the card.
     final alerts =
-        widget.alerts.where((a) => !_acknowledgedIds.contains(a.id)).toList();
+        widget.alerts.where((a) => !_isReviewed(a)).toList();
     if (alerts.isEmpty) return const SizedBox.shrink();
     final overview = widget.overview;
     final now = widget.now;

@@ -6699,4 +6699,35 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'Mevcut arama ayarı yüklenemedi.';
+
+  @override
+  String get alertReviewPending => 'İncelendi olarak işaretleniyor…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Bir mesaj daha işaretlendi. Bu uyarıyı kaldırmak için mesajı inceleyin.';
+
+  @override
+  String get alertReviewUpdated =>
+      'Bu uyarı güncellendi. İncelendi olarak işaretlemeden önce tekrar kontrol edin.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Yanıtınız kaydedildi. Uyarıları incelendi olarak işaretleyebilmek için aile sahibinizden izin isteyin.';
+
+  @override
+  String get alertReviewOffline =>
+      'İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.';
+
+  @override
+  String get alertReviewFailed =>
+      'İncelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 }

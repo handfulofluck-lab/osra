@@ -299,7 +299,10 @@ void main() {
       final reply = Completer<Object?>();
       final api = await open(tester, review: (_) => FakeDeferred(reply.future));
       await press(tester, 'Concerning');
-      await expire(tester);
+      // The pending line spins until the answer arrives, so nothing settles here.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
       expect(api.calls('POST', ack), hasLength(1));
       final scope = ProviderScope.containerOf(
         tester.element(find.byType(AlertDetailP15Body)),
