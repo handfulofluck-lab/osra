@@ -13,8 +13,8 @@ import com.familyshield.agent.R
 
 /**
  * While the countdown runs outside its screen: a notification with "Cancel", so that a press by mistake can still be
- * stopped. Somebody else may be looking at the phone, so it doesn't mention an SOS, makes no sound, and isn't shown on
- * the locked screen.
+ * stopped. Somebody else may be looking at the phone, so it doesn't mention an SOS, makes no sound, stays in the panel,
+ * and isn't shown on the locked screen.
  */
 internal object SosCountdownNotice {
 
@@ -37,7 +37,8 @@ internal object SosCountdownNotice {
     private fun notify(context: Context, dedupeKey: String, remainingMs: Long) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_HIGH).apply {
+            // Not higher: Android would show it at the top of the screen, to whoever stands next to the child.
+            NotificationChannel(CHANNEL, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(null, null)
                 enableVibration(false)
             },
@@ -61,7 +62,7 @@ internal object SosCountdownNotice {
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.sos_countdown_notice))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setOngoing(true)
                 .setTimeoutAfter(remainingMs)

@@ -461,15 +461,9 @@ class EmergencyScreensInstrumentedTest {
     fun cancelInTheNotificationStopsTheSos() {
         repeat(3) {
             val before = alerts()
-            // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
-            var pressed = 0L
-            openSosAndPress { SystemClock.sleep(2_500L); pressed = SystemClock.elapsedRealtime() }
-            EscapeTestSupport.pressHomeNow(instrumentation)
-            // Android may show it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
-            val cancel = device.wait(Until.findObject(cancelInNotice()), 500L) ?: run {
-                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-                device.wait(Until.findObject(cancelInNotice()), 3_000L)
-            }
+            val pressed = leaveDuringTheCountdown()
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            val cancel = device.wait(Until.findObject(cancelInNotice()), 3_000L)
             val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
             val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
             // Android ignores taps on a notification that has just slid in for 0.7 seconds.
@@ -491,6 +485,7 @@ class EmergencyScreensInstrumentedTest {
                 return
             }
             assertEquals("without a tap the alert goes out", before + 1, alerts())
+            closeSos()
         }
         throw AssertionError("not measured in three tries")
     }
@@ -500,10 +495,8 @@ class EmergencyScreensInstrumentedTest {
     fun comingBackShowsTheSameCountdown() {
         repeat(3) {
             val before = alerts()
-            openSosAndPress { SystemClock.sleep(2_500L) }
+            leaveDuringTheCountdown()
             val press = checkNotNull(SosCountdown.press)
-            EscapeTestSupport.pressHomeNow(instrumentation)
-            SystemClock.sleep(700L)
             val kids = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)?.component).flattenToString()
             EscapeTestSupport.runShell(instrumentation, "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $kids")
             val cancel = device.wait(Until.findObject(text(R.string.sos_cancel)), 3_000L)
@@ -528,8 +521,45 @@ class EmergencyScreensInstrumentedTest {
                 return
             }
             assertEquals("without a tap the alert goes out", before + 1, alerts())
+            closeSos()
         }
         throw AssertionError("not measured in three tries")
+    }
+
+    /** Whoever stands next to the child must not see it: it is in the panel, but Android doesn't show it by itself. */
+    @Test
+    fun theNoticeStaysInThePanel() {
+        leaveDuringTheCountdown()
+        assertTrue("nothing at the top of the screen", device.wait(Until.findObject(cancelInNotice()), 2_500L) == null)
+        val there = app.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == SosCountdownNotice.NOTIFICATION_ID }
+        report("cancel", "byItself=false inPanel=$there")
+        assertTrue("the alert goes out", eventually { alerts() == 1 })
+    }
+
+    /**
+     * The child presses SOS and leaves for Home. Left within two seconds of the tap that opened it, SOS comes back once and
+     * takes its notification away, so the child stays longer here. Returns when SOS was pressed.
+     */
+    private fun leaveDuringTheCountdown(): Long {
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            SosActivity.noteOpening()
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        val button = checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }.visibleCenter
+        SystemClock.sleep(2_500L)
+        val pressed = SystemClock.elapsedRealtime()
+        // Without asking UiAutomator again: that waits until everything is quiet, and seconds count here.
+        device.click(button.x, button.y)
+        SystemClock.sleep(500L)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        SystemClock.sleep(500L)
+        assertTrue("the countdown runs", SosCountdown.isCounting)
+        return pressed
+    }
+
+    private fun closeSos() {
+        app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_DISMISS, true))
+        SystemClock.sleep(1_500L)
     }
 
     private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
@@ -647,7 +677,7 @@ class EmergencyScreensInstrumentedTest {
         app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun openSosAndPress(before: () -> Unit = {}) {
+    private fun openSosAndPress() {
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
             if (LockState.isActive(app)) {
                 tap(R.string.c02_send_sos_row)
@@ -656,7 +686,6 @@ class EmergencyScreensInstrumentedTest {
                 app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        before()
         tap(R.string.sos_button)
         assertNotNull(inFront("the countdown runs"), device.wait(Until.findObject(text(R.string.sos_stay_calm)), 4_000L))
     }
