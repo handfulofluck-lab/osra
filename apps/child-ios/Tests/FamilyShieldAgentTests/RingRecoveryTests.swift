@@ -75,14 +75,6 @@ final class RingRecoveryTests: XCTestCase {
         XCTFail("timed out waiting for \(what)", file: file, line: line)
     }
 
-    private func waitForGate(_ opened: () -> Bool) async {
-        for _ in 0..<20 {
-            if opened() { return }
-            await Task.yield()
-        }
-        XCTFail("the asynchronous gate was not reached")
-    }
-
     private func pairForTransport() {
         XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
             apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
@@ -231,7 +223,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let resumed = Task { await controller.resume() }
-        await waitForGate { release != nil }
+        await waitUntil("the restart report to reach its gate") { release != nil }
         await controller.stop(.pinVerified)
         XCTAssertNil(controller.state)
         release?()
@@ -317,7 +309,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let stopped = Task { await controller.stop(.parentCommand) }
-        await waitForGate { release != nil }
+        await waitUntil("the stop report to reach its gate") { release != nil }
         await controller.start(replacement)
         release?()
         await stopped.value
@@ -335,7 +327,7 @@ final class RingRecoveryTests: XCTestCase {
         }
         let controller = controller()
         let started = Task { await controller.start(id) }
-        await waitForGate { release != nil }
+        await waitUntil("the first scheduling to reach its gate") { release != nil }
         await controller.stopForUnpair()
         release?()
         await started.value
@@ -358,7 +350,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let launchResume = Task { await recreated.resume() }
-        await waitForGate { release != nil }
+        await waitUntil("the launch resume to reach the scheduling gate") { release != nil }
         let intentResume = Task { await recreated.resume() }
         await flushTasks()
         release?()
@@ -381,7 +373,7 @@ final class RingRecoveryTests: XCTestCase {
         }
         backend.scheduled = []
         backend.emit([])
-        await waitForGate { release != nil }
+        await waitUntil("the re-arm to reach the scheduling gate") { release != nil }
         let intentResume = Task { await controller.resume() }
         await flushTasks()
         release?()
