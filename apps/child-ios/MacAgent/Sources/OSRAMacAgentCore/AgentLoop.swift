@@ -62,6 +62,8 @@ public final class AgentLoop {
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
         public var childAccount: () -> ChildAccount.Kind?
+        /// Sends the list of apps when it changed, so the parent can choose which to block.
+        public var reportApps: (AgentIdentity) async -> Void
         /// Brings the filter in line with what the parent last asked for: after a restart, when a pause has run
         /// out, when a confirmation arrived late (#990).
         public var reconcilePause: () -> Void
@@ -75,6 +77,7 @@ public final class AgentLoop {
                     syncRules: @escaping () async -> Sync,
                     heartbeat: @escaping (AgentIdentity) async -> Int,
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
+                    reportApps: @escaping (AgentIdentity) async -> Void = { _ in },
                     reconcilePause: @escaping () -> Void = {},
                     release: @escaping () -> Void = {},
                     log: @escaping (String) -> Void) {
@@ -84,6 +87,7 @@ public final class AgentLoop {
             self.syncRules = syncRules
             self.heartbeat = heartbeat
             self.childAccount = childAccount
+            self.reportApps = reportApps
             self.reconcilePause = reconcilePause
             self.release = release
             self.log = log
@@ -149,7 +153,10 @@ public final class AgentLoop {
 
         if isDue(lastRuleSync, every: Cadence.ruleSync, now: now) {
             switch await deps.syncRules() {
-            case .synced, .consentWithdrawn:
+            case .synced:
+                lastRuleSync = now
+                await deps.reportApps(identity)
+            case .consentWithdrawn:
                 lastRuleSync = now
             case .notPaired:
                 forgetPairing()
@@ -217,6 +224,9 @@ extension AgentLoop.Dependencies {
                 return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
             },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
+            reportApps: { identity in
+                if let status = await AppInventoryReporter().send(identity) { log("event=apps_reported status=\(status)") }
+            },
             reconcilePause: { pause.reconcile() },
             release: {
                 pause.release()

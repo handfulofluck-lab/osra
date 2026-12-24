@@ -65,6 +65,14 @@ public struct MenuText {
         return writer.string(from: date)
     }
 
+    func reason(_ app: ClosedApp) -> String {
+        app.routine.isEmpty ? line("block_title_blocked") ?? ""
+            : String(format: line("block_window_line") ?? "", app.routine, clock(app.until))
+    }
+
+    /// Only for an app that was open: it closes in a few seconds. Nil in a language that waits for its Bureau.
+    func saveNow(_ app: ClosedApp) -> String? { app.wasOpen ? line("closed_app_save_now") : nil }
+
     func title(_ status: SosStatus) -> String {
         switch status.phase {
         case .idle: return line("sos_need_help") ?? ""

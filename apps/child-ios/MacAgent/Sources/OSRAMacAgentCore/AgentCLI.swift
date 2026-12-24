@@ -119,7 +119,9 @@ public enum AgentCLI {
         let sos = SosDesk(.live())
         await sos.resume()
         let screen = ScreenDesk(.live())
-        let menu = SosListener(desk: sos, screen: screen)
+        let apps = AppGuard(.live())
+        Task { await apps.run() }
+        let menu = SosListener(desk: sos, screen: screen, apps: apps)
         menu.start()
         let loop = AgentLoop(.live(sos: sos, screen: screen))
         while true {

@@ -7,12 +7,14 @@ import OSRAMacMenuLink
 public final class SosListener: NSObject, NSXPCListenerDelegate {
     private let desk: SosDesk
     private let screen: ScreenDesk
+    private let apps: AppGuard
     private let listener = NSXPCListener(machServiceName: SosLink.machService)
     private let connection = NWPathMonitor()
 
-    public init(desk: SosDesk, screen: ScreenDesk) {
+    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard) {
         self.desk = desk
         self.screen = screen
+        self.apps = apps
     }
 
     public func start(team: String? = SosLink.ownTeam()) {
@@ -28,7 +30,7 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
-        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, user: peer.effectiveUserIdentifier)
+        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, user: peer.effectiveUserIdentifier)
         peer.resume()
         return true
     }
@@ -38,11 +40,13 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
 final class MenuAnswers: NSObject, MenuService {
     private let desk: SosDesk
     private let screen: ScreenDesk
+    private let apps: AppGuard
     private let user: UInt32
 
-    init(desk: SosDesk, screen: ScreenDesk, user: UInt32) {
+    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, user: UInt32) {
         self.desk = desk
         self.screen = screen
+        self.apps = apps
         self.user = user
     }
 
@@ -55,6 +59,13 @@ final class MenuAnswers: NSObject, MenuService {
         Task { [screen, user] in
             let notice = await screen.screen(of: user, showing: ScreenNotice.Reason(rawValue: showing) ?? .open)
             reply(notice.reason.rawValue, notice.until)
+        }
+    }
+
+    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool) -> Void) {
+        Task { [apps, user] in
+            let app = await apps.closedApp(of: user)
+            reply(app.number, app.pid, app.name, app.routine, app.until, app.wasOpen)
         }
     }
 

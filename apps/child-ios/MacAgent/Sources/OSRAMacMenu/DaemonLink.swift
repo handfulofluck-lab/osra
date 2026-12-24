@@ -30,6 +30,15 @@ public final class DaemonLink: @unchecked Sendable {
         }
     }
 
+    public func closedApp() async -> ClosedApp? {
+        await call { daemon, done in
+            daemon.closedApp { number, pid, name, routine, until, wasOpen in
+                done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until,
+                               wasOpen: wasOpen))
+            }
+        }
+    }
+
     /// One question on its own connection; nil when the daemon does not answer in time.
     private func call<Answer>(_ question: (MenuService, @escaping (Answer?) -> Void) -> Void) async -> Answer? {
         let connection = NSXPCConnection(machServiceName: SosLink.machService, options: .privileged)
