@@ -89,7 +89,7 @@ final class PinSetupSeededTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(repair.waitForExistence(timeout: 5), "the repair action is not on the status screen")
-        repair.tap()
+        repair.tapOnceStill()
 
         XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10),
                       "a gated action opened without asking for the parent PIN")
