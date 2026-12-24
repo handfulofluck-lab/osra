@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -355,6 +357,9 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
+      if (ref.read(authProvider).isAuthenticated) {
+        unawaited(ref.read(apiClientProvider).renewSessionIfOld());
+      }
       if (defaultTargetPlatform == TargetPlatform.iOS &&
           ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
