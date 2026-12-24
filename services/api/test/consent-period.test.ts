@@ -1,0 +1,95 @@
+// Uploads carry a reference to the family's settings period. The rule on its own; the routes are in consent-period-db.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { currentConsentPeriod, fromEndedPeriod } from "../src/lib/consentPeriod.js";
+
+const day = (n: number) => new Date(Date.UTC(2026, 11, n));
+const NOW = day(20);
+const rec = (id: string, granted: number, over: { expires?: number; revoked?: number; region?: string } = {}) => ({
+  id, jurisdiction: over.region ?? "US", grantedAt: day(granted),
+  expiresAt: over.expires ? day(over.expires) : null, revokedAt: over.revoked ? day(over.revoked) : null,
+});
+const at = (...records: ReturnType<typeof rec>[]) => currentConsentPeriod("child-1", records, NOW);
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the current settings period", () => {
+  it("keeps its reference and its start when consent is renewed, also through several renewals", () => {
+    const first = at(rec("a", 1, { expires: 25 }));
+    expect(first).toMatchObject({ startedAt: day(1), hasEarlier: false });
+    // Mutant: the newest record alone gives every renewal a new reference.
+    expect(at(rec("a", 1, { expires: 25 }), rec("b", 5))).toEqual(first);
+    // Mutant: "ends after" instead of "ends at or after" breaks a renewal that starts where the old one ends.
+    expect(at(rec("a", 1, { expires: 5 }), rec("b", 5, { expires: 9 }), rec("c", 8))).toEqual(first);
+    // The order of the rows doesn't matter.
+    expect(at(rec("c", 8), rec("a", 1, { expires: 5 }), rec("b", 5, { expires: 9 }))).toEqual(first);
+  });
+
+  it("starts again after a withdrawal, an expiry and a change of region", () => {
+    const first = at(rec("a", 1))!;
+    const cases = {
+      withdrawal: at(rec("a", 1, { revoked: 5 }), rec("b", 6)),
+      expiry: at(rec("a", 1, { expires: 5 }), rec("b", 6)),
+      region: at(rec("a", 1), rec("b", 6, { region: "EU" })),
+    };
+    for (const [name, period] of Object.entries(cases)) {
+      expect(period, name).toMatchObject({ startedAt: day(6), hasEarlier: true });
+      expect(period!.reference, name).not.toBe(first.reference);
+    }
+  });
+
+  it("never joins a withdrawn record, whatever the two times say", () => {
+    // Mutant: comparing the withdrawal with the next record's start joins them when two servers' clocks differ.
+    expect(at(rec("a", 1, { revoked: 7 }), rec("b", 6))).toMatchObject({ startedAt: day(6), hasEarlier: true });
+    expect(at(rec("a", 1, { revoked: 6 }), rec("b", 6))).toMatchObject({ startedAt: day(6), hasEarlier: true });
+  });
+
+  it("is null when no consent is valid now", () => {
+    expect(at()).toBeNull();
+    expect(at(rec("a", 1, { revoked: 5 }))).toBeNull();
+    expect(at(rec("a", 1, { expires: 20 }))).toBeNull();
+  });
+
+  it("differs per child and per server secret, and shows no ID", () => {
+    vi.stubEnv("VAULT_KEY", "one");
+    const mine = at(rec("record-a", 1))!.reference;
+    expect(mine).toMatch(/^[\w-]{43}$/);
+    expect(currentConsentPeriod("child-2", [rec("record-a", 1)], NOW)!.reference).not.toBe(mine);
+    vi.stubEnv("VAULT_KEY", "two");
+    expect(at(rec("record-a", 1))!.reference).not.toBe(mine);
+  });
+
+  it("does not run in production without a secret", () => {
+    vi.stubEnv("VAULT_KEY", "");
+    vi.stubEnv("INTERNAL_HMAC_SECRET", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => at(rec("a", 1))).toThrow("required in production");
+  });
+});
+
+describe("an item from an earlier period", () => {
+  const first = at(rec("a", 1))!;
+  const second = at(rec("a", 1, { revoked: 5 }), rec("b", 6))!;
+
+  it("is recognised by its reference, which decides alone", () => {
+    expect(fromEndedPeriod(second, { reference: second.reference, capturedAt: day(2) })).toBe(false);
+    expect(fromEndedPeriod(second, { reference: first.reference, capturedAt: day(7) })).toBe(true);
+    expect(fromEndedPeriod(second, { reference: "short" })).toBe(true);
+  });
+
+  it("is recognised by its time when it has no reference", () => {
+    expect(fromEndedPeriod(second, { capturedAt: day(2) })).toBe(true);
+    expect(fromEndedPeriod(second, { capturedAt: new Date(day(6).getTime() - 1) })).toBe(true);
+    expect(fromEndedPeriod(second, { capturedAt: day(6) })).toBe(false);
+    expect(fromEndedPeriod(second, { capturedAt: day(7).toISOString() })).toBe(false);
+  });
+
+  it("is accepted with neither, and in a child's first period whatever the phone's clock says", () => {
+    expect(fromEndedPeriod(second, {})).toBe(false);
+    // Mutant: judging the time in a first period throws away everything from a phone whose clock is slow.
+    expect(fromEndedPeriod(first, { capturedAt: new Date(0) })).toBe(false);
+  });
+
+  it("is refused when no period is open", () => {
+    expect(fromEndedPeriod(null, {})).toBe(true);
+  });
+});
