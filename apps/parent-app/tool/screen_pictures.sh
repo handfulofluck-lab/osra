@@ -25,4 +25,7 @@ if [[ -n "${OSRA_SCREENS_ONLY:-}" ]]; then
   echo "Pictures are in $OSRA_SCREENS_DIR"
   exit 0
 fi
-dart run tool/screen_report.dart "$OSRA_SCREENS_DIR" "$@"
+failed=0
+dart run tool/screen_report.dart "$OSRA_SCREENS_DIR" "$@" || failed=1
+flutter test --no-pub test/screens/complete.dart || failed=1
+exit "$failed"

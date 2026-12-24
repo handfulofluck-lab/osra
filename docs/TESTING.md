@@ -1061,7 +1061,8 @@ It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh
 The list only gets shorter: a line is added only with a UI/UX yes on that pull request (lead's rule, 2026-12-24).
 
 `test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
-the report (`tool/screen_report.dart`), and rows that fail when an address, a dialog or a language has no picture.
+the report (`tool/screen_report.dart`). Whether an address, a dialog or a language has no picture is checked in
+`test/screens/complete.dart`, by the picture job only, so a new screen never turns anybody's other tests red.
 
 **What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic UI, which is close to
 phones but not the exact font of each phone. A stroke painted outside its own line is not measured (see the P-07
