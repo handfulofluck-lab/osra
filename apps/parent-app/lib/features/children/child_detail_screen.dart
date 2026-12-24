@@ -183,7 +183,7 @@ class _ChildTitle extends StatelessWidget {
                 Text(child.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (_nameFitsTopBar(context, child.displayName))
                   Text(
-                    context.l10n.bornYear(child.birthYear),
+                    childBornText(context, child),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
