@@ -32,9 +32,9 @@ public final class DaemonLink: @unchecked Sendable {
 
     public func closedApp() async -> ClosedApp? {
         await call { daemon, done in
-            daemon.closedApp { number, pid, name, routine, until, isLimit in
+            daemon.closedApp { number, pid, name, routine, until, wasOpen, isLimit in
                 done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until,
-                               isLimit: isLimit))
+                               wasOpen: wasOpen, isLimit: isLimit))
             }
         }
     }

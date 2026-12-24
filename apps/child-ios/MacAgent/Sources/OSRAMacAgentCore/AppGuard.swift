@@ -65,7 +65,8 @@ public actor AppGuard {
                 item = Closing(process: process, deadline: isNew ? now : now + Self.timeToSave)
                 count += 1
                 last[process.user] = ClosedApp(number: count, pid: process.pid, name: process.name,
-                                               routine: reason.routine, until: reason.until, isLimit: reason.isLimit)
+                                               routine: reason.routine, until: reason.until, wasOpen: !isNew,
+                                               isLimit: reason.isLimit)
                 environment.log("event=app_blocked was_open=\(!isNew)")
             }
             if now >= item.deadline, !environment.end(process), !item.isReported {

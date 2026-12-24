@@ -17,7 +17,10 @@
 "sos_expired_body" = "Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.";
 "sos_close" = "Kapat";
 "block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
-"block_title_time_limit" = "Günlük sınıra ulaşıldı";
+/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
+"closed_app_save_now" = "";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "%@ için bugünkü sınırına ulaştın.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Bu cihaz ebeveynin tarafından kilitlendi";
 "lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
