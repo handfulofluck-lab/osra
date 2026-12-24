@@ -69,6 +69,40 @@ describe("the family answer", () => {
     expect(res.body).not.toContain("protectionRestartedAt");
   });
 
+  // Codex, review of #2047. Mutant: answer the stored row as it is, in any of the three.
+  it("creating, reading and editing one child never answer the server's own fields", async () => {
+    const child = {
+      id: "c1", familyId: "fam-1", displayName: "Layla", birthYear: 2016, birthDate: new Date("2016-06-15"),
+      protectionEndConfirmedAt: new Date(), protectionEndConfirmedBy: "parent-1", protectionRestartedAt: new Date(),
+    };
+    const family = { id: "fam-1", region: "OTHER", timezone: "Asia/Dubai", timezoneSource: "parent" };
+    const valid = { ...consent(), id: "consent-1", method: "checkbox_attestation", jurisdiction: "OTHER" };
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [] });
+    prismaMock.family.findUnique.mockResolvedValue(family);
+    prismaMock.child.findUnique.mockResolvedValue({ ...child, family });
+    prismaMock.child.create.mockResolvedValue(child);
+    prismaMock.child.update.mockResolvedValue(child);
+    prismaMock.consentRecord.create.mockResolvedValue(valid);
+    prismaMock.consentRecord.findFirst.mockResolvedValue(valid);
+    prismaMock.device.findMany.mockResolvedValue([]);
+    const app = await buildApp(familyRoutes, "/v1/family");
+    const headers = authHeader(app);
+    const answers = [
+      await app.inject({
+        method: "POST", url: "/v1/family/children", headers,
+        payload: { displayName: "Layla", birthDate: "2016-06-15", consent: { method: "checkbox_attestation", jurisdiction: "OTHER" } },
+      }),
+      await app.inject({ method: "GET", url: "/v1/family/children/c1", headers }),
+      await app.inject({ method: "PATCH", url: "/v1/family/children/c1", headers, payload: { displayName: "Layla" } }),
+    ];
+    await app.close();
+    expect(answers.map((r) => r.statusCode)).toEqual([201, 200, 200]);
+    for (const { body } of answers) {
+      expect(body).toContain('"displayName":"Layla"');
+      expect(body).not.toMatch(/protectionRestartedAt|protectionEndConfirmed/);
+    }
+  });
+
   // Mutants: mark it while protection is off; mark a family where nothing ever stopped.
   it("not while protection is off, and not when it never stopped", async () => {
     prismaMock.consentRecord.findMany.mockResolvedValue([consent({ revokedAt: new Date() })]);

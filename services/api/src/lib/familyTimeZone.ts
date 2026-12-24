@@ -122,7 +122,7 @@ export async function fillFamilyTimeZone(familyId: string, timezone: string): Pr
 }
 
 async function publishQuietly(childId: string): Promise<void> {
-  await publishChildRules(childId, "timezone_changed")
+  await publishChildRules(childId)
     .catch((err: unknown) => console.error(`[familyTimeZone] rules notice failed child=${childId}`, err));
 }
 
