@@ -262,6 +262,24 @@ class EmergencyScreensInstrumentedTest {
         return lock - (focused?.takeIf { it < lock } ?: lock)
     }
 
+    // Trial only: the same Home press without a dark screen, from a sent SOS.
+    @Test
+    fun homeFromSosWithoutDark() {
+        lock()
+        openSosAndPress()
+        assertNotNull(inFront("the child sees that it was sent"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
+        SystemClock.sleep(12_000L)
+        lockFocusedAfterHome("homeNoDark")
+    }
+
+    // Trial only: Home from Lock.
+    @Test
+    fun homeFromLock() {
+        lock()
+        SystemClock.sleep(3_000L)
+        lockFocusedAfterHome("homeFromLock")
+    }
+
     /** The same with another app. The test starts it the way a tap on a notification would. */
     @Test
     fun anotherAppRightAfterDarkGetsNoWait() = afterDarkWithSos("appAfterDark", sosStays = true) {

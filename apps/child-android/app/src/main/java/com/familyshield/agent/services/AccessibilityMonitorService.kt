@@ -2730,6 +2730,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
         val ownWindowClass = resolveOwnLockWindowClass()
         val protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening
+        Log.i("LockTrace", "check active=${snapshot.activePackage} windows=${snapshot.windows.map { it.packageName }} sos=${SosActivity.isShowing}/${SosActivity.isOpenOrOpening} own=$ownWindowClass event=$fallbackPackage")
         var shouldRaise = LockEnforcementPolicy.shouldReraise(
             mode,
             snapshot,
