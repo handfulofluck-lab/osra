@@ -3,7 +3,7 @@
 "sos_need_help" = "Besoin d’aide maintenant ?";
 "sos_button" = "SOS";
 "sos_sending" = "Envoi du SOS dans %@…";
-"sos_stay_calm" = "Restez calme - appuyez sur Annuler si c’était accidentel.";
+"sos_stay_calm" = "Restez calme — appuyez sur Annuler si c’était accidentel.";
 "sos_cancel" = "Annuler";
 "sos_cancelled" = "SOS annulé.";
 "sos_sending_title" = "Envoi du SOS…";
@@ -20,7 +20,7 @@
 "lock_locked_body" = "Votre parent peut le déverrouiller.";
 "block_window_line" = "Bloquée (%1$@) jusqu’à %2$@";
 "block_window_bedtime" = "Heure du coucher";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "C’est l’heure du coucher";
+"bedtime_body" = "Cet ordinateur s’ouvrira de nouveau à %@.";
 "block_title_blocked" = "Cette app est bloquée par votre parent";
-/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
-"bedtime_title" = "";
-"bedtime_body" = "";

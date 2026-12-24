@@ -4,7 +4,7 @@
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
 "sos_button" = "SOS";
 "sos_sending" = "%@ saniye içinde SOS gönderiliyor…";
-"sos_stay_calm" = "Sakin ol — yanlışlıkla olduysa İptal'e bas.";
+"sos_stay_calm" = "Sakin ol — yanlışlıkla olduysa İptal’e bas.";
 "sos_cancel" = "İptal";
 "sos_cancelled" = "SOS iptal edildi.";
 "sos_sending_title" = "SOS gönderiliyor…";
@@ -21,7 +21,7 @@
 "lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
 "block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
 "block_window_bedtime" = "Uyku Vakti";
+/* For the whole computer (Neon, 25 December 2026). */
+"bedtime_title" = "Uyku vakti";
+"bedtime_body" = "Bu bilgisayar saat %@ olunca tekrar açılır.";
 "block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
-/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
-"bedtime_title" = "";
-"bedtime_body" = "";
