@@ -108,6 +108,21 @@ final class LocationTests: XCTestCase {
         XCTAssertEqual(LocationPermissionAction.askWhenInUse.buttonTitle, "Allow location")
         XCTAssertEqual(LocationPermissionAction.askAlways.buttonTitle, "Allow location")
         XCTAssertNil(LocationPermissionAction.hidden.buttonTitle)
+        // Mutant: one sentence for every button sends a child to choices the Settings app doesn't have.
+        XCTAssertEqual(LocationPermissionAction.openSettings.explanationKey, "location_footer_settings")
+        XCTAssertEqual(LocationPermissionAction.askWhenInUse.explanationKey, "location_footer")
+        XCTAssertEqual(LocationPermissionAction.askAlways.explanationKey, "location_footer")
+    }
+
+    /// Mutant: rename the button in one language only -> its sentence no longer names the button below it.
+    func testTheSettingsSentenceNamesItsOwnButtonInEveryLanguage() {
+        for language in SharedLanguage.supportedLanguages {
+            let line = L10n.tr("location_footer_settings", language: language)
+            for key in ["location_open_settings", "location_always"] {
+                let word = L10n.tr(key, language: language)
+                XCTAssertTrue(line.contains(word), "\(language): \(word)")
+            }
+        }
     }
 
     func testDeniedOpensSettingsAndNeverCallsThePrompt() {

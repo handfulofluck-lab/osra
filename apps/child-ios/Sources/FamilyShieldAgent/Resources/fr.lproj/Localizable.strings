@@ -49,6 +49,7 @@
 "location_allow" = "Autoriser la localisation";
 "location_open_settings" = "Ouvrir Réglages";
 "location_footer" = "Vos parents voient cet appareil sur leur carte lorsqu’il se déplace suffisamment. Ils reçoivent aussi des alertes pour les lieux qu’ils ont définis. Choisissez « Autoriser lorsque l’app est active », puis « Toujours autoriser ».";
+"location_footer_settings" = "Pour afficher cet appareil sur la carte de vos parents et les alerter pour les lieux qu’ils ont définis, touchez « Ouvrir Réglages », puis « Position », puis « Toujours ».";
 "groups" = "Groupes d’apps";
 "groups_status_footer" = "Réservé aux parents. Choisissez ici les apps à bloquer. Les apps bloquées affichent l’écran OSRA avec le bouton « Demander l’accès ».";
 "repair_button" = "Associer à nouveau cet appareil";

@@ -54,6 +54,7 @@
 "location_allow" = "Benarkan lokasi";
 "location_open_settings" = "Buka Tetapan";
 "location_footer" = "Ibu bapa anda melihat peranti ini pada peta mereka apabila ia bergerak pada jarak yang ketara, dan menerima amaran bagi tempat yang mereka tetapkan. Pilih \"Benarkan Semasa Menggunakan Apl\", kemudian \"Tukar kepada Sentiasa Benarkan\".";
+"location_footer_settings" = "Untuk memaparkan peranti ini pada peta ibu bapa anda dan memaklumkan mereka tentang tempat yang mereka tetapkan, ketik \"Buka Tetapan\", kemudian \"Lokasi\", kemudian \"Sentiasa\".";
 "groups" = "Kumpulan apl";
 "groups_status_footer" = "Untuk ibu bapa sahaja: pilih apl untuk disekat di sini. Apl yang disekat akan memaparkan skrin OSRA dengan \"Minta akses\".";
 "repair_button" = "Gandingkan semula peranti ini";

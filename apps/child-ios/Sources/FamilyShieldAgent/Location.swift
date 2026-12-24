@@ -227,6 +227,11 @@ public enum LocationPermissionAction: Equatable {
         case .openSettings: return L10n.tr("location_open_settings")
         }
     }
+
+    /// What the page says above the button. iOS's own question and the Settings app use different words.
+    public var explanationKey: String {
+        self == .openSettings ? "location_footer_settings" : "location_footer"
+    }
 }
 
 /// The answer to a `locate_now`, or nil for no ack (the server re-offers an unacked command after 120 s).
