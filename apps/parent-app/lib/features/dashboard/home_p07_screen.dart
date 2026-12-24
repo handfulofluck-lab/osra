@@ -120,6 +120,9 @@ bool isValidUsageDay(String? day) {
 @immutable
 class HomeTimeSummary {
   final int usedMinutes;
+
+  /// Today's stored limit before any extra time; `0` when none is set.
+  final int baseLimitMinutes;
   final int effectiveLimitMinutes;
   final int remainingMinutes;
   final double progress;
@@ -128,6 +131,7 @@ class HomeTimeSummary {
 
   const HomeTimeSummary({
     required this.usedMinutes,
+    this.baseLimitMinutes = 0,
     required this.effectiveLimitMinutes,
     required this.remainingMinutes,
     required this.progress,
@@ -221,6 +225,7 @@ HomeTimeSummary computeHomeTimeSummary({
   final limitAvailable = rulesKnown && (!finiteBase || bonusHistoryKnown);
   return HomeTimeSummary(
     usedMinutes: safeUsed,
+    baseLimitMinutes: baseLimit,
     effectiveLimitMinutes: effectiveLimit,
     remainingMinutes: remaining,
     progress: progress,

@@ -567,6 +567,19 @@ Color limitRingColor(AppTokens tokens, int used, int limit) {
   return tokens.ok;
 }
 
+/// Whole percent for a per-app limit ring (#1977).
+///
+/// Ordinary rounding, except that the label never enters the next colour band
+/// before [limitRingColor] does: below 80 % it stops at 79, below 100 % at 99.
+int limitRingPercent(int used, int limit) {
+  if (limit <= 0) return 0;
+  final ratio = used / limit;
+  final rounded = (ratio * 100).round();
+  if (ratio < 0.8) return math.min(rounded, 79);
+  if (ratio < 1.0) return math.min(rounded, 99);
+  return rounded;
+}
+
 class _InsightsLimitRingsSection extends StatelessWidget {
   final InsightsDailyLimitRing daily;
   final List<InsightsAppLimitRing> appRings;
@@ -728,7 +741,7 @@ class _AppLimitRingTile extends StatelessWidget {
     final tokens = context.tokens;
     final ratio =
         ring.limitMinutes > 0 ? ring.usedMinutes / ring.limitMinutes : 0.0;
-    final pct = ring.limitMinutes > 0 ? (ratio * 100).round() : 0;
+    final pct = limitRingPercent(ring.usedMinutes, ring.limitMinutes);
     final color = limitRingColor(tokens, ring.usedMinutes, ring.limitMinutes);
 
     return ConstrainedBox(
