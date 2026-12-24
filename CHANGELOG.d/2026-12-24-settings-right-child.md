@@ -1,6 +1,4 @@
-### Parent app: a setting always stays with the right child (#1899)
+### Parent app: child settings and setup (#1899)
 
-- **Parent app: a change always stays with the child it was made for** (#1899, replaces #1904). Every page about a child is now that child's own page, so unsaved edits, a late answer or a Retry from one child can no longer reach the next one. This covers trusted contacts, monitored apps, Edit rules, Screen time and setup. In Screen time, extra time held for Undo and a Retry go to the child they were tapped for, and turning "No limit" off no longer restores another child's limit.
-- **Parent app: two adults can edit trusted contacts without undoing each other.** The save names the rules version its list was built on. If the other adult changed the list first, their change is kept, the app shows the new list with your edit on it, and nothing is sent until you save again.
-- **Parent app: setup keeps the monitoring choices already saved for a child** and pre-ticks installed apps only for a child nobody has chosen for yet (ADR-0066, #1899). A save that another adult's change overtook reloads first. A refused save no longer blames the internet connection.
-- Signing out also clears notices that were still waiting to be shown.
+- **Parent app: setup keeps the monitoring choices already saved for a child** and pre-ticks installed apps only for a child nobody has chosen for yet (ADR-0066, #1899, replaces #1904). A save that another adult's change overtook reloads first. A refused save no longer blames the internet connection.
+- **Parent app: saves, Retry and Undo on a child's pages are handled per child and per sign-in**, with one shared guard in place of a separate one on each page (#1899). Trusted contacts are saved with the rules version, like the other rules.
