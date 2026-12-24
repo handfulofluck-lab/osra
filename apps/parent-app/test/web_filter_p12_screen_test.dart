@@ -822,4 +822,19 @@ void main() {
     expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing);
     expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing);
   });
+
+  testWidgets(
+      'at 200 % text a site can still be removed from the list '
+      '(mutant: the row for large text without its button, or with a button that removes nothing)',
+      (tester) async {
+    final api = _makeApi(rules: _rules(blockedDomains: ['casino.example.com', 'bad.example.com']));
+    await _pumpScreen(tester, api: api, textScale: 2);
+    final site = find.byKey(const ValueKey('p12-site-block-casino.example.com'));
+    await _scrollTo(tester, site);
+    await tester.tap(find.descendant(of: site, matching: find.byTooltip('Delete')));
+    await tester.pumpAndSettle();
+    expect(site, findsNothing);
+    await _save(tester);
+    expect(_lastWebFilterPatch(api)['blockedDomains'], ['bad.example.com']);
+  });
 }

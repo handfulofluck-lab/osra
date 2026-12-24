@@ -28,6 +28,9 @@ bool fitsOnOneLine(BuildContext context, String text, TextStyle? style, double w
   return fits;
 }
 
+/// Whether the reader's text is large enough that things side by side need to go below each other.
+bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+
 /// An [AppBar] whose title goes on to a second or third line instead of ending in "…".
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's
@@ -86,10 +89,17 @@ class FittingLabel extends StatelessWidget {
   final double? width;
 
   /// Width of a field that fills an [AlertDialog] with Flutter's usual margins.
-  static double dialogFieldWidth(BuildContext context) =>
-      math.max(0, MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal -
+  static double dialogFieldWidth(BuildContext context) {
+    // An AlertDialog's own padding goes from 24 down to 8 as the text grows to 200 %.
+    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0);
+    final padding = AppSpace.xl * (1 - (scale - 1) * 2 / 3);
+    return math.max(
+      0,
+      MediaQuery.sizeOf(context).width - MediaQuery.viewInsetsOf(context).horizontal -
           (DialogTheme.of(context).insetPadding ?? const EdgeInsets.symmetric(horizontal: 40)).horizontal -
-          2 * AppSpace.xl);
+          2 * padding,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,9 +176,8 @@ class LargeTextTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
     return Theme(
-      data: large
+      data: isLargeText(context)
           ? theme.copyWith(
               dialogTheme: theme.dialogTheme.copyWith(
                 insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),

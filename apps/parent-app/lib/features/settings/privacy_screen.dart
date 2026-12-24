@@ -248,7 +248,15 @@ class _RetentionCard extends StatelessWidget {
                 Padding(
                   key: ValueKey(key),
                   padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-                  child: Row(
+                  child: isLargeText(context)
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(label, style: text.bodyMedium?.copyWith(color: tokens.onSurfaceVariant)),
+                            Text(value, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700, color: tokens.onSurface)),
+                          ],
+                        )
+                      : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
@@ -378,28 +386,32 @@ class _ActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: text.titleSmall),
+        const SizedBox(height: AppSpace.xxs),
+        Text(subtitle, style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
+      ],
+    );
+    final actionText = Text(action, style: text.labelLarge?.copyWith(color: tokens.primary));
+    final arrow = Icon(Icons.chevron_right, color: tokens.primary, size: 18);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        // Beside a large action the words had one letter a line, so there the action stands below them.
+        child: isLargeText(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(title, style: text.titleSmall),
-                  const SizedBox(height: AppSpace.xxs),
-                  Text(subtitle, style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant)),
+                  words,
+                  const SizedBox(height: AppSpace.sm),
+                  Row(children: [Flexible(child: actionText), arrow]),
                 ],
-              ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            Text(action, style: text.labelLarge?.copyWith(color: tokens.primary)),
-            Icon(Icons.chevron_right, color: tokens.primary, size: 18),
-          ],
-        ),
+              )
+            : Row(children: [Expanded(child: words), const SizedBox(width: AppSpace.md), actionText, arrow]),
       ),
     );
   }

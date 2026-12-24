@@ -252,8 +252,8 @@ void main() {
     testWidgets('large text gives a dialog more width, and a field there knows it', (tester) async {
       final (width, field) = await dialogWidths(tester, 2);
       // Breaks when the dialog keeps its usual margins.
-      expect(width, 320 - 2 * 12 - 2 * 24);
-      // Breaks when `dialogFieldWidth` counts Flutter's margins instead of the theme's.
+      expect(width, 320 - 2 * 12 - 2 * 8);
+      // Breaks when `dialogFieldWidth` counts Flutter's margins instead of the theme's, or the padding of normal text.
       expect(field, width);
     });
 
