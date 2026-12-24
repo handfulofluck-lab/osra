@@ -405,7 +405,7 @@ describe("#1856: dedicated in_app_search switch", () => {
       headers: authHeader(app, "fam-1"),
       payload: {
         displayName: "Zayd",
-        birthYear: 2014,
+        birthDate: "2014-05-01",
         consent: { method: "checkbox_attestation", jurisdiction: "AE" },
       },
     });
