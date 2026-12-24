@@ -77,6 +77,16 @@ final class MenuTextTests: XCTestCase {
         XCTAssertEqual(MenuText.languages.filter { MenuText(language: $0).isRightToLeft }, ["ar", "ur"])
     }
 
+    // Mutant: a line that begins with "SOS" laid out from the left in Arabic or Urdu.
+    func testEveryRightToLeftLineSaysSoFirst() {
+        for language in MenuText.languages {
+            let text = MenuText(language: language)
+            for line in Self.everyStatus.flatMap({ [text.title($0), text.detail($0)] }).compactMap({ $0 }) {
+                XCTAssertEqual(line.unicodeScalars.first == "\u{200F}", text.isRightToLeft, "\(language): \(line)")
+            }
+        }
+    }
+
     // Mutant: a symbol name this macOS does not know, which leaves the menu bar empty.
     func testEveryMenuBarIconExists() {
         for phase in SosStatus.Phase.allCases {

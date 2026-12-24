@@ -113,7 +113,9 @@ struct SosPanel: View {
             .font(.title3.weight(.semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
+            // An outline and no fill: clearly a button, and SOS stays the strongest (UI/UX Bureau, 25 Dec).
+            .overlay(Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 1))
+            .contentShape(Capsule())
     }
 
     /// VoiceOver hears each new state, but not every second of the countdown.
