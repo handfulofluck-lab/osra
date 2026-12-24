@@ -143,7 +143,7 @@ public sealed class LocalRuleStore : IDisposable
             cmd.Parameters.AddWithValue("$v", paused ? "1" : "0");
             cmd.ExecuteNonQuery();
         }
-        AgentStatus.Write(paused, _statusPath);
+        AgentStatus.Write(paused, _filterRunning, _statusPath);
         FilterChanged?.Invoke();
     }
 
@@ -173,7 +173,7 @@ public sealed class LocalRuleStore : IDisposable
             _protectionEnded = true;
             _filterTable = null;
         }
-        AgentStatus.Write(false, _statusPath);
+        AgentStatus.Write(false, _filterRunning, _statusPath);
         FilterChanged?.Invoke();
         return true;
     }
@@ -338,7 +338,7 @@ public sealed class LocalRuleStore : IDisposable
                 internetResumed = true;
             }
         }
-        if (internetResumed) AgentStatus.Write(false, _statusPath);
+        if (internetResumed) AgentStatus.Write(false, _filterRunning, _statusPath);
         FilterChanged?.Invoke();
         return true;
     }
@@ -475,7 +475,19 @@ public sealed class LocalRuleStore : IDisposable
         return rows;
     }
 
-    internal void WriteStatus() => AgentStatus.Write(Paused, _statusPath);
+    private volatile bool _filterRunning;
+
+    /// <summary>True while the whole-computer web filter is in place. <see cref="WebFilterService"/> sets it.</summary>
+    internal bool FilterRunning
+    {
+        get => _filterRunning;
+        set
+        {
+            if (_filterRunning == value) return;
+            _filterRunning = value;
+            AgentStatus.Write(Paused, value, _statusPath);
+        }
+    }
 
     /// <summary>True when the web filter closes this host now.</summary>
     internal bool ShouldBlock(string host) => FilterTable(null).Decide(host).Action is DnsAction.Sink or DnsAction.NxDomain;
@@ -887,7 +899,7 @@ public sealed class LocalRuleStore : IDisposable
                 _serviceVersion = 0;
                 _protectionEnded = false;
                 _filterTable = null;
-                AgentStatus.Write(false, _statusPath);
+                AgentStatus.Write(false, _filterRunning, _statusPath);
             }
             return new EnrollmentBoundaryResult(kind, outcome);
         }

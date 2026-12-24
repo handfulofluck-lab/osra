@@ -11,17 +11,11 @@ public static class AgentStatus
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    /// <summary>
-    /// True while the whole-computer web filter is in place. <see cref="WebFilterService"/> sets it and
-    /// every status write carries it.
-    /// </summary>
-    internal static volatile bool FilterRunning;
-
     /// <summary>Default status path beside the agent database.</summary>
     public static string DefaultPath => Path.Combine(DataFolder.DefaultPath, "status.json");
 
     /// <summary>Serializes the current flags to the status file (temp-file + move so readers never see a torn file).</summary>
-    public static void Write(bool paused, string? path = null)
+    public static void Write(bool paused, bool filterRunning, string? path = null)
     {
         var target = string.IsNullOrWhiteSpace(path) ? DefaultPath : path;
         try
@@ -30,7 +24,7 @@ public static class AgentStatus
             var json = JsonSerializer.Serialize(new StatusDto
             {
                 Paused = paused,
-                FilterRunning = FilterRunning,
+                FilterRunning = filterRunning,
                 UpdatedAt = DateTime.UtcNow.ToString("O"),
             }, JsonOptions);
             var tmp = target + ".tmp";

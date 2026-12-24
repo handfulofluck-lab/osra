@@ -100,3 +100,43 @@ jobs:
           name: OSRA.Windows-W1-msi-logs
           path: apps/agent-desktop/artifacts/msi-logs
           if-no-files-found: ignore
+
+  # #624. On its own machine, because it changes DNS, the firewall, accounts and browser policies.
+  web-filter:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/agent-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build two unsigned win-x64 MSIs and the test helper
+        shell: pwsh
+        run: |
+          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+          if ($LASTEXITCODE -ne 0) { throw 'The service did not publish.' }
+          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
+          if ($LASTEXITCODE -ne 0) { throw 'The app did not publish.' }
+          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
+          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
+          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: Block sites for a child's account, then crash, update and remove
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+        env:
+          OSRA_WINDOWS_WEB_FILTER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: OSRA.Windows-web-filter-logs
+          path: apps/agent-desktop/artifacts/web-filter-logs
+          if-no-files-found: ignore

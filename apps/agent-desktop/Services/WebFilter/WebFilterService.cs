@@ -72,7 +72,7 @@ internal sealed class WebFilterService : BackgroundService
             _store.FilterChanged -= Wake;
             NetworkChange.NetworkAddressChanged -= onNetwork;
             Quietly(_controller.Suspend);
-            SetRunning(false);
+            _store.FilterRunning = false;
         }
     }
 
@@ -89,7 +89,7 @@ internal sealed class WebFilterService : BackgroundService
         if (!_config.EnforceWebFilter || _store.ServicePaused)
         {
             Quietly(_controller.Release);
-            SetRunning(false);
+            _store.FilterRunning = false;
             _stoppedAnswering = false;
             _retryAtUtc = DateTime.MinValue;
             return;
@@ -107,7 +107,7 @@ internal sealed class WebFilterService : BackgroundService
         {
             var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
             var tampered = _controller.Enforce(_store.FilterTable(host));
-            SetRunning(true);
+            _store.FilterRunning = true;
             if (tampered && now - _lastTamperAlertUtc >= AlertInterval)
             {
                 _lastTamperAlertUtc = now;
@@ -127,7 +127,7 @@ internal sealed class WebFilterService : BackgroundService
     {
         _log.LogError("The web filter cannot run; this computer is open until it can: {Reason}", why);
         Quietly(_controller.Suspend);
-        SetRunning(false);
+        _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
         if (now - _lastFailedAlertUtc < AlertInterval) return;
         _lastFailedAlertUtc = now;
@@ -203,13 +203,6 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
-    }
-
-    private void SetRunning(bool running)
-    {
-        if (AgentStatus.FilterRunning == running) return;
-        AgentStatus.FilterRunning = running;
-        _store.WriteStatus();
     }
 
     private void Wake()

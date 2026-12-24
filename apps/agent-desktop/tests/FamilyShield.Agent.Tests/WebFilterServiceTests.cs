@@ -30,10 +30,12 @@ public sealed class WebFilterServiceTests : IDisposable
     {
         _service.Tick(Now);
         Assert.True(_filter.On);
+        Assert.True(AgentStatus.Read(Path.Combine(_dir, "status.json"))!.FilterRunning);
 
         _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
         _service.Tick(Now);
         Assert.True(_filter.Off);
+        Assert.False(AgentStatus.Read(Path.Combine(_dir, "status.json"))!.FilterRunning);
         Assert.Null(_filter.Computer.Registry.Get(BrowserPolicies.Chrome, "DnsOverHttpsMode"));
 
         _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
