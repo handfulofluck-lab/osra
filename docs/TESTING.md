@@ -1700,6 +1700,17 @@ mis-measure.
 
 ### Parent grouped notifications (#1139)
 
+**Review after feedback (#1905).** From `apps/parent-app`, run
+`flutter test test/alert_detail_p15_test.dart test/alerts_bell_seen_test.dart test/widget_screens_test.dart`.
+Opening a detail leaves the count alone. Either saved verdict sends one review after Undo closes.
+Undo, withdrawal, failed feedback and switching parents during Undo must send none. A late response
+after a parent switch must leave the new session alone. A review retry must leave feedback alone.
+Confirm the tab and Home counts clear on success. For a grouped social or gaming alert, inspect
+`seenCount` on the review request. It must equal the count displayed before a new line arrived.
+A 409 refreshes the group without retrying or claiming the newer line was reviewed. Check both
+the detail and the legacy swipe path. An ordinary SOS swipe must still dismiss just that row.
+Before distributing a build, verify the target API enforces #1906. Older servers may ignore the count.
+
 **Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
 In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
@@ -1739,6 +1750,24 @@ cases cover the exact Android header from `ApiClient`, the same header on the ba
 one cached package-info read across two iOS requests. The expected values use the existing API parser's
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
+
+
+**The bell and the list (#1971, #1972, #1973).** From `apps/parent-app`, run
+`flutter test test/alerts_bell_seen_test.dart test/alerts_bell_visit_1972_test.dart test/alerts_bulk_actions_test.dart`.
+The bell counts what arrived after the last visit to Alerts. The last row of the first feed page marks the
+visit, in the server's order (`lastActivityAt desc, id desc`). A row below it was already there. The unread
+list may arrive before or after the page and must give the same number. A setup problem raised again keeps
+its count and has a later activity time: it rings once, a resent notification does not. On the server, run
+`test/device-setup-order-db.test.ts` and `test/blocked-attempt-summary-ack-1973.test.ts`. Known limit: when
+more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
+first 50 stay on the bell until the next visit.
+
+**What became of a review (#1908).** Run
+`flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
+its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
+After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
+write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
+long previews.
 
 ### Parent session identity boundary (ADR-0067)
 
