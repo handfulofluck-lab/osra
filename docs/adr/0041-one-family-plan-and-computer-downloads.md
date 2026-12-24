@@ -345,7 +345,7 @@ Windows service does in D4.
 2. It names its platform, `macos`. The Mac refuses one without it or with another, so a manifest written for Android
    or Windows is refused even if the same key signed it.
 3. It holds the version, the build number, whether it is urgent, and the package's address, size and SHA-256. An equal or lower build is
-   refused, and so is a manifest older than the newest one this Mac ever accepted.
+   refused, and so is a manifest older than the newest one this Mac ever accepted. Its release time is its own number.
 4. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
 
 ### U2: One file is checked and installed
@@ -379,7 +379,8 @@ Windows service does in D4.
    The gap in app blocking is the restart; a row measures it.
 4. The old files stay in place until `installer` replaces them. If it fails, or the new daemon has not reported itself
    within five minutes, the job starts whatever is installed and records a failure. A version is tried three times,
-   at least a day apart, and then left until the next manifest.
+   at least a day apart, and then left until the next manifest: a signed one with a later release time, so an old one
+   played back starts nothing. A lost connection uses up no try.
 5. There is no automatic way back to an older version. A bad release is repaired by a newer one.
 
 ### U4: The system extension
@@ -392,8 +393,9 @@ changes the extension needs a parent at the Mac, and such releases are kept rare
 ### U5: What we and the parent see
 
 The server learns the new version from `X-OSRA-Client` after the restart, as from every client. A version alone shows
-that a Mac is behind, not why. So a refused or failed update goes to our server with the normal report, as one word from
-a fixed list, one per reason, at most once a day, with no path and no user name. The parent is shown nothing.
+that a Mac is behind, not why. So how the last check ended goes to our server with every normal report, in the block
+that Full Android sends since ADR-0060 (decision 6): the time, the result, for a failure one word from a fixed list, and
+the build it is about, with no path and no user name. The server keeps only the newest. The parent is shown nothing.
 
 ### Claims (this amendment's part of claims 6 and 7)
 
