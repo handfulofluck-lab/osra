@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [again1, again2, again3]
+        code: [again1, again2, again3, again4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
