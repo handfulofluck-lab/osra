@@ -14,6 +14,8 @@ import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/plan/family_plan.dart';
+import 'package:familyshield_parent/features/plan/store_billing.dart';
 import 'package:familyshield_parent/features/rules/app_picker.dart';
 import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
@@ -21,6 +23,7 @@ import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
 import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
 import 'package:familyshield_parent/features/social/chat_identity_uncertainty.dart';
+import 'package:familyshield_parent/features/us_consent/us_consent_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +41,7 @@ final List<ScreenCase> screenCatalog = [
   ..._home,
   ..._alerts,
   ..._child,
+  ..._usConsent,
   ..._rules,
   ..._places,
   ..._settings,
@@ -381,8 +385,103 @@ const _endsForMaya = {
   'otherParents': true,
 };
 
+/// A store with made-up prices. Nothing can be bought in a picture.
+class _PictureStore implements StoreBilling {
+  const _PictureStore();
+  @override
+  PlanStore get store => PlanStore.googlePlay;
+  @override
+  Stream<List<StorePurchase>> get purchases => const Stream.empty();
+  @override
+  Future<List<PlanOffer>> offers() async => const [
+        PlanOffer(period: PlanPeriod.monthly, price: r'$1.23'),
+        PlanOffer(period: PlanPeriod.yearly, price: r'$12.34'),
+      ];
+  @override
+  Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> finish(StorePurchase purchase) async {}
+  @override
+  Future<bool> manage() async => false;
+}
+
+/// A build that can sell the family plan.
+final _planOn = [
+  planEnabledProvider.overrideWithValue(true),
+  storeBillingProvider.overrideWithValue(const _PictureStore()),
+];
+
+Map<String, dynamic> _noPlan({bool owner = true}) => {
+      'plan': null, 'status': 'none', 'until': null, 'auto_renews': false, 'source': null, 'manage_on': null,
+      if (owner) 'store_account_id': '0123456789abcdef0123456789abcdef',
+    };
+
+const _usConsentPath = '/v1/family/children/child-1/us-consent';
+
+/// The consent for a US child under 13 (#1477). The notice is a test text: the signed one comes from the server.
+Map<String, FakeRoute> _usConsentRoutes(String state, {bool owner = true}) => {
+      'POST /v1/devices/pair': (_) => const FakeHttpError(428, {'error': 'not_yet_available'}),
+      'GET /v1/family/entitlement': (_) => _noPlan(owner: owner),
+      'GET $_usConsentPath': (_) => {
+            'required': state != 'complete',
+            'available': state != 'complete',
+            'state': state,
+            if (state == 'waiting_for_next_payment') 'nextPaymentAt': '2027-01-12T12:00:00.000Z',
+          },
+      'POST $_usConsentPath': (_) => {
+            'noticeHash': 'aaaa',
+            'notice': {
+              'title': 'TEST notice for parents',
+              'blocks': [
+                {'type': 'heading', 'text': 'TEST heading'},
+                {'type': 'paragraph', 'text': 'TEST paragraph that is long enough to need more than one line.'},
+                {
+                  'type': 'table',
+                  'columns': ['Information', 'Why', 'How long'],
+                  'rows': [
+                    ['TEST information', 'TEST reason', 'TEST period'],
+                  ],
+                },
+                {
+                  'type': 'list',
+                  'ordered': true,
+                  'items': ['TEST step one', 'TEST step two'],
+                },
+              ],
+              'tick': 'TEST sentence next to the box',
+              'agree': 'TEST agree',
+              'decline': 'TEST decline',
+            },
+          },
+    };
+
+final _usConsent = [
+  for (final owner in [true, false])
+    ScreenCase('child-pair.us-consent-${owner ? 'owner' : 'other-parent'}',
+        route: '/child/child-1/pair',
+        overrides: _planOn,
+        routes: (_) => _usConsentRoutes('not_started', owner: owner)),
+  for (final (name, state) in [
+    ('notice', 'not_started'),
+    ('pay', 'waiting_for_payment'),
+    ('next-payment', 'waiting_for_next_payment'),
+    ('confirming', 'confirming'),
+    ('done', 'complete'),
+  ])
+    ScreenCase('us-consent.$name',
+        screen: (_) => const UsConsentScreen(childId: 'child-1'),
+        overrides: _planOn,
+        routes: (_) => _usConsentRoutes(state)),
+];
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings-plan',
+      route: '/settings/plan',
+      overrides: _planOn,
+      routes: (_) => {'GET /v1/family/entitlement': (_) => _noPlan()}),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),

@@ -6969,7 +6969,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get usConsentAsk =>
-      'Sebelum menyambungkan peranti untuk anak ini, baca notis kami dan berikan persetujuan anda.';
+      'Baca notis kami dan beri persetujuan anda sebelum menyambung peranti untuk anak ini.';
 
   @override
   String get usConsentStart => 'Baca notis';

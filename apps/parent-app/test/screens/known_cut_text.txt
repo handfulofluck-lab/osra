@@ -80,6 +80,8 @@ en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
 en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
+en | 320-200 | child-pair.us-consent-other-parent | shortened | Connect Maya's phone
+en | 320-200 | child-pair.us-consent-owner | shortened | Connect Maya's phone
 en | 320-200 | child-rules.app-picker | hidden | Installed apps
 en | 320-200 | child-rules.app-picker | hidden | Maya
 en | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
@@ -188,6 +190,8 @@ fr | 320-200 | child-pair.denied | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.us-consent-other-parent | shortened | Connectez le téléphone de Maya
+fr | 320-200 | child-pair.us-consent-owner | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-reports | boxTooSmall | # messages préoccupants
 fr | 320-200 | child-reports.iphone | boxTooSmall | # messages préoccupants
 fr | 320-200 | child-rules.app-picker | boxTooSmall | Afficher les applications système
@@ -423,6 +427,8 @@ id | 320-200 | child-pair.denied | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.expired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.us-consent-other-parent | shortened | Hubungkan ponsel Maya
+id | 320-200 | child-pair.us-consent-owner | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-reports | boxTooSmall | # hal mengkhawatirkan
 id | 320-200 | child-reports | wordBroken | Pencarian YouTube diwajibkan menggunakan SafeSearch
 id | 320-200 | child-reports.iphone | boxTooSmall | # hal mengkhawatirkan
@@ -587,6 +593,8 @@ ms | 320-200 | child-pair.expired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.us-consent-other-parent | shortened | Sambungkan telefon Maya
+ms | 320-200 | child-pair.us-consent-owner | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-rules.app-picker | boxTooSmall | Tunjukkan apl sistem
 ms | 320-200 | child-rules.app-picker | hidden | Apl dipasang
 ms | 320-200 | child-rules.app-picker | hidden | Maya
@@ -768,6 +776,8 @@ tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.us-consent-other-parent | shortened | Maya için telefonu bağlayın
+tr | 320-200 | child-pair.us-consent-owner | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-rules.app-picker | boxTooSmall | Sistem uygulamalarını göster
 tr | 320-200 | child-rules.app-picker | hidden | Maya
 tr | 320-200 | child-rules.app-picker | hidden | Yüklü uygulamalar

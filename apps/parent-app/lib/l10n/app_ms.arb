@@ -1879,7 +1879,7 @@
   "planLoadFailed": "Pelan anda tidak dapat dimuatkan.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
   "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
-  "usConsentAsk": "Sebelum menyambungkan peranti untuk anak ini, baca notis kami dan berikan persetujuan anda.",
+  "usConsentAsk": "Baca notis kami dan beri persetujuan anda sebelum menyambung peranti untuk anak ini.",
   "usConsentStart": "Baca notis",
   "usConsentOwnerOnly": "Hanya pemilik keluarga boleh memberikan persetujuan untuk anak ini.",
   "usConsentTitle": "Persetujuan anda",
