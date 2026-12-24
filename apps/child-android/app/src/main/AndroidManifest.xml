@@ -190,6 +190,7 @@
 
         <activity android:name=".setup.PairingActivity"
             android:exported="true"
+            android:resizeableActivity="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
