@@ -402,33 +402,43 @@ class EmergencyScreensInstrumentedTest {
     /** Away from its screen the countdown can still be stopped, by a notification that doesn't mention an SOS. */
     @Test
     fun cancelInTheNotificationStopsTheSos() {
-        // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
-        openSosAndPress { SystemClock.sleep(2_500L) }
-        val pressed = SystemClock.elapsedRealtime()
-        EscapeTestSupport.pressHomeNow(instrumentation)
-        val button = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
-        // Android shows it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
-        val cancel = device.wait(Until.findObject(button), 1_000L) ?: run {
-            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-            device.wait(Until.findObject(button), 2_000L)
+        repeat(3) {
+            val before = alerts()
+            // Left within two seconds of the tap, SOS comes back once and takes its notification away. Here the child stays longer.
+            var pressed = 0L
+            openSosAndPress { SystemClock.sleep(2_500L); pressed = SystemClock.elapsedRealtime() }
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            // Android may show it at the top of the screen by itself; if it doesn't, the child pulls the panel down.
+            val cancel = device.wait(Until.findObject(cancelInNotice()), 500L) ?: run {
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                device.wait(Until.findObject(cancelInNotice()), 3_000L)
+            }
+            val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
+            val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+            // Android ignores taps on a notification that has just slid in for 0.7 seconds.
+            SystemClock.sleep(700L)
+            val tapped = SystemClock.elapsedRealtime() - pressed
+            // A tap at the very end is another test. On a slow emulator this one can come too late; that is no answer, so it is done again.
+            val inTime = at != null && shown != null && tapped < 4_500L
+            report("cancel", "tapped=$tapped measured=$inTime")
+            if (inTime) device.click(at!!.x, at.y)
+            // The saved press would go out ten seconds after it.
+            SystemClock.sleep(14_000L)
+            device.pressHome()
+            if (inTime) {
+                assertEquals("no alert, tapped $tapped ms after the press", before, alerts())
+                assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+                assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+                assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+                assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
+                return
+            }
+            assertEquals("without a tap the alert goes out", before + 1, alerts())
         }
-        report("cancel", "found=${cancel != null} after=${SystemClock.elapsedRealtime() - pressed}")
-        val at = checkNotNull(cancel) { inFront("Cancel in the notification") }.visibleCenter
-        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
-        // Android ignores taps on a notification that has just slid in for 0.7 seconds.
-        SystemClock.sleep(700L)
-        val tapped = SystemClock.elapsedRealtime() - pressed
-        device.click(at.x, at.y)
-        report("cancel", "tapped=$tapped")
-        // The saved press would go out ten seconds after it.
-        SystemClock.sleep(14_000L)
-        assertEquals("no alert, tapped $tapped ms after the press", 0, alerts())
-        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
-        assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
-        assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
-        device.pressHome()
+        throw AssertionError("not measured in three tries")
     }
+
+    private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
 
     @Test
     fun anSosArrivesUnderARing() {
