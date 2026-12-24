@@ -1769,6 +1769,16 @@ After the screen is closed only a failure that can be retried is told. Set `OSRA
 write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
 long previews.
 
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
+alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
+
 ### Parent session identity boundary (ADR-0067)
 
 From `apps/parent-app`, run:

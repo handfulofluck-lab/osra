@@ -116,6 +116,9 @@ async function pairing(setupCompletedAt: Date | null, notificationListener: stri
   return { device, transition, notice, pairedAt };
 }
 
+const lockTarget = (d: Awaited<ReturnType<typeof pairing>>["transition"]) =>
+  ({ deviceId: d.id, childId: d.childId, familyId: d.child.familyId, pairedAt: d.pairedAt });
+
 const noticeRows = (deviceId: string) =>
   prisma.alert.findMany({ where: { deviceId, category: "tamper", dedupeKey: incompleteDedupeKey(deviceId) } });
 const deviceNow = (id: string) => prisma.device.findUniqueOrThrow({ where: { id } });
@@ -177,7 +180,7 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     const held = gate();
     const locked = gate();
     const order: string[] = [];
-    const noticeTx = withSetupOpen(device.id, async (tx) => {
+    const noticeTx = withSetupOpen(lockTarget(transition), async (tx) => {
       const stored = await storeAlertOnce(notice, tx);
       locked.open();
       await held.opened;
@@ -199,8 +202,8 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
   });
 
   it("a rolled-back notice transaction leaves no row and dispatches nothing", async () => {
-    const { device, notice } = await pairing(null, "missing");
-    await expect(withSetupOpen(device.id, async (tx) => {
+    const { device, transition, notice } = await pairing(null, "missing");
+    await expect(withSetupOpen(lockTarget(transition), async (tx) => {
       await storeAlertOnce(notice, tx);
       throw new Error("abort after write");
     })).rejects.toThrow("abort after write");

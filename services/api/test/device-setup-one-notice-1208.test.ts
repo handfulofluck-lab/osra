@@ -38,6 +38,10 @@ function caps(grants: Record<string, string>, flavour: "full" | "play" = "full")
   return { client: { app: "child-android", version: "0.2.0", build: 42, flavour }, grants, features: {} };
 }
 
+/** The family and child rows a writer locks before the device. */
+const ownerRow = (strings: TemplateStringsArray) =>
+  Array.from(strings ?? []).join("").includes("FOR KEY SHARE") ? [{ id: "locked" }] : [];
+
 type Row = Record<string, unknown> & { id: string };
 
 describe("#1208 / osra-security#82: one setup notice per pairing, protection only at the last grant", () => {
@@ -117,7 +121,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
             protectionRemovedAt: deviceRow.protectionRemovedAt ?? null,
             pairedAt: deviceRow.pairedAt ?? null,
           }]
-        : []);
+        : ownerRow(strings));
     prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
       alerts.find((a) =>
         (typeof where.dedupeKey === "object" && where.dedupeKey !== null
@@ -490,7 +494,9 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // The family, the child and the device, in that order, before anything is read or written.
+    const locks = tx.$queryRaw.mock.calls.map(([sql]) => /FROM "(\w+)"/.exec(Array.from(sql as TemplateStringsArray).join(""))?.[1]);
+    expect(locks).toEqual(["Family", "Child", "Device"]);
     expect(tx.alert.findFirst).toHaveBeenCalled();
     expect(tx.alert.create).toHaveBeenCalledTimes(1);
     // Every durable read and write went through tx: the shared client's alert methods were only reached via tx.
