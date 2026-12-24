@@ -52,6 +52,27 @@ if ($installCode -ne 0 -and $installCode -ne 3010) {
 }
 Write-Output "PASS: msiexec install exited $installCode"
 
+$svc = Get-OsraService
+Assert-Ok "service '$serviceName' is installed" ($null -ne $svc)
+
+try {
+    Start-Service -Name $serviceName -ErrorAction Stop
+} catch {
+    $since = (Get-Date).AddMinutes(-5)
+    Write-Output '--- recent Service Control Manager and application events ---'
+    try {
+        Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = $since } -ErrorAction Stop |
+            Where-Object { $_.ProviderName -match 'Service Control Manager' -or $_.Message -match 'OSRA' } |
+            Select-Object -First 10 | ForEach-Object { Write-Output ("{0} [{1}] {2}" -f $_.TimeCreated, $_.Id, $_.Message) }
+    } catch { Write-Output "no system events read: $($_.Exception.Message)" }
+    try {
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction Stop |
+            Where-Object { $_.Message -match 'OSRA' -or $_.ProviderName -match 'OSRA|\.NET Runtime' } |
+            Select-Object -First 10 | ForEach-Object { Write-Output ("{0} [{1}] {2}" -f $_.TimeCreated, $_.Id, $_.Message) }
+    } catch { Write-Output "no application events read: $($_.Exception.Message)" }
+    throw "service '$serviceName' did not start: $($_.Exception.Message)"
+}
+
 $deadline = (Get-Date).AddSeconds(90)
 while ((Get-Date) -lt $deadline) {
     $svc = Get-OsraService
@@ -59,7 +80,6 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 2
 }
 $svc = Get-OsraService
-Assert-Ok "service '$serviceName' is installed" ($null -ne $svc)
 Assert-Ok "service '$serviceName' is running" ($svc.State -eq 'Running')
 Assert-Ok "service '$serviceName' starts automatically" ($svc.StartMode -eq 'Auto')
 Assert-Ok "service '$serviceName' runs as LocalSystem" ($svc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
