@@ -55,7 +55,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2014,
+                'birthDate': '2014-06-15',
               },
             ],
             'devices': [

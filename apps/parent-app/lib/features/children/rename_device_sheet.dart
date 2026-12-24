@@ -41,7 +41,7 @@ String formatDeviceCardSubtitle({
     if (device.hasCustomName && device.model.trim().isNotEmpty)
       firstStrongIsolate(device.model.trim()),
     if (platformLabel.isNotEmpty) platformLabel,
-    statusLabel,
+    if (statusLabel.isNotEmpty) statusLabel,
   ];
   return parts.join(' · ');
 }
