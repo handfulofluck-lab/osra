@@ -84,6 +84,41 @@ export async function assertProcessingAllowed(childId: string, reply: FastifyRep
 }
 
 /**
+ * Since when protection has run without a break, for each child whose protection is on. A child that isn't in the
+ * map has protection off, by the same rule as [assertProcessingAllowed].
+ *
+ * The device-silence watch needs both: while protection is off the server refuses a phone's reports, so its silence
+ * means nothing, and after a new start the phone gets the normal time to report. Granting consent again while it is
+ * still valid is no new start.
+ */
+export async function protectionRunningSince(
+  childIds: readonly string[],
+  now: Date = new Date(),
+): Promise<Map<string, Date>> {
+  const running = new Map<string, Date>();
+  if (childIds.length === 0) return running;
+  const records = await prisma.consentRecord.findMany({
+    where: { childId: { in: [...new Set(childIds)] } },
+    orderBy: { grantedAt: "desc" },
+    select: { childId: true, grantedAt: true, expiresAt: true, revokedAt: true },
+  });
+  const endOf = (r: { expiresAt: Date | null; revokedAt: Date | null }) =>
+    Math.min(r.expiresAt?.getTime() ?? Infinity, r.revokedAt?.getTime() ?? Infinity);
+  for (const r of records) {
+    if (!r.revokedAt && endOf(r) > now.getTime()) {
+      const known = running.get(r.childId);
+      if (!known || r.grantedAt < known) running.set(r.childId, r.grantedAt);
+    }
+  }
+  // Newest first: a record that reached the start found so far continues the same run.
+  for (const r of records) {
+    const since = running.get(r.childId);
+    if (since && r.grantedAt < since && endOf(r) >= since.getTime()) running.set(r.childId, r.grantedAt);
+  }
+  return running;
+}
+
+/**
  * How protection ended. After a `final` end the app also gives up its removal protection; after a `pause` it keeps
  * it. A payment pause is not sent from here: it is a normal rules answer.
  */

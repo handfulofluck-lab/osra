@@ -134,12 +134,16 @@ class ProtectionEndInstrumentedTest {
      * The block screen has drawn, and stays. A second raise right after the first asks the consent state again, so an
      * end during it would prove nothing.
      */
-    private fun assertBlockScreenStays(title: Int) {
-        val marker = By.pkg(targetContext.packageName).text(targetContext.getString(title))
+    private fun assertBlockScreenStays(reason: Int) {
+        // The headline names the app, with its name isolated for right-to-left text; the pill names the reason.
+        val headline = By.pkg(targetContext.packageName)
+            .text(targetContext.getString(R.string.c02_paused_title, "\u2068${target.label}\u2069"))
+        val pill = By.pkg(targetContext.packageName).text(targetContext.getString(reason))
         // Wait first, then say what is there: a message is built before the assertion it belongs to.
-        val shown = device.wait(Until.hasObject(marker), 10_000L) ?: false
+        val shown = (device.wait(Until.hasObject(headline), 10_000L) ?: false) &&
+            (device.wait(Until.hasObject(pill), 5_000L) ?: false)
         if (!shown) fail("the block screen must show; ${onScreen()}")
-        val gone = device.wait(Until.gone(marker), 5_000L) ?: false
+        val gone = device.wait(Until.gone(headline), 5_000L) ?: false
         if (gone) fail("the block screen must stay until protection ends; ${onScreen()}")
     }
 
@@ -192,7 +196,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
-        assertBlockScreenStays(R.string.block_title_blocked)
+        assertBlockScreenStays(R.string.c02_reason_blocked)
         end()
         assertPhoneIsFree()
     }
@@ -207,7 +211,7 @@ class ProtectionEndInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
             app.startActivity(target.intent)
         }
-        assertBlockScreenStays(R.string.block_title_time_limit)
+        assertBlockScreenStays(R.string.c02_reason_app_limit)
         end()
         assertPhoneIsFree()
     }

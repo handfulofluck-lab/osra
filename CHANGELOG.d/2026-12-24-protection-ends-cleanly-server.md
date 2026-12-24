@@ -6,3 +6,5 @@
   `release=1` gets them; for an older app version they stay waiting.
 - When consent is withdrawn, waiting `lock`, `pause`, `pause_internet`, `ring`, `locate_now`, `bonus_time` and
   `wind_down` commands expire. They do not come back when consent is given again.
+- While protection is off, "Device stopped reporting" is not sent and the device's status stays: the server itself refuses
+  the reports. After a new start the normal silent time counts from that start. The report of a removed app is unchanged.
