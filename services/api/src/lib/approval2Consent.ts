@@ -8,6 +8,8 @@ import {
   APPROVAL2_RETENTION_POLICY,
   approval2CopyFor,
 } from "./approval2Copy.js";
+import { aiImprovementVisible } from "./consentCopy.js";
+import { aiModelLearningReleased } from "./marketGate.js";
 import { TERMS_PURPOSE, currentConsents } from "./parentConsent.js";
 import { lockTrainingParent, purgeTrainingFeedbackForParent } from "./trainingFeedback.js";
 import { isUsRegion, type Approval2State } from "./trainingIntakeGate.js";
@@ -29,6 +31,14 @@ import { isUsRegion, type Approval2State } from "./trainingIntakeGate.js";
  * - Withdrawing stamps `intakeStoppedAt` and purges pending unexported `TrainingFeedbackSample` rows
  *   inside the same database transaction.
  */
+
+/**
+ * Whether the screen may be shown and a yes recorded: the switch is on, the region has its release, and the family is
+ * not in the US, where AI learning stays off on every server. Declining and withdrawing never depend on this.
+ */
+export function approval2Offered(region: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(region?.trim()) && !isUsRegion(region) && aiImprovementVisible(env) && aiModelLearningReleased([region], env);
+}
 
 export const APPROVAL2_SURFACES = [
   "post_approval1",
@@ -56,6 +66,7 @@ export type Approval2WriteRefusal =
   | "approval2_notice_outdated"
   | "approval2_checkbox_required"
   | "approval1_required"
+  | "approval2_not_offered"
   | "child_not_found";
 
 export interface Approval2RecordedEvent {
@@ -243,6 +254,9 @@ export async function recordApproval2Choice(
     select: { region: true },
   });
   const region = family?.region?.trim().toUpperCase() || null;
+  if (input.action === "consent" && !approval2Offered(region)) {
+    return { ok: false, reason: "approval2_not_offered", statusCode: 409 };
+  }
 
   // Determine canonical state, button wording, verification status, and intake stop time.
   let state: Approval2State;

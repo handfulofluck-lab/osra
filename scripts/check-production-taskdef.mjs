@@ -105,7 +105,7 @@ const FORBIDDEN = {
   // #1305 F1: ADR-0059 box 2 (the AI-training opt-in at sign-up) is parked by counsel's amendment (A2/A8) until
   // its evidence exists, so production serves box 1 only. Offering it there means removing this line in its own
   // reviewed change, with that evidence; staging may set it to test the flow.
-  CONSENT_AI_IMPROVEMENT_VISIBLE: 'the AI-training opt-in stays parked in production until counsel clears it (ADR-0059 A2/A8, #1305)',
+  CONSENT_AI_IMPROVEMENT_VISIBLE: 'the AI model learning screen (Approval 2, #1373) stays off in production until its release step',
   // #1061: staging-only test switch. With it on, every flagged message pushes immediately instead of being
   // folded into the 10-minute window, which is how a parent is meant to be spared a push per message.
   // #1319 Task 6: lets a staging QA parent mark their own address verified without a mailbox (ADR-0051).

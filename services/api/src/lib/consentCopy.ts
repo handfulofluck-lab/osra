@@ -7,8 +7,9 @@ import { createHash } from "node:crypto";
  *
  * **Box 1 by default.** Counsel's 16 Nov amendment (A2, A8/C19) removed the marketing purpose and parks the
  * training one until its evidence exists, so a copy that offered more boxes would describe choices the server
- * refuses. ADR-0043 box 2 (`ai_improvement`, #1305 F1) is a second entry with its own key and its own hash,
- * served **only** while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (off unless set; production leaves it unset).
+ * refuses. ADR-0043 box 2 (`ai_improvement`, #1305 F1) is retired: the signed pack asks for AI model learning on a
+ * screen of its own (Approval 2, #1373, `approval2Copy.ts`). Its text stays here only so that a parent who once said
+ * yes can still withdraw, with the proof of what was withdrawn.
  * Box 1's text, hash and `textVersion` are unchanged by it: the version names the sign-up copy, each row's
  * `textHash` names the exact wording of its own box, and bumping the version would send every existing parent
  * back to the re-accept screen for a box whose words did not change.
@@ -195,9 +196,8 @@ const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
 };
 
 /**
- * The server switch for box 2 (#1305 F1). Off unless `CONSENT_AI_IMPROVEMENT_VISIBLE=true`, read on every call
- * so the copy, the sign-up check and the write check can never disagree within one process. While it is off,
- * `ai_improvement` is a parked purpose exactly as before: not served, and refused by name if sent.
+ * The server switch for the Approval 2 screen (#1373). Off unless `CONSENT_AI_IMPROVEMENT_VISIBLE=true`, read on every
+ * call; production may not set it. `approval2Offered` adds the region rule.
  */
 export function aiImprovementVisible(env: NodeJS.ProcessEnv = process.env): boolean {
   return String(env.CONSENT_AI_IMPROVEMENT_VISIBLE ?? "").trim().toLowerCase() === "true";
@@ -314,7 +314,11 @@ export interface ConsentCopy {
  * other language gets English and `locale: "en"`, rather than an error — a sign-up page that cannot read
  * the terms is worse than one that shows them in the default language (ADR-0042 adds locales here).
  */
-export function consentCopyFor(requested: string | undefined, env: NodeJS.ProcessEnv = process.env): ConsentCopy {
+export function consentCopyFor(
+  requested: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  withRetiredAiBox = false,
+): ConsentCopy {
   const requestedLocale: CopyLocale = (requested ?? "").trim().toLowerCase().startsWith("ar") ? "ar" : "en";
   if (approval1Enabled(env)) {
     const approval1 = buildApproval1Copy(requestedLocale);
@@ -330,7 +334,7 @@ export function consentCopyFor(requested: string | undefined, env: NodeJS.Proces
         },
       },
     ];
-    if (aiImprovementVisible(env)) {
+    if (withRetiredAiBox) {
       const aiLocale: CopyLocale = AI_IMPROVEMENT_COPY[requestedLocale] !== undefined ? requestedLocale : "en";
       const text = AI_IMPROVEMENT_COPY[aiLocale] ?? AI_IMPROVEMENT_TEXT_EN;
       purposes.push({ key: "ai_improvement", required: false, locale: aiLocale, text, textHash: consentTextHash(text) });
@@ -355,7 +359,7 @@ export function consentCopyFor(requested: string | undefined, env: NodeJS.Proces
       links: entry.links,
     },
   ];
-  if (aiImprovementVisible(env)) {
+  if (withRetiredAiBox) {
     const aiLocale: CopyLocale = AI_IMPROVEMENT_COPY[locale] !== undefined ? locale : "en";
     const text = AI_IMPROVEMENT_COPY[aiLocale] ?? AI_IMPROVEMENT_TEXT_EN;
     purposes.push({ key: "ai_improvement", required: false, locale: aiLocale, text, textHash: consentTextHash(text) });

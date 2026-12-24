@@ -1,0 +1,1 @@
+- **API: AI model learning is asked with the signed words, on its own screen (#1373).** The short box at sign-up is retired; an old yes can still be withdrawn. `GET /v1/me/consents/approval2` says whether the screen is offered: never in production, never for US families, only with the switch on. A yes starts no training.

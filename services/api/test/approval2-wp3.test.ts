@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approval2Routes } from "../src/routes/approval2.js";
 import { meRoutes } from "../src/routes/me.js";
 import {
@@ -24,6 +26,7 @@ import {
 } from "../src/lib/trainingIntakeGate.js";
 import { buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
+vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
   return { prisma: prismaMock };
@@ -90,11 +93,12 @@ function validDimensionInput(
 
 beforeEach(() => {
   resetPrismaMock();
+  vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
   prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "AE" });
   prismaMock.child.findUnique.mockResolvedValue({
     id: "child-1",
     familyId: "fam-1",
-    birthYear: 2012,
+    displayName: "Sam",
     family: { region: "AE" },
   });
   prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1" });
@@ -109,6 +113,8 @@ beforeEach(() => {
   }));
   prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 0 });
 });
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("Schedule 3.4 Screen B verbatim copy & hash", () => {
   it("serves exact verbatim Screen B copy, unticked default, equal-weight buttons, and matching SHA-256", () => {
@@ -164,7 +170,7 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
 
   it("enforces family isolation on childId across GET, POST, and history", async () => {
     // Mutant: omit child.familyId !== user.familyId check.
-    prismaMock.child.findUnique.mockResolvedValue({ id: "other-child", familyId: "fam-other", birthYear: 2012 });
+    prismaMock.child.findUnique.mockResolvedValue({ id: "other-child", familyId: "fam-other", displayName: "Sam" });
     const app = await buildApp(approval2Routes, "/v1/me");
     const token = app.jwt.sign(PARENT);
 
@@ -246,8 +252,7 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
     expect(prismaMock.approval2ConsentEvent.create).not.toHaveBeenCalled();
   });
 
-  it("records separate eventType + consentId for non-US consent, and pending_verification for US (C22 open)", async () => {
-    // Mutant: record state="consented" for US families instead of pending_verification.
+  it("records separate eventType + consentId for a consent", async () => {
     const app = await buildApp(approval2Routes, "/v1/me");
     const token = app.jwt.sign(PARENT);
 
@@ -270,26 +275,44 @@ describe("Schedule 3.6 Approval 2 routes & append-only ledger", () => {
     expect(aeBody.noticeHash).toBe(APPROVAL2_EN_NOTICE_HASH);
     expect(aeBody.trainingIntakeAvailable).toBe(false);
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+  });
 
-    // US family: C22 open -> MUST record pending_verification, NEVER consented.
-    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region: "US" });
-    const usRes = await app.inject({
-      method: "POST",
-      url: "/v1/me/consents/approval2",
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
-        action: "consent",
-        noticeVersion: APPROVAL2_NOTICE_VERSION,
-        checkboxChecked: true,
-        surface: "settings_privacy_ai_learning",
-      },
+  // Mutants: drop the US rule; drop the switch; drop the region's release; let the offer decide over a withdrawal too.
+  it.each([
+    ["a US family, also on the test server", "US", "true", "test"],
+    ["the switch is off", "AE", "false", "test"],
+    ["production, where no region is released", "AE", "true", "production"],
+    ["the region is unknown", null, "true", "test"],
+  ])("isn't offered and refuses a yes: %s. Declining and withdrawing still work", async (_name, region, visible, nodeEnv) => {
+    const app = await buildApp(approval2Routes, "/v1/me");
+    vi.stubEnv("NODE_ENV", nodeEnv);
+    vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "");
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", visible);
+    prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", region });
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prismaMock));
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
+    const headers = { authorization: `Bearer ${app.jwt.sign(PARENT)}` };
+    const url = "/v1/me/consents/approval2";
+    expect((await app.inject({ method: "GET", url, headers })).json().offered).toBe(false);
+    const post = (action: string) => app.inject({
+      method: "POST", url, headers, payload: { action, noticeVersion: APPROVAL2_NOTICE_VERSION, checkboxChecked: true },
     });
-    expect(usRes.statusCode).toBe(201);
-    const usBody = usRes.json();
-    expect(usBody.state).toBe("pending_verification");
-    expect(usBody.verificationStatus).toBe("pending");
-    expect(usBody.verificationMethod).toBe("us_c22_and_coppa_required");
-    expect(usBody.trainingIntakeAvailable).toBe(false);
+    const yes = await post("consent");
+    expect([yes.statusCode, yes.json().error]).toEqual([409, "approval2_not_offered"]);
+    expect(prismaMock.approval2ConsentEvent.create).not.toHaveBeenCalled();
+    expect((await post("decline")).json().state).toBe("declined");
+    expect((await post("withdraw")).json().state).toBe("withdrawn");
+  });
+
+  // The signed text is the published one. Mutant: change one word of any part.
+  it("every sentence is on the published schedules page", () => {
+    const html = readFileSync(join(import.meta.dirname, "../../../site/legal/schedules/index.html"), "utf8")
+      .replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replace(/\s+/g, " ");
+    const copy = approval2CopyFor("en");
+    for (const part of [
+      copy.screenTitle, copy.expandedNotice, copy.trainingContent, copy.purposes, copy.processingAndProviders, copy.deIdentification,
+      copy.retentionAndModels, copy.otherPeopleAndLimitations, copy.checkboxWording, copy.consentButton, copy.declineButton, copy.withdrawalRoute,
+    ]) expect(html).toContain(`“${part}”`);
   });
 
   it("withdrawal stamps intakeStoppedAt, reuses consentId, purges pending training samples, and never affects core Approval 1", async () => {

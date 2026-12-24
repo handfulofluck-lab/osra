@@ -6,6 +6,7 @@ import type { ParentSessionClaims } from "../lib/sessions.js";
 import { approval2CopyFor } from "../lib/approval2Copy.js";
 import {
   APPROVAL2_SURFACES,
+  approval2Offered,
   approval2History,
   currentApproval2State,
   recordApproval2Choice,
@@ -59,7 +60,10 @@ export async function approval2Routes(app: FastifyInstance) {
     reply.header("cache-control", "no-store");
     const copy = approval2CopyFor(parsed.data.locale);
     const current = await currentApproval2State(user.sub, childId);
+    const family = await prisma.family.findUnique({ where: { id: user.familyId }, select: { region: true } });
     return {
+      // False: the app shows no way to say yes. A parent with an active yes can still withdraw it.
+      offered: approval2Offered(family?.region),
       copy,
       current,
       trainingIntakeAvailable: TRAINING_INTAKE_PATH_AVAILABLE,

@@ -110,8 +110,7 @@ const RegisterSchema = z.object({
     locale: z.string().min(2).max(16),
     // Parked by counsel's amendment (A2/A8). Accepted as fields so a caller that sends `true` gets a named
     // refusal instead of a silent drop — a stored row for text nobody was shown would be a false proof.
-    // `aiImprovement` (ADR-0059 box 2) is offered while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1):
-    // `true` then records a second row; `marketingEmail` stays parked.
+    // `aiImprovement` is retired: AI model learning is asked on its own screen (Approval 2, #1373).
     aiImprovement: z.boolean().optional(),
     marketingEmail: z.boolean().optional(),
   }),
@@ -406,7 +405,7 @@ export async function authRoutes(app: FastifyInstance) {
         });
         // Same transaction as the account: an account without its acceptance row is the state the ADR forbids,
         // and a failed insert here rolls the Parent and the Family back with it.
-        await recordSignupConsent(tx, parent.id, consent.fields, clientVersion, consent.aiImprovement, {
+        await recordSignupConsent(tx, parent.id, consent.fields, clientVersion, {
           authEvent: AUTH_EVENT_REGISTRATION_UNVERIFIED,
           region,
         });
