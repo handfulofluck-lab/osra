@@ -104,8 +104,7 @@ export async function runBillingRecheck(stores: RecheckStores, clock: () => Date
       run.asked++;
       await askStore(stores, { ...row, nextCheckAt: next }, storeRef, askedAt, log);
       const after = await prisma.familyPurchase.findUnique({ where: { id: row.id } });
-      // A change with another cause was made by a notice, not by this answer.
-      const changed = after?.cause === "recheck" && (after.status !== row.status || after.expiresAt?.getTime() !== row.expiresAt?.getTime());
+      const changed = after?.status !== row.status || after?.expiresAt?.getTime() !== row.expiresAt?.getTime();
       run[changed ? "repaired" : "unchanged"]++;
       failures[row.source] = 0;
       // Back in step with the store: nothing to ask until its paid time passes again.
@@ -113,6 +112,11 @@ export async function runBillingRecheck(stores: RecheckStores, clock: () => Date
         await prisma.familyPurchase.updateMany({ where: { id: row.id, nextCheckAt: next }, data: { nextCheckAt: null } });
       }
     } catch (err) {
+      if (err instanceof AnswerOvertaken) {
+        run.unchanged++;
+        failures[row.source] = 0;
+        continue;
+      }
       run.unresolved++;
       const down = err instanceof PlayUnavailable || err instanceof AppStoreUnavailable;
       failures[row.source] = down ? (failures[row.source] ?? 0) + 1 : 0;
@@ -134,11 +138,7 @@ async function askStore(stores: RecheckStores, row: FamilyPurchase, storeRef: st
     }
     // A refund is remembered for its period, the same as when Apple's notice says it. Dated by the refund itself, so
     // it never outranks a reversal that came after it.
-    try {
-      await refundAppStorePurchase(purchase, effectiveAt(purchase.refundedAt, askedAt.getTime()), "recheck", row);
-    } catch (err) {
-      if (!(err instanceof AnswerOvertaken)) throw err;
-    }
+    await refundAppStorePurchase(purchase, effectiveAt(purchase.refundedAt, askedAt.getTime()), "recheck", row);
   } else if (row.source === "google_play" && stores.google_play) {
     const purchase = await stores.google_play.verifySubscription(storeRef);
     const state = await applyPurchase("google_play", purchase, row.familyId, "recheck", at, log, { ifStill: row });
