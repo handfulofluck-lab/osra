@@ -89,7 +89,7 @@
     <string name="c05_checks_messages_title">Teks di aplikasi obrolan, media sosial, dan video</string>
     <string name="c05_checks_messages_subtitle">OSRA memeriksa pesan baru dan teks lain di layar, kecuali jika orang tuamu menonaktifkannya. Jika ada yang tampak berisiko, orang tuamu bisa melihat bagian awal teks tersebut.</string>
     <string name="c05_checks_searches_title">Pencarian</string>
-    <string name="c05_checks_searches_subtitle">Di browser, dan di aplikasi lain jika aktif di pengaturan orang tuamu. Tidak pernah di peta, perbankan, kesehatan, atau saluran bantuan.</string>
+    <string name="c05_checks_searches_subtitle">Di browser dan beberapa aplikasi, serta di aplikasi lain jika aktif di pengaturan orang tuamu. Tidak pernah di peta, perbankan, kesehatan, atau saluran bantuan.</string>
     <string name="c05_roadmap_heading">Berikutnya</string>
     <string name="c05_roadmap_step_1">1 · Izinkan beberapa hal satu per satu. Semuanya disertai penjelasannya.</string>
     <string name="c05_roadmap_step_2">2 · Hubungkan ponselmu dengan kode dari orang tuamu.</string>
@@ -147,6 +147,13 @@
     <string name="c05_grant_battery_button">Izinkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Debugging USB</string>
     <string name="c05_grant_usb_button">Buka Opsi pengembang</string>
+    <string name="c05_grant_notifications_title">Notifikasi</string>
+    <string name="c05_grant_notifications_why">Memungkinkan ponsel ini menampilkan pemberitahuan saat OSRA Kids bekerja.</string>
+    <string name="c05_grant_notifications_button">Izinkan notifikasi</string>
+    <string name="notifications_off_title">Aktifkan kembali notifikasi</string>
+    <string name="notifications_off_body">OSRA Kids harus menampilkan pemberitahuan di ponsel ini saat bekerja. Notifikasi saat ini nonaktif. Mohon aktifkan kembali. Orang tuamu bisa melihat bahwa notifikasi sedang nonaktif.</string>
+    <string name="monitoring_notice_title">OSRA Kids aktif</string>
+    <string name="monitoring_notice_text">Ketuk untuk melihat apa yang diperiksa di ponsel ini.</string>
     <string name="c05_grant_notification_title">Akses notifikasi</string>
     <string name="c05_grant_notification_why">Memungkinkan OSRA memeriksa pesan dari aplikasi obrolan demi keamanan.</string>
     <string name="c05_grant_notification_button">Izinkan akses notifikasi</string>

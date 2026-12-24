@@ -180,6 +180,13 @@
     <string name="c05_grant_battery_button">Arka planda kullanıma izin ver</string>
     <string name="c05_grant_usb_title">USB hata ayıklama</string>
     <string name="c05_grant_usb_button">Geliştirici seçeneklerini aç</string>
+    <string name="c05_grant_notifications_title">Bildirimler</string>
+    <string name="c05_grant_notifications_why">OSRA Kids çalışırken bu telefonun bildirim göstermesini sağlar.</string>
+    <string name="c05_grant_notifications_button">Bildirimlere izin ver</string>
+    <string name="notifications_off_title">Bildirimleri tekrar aç</string>
+    <string name="notifications_off_body">OSRA Kids çalışırken bu telefonda bir bildirim göstermelidir. Bildirimler şu anda kapalı. Lütfen bildirimleri aç. Ebeveynin bunların kapalı olduğunu görebilir.</string>
+    <string name="monitoring_notice_title">OSRA Kids açık</string>
+    <string name="monitoring_notice_text">Bu telefonda neleri kontrol ettiğini görmek için dokun.</string>
     <string name="c05_grant_notification_title">Bildirim erişimi</string>
     <string name="c05_grant_notification_why">OSRA\'nın sohbet uygulamalarından gelen mesajları güvenlik için kontrol etmesini sağlar.</string>
     <string name="c05_grant_notification_button">Bildirim erişimine izin ver</string>

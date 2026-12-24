@@ -169,6 +169,8 @@
     <string name="c05_grant_notifications_button">Autoriser les notifications</string>
     <string name="notifications_off_title">Réactivez les notifications</string>
     <string name="notifications_off_body">OSRA Kids doit afficher une notification sur ce téléphone tant qu’il fonctionne. Les notifications sont actuellement désactivées. Veuillez les réactiver. Votre parent peut voir qu’elles sont désactivées.</string>
+    <string name="monitoring_notice_title">OSRA Kids est actif</string>
+    <string name="monitoring_notice_text">Appuyez pour voir ce qu’OSRA Kids vérifie sur ce téléphone.</string>
     <string name="c05_grant_notification_title">Accès aux notifications</string>
     <string name="c05_grant_notification_why">Permet à OSRA de vérifier les messages des applications de chat pour plus de sécurité.</string>
     <string name="c05_grant_notification_button">Autoriser l’accès aux notifications</string>
