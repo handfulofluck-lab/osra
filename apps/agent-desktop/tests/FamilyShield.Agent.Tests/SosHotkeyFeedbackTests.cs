@@ -138,6 +138,55 @@ public sealed class SosHotkeyFeedbackTests
     }
 
     [Fact]
+    public void ToastGrowsWithWindowsTextSizeAt150And200PercentAndNothingIsCutOff()
+    {
+        // #2032 UI/UX Bureau (8030801634): at 150 % and 200 % Windows text size the window grows with the
+        // text; the title and body are measured at that size and width, so no language is cut off.
+        const string title = "Alert sent";
+        const string body = "OSRA received the alert. If you are in danger, go to a safe place.";
+        var at100 = SosHotkey.MeasureToast(title, body, 1.0f, rtl: false);
+        var at150 = SosHotkey.MeasureToast(title, body, 1.5f, rtl: false);
+        var at200 = SosHotkey.MeasureToast(title, body, 2.0f, rtl: false);
+
+        Assert.Equal(14f, at100.TitleFontSize);
+        Assert.Equal(21f, at150.TitleFontSize, 3);
+        Assert.Equal(28f, at200.TitleFontSize, 3);
+        Assert.Equal(10.5f, at100.BodyFontSize, 3);
+        Assert.Equal(21f, at200.BodyFontSize, 3);
+        Assert.Equal(34, at100.ButtonHeight);
+        Assert.Equal(51, at150.ButtonHeight);
+        Assert.Equal(68, at200.ButtonHeight);
+        Assert.True(at150.Width > at100.Width && at200.Width > at150.Width, "the window grows sideways with the text size");
+        Assert.True(at150.ContentHeight > at100.ContentHeight && at200.ContentHeight > at150.ContentHeight,
+            "the window grows in height with the text size");
+
+        var flags = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
+        foreach (var metrics in new[] { at100, at150, at200 })
+        {
+            using var titleFont = new Font(FontFamily.GenericSansSerif, metrics.TitleFontSize, FontStyle.Bold, GraphicsUnit.Point);
+            using var bodyFont = new Font(FontFamily.GenericSansSerif, metrics.BodyFontSize, FontStyle.Regular, GraphicsUnit.Point);
+            var textWidth = metrics.Width - metrics.Padding * 2;
+            var needTitle = TextRenderer.MeasureText(title, titleFont, new Size(textWidth, int.MaxValue), flags).Height;
+            var needBody = TextRenderer.MeasureText(body, bodyFont, new Size(textWidth, int.MaxValue), flags).Height;
+            Assert.Equal(needTitle, metrics.TitleTextHeight);
+            Assert.Equal(needBody, metrics.BodyTextHeight);
+            Assert.True(metrics.TitleHeight >= needTitle, $"title clipped at scale {metrics.TitleFontSize / 14f:F1}");
+            Assert.True(metrics.BodyHeight >= needBody, $"body clipped at scale {metrics.TitleFontSize / 14f:F1}");
+            Assert.Equal(metrics.TitleHeight + metrics.BodyHeight + metrics.ButtonHeight, metrics.ContentHeight);
+        }
+
+        // The longest supplied language today (Urdu, the "not sent yet" body) fits at 200 %, and grows.
+        var urduTitle = "ابھی نہیں بھیجا گیا";
+        var urduBody = AgentStrings.SosNotSentBody(new CultureInfo("ur"));
+        var ur100 = SosHotkey.MeasureToast(urduTitle, urduBody, 1.0f, rtl: true);
+        var ur200 = SosHotkey.MeasureToast(urduTitle, urduBody, 2.0f, rtl: true);
+        Assert.True(ur200.Width > ur100.Width && ur200.ContentHeight > ur100.ContentHeight);
+        using var urduFont = new Font(FontFamily.GenericSansSerif, ur200.BodyFontSize, FontStyle.Regular, GraphicsUnit.Point);
+        var urduNeed = TextRenderer.MeasureText(urduBody, urduFont, new Size(ur200.Width - ur200.Padding * 2, int.MaxValue), flags).Height;
+        Assert.True(ur200.BodyHeight >= urduNeed, "the longest supplied language is not cut off at 200 %");
+    }
+
+    [Fact]
     public async Task SosMessageCarriesThePressOnBothClocksAndTheFixCapturedAtTheTap()
     {
         var fix = new SosFix(25.2769, 55.2962, 12.5, DateTimeOffset.UtcNow.AddSeconds(-30));

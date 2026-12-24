@@ -369,6 +369,56 @@ public sealed class SosHotkey : BackgroundService
     }
 
     /// <summary>
+    /// <summary>
+    /// #2032 UI/UX Bureau (8030801634): the window grows with the text. At 150 % and 200 % Windows text
+    /// size the fonts, width, title and body heights and the button grow, and the title and body are
+    /// measured with the real font at that width so nothing is cut off — for every language, including the
+    /// longer Arabic, Indonesian and Malay texts.
+    /// </summary>
+    internal static ToastMetrics MeasureToast(string title, string body, float textScale, bool rtl)
+    {
+        var scale = Math.Clamp(textScale, 1f, 3f);
+        var titleFontSize = 14f * scale;
+        var bodyFontSize = 10.5f * scale;
+        var buttonFontSize = 10f * scale;
+        var width = (int)Math.Ceiling(380 * scale);
+        var padding = (int)Math.Ceiling(20 * scale);
+        var buttonHeight = (int)Math.Ceiling(34 * scale);
+        var flags = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
+        var textWidth = Math.Max(40, width - padding * 2);
+        using var titleFont = new Font(FontFamily.GenericSansSerif, titleFontSize, FontStyle.Bold, GraphicsUnit.Point);
+        using var bodyFont = new Font(FontFamily.GenericSansSerif, bodyFontSize, FontStyle.Regular, GraphicsUnit.Point);
+        var titleTextHeight = TextRenderer.MeasureText(title, titleFont, new Size(textWidth, int.MaxValue), flags).Height;
+        var bodyTextHeight = string.IsNullOrEmpty(body)
+            ? 0
+            : TextRenderer.MeasureText(body, bodyFont, new Size(textWidth, int.MaxValue), flags).Height;
+        var titleHeight = titleTextHeight + padding;
+        var bodyHeight = string.IsNullOrEmpty(body) ? 0 : bodyTextHeight + padding;
+        var contentHeight = titleHeight + bodyHeight + buttonHeight;
+        return new ToastMetrics(width, contentHeight, titleHeight, bodyHeight, buttonHeight,
+            titleFontSize, bodyFontSize, buttonFontSize, padding, titleTextHeight, bodyTextHeight);
+    }
+
+    /// <summary>
+    /// The Windows text-size factor: the system message font grows with Settings → Accessibility → Text
+    /// size (9 pt at 100 %, 13.5 pt at 150 %, 18 pt at 200 %). Never below 100 %.
+    /// </summary>
+    internal static float WindowsTextScale()
+    {
+        try
+        {
+            var size = SystemFonts.MessageBoxFont?.Size ?? 9f;
+            return Math.Clamp(size / 9f, 1f, 3f);
+        }
+        catch (Exception)
+        {
+            return 1f;
+        }
+    }
+
+    internal sealed record ToastMetrics(int Width, int ContentHeight, int TitleHeight, int BodyHeight, int ButtonHeight,
+        float TitleFontSize, float BodyFontSize, float ButtonFontSize, int Padding, int TitleTextHeight, int BodyTextHeight);
+
     /// Topmost confirmation shown after an SOS; auto-dismisses after 10 s so the child is never
     /// left with a stuck topmost window. Pipe results are posted back to the hotkey message loop.
     /// </summary>
@@ -403,27 +453,30 @@ public sealed class SosHotkey : BackgroundService
             ShowInTaskbar = false;
             MaximizeBox = false;
             MinimizeBox = false;
-            Width = 380;
+            AutoScaleMode = AutoScaleMode.None;
+            var title = FeedbackTitle(result);
             var body = FeedbackBody(result);
-            Height = string.IsNullOrEmpty(body) ? 150 : 230;
+            var rtl = AgentStrings.IsRtl();
+            var metrics = MeasureToast(title, body, WindowsTextScale(), rtl);
+            ClientSize = new Size(metrics.Width, metrics.ContentHeight);
             BackColor = ToastCardColor;
             AgentStrings.ApplyFormDirection(this);
 
             var titleLabel = new Label
             {
                 Dock = DockStyle.Top,
-                Height = string.IsNullOrEmpty(body) ? 70 : 56,
+                Height = metrics.TitleHeight,
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = Color.White,
-                Font = new Font(FontFamily.GenericSansSerif, 14f, FontStyle.Bold),
-                Text = FeedbackTitle(result),
+                Font = new Font(FontFamily.GenericSansSerif, metrics.TitleFontSize, FontStyle.Bold, GraphicsUnit.Point),
+                Text = title,
             };
             var bodyLabel = new Label
             {
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = Color.White,
-                Font = new Font(FontFamily.GenericSansSerif, 10.5f, FontStyle.Regular),
+                Font = new Font(FontFamily.GenericSansSerif, metrics.BodyFontSize, FontStyle.Regular, GraphicsUnit.Point),
                 Text = body,
                 Visible = !string.IsNullOrEmpty(body),
             };
@@ -431,7 +484,8 @@ public sealed class SosHotkey : BackgroundService
             {
                 Text = AgentStrings.SosToastOk(),
                 Dock = DockStyle.Bottom,
-                Height = 34,
+                Height = metrics.ButtonHeight,
+                Font = new Font(FontFamily.GenericSansSerif, metrics.ButtonFontSize, FontStyle.Bold, GraphicsUnit.Point),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = ToastButtonColor,
                 ForeColor = ToastButtonTextColor,
