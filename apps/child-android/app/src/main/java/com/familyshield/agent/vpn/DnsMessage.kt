@@ -12,6 +12,8 @@ object DnsMessage {
     const val TYPE_AAAA = 28
     const val TYPE_HTTPS = 65
     const val CLASS_IN = 1
+    /** #1439: short sink TTL so OS/browser resolvers drop 0.0.0.0 promptly when an app or site is unblocked. */
+    const val DEFAULT_SINK_TTL_SECONDS = 5
 
     data class Question(val id: Int, val name: String, val type: Int, val klass: Int, val questionEnd: Int)
 
@@ -46,7 +48,7 @@ object DnsMessage {
      * the app sees "resolved to nowhere" rather than an error it would retry around. For any other
      * type the answer is empty NOERROR.
      */
-    fun buildSink(query: ByteArray, q: Question, ttl: Int = 30): ByteArray {
+    fun buildSink(query: ByteArray, q: Question, ttl: Int = DEFAULT_SINK_TTL_SECONDS): ByteArray {
         val rdata = when (q.type) {
             TYPE_A -> ByteArray(4)
             TYPE_AAAA -> ByteArray(16)

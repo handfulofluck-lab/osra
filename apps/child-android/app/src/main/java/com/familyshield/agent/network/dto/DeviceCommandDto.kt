@@ -6,4 +6,6 @@ data class DeviceCommandDto(
     val id: String = "",
     val type: String = "",
     val payload: Map<String, Any>? = null,
+    /** Server-stamped ISO-8601 issue time (`DeviceCommand.createdAt`, osra-security#118). */
+    val ts: String? = null,
 )

@@ -3,6 +3,8 @@ import { ALERT_BODY_KEYS, type AlertBodyKey, type AlertBodyParams } from "@famil
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
+import { SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 
 /**
  * The one way an alert is raised (Phase 2a). Every producer — agent-signed `/alerts/internal`,
@@ -11,7 +13,8 @@ import { notifyParentsOfAlert } from "./push/notify.js";
  * again (the audit found push wired to one of five producers, and that one was a `console.log`).
  */
 export interface RaiseAlertInput {
-  childId: string;
+  /** Null for family-level alerts (e.g. #1129 `child_deleted`) that outlive a deleted child row. */
+  childId: string | null;
   familyId: string;
   deviceId?: string | null;
   severity: "info" | "warning" | "critical";
@@ -19,14 +22,14 @@ export interface RaiseAlertInput {
   title: string;
   body: string;
   /**
-   * The parent app renders this key with params. An installed parent app that predates this change
-   * renders `body`, so removing the English title/body would blank every alert on every un-updated
-   * phone. The English pair is the compatibility floor; the key is the future.
+   * The parent app renders this key with params. Unkeyed inputs receive a validated category/type default;
+   * an installed parent app that does not know the key renders `body`. The English pair therefore remains
+   * the compatibility floor rather than being removed or sent through the push provider.
    */
   bodyKey?: AlertBodyKey;
   params?: AlertBodyParams;
   metadata?: Record<string, unknown>;
-  /** Shown as the push title prefix; looked up when omitted. */
+  /** Avoids a child-name lookup during dispatch; never serialized into a parent push (#410). */
   childName?: string;
   /**
    * Issue #225: producer-supplied idempotency key. When set, a second alert with the same
@@ -41,6 +44,15 @@ export interface RaiseAlertInput {
    * #225 event key, which keeps its duplicate-is-a-no-op rule.
    */
   attemptCount?: number | null;
+  /** ADR-0047: server-derived only. Persist for security audit without realtime, push or parent reads. */
+  heldDuringSetup?: boolean;
+  /**
+   * #1139: write and publish the row but do not push. The social window uses it once the (child, app)
+   * first-N budget is spent; its summary sweep pushes later.
+   */
+  skipPush?: boolean;
+  /** Optional acting parent id to exclude from push notifications (e.g. #1129 co-parent notice). */
+  excludeParentId?: string;
 }
 
 export type KeyedRaiseAlertInput = Omit<RaiseAlertInput, "bodyKey" | "params"> & {
@@ -59,7 +71,93 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   // channel is a real case, and the English body already copes with an empty one. A required param here would
   // mean no alert at all for that video (#718 review).
   alertBodyYouTubeFlagged: [],
+  alertBodySetupCompleted: ["childName"],
+  alertBodySetupIncomplete: ["childName", "count"],
+  alertBodyDataCleared: ["model"],
+  alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyProtectionRemovedForUninstall: [],
+  alertBodyUnpairedByParentPin: ["childName"],
+  alertBodyUnlockedByParentPin: ["model"],
+  alertBodyChildDeleted: ["who", "child"],
+  alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
+  alertBodyRingPinStopped: ["ringId"],
+  alertBodyRingParentStopped: ["ringId"],
+  alertBodyRingTimedOut: ["ringId"],
+  alertBodyWebThreat: [],
+  alertBodySuggestiveSite: ["childName", "site"],
+  alertBodyAppBlocked: [],
+  alertBodyScreenTimeExceeded: [],
+  alertBodyGeofenceGeneric: [],
+  alertBodySos: [],
+  alertBodyAiConcern: [],
+  alertBodyCyberbullying: [],
+  alertBodySelfHarm: [],
+  alertBodyGrooming: [],
+  alertBodyTamper: [],
+  alertBodyAgentUpdated: [],
+  alertBodyLocationDisabled: [],
+  alertBodyLocationRestored: [],
+  alertBodyDeviceReplaced: ["replacedModel", "newModel"],
+  alertBodyVpnDetected: [],
+  alertBodyAccessibilityRestored: [],
+  alertBodyBatteryExemptionLost: [],
+  alertBodyUnknownContact: [],
+  alertBodyRingGeneric: [],
+  alertBodyGeneric: [],
+  // #1066 B+E: the server chooses between the named and the NoName line, so `app` is required only on the
+  // named pair and the NoName pair carries none. `{child}` is deliberately absent: it is the parent app's
+  // family data, not something the child's phone knows.
+  alertBodyAppFirstUsed: ["app"],
+  alertBodyAppFirstUsedNoName: [],
+  alertBodyAppInstalled: ["app"],
+  alertBodyInstallNoName: [],
+  alertBodyUpdateDeclined: ["childName"],
+  alertBodyUpdateOverdue: ["childName"],
+  alertBodyUpdateBlocked: ["childName"],
+  alertBodyHelplineVisit: ["service"],
+  alertBodyHelplineVisitNoName: [],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
+
+const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
+  web_threat: "alertBodyWebThreat",
+  app_blocked: "alertBodyAppBlocked",
+  screen_time_exceeded: "alertBodyScreenTimeExceeded",
+  geofence: "alertBodyGeofenceGeneric",
+  sos: "alertBodySos",
+  ai_concern: "alertBodyAiConcern",
+  cyberbullying: "alertBodyCyberbullying",
+  self_harm: "alertBodySelfHarm",
+  grooming: "alertBodyGrooming",
+  tamper: "alertBodyTamper",
+  vpn_detected: "alertBodyVpnDetected",
+  unknown_contact: "alertBodyUnknownContact",
+  ring: "alertBodyRingGeneric",
+  helpline_visit: "alertBodyHelplineVisitNoName",
+};
+
+function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey; params: AlertBodyParams } {
+  const appDefaults = appAlertBodyFields(input.category, input.metadata);
+  if (appDefaults.bodyKey) return { bodyKey: appDefaults.bodyKey, params: appDefaults.params ?? {} };
+  if (input.category === "tamper") {
+    const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
+    if (type === "accessibility_restored") return { bodyKey: "alertBodyAccessibilityRestored", params: {} };
+    if (type === "battery_exemption_lost") return { bodyKey: "alertBodyBatteryExemptionLost", params: {} };
+    if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
+    if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
+    if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
+    if (type === "protection_removed_for_uninstall") {
+      return { bodyKey: "alertBodyProtectionRemovedForUninstall", params: {} };
+    }
+    if (type === "device_replaced") {
+      const replacedModel = typeof input.metadata?.replacedModel === "string" ? input.metadata.replacedModel.trim() : "";
+      const newModel = typeof input.metadata?.newModel === "string" ? input.metadata.newModel.trim() : "";
+      if (replacedModel && newModel) {
+        return { bodyKey: "alertBodyDeviceReplaced", params: { replacedModel, newModel } };
+      }
+    }
+  }
+  return { bodyKey: DEFAULT_ALERT_BODY_KEYS[input.category] ?? "alertBodyGeneric", params: {} };
+}
 
 /**
  * Never let the localization fields stop an alert. A key or a param that cannot be trusted costs the
@@ -72,7 +170,22 @@ const ALERT_BODY_REQUIRED_PARAMS = {
  * `metadata.bodyKey` keeps it on every path that drops the validated key — so the app would render an
  * untrusted key and params as if they had been validated.
  */
-const RESERVED_ALERT_BODY_FIELDS = ["bodyKey", "bodyParams"] as const;
+const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as const;
+
+function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+  if (!alert) return false;
+  if (alert.category === "sos") return true;
+  if (alert.category !== "tamper") return false;
+  const meta = alert.metadata;
+  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
+  const record = meta as Record<string, unknown>;
+  return (
+    record.type === "app_uninstalled" ||
+    record.type === "unpaired_by_parent_pin" ||
+    record.type === "unlocked_by_parent_pin" ||
+    record.accessibilityState === "enabled_but_not_bound"
+  );
+}
 
 function withoutReservedAlertBodyFields(
   metadata: Record<string, unknown> | undefined,
@@ -86,23 +199,32 @@ function withoutReservedAlertBodyFields(
 }
 
 function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> | undefined {
-  if (input.bodyKey === undefined) {
-    if (input.params !== undefined) throw new Error("Alert body params require a bodyKey");
+  if (input.bodyKey === undefined && input.params !== undefined) throw new Error("Alert body params require a bodyKey");
+  // ringAlertFields deliberately refuses localization when a server-checked state has a wrong/missing
+  // dedupe key. A generic default must not turn that fail-safe English-only path back into a keyed row.
+  if (input.bodyKey === undefined && input.category === "ring" && typeof input.metadata?.state === "string") {
     return withoutReservedAlertBodyFields(input.metadata);
   }
-  if (!(ALERT_BODY_KEYS as readonly string[]).includes(input.bodyKey)) {
-    console.warn(`[alerts] unknown bodyKey "${input.bodyKey}"; raising the alert with the English body only`);
+  const defaults = input.bodyKey === undefined ? defaultAlertBodyFields(input) : undefined;
+  const bodyKey = input.bodyKey ?? defaults!.bodyKey;
+  if (!(ALERT_BODY_KEYS as readonly string[]).includes(bodyKey)) {
+    console.warn(`[alerts] unknown bodyKey "${bodyKey}"; raising the alert with the English body only`);
     return withoutReservedAlertBodyFields(input.metadata);
   }
-  const params = input.params ?? {};
-  for (const name of ALERT_BODY_REQUIRED_PARAMS[input.bodyKey]) {
+  const params = input.params ?? defaults?.params ?? {};
+  for (const name of ALERT_BODY_REQUIRED_PARAMS[bodyKey]) {
     const value = params[name];
     if (value === undefined || value === null || value === "") {
-      console.warn(`[alerts] empty body param "${name}" for ${input.bodyKey}; raising the alert with the English body only`);
+      console.warn(`[alerts] empty body param "${name}" for ${bodyKey}; raising the alert with the English body only`);
       return withoutReservedAlertBodyFields(input.metadata);
     }
   }
-  return { ...withoutReservedAlertBodyFields(input.metadata), bodyKey: input.bodyKey, bodyParams: params };
+  return {
+    ...withoutReservedAlertBodyFields(input.metadata),
+    ...(input.category === SUGGESTIVE_SITE_CATEGORY ? { titleKey: "alertTitleSuggestiveSite" } : {}),
+    bodyKey,
+    bodyParams: params,
+  };
 }
 
 /** A unique-constraint violation from Prisma (`P2002`), without importing the client's error class. */
@@ -138,6 +260,7 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
       body: input.body,
       metadata: (input.metadata ?? existing.metadata ?? {}) as Prisma.InputJsonValue,
       attemptCount: input.attemptCount,
+      lastActivityAt: new Date(),
       // Issue #227 D2 (Claude's review): a parent who acknowledged "2 attempts" and then sees no
       // badge never learns the child kept trying. A higher count marks the row unread again, so the
       // badge and the list show it; it still never pushes (ADR-0029).
@@ -147,7 +270,9 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
   if (count === 0) return existing;
   const alert = await prisma.alert.findUnique({ where: { id: existing.id } });
   if (!alert) return existing;
-  await publishFamilyEvent(input.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
+  if (!alert.heldDuringSetup) {
+    await publishFamilyEvent(input.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
+  }
   return alert;
 }
 
@@ -160,7 +285,10 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
 export async function raiseAlertOnce(
   input: RaiseAlertInput,
 ): Promise<{ alert: Alert; deduplicated: boolean }> {
-  const normalizedInput = { ...input, metadata: metadataWithAlertBody(input) };
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
   const dedupeKey = normalizedInput.dedupeKey ?? null;
 
   if (dedupeKey) {
@@ -173,6 +301,7 @@ export async function raiseAlertOnce(
     alert = await prisma.alert.create({
       data: {
         childId: normalizedInput.childId,
+        familyId: normalizedInput.familyId,
         deviceId: normalizedInput.deviceId ?? undefined,
         severity: normalizedInput.severity,
         category: normalizedInput.category,
@@ -181,6 +310,7 @@ export async function raiseAlertOnce(
         metadata: (normalizedInput.metadata ?? {}) as Prisma.InputJsonValue,
         dedupeKey: dedupeKey ?? undefined,
         attemptCount: normalizedInput.attemptCount ?? 1,
+        heldDuringSetup: normalizedInput.heldDuringSetup ?? false,
       },
     });
   } catch (e) {
@@ -191,20 +321,185 @@ export async function raiseAlertOnce(
     throw e;
   }
 
+  if (alert?.heldDuringSetup) return { alert, deduplicated: false };
+
   await publishFamilyEvent(normalizedInput.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
+  if (normalizedInput.skipPush) return { alert, deduplicated: false };
 
   let childName = normalizedInput.childName;
-  if (!childName) {
+  if (!childName && normalizedInput.childId) {
     const child = await prisma.child.findUnique({ where: { id: normalizedInput.childId }, select: { displayName: true } });
     childName = child?.displayName;
   }
-  // Fire-and-forget by contract: notifyParentsOfAlert never throws and must not delay the agent's
-  // 201. Awaited here only so tests can observe it; the cost is one in-memory fan-out.
-  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName);
+  const isSos = alert?.category === "sos";
+  const bypassPrefs = isCriticalPrefsBypassAlert(alert);
+  const notifyOpts =
+    bypassPrefs || normalizedInput.excludeParentId
+      ? {
+          ...(bypassPrefs ? { bypassPrefs: true } : {}),
+          ...(normalizedInput.excludeParentId ? { excludeParentId: normalizedInput.excludeParentId } : {}),
+        }
+      : undefined;
+  // Fire-and-forget by contract: notifyParentsOfAlert & dispatchSosOutOfBandChannels never throw
+  // and must not delay the agent's 201. Awaited here so tests can observe both deterministically.
+  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, notifyOpts);
+  if (isSos) {
+    await dispatchSosOutOfBandChannels(normalizedInput.familyId, alert, childName);
+  }
   return { alert, deduplicated: false };
 }
+
+/** The alert table on either the shared client or an interactive transaction's client. */
+export type AlertStore = Pick<Prisma.TransactionClient, "alert">;
+
+export interface StoredAlert {
+  alert: Alert;
+  deduplicated: boolean;
+  /** Publish and push for a new row. The caller runs it only after its transaction has committed. */
+  dispatch: () => Promise<void>;
+}
+
+const NOTHING_TO_DISPATCH = async () => undefined;
+
+/** Publish + push for a newly written row, with the same rules as raiseAlertOnce. */
+export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Promise<void> {
+  if (alert.heldDuringSetup) return NOTHING_TO_DISPATCH;
+  return async () => {
+    await publishFamilyEvent(input.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
+    if (input.skipPush) return;
+    let childName = input.childName;
+    if (!childName && input.childId) {
+      const child = await prisma.child.findUnique({ where: { id: input.childId }, select: { displayName: true } });
+      childName = child?.displayName;
+    }
+    const isSos = alert.category === "sos";
+    const bypassPrefs = isCriticalPrefsBypassAlert(alert);
+    const notifyOpts =
+      bypassPrefs || input.excludeParentId
+        ? {
+            ...(bypassPrefs ? { bypassPrefs: true } : {}),
+            ...(input.excludeParentId ? { excludeParentId: input.excludeParentId } : {}),
+          }
+        : undefined;
+    await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
+    if (isSos) {
+      await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
+    }
+  };
+}
+
+/**
+ * osra-security#87: the durable half of raiseAlertOnce, on the client the caller passes (a transaction's
+ * client when the write must commit or roll back with a lock). Side effects are returned, not run, so a
+ * rolled-back write can never have published or paged. Idempotency is the dedupe key: a duplicate returns
+ * the existing row with nothing to dispatch. A unique violation is rethrown (inside a Postgres transaction
+ * it aborts the transaction); callers that hold the row lock never race on their own key. Aggregate counts
+ * (#227) are not supported here.
+ */
+export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+  if (input.attemptCount != null) throw new Error("storeAlertOnce does not apply aggregate counts");
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
+  const dedupeKey = normalizedInput.dedupeKey ?? null;
+  if (dedupeKey) {
+    const existing = await db.alert.findFirst({
+      where: { deviceId: normalizedInput.deviceId ?? null, category: normalizedInput.category, dedupeKey },
+    });
+    if (existing) return { alert: existing, deduplicated: true, dispatch: NOTHING_TO_DISPATCH };
+  }
+  const alert = await db.alert.create({
+    data: {
+      childId: normalizedInput.childId,
+      familyId: normalizedInput.familyId,
+      deviceId: normalizedInput.deviceId ?? undefined,
+      severity: normalizedInput.severity,
+      category: normalizedInput.category,
+      title: normalizedInput.title,
+      body: normalizedInput.body,
+      metadata: (normalizedInput.metadata ?? {}) as Prisma.InputJsonValue,
+      dedupeKey: dedupeKey ?? undefined,
+      attemptCount: 1,
+      heldDuringSetup: normalizedInput.heldDuringSetup ?? false,
+    },
+  });
+  return { alert, deduplicated: false, dispatch: newAlertDispatch(normalizedInput, alert) };
+}
+
+export { isUniqueViolation };
 
 /** Backwards-compatible wrapper for producers that do not use a dedupe key. */
 export async function raiseAlert(input: KeyedRaiseAlertInput) {
   return (await raiseAlertOnce(input)).alert;
+}
+
+
+const RING_BODY_KEYS: Record<string, AlertBodyKey> = {
+  child_dismissed: "alertBodyRingChildDismissed",
+  pin_stopped: "alertBodyRingPinStopped",
+  parent_stopped: "alertBodyRingParentStopped",
+  timed_out: "alertBodyRingTimedOut",
+};
+
+export function ringAlertFields(category: string, metadata: Record<string, unknown> | undefined,
+                                dedupeKey: string | undefined): { bodyKey?: AlertBodyKey; params?: AlertBodyParams } {
+  if (category !== "ring") return {};
+  const state = typeof metadata?.state === "string" ? metadata.state : "";
+  const ringId = typeof metadata?.ringId === "string" ? metadata.ringId.toLowerCase() : "";
+  const bodyKey = RING_BODY_KEYS[state];
+  if (!bodyKey || !ringId) return {};
+  const params: AlertBodyParams = { ringId };
+  const canonicalDedupe = dedupeKey?.toLowerCase();
+  if (state === "child_dismissed") {
+    const prefix = `ring:${ringId}:child_dismissed:`;
+    const rawCount = canonicalDedupe?.startsWith(prefix) ? canonicalDedupe.slice(prefix.length) : "";
+    if (!/^[1-9][0-9]{0,3}$/.test(rawCount)) return {};
+    params.dismissalCount = Number(rawCount);
+  } else if (canonicalDedupe !== `ring:${ringId}:${state}`) {
+    return {};
+  }
+  if (state === "timed_out" && metadata?.afterRestart === true) params.afterRestart = true;
+  return { bodyKey, params };
+}
+
+/**
+ * #1066 B+E: the app label the Parent may show, or `""` when there is none worth showing.
+ *
+ * The Bureau's rule (`#1066`, 10 Dec) is that `{app}` is the app's **label** and the NoName sentence is used
+ * when it is missing, *"never the package id"*. Neon's verification (`adcfca98`) found the reason this needs a
+ * server-side guard as well as an agent one: `PackageManager.getApplicationLabel` returns the package id for an
+ * APK with no `android:label`, and older agents fall back to it on any lookup error. So an `appName` equal to
+ * the package id is treated as absent here, once, for every producer and every agent version.
+ */
+export function appLabelFromMetadata(metadata: Record<string, unknown> | undefined): string {
+  const raw = metadata?.appName;
+  const label = typeof raw === "string" ? raw.trim() : "";
+  const packageId = typeof metadata?.packageId === "string" ? metadata.packageId.trim() : "";
+  if (label === "" || label.toLowerCase() === packageId.toLowerCase()) return "";
+  return label;
+}
+
+/**
+ * The localized body the server owns for the two app alerts (#1066 parts A/B/E).
+ *
+ * The keys cannot come from the phone: `raiseAlert` strips a caller-supplied `bodyKey`/`bodyParams` on purpose
+ * (Fable's n9), so an agent that set them would have them removed and the row would render the agent's English.
+ * The server knows the label and the package id, which is exactly what the choice between the named and the
+ * NoName sentence needs — so it makes it here, and the Parent only renders what it was given.
+ */
+export function appAlertBodyFields(
+  category: string,
+  metadata: Record<string, unknown> | undefined,
+): { bodyKey?: AlertBodyKey; params?: AlertBodyParams } {
+  if (category !== "app_first_used" && category !== "install_request") return {};
+  const app = appLabelFromMetadata(metadata);
+  if (category === "app_first_used") {
+    return app === ""
+      ? { bodyKey: "alertBodyAppFirstUsedNoName", params: {} }
+      : { bodyKey: "alertBodyAppFirstUsed", params: { app } };
+  }
+  return app === ""
+    ? { bodyKey: "alertBodyInstallNoName", params: {} }
+    : { bodyKey: "alertBodyAppInstalled", params: { app } };
 }

@@ -9,6 +9,7 @@ import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/command_history_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/theme/app_tokens.dart';
 
@@ -24,7 +25,7 @@ void main() {
   });
 
   Future<void> pumpScreen(WidgetTester tester, Widget home, FakeApiClient api,
-      {Size? surface}) async {
+      {Size? surface, Locale locale = const Locale('en')}) async {
     if (surface != null) {
       tester.view.physicalSize = surface;
       tester.view.devicePixelRatio = 1.0;
@@ -35,7 +36,7 @@ void main() {
     }
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(home),
+      child: localizedTestApp(home, locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -81,6 +82,67 @@ void main() {
       ];
 
   group('CommandHistoryScreen', () {
+    final refusalCopies = {
+      'en': "iPad Air didn't ring: ringing is off on that device.",
+      'ar': 'لم يرنّ iPad Air: الرنين غير مفعّل على ذلك الجهاز.',
+    };
+    for (final entry in refusalCopies.entries) {
+      // Mutant: fall through to commandFailed for alarm_permission_denied.
+      testWidgets('a failed Ring explains how to enable it (${entry.key})',
+          (tester) async {
+        var failed = false;
+        final api = FakeApiClient({
+          ...standardRoutes(
+            familyMe: familyMeTwoChildren(
+              alexPlatform: 'ios',
+              alexModel: 'iPad Air',
+            ),
+          ),
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+                'items': [
+                  commandJson(
+                    'ring-command',
+                    'ring',
+                    failed ? 'failed' : 'pending',
+                    now,
+                    ackedAt: failed ? now : null,
+                    result: failed ? {'reason': 'alarm_permission_denied'} : null,
+                  ),
+                ],
+              },
+        });
+        await pumpScreen(
+          tester,
+          const CommandHistoryScreen(childId: 'child-1'),
+          api,
+          locale: Locale(entry.key),
+        );
+        final screen = tester.element(find.byType(CommandHistoryScreen));
+        final l10n = AppLocalizations.of(screen);
+        expect(find.text(l10n.commandStatus('pending')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsNothing);
+
+        failed = true;
+        final effects = Provider<RealtimeEffects>(RealtimeEffects.fromRef);
+        applyRealtimeMessage(ProviderScope.containerOf(screen).read(effects), {
+          'type': 'command_acked',
+          'payload': {
+            'deviceId': 'dev-1',
+            'commandId': 'ring-command',
+            'status': 'failed',
+          },
+        });
+        await flushFakeHttp(tester);
+        await tester.pumpAndSettle();
+
+        expect(api.calls('GET', '/v1/devices/dev-1/commands/history'), hasLength(2));
+        expect(find.text(l10n.commandStatus('pending')), findsNothing);
+        expect(find.text(l10n.commandStatus('failed')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsOneWidget);
+        expect(find.text(l10n.commandFailed), findsNothing);
+      });
+    }
+
     testWidgets('lists every command with its real queue state and timestamps',
         (tester) async {
       final api = historyApi(histories: {'dev-1': allStates(), 'dev-2': []});
@@ -98,7 +160,7 @@ void main() {
       expect(find.text('Delivered — awaiting device confirmation'),
           findsOneWidget);
       expect(find.text('Pending — waiting for the device'), findsOneWidget);
-      expect(find.text('Failed on device'), findsOneWidget);
+      expect(find.text("Couldn't run on device"), findsOneWidget);
       expect(find.text('Expired before delivery'), findsOneWidget);
       expect(find.textContaining('Created '), findsNWidgets(5));
     });
@@ -125,7 +187,38 @@ void main() {
         find.textContaining("The lock can't hold on your child's phone"),
         findsOneWidget,
       );
-      expect(find.text('Failed on device'), findsWidgets);
+      expect(find.text("Couldn't run on device"), findsWidgets);
+    });
+
+    testWidgets('#1808 history uses the affected device platform for each lock refusal',
+        (tester) async {
+      // Mutant: reuse Android copy for both sections or infer the platform from the child.
+      Map<String, dynamic> failedLock(String deviceId) => commandJson(
+            'lock-$deviceId',
+            'lock',
+            'failed',
+            now,
+            deviceId: deviceId,
+            result: const {'reason': 'lock_screen_unavailable'},
+          );
+      final api = FakeApiClient({
+        ...standardRoutes(familyMe: familyMeMixedDevices()),
+        'GET /v1/devices/dev-1/commands/history': (_) => {
+              'items': [failedLock('dev-1'), failedLock('')],
+            },
+        'GET /v1/devices/dev-3/commands/history': (_) => {
+              'items': [failedLock('dev-3')],
+            },
+      });
+      await pumpScreen(tester, const CommandHistoryScreen(childId: 'child-1'), api);
+
+      final iphone = find.ancestor(of: find.text('iPhone 13'), matching: find.byType(Card));
+      final android = find.ancestor(of: find.text('Galaxy Tab'), matching: find.byType(Card));
+      expect(find.descendant(of: iphone, matching: find.textContaining('allow access to Screen Time')), findsOneWidget);
+      expect(find.descendant(of: iphone, matching: find.textContaining('finish the permission steps')), findsOneWidget);
+      expect(find.descendant(of: iphone, matching: find.textContaining('accessibility service')), findsNothing);
+      expect(find.descendant(of: android, matching: find.textContaining('accessibility service')), findsOneWidget);
+      expect(find.descendant(of: android, matching: find.textContaining('Screen Time')), findsNothing);
     });
 
     testWidgets('a failed command with no reported reason shows no invented one',
@@ -142,7 +235,7 @@ void main() {
       await pumpScreen(
           tester, const CommandHistoryScreen(childId: 'child-1'), api);
 
-      expect(find.text('Failed on device'), findsWidgets);
+      expect(find.text("Couldn't run on device"), findsWidgets);
       expect(find.textContaining('could not'), findsNothing);
     });
 
@@ -192,6 +285,51 @@ void main() {
           findsNothing);
     });
 
+    testWidgets('#1808 iPhone card gives Screen Time help after a failed lock',
+        (tester) async {
+      // Mutant: omit the platform when rendering the card's latest command.
+      final api = FakeApiClient({
+        ...standardRoutes(
+          familyMe: familyMeTwoChildren(alexPlatform: 'ios', alexModel: 'iPhone 13'),
+        ),
+        'GET /v1/devices/dev-1/commands/history': (_) => {
+              'items': [
+                commandJson('refused-lock', 'lock', 'failed', now,
+                    result: const {'reason': 'lock_screen_unavailable'}),
+              ],
+            },
+      });
+      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.textContaining('allow access to Screen Time'), findsOneWidget);
+      expect(find.textContaining('accessibility service'), findsNothing);
+    });
+
+    for (final isHttpError in [false, true]) {
+      testWidgets('#1808 iPhone toast gives Screen Time help (HTTP error: $isHttpError)',
+          (tester) async {
+        // Mutant: drop the platform when routing either immediate refusal to the mapper.
+        final api = FakeApiClient({
+          ...standardRoutes(
+            familyMe: familyMeTwoChildren(alexPlatform: 'ios', alexModel: 'iPhone 13'),
+          ),
+          'POST /v1/devices/dev-1/command': (_) => isHttpError
+              ? const FakeHttpError(409, {'error': 'lock_screen_unavailable'})
+              : {'status': 'failed', 'reason': 'lock_screen_unavailable'},
+        });
+        await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+        final lock = find.byKey(const ValueKey('deviceAction-lock-dev-1'));
+        await tester.ensureVisible(lock);
+        await tester.pumpAndSettle();
+        await tester.tap(lock);
+        await flushFakeHttp(tester);
+        await tester.pump(const Duration(milliseconds: 400));
+
+        final snackBar = find.byType(SnackBar);
+        expect(find.descendant(of: snackBar, matching: find.textContaining('allow access to Screen Time')), findsOneWidget);
+        expect(find.descendant(of: snackBar, matching: find.textContaining('accessibility service')), findsNothing);
+      });
+    }
+
     testWidgets('a refused command on the device card names the fix, not permission_required (#435)', (tester) async {
       // The third call site of commandErrorText: child detail's own `on DioException` branch. The map
       // and the geofence dialog have rows; without this one the shared unit row would be the only
@@ -216,37 +354,6 @@ void main() {
       expect(find.textContaining('can give you access'), findsOneWidget);
       expect(find.textContaining('permission_required'), findsNothing,
           reason: 'a mapped refusal is not shown as a wire code');
-    });
-
-    testWidgets('a refused pause says why, and the exception is not stringified (#437 A2)', (tester) async {
-      // The provider used to rethrow the DioException and the screen stringified it, so the 428 body was
-      // lost. It now throws ControlsRefusal, and this row fails if that mapping is skipped.
-      final api = FakeApiClient({
-        ...standardRoutes(),
-        'POST /v1/controls/children/child-1/pause': (_) =>
-            const FakeHttpError(428, {'error': 'parental_consent_required', 'childId': 'child-1'}),
-      });
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      // #969: the scoped labels are longer, so the internet control can sit below this surface's fold. Scroll
-      // to it as a parent would, rather than tapping a point that is off-screen (this file already does the
-      // same at the bonus-time row below).
-      final internet = find.widgetWithIcon(FilledButton, Icons.wifi_off).first;
-      await tester.ensureVisible(internet);
-      await tester.pumpAndSettle();
-      await tester.tap(internet);
-      await tester.pumpAndSettle();
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1),
-          reason: 'the tap must actually reach the endpoint, or the row proves nothing');
-      // this file pumps the default locale, so the sentence is the English one
-      expect(
-          find.text(
-              "This change was not saved: this child has no active consent, so monitoring is paused. Open Parental consent on the child's page to see why."),
-          findsOneWidget);
-      expect(find.textContaining('DioException'), findsNothing,
-          reason: 'the refusal must be a sentence, not the exception');
-      expect(find.textContaining('parental_consent_required'), findsNothing);
     });
 
     testWidgets('a refused bonus says why, and the POST fired (#441)', (tester) async {

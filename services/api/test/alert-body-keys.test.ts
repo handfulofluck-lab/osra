@@ -46,8 +46,30 @@ describe("alert body keys (#711)", () => {
       };
       visit(source);
     }
-    expect(producers).toHaveLength(5);
+    // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
+    // asserted in search-alert-words-1517.test.ts.
+    expect(producers).toHaveLength(4);
     expect(missing).toEqual([]);
+  });
+
+  it("keeps literal and alert-derived visible text out of every parent push builder (#410/#1148)", () => {
+    const path = join(srcRoot, "lib/push/notify.ts");
+    const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true);
+    const offending: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertyAssignment(node)) {
+        const name = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : "";
+        if (name === "title" || name === "body") {
+          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+          offending.push(`lib/push/notify.ts:${line} ${name}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    // Mutant: add `title: alert.title`, `body: alert.body`, or a literal string to any PushMessage return.
+    // Bundle-owned locKeys remain allowed; provider transport serialization is tested separately.
+    expect(offending).toEqual([]);
   });
 
   it("round-trips bodyKey and bodyParams through the row's JSON metadata with the English fallback", async () => {
@@ -267,5 +289,81 @@ describe("alert body keys (#711)", () => {
     });
 
     expect(alert.metadata).toEqual({ type: "device_restarted" });
+  });
+});
+
+
+describe("alert localization defaults (#1148)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-localized", ...data }));
+  });
+
+  it.each([
+    ["web_threat", {}, "alertBodyWebThreat"],
+    ["app_blocked", {}, "alertBodyAppBlocked"],
+    ["screen_time_exceeded", {}, "alertBodyScreenTimeExceeded"],
+    ["geofence", {}, "alertBodyGeofenceGeneric"],
+    ["sos", {}, "alertBodySos"],
+    ["ai_concern", {}, "alertBodyAiConcern"],
+    ["cyberbullying", {}, "alertBodyCyberbullying"],
+    ["self_harm", {}, "alertBodySelfHarm"],
+    ["grooming", {}, "alertBodyGrooming"],
+    ["tamper", {}, "alertBodyTamper"],
+    ["tamper", { type: "replaced" }, "alertBodyAgentUpdated"],
+    ["tamper", { type: "location_disabled" }, "alertBodyLocationDisabled"],
+    ["tamper", { type: "location_restored" }, "alertBodyLocationRestored"],
+    ["tamper", { type: "accessibility_restored" }, "alertBodyAccessibilityRestored"],
+    ["tamper", { type: "battery_exemption_lost" }, "alertBodyBatteryExemptionLost"],
+    ["vpn_detected", {}, "alertBodyVpnDetected"],
+    ["install_request", {}, "alertBodyInstallNoName"],
+    ["app_first_used", {}, "alertBodyAppFirstUsedNoName"],
+    ["unknown_contact", {}, "alertBodyUnknownContact"],
+    ["ring", {}, "alertBodyRingGeneric"],
+    ["future_category", {}, "alertBodyGeneric"],
+  ])("adds a Parent-owned bodyKey for an unkeyed %s alert", async (category, metadata, bodyKey) => {
+    await raiseAlertOnce({
+      childId: "child-1", familyId: "fam-1", severity: "warning", category,
+      title: "English compatibility title", body: "English compatibility body", metadata,
+    });
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown>; body: string };
+    expect(data.metadata?.bodyKey).toBe(bodyKey);
+    expect(data.metadata?.bodyParams).toEqual({});
+    expect(data.body).toBe("English compatibility body");
+  });
+
+  it("derives device-replacement params only from server metadata", async () => {
+    await raiseAlertOnce({
+      childId: "child-1", familyId: "fam-1", severity: "warning", category: "tamper",
+      title: "Device enrollment replaced", body: "English compatibility body",
+      metadata: { type: "device_replaced", replacedModel: "Old phone", newModel: "New phone" },
+    });
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
+    expect(data.metadata).toMatchObject({
+      bodyKey: "alertBodyDeviceReplaced",
+      bodyParams: { replacedModel: "Old phone", newModel: "New phone" },
+    });
+  });
+});
+
+
+describe("ring alert body keys", () => {
+  beforeEach(() => resetPrismaMock());
+
+  it("accepts valid dismissal params and keeps the English fallback without a count", async () => {
+    const input = {
+      childId: "child-1", familyId: "fam-1", severity: "warning" as const, category: "ring",
+      title: "Phone ring", body: "The ring alert was dismissed on the phone. It is ringing again.",
+      bodyKey: "alertBodyRingChildDismissed",
+    };
+    await raiseAlert({ ...input, params: { ringId: "ring-1", dismissalCount: 2 } });
+    const valid = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
+    expect(valid.metadata?.bodyKey).toBe("alertBodyRingChildDismissed");
+    expect(valid.metadata?.bodyParams).toEqual({ ringId: "ring-1", dismissalCount: 2 });
+
+    await raiseAlert({ ...input, params: { ringId: "ring-1" } });
+    const missing = prismaMock.alert.create.mock.calls[1][0].data as { metadata?: Record<string, unknown>; body: string };
+    expect(missing.metadata?.bodyKey).toBeUndefined();
+    expect(missing.body).toBe("The ring alert was dismissed on the phone. It is ringing again.");
   });
 });

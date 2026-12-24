@@ -11,8 +11,18 @@ package com.familyshield.agent.setup
  *
  * So "admin active, not paired, no PIN" means the data was cleared. The phone says so on its next pairing
  * claim (`dataCleared`), the parent's Allow card shows it, and the Allow records a `tamper` alert.
+ *
+ * **#1289: setup grants admin before pairing, so that state is also a normal first install.** Setup asks for
+ * device admin in step 1 and pairs in step 2, so at the pairing screen of a brand-new install all three terms
+ * above are true. The fourth term records that *this install's* admin grant came from the setup flow: the
+ * marker lives in the agent's own DataStore, which `pm clear` erases, so a real wipe still arrives with no
+ * marker and is still flagged. A first install arrives with it and is not.
  */
 object WipeDetector {
-    fun dataCleared(adminActive: Boolean, paired: Boolean, pinConfigured: Boolean): Boolean =
-        adminActive && !paired && !pinConfigured
+    fun dataCleared(
+        adminActive: Boolean,
+        paired: Boolean,
+        pinConfigured: Boolean,
+        setupAdminGranted: Boolean = false,
+    ): Boolean = adminActive && !paired && !pinConfigured && !setupAdminGranted
 }

@@ -5,7 +5,7 @@ import type { Redis } from "ioredis";
 /**
  * Rate limits for the whole API, in one place so `server.ts`, the routes and the tests agree (plan 2.7).
  *
- * Every bucket keys on `req.ip`, so behind a load balancer the client address must come from
+ * Every bucket keys on `req.ip` (the global bucket keys a verified device token on its device, #1398), so behind a load balancer the client address must come from
  * `X-Forwarded-For` (`trustProxyFromEnv`), and every API task must count in the same place (Redis),
  * or two tasks each allow the full limit.
  *
@@ -20,11 +20,18 @@ import type { Redis } from "ioredis";
 /** Every route that names no bucket of its own. */
 export const GLOBAL_RATE_LIMIT = { max: 200, timeWindow: "1 minute", skipOnError: true } as const;
 
+/**
+ * Route buckets that omit `keyGenerator` inherit the plugin's, which keys a verified device token on its
+ * device (#1398). The guessing brakes must stay per address, so they name the address key explicitly:
+ * otherwise each device token held (even a revoked one, until it expires) would buy a fresh budget.
+ */
+const byAddress = (req: { ip: string }) => req.ip;
+
 /** register, login, MFA and MFA reset (`routes/auth.ts`): the password- and code-guessing brake. */
-export const AUTH_RATE_LIMIT = { max: 20, timeWindow: "1 minute", skipOnError: false } as const;
+export const AUTH_RATE_LIMIT = { max: 20, timeWindow: "1 minute", skipOnError: false, keyGenerator: byAddress } as const;
 
 /** `POST /v1/devices/pair/claim`: unauthenticated, and the only place a pairing code is tried. */
-export const PAIR_CLAIM_RATE_LIMIT = { max: 10, timeWindow: "1 minute", skipOnError: false } as const;
+export const PAIR_CLAIM_RATE_LIMIT = { max: 10, timeWindow: "1 minute", skipOnError: false, keyGenerator: byAddress } as const;
 
 /**
  * `POST /v1/devices/pair/claims/:claimId/poll`: the claiming phone asks every 2 s whether the parent has
@@ -61,7 +68,65 @@ export function trustProxyFromEnv(value: string | undefined = process.env.TRUST_
   return Number(raw);
 }
 
+/**
+ * The global bucket's `max`, which only a load-test stack may raise (load-test plan, 27 Nov 2026).
+ *
+ * A load test sends thousands of simulated phones from a handful of generator addresses, so the per-address
+ * bucket would turn the test into a measurement of the limiter. `RATE_LIMIT_GLOBAL_MAX` is honoured only when
+ * `OSRA_DEPLOYMENT_SCOPE=loadtest`, which only the load-test Terraform sets (its production guard refuses
+ * `loadtest_mode`). Anywhere else the value is ignored with a warning, so a stray variable on staging or
+ * production cannot open the limit. The auth and pairing buckets are never changed.
+ */
+export function globalRateLimitMax(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.RATE_LIMIT_GLOBAL_MAX?.trim();
+  if (!raw) return GLOBAL_RATE_LIMIT.max;
+  if (env.OSRA_DEPLOYMENT_SCOPE !== "loadtest") {
+    console.warn("[rate-limit] RATE_LIMIT_GLOBAL_MAX ignored: only a load-test stack (OSRA_DEPLOYMENT_SCOPE=loadtest) may raise it");
+    return GLOBAL_RATE_LIMIT.max;
+  }
+  if (!/^\d+$/.test(raw) || Number(raw) < GLOBAL_RATE_LIMIT.max) {
+    throw new Error(`RATE_LIMIT_GLOBAL_MAX must be a whole number of at least ${GLOBAL_RATE_LIMIT.max}, got "${raw}"`);
+  }
+  return Number(raw);
+}
+
+/**
+ * The global bucket's key (#1398): one bucket per child device for a request carrying a valid device token,
+ * otherwise one per client address.
+ *
+ * Per-address limits punish phones behind a mobile carrier's NAT or a school network, where hundreds of
+ * children share one address; the load test (#1281) flagged it. A device bucket is used only when the token's
+ * signature verifies, so a caller cannot mint fresh buckets with made-up tokens: an unverifiable token
+ * stays in its address's bucket. Parent tokens keep the address bucket as before.
+ */
+export function globalRateLimitKey(
+  req: { headers: Record<string, string | string[] | undefined>; ip: string },
+  verify: (token: string) => unknown,
+): string {
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.startsWith("Bearer ")) {
+    try {
+      const claims = verify(header.slice(7)) as { role?: unknown; deviceId?: unknown } | null;
+      if (claims && claims.role === "device" && typeof claims.deviceId === "string" && claims.deviceId) {
+        return `dev:${claims.deviceId}`;
+      }
+    } catch {
+      // Invalid or expired: fall through to the address bucket; the route answers 401.
+    }
+  }
+  return req.ip;
+}
+
 /** Register the limiter with its counters in Redis; the routes add their own buckets via `config`. */
-export async function registerRateLimits(app: FastifyInstance, redis: Redis): Promise<void> {
-  await app.register(rateLimit, { ...GLOBAL_RATE_LIMIT, redis, nameSpace: RATE_LIMIT_KEY_PREFIX });
+export async function registerRateLimits(app: FastifyInstance, redis: Redis, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  // `app.jwt` exists when @fastify/jwt is registered first (server.ts); without it every request keys on the address.
+  const jwt = (app as unknown as { jwt?: { verify: (t: string) => unknown } }).jwt;
+  const verify = jwt ? (t: string) => jwt.verify(t) : () => null;
+  await app.register(rateLimit, {
+    ...GLOBAL_RATE_LIMIT,
+    max: globalRateLimitMax(env),
+    redis,
+    nameSpace: RATE_LIMIT_KEY_PREFIX,
+    keyGenerator: (req) => globalRateLimitKey(req as never, verify),
+  });
 }

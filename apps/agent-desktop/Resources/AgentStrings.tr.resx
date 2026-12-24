@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>OSRA</value>
+  </data>
+  <data name="PairingTitle" xml:space="preserve">
+    <value>OSRA — Bu cihazı eşleştir</value>
+  </data>
+  <data name="PairingCodeLabel" xml:space="preserve">
+    <value>Eşleştirme kodu:</value>
+  </data>
+  <data name="PairingPinLabel" xml:space="preserve">
+    <value>Ebeveyn PIN’i:</value>
+  </data>
+  <data name="PairingPinRepeatLabel" xml:space="preserve">
+    <value>PIN’i tekrarlayın:</value>
+  </data>
+  <data name="PairingButtonPair" xml:space="preserve">
+    <value>Eşleştir</value>
+  </data>
+  <data name="PairingButtonCancel" xml:space="preserve">
+    <value>İptal</value>
+  </data>
+  <data name="PairingErrorCodeEmpty" xml:space="preserve">
+    <value>6 haneli eşleştirme kodunu girin.</value>
+  </data>
+  <data name="PairingErrorPinInvalid" xml:space="preserve">
+    <value>{0}–{1} haneli bir ebeveyn PIN’i seçin (0000 kullanılamaz).</value>
+  </data>
+  <data name="PairingErrorPinMismatch" xml:space="preserve">
+    <value>İki PIN girişi eşleşmiyor.</value>
+  </data>
+  <data name="PairingStatusPairing" xml:space="preserve">
+    <value>Eşleştiriliyor…</value>
+  </data>
+  <data name="PairingStatusWaiting" xml:space="preserve">
+    <value>Ebeveyninizin telefonunda İzin ver’e dokunması bekleniyor…</value>
+  </data>
+  <data name="PairingErrorRejected" xml:space="preserve">
+    <value>Eşleştirme reddedildi — kodu kontrol edin.</value>
+  </data>
+  <data name="PairingErrorFailed" xml:space="preserve">
+    <value>Eşleştirme başarısız: {0}</value>
+  </data>
+  <data name="PairingRefusedCodeInUse" xml:space="preserve">
+    <value>Bu kod zaten başka bir cihazda kullanılıyor. Ebeveyninizden yeni bir kod isteyin.</value>
+  </data>
+  <data name="PairingRefusedConsentRequired" xml:space="preserve">
+    <value>Bu bilgisayarın eşleştirilmesi için ebeveyninizin OSRA uygulamasında onay vermesi gerekir.</value>
+  </data>
+  <data name="PairingRefusedDeclined" xml:space="preserve">
+    <value>Ebeveyniniz bu bilgisayarı reddetti. Bu bir hataysa yeni bir kod isteyin.</value>
+  </data>
+  <data name="PairingRefusedExpired" xml:space="preserve">
+    <value>Ebeveyniniz bu bilgisayara izin vermeden kodun süresi doldu. Yeni bir kod isteyin.</value>
+  </data>
+  <data name="OverlayUnlockButton" xml:space="preserve">
+    <value>Kilidi aç</value>
+  </data>
+  <data name="OverlayLockedTitle" xml:space="preserve">
+    <value>OSRA — Kilitli</value>
+  </data>
+  <data name="OverlayLockedMessage" xml:space="preserve">
+    <value>Bu bilgisayar bir ebeveyn tarafından kilitlendi. Kilidi açmak için bir ebeveynden PIN’i girmesini isteyin.</value>
+  </data>
+  <data name="OverlayPausedTitle" xml:space="preserve">
+    <value>OSRA — Duraklatıldı</value>
+  </data>
+  <data name="OverlayPausedMessage" xml:space="preserve">
+    <value>Bu bilgisayar bir ebeveyn tarafından duraklatıldı. Devam ettirmesi veya PIN’i girmesi için bir ebeveynden yardım isteyin.</value>
+  </data>
+  <data name="OverlayWindDownMessage" xml:space="preserve">
+    <value>Uyku hazırlığı: ekran kilitlendi.</value>
+  </data>
+  <data name="OverlayBedtimeMessage" xml:space="preserve">
+    <value>Uyku vakti etkin. Kilidi açmak için bir ebeveynden PIN’i girmesini isteyin.</value>
+  </data>
+  <data name="OverlayScreenTimeMessage" xml:space="preserve">
+    <value>Ekran süresi sınırına ulaşıldı. Bir ebeveynden PIN’i girmesini isteyin.</value>
+  </data>
+  <data name="SosToastTitle" xml:space="preserve">
+    <value>OSRA SOS</value>
+  </data>
+  <data name="SosToastOk" xml:space="preserve">
+    <value>Tamam</value>
+  </data>
+  <data name="SosFeedbackSent" xml:space="preserve">
+    <value>SOS ebeveyninize gönderildi</value>
+  </data>
+  <data name="SosFeedbackFailed" xml:space="preserve">
+    <value>SOS gönderilemedi. Yeniden deneniyor.</value>
+  </data>
+  <data name="SosFeedbackSending" xml:space="preserve">
+    <value>Ebeveyninize SOS gönderiliyor…</value>
+  </data>
+  <data name="WebFilterBlockedHeading" xml:space="preserve">
+    <value>OSRA tarafından engellendi</value>
+  </data>
+</root>

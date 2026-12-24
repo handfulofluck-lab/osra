@@ -112,9 +112,16 @@ class RuleEngineWindowReasonTest {
     }
 
     @Test
-    fun `an allowed app is not held by a window at all`() {
+    fun `always-allowed app is not held by a window, while per-app allow still obeys school hours and bedtime (#1444)`() {
         val allowed = AppRuleDto(packageId = meet, appName = "Meet", action = "allow")
-        assertNull(reasonOf(rules(appRules = listOf(allowed)), meet, monday(10)))
+        assertEquals(
+            WindowReason(WindowKind.SCHOOL, null, "15:00"),
+            reasonOf(rules(appRules = listOf(allowed)), meet, monday(10)),
+        )
+        assertEquals(
+            WindowReason(WindowKind.BEDTIME, null, "07:00"),
+            reasonOf(rules(appRules = listOf(allowed)), meet, monday(22)),
+        )
         assertNull(reasonOf(rules(alwaysAllowed = listOf(meet)), meet, monday(22)))
     }
 
@@ -171,12 +178,12 @@ class RuleEngineWindowReasonTest {
     }
 
     @Test
-    fun `a pause blocks with no reason, even at bedtime (#496 review)`() {
-        // The pause is step 1; the window is step 5. Naming Bedtime here would be a window the decision
-        // never reached — the first version's bug.
+    fun `network-only pause does not preempt bedtime window (#1183)`() {
+        // Issue #1183: pause-the-internet is enforced at the VPN sinkhole only, so at bedtime
+        // RuleEngine still reaches step 5 and reports the Bedtime window.
         val verdict = engine.evaluateWithReason(rules(), meet, monday(22), pausedInternet = true)
         assertEquals(RuleRepository.Decision.BLOCK, verdict.decision)
-        assertNull(verdict.reason)
+        assertEquals(WindowKind.BEDTIME, verdict.reason?.kind)
     }
 
     @Test

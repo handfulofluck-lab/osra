@@ -34,7 +34,6 @@ internal static class PairingDialog
 
     private sealed class PairingForm : Form
     {
-        private readonly TextBox _serverBox;
         private readonly TextBox _codeBox;
         private readonly TextBox _pinBox;
         private readonly TextBox _pinConfirmBox;
@@ -46,36 +45,29 @@ internal static class PairingDialog
 
         public PairingForm()
         {
-            Text = "OSRA — Pair this device";
+            Text = AgentStrings.PairingTitle();
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(400, 225);
+            ClientSize = new Size(460, 215);
+            AgentStrings.ApplyFormDirection(this);
 
-            var serverLabel = new Label { Text = "Server URL:", Location = new Point(12, 15), AutoSize = true };
-            // Intentionally blank: the server URL must always come from the parent running
-            // the test — never pre-filled with a built-in guess (localhost included).
-            _serverBox = new TextBox { Text = "", Location = new Point(100, 12), Width = 285 };
-            var codeLabel = new Label { Text = "Pairing code:", Location = new Point(12, 45), AutoSize = true };
-            _codeBox = new TextBox { Location = new Point(100, 42), Width = 120 };
-            // Desktop audit finding 1: there is no default PIN. The parent chooses the per-install
-            // PIN here; until one exists, lock/bedtime/screen-time refuse to arm.
-            var pinLabel = new Label { Text = "Parent PIN:", Location = new Point(12, 75), AutoSize = true };
-            _pinBox = new TextBox { Location = new Point(100, 72), Width = 120, PasswordChar = '*' };
-            var pinConfirmLabel = new Label { Text = "Repeat PIN:", Location = new Point(12, 105), AutoSize = true };
-            _pinConfirmBox = new TextBox { Location = new Point(100, 102), Width = 120, PasswordChar = '*' };
-            _status = new Label { Location = new Point(12, 135), Width = 375, ForeColor = Color.Firebrick, Text = "" };
-            _pairButton = new Button { Text = "Pair", Location = new Point(218, 165), Width = 80 };
-            var cancelButton = new Button { Text = "Cancel", Location = new Point(305, 165), Width = 80 };
+            var codeLabel = new Label { Text = AgentStrings.PairingCodeLabel(), Location = new Point(12, 15), AutoSize = true };
+            _codeBox = new TextBox { Location = new Point(165, 12), Width = 140 };
+            var pinLabel = new Label { Text = AgentStrings.PairingPinLabel(), Location = new Point(12, 45), AutoSize = true };
+            _pinBox = new TextBox { Location = new Point(165, 42), Width = 140, PasswordChar = '*' };
+            var pinConfirmLabel = new Label { Text = AgentStrings.PairingPinRepeatLabel(), Location = new Point(12, 75), AutoSize = true };
+            _pinConfirmBox = new TextBox { Location = new Point(165, 72), Width = 140, PasswordChar = '*' };
+            _status = new Label { Location = new Point(12, 105), Size = new Size(436, 48), ForeColor = Color.Firebrick, Text = "" };
+            _pairButton = new Button { Text = AgentStrings.PairingButtonPair(), Location = new Point(252, 165), Width = 95, AutoSize = true, MinimumSize = new Size(90, 28) };
+            var cancelButton = new Button { Text = AgentStrings.PairingButtonCancel(), Location = new Point(355, 165), Width = 95, AutoSize = true, MinimumSize = new Size(90, 28) };
 
             _pairButton.Click += OnPair;
             cancelButton.Click += (_, __) => Close();
             AcceptButton = _pairButton;
             CancelButton = cancelButton;
 
-            Controls.Add(serverLabel);
-            Controls.Add(_serverBox);
             Controls.Add(codeLabel);
             Controls.Add(_codeBox);
             Controls.Add(pinLabel);
@@ -89,38 +81,37 @@ internal static class PairingDialog
 
         private async void OnPair(object? sender, EventArgs e)
         {
-            var apiBase = _serverBox.Text.Trim();
             var code = _codeBox.Text.Trim();
             var pin = ParentPinPolicy.Normalize(_pinBox.Text);
-            if (apiBase.Length == 0 || code.Length == 0)
+            if (code.Length == 0)
             {
-                _status.Text = "Enter the server URL and the 6-digit pairing code.";
+                _status.Text = AgentStrings.PairingErrorCodeEmpty();
                 return;
             }
 
             if (pin is null)
             {
-                _status.Text = $"Choose a {ParentPinPolicy.MinLength}–{ParentPinPolicy.MaxLength} digit parent PIN (0000 is not allowed).";
+                _status.Text = AgentStrings.PairingErrorPinInvalid(ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
                 return;
             }
 
             if (!ParentPinPolicy.SamePin(pin, _pinConfirmBox.Text))
             {
-                _status.Text = "The two PIN entries do not match.";
+                _status.Text = AgentStrings.PairingErrorPinMismatch();
                 return;
             }
 
             _pairButton.Enabled = false;
             _status.ForeColor = Color.DarkSlateGray;
-            _status.Text = "Pairing…";
+            _status.Text = AgentStrings.PairingStatusPairing();
             try
             {
-                var config = await PairingService.ClaimAsync(apiBase, code, platform: "windows", parentPin: pin,
-                    onWaiting: () => _status.Text = "Waiting for your parent to tap Allow on their phone…");
+                var config = await PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code, platform: "windows", parentPin: pin,
+                    onWaiting: () => _status.Text = AgentStrings.PairingStatusWaiting());
                 if (config is null)
                 {
                     _status.ForeColor = Color.Firebrick;
-                    _status.Text = "Pairing rejected — check the code and server URL.";
+                    _status.Text = AgentStrings.PairingErrorRejected();
                     return;
                 }
 
@@ -137,7 +128,7 @@ internal static class PairingDialog
             {
                 // NOTE: network errors (server unreachable, bad URL scheme) land here with a message.
                 _status.ForeColor = Color.Firebrick;
-                _status.Text = $"Pairing failed: {ex.Message}";
+                _status.Text = AgentStrings.PairingErrorFailed(ex.Message);
             }
             finally
             {

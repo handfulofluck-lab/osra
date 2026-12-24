@@ -300,7 +300,7 @@ void main() {
       await flush(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
+      expect(find.text("Can't reach OSRA. Check your internet connection and try again."), findsOneWidget);
     });
   });
 
@@ -464,6 +464,7 @@ void main() {
   group('Restart path: the waiting screen re-reads the server (gap 1)', () {
     void storeRequest({String id = 'req-1', String email = 'qa@osratech.com'}) =>
         FlutterSecureStorage.setMockInitialValues({
+          MfaResetStore.recordKey: jsonEncode({'requestId': id, 'email': email}),
           MfaResetStore.requestIdKey: id,
           MfaResetStore.emailKey: email,
         });
@@ -555,7 +556,7 @@ void main() {
       await submitPassword(tester);
 
       expect(find.byKey(const ValueKey('mfaResetResumeError')), findsOneWidget);
-      expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
+      expect(find.text("Can't reach OSRA. Check your internet connection and try again."), findsOneWidget);
       // Cleared on the failing path too: the throw must not keep it in the field.
       expect(tester.widget<TextField>(find.byKey(const ValueKey('mfaResetResumePassword'))).controller!.text, isEmpty);
       expect(await const FlutterSecureStorage().read(key: MfaResetStore.requestIdKey), 'req-1');
@@ -938,7 +939,11 @@ void main() {
 
     testWidgets('a crafted link cannot name the requester or hide Approve', (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
-      SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: true,
+        'server_url': 'http://testserver',
+        'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
+      });
       final api = FakeApiClient(resetRoutes(
         pending: (_) => {
           'requests': [pendingRequest(requestId: 'req-9', name: 'Fatima', role: 'co-parent')],
@@ -953,6 +958,8 @@ void main() {
       }
       expect(find.byType(DashboardScreen), findsOneWidget);
 
+      final router = ProviderScope.containerOf(tester.element(find.byType(FamilyShieldApp)))
+          .read(routerProvider);
       router.go('/mfa/reset/approve'
           '?requestId=req-9&name=Mallory&role=owner&state=witness_passed'
           '&windowEndsAt=${windowEnd.toIso8601String()}');
@@ -1163,8 +1170,7 @@ void main() {
 
     testWidgets('the mailbox grace line renders in Arabic after the link expires', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       final api = FakeApiClient(resetRoutes(
         status: (_) => statusPayload(
@@ -1186,7 +1192,7 @@ void main() {
     testWidgets('request', (tester) async {
       await pumpArabic(tester, const MfaResetRequestScreen(), FakeApiClient(resetRoutes()));
       expect(find.text('إعادة تعيين التحقق بخطوتين'), findsOneWidget);
-      expect(find.text('اطلب إعادة التعيين'), findsOneWidget);
+      expect(find.text('طلب إعادة التعيين'), findsOneWidget);
       expectRtl(tester);
     });
 
@@ -1198,7 +1204,7 @@ void main() {
       );
       expect(find.text('إعادة التعيين قيد الانتظار'), findsOneWidget);
       expect(find.text('تحقّق من بريدك الإلكتروني'), findsOneWidget);
-      expect(find.textContaining('افتح رابط الإلغاء في أي بريد وصلك بشأنه'), findsOneWidget);
+      expect(find.textContaining('افتح رابط الإلغاء في أي رسالة بريد إلكتروني وصلتك بشأنه'), findsOneWidget);
       expectRtl(tester);
     });
 
@@ -1244,8 +1250,7 @@ void main() {
 
     testWidgets('resume prompt', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       expect(find.text('متابعة إعادة التعيين'), findsOneWidget);
@@ -1256,8 +1261,7 @@ void main() {
 
     testWidgets('resumed witness stage', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(tester, const MfaResetWaitingScreen(), FakeApiClient(resetRoutes()));
       await tester.enterText(find.byKey(const ValueKey('mfaResetResumePassword')), 'good-password');
@@ -1271,8 +1275,7 @@ void main() {
 
     testWidgets('terminal copy', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1286,7 +1289,7 @@ void main() {
 
       expect(find.text('انتهى طلب إعادة التعيين هذا'), findsOneWidget);
       expect(find.textContaining('تم إلغاء هذا الطلب، لذلك لم يتغيّر شيء'), findsOneWidget);
-      expect(find.text('ابدأ طلبًا جديدًا'), findsOneWidget);
+      expect(find.text('بدء طلب جديد'), findsOneWidget);
       expectRtl(tester);
     });
 
@@ -1312,8 +1315,7 @@ void main() {
 
     testWidgets('deadline passed', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1331,15 +1333,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('انتهت صلاحية هذا الرابط أو الرمز'), findsOneWidget);
-      expect(find.text('ابدأ طلبًا جديدًا'), findsOneWidget);
+      expect(find.text('بدء طلب جديد'), findsOneWidget);
       expect(find.byKey(const ValueKey('mfaResetHaveCode')), findsNothing);
       expectRtl(tester);
     });
 
     testWidgets('co-parent only witness', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
-        MfaResetStore.requestIdKey: 'req-1',
-        MfaResetStore.emailKey: 'qa@osratech.com',
+        MfaResetStore.recordKey: jsonEncode({'requestId': 'req-1', 'email': 'qa@osratech.com'}),
       });
       await pumpArabic(
         tester,
@@ -1351,7 +1352,7 @@ void main() {
       await flush(tester);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('بانتظار موافقة والد آخر في عائلتك'), findsOneWidget);
+      expect(find.textContaining('بانتظار موافقة وليّ أمر آخر في عائلتك'), findsOneWidget);
       expect(find.text('أدخل الرمز'), findsNothing);
       expectRtl(tester);
     });
@@ -1371,8 +1372,10 @@ void main() {
       final ar = await arabic();
       for (final text in [ar.mfaResetApproveAlready, ar.mfaResetPendingAlreadyWaiting('والد مشارك')]) {
         expect(text.contains('تجاوز'), isFalse, reason: text);
-        expect(text, contains('اجتاز'));
       }
+      expect(ar.mfaResetApproveAlready, contains('اجتاز'));
+      // After a filled-in person the step is «اكتملت», so no verb is given a gender (Bureau sweep, 16 Nov).
+      expect(ar.mfaResetPendingAlreadyWaiting('والد مشارك'), contains('اكتملت خطوة الشاهد'));
     });
   });
 

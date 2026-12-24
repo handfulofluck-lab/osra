@@ -1,0 +1,2 @@
+### Architecture — one-phone test channel for the Android Child Full self-update (ADR-0057, #1534)
+- ADR-0057 (proposed): a push to `main` will publish the staging Child Full update to a `test` canary release only; a manual on-`main` **Promote staging update** run copies the exact tested APK to the stable staging channel. Which phone follows `test` is a staging-only, parent-set server value the child cannot change. Production updates, keys and signature checks are unchanged. Implementation is #1534 (Codex); this PR is the decision record only, no code changes.

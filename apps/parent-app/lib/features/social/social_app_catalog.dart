@@ -15,6 +15,8 @@ const kSocialApps = <SocialAppInfo>[
   (appKey: 'telegram', label: 'Telegram', packageIds: ['org.telegram.messenger', 'org.telegram.plus']),
   (appKey: 'reddit', label: 'Reddit', packageIds: ['com.reddit.frontpage']),
   (appKey: 'messenger', label: 'Messenger', packageIds: ['com.facebook.orca']),
+  (appKey: 'facebook', label: 'Facebook', packageIds: ['com.facebook.katana']), // #1358
+  (appKey: 'facebook_lite', label: 'Facebook Lite', packageIds: ['com.facebook.lite']), // #1470
 ];
 
 String? socialAppKeyForPackage(String packageId) {
@@ -33,7 +35,19 @@ Map<String, InstalledApp> installedSocialAppsByKey(InstalledAppsReport report) {
   return installed;
 }
 
+/// #1856: dedicated parent switch for searches in other supported apps (`in_app_search`).
+/// Single constant so flipping the default for new/legacy rulesets is one edit.
+const kInAppSearchKey = 'in_app_search';
+const kDefaultInAppSearchEnabled = false;
+
+bool inAppSearchEnabled(Map<String, bool> monitoring) {
+  return monitoring[kInAppSearchKey] ?? kDefaultInAppSearchEnabled;
+}
+
 bool socialMonitoringEnabled(Map<String, bool> monitoring, String appKey) {
+  if (appKey == kInAppSearchKey) {
+    return inAppSearchEnabled(monitoring);
+  }
   if (appKey == 'twitter' &&
       !monitoring.containsKey('twitter') &&
       monitoring.containsKey('x')) {

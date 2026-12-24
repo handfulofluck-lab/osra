@@ -51,8 +51,71 @@ object GuardGateState {
     /** osra-security#7: true while the gate is resumed in split screen, pop-up or freeform. */
     @Volatile var multiWindow: Boolean = false
 
+    /** Issue #1576: wall-clock time the guard's own gate last dismissed via `goHome()`, 0 before the first. */
+    @Volatile var lastDismissedHomeMs: Long = 0L
+
     /** Whether the gate has come up since a launch at [launchMs]. */
     fun resumedSince(launchMs: Long): Boolean = lastResumedMs >= launchMs && lastResumedMs != 0L
+}
+
+/**
+ * Issue #1576 (Ahmed, Redmi / MIUI 14, child 1601): after the guard's PIN gate dismisses via
+ * [TamperGuardActivity.goHome], the guarded dialog underneath (e.g. MIUI's `com.miui.home`
+ * uninstall confirmation) can still be tearing down for a fraction of a second (`Launcher EXITING`)
+ * and emit a trailing window event for the **same** `(screen, package)`. Without a post-dismissal
+ * settle window, the guard re-launches the PIN gate and increments [GuardAttemptWindow] to 2 for
+ * one user action.
+ *
+ * Security boundaries preserved:
+ * - Only active after an explicit `goHome()` dismissal of the guard gate (`dismissedHomeMs >= lastGuardMs`),
+ *   so leaving the gate via Recents → Settings (#533) never enters the settle window.
+ * - Only matches the **exact same** `(screen, package)` that was just guarded; opening any other
+ *   protection screen or package inside the window is still guarded and counted immediately.
+ * - Never suppresses while the gate is in multi-window mode (osra-security#7).
+ * - Never suppresses an explicit fresh user tap (`explicitUserTrigger = true`, e.g. a new
+ *   long-press → Uninstall tap via [LauncherUninstallTracker]), so a genuine fast retry still counts.
+ * - Expires cleanly at [SETTLE_WINDOW_MS] (2 s), fails closed on backward clock jumps, and clears
+ *   early when another non-OSRA package takes foreground in between.
+ */
+object GuardDismissSettlePolicy {
+
+    /** Short teardown window after `goHome()` during which a trailing event for the same dialog is ignored. */
+    const val SETTLE_WINDOW_MS: Long = 2_000L
+
+    fun shouldIgnoreTeardown(
+        nowMs: Long,
+        lastGuardMs: Long,
+        dismissedHomeMs: Long,
+        guardedScreen: TamperScreen,
+        guardedPackage: String?,
+        currentScreen: TamperScreen,
+        currentPackage: String?,
+        gateMultiWindow: Boolean = false,
+        explicitUserTrigger: Boolean = false,
+    ): Boolean {
+        if (gateMultiWindow || explicitUserTrigger) return false
+        if (guardedScreen == TamperScreen.NONE || currentScreen == TamperScreen.NONE) return false
+        if (guardedPackage.isNullOrBlank() || currentPackage.isNullOrBlank()) return false
+        if (guardedScreen != currentScreen || guardedPackage != currentPackage) return false
+        if (lastGuardMs <= 0L || dismissedHomeMs < lastGuardMs) return false
+        val elapsedSinceDismiss = nowMs - dismissedHomeMs
+        return elapsedSinceDismiss in 0L until SETTLE_WINDOW_MS
+    }
+
+    /**
+     * Whether a foreground window change to [foregroundPackage] means the guarded screen has left
+     * the screen, so any pending settle window for [guardedPackage] should be cleared early.
+     * Ignores OSRA's own package (the gate itself finishing) and null/blank packages.
+     */
+    fun shouldClearOnWindowChange(
+        foregroundPackage: String?,
+        guardedPackage: String?,
+        ownPackage: String,
+    ): Boolean {
+        if (foregroundPackage.isNullOrBlank() || guardedPackage.isNullOrBlank()) return false
+        if (foregroundPackage == ownPackage) return false
+        return foregroundPackage != guardedPackage
+    }
 }
 
 /**

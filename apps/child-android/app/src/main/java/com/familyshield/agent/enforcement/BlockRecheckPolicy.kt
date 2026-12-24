@@ -39,9 +39,49 @@ object BlockRecheckPolicy {
         FINISH,
     }
 
+    /** What [BlockActivity] does on initial launch (`onCreate`) or `singleTask` reuse (`onNewIntent`). */
+    enum class LaunchAction {
+        /** Take the screen down immediately without recording or reporting a blocked attempt. */
+        FINISH_SILENTLY,
+
+        /** Keep the screen up, but do not record or report an `app_blocked` attempt. */
+        KEEP_WITHOUT_REPORT,
+
+        /** Keep the screen up and record/report the blocked attempt (`#830` / `#836`). */
+        KEEP_AND_REPORT,
+    }
+
     fun decide(packageId: String, decision: Decision): Action = when {
         packageId.isBlank() -> Action.KEEP
         decision == Decision.ALLOW -> Action.FINISH
         else -> Action.KEEP
+    }
+
+    /**
+     * Launch/relaunch gate evaluated before `reportBlockedAttempt`.
+     *
+     * A relaunch whose app is already allowed (or whose filter-loss/pairing/consent state no longer
+     * warrants a block) finishes immediately without incrementing the attempt counter or notifying
+     * the parent. Blank packages remain fail-closed (`KEEP_WITHOUT_REPORT`) without emitting an
+     * empty-package alert.
+     */
+    fun onLaunch(
+        packageId: String,
+        isFilterRecovery: Boolean,
+        paired: Boolean,
+        consentPaused: Boolean,
+        filterLost: Boolean,
+        decision: Decision,
+    ): LaunchAction {
+        if (isFilterRecovery) {
+            return if (filterLost) LaunchAction.KEEP_WITHOUT_REPORT else LaunchAction.FINISH_SILENTLY
+        }
+        if (!paired || consentPaused) return LaunchAction.FINISH_SILENTLY
+        if (packageId.isBlank()) return LaunchAction.KEEP_WITHOUT_REPORT
+        return if (decide(packageId, decision) == Action.FINISH) {
+            LaunchAction.FINISH_SILENTLY
+        } else {
+            LaunchAction.KEEP_AND_REPORT
+        }
     }
 }

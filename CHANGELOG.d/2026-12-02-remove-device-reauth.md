@@ -1,0 +1,1 @@
+- Required fresh parent re-authentication (`password`, plus 6-digit TOTP `mfaCode` when MFA is enabled) behind `AUTH_RATE_LIMIT` on `DELETE /v1/devices/:id`, matching `DELETE /v1/family/children/:id` (#1385), and updated the Parent app's Remove device confirmation dialog to collect the proof and surface inline wrong-proof / rate-limit errors without closing on failure (#742).

@@ -13,6 +13,9 @@ import {
   APP_GROUPS_MAX_BYTES,
   PROFILE_KINDS,
   PROFILES_MAX_OTHERS,
+  UPDATE_CHANNELS,
+  UPDATE_FAILURE_CODES,
+  UPDATE_RESULTS,
   type CapabilityApp,
   type DeviceSetup,
   type FeatureKey,
@@ -95,6 +98,53 @@ function withoutGroups(value: unknown): unknown {
   return rest;
 }
 
+export const PendingUpdateSchema = z
+  .object({
+    currentBuild: z.number().int().min(1),
+    readyBuild: z.number().int().min(1),
+    detectedAt: z.string().datetime().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.readyBuild <= value.currentBuild) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["readyBuild"],
+        message: "readyBuild must be greater than currentBuild",
+      });
+    }
+  });
+
+/** ADR-0060: how far ahead of the server a reported `lastCheckAt` may be before the server's clock replaces it. */
+export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
+
+/**
+ * ADR-0060 (#1683): the Full updater's last check, one terminal tuple. An unknown `failureCode` is stored as
+ * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
+ * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
+ * 10 minutes ahead is replaced by the server's time.
+ */
+export const SelfUpdateSchema = z
+  .object({
+    channel: z.enum(UPDATE_CHANNELS),
+    lastCheckAt: z
+      .string()
+      .datetime({ offset: true })
+      .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
+    lastResult: z.enum(UPDATE_RESULTS),
+    failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const hasCode = value.failureCode !== undefined && value.failureCode !== null;
+    if (value.lastResult === "failed" && !hasCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "a failed check names its failureCode" });
+    }
+    if (value.lastResult !== "failed" && hasCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["failureCode"], message: "failureCode is only for a failed check" });
+    }
+  });
+
 /** A2: enum keys, enum values, nothing else, and a cap on the serialized object. */
 export const CapabilitiesSchema = z
   .object({
@@ -110,6 +160,12 @@ export const CapabilitiesSchema = z
     // parse error rather than a field the server quietly keeps.
     grants: z.record(z.enum(GRANT_KEYS), z.enum(GRANT_STATES)),
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
+    // Windows: the interactive tray supplied this report; it is not a service attestation.
+    source: z.literal("tray").optional(),
+    updateStatus: z.literal("update_stale").optional(),
+    pendingUpdate: PendingUpdateSchema.optional(),
+    // ADR-0060: Full Android only, like `pendingUpdate`.
+    update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
@@ -117,8 +173,21 @@ export const CapabilitiesSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.source !== undefined && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["source"], message: "tray provenance is a Windows desktop report" });
+    }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.client.app !== "child-android" || value.client.flavour !== "full") {
+      if (
+        value.updateStatus !== undefined ||
+        value.pendingUpdate !== undefined ||
+        value.update !== undefined ||
+        value.grants.install_updates !== undefined
+      ) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
+      }
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
     if (bytes > CAPABILITIES_MAX_BYTES) {
@@ -262,18 +331,79 @@ export interface CapabilityReport {
  * yields `reportedAt: null, stale: true` and empty maps — shown as "not reported yet", never as "all
  * missing".
  */
-export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): DeviceSetup {
+export interface LatestFullReleaseConfig {
+  build: number;
+  releasedAt?: string;
+}
+
+/** Optional server-side latest Child Full build metadata for offline / 24h backstop detection (#1646). */
+export function latestFullReleaseFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): LatestFullReleaseConfig | null {
+  const rawBuild = env.FULL_ANDROID_LATEST_BUILD?.trim();
+  if (!rawBuild) return null;
+  const build = Number.parseInt(rawBuild, 10);
+  if (!Number.isInteger(build) || build <= 0 || String(build) !== rawBuild) return null;
+  const rawReleased = env.FULL_ANDROID_LATEST_RELEASED_AT?.trim();
+  const releasedAt =
+    rawReleased && Number.isFinite(Date.parse(rawReleased))
+      ? new Date(Date.parse(rawReleased)).toISOString()
+      : undefined;
+  return { build, ...(releasedAt ? { releasedAt } : {}) };
+}
+
+export function resolvePendingFullUpdate(
+  parsed: Capabilities,
+  env: NodeJS.ProcessEnv = process.env,
+): DeviceSetup["pendingUpdate"] {
+  if (parsed.client.app !== "child-android" || parsed.client.flavour !== "full") return undefined;
+  const currentBuild = parsed.client.build;
+  if (!Number.isInteger(currentBuild) || currentBuild <= 0) return undefined;
+  const reportedReady =
+    parsed.pendingUpdate && parsed.pendingUpdate.readyBuild > currentBuild
+      ? parsed.pendingUpdate.readyBuild
+      : 0;
+  const envRelease = latestFullReleaseFromEnv(env);
+  const envReady = envRelease && envRelease.build > currentBuild ? envRelease.build : 0;
+  const readyBuild = Math.max(reportedReady, envReady);
+  if (readyBuild <= currentBuild) return undefined;
+  const detectedCandidates: number[] = [];
+  if (parsed.pendingUpdate?.detectedAt && reportedReady === readyBuild) {
+    const ms = Date.parse(parsed.pendingUpdate.detectedAt);
+    if (Number.isFinite(ms)) detectedCandidates.push(ms);
+  }
+  if (envRelease?.releasedAt && envReady === readyBuild) {
+    const ms = Date.parse(envRelease.releasedAt);
+    if (Number.isFinite(ms)) detectedCandidates.push(ms);
+  }
+  const earliestMs = detectedCandidates.length > 0 ? Math.min(...detectedCandidates) : null;
+  return {
+    currentBuild,
+    readyBuild,
+    ...(earliestMs !== null ? { detectedAt: new Date(earliestMs).toISOString() } : {}),
+  };
+}
+
+export function setupFor(
+  report: CapabilityReport,
+  nowMs: number = Date.now(),
+  env: NodeJS.ProcessEnv = process.env,
+): DeviceSetup {
   const parsed = CapabilitiesSchema.safeParse(report.capabilities);
   const at = reportedAtMs(report.capabilitiesReportedAt);
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups } = parsed.data;
+  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
+  const confirmedUnverified = (Object.entries(grants) as Array<[keyof typeof grants, string]>)
+    .filter(([, state]) => state === "confirmed_unverified")
+    .map(([key]) => key as DeviceSetup["missing"][number]);
+  const pendingUpdate = resolvePendingFullUpdate(parsed.data, env);
   return {
     reportedAt: new Date(at).toISOString(),
     stale: nowMs - at > CAPABILITIES_MAX_AGE_MS,
@@ -281,8 +411,11 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
     missing: (Object.entries(grants) as Array<[keyof typeof grants, string]>)
       .filter(([, state]) => state === "missing")
       .map(([key]) => key as DeviceSetup["missing"][number]),
+    ...(confirmedUnverified.length > 0 ? { confirmedUnverified } : {}),
     profiles: profiles ?? null,
     groups: groups ?? null,
+    ...(updateStatus === undefined ? {} : { updateStatus }),
+    ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
   };
 }
 

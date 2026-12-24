@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../api/models.dart';
+import '../core/ltr_isolate.dart';
+import '../providers/locale_provider.dart' show isRtlLanguageCode;
+
 import 'app_localizations.dart';
 
 export 'app_localizations.dart';
@@ -31,12 +35,50 @@ const serverAlertCategories = <String>[
   'tamper',
   'vpn_detected',
   'install_request',
+  'app_first_used',
+  'update_declined',
   'unknown_contact',
+  'ring',
+  'helpline_visit',
 ];
 
 /// Human labels for values that cross the API boundary. Unknown values fall
 /// back to the raw API value rather than disappearing.
 extension AppLocalizationsLabels on AppLocalizations {
+  String blockedUpdateBody(Object? reason) => switch (reason) {
+        'notifications_blocked' => alertBodyUpdateNotificationsBlocked,
+        'verification_refused' => alertBodyUpdateVerificationRefused,
+        _ => alertBodyUpdateBlocked,
+      };
+
+  /// #1798: chooses content wording for video/watch/browse alerts (e.g. YouTube)
+  /// and keeps chat-message wording for messaging apps.
+  String socialAlertCountTitleFor(
+    Alert alert, {
+    required int count,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertContentCountTitle(count, appLabel)
+          : socialAlertCountTitle(count, appLabel);
+
+  /// #1798: follow-up summary wording split between content and chat messages.
+  String socialAlertMorePushFor(
+    Alert alert, {
+    required int count,
+    required String child,
+    required String appLabel,
+  }) =>
+      alert.isContentSocialAlert
+          ? socialAlertMoreContentPush(count, child, appLabel)
+          : socialAlertMorePush(count, child, appLabel);
+
+  /// #1798: timestamp label split so Arabic content alerts do not say "آخر رسالة".
+  String socialAlertLatestAtFor(Alert alert, String time) =>
+      alert.isContentSocialAlert
+          ? socialAlertLatestContentAt(time)
+          : socialAlertLatestAt(time);
+
   String weekdayShort(int day) => switch (day) {
         1 => weekdayMon,
         2 => weekdayTue,
@@ -48,13 +90,22 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => '?',
       };
 
-  String consentMethod(String method) => switch (method) {
-        'sms_plus' => consentMethodSmsPlus,
-        'kba' => consentMethodKba,
-        'face_match' => consentMethodFaceMatch,
-        'credit_card' => consentMethodCreditCard,
-        _ => method,
-      };
+  /// #801: the days a shared school window covers, in the app's own words.
+  ///
+  /// Arabic joins with a space then «و» attached to the next name and nothing after it — no commas, no
+  /// ranges (Arabic Language Bureau, #604 `6855810357`). English uses the same short labels separated by
+  /// commas, which that ruling also allows. Seven days, or none, read as one phrase.
+  String schoolDaysList(Iterable<int> days) {
+    final ordered = [
+      for (final day in days.toSet().toList()..sort())
+        if (day >= 1 && day <= 7) day,
+    ];
+    if (ordered.isEmpty || ordered.length == 7) return weekdayAllDays;
+    final names = [for (final day in ordered) weekdayShort(day)];
+    if (localeName.startsWith('ar')) return names.join(' و');
+    if (isRtlLanguageCode(localeName)) return names.join('، ');
+    return names.join(', ');
+  }
 
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
@@ -70,18 +121,20 @@ extension AppLocalizationsLabels on AppLocalizations {
         'proxies_vpn' => categoryProxiesVpn,
         'warez' => categoryWarez,
         'ai_chatbots' => categoryAiChatbots,
+        'lgbt' => categoryLgbt,
         'social_media' => categorySocialMedia,
         'chat' => categoryChat,
         _ => category,
       };
 
-  /// The short label under an alert's title, by **type** — the same 13
+  /// The short label under an alert's title, by **type** — the same 14
   /// categories as [serverAlertCategories], never a vocabulary of its own. A
   /// value the app does not know yet falls back to the raw key, so a new server
   /// category shows up as itself instead of a blank line, and the drift test
   /// fails before one ships.
   String alertCategory(String category) => switch (category) {
         'web_threat' => alertCategoryWebThreat,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertCategoryAppBlocked,
         'screen_time_exceeded' => alertCategoryScreenTime,
         'geofence' => alertCategoryGeofence,
@@ -93,10 +146,17 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => alertCategoryTamper,
         'vpn_detected' => alertCategoryVpnDetected,
         'install_request' => alertCategoryInstallRequest,
+        // #1066 Part E: Claude's ruling (10 Dec) — no new English for the category label; it points
+        // at the title the Bureau already signed, so it cannot drift from the alert it describes.
+        'app_first_used' => alertTitleAppFirstUsed,
+        'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
+        'ring' => alertTitleRing,
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
+        'child_deleted' => alertCategoryChildDeleted,
+        'helpline_visit' => alertCategoryHelplineVisit,
         _ => category,
       };
 
@@ -112,8 +172,15 @@ extension AppLocalizationsLabels on AppLocalizations {
    * server's own [serverTitle] (it is already English, and it beats a bare "Alert"), any other locale shows
    * the translated generic, so English never leaks onto an Arabic screen. Hence [isEnglish].
    */
-  String alertTitleFor(String category, String serverTitle, {required bool isEnglish, String? tamperType}) => switch (category) {
+  String alertTitleFor(
+    String category,
+    String serverTitle, {
+    required bool isEnglish,
+    String? tamperType,
+    String? childName,
+  }) => switch (category) {
         'web_threat' => alertTitleBlockedSite,
+        'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertTitleAppBlocked,
         'screen_time_exceeded' => alertTitleDailyLimit,
         'geofence' => alertTitleGeofence,
@@ -122,27 +189,58 @@ extension AppLocalizationsLabels on AppLocalizations {
         'cyberbullying' => alertTitleCyberbullying,
         'self_harm' => alertTitleSelfHarm,
         'grooming' => alertTitleGrooming,
-        // #443 / #453: a tamper alert's `metadata.type` names what happened, where a title says more than
-        // "protection tampered with". Unknown types keep the generic tamper title.
+        // #443 / #453 / #1010: a tamper alert's `metadata.type` names what happened, where a title says more
+        // than "protection tampered with". Unknown types keep the generic tamper title.
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
+            'app_uninstalled' => alertTitleAppUninstalled,
+            'protection_removed_for_uninstall' =>
+              alertTitleProtectionRemovedForUninstall,
+            'setup_complete' => alertTitleSetupComplete,
+            'setup_incomplete' => alertTitleSetupIncomplete,
+            'location_disabled' => alertTitleLocationDisabled,
+            'location_restored' => alertTitleLocationRestored,
+            'accessibility_restored' => alertTitleAccessibilityRestored,
+            // #1707: the child phone is not exempt from battery limits (sent once per episode).
+            'battery_exemption_lost' => alertTitleBatteryExemptionLost,
+            'replaced' => alertTitleAgentUpdated,
+            'device_silent' => alertTitleDeviceSilent,
+            // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
+            'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
+            'device_admin_removed' => alertTitleAdminRemoved,
+            'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'protection_screen_opened' => alertTitleRemovalAttempt,
+            'parent_pin_locked' => alertTitlePinLocked,
+            'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
+            'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
+            'overlay_revoked' => alertTitleOverlayRevoked,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
+        'app_first_used' => alertTitleAppFirstUsed,
+        'update_declined' => switch (tamperType) {
+            'update_overdue' => alertTitleUpdateOverdue,
+            'update_blocked' => (childName != null && childName.trim().isNotEmpty)
+                ? alertTitleUpdateBlocked(firstStrongIsolate(childName.trim()))
+                : alertTitleUpdateBlockedGeneric,
+            _ => alertTitleUpdateDeclined,
+          },
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
+        'ring' => alertTitleRing,
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
+        'helpline_visit' => alertTitleHelplineVisit,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
-  /// Risk labels for the `concernTypes` tags on search results and social rows.
+  /// Labels for the `concernTypes` tags on search results and social rows.
   ///
   /// The vocabulary is the AI engine's `CATEGORIES` (`services/ai-engine/model.py`, minus `safe`) plus the
-  /// local search patterns in `services/api/src/routes/content.ts`. A tag with no label falls back to the raw
-  /// key, so a new server tag shows up as itself instead of a blank chip.
+  /// local search patterns in `services/api/src/routes/content.ts` and the Social timing tag.
+  /// A tag with no label falls back to the raw key.
   String searchRiskCategory(String tag) => switch (tag.trim().toLowerCase()) {
         'self_harm' => riskSelfHarm,
         'substance_use' => riskSubstanceUse,
@@ -153,7 +251,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'grooming' || 'grooming_risk' => riskGrooming,
         'violence' => riskViolence,
         'hate_speech' => riskHateSpeech,
+        'gambling' => categoryGambling,
         'ai_concern' => riskAiConcern,
+        'late_night' => riskLateNight,
         _ => tag,
       };
 
@@ -190,4 +290,32 @@ extension AppLocalizationsLabels on AppLocalizations {
         'expired' => statusExpired,
         _ => statusPending,
       };
+}
+
+
+String alertBodyFor(Alert alert, AppLocalizations l10n) {
+  if (alert.category != 'ring') return alert.body;
+  final bodyKey = alert.metadata['bodyKey'];
+  if (bodyKey == 'alertBodyRingGeneric') return l10n.alertBodyRingGeneric;
+  final params = alert.metadata['bodyParams'];
+  final values = params is Map ? params : const <String, dynamic>{};
+  final ringId = values['ringId']?.toString() ?? '';
+  if (ringId.isEmpty) return alert.body;
+  switch (bodyKey) {
+    case 'alertBodyRingChildDismissed':
+      final count = values['dismissalCount'] is num
+          ? (values['dismissalCount'] as num).toInt()
+          : int.tryParse('${values['dismissalCount']}') ?? 0;
+      return count > 0 ? l10n.alertBodyRingChildDismissed(count) : alert.body;
+    case 'alertBodyRingPinStopped':
+      return l10n.alertBodyRingPinStopped;
+    case 'alertBodyRingParentStopped':
+      return l10n.alertBodyRingParentStopped;
+    case 'alertBodyRingTimedOut':
+      return values['afterRestart'] == true
+          ? l10n.alertBodyRingAfterRestart
+          : l10n.alertBodyRingTimedOut;
+    default:
+      return alert.body;
+  }
 }

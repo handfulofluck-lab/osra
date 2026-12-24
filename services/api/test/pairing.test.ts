@@ -398,6 +398,39 @@ describe("device pairing (spec §14.1)", () => {
     await app.close();
   });
 
+  // ADR-0060 decision 2 (#1683): a freshly paired device is never "unknown". Mutant: drop the nested history
+  // create or the four client fields at pairing -> this row fails; a claim with no report must still pair.
+  it("ADR-0060: the claim's reported build becomes the device's build and its first history row", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const report = {
+      client: { app: "child-android", version: "0.2.0", build: 1788, flavour: "full" },
+      grants: { overlay: "missing" },
+      features: { lock_screen: "degraded" },
+    };
+    const { poll } = await pairThrough(app, { code: "123456", platform: "android", model: "Pixel 7a", osVersion: "14", capabilities: report });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect([data.clientApp, data.clientVersion, data.clientBuild, data.clientFlavour]).toEqual(["child-android", "0.2.0", 1788, "full"]);
+    expect(data.clientBuilds).toEqual({
+      create: { app: "child-android", version: "0.2.0", build: 1788, flavour: "full", osVersion: "14" },
+    });
+    await app.close();
+  });
+
+  it("ADR-0060: a claim without a report pairs as before, with no build and no history row", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));
+    prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "dev-9", ...data }));
+    const { poll } = await pairThrough(app, { code: "123456", platform: "android", model: "Pixel 7a", osVersion: "14" });
+    expect(poll.statusCode).toBe(201);
+    const data = prismaMock.device.create.mock.calls.at(-1)?.[0]?.data ?? {};
+    expect(data.clientBuild).toBeUndefined();
+    expect(data.clientBuilds).toBeUndefined();
+    await app.close();
+  });
+
   it("ADR-0034 A1: a claim whose report names another platform's app is refused, and no claim is reserved", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     store.set("pair:123456", JSON.stringify({ childId: "child-1", familyId: "fam-1" }));

@@ -17,9 +17,9 @@ The mark does not mirror in Arabic. It is the same on every surface.
 
 | App | Ground | Ring | Dot (the child) |
 |---|---|---|---|
-| **OSRA** (parent) | `primary` light `#0B5D57` | `onPrimary` light `#FFFFFF` | `warn` dark `#FFB454` |
-| **OSRA Kids** (child, every store and platform) | `tint` light `#EAF2F0` | `primary` light `#0B5D57` | `usageCategory.games` light `#C96A12` |
-| **OSRA Kids Full** (Android, from osratech.com) | `ink` light `#12211F` | `ok` dark `#86D4BE` | `warn` dark `#FFB454` |
+| **OSRA** (parent) | `primary` light `#096A62` | `onPrimary` light `#FFFFFF` | `warn` dark `#FFB454` |
+| **OSRA Kids** (child, every store and platform) | `tint` light `#EAF2F0` | `primary` light `#096A62` | `usageCategory.games` light `#C96A12` |
+| **OSRA Kids Full** (Android, from osratech.com) | `ink` light `#153B36` | `ok` dark `#86D4BE` | `warn` dark `#FFB454` |
 
 The parent app is solid teal. OSRA Kids is the same mark on the light tint. OSRA Kids Full is the same mark on dark,
 so a parent can tell the two child apps apart on a home screen. The dot is always the warm colour.
@@ -66,3 +66,24 @@ NODE_PATH=$(npm root -g) node scripts/brand/render.mjs
 | osratech.com | `mark.svg` as the favicon and beside the name | with 3.19 |
 | OSRA Kids, iPhone | `kids` | needs an asset catalog in `apps/child-ios` (Ahmed) |
 | Windows and Mac child agents | `kids` | when each gets its window and installer |
+
+## 7. Slogan
+
+Approved by the UI/UX Bureau (row U30, #829) and the Arabic Language Bureau (`#650` comment `6899192481`):
+
+- **English:** `Safe devices, peaceful homes.` (comma instead of `&`, one full stop)
+- **Arabic:** `أجهزة آمنة، وبيوت مطمئنة.` (Arabic comma `U+060C`, full stop at the left end, no diacritics)
+
+### Where it may appear
+
+- The child lock and block screen family (`LockActivity` locked, bedtime, and internet-paused states; `BlockActivity` C-02 and legacy block screens), paired with plain non-clickable `osratech.com` underneath a 40 dp `border` hairline.
+- The `osratech.com` website.
+- App store listing copy.
+
+### Where it must not appear
+
+- The parent PIN gate (`TamperGuardActivity`) — a parent typing a PIN needs no advertising.
+- The ring screen (`RingActivity`) — a child hearing a find-phone alarm needs clear controls, not branding copy.
+- The SOS screen (`SosActivity`) — an emergency alert flow carries zero marketing copy.
+
+On child lock and block screens, `osratech.com` is always plain text and never a clickable link: a link on a lock screen is an escape door.

@@ -30,6 +30,8 @@ export interface VerifiedPurchase {
   /** Latest `lineItems[].expiryTime`, ISO 8601, or `null` when Play sent none. */
   expiryTime: string | null;
   productId: string;
+  /** The purchase token this one replaces after a plan change or a resubscribe, when Play names one. */
+  linkedStoreRef: string | null;
   /** Whether any line item is set to renew. A cancelled-but-paid purchase is `active` and `false`. */
   autoRenews: boolean;
   acknowledgementState: "pending" | "acknowledged" | "unknown";
@@ -96,15 +98,15 @@ export function accountIdMatches(expected: string, actual: string | null): boole
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Play's `SubscriptionState` → our five states. An unknown string is a rejected purchase, never a guess. */
+/** Play's `SubscriptionState` → our states. An unknown string is a rejected purchase, never a guess. */
 const SUBSCRIPTION_STATES: Readonly<Record<string, EntitlementState>> = {
   SUBSCRIPTION_STATE_ACTIVE: "active",
   SUBSCRIPTION_STATE_IN_GRACE_PERIOD: "grace",
-  // Account hold and pause both stop access while the family still owns the subscription; D3 treats
-  // hold and grace as active for product purposes, and `on_hold` is the seam's word for "still ours".
+  // Still the family's subscription, but no money has arrived for this period: the plan waits for it.
   SUBSCRIPTION_STATE_ON_HOLD: "on_hold",
-  SUBSCRIPTION_STATE_PAUSED: "on_hold",
-  SUBSCRIPTION_STATE_PENDING: "on_hold",
+  SUBSCRIPTION_STATE_PAUSED: "paused",
+  SUBSCRIPTION_STATE_PENDING: "pending",
+  SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED: "abandoned",
   // Canceled means "will not renew", not "gone": Google's reference defines it as "canceled but not
   // expired yet", and a refund or a revocation comes back as EXPIRED. Mapping it to `revoked` would cut a
   // paying family off the moment they turn off auto-renew (#684 review). `autoRenews` carries the fact.
@@ -115,6 +117,7 @@ const SUBSCRIPTION_STATES: Readonly<Record<string, EntitlementState>> = {
 interface SubscriptionPurchaseV2 {
   subscriptionState?: string;
   acknowledgementState?: string;
+  linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string | null } | null;
   lineItems?: Array<{ productId?: string; expiryTime?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null }> | null;
 }
@@ -157,6 +160,7 @@ export function normaliseSubscriptionPurchase(raw: unknown, purchaseToken: strin
     storeRef: purchaseToken,
     expiryTime,
     productId,
+    linkedStoreRef: typeof body.linkedPurchaseToken === "string" && body.linkedPurchaseToken ? body.linkedPurchaseToken : null,
     autoRenews,
     acknowledgementState: acknowledgementState(body.acknowledgementState),
   };

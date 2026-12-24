@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import Combine
+import FamilyControls
 import FamilyShieldAgent
 
 /// Host-app entry point for the iOS child agent (target `OSRAAgent` in `project.yml`).
@@ -29,6 +31,8 @@ struct OSRAAgentApp: App {
     var body: some Scene {
         WindowGroup {
             AgentRootView()
+                // Brand teal for buttons, links and toggles (Karim, 28 Nov 2026).
+                .tint(BrandColors.primary)
         }
     }
 }
@@ -37,6 +41,8 @@ struct OSRAAgentApp: App {
 /// when a wake push arrives. The wake carries no command (`{"w":"1"}`, #319); the queue is read over the
 /// authenticated channel. A real token needs a signed build with the push entitlement (5.1).
 final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
+    private var screenTimeObservation: AnyCancellable?
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         application.registerForRemoteNotifications()
@@ -50,11 +56,28 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         // Significant-change monitoring relaunches a suspended or terminated app with `.location` (5.5 PR E):
         // the manager is recreated here and monitoring restarts, which delivers the new fix. Every launch
         // also reports the grant, so the server can refuse a locate_now the phone cannot answer.
-        // ADR-0034 A6 / ADR-0037: every grant upload carries the capability report, app groups included.
+        // ADR-0034 A6 / ADR-0037: grant uploads carry the capability report when authorization is known.
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
+        screenTimeObservation = AuthorizationCenter.shared.$authorizationStatus
+            .removeDuplicates()
+            .dropFirst()
+            .sink { _ in
+                Task { @MainActor in await LocationController.shared.reportGrant() }
+            }
         LocationController.shared.startIfAllowed()
         Task { await LocationController.shared.reportGrant() }
+        Task {
+            if AgentIdentityStore.load() != nil {
+                await RingController.shared.resume()
+            } else {
+                await RingController.shared.stopForUnpair()
+            }
+        }
         return true
+    }
+
+    func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        Task { @MainActor in await LocationController.shared.reportGrant() }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

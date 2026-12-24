@@ -43,15 +43,10 @@ class ChildScreenStringsTest {
     private val arabic = res("values-ar/strings.xml")
 
     /**
-     * The lines that keep English only. `app_name` and `app_name_ar` are brand names, and
-     * `ChildSystemStringsTest` holds the rule that they keep no Arabic override; `app_name`'s Arabic is its
-     * own PR, because the name is also the notification title and the VPN session label. Everything else
-     * left this list with #725's Arabic Language Bureau review (13 Nov): its section 9 supplied the
-     * lock/pause overlays, the SOS button, the location channel name and `sos_tile_label` («الاستغاثة»),
-     * which the Bureau withdrew from the brand-name rule the same day.
+     * Only `app_name_ar` stays English-only (brand-name data string). As of #1697, `values-ar/strings.xml`
+     * overrides `app_name` with «أسرة للأطفال» to match iPhone (`CFBundleDisplayName`).
      */
     private val englishOnly = setOf(
-        "app_name",
         "app_name_ar",
     )
 
@@ -113,9 +108,12 @@ class ChildScreenStringsTest {
         // `AdminEnrolmentPolicyTest` what the stale-Knox message says). The screens read the resource, so the
         // two must not drift: this row is the pin between them.
         val granted = OnboardingPolicy.rows(notificationCaptureAvailable = true) { true }
-        assertEquals(string("onboarding_progress_complete", 7, 7), OnboardingPolicy.progressLine(granted))
+        assertEquals(string("onboarding_progress_complete"), OnboardingPolicy.progressLine(granted))
         val noOverlay = OnboardingPolicy.rows(notificationCaptureAvailable = true) { it != OnboardingPolicy.Grant.OVERLAY }
-        assertEquals(string("onboarding_progress", 6, 7), OnboardingPolicy.progressLine(noOverlay))
+        assertEquals(
+            string("onboarding_progress", OnboardingPolicy.formatWesternInt(7), OnboardingPolicy.formatWesternInt(8)),
+            OnboardingPolicy.progressLine(noOverlay),
+        )
 
         assertEquals(string("onboarding_capture_notifications"), OnboardingPolicy.captureNotice(false, true))
         assertEquals(string("onboarding_capture_call_sms"), OnboardingPolicy.captureNotice(true, false))
@@ -162,6 +160,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> "onboarding_grant_notification_$part"
+        OnboardingPolicy.Grant.INSTALL_UPDATES -> "onboarding_grant_updates_$part"
     }
 
     private fun locationLineKey(status: LocationStatus): String = when (status) {
@@ -184,7 +183,7 @@ class ChildScreenStringsTest {
                 "Need help right now?",
                 "Stay calm — tap Cancel if this was accidental.",
                 "Alert sent — stay where you are",
-                "Your parent has been notified.",
+                "OSRA received the alert.",
                 "SOS cancelled.",
             ),
             references = listOf(
@@ -192,6 +191,10 @@ class ChildScreenStringsTest {
                 "R.string.sos_stay_calm",
                 "R.string.sos_sent_title",
                 "R.string.sos_sent_body",
+                "R.string.sos_sending_title",
+                "R.string.sos_queued_title",
+                "R.string.sos_failed_title",
+                "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",
                 "R.string.sos_close",
@@ -230,8 +233,8 @@ class ChildScreenStringsTest {
             ),
         ),
         "src/main/java/com/familyshield/agent/commands/LockActivity.kt" to Screen(
-            literals = listOf("Device paused by your parent", "Internet paused by your parent", "This device is locked by your parent"),
-            references = listOf("R.string.lock_paused_title", "R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
+            literals = listOf("Internet paused by your parent", "This device is locked by your parent"),
+            references = listOf("R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
         ),
         "src/main/java/com/familyshield/agent/setup/PairingActivity.kt" to Screen(
             literals = listOf(

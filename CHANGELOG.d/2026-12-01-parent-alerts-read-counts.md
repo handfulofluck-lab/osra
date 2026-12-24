@@ -1,0 +1,1 @@
+- Clear the Alerts and Home safety counts when alerts are marked as read. Keep the feed rows, Undo, and open SOS visible. Remove Dismiss all from the Parent alerts menu (#1349).

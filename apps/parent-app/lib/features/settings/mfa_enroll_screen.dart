@@ -142,7 +142,11 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => RecoveryCodesScreen(
           batch: batch,
-          onExit: _recoveryFlow ? _finishRecoveryFlow : _finishSessionFlow,
+          onExit: _recoveryFlow
+              ? _finishRecoveryFlow
+              : batch.sessionKept
+                  ? _finishKeptSessionFlow
+                  : _finishSessionFlow,
         ),
       ));
     } on MfaFailure catch (failure) {
@@ -154,7 +158,23 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     }
   }
 
-  /// `/mfa/verify` revokes every session. Signing out locally and telling the
+  /// #1443: the server re-issued this phone's session, so the parent stays
+  /// signed in. Back to Settings, tell them the other devices were signed out,
+  /// and re-read the account so the two-step status shows as on.
+  void _finishKeptSessionFlow() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final text = context.l10n.mfaEnabledOtherDevicesSignedOut;
+    final auth = ref.read(authProvider.notifier);
+    final nav = Navigator.of(context);
+    // The codes screen, then this screen: back to two-step settings, which now reads "on".
+    nav.pop();
+    if (nav.canPop()) nav.pop();
+    unawaited(auth.refreshVerification());
+    messenger?.showSnackBar(SnackBar(content: Text(text, key: const ValueKey('mfaKeptSessionNotice'))));
+  }
+
+  /// Fallback when no session came back (an older server, or storage failed):
+  /// `/mfa/verify` revoked every session, so signing out locally and telling the
   /// login screen why is the honest state, not a silent 401 on the next tap.
   void _finishSessionFlow() {
     unawaited(_signOutForMfa());

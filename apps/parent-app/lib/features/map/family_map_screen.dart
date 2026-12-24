@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -8,8 +8,10 @@ import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
+import '../../core/command_in_flight.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -17,7 +19,9 @@ import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
+import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
+import 'location_p13_screen.dart';
 
 /// Marker hue per device status.
 double _statusHue(String status) => switch (status) {
@@ -36,17 +40,63 @@ double _statusHue(String status) => switch (status) {
 ///
 /// The key is compiled in (`--dart-define=MAPS_API_KEY=…`, which CI supplies from a secret and which the iOS
 /// `AppDelegate` reads from the same value via `Info.plist`). When it is absent there is nothing to draw, so
-/// the screen says so instead of constructing a `GoogleMap` and aborting.
+/// the screen falls back instead of constructing a `GoogleMap` and aborting (iOS) or rendering blank (Android).
 const String kMapsApiKey = String.fromEnvironment('MAPS_API_KEY');
 
-/// True when this build can draw a map on [platform]. Android gets its key from the Gradle manifest, which
-/// the Dart side cannot see, so it is assumed present there; iOS is the platform with the crash, and the
-/// platform whose key has to be compiled in.
-bool mapIsAvailable(TargetPlatform platform, {String key = kMapsApiKey}) =>
-    platform != TargetPlatform.iOS || key.isNotEmpty;
+/// Non-secret compile-time flag set by Android builds when `MAPS_API_KEY` is injected into `AndroidManifest.xml`,
+/// so Dart knows a real Maps key is present without embedding the secret in Dart code (#1812).
+const bool kMapsApiKeyConfigured = bool.fromEnvironment('MAPS_API_KEY_CONFIGURED');
 
-/// Issue #672: a point the map was opened **for** — an SOS alert's fix. The map is the same screen the
-/// tab shows; a focus only decides where the camera starts and adds one marker, so there is no second map.
+/// True when this build has a Google Maps key configured for [platform].
+///
+/// #598: iOS aborts if `GoogleMap` is constructed without a key.
+/// #1812: Android renders a blank grey map with no pin when no key is configured, so Android also requires a
+/// non-empty key (or explicit [configured] flag from the Android build).
+bool mapIsAvailable(
+  TargetPlatform platform, {
+  String key = kMapsApiKey,
+  bool configured = kMapsApiKeyConfigured,
+}) {
+  if (platform == TargetPlatform.iOS) return key.trim().isNotEmpty;
+  if (platform == TargetPlatform.android) {
+    return key.trim().isNotEmpty || configured;
+  }
+  return true;
+}
+
+/// Flipped to `true` when `GoogleMap` fails to initialize on this device (e.g. missing Play Services or a
+/// rejected key). Once set, map taps open the system map app and in-app map screens render OpenStreetMap (#1812).
+final mapLoadFailedProvider = StateProvider<bool>((ref) => false);
+
+/// Runtime availability check combining build-time key presence with runtime load health (#1812).
+final mapAvailableProvider = Provider<bool Function(TargetPlatform)>((ref) {
+  final failed = ref.watch(mapLoadFailedProvider);
+  return (platform) => !failed && mapIsAvailable(platform);
+});
+
+/// Test seam for opening a pin in the device's system map app (`geo:` on Android, Apple Maps on iOS).
+typedef ExternalMapLauncher = Future<bool> Function(Uri uri);
+
+final externalMapLauncherProvider = Provider<ExternalMapLauncher>(
+  (ref) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Watchdog timeout before treating a `GoogleMap` that never invokes `onMapCreated` as a map load error (#1812).
+/// Tests that intentionally mount `GoogleMap` without a native platform view can override this to `null`.
+final googleMapLoadTimeoutProvider = Provider<Duration?>(
+  (ref) => const Duration(seconds: 6),
+);
+
+/// Open the system map at an explicit point when the family map cannot render.
+Uri platformMapPinUri(TargetPlatform platform, {required double lat, required double lng, required String label}) {
+  final point = '$lat,$lng';
+  final encodedLabel = Uri.encodeComponent(label);
+  return platform == TargetPlatform.android
+      ? Uri.parse('geo:$point?q=$point($encodedLabel)')
+      : Uri.parse('https://maps.apple.com/?ll=$point&q=$encodedLabel');
+}
+
+/// A location the family map was opened for.
 @immutable
 class MapFocus {
   final LatLng position;
@@ -59,12 +109,18 @@ class MapFocus {
   /// the child pins already draw. Null means the circle is not drawn — never a guessed radius.
   final double? accuracyM;
 
-  const MapFocus({required this.position, this.label = '', this.accuracyM});
+  final bool isAlert;
+  final String? childId;
+
+  const MapFocus({required this.position, this.label = '', this.accuracyM, this.isAlert = true, this.childId});
 
   /// From the fix an alert carried. The one conversion the alerts screen needs, so it never imports
   /// `google_maps_flutter` to open the map.
   factory MapFocus.fromFix(AlertFix fix, {String label = '', double? accuracyM}) =>
       MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: accuracyM ?? fix.accuracyM);
+
+  factory MapFocus.fromPing(LocationPing fix, {required String childId, required String label}) =>
+      MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: fix.accuracyM, isAlert: false, childId: childId);
 }
 
 /// Where a map visit starts, and how close: the alert's fix when the map was opened for one, else the first
@@ -78,7 +134,7 @@ class MapFocus {
 class FamilyMapScreen extends ConsumerWidget {
   const FamilyMapScreen({super.key, this.focus});
 
-  /// Issue #672: set when the map was opened on an alert's fix. Absent for the tab.
+  /// Set when the map opens on a specific fix. Absent for the tab.
   final MapFocus? focus;
 
   /// Center for a new fence: the first child's latest ping, else 0,0 — a
@@ -93,6 +149,11 @@ class FamilyMapScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // #1179 P-13 Location behind switch (old FamilyMapScreen stays as fallback;
+    // SOS-focused map opens keep legacy focus behavior unless P-13 is off).
+    if (focus == null && ref.watch(p13LocationEnabledProvider)) {
+      return const LocationP13Screen();
+    }
     ref.watch(wsProvider); // keep the live channel subscribed while on this screen
     final family = ref.watch(familyProvider);
     final overview = family.valueOrNull;
@@ -169,7 +230,15 @@ class ChildMapSheet extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.notifications_off_outlined),
                   label: Text(context.l10n.commandStopRing),
-                  onPressed: device == null ? null : () => _sendCommand(context, ref, device!, 'stop_ring'),
+                  onPressed: device == null
+                      ? null
+                      : () async {
+                          final target = device!;
+                          final ringId = await ringStopTarget(ref, target.id);
+                          if (!context.mounted) return;
+                          await _sendCommand(context, ref, target, 'stop_ring',
+                              ringId: ringId);
+                        },
                 ),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.lock),
@@ -184,35 +253,70 @@ class ChildMapSheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _sendCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+  Future<void> _sendCommand(
+    BuildContext context,
+    WidgetRef ref,
+    Device device,
+    String command, {
+    String? ringId,
+  }) async {
     // Issue #221 / ADR-0034 decision 3: the server answers a command it will not queue with
     // `{status: "failed", reason}`. The map used to report "queued" for those, so a parent whose
     // ring or lock was refused up front was told it had been sent. Both refusals now read the same
     // mapping as child detail (`commandRefusalText`), so one command never has two stories.
+    // PA06 (#738): a second tap on the same command while this POST is outstanding sends nothing, and
+    // the guard is shared with child detail — tapping Ring here and then there is still one ring.
+    if (!beginCommandSend(device.id, command)) return;
+    try {
+      await _postCommand(context, ref, device, command, ringId: ringId);
+    } finally {
+      endCommandSend(device.id, command);
+    }
+  }
+
+  Future<void> _postCommand(
+    BuildContext context,
+    WidgetRef ref,
+    Device device,
+    String command, {
+    String? ringId,
+  }) async {
     final l10n = context.l10n;
     try {
-      final response = await ref.read(apiClientProvider).raw.post('/v1/devices/${device.id}/command', data: {'command': command});
+      final response = await ref.read(apiClientProvider).raw.post(
+        '/v1/devices/${device.id}/command',
+        data: {
+          'command': command,
+          if (ringId != null) 'payload': {'ringId': ringId},
+        },
+      );
       ref.invalidate(deviceCommandHistoryProvider(device.id));
       if (!context.mounted) return;
       final body = response.data;
+      final label = device.effectiveName;
       if (body is Map && body['status'] == 'failed') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandRefusalText(l10n, command, device.model, body['reason']))),
+          SnackBar(content: Text(commandRefusalText(
+            l10n, command, label, body['reason'], devicePlatform: device.platform,
+          ))),
         );
         return;
       }
       final queued = switch (command) {
-        'lock' => l10n.familyMapLockQueued(device.model),
-        'ring' => l10n.familyMapRingQueued(device.model),
-        _ => l10n.commandQueued(l10n.commandType(command), device.model),
+        'lock' => l10n.familyMapLockQueued(label),
+        'ring' => l10n.familyMapRingQueued(label),
+        _ => l10n.commandQueued(l10n.commandType(command), label),
       };
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(queued)));
+      // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+      showCommandQueuedSnackBar(context, deviceId: device.id, responseBody: body, queuedText: queued);
     } on DioException catch (e) {
       if (context.mounted) {
         // #434: the keys are the shapes the routes actually send — a `permission_required` 403,
         // a Fastify 429, an agent reason, or a code nobody knows (kept verbatim).
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, command, device.model, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     }
@@ -232,12 +336,65 @@ class _MapBody extends ConsumerStatefulWidget {
 
 class _MapBodyState extends ConsumerState<_MapBody> {
   GoogleMapController? _controller;
+  Timer? _loadWatchdog;
+  bool _googleMapReady = false;
+  bool _fallbackLaunched = false;
 
   /// Child marker positions from the last build; fed to [fitCameraToChildren].
   List<LatLng> _points = const [];
 
   /// The bounds fit runs once per screen visit (locations stream in async).
   bool _fitDone = false;
+
+  @override
+  void dispose() {
+    _loadWatchdog?.cancel();
+    super.dispose();
+  }
+
+  void _armLoadWatchdog(TargetPlatform platform) {
+    if (_googleMapReady || _loadWatchdog != null) return;
+    final timeout = ref.read(googleMapLoadTimeoutProvider);
+    if (timeout == null) return;
+    _loadWatchdog = Timer(timeout, () {
+      if (!mounted || _googleMapReady) return;
+      _handleGoogleMapLoadFailure(platform);
+    });
+  }
+
+  void _handleGoogleMapLoadFailure(TargetPlatform platform) {
+    _loadWatchdog?.cancel();
+    _loadWatchdog = null;
+    ref.read(mapLoadFailedProvider.notifier).state = true;
+    final focus = widget.focus;
+    // #1812 (Ahmed R3 review 7666379910): never launch an external map app automatically
+    // if the parent has already navigated away from the map route.
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    if (focus == null || _fallbackLaunched || !isCurrentRoute) return;
+    _fallbackLaunched = true;
+    unawaited(_openExternalOrFallback(platform, focus.position));
+  }
+
+  Future<void> _openExternalOrFallback(
+    TargetPlatform platform,
+    LatLng target,
+  ) async {
+    final uri = platformMapPinUri(
+      platform,
+      lat: target.latitude,
+      lng: target.longitude,
+      label: context.l10n.mapPreview,
+    );
+    var opened = false;
+    try {
+      opened = await ref.read(externalMapLauncherProvider)(uri);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ref.read(mapLoadFailedProvider.notifier).state = true;
+    }
+  }
 
   /// Feature #21: fit the camera so every child marker is visible. Runs once,
   /// only when there is more than one child with a ping.
@@ -295,25 +452,31 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     // #672: the alert's fix is drawn whatever the children's pings say — the whole point of the visit is a
     // point in the past, and a child whose last ping is elsewhere must not hide it.
     final focus = widget.focus;
+    final focusColor = focus?.isAlert == false ? context.tokens.primary : context.tokens.danger;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final useExistingPin = focus != null && markers.any(
+      (marker) => marker.markerId.value == focus.childId && marker.position == focus.position,
+    );
     if (focus != null) {
-      markers.add(Marker(
-        markerId: const MarkerId('alert-fix'),
-        position: focus.position,
-        // The marker helper takes a hue, not a colour, so the `danger` token cannot be applied directly;
-        // hueRed is the same red the token carries (#672 UI/UX review, noted in the PR).
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-        infoWindow: InfoWindow(title: focus.label),
-      ));
+      final focusId = focus.isAlert ? 'alert-fix' : 'child-card-fix';
+      if (!useExistingPin) {
+        markers.add(Marker(
+          markerId: MarkerId(focusId),
+          position: focus.position,
+          icon: BitmapDescriptor.defaultMarkerWithHue(focus.isAlert ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure),
+          infoWindow: InfoWindow(title: focus.label),
+        ));
+      }
       // The accuracy circle the child pins already draw: a parent deciding whether the point is a house or
       // a street needs to know how sure the fix is (#672 UI/UX review).
       final accuracy = focus.accuracyM;
       if (accuracy != null && accuracy > 0) {
         circles.add(Circle(
-          circleId: const CircleId('alert-fix-accuracy'),
+          circleId: CircleId('$focusId-accuracy'),
           center: focus.position,
           radius: accuracy,
-          fillColor: context.tokens.danger.withValues(alpha: 0.12),
-          strokeColor: context.tokens.danger,
+          fillColor: focusColor.withValues(alpha: 0.12),
+          strokeColor: focusColor,
           strokeWidth: 1,
         ));
       }
@@ -330,18 +493,46 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       ],
     ]);
 
-    // #598: an iPhone build without a Google Maps key must not construct a GoogleMap (it aborts). Karim 22 Nov:
-    // it used to say "unavailable" instead; it now draws the same pins and fences on OpenStreetMap tiles.
-    final useGoogle = mapIsAvailable(Theme.of(context).platform);
+    // #598 / #1812: without a configured key (or after a map load error), never leave a blank GoogleMap.
+    // OpenStreetMap draws the same pins and fences in-app while location taps open the system map app.
+    final platform = Theme.of(context).platform;
+    final useGoogle = ref.watch(mapAvailableProvider)(platform);
+    if (useGoogle) {
+      _armLoadWatchdog(platform);
+    } else {
+      _loadWatchdog?.cancel();
+      _loadWatchdog = null;
+    }
 
+    // #1812 (Ahmed R3 review 7666379910): never launch an arbitrary first child's pin from an
+    // unfocused multi-child map. Only expose "Open in Maps" when a child/alert is focused or
+    // the family has a single child.
+    final LatLng? externalTarget = focus?.position ??
+        (widget.overview.children.length == 1 ? firstPing : null);
+    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
+    // "Open in Maps" button so the Google logo and attribution never sit under it.
+    final openInMapsButtonHeight = math.max(
+      kMinInteractiveDimension,
+      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
+    );
+    final googleMapBottomPadding = externalTarget != null
+        ? MediaQuery.paddingOf(context).bottom +
+            AppSpace.xl +
+            openInMapsButtonHeight +
+            AppSpace.sm
+        : 0.0;
     return Stack(
       children: [
         if (useGoogle)
           GoogleMap(
             initialCameraPosition: CameraPosition(target: camera.target, zoom: camera.zoom),
+            padding: EdgeInsets.only(bottom: googleMapBottomPadding),
             markers: markers,
             circles: circles,
             onMapCreated: (c) {
+              _googleMapReady = true;
+              _loadWatchdog?.cancel();
+              _loadWatchdog = null;
               _controller = c;
               _maybeFit();
             },
@@ -353,6 +544,36 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       children: widget.overview.children,
                       initialCenter: latLng,
                     ),
+          ),
+        // #1812 (Codex review 7660706040): on Android, GoogleMap's `onMapReady` (`onMapCreated`) can fire
+        // even when tiles never render (e.g. unauthorized/SHA-1-mismatched key). Keep an explicit >= 48 dp
+        // "Open in Maps" action reachable while GoogleMap is mounted so the parent is never stranded on a
+        // blank canvas; if no external map handler exists, tapping it switches the in-app map to OpenStreetMap.
+        if (useGoogle && externalTarget != null)
+          Positioned.directional(
+            textDirection: Directionality.of(context),
+            start: AppSpace.md,
+            end: AppSpace.md,
+            bottom: AppSpace.xl,
+            child: SafeArea(
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('family-map-open-external'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
+                  ),
+                  onPressed: () => _openExternalOrFallback(platform, externalTarget),
+                ),
+              ),
+            ),
           ),
         if (!useGoogle)
           fm.FlutterMap(
@@ -386,8 +607,8 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     radius: focus.accuracyM!,
                     useRadiusInMeter: true,
-                    color: context.tokens.danger.withValues(alpha: 0.12),
-                    borderColor: context.tokens.danger,
+                    color: focusColor.withValues(alpha: 0.12),
+                    borderColor: focusColor,
                     borderStrokeWidth: 1,
                   ),
               ]),
@@ -395,14 +616,14 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                 for (final pin in osmPins)
                   fm.Marker(
                     point: ll.LatLng(pin.ping.lat, pin.ping.lng),
-                    width: 140,
-                    height: 72,
+                    width: (140 * textScale).clamp(140.0, 220.0),
+                    height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
                     child: GestureDetector(
                       key: ValueKey('osmPin-${pin.child.id}'),
                       onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Material(
                             elevation: 1,
@@ -417,13 +638,13 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       ),
                     ),
                   ),
-                if (focus != null)
+                if (focus != null && !useExistingPin)
                   fm.Marker(
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     width: 40,
                     height: 40,
                     alignment: Alignment.topCenter,
-                    child: OutlinedPin(color: context.tokens.danger),
+                    child: OutlinedPin(color: focusColor),
                   ),
               ]),
               const OsmAttribution(),

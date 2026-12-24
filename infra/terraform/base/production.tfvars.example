@@ -34,3 +34,7 @@ secret_recovery_window_days = 7
 budget_limit_usd = 400
 alarm_email           = "<alerts-address>"
 alarm_email_secondary = "<second-alerts-address>" # required: a different inbox
+
+# The API sends e-mail as this domain (email.tf). After the apply, add the three records from
+# `terraform output email_dkim_records` to the osratech.com zone in the management account (README "E-mail").
+email_domain = "osratech.com"

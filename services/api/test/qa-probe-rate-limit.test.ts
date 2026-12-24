@@ -82,7 +82,8 @@ describe("qa-probe 429 handling (issue #112)", () => {
   it("hands the API's own 429 answer (ADR-0031 decision 7) back to the check instead of aborting (#309)", async () => {
     const run = await runProbeAgainstAll429(null, { error: "reset_limit_reached" });
     expect(run.code).toBe(1);
-    expect(run.stdout).toMatch(/^FAIL  setup: two families registered — 429\/429$/m);
+    // #1305 item 12: setup now registers, signs in and runs the staging fixture; the 429s stop it at register.
+    expect(run.stdout).toMatch(/^FAIL  setup: two families registered — register 429\/429 login 0\/0 fixture 0\/0$/m);
     expect(run.stdout).not.toContain("ABORT");
   });
 });

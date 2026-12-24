@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -49,7 +50,9 @@ typedef FakeRoute = Object? Function(RecordedRequest request);
 /// Network-free [ApiClient]: the Dio interceptor short-circuits every request
 /// against a route table keyed `'METHOD /path'` and records it in [requests].
 class FakeApiClient extends ApiClient {
-  FakeApiClient(Map<String, FakeRoute> routes) : _routes = Map.of(routes);
+  FakeApiClient(Map<String, FakeRoute> routes, {SessionTokenStore? tokenStore})
+      : _routes = Map.of(routes),
+        super(sessionTokenStore: tokenStore);
 
   final Map<String, FakeRoute> _routes;
   final List<RecordedRequest> requests = [];
@@ -81,8 +84,18 @@ class FakeApiClient extends ApiClient {
       }
       final result = route(record);
       if (result is FakeDeferred) {
-        result.result.then((data) =>
-            handler.resolve(Response(requestOptions: options, data: data)));
+        result.result.then((data) {
+          // A deferred FakeHttpError answers late as the same error (osra-security#106 delayed-failure test).
+          if (data is FakeHttpError) {
+            handler.reject(DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: data.status, data: data.body),
+              type: DioExceptionType.badResponse,
+            ));
+          } else {
+            handler.resolve(Response(requestOptions: options, data: data));
+          }
+        });
         return;
       }
       if (result is FakeHttpError) {

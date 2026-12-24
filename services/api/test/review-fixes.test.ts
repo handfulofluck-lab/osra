@@ -73,13 +73,16 @@ describe("review fixes — auth hardening", () => {
       url: "/v1/auth/register",
       payload: { email: "Mixed@Case.com", password: PASSWORD, displayName: "K", familyName: "F", region: "US", consents: SIGNUP_CONSENTS },
     });
-    expect(reg.statusCode).toBe(201);
+    // ADR-0051: registration answers 202 (verification pending) for every address.
+    expect(reg.statusCode).toBe(202);
     expect(prismaMock.parent.findUnique).toHaveBeenCalledWith({ where: { email: "mixed@case.com" } });
 
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p1", familyId: "fam-1", email: "mixed@case.com", mfaEnabled: false });
     const login = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "MIXED@case.COM", password: PASSWORD } });
     expect(login.statusCode).toBe(200);
-    expect(prismaMock.parent.findUnique).toHaveBeenLastCalledWith({ where: { email: "mixed@case.com" } });
+    // The sign-in lookup is by the normalised address (the later call is the session-version fence re-read).
+    expect(prismaMock.parent.findUnique).toHaveBeenCalledWith({ where: { email: "mixed@case.com" } });
+    expect(prismaMock.parent.findUnique).not.toHaveBeenCalledWith({ where: { email: "MIXED@case.COM" } });
     await app.close();
   });
 

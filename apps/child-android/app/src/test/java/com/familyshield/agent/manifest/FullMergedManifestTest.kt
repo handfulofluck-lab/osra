@@ -35,6 +35,7 @@ class FullMergedManifestTest {
             "android.permission.READ_CALL_LOG",
             "android.permission.READ_SMS",
             "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
         )
         val problems = mutableListOf<String>()
         expectedPermissions.filterNot { it in merged.includedPermissions }
@@ -57,6 +58,23 @@ class FullMergedManifestTest {
                 problems.joinToString("\n"),
             problems.isEmpty(),
         )
+    }
+
+    @Test
+    fun `the Full updater has platform grants and a private result receiver`() {
+        for (manifest in listOf(merged, releaseMerged)) {
+            // Moving a permission or the receiver out of the Full manifest breaks this check.
+            assertTrue("android.permission.REQUEST_INSTALL_PACKAGES" in manifest.includedPermissions)
+            assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in manifest.includedPermissions)
+            val receiver = manifest.components.single { it.name.endsWith("FullUpdater\$ResultReceiver") }
+            assertTrue("the system result receiver must explicitly be private", receiver.exported == "false")
+            val guide = manifest.components.single { it.name.endsWith("PlayProtectUpdateGuideActivity") }
+            assertTrue("the Play Protect guide activity must explicitly be private", guide.exported == "false")
+            val installActivity = manifest.components.single { it.name.endsWith("FullUpdateInstallActivity") }
+            assertTrue("the foreground update install activity must explicitly be private", installActivity.exported == "false")
+            val fileProvider = manifest.components.single { it.name == "androidx.core.content.FileProvider" }
+            assertTrue("the Full update FileProvider must explicitly be private", fileProvider.exported == "false")
+        }
     }
 
     @Test

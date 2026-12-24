@@ -40,13 +40,15 @@ export const GRANT_KEYS = [
   "usb_debugging",
   "notification_listener",
   "full_screen_intent",
+  "miui_popup",
   "family_controls",
   "background_refresh",
+  "install_updates",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
 /** One grant's state. `not_applicable` is for a key the platform has but this build never asks for. */
-export const GRANT_STATES = ["granted", "missing", "not_applicable"] as const;
+export const GRANT_STATES = ["granted", "missing", "confirmed_unverified", "not_applicable"] as const;
 export type GrantState = (typeof GRANT_STATES)[number];
 
 /**
@@ -155,6 +157,66 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** Windows: the interactive tray supplied this report; it is not a service attestation. */
+  source?: "tray";
+  /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
+  updateStatus?: "update_stale";
+  /** #1646: verified Child Full update waiting for install on the child's phone. Full Android only. */
+  pendingUpdate?: PendingUpdateReport;
+  /** ADR-0060 (#1683): the Full self-updater's last check. Full Android only. */
+  update?: SelfUpdateReport;
+}
+
+/** ADR-0057 channel names as the phone used them: `production`, or staging's `stable` / `test`. */
+export const UPDATE_CHANNELS = ["production", "stable", "test"] as const;
+export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
+
+/**
+ * ADR-0060 (#1683): the outcome of the Full updater's last check, one meaning each (agreed with K31-Mac on #1683):
+ * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
+ * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
+ * new build), `failed` (with a `failureCode`).
+ */
+export const UPDATE_RESULTS = ["up_to_date", "downloaded", "prompted", "installed", "failed"] as const;
+export type UpdateResult = (typeof UPDATE_RESULTS)[number];
+
+/** `UpdateRefusal` names lower-cased, plus the download/install failures. Anything else is sent and stored as `other`. */
+export const UPDATE_FAILURE_CODES = [
+  "bad_signature",
+  "bad_manifest",
+  "stale_manifest",
+  "wrong_package",
+  "wrong_signer",
+  "version_mismatch",
+  "bad_url",
+  "bad_hash",
+  "unsupported_sdk",
+  "network",
+  "download",
+  "storage",
+  "install_session",
+  "install_denied",
+  "other",
+] as const;
+export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
+
+export interface SelfUpdateReport {
+  channel: UpdateChannel;
+  /** ISO-8601; a value more than 10 minutes ahead of the server is stored as the server's time. */
+  lastCheckAt: string;
+  lastResult: UpdateResult;
+  /** Present only when `lastResult` is `failed`. */
+  failureCode?: UpdateFailureCode | null;
+}
+
+/** #1646: current vs ready build codes for a waiting Child Full over-the-air update. */
+export interface PendingUpdateReport {
+  /** Installed build number (`versionCode`). */
+  currentBuild: number;
+  /** Verified ready build number (`versionCode`). */
+  readyBuild: number;
+  /** ISO-8601 instant when this pending update was first observed, when known. */
+  detectedAt?: string;
 }
 
 /** The largest serialized report the server accepts (A2). */
@@ -170,10 +232,14 @@ export interface DeviceSetup {
   reportedAt: string | null;
   stale: boolean;
   features: Partial<Record<FeatureKey, FeatureState>>;
-  /** The grants the device reported as `missing` — the "what to fix" list. */
+  /** Generic missing permissions; desktop account-administrator state uses ADR-0041 D5's warning instead. */
   missing: GrantKey[];
+  /** Issue #1236: grants confirmed by the parent when the OS refused to report state (e.g. Xiaomi `miui_popup`). */
+  confirmedUnverified?: GrantKey[];
   /** osra-security#6 item 2: the last reported other spaces, or null when no report has carried them. */
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  pendingUpdate?: PendingUpdateReport;
 }

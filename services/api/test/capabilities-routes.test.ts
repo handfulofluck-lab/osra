@@ -49,10 +49,21 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
     expect(res.json().error).toBe("invalid_capabilities");
     expect(res.json().fieldErrors.capabilities).toBeTruthy();
     expect(res.json().accepted).toBe(true);
-    // The rest of the upload was stored: the device row is updated with the telemetry it carries.
+    // The rest of the upload was stored: the device row is updated with the telemetry it carries,
+    // and online status transitions via the write-time protectionRemovedAt: null guard (osra-security#115).
     expect(prismaMock.device.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ batteryPct: 42, status: "online" }) }),
+      expect.objectContaining({ data: expect.objectContaining({ batteryPct: 42 }) }),
     );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "dev-1", protectionRemovedAt: null },
+        data: expect.objectContaining({ status: "online" }),
+      }),
+    );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { status: "online" },
+    });
     // And the bad report was NOT written.
     const written = prismaMock.device.update.mock.calls.at(-1)?.[0]?.data ?? {};
     expect(written.capabilities).toBeUndefined();
@@ -117,11 +128,12 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
 describe("ADR-0034 claim 13 — a command the build cannot run is failed, not queued", () => {
   beforeEach(() => resetPrismaMock());
 
-  it("a lock to an iPhone is recorded failed with not_supported, whatever the report's age", async () => {
+  it("a ring to an iPhone is queued even with a stale capabilities report", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue({
       ...DEVICE,
-      // Ten hours old: the freshness guard never fires, so only the build table can refuse this.
+      platform: "ios",
+      // The capability report can be stale on a sleeping iPhone. The ring still queues.
       capabilities: capabilities({ client: { app: "child-ios", version: "0.1.0", build: 1, flavour: "testflight" }, features: {} }),
       capabilitiesReportedAt: new Date(Date.now() - 10 * 60 * 60 * 1000),
     });
@@ -130,13 +142,14 @@ describe("ADR-0034 claim 13 — a command the build cannot run is failed, not qu
       method: "POST",
       url: "/v1/devices/dev-1/command",
       headers: authHeader(app),
-      payload: { command: "lock" },
+      payload: { command: "ring" },
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ published: false, status: "failed", reason: "not_supported" });
+    expect(res.json()).toMatchObject({ published: true, status: "pending" });
+    expect(prismaMock.deviceCommand.create).toHaveBeenCalledTimes(1);
     expect(prismaMock.deviceCommand.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ type: "lock", status: "failed" }) }),
+      expect.objectContaining({ data: expect.objectContaining({ deviceId: "dev-1", type: "ring" }) }),
     );
   });
 
@@ -199,7 +212,7 @@ describe("ADR-0034 claim 13 — a command the build cannot run is failed, not qu
  * Claude's verification of #527: three gaps a fault survived or a modified agent could use.
  *  - A1 rests on `client.app`, so the app must be the one this device is (a Pixel claiming `child-ios`
  *    would otherwise grey `lock_screen` out and have every lock refused from the table).
- *  - A6 lists `unlock` and `ring` with `lock` and `pause_internet` as failed at once on an iPhone.
+ *  - A6 checks that supported device commands still queue after the iOS capability table evolves.
  *  - `GET /v1/devices/:id` must carry the setup projection (decision 3), not only the list.
  */
 describe("ADR-0034 A1/A6/decision 3 — verifier rows (#527)", () => {
@@ -247,8 +260,9 @@ describe("ADR-0034 A1/A6/decision 3 — verifier rows (#527)", () => {
     expect(written.capabilities).toMatchObject({ client: { app: "child-android" } });
   });
 
-  for (const command of ["unlock", "ring"]) {
-    it(`A6 — ${command} to an iPhone is failed with not_supported at once, whatever the report's age`, async () => {
+  // #1089: lock and unlock continue to run on iPhone through ManagedSettings shields.
+  for (const command of ["unlock", "lock"]) {
+    it(`#1089 — ${command} to an iPhone is queued, whatever the report's age`, async () => {
       const app = await buildApp(deviceRoutes, "/v1/devices");
       prismaMock.device.findUnique.mockResolvedValue({
         ...DEVICE,
@@ -264,28 +278,64 @@ describe("ADR-0034 A1/A6/decision 3 — verifier rows (#527)", () => {
         payload: { command },
       });
 
-      expect(res.json()).toMatchObject({ published: false, status: "failed", reason: "not_supported" });
-    });
-
-    it(`A6 — ${command} to an Android phone is still queued`, async () => {
-      const app = await buildApp(deviceRoutes, "/v1/devices");
-      prismaMock.device.findUnique.mockResolvedValue({
-        ...DEVICE,
-        platform: "android",
-        capabilities: capabilities({ features: { lock_screen: "unavailable" } }),
-        capabilitiesReportedAt: new Date(),
-      });
-
-      const res = await app.inject({
-        method: "POST",
-        url: "/v1/devices/dev-1/command",
-        headers: authHeader(app),
-        payload: { command },
-      });
-
       expect(res.json()).toMatchObject({ published: true, status: "pending" });
     });
   }
+
+  it.each(["unlock", "ring"])("A6 — %s to an Android phone is still queued", async (command) => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({
+      ...DEVICE,
+      platform: "android",
+      capabilities: capabilities({ features: { lock_screen: "unavailable" } }),
+      capabilitiesReportedAt: new Date(),
+    });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/command",
+      headers: authHeader(app),
+      payload: { command },
+    });
+
+    expect(res.json()).toMatchObject({ published: true, status: "pending" });
+  });
+
+  it("an iPhone ring is queued rather than rejected by the build table", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({
+      ...DEVICE,
+      platform: "ios",
+      capabilities: capabilities({ client: { app: "child-ios", version: "0.1.0", build: 1, flavour: "testflight" }, features: {} }),
+      capabilitiesReportedAt: new Date(),
+    });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/command",
+      headers: authHeader(app),
+      payload: { command: "ring" },
+    });
+
+    expect(res.json()).toMatchObject({ published: true, status: "pending" });
+    expect(prismaMock.deviceCommand.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ type: "ring" }) }),
+    );
+  });
+
+  it("an unknown command is refused by the existing command schema", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/command",
+      headers: authHeader(app),
+      payload: { command: "not_a_command" },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(prismaMock.deviceCommand.create).not.toHaveBeenCalled();
+  });
 
   it("decision 3 — GET /v1/devices/:id carries the setup projection, with the table's word", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");

@@ -39,7 +39,8 @@ public static class PairingService
         Action? onWaiting = null,
         CancellationToken ct = default,
         HttpMessageHandler? handler = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IAccountIdentity? account = null)
     {
         var baseUrl = (apiBase ?? string.Empty).Trim().TrimEnd('/');
         var pin = ParentPinPolicy.Normalize(parentPin);
@@ -61,12 +62,17 @@ public static class PairingService
 
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.BaseAddress = baseUri;
+        if (DesktopClientIdentity.Header is { } clientHeader)
+            http.DefaultRequestHeaders.TryAddWithoutValidation("X-OSRA-Client", clientHeader);
+        var capabilities = DesktopCapabilities.Create(account ?? new WindowsAccountIdentity(),
+            new RuntimeFacts(HasParentPin: true, TrayConnected: false, ProcessBlocking: true, WebFiltering: true));
         using var res = await http.PostAsJsonAsync("/v1/devices/pair/claim", new
         {
             code = claimCode,
             platform = string.IsNullOrWhiteSpace(platform) ? "windows" : platform.Trim(),
             model = Environment.MachineName,
             osVersion = Environment.OSVersion.VersionString,
+            capabilities,
         }, JsonOptions, ct);
 
         switch ((int)res.StatusCode)
@@ -74,9 +80,9 @@ public static class PairingService
             case 202:
                 break;
             case 409:
-                throw new PairingRefusedException("This code is already being used by another device. Ask your parent for a new code.");
+                throw new PairingRefusedException(AgentStrings.PairingRefusedCodeInUse());
             case 428:
-                throw new PairingRefusedException("Your parent needs to give consent in the OSRA app before this PC can be paired.");
+                throw new PairingRefusedException(AgentStrings.PairingRefusedConsentRequired());
             default:
                 // NOTE: an unknown or expired code is 404 (invalid_or_expired_code); we don't parse the body.
                 return null;
@@ -111,18 +117,18 @@ public static class PairingService
                     case 201:
                         return await ToConfig(poll, baseUrl, pin, ct);
                     case 410:
-                        throw new PairingRefusedException("Your parent declined this PC. If that was a mistake, ask them for a new code.");
+                        throw new PairingRefusedException(AgentStrings.PairingRefusedDeclined());
                     case 404:
-                        throw new PairingRefusedException("The code expired before your parent allowed this PC. Ask them for a new code.");
+                        throw new PairingRefusedException(AgentStrings.PairingRefusedExpired());
                     case 428:
-                        throw new PairingRefusedException("Your parent needs to give consent in the OSRA app before this PC can be paired.");
+                        throw new PairingRefusedException(AgentStrings.PairingRefusedConsentRequired());
                     default:
                         return null;
                 }
             }
         }
 
-        throw new PairingRefusedException("The code expired before your parent allowed this PC. Ask them for a new code.");
+        throw new PairingRefusedException(AgentStrings.PairingRefusedExpired());
     }
 
     private static async Task<AgentConfig?> ToConfig(HttpResponseMessage res, string baseUrl, string pin, CancellationToken ct)
@@ -137,6 +143,7 @@ public static class PairingService
             ApiBase = baseUrl,
             DeviceJwt = payload.Token,
             DeviceId = payload.DeviceId,
+            LocalEnrollmentId = Guid.NewGuid().ToString(),
             ChildId = payload.ChildId,
             HmacSecret = payload.HmacSecret,
             ParentPin = pin,

@@ -379,7 +379,7 @@ describe("controls routes (features #10/#11)", () => {
 
     const redis = getRedis() as unknown as MockRedis;
     for (const deviceId of ["dev-1", "dev-2"]) {
-      expect(queuedCommands()).toContainEqual(expect.objectContaining({ deviceId, type: "bonus_time", payload: { minutes: 15 } }));
+      expect(queuedCommands()).toContainEqual(expect.objectContaining({ deviceId, type: "bonus_time", payload: { minutes: 15, byName: "Parent One" } }));
     }
     expect(redis.publish).toHaveBeenCalledWith(
       "child:child-1:rules",
@@ -393,6 +393,40 @@ describe("controls routes (features #10/#11)", () => {
     });
     expect(rules.statusCode).toBe(200);
     expect(rules.json().bonusMinutesToday).toBe(15);
+    await app.close();
+  });
+
+  // Mutant: removing `.max(1440)` from `BonusSchema` allows 1441 (returns 200 instead of 400);
+  // lowering the max below 1440 rejects Rest of today (`minutes: 1440`).
+  it("accepts a 1440-minute bonus (Rest of today) and rejects > 1440 with 400 (#1577)", async () => {
+    const app = await buildFullApp();
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.device.findMany.mockResolvedValue(DEVICES);
+    prismaMock.ruleSet.upsert.mockResolvedValue(flatRuleSet(1440));
+
+    const refused = await app.inject({
+      method: "POST",
+      url: "/v1/controls/children/child-1/bonus",
+      headers: authHeader(app),
+      payload: { minutes: 1441 },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/v1/controls/children/child-1/bonus",
+      headers: authHeader(app),
+      payload: { minutes: 1440 },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().bonusMinutesToday).toBe(1440);
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { childId: "child-1" },
+        update: { bonusMinutesToday: { increment: 1440 }, rulesVersion: { increment: 1 } },
+      }),
+    );
     await app.close();
   });
 
@@ -433,7 +467,7 @@ describe("controls routes (features #10/#11)", () => {
         `device:${deviceId}:commands`,
         expect.stringContaining('"type":"wind_down"'),
       );
-      expect(queuedCommands()).toContainEqual(expect.objectContaining({ deviceId, type: "wind_down", payload: { minutes: 30 } }));
+      expect(queuedCommands()).toContainEqual(expect.objectContaining({ deviceId, type: "wind_down", payload: { minutes: 30, byName: "Parent One" } }));
     }
     await app.close();
   });

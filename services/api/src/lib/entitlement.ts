@@ -3,13 +3,25 @@
  * family-plan representation. A raw purchase reference is hashed before persistence and never logged.
  */
 import { createHash, randomBytes } from "node:crypto";
+import type { FamilyPurchase, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 
 /** `grant` is an admin-created finite period, not a store purchase. */
 export type EntitlementSource = "google_play" | "app_store" | "web" | "grant";
-export type GrantingState = "active" | "grace" | "on_hold";
-export type RevokingState = "expired" | "revoked" | "refunded";
-export type EntitlementState = GrantingState | RevokingState;
+/** The family has the plan. */
+export type GrantingState = "active" | "grace";
+/**
+ * The family still owns the subscription but has no plan until the store takes a payment: `pending` (the
+ * first payment has not cleared), `on_hold` (a renewal failed and store grace is over) and `paused` (paused
+ * in the store). Karim, 23 December 2026: the service pauses until payment works, and nothing is unpaired.
+ */
+export type SuspendedState = "pending" | "on_hold" | "paused";
+/**
+ * `superseded`: a plan change replaced this purchase with a new one. `abandoned`: the first payment never
+ * cleared, so there was never a plan to end.
+ */
+export type RevokingState = "expired" | "revoked" | "refunded" | "superseded" | "abandoned";
+export type EntitlementState = GrantingState | SuspendedState | RevokingState;
 
 interface EntitlementChangeCore {
   familyId: string;
@@ -24,19 +36,60 @@ interface EntitlementChangeCore {
   cause: string;
 }
 
-export type EntitlementGrant = EntitlementChangeCore & { source: EntitlementSource; state: GrantingState };
-export type EntitlementRevocation = EntitlementChangeCore & { source: EntitlementSource; state: RevokingState };
+interface Replacing {
+  /** The raw reference of the purchase this one replaces (an upgrade, a downgrade, a resubscribe). */
+  replacesStoreRef?: string | null;
+}
+export type EntitlementGrant = EntitlementChangeCore & Replacing & {
+  source: EntitlementSource;
+  state: GrantingState | SuspendedState;
+};
+export type EntitlementRevocation = EntitlementChangeCore & Replacing & { source: EntitlementSource; state: RevokingState };
 export type EntitlementChange = EntitlementGrant | EntitlementRevocation;
 
+/** A refund names a purchase, not a family: it can arrive before any family is bound to it. */
+export type EntitlementRefund = Omit<EntitlementChangeCore, "familyId"> & { source: EntitlementSource };
+
+export interface EntitlementOutcome {
+  /** `refunded`: the store took the money back earlier, so this purchase never grants again. */
+  result: "applied" | "unchanged" | "refunded";
+  /**
+   * What this purchase is after the change, never what the caller asked for: an older or refused change leaves
+   * the stored state. An active or grace state here means this very purchase gives the family its plan now.
+   */
+  state: EntitlementState;
+  /** Another paid purchase already covered this family when this one started to. Recorded, never acted on. */
+  duplicateOf?: EntitlementSource;
+  /** The replaced and the replacing purchase belong to two families. Recorded, never acted on here (#815). */
+  replacedAcrossFamilies?: true;
+}
+
+/** The purchase already belongs to another family. */
+export class PurchaseBoundElsewhere extends Error {
+  constructor() {
+    super("purchase_already_bound");
+    this.name = "PurchaseBoundElsewhere";
+  }
+}
+
 export interface EntitlementStore {
-  grant(change: EntitlementGrant): Promise<void>;
-  revoke(change: EntitlementRevocation): Promise<void>;
+  grant(change: EntitlementGrant): Promise<EntitlementOutcome>;
+  revoke(change: EntitlementRevocation): Promise<EntitlementOutcome>;
+  /** Remember the refund for good, and end the plan it paid for. Answers the family, if one is bound. */
+  refund(change: EntitlementRefund): Promise<string | null>;
   findFamily(source: EntitlementSource, storeRef: string): Promise<string | null>;
+  findFamilyByAccountId(storeAccountId: string): Promise<string | null>;
   storeAccountId(familyId: string): Promise<string>;
 }
 
+/** `none`: this family never had a paid plan. `ended`: it had one, so the app says "Resubscribe". */
+export type PlanStatus = GrantingState | SuspendedState | "ended" | "none";
+
 export interface EntitlementResponse {
   plan: "family" | null;
+  status: PlanStatus;
+  /** False once the parent has turned renewal off; the plan then ends at `until`. */
+  auto_renews: boolean;
   until: string | null;
   source: EntitlementSource | null;
   manage_on: Exclude<EntitlementSource, "grant"> | null;
@@ -56,68 +109,192 @@ export function defaultEntitlementWarning(
 }
 
 /**
- * Lost-push backstop for grace/account hold: Google's default grace+hold recovery basis is 60 days
+ * Lost-push backstop for grace: Google's default grace+hold recovery basis is 60 days
  * (https://support.google.com/googleplay/android-developer/answer/12154973) and Apple retries billing for
  * 60 days (https://developer.apple.com/app-store/subscriptions/), plus 7 days for a late push.
  */
 export const STORE_MAX_RECOVERY_DAYS = 67;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function hashStoreRef(storeRef: string): string {
   return createHash("sha256").update(storeRef, "utf8").digest("hex");
 }
 
+type Coverage = "covers" | "ended" | "missing_expiry" | "recovery_ceiling";
+
+/** Whether one purchase gives its family the plan at `now`. The one rule for reading, answering and acknowledging. */
+function coverage(row: { status: string; expiresAt: Date | null }, now: Date): Coverage {
+  if (!isGranting(row.status as EntitlementState)) return "ended";
+  if (!row.expiresAt) return "missing_expiry";
+  if (row.status !== "grace") return now < row.expiresAt ? "covers" : "ended";
+  return now.getTime() < row.expiresAt.getTime() + STORE_MAX_RECOVERY_DAYS * DAY_MS ? "covers" : "recovery_ceiling";
+}
+
+/** The state to report for a stored purchase: one stored as on, but without cover now, has ended. */
+function reportedState(row: { status: string; expiresAt: Date | null }): EntitlementState {
+  const status = row.status as EntitlementState;
+  return isGranting(status) && coverage(row, new Date()) !== "covers" ? "expired" : status;
+}
+
+const CONFLICT_ATTEMPTS = 6;
+const CONFLICT_DELAY_MS = 20;
+
+/**
+ * Serializable, and run again from the start when Postgres refused it: a unique race or a write conflict means
+ * another delivery got there first. Two writers that retry at once collide again, so each waits a random time
+ * from a window that doubles. After the last attempt the error goes to the caller, which answers 503, and the
+ * store or the app sends it again.
+ */
+async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(work, { isolationLevel: "Serializable" });
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      if (attempt >= CONFLICT_ATTEMPTS || (code !== "P2002" && code !== "P2034")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * CONFLICT_DELAY_MS * 2 ** attempt));
+    }
+  }
+}
+
+/** When the plan this change ends actually ended: never later than its own natural end. */
+function endOf(change: { state: EntitlementState }, existing: FamilyPurchase | null, expiresAt: Date | null, effectiveAt: Date): Date | null {
+  // A plan that is on, or was never on, has no end.
+  if (isGranting(change.state) || change.state === "pending" || change.state === "abandoned") return null;
+  if (existing && !isGranting(existing.status as EntitlementState) && existing.endedAt) return existing.endedAt;
+  const recoveryDays = existing?.status === "grace" ? STORE_MAX_RECOVERY_DAYS : 0;
+  const naturalEnd = expiresAt ? new Date(expiresAt.getTime() + recoveryDays * DAY_MS) : null;
+  return naturalEnd && naturalEnd < effectiveAt ? naturalEnd : effectiveAt;
+}
+
 class PrismaEntitlementStore implements EntitlementStore {
-  grant(change: EntitlementGrant): Promise<void> {
+  grant(change: EntitlementGrant): Promise<EntitlementOutcome> {
     return this.apply(change);
   }
 
-  revoke(change: EntitlementRevocation): Promise<void> {
+  revoke(change: EntitlementRevocation): Promise<EntitlementOutcome> {
     return this.apply(change);
   }
 
-  private async apply(change: EntitlementChange): Promise<void> {
+  private async apply(change: EntitlementGrant | EntitlementRevocation): Promise<EntitlementOutcome> {
     const effectiveAt = new Date(change.effectiveAt);
     const storeRefHash = hashStoreRef(change.storeRef);
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await prisma.$transaction(async (tx) => {
-          const where = { source_storeRefHash: { source: change.source, storeRefHash } };
-          const existing = await tx.familyPurchase.findUnique({ where });
-          if (existing && existing.familyId !== change.familyId) throw new Error("purchase_already_bound");
-          if (existing && existing.lastVerifiedAt >= effectiveAt) return;
-          // An undated revocation must not erase the expiry the store previously reported.
-          const expiresAt = change.expiresAt === null ? existing?.expiresAt ?? null : new Date(change.expiresAt);
-          const recoveryDays = existing?.status === "grace" || existing?.status === "on_hold"
-            || (!existing && (change.state === "grace" || change.state === "on_hold"))
-            ? STORE_MAX_RECOVERY_DAYS : 0;
-          const naturalEnd = expiresAt ? new Date(expiresAt.getTime() + recoveryDays * 24 * 60 * 60 * 1000) : null;
-          const calculatedEnd = naturalEnd && naturalEnd < effectiveAt ? naturalEnd : effectiveAt;
-          const firstEnd = !isRevoking(change.state)
-            ? null
-            : existing && isRevoking(existing.status as EntitlementState)
-              ? existing.endedAt ?? calculatedEnd
-              : calculatedEnd;
-          const data = {
-            familyId: change.familyId,
-            source: change.source,
-            productId: change.productId,
-            storeRefHash,
-            status: change.state,
-            expiresAt,
-            autoRenews: change.autoRenews,
-            lastVerifiedAt: effectiveAt,
-            endedAt: firstEnd,
-            cause: change.cause,
-          };
-          if (existing) await tx.familyPurchase.update({ where, data });
-          else await tx.familyPurchase.create({ data });
-        }, { isolationLevel: "Serializable" });
-        return;
-      } catch (error) {
-        const code = (error as { code?: unknown }).code;
-        if (attempt > 0 || (code !== "P2002" && code !== "P2034")) throw error;
+    const where = { source_storeRefHash: { source: change.source, storeRefHash } };
+    let across = false;
+    const outcome = await serializable<EntitlementOutcome>(async (tx) => {
+      across = false;
+      const existing = await tx.familyPurchase.findUnique({ where });
+      if (existing && existing.familyId !== change.familyId) throw new PurchaseBoundElsewhere();
+      if (change.replacesStoreRef) {
+        across = await this.retire(tx, change, hashStoreRef(change.replacesStoreRef), effectiveAt);
       }
-    }
+      if (!isRevoking(change.state)) {
+        // A refund is final for its purchase, whatever the store says later and whatever the clocks say.
+        if (existing?.status === "refunded" || (await tx.refundedPurchase.findUnique({ where }))) {
+          return { result: "refunded", state: "refunded" };
+        }
+        // Replaced by a newer purchase: nothing said later about this one brings it back, whatever its row says.
+        const replacedBy = { source: change.source, storeRefHash, familyId: change.familyId };
+        if (await tx.replacedPurchase.findUnique({ where: { source_storeRefHash_familyId: replacedBy } })) {
+          return { result: "unchanged", state: "superseded" };
+        }
+      }
+      if (existing && existing.lastVerifiedAt >= effectiveAt) return { result: "unchanged", state: reportedState(existing) };
+      const state: EntitlementState =
+        existing?.status === "pending" && isRevoking(change.state) ? "abandoned" : change.state;
+      // An undated revocation must not erase the expiry the store previously reported.
+      const expiresAt = change.expiresAt === null ? existing?.expiresAt ?? null : new Date(change.expiresAt);
+      const data = {
+        familyId: change.familyId,
+        source: change.source,
+        productId: change.productId,
+        storeRefHash,
+        status: state,
+        expiresAt,
+        autoRenews: change.autoRenews,
+        lastVerifiedAt: effectiveAt,
+        endedAt: endOf({ state }, existing, expiresAt, effectiveAt),
+        cause: change.cause,
+      };
+      if (existing) await tx.familyPurchase.update({ where, data });
+      else {
+        await tx.familyPurchase.create({ data });
+        const elsewhere = await tx.replacedPurchase.findFirst({
+          where: { source: change.source, storeRefHash, familyId: { not: change.familyId } },
+        });
+        across ||= elsewhere !== null;
+      }
+      const applied = { result: "applied" as const, state: reportedState(data) };
+      if (!isGranting(state)) return applied;
+      if (existing && isGranting(existing.status as EntitlementState)) return applied;
+      // An admin grant charged nobody, so it is never the other half of a double payment.
+      const other = await tx.familyPurchase.findFirst({
+        where: {
+          familyId: change.familyId,
+          source: { not: "grant" },
+          status: { in: ["active", "grace"] },
+          expiresAt: { gt: effectiveAt },
+          NOT: { source: change.source, storeRefHash },
+        },
+      });
+      return other && change.source !== "grant"
+        ? { ...applied, duplicateOf: other.source as EntitlementSource }
+        : applied;
+    });
+    return across ? { ...outcome, replacedAcrossFamilies: true } : outcome;
+  }
+
+  /**
+   * Remember for good that a paid purchase replaced this one, and end its row if there is one. The record is
+   * apart from the row because the row may not exist yet, and because a later expiry overwrites its status.
+   * Answers whether this is news and the replaced purchase belongs to another family, whose row is left alone.
+   */
+  private async retire(tx: Prisma.TransactionClient, by: EntitlementChange, storeRefHash: string, effectiveAt: Date): Promise<boolean> {
+    // A replacement that was never paid replaced nothing. One we first hear of after it ended was paid, and did.
+    if (by.state === "pending" || by.state === "abandoned") return false;
+    const replaced = { source: by.source, storeRefHash, familyId: by.familyId };
+    const where = { source_storeRefHash_familyId: replaced };
+    const known = await tx.replacedPurchase.findUnique({ where });
+    await tx.replacedPurchase.upsert({ where, create: replaced, update: {} });
+    await tx.familyPurchase.updateMany({
+      where: { ...replaced, status: { in: ["active", "grace", "on_hold", "paused"] } },
+      data: { status: "superseded", autoRenews: false, endedAt: effectiveAt, cause: "replaced" },
+    });
+    if (known) return false;
+    const row = await tx.familyPurchase.findUnique({ where: { source_storeRefHash: { source: by.source, storeRefHash } } });
+    return !!row && row.familyId !== by.familyId;
+  }
+
+  refund(change: EntitlementRefund): Promise<string | null> {
+    const effectiveAt = new Date(change.effectiveAt);
+    const storeRefHash = hashStoreRef(change.storeRef);
+    const where = { source_storeRefHash: { source: change.source, storeRefHash } };
+    // One transaction for the memory and the row: a verify running at the same moment either sees the
+    // refund or conflicts with it, so it cannot bind the purchase in between.
+    return serializable(async (tx) => {
+      await tx.refundedPurchase.upsert({ where, create: { source: change.source, storeRefHash }, update: {} });
+      const existing = await tx.familyPurchase.findUnique({ where });
+      if (!existing) return null;
+      if (existing.status !== "refunded") {
+        await tx.familyPurchase.update({
+          where,
+          data: {
+            status: "refunded",
+            autoRenews: false,
+            endedAt: endOf({ state: "refunded" }, existing, existing.expiresAt, effectiveAt),
+            // The order of the clocks does not matter to a refund, but the row's clock never runs back.
+            lastVerifiedAt: existing.lastVerifiedAt > effectiveAt ? existing.lastVerifiedAt : effectiveAt,
+            cause: change.cause,
+          },
+        });
+      }
+      return existing.familyId;
+    });
+  }
+
+  async findFamilyByAccountId(storeAccountId: string): Promise<string | null> {
+    const row = await prisma.family.findUnique({ where: { storeAccountId }, select: { id: true } });
+    return row?.id ?? null;
   }
 
   async findFamily(source: EntitlementSource, storeRef: string): Promise<string | null> {
@@ -147,12 +324,21 @@ export function setEntitlementStore(next: EntitlementStore | null): void {
   store = next ?? new PrismaEntitlementStore();
 }
 
-export async function grantEntitlement(change: EntitlementGrant): Promise<void> {
-  await store.grant(change);
+export async function grantEntitlement(change: EntitlementGrant): Promise<EntitlementOutcome> {
+  return store.grant(change);
 }
 
-export async function revokeEntitlement(change: EntitlementRevocation): Promise<void> {
-  await store.revoke(change);
+export async function revokeEntitlement(change: EntitlementRevocation): Promise<EntitlementOutcome> {
+  return store.revoke(change);
+}
+
+export async function refundEntitlement(change: EntitlementRefund): Promise<string | null> {
+  return store.refund(change);
+}
+
+/** The family whose opaque store account id a purchase carries, for a purchase we have no row for yet. */
+export async function findFamilyByStoreAccountId(storeAccountId: string): Promise<string | null> {
+  return store.findFamilyByAccountId(storeAccountId);
 }
 
 export async function findFamilyForPurchase(source: EntitlementSource, storeRef: string): Promise<string | null> {
@@ -163,7 +349,7 @@ export async function storeAccountIdFor(familyId: string): Promise<string> {
   return store.storeAccountId(familyId);
 }
 
-/** Only the server computes this. Grace/hold follow the store only until the lost-push ceiling. */
+/** Only the server computes this. Grace follows the store only until the lost-push ceiling. */
 export async function entitlement(
   familyId: string,
   now = new Date(),
@@ -171,38 +357,59 @@ export async function entitlement(
 ): Promise<EntitlementResponse> {
   const rows = await prisma.familyPurchase.findMany({ where: { familyId } });
   const eligible = rows.filter((row) => {
-    if (isRevoking(row.status as EntitlementState)) return false;
-    if (!row.expiresAt) {
-      warn({ familyId }, "family_plan_missing_expiry");
-      return false;
+    const cover = coverage(row, now);
+    if (cover === "missing_expiry") warn({ familyId }, "family_plan_missing_expiry");
+    if (cover === "recovery_ceiling") {
+      warn(
+        { familyId, source: row.source as EntitlementSource, storeRefHash: row.storeRefHash },
+        "family_plan_recovery_ceiling",
+      );
     }
-    if (row.status === "grace" || row.status === "on_hold") {
-      const recoveryEndsAt = row.expiresAt.getTime() + STORE_MAX_RECOVERY_DAYS * 24 * 60 * 60 * 1000;
-      if (now.getTime() >= recoveryEndsAt) {
-        warn(
-          { familyId, source: row.source as EntitlementSource, storeRefHash: row.storeRefHash },
-          "family_plan_recovery_ceiling",
-        );
-        return false;
-      }
-      return true;
-    }
-    return row.status === "active" && now < row.expiresAt;
+    return cover === "covers";
   });
   eligible.sort((a, b) =>
     b.expiresAt!.getTime() - a.expiresAt!.getTime() || b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime(),
   );
   const best = eligible[0];
-  if (!best) return { plan: null, until: null, source: null, manage_on: null };
-  const source = best.source as EntitlementSource;
-  return {
-    plan: "family",
-    until: best.expiresAt!.toISOString(),
-    source,
-    manage_on: source === "grant" ? null : source,
-  };
+  if (best) {
+    const source = best.source as EntitlementSource;
+    return {
+      plan: "family",
+      status: best.status as GrantingState,
+      until: best.expiresAt!.toISOString(),
+      auto_renews: best.autoRenews,
+      source,
+      manage_on: source === "grant" ? null : source,
+    };
+  }
+  // No plan, but the family can fix a payment or resume in the store: say which store, so the app can send
+  // the owner there instead of offering a second purchase.
+  const suspended = rows
+    .filter((row) => isSuspended(row.status as EntitlementState))
+    .sort((a, b) => b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime())[0];
+  if (suspended) {
+    const source = suspended.source as EntitlementSource;
+    return {
+      plan: null,
+      status: suspended.status as SuspendedState,
+      until: null,
+      auto_renews: suspended.autoRenews,
+      source,
+      manage_on: source === "grant" ? null : source,
+    };
+  }
+  const paidBefore = rows.some((row) => row.source !== "grant" && row.status !== "abandoned");
+  return { plan: null, status: paidBefore ? "ended" : "none", until: null, auto_renews: false, source: null, manage_on: null };
+}
+
+export function isGranting(state: EntitlementState): state is GrantingState {
+  return state === "active" || state === "grace";
+}
+
+export function isSuspended(state: EntitlementState): state is SuspendedState {
+  return state === "pending" || state === "on_hold" || state === "paused";
 }
 
 export function isRevoking(state: EntitlementState): state is RevokingState {
-  return state === "revoked" || state === "expired" || state === "refunded";
+  return !isGranting(state) && !isSuspended(state);
 }

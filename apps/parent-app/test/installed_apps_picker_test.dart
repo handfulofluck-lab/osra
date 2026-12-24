@@ -209,7 +209,7 @@ void main() {
     expect(tester.widget<ListTile>(game).enabled, isFalse);
     expect(tester.widget<Checkbox>(checkbox('com.example.game')).onChanged, isNull);
     // The rule state is the subtitle the parent reads: a 60-minute daily limit in this fixture.
-    expect(find.text('Daily limit: 60 min'), findsOneWidget);
+    expect(find.text('Daily limit: 1 hour'), findsOneWidget);
 
     await tester.tap(game);
     await tester.pumpAndSettle();
@@ -217,10 +217,14 @@ void main() {
 
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
+    // #1221: nothing was added, so the form is unchanged and there is nothing to save.
+    expect(
+      tester.widget<FilledButton>(find.byKey(const ValueKey('rules-save-button'))).onPressed,
+      isNull,
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    final patch = api.calls('PATCH', '/v1/rules/child-1').single.body;
-    expect(patch.containsKey('appRules'), isFalse);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
   });
 
   testWidgets('an empty inventory says so and points at the next check-in', (tester) async {

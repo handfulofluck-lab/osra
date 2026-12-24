@@ -121,6 +121,14 @@ describeDatabase("demo seed and cleanup against real Postgres", () => {
     expect(await sql("SELECT count(*) FROM \"Child\" WHERE \"displayName\" = 'Alex'")).toBe("1");
   }, 60_000);
 
+  it("seeds fresh social provenance and preserves an existing origin on reseed", async () => {
+    await seed();
+    expect(await sql(`SELECT "socialMonitoringOrigin" FROM "RuleSet" r JOIN "Child" c ON c.id = r."childId" WHERE c."displayName" = 'Alex'`)).toBe("seeded");
+    await sql(`UPDATE "RuleSet" SET "socialMonitoringOrigin" = 'submitted' WHERE "childId" IN (SELECT id FROM "Child" WHERE "displayName" = 'Alex')`);
+    await seed();
+    expect(await sql(`SELECT "socialMonitoringOrigin" FROM "RuleSet" r JOIN "Child" c ON c.id = r."childId" WHERE c."displayName" = 'Alex'`)).toBe("submitted");
+  }, 60_000);
+
   it("refuses apply without exactly one current demo parent", async () => {
     await family("demo-family", "Demo Family");
     await parent("legacy-parent", "demo-family", LEGACY_DEMO_EMAIL);
@@ -168,6 +176,8 @@ describeDatabase("demo seed and cleanup against real Postgres", () => {
   it("uses timezone-aware columns for every entitlement timestamp", async () => {
     expect(await sql(`SELECT column_name || '|' || data_type FROM information_schema.columns
       WHERE table_name = 'family_purchases'
+        -- Only the fixture schema: other database suites migrate their own copies (e.g. device_cmd_1237).
+        AND table_schema = current_schema()
         AND column_name IN ('expires_at', 'last_verified_at', 'created_at', 'ended_at') ORDER BY column_name`))
       .toBe([
         "created_at|timestamp with time zone",

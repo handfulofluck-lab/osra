@@ -14,7 +14,7 @@ import org.junit.Test
 class GrantWireTest {
 
     @Test
-    fun `the ten onboarding grants are the vocabulary, one name each, with nothing invented`() {
+    fun `the onboarding grants are the vocabulary, one name each, with nothing invented`() {
         val names = OnboardingPolicy.Grant.entries.map { GrantWire.name(it) }
         assertEquals("no two grants share a wire name", names.size, names.toSet().size)
         assertEquals(

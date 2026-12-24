@@ -103,8 +103,12 @@ jobs:
               osra-api:ci sh scripts/migrate-and-seed.sh
           done
           echo "==> boot"
+          # #1319 Task 6: the scenario run below signs a parent up, and since ADR-0051 that parent must verify
+          # their email before the family is usable. This container is the CI stand-in for staging, so it arms
+          # the staging fixture the same way staging does; both variables are FORBIDDEN in production.
           docker run -d --name api --network host \
             -e NODE_ENV=production -e CORS_ALLOW_ANY_ORIGIN=1 -e PORT=3000 \
+            -e OSRA_DEPLOYMENT_SCOPE=staging -e STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED=true \
             -e DATABASE_URL="$DB" -e REDIS_URL=redis://127.0.0.1:6379 \
             -e JWT_SECRET="$(openssl rand -hex 32)" -e VAULT_KEY="$(openssl rand -base64 32)" \
             osra-api:ci

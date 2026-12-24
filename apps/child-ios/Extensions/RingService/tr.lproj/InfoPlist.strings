@@ -1,0 +1,2 @@
+/* #760 / #1148: Bu uzantıyı Türkçe (tr) yerelleştirilmiş olarak işaretler; çaldırma bildirimi telefonun dilini izler. */
+"NSAlarmKitUsageDescription" = "OSRA Kids, ebeveynin çaldırdığında bu telefonu Sessiz modda, Odak modunda veya ses kısıkken bile yüksek sesle çaldırır.";

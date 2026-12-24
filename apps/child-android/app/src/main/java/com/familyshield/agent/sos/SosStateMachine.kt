@@ -33,6 +33,12 @@ class SosStateMachine(private val countdownMs: Long = DEFAULT_COUNTDOWN_MS) {
         return state
     }
 
+    /** A fresh user intent re-arms the single-task screen without reusing the previous result. */
+    fun restart(nowMs: Long): State {
+        reset()
+        return start(nowMs)
+    }
+
     /** Advances the countdown to [nowMs]; transitions to Fired at (or past) the deadline. */
     fun tick(nowMs: Long): State {
         val s = state

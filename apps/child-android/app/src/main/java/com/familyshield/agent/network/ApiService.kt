@@ -6,8 +6,13 @@ import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.network.dto.InstalledAppsDto
 import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.network.dto.ProtectionRemovedDto
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.network.dto.SearchEventDto
+import com.familyshield.agent.network.dto.SuggestiveSiteVisitDto
+import com.familyshield.agent.network.dto.SocialContextUploadDto
+import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanDto
@@ -39,6 +44,9 @@ interface ApiService {
     @POST("v1/devices/{id}/telemetry")
     suspend fun postTelemetry(@Path("id") deviceId: String, @Body telemetry: TelemetryDto)
 
+    @POST("v1/devices/{id}/suggestive-site-visit")
+    suspend fun postSuggestiveSiteVisit(@Path("id") deviceId: String, @Body visit: SuggestiveSiteVisitDto)
+
     /**
      * Roadmap 3.4: replaces this device's installed-launchable-app inventory. Device JWT, self-scoped
      * by the server (`requireOwnDevice`); a replace, not a merge, so uninstalled apps disappear.
@@ -59,6 +67,19 @@ interface ApiService {
      */
     @POST("v1/devices/{id}/push-token")
     suspend fun postPushToken(@Path("id") deviceId: String, @Body body: PushTokenDto)
+
+    /**
+     * Reports a PIN-authorized protection removal (`POST /v1/devices/:id/protection-removed`, #1419).
+     *
+     * Device-authenticated via [DeviceAuthInterceptor] (same auth as [postTelemetry] / [postPushToken]);
+     * server contract in PR #1422 expects `{ "reason": "parent_pin", "at": <ISO-8601 UTC> }` and
+     * answers `204`.
+     */
+    @POST("v1/devices/{id}/protection-removed")
+    suspend fun postProtectionRemoved(
+        @Path("id") deviceId: String,
+        @Body body: ProtectionRemovedDto,
+    )
 
     /**
      * Drains pending parent commands (FCM-free polling fallback, §14.2).
@@ -111,9 +132,20 @@ interface ApiService {
     @POST("v1/social/scan")
     suspend fun postSocialScanBatch(@Body batch: SocialScanBatchDto): SocialScanBatchResultDto
 
+    /** #1305 item 7 (ADR-0051): uploads receipt-authorized 3-before / 3-after context (HMAC-signed). */
+    @POST("v1/social/context")
+    suspend fun postSocialContext(@Body body: SocialContextUploadDto): SocialContextUploadResultDto
+
     /** Uploads a batch of call/SMS (Feature #6) or app_usage live-activity (Feature #29) events (device JWT). */
     @POST("v1/devices/{id}/activity")
     suspend fun postActivityEvents(@Path("id") deviceId: String, @Body batch: ActivityEventBatchDto)
+
+    /**
+     * #1305 item 4: one search the child made (YouTube app field or a YouTube results address). HMAC-signed by
+     * SignatureInterceptor; the server scores it, stores it as `search:<engine>` and alerts on a concerning one.
+     */
+    @POST("v1/content/search-event")
+    suspend fun postSearchEvent(@Body event: SearchEventDto): retrofit2.Response<okhttp3.ResponseBody>
 }
 
 /** `ack=1` on the command poll: this build acks every command it is given (issue #231). */

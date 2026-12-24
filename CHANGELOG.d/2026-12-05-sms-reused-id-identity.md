@@ -1,0 +1,2 @@
+### Fixed
+- **Child Android (`full` flavor):** include provider-side `Telephony.Sms.THREAD_ID` and `Telephony.Sms.DATE` discriminators in `CommsSmsScanPolicy.occurrenceId` so a new SMS that reuses a deleted `_id` with the exact same sender and body produces a distinct occurrence ID and is admitted once to both Insights and AI scanning instead of being dropped as a duplicate, while keeping `OUTBOX -> SENT` transitions and crash retries deduplicated so alerts never fire twice (Refs #1505, R-1457-1; verified via hosted `child-android` Full & Play unit tests).

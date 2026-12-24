@@ -230,7 +230,7 @@ public enum AgentRuntime {
     /// One rule sync through the shared `RuleSyncer`. `enforce: false`: the rules are stored for the steps that
     /// will enforce them, and no "applied" version is recorded or reported.
     static func syncRules(log: (String) -> Void) async -> (outcome: RuleSyncer.Outcome, summary: AgentLoop.Sync) {
-        let outcome = await RuleSyncer.syncNow(enforce: false)
+        let outcome = await RuleSyncer.syncNow(enforce: false, refreshHelplines: false)
         switch outcome {
         case .synced(let rules):
             MacAgentState.setRulesVersion(rules.effectiveRulesVersion)

@@ -117,6 +117,16 @@ public sealed class BlocklistCategoryDto
     [JsonPropertyName("appsWindows")] public List<string>? AppsWindows { get; set; }
 }
 
+/// <summary>#1811: alert-only helpline entry from GET /v1/blocklists (never blocked).</summary>
+public sealed class HelplineEntryDto
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("topic")] public string? Topic { get; set; }
+    [JsonPropertyName("domains")] public List<string>? Domains { get; set; }
+    [JsonPropertyName("paths")] public List<string>? Paths { get; set; }
+}
+
 /// <summary>Wire shape of GET /v1/blocklists (BlocklistPack, see packages/shared-types world-class.ts).</summary>
 public sealed class BlocklistPackDto
 {
@@ -128,13 +138,22 @@ public sealed class BlocklistPackDto
 
     /// <summary>Per-category domain and app lists.</summary>
     [JsonPropertyName("categories")] public List<BlocklistCategoryDto>? Categories { get; set; }
+
+    /// <summary>#1811: alert-only helplines (never blocked; raise one deduped alert per service/day).</summary>
+    [JsonPropertyName("helplines")] public List<HelplineEntryDto>? Helplines { get; set; }
 }
 
 /// <summary>A pending device command polled from GET /v1/devices/:id/commands.</summary>
 public sealed class DeviceCommandDto
 {
+    /// <summary>Server command ID for the application receipt.</summary>
+    [JsonPropertyName("id")] public string? Id { get; set; }
+
     /// <summary>Command type: lock|unlock|ring|sos_clear|rules_updated.</summary>
     [JsonPropertyName("type")] public string? Type { get; set; }
+
+    /// <summary>When the server queued the command.</summary>
+    [JsonPropertyName("ts")] public DateTimeOffset? IssuedAt { get; set; }
 
     /// <summary>Optional command payload; contents are command-specific.</summary>
     [JsonPropertyName("payload")] public JsonElement? Payload { get; set; }
@@ -163,6 +182,11 @@ public sealed class AlertDto
 
     /// <summary>Free-form metadata.</summary>
     [JsonPropertyName("metadata")] public Dictionary<string, object>? Metadata { get; set; }
+
+    /// <summary>Optional producer idempotency key (#225 / #1811). Omitted when null so non-deduped alerts never send `"dedupeKey": null`.</summary>
+    [JsonPropertyName("dedupeKey")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DedupeKey { get; set; }
 }
 
 /// <summary>One buffered URL log row.</summary>
@@ -197,20 +221,84 @@ public sealed class AppUsageEntryDto
     [JsonPropertyName("minutes")] public int Minutes { get; set; }
 }
 
+/// <summary>Wire shape of one per-app usage entry inside POST /v1/devices/:id/telemetry (#1729).</summary>
+public sealed class TelemetryAppUsageDto
+{
+    /// <summary>Normalized process/package identifier.</summary>
+    [JsonPropertyName("packageId")] public string PackageId { get; set; } = "";
+
+    /// <summary>Whole minutes in this window/batch.</summary>
+    [JsonPropertyName("minutes")] public int Minutes { get; set; }
+}
+
+/// <summary>One dated, midnight-split usage window in POST /v1/devices/:id/telemetry (#1729).</summary>
+public sealed class UsageWindowDto
+{
+    /// <summary>Deterministic window identifier (`windows:&lt;startMs&gt;-&lt;endMs&gt;`).</summary>
+    [JsonPropertyName("windowId")] public string WindowId { get; set; } = "";
+
+    /// <summary>ISO-8601 UTC window start timestamp (strictly before <see cref="EndedAt"/>).</summary>
+    [JsonPropertyName("startedAt")] public string StartedAt { get; set; } = "";
+
+    /// <summary>ISO-8601 UTC window end timestamp.</summary>
+    [JsonPropertyName("endedAt")] public string EndedAt { get; set; } = "";
+
+    /// <summary>Child device local calendar date (`yyyy-MM-dd`) for this window.</summary>
+    [JsonPropertyName("childLocalDate")] public string ChildLocalDate { get; set; } = "";
+
+    /// <summary>Whole screen-time minutes in this window (0..1440).</summary>
+    [JsonPropertyName("totalMinutes")] public int TotalMinutes { get; set; }
+
+    /// <summary>Per-app minute breakdown in this window.</summary>
+    [JsonPropertyName("appUsage")] public List<TelemetryAppUsageDto> AppUsage { get; set; } = [];
+}
+
 /// <summary>Telemetry batch POSTed to /v1/devices/:id/telemetry.</summary>
 public sealed class TelemetryBatchDto
 {
-    /// <summary>Buffered URL log rows.</summary>
-    [JsonPropertyName("urls")] public List<UrlLogEntryDto> Urls { get; set; } = [];
+    /// <summary>Buffered URL log rows (posted to /activity; not serialized onto /telemetry).</summary>
+    [JsonIgnore] public List<UrlLogEntryDto> Urls { get; set; } = [];
 
-    /// <summary>Buffered per-app usage rows.</summary>
-    [JsonPropertyName("appUsage")] public List<AppUsageEntryDto> AppUsage { get; set; } = [];
+    /// <summary>Buffered local per-app usage rows (posted to /activity; not serialized onto /telemetry).</summary>
+    [JsonIgnore] public List<AppUsageEntryDto> AppUsage { get; set; } = [];
 
     /// <summary>Current battery percentage (100 on desktops without a battery); doubles as a heartbeat.</summary>
-    [JsonPropertyName("batteryPct")] public int? BatteryPct { get; set; }
+    [JsonPropertyName("batteryPct")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? BatteryPct { get; set; }
+
+    /// <summary>The latest tray-computed capability report, omitted until the tray supplies one.</summary>
+    [JsonPropertyName("capabilities")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Capabilities { get; set; }
+
+    /// <summary>Child device's local calendar date at send time (`yyyy-MM-dd`, #1729).</summary>
+    [JsonPropertyName("childLocalDate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChildLocalDate { get; set; }
+
+    /// <summary>The OS version as this machine reads it now (ADR-0060 decision 7, #1686); the server cleans it.</summary>
+    [JsonPropertyName("osVersion")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OsVersion { get; set; }
+
+    /// <summary>Midnight-split dated usage windows for /telemetry (#1729).</summary>
+    [JsonPropertyName("usageWindows")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<UsageWindowDto>? UsageWindows { get; set; }
+
+    /// <summary>Dual-sent legacy total minutes (ignored by #1729-aware APIs when <see cref="UsageWindows"/> is non-empty).</summary>
+    [JsonPropertyName("totalMinutes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TotalMinutes { get; set; }
+
+    /// <summary>Dual-sent legacy per-app usage matching the API `TelemetrySchema` (`{ packageId, minutes }[]`).</summary>
+    [JsonPropertyName("appUsage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<TelemetryAppUsageDto>? WireAppUsage { get; set; }
 
     /// <summary>True when there is anything to upload.</summary>
-    [JsonIgnore] public bool HasAny => Urls.Count > 0 || AppUsage.Count > 0;
+    [JsonIgnore] public bool HasAny => Urls.Count > 0 || AppUsage.Count > 0 || (UsageWindows?.Count ?? 0) > 0;
 
     /// <summary>
     /// Local upload cursor: the highest url_log row id included in this batch. Passed back to
@@ -283,6 +371,9 @@ public sealed class RoutineSnapshot
 /// <summary>Normalized rule set the agent enforces locally.</summary>
 public sealed class RuleSetSnapshot
 {
+    /// <summary>#1577: a 24-hour (1440 min) limit or effective allowance means no daily cap.</summary>
+    public const int NoDailyLimitMinutes = 1440;
+
     /// <summary>Daily screen-time budget in minutes.</summary>
     public int DailyLimitMinutes { get; init; }
 

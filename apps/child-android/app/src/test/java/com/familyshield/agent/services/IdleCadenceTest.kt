@@ -236,4 +236,19 @@ class IdleCadenceTest {
     fun `with LocationService off the periodic worker is the poll and runs`() {
         assertTrue(IdleCadence.workerShouldPoll(locationServiceRunning = false, wake = false))
     }
+
+    @Test
+    fun `revocation pending confirms inside the stale window without changing other cadence`() {
+        // Mutant: ignore revocationPending and the 600 s server poll lets the first answer expire.
+        assertEquals(65_000L, IdleCadence.effectivePollMs(10 * minute, interactive = false, revocationPending = true))
+        assertEquals(60_000L, IdleCadence.effectivePollMs(10 * minute, interactive = true, revocationPending = true))
+        assertEquals(10_000L, IdleCadence.effectivePollMs(10 * minute, interactive = false, restricted = true, revocationPending = true))
+        assertEquals(10 * minute, IdleCadence.effectivePollMs(10 * minute, interactive = false, revocationPending = false))
+
+        val last = 1_000_000L
+        assertTrue(IdleCadence.pollDue(last, last + 61_000L, 10 * minute, interactive = true, revocationPending = true))
+        assertFalse(IdleCadence.pollDue(last, last + 64_000L, 10 * minute, interactive = false, revocationPending = true))
+        assertTrue(IdleCadence.pollDue(last, last + 65_000L, 10 * minute, interactive = false, revocationPending = true))
+        assertTrue(65_000L < com.familyshield.agent.network.UnlinkPolicy.DEFAULT_STALE_MS)
+    }
 }

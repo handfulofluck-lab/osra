@@ -12,6 +12,9 @@ vi.mock("ioredis", async () => {
   const { MockRedis } = await import("./helpers.js");
   return { Redis: MockRedis };
 });
+vi.mock("argon2", () => ({
+  default: { verify: vi.fn(async () => true), hash: vi.fn(async () => "argon2$stub") },
+}));
 
 const FAMILY = { id: "fam-1", region: "US" };
 const CHILD_ID = "child-1";
@@ -87,6 +90,77 @@ describe("family routes", () => {
     expect(res.statusCode).toBe(428);
     expect(res.json().error).toBe("consent_jurisdiction_mismatch");
     expect(prismaMock.child.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("#1305 F2: records checkbox_attestation when the parent ticks the guardian box (201)", async () => {
+    // Mutant: drop `checkbox_attestation` from CONSENT_METHODS and this answers 400 instead of 201.
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.child.create.mockResolvedValue({ id: "child-inline", displayName: "Sam" });
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-inline", method: "checkbox_attestation" });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/family/children",
+      headers: authHeader(app),
+      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox_attestation", jurisdiction: "US" } },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ method: "checkbox_attestation", jurisdiction: "US" }) }),
+    );
+    await app.close();
+  });
+
+  it("#1305 F2: the four older methods stay accepted for apps already in the field", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.child.create.mockResolvedValue({ id: "child-inline", displayName: "Sam" });
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-inline" });
+    for (const method of ["sms_plus", "kba", "face_match", "credit_card"]) {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/family/children",
+        headers: authHeader(app),
+        payload: { displayName: "Sam", birthYear: 2014, consent: { method, jurisdiction: "US" } },
+      });
+      expect(res.statusCode, method).toBe(201);
+    }
+    await app.close();
+  });
+
+  it("#1305 F2: an unknown inline method is still refused and creates no child (400)", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/family/children",
+      headers: authHeader(app),
+      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox", jurisdiction: "US" } },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(prismaMock.child.create).not.toHaveBeenCalled();
+    expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("#1305 F2: re-granting consent for an existing child accepts checkbox_attestation (201)", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-2", method: "checkbox_attestation", jurisdiction: "US" });
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/v1/family/children/${CHILD_ID}/consent`,
+      headers: authHeader(app),
+      payload: { method: "checkbox_attestation", jurisdiction: "US" },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ method: "checkbox_attestation" }) }),
+    );
     await app.close();
   });
 
@@ -303,7 +377,19 @@ describe("family routes", () => {
 
   it("deletes a child with a full GDPR erasure cascade", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
-    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1", displayName: "Alex" });
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1",
+      familyId: "fam-1",
+      email: "owner@example.com",
+      displayName: "Owner",
+      role: "owner",
+      permissions: [],
+      passwordHash: "hash",
+      mfaEnabled: false,
+      mfaSecret: null,
+    });
+    prismaMock.parent.findMany.mockResolvedValue([]);
     prismaMock.child.delete.mockResolvedValue({ id: CHILD_ID });
     prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }, { id: "dev-2" }]);
     prismaMock.childInternetOperation.deleteMany.mockResolvedValue({ count: 1 });
@@ -315,6 +401,7 @@ describe("family routes", () => {
       method: "DELETE",
       url: `/v1/family/children/${CHILD_ID}`,
       headers: authHeader(app),
+      payload: { password: "CorrectPassword!" },
     });
     expect(res.statusCode).toBe(200);
     const cascade = { where: { childId: CHILD_ID } };
@@ -654,6 +741,39 @@ describe("family routes", () => {
     expect(body.children[0].screenTimeTodayMinutes).toBe(45);
     await app.close();
   });
+
+  it("#1837: GET /me strips internal usageLocalStartDay and usageCutoverAt from both child collections", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue({
+      id: FAMILY.id,
+      name: "Demo",
+      region: "US",
+      timezone: "America/Los_Angeles",
+      timezoneSource: "parent",
+      parents: [{ id: "parent-1", email: "demo@osratech.com" }],
+      children: [
+        {
+          id: CHILD_ID,
+          displayName: "Alex",
+          usageLocalStartDay: new Date("2026-12-13T00:00:00.000Z"),
+          usageCutoverAt: new Date("2026-12-13T08:00:00.000Z"),
+          devices: [],
+          consents: [],
+        },
+      ],
+    });
+    prismaMock.appUsageLocalDaily.findMany.mockResolvedValue([]);
+
+    // Mutant: omitting usageCutoverAt from the destructuring in GET /v1/family/me leaks it in both collections.
+    const res = await app.inject({ method: "GET", url: "/v1/family/me", headers: authHeader(app) });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect("usageLocalStartDay" in body.children[0]).toBe(false);
+    expect("usageCutoverAt" in body.children[0]).toBe(false);
+    expect("usageLocalStartDay" in body.family.children[0]).toBe(false);
+    expect("usageCutoverAt" in body.family.children[0]).toBe(false);
+    await app.close();
+  });
 });
 
 
@@ -674,13 +794,13 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
-      plan: "family", until: "2027-01-01T00:00:00.000Z", source: "google_play", manage_on: "google_play",
+      plan: "family", status: "active", auto_renews: true, until: "2027-01-01T00:00:00.000Z", source: "google_play", manage_on: "google_play",
       store_account_id: "b".repeat(32),
     });
     await app.close();
   });
 
-  it("gives a guardian the four plan fields and never the store account id", async () => {
+  it("gives a guardian the plan fields and never the store account id", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
     prismaMock.parent.findUnique.mockResolvedValue({
       id: "parent-1", familyId: "fam-1", role: "guardian", permissions: [], email: "guardian@example.com",
@@ -688,7 +808,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([]);
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ plan: null, until: null, source: null, manage_on: null });
+    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null });
     expect(prismaMock.family.updateMany).not.toHaveBeenCalled();
     await app.close();
   });

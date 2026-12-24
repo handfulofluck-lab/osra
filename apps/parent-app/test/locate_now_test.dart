@@ -1,10 +1,15 @@
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
@@ -153,5 +158,102 @@ void main() {
     expect(latestReads(), before,
         reason: 'queueing the command cannot have produced a new fix, so asking for one is a wasted read; '
             'the position arrives on the location message from /v1/ws');
+  });
+
+  /// #1529: dragging the map pauses follow (`_following = false`). Pressing "Locate now" must turn
+  /// follow back on so the map re-centres on the last known fix immediately and follows the fresh
+  /// ping when it arrives.
+  ///
+  /// Mutants:
+  /// 1. Omit incrementing `_followRequest` on "Locate now" in `_LocationTab` → camera stays dragged
+  ///    away after tapping "Locate now", `recentreMap` stays visible, and the fresh ping does not re-centre.
+  /// 2. Call `_recentre()` on `followRequest` change without setting `_following = true` → camera
+  ///    snaps to the old fix but ignores the fresh ping when it arrives.
+  testWidgets(
+      'Locate now re-centres a dragged map at once and follows the fresh fix (#1529)',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 5, 11, 0);
+    var currentPing = LocationPing(
+      deviceId: 'dev-1',
+      lat: 25.1124,
+      lng: 55.1980,
+      accuracyM: 18,
+      timestamp: now,
+    );
+    final freshPing = LocationPing(
+      deviceId: 'dev-1',
+      lat: 25.2048,
+      lng: 55.2708,
+      accuracyM: 18,
+      timestamp: now.add(const Duration(minutes: 1)),
+    );
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/location/child-1/latest': (_) => {
+            'latest': {
+              'deviceId': currentPing.deviceId,
+              'lat': currentPing.lat,
+              'lng': currentPing.lng,
+              'accuracyM': currentPing.accuracyM,
+              'timestamp': currentPing.timestamp!.toIso8601String(),
+            },
+          },
+      'POST $deviceCommandPath': (_) => {'status': 'pending'},
+    });
+    final container = ProviderContainer(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        placemarkLookupProvider.overrideWithValue(
+          (_, __, ___) async => const [Placemark(locality: 'Dubai')],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: localizedTestApp(const ChildDetailScreen(childId: 'child-1')),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Location'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    MapCamera camera() =>
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!.camera;
+    expect(camera().center.latitude, closeTo(currentPing.lat, 1e-6));
+    expect(find.byKey(const ValueKey('recentreMap')), findsNothing);
+
+    // Drag the map away so follow pauses.
+    await tester.drag(find.byType(FlutterMap), const Offset(120, 80));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('recentreMap')), findsOneWidget);
+    expect(camera().center.latitude, isNot(closeTo(currentPing.lat, 1e-3)));
+
+    // Tap "Locate now": map re-centres immediately on the last fix and re-enables follow.
+    final locate = find.byKey(const ValueKey('locateNow-dev-1'));
+    await tester.ensureVisible(locate);
+    await tester.tap(locate);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(camera().center.latitude, closeTo(currentPing.lat, 1e-6),
+        reason: 'Locate now must re-centre on the last fix immediately');
+    expect(camera().center.longitude, closeTo(currentPing.lng, 1e-6));
+    expect(find.byKey(const ValueKey('recentreMap')), findsNothing,
+        reason: 'Locate now must turn follow back on');
+
+    // A fresh ping arrives (as /v1/ws invalidates locationProvider): map follows it.
+    currentPing = freshPing;
+    container.invalidate(locationProvider('child-1'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(camera().center.latitude, closeTo(freshPing.lat, 1e-6),
+        reason: 'after Locate now, the map must follow the fresh fix when it arrives');
+    expect(camera().center.longitude, closeTo(freshPing.lng, 1e-6));
+
+    // Dispose container before the fake-async pending-timer check runs (placeNameProvider caches for 1h).
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
   });
 }
