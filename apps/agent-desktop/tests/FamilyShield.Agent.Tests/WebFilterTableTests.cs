@@ -196,11 +196,13 @@ public sealed class WebFilterTableTests
     }
 
     /// <summary>Windows picks a port that is free for UDP. The same number can be taken for TCP; then the next one is tried.</summary>
-    private static DnsResolver StartOnAFreePort()
+    private static DnsResolver StartOnAFreePort(
+        Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
     {
         for (var attempt = 1; ; attempt++)
         {
-            var resolver = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, port: 0);
+            var resolver = new DnsResolver(() => Table(), () => [IPAddress.Parse("192.0.2.1")], (_, _) => { },
+                NullLogger.Instance, port: 0, exchange);
             try
             {
                 resolver.Start(); // closes its sockets itself when it cannot start
@@ -234,5 +236,95 @@ public sealed class WebFilterTableTests
         Assert.ThrowsAny<SocketException>(second.Start);
         resolver.Dispose();
         Assert.False(resolver.Probe(TimeSpan.FromMilliseconds(300)));
+    }
+
+    private static async Task<byte[]?> AskOverUdp(DnsResolver resolver, string name, int milliseconds = 2000)
+    {
+        using var udp = new UdpClient();
+        udp.Connect(IPAddress.Loopback, resolver.BoundPort);
+        await udp.SendAsync(DnsMessage.Query(9, name, DnsMessage.TypeA));
+        using var timeout = new CancellationTokenSource(milliseconds);
+        try
+        {
+            return (await udp.ReceiveAsync(timeout.Token)).Buffer;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // Mutants: let the resolver's own check, or a name that is decided here, wait for a place; queue questions without
+    // end; keep a place after the answer; give OSRA's own server no place of its own.
+    [Fact]
+    public async Task QuestionsThatNobodyAnswersDoNotStopTheFilter()
+    {
+        var answer = new TaskCompletionSource();
+        var waiting = 0;
+        using var resolver = StartOnAFreePort(async (query, _, _, _) =>
+        {
+            Interlocked.Increment(ref waiting);
+            await answer.Task;
+            return AnswerFor(query, Real);
+        });
+        using var flood = new UdpClient();
+        flood.Connect(IPAddress.Loopback, resolver.BoundPort);
+        for (var i = 0; i < 400; i++) await flood.SendAsync(DnsMessage.Query(i, $"slow{i}.example", DnsMessage.TypeA));
+        Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
+        Assert.Equal(256, waiting);
+        Assert.Equal(new byte[4], Assert.Single(DnsMessage.Addresses((await AskOverUdp(resolver, "bad.example"))!, DnsMessage.TypeA)));
+        Assert.Null(await AskOverUdp(resolver, "api.osratech.com", 300)); // it waits for the server, as the count shows
+        Assert.Equal(257, waiting);
+
+        answer.SetResult();
+        byte[]? open = null;
+        for (var i = 0; i < 10 && open is null; i++) open = await AskOverUdp(resolver, "other.example", 500);
+        Assert.NotNull(open);
+    }
+
+    // Mutants: no limit of its own for TCP; keep a refused connection waiting.
+    [Fact]
+    public async Task ManyOpenConnectionsDoNotStopTheFilter()
+    {
+        using var resolver = StartOnAFreePort((_, _, _, _) => Task.FromResult<byte[]?>(null));
+        var clients = new List<TcpClient>();
+        try
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                var client = new TcpClient();
+                clients.Add(client);
+                await client.ConnectAsync(IPAddress.Loopback, resolver.BoundPort);
+            }
+            Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
+            Assert.NotNull(await AskOverUdp(resolver, "bad.example"));
+            Assert.NotNull(await AskOverUdp(resolver, "other.example"));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                Assert.Equal(0, await clients[^1].GetStream().ReadAsync(new byte[1], timeout.Token));
+            }
+            catch (IOException)
+            {
+                // Closed with a reset: refused as well.
+            }
+        }
+        finally
+        {
+            foreach (var client in clients) client.Dispose();
+        }
+    }
+
+    // Mutant: a buffer smaller than the largest message, so that each one is an error and a pause of 50 ms.
+    [Fact]
+    public async Task OversizedMessagesDoNotSlowTheFilterDown()
+    {
+        using var resolver = StartOnAFreePort();
+        using var flood = new UdpClient();
+        flood.Connect(IPAddress.Loopback, resolver.BoundPort);
+        for (var i = 0; i < 100; i++) await flood.SendAsync(new byte[9000]);
+        Assert.True(resolver.Probe(TimeSpan.FromSeconds(1)));
+        Assert.NotNull(await AskOverUdp(resolver, "bad.example", 500));
     }
 }

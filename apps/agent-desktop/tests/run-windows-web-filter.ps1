@@ -113,6 +113,28 @@ function Invoke-AsChild([string]$Command, [string]$Name) {
     return [string](Get-Content "$LogDir\$Name.out.txt" -Raw)
 }
 
+# Keeps the filter busy from the child's account for a minute and returns the counts.
+function Invoke-Flood([string]$Kind) {
+    $process = Start-AsChild "$share\probe\WebFilterProbe.exe" @('flood', $Kind, '60', $blocked, $outside) "flood-$Kind"
+    if (-not $process.WaitForExit(120000)) { throw "The $Kind flood did not finish" }
+    $line = [string](Get-Content "$LogDir\flood-$Kind.out.txt" -Raw)
+    Write-Host "Flood ${Kind}: $line"
+    $counts = @{}
+    foreach ($match in [regex]::Matches($line, '(\w+)=(\d+)')) { $counts[$match.Groups[1].Value] = [long]$match.Groups[2].Value }
+    if ($counts.Count -ne 7) { throw "The $Kind flood gave no counts: $(Get-Content "$LogDir\flood-$Kind.err.txt" -Raw)" }
+    return $counts
+}
+
+# --- The first filter's certificate, as Windows stores it in an account ---
+function New-StoredCertificate([switch]$WithPrivateKey) {
+    $rsa = [Security.Cryptography.RSA]::Create(2048)
+    $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=OSRA Test Root', $rsa,
+        [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(1))
+    $data = if ($WithPrivateKey) { $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx) } else { $certificate.RawData }
+    return , [byte[]]([BitConverter]::GetBytes(32) + [BitConverter]::GetBytes(1) + [BitConverter]::GetBytes($data.Length) + $data)
+}
+
 # --- Browsers, driven over WebDriver. Each user has set the browser's own encrypted DNS to "always". ---
 $dohServer = 'https://1.1.1.1/dns-query'
 $browsers = @(
@@ -253,6 +275,21 @@ try {
     Assert-Ok "the old filter's proxy is gone from the child's account ($took s)" ($took -gt 0)
     Assert-Ok "a proxy that is not OSRA's stays" ((Get-ItemProperty "HKCU:\$internet").ProxyServer -eq 'proxy.school.example:8080')
 
+    # The clean-up of the first filter's certificate reads entries that the child can write.
+    $roots = 'Software\Microsoft\SystemCertificates\Root\Certificates'
+    $target = 'HKEY_LOCAL_MACHINE\SOFTWARE\OsraLinkTarget'
+    Copy-Item (Split-Path $probe) "$share\probe" -Recurse
+    [Microsoft.Win32.Registry]::SetValue($target, 'Blob', (New-StoredCertificate), [Microsoft.Win32.RegistryValueKind]::Binary)
+    $link = Start-AsChild "$share\probe\WebFilterProbe.exe" @('link', "$roots\AA01", '\Registry\Machine\SOFTWARE\OsraLinkTarget') 'link'
+    if (-not $link.WaitForExit(60000)) { throw 'The link was not made in time' }
+    Assert-Ok "child: a registry link to a key of the computer is made ($([string](Get-Content "$LogDir\link.out.txt" -Raw)))" ((Get-Content "$LogDir\link.out.txt" -Raw) -match 'link=0\s')
+    [Microsoft.Win32.Registry]::SetValue("HKEY_USERS\$childSid\$roots\AA02", 'Blob', (New-StoredCertificate -WithPrivateKey), [Microsoft.Win32.RegistryValueKind]::Binary)
+    [Microsoft.Win32.Registry]::SetValue("HKEY_USERS\$childSid\$roots\AA03", 'Blob', (New-StoredCertificate), [Microsoft.Win32.RegistryValueKind]::Binary)
+    $took = Wait-Until 90 { $null -eq [Microsoft.Win32.Registry]::GetValue("HKEY_USERS\$childSid\$roots\AA03", 'Blob', $null) }
+    Assert-Ok "the old filter's certificate is gone from the child's account ($took s)" ($took -gt 0)
+    Assert-Ok 'a file with a private key in the same place is not taken for it' ($null -ne [Microsoft.Win32.Registry]::GetValue("HKEY_USERS\$childSid\$roots\AA02", 'Blob', $null))
+    Assert-Ok 'the key behind the link is unchanged' ($null -ne [Microsoft.Win32.Registry]::GetValue($target, 'Blob', $null))
+
     foreach ($browser in $browsers) {
         $opened = Open-Browser $browser
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
@@ -265,6 +302,26 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $outside
     $took = Wait-Until 40 { Test-Blocked $blocked }
     Assert-Ok "a changed DNS setting is put right ($took s)" ($took -gt 0)
+
+    # --- 3b. Far too many questions from the child's account. They may slow the internet, never the filter -------
+    # The network's own server doesn't answer now (192.0.2.1 is reserved for examples), so other questions wait.
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '192.0.2.1'
+    Assert-Ok 'the filter is on with a DNS server that does not answer' ((Wait-Until 40 { Test-Blocked $blocked }) -gt 0)
+    $floodStart = Get-Date
+    $serviceBefore = (Get-Service4).ProcessId
+    $counts = Invoke-Flood 'tcp'
+    Assert-Ok 'child: 300 busy connections do not open the blocked site' ($counts.opened -ge 300 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.held -ge 0.9 * $counts.checks -and $counts.checks -ge 20)
+    $counts = Invoke-Flood 'slow'
+    Assert-Ok 'child: hundreds of waiting questions do not open the blocked site' ($counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.held -ge 0.9 * $counts.checks -and $counts.checks -ge 20)
+    Assert-Ok 'and there were more of them than the filter holds' ($counts.sent -gt 5000 -and $counts.answered -lt 0.7 * $counts.sent)
+    $counts = Invoke-Flood 'fast'
+    Assert-Ok 'child: questions without a pause do not open the blocked site' ($counts.sent -gt 100000 -and $counts.leaks -eq 0 -and $counts.wrong -eq 0 -and $counts.checks -ge 20)
+    Assert-Ok 'the filter answers at once afterwards' ((Wait-Until 10 { Test-Blocked $blocked }) -gt 0)
+    Assert-Ok 'the service kept running' ((Get-Service4).ProcessId -eq $serviceBefore)
+    $gaveUp = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $floodStart } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'The web filter cannot run' })
+    Assert-Ok 'the filter never gave up meanwhile' ($gaveUp.Count -eq 0)
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $outside
+    Assert-Ok 'both sites are as before the flood' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
 
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
@@ -289,6 +346,11 @@ try {
     Write-Rules $blocked
     Start-Service $serviceName
     Assert-Ok 'the site is blocked again' ((Wait-Until 60 { Test-Blocked $blocked }) -gt 0)
+    # As many made-up certificate entries as a child could write; the filter must not wait for the clean-up.
+    $many = [Microsoft.Win32.Registry]::Users.CreateSubKey("$childSid\$roots")
+    foreach ($i in 1..20000) { $entry = $many.CreateSubKey("B$i"); $entry.SetValue('Blob', [byte[]](32, 0, 0, 0)); $entry.Dispose() }
+    Assert-Ok '20,000 made-up certificate entries are in place' ($many.SubKeyCount -ge 20000)
+    $many.Dispose()
     & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $opened = Test-Open $open
@@ -296,7 +358,7 @@ try {
     Assert-Ok "after a crash the first name resolves at once ($firstAnswer s)" ($opened -and $firstAnswer -lt 5)
     Assert-Ok 'and OSRA was not running yet' ((Get-Service4).State -ne 'Running')
     $took = Wait-Until 60 { Test-Blocked $blocked }
-    Assert-Ok "Windows starts OSRA again and the filter is back ($took s)" ($took -gt 0)
+    Assert-Ok "Windows starts OSRA again and the filter is back, before any clean-up ($took s)" ($took -gt 0 -and $took -lt 40)
 
     # --- 6. Removal right after a crash ---------------------------------------------------------
     & taskkill.exe /F /PID (Get-Service4).ProcessId | Out-Null
@@ -319,6 +381,7 @@ finally {
     foreach ($process in $started) { if (-not $process.HasExited) { & taskkill.exe /F /T /PID $process.Id 2>&1 | Out-Null } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
     [IO.File]::WriteAllBytes($hostsFile, $hostsBefore)
+    Remove-Item 'HKLM:\SOFTWARE\OsraLinkTarget' -Recurse -ErrorAction SilentlyContinue
     Remove-LocalUser $childName -ErrorAction SilentlyContinue
 }
 if ($failures.Count -gt 0) { throw "The web filter test failed in $($failures.Count) rows:`n$($failures -join "`n")" }

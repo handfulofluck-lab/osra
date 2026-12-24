@@ -37,10 +37,12 @@ internal sealed class FakeRegistry : IMachineRegistry
         [.. _keys.Keys.Where(k => k.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase))
             .Select(k => k[(path.Length + 1)..].Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase)];
 
+    public int SubKeyCount(string path) => SubKeys(path).Count;
+
     public void DeleteKey(string path)
     {
-        foreach (var key in _keys.Keys.Where(k => k.Equals(path, StringComparison.OrdinalIgnoreCase)
-            || k.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase)).ToArray()) _keys.Remove(key);
+        if (SubKeys(path).Count > 0) throw new InvalidOperationException("The key has keys below it");
+        _keys.Remove(path);
     }
 
     public void DeleteKeyIfEmpty(string path)
@@ -159,8 +161,8 @@ internal sealed class FakeFilter
             (_, _) => Server, Computer.FlushCache);
     }
 
-    public WebFilterService Service(LocalRuleStore store, ApiClient api, AgentConfig config) =>
-        new(NullLogger<WebFilterService>.Instance, store, api, config, Controller, () => { });
+    public WebFilterService Service(LocalRuleStore store, ApiClient api, AgentConfig config, Action? clean = null) =>
+        new(NullLogger<WebFilterService>.Instance, store, api, config, Controller, clean ?? (() => { }));
 
     public bool On => Firewall.Active && Computer.Dns().StartsWith("127.0.0.1,", StringComparison.Ordinal);
 

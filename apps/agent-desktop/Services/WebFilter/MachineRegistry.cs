@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace FamilyShield.Agent.Services;
 
@@ -8,11 +10,15 @@ namespace FamilyShield.Agent.Services;
 /// </summary>
 internal interface IMachineRegistry
 {
+    /// <summary>A value in a person's own part of the registry counts as missing when it is larger than any real one.</summary>
     object? Get(string path, string name);
     void Set(string path, string name, object value);
     void Delete(string path, string name);
     IReadOnlyList<string> Names(string path);
     IReadOnlyList<string> SubKeys(string path);
+    int SubKeyCount(string path);
+
+    /// <summary>Removes one key. Throws when it has keys below it.</summary>
     void DeleteKey(string path);
 
     /// <summary>Removes the key when it holds nothing at all.</summary>
@@ -21,9 +27,14 @@ internal interface IMachineRegistry
 
 internal sealed class WindowsMachineRegistry : IMachineRegistry
 {
+    private const int LargestPersonalValue = 64 * 1024;
+
     public object? Get(string path, string name)
     {
         using var key = Open(path, writable: false);
+        var size = 0;
+        if (key is not null && path.StartsWith(@"HKU\", StringComparison.Ordinal)
+            && RegQueryValueExW(key.Handle, name, 0, 0, 0, ref size) == 0 && size > LargestPersonalValue) return null;
         return key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
     }
 
@@ -58,11 +69,17 @@ internal sealed class WindowsMachineRegistry : IMachineRegistry
         return key?.GetSubKeyNames() ?? [];
     }
 
+    public int SubKeyCount(string path)
+    {
+        using var key = Open(path, writable: false);
+        return key?.SubKeyCount ?? 0;
+    }
+
     public void DeleteKey(string path)
     {
         var (root, sub) = Split(path);
         using var hive = RegistryKey.OpenBaseKey(root, RegistryView.Registry64);
-        hive.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
+        hive.DeleteSubKey(sub, throwOnMissingSubKey: false);
     }
 
     public void DeleteKeyIfEmpty(string path)
@@ -75,6 +92,9 @@ internal sealed class WindowsMachineRegistry : IMachineRegistry
         using var hive = RegistryKey.OpenBaseKey(root, RegistryView.Registry64);
         hive.DeleteSubKey(sub, throwOnMissingSubKey: false);
     }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegQueryValueExW(SafeRegistryHandle key, string name, nint reserved, nint type, nint data, ref int size);
 
     private static RegistryKey? Open(string path, bool writable)
     {

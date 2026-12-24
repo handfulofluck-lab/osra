@@ -110,7 +110,7 @@ public sealed class LocalRuleStore : IDisposable
         get { lock (_gate) return _current; }
     }
 
-    /// <summary>True while the internet is paused (Feature #11): no name resolves except helplines and OSRA's own server.</summary>
+    /// <summary>True while the internet is paused (Feature #11): no name resolves except OSRA's own server. Helpline calls stay open.</summary>
     public bool Paused
     {
         get { lock (_gate) return _paused; }

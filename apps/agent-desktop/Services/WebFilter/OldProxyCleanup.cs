@@ -1,3 +1,5 @@
+using System.Formats.Asn1;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
@@ -16,6 +18,9 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
     private const string MachineRoots = @"HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates";
     internal const string LegacyRootSubject = "CN=FamilyShield Test Root";
     private static readonly string[] OldSubjects = ["CN=OSRA Test Root", LegacyRootSubject];
+
+    /// <summary>No real account comes near this. One with more is left alone, so it cannot keep the service busy.</summary>
+    internal const int MostCertificates = 2000;
 
     public void Run()
     {
@@ -49,16 +54,27 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
 
     private void RemoveCertificates(string path)
     {
+        if (registry.SubKeyCount(path) > MostCertificates) return;
+        var failed = 0;
         foreach (var thumbprint in registry.SubKeys(path))
         {
-            if (registry.Get($@"{path}\{thumbprint}", "Blob") is not byte[] blob || Subject(blob) is not { } subject) continue;
-            if (!OldSubjects.Contains(subject, StringComparer.Ordinal)) continue;
-            registry.DeleteKey($@"{path}\{thumbprint}");
-            log.LogInformation("Removed the old web filter's root certificate");
+            try
+            {
+                if (registry.Get($@"{path}\{thumbprint}", "Blob") is not byte[] blob || Subject(blob) is not { } subject) continue;
+                if (!OldSubjects.Contains(subject, StringComparer.Ordinal)) continue;
+                registry.DeleteKey($@"{path}\{thumbprint}");
+                log.LogInformation("Removed the old web filter's root certificate");
+            }
+            catch (Exception)
+            {
+                failed++; // the next one may still work
+            }
         }
+        if (failed > 0) log.LogWarning("{Count} certificate entries could not be read or removed", failed);
     }
 
-    /// <summary>The stored form is a row of (id, 1, length, bytes); id 32 holds the certificate.</summary>
+    /// <summary>The stored form is a row of (id, 1, length, bytes); id 32 holds the certificate. Only the
+    /// name is read out of it. Windows' own reader would also open other files here, such as one with a private key.</summary>
     internal static string? Subject(byte[] blob)
     {
         for (long p = 0; p + 12 <= blob.Length;)
@@ -71,10 +87,15 @@ internal sealed class OldProxyCleanup(IMachineRegistry registry, ILogger log, st
             {
                 try
                 {
-                    using var certificate = new X509Certificate2(blob.AsSpan((int)p, (int)length));
-                    return certificate.Subject;
+                    var fields = new AsnReader(blob.AsMemory((int)p, (int)length), AsnEncodingRules.DER).ReadSequence().ReadSequence();
+                    if (fields.PeekTag().TagClass == TagClass.ContextSpecific) fields.ReadEncodedValue(); // version
+                    fields.ReadIntegerBytes(); // serial number
+                    fields.ReadSequence(); // signature algorithm
+                    fields.ReadSequence(); // issuer
+                    fields.ReadSequence(); // validity
+                    return new X500DistinguishedName(fields.ReadEncodedValue().Span).Name;
                 }
-                catch (System.Security.Cryptography.CryptographicException)
+                catch (Exception ex) when (ex is AsnContentException or CryptographicException)
                 {
                     return null;
                 }

@@ -106,6 +106,8 @@ internal sealed class DnsFilterTable
     /// <summary>Changes when an answer could change. Windows' saved answers are dropped only then.</summary>
     public string Fingerprint { get; }
 
+    public bool IsOsraServer(string? question) => _apiHost.Length > 0 && Normalize(question) == _apiHost;
+
     public DnsDecision Decide(string? question)
     {
         var name = Normalize(question);

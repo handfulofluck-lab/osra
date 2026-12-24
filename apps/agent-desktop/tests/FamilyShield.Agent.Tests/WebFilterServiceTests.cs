@@ -83,6 +83,34 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Equal(DnsAction.Forward, _store.FilterTable(null).Decide("dating.example").Action);
     }
 
+    // Mutants: clean up before the filter starts; clean up in the same loop, so that new rules wait for it.
+    [Fact]
+    public async Task ACleanUpThatTakesForeverHoldsNothingUp()
+    {
+        using var cleaning = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var onBeforeCleaning = false;
+        using var service = _filter.Service(_store, _api, new AgentConfig { ChildId = "child-1", DeviceId = "device-1" }, () =>
+        {
+            onBeforeCleaning = _filter.On;
+            cleaning.Set();
+            finish.Wait();
+        });
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.True(cleaning.Wait(TimeSpan.FromSeconds(20)));
+            Assert.True(onBeforeCleaning);
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            Assert.True(SpinWait.SpinUntil(() => _filter.Off, TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            finish.Set();
+            await service.StopAsync(CancellationToken.None);
+        }
+    }
+
     // Mutants: stay half on after a failure; retry at every check; tell the parent nothing, or every minute.
     [Theory]
     [InlineData("port")]

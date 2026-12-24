@@ -82,6 +82,8 @@ public sealed class WebFilterSettingsTests
     {
         var filter = new FakeFilter();
         filter.Controller.Enforce(Rules);
+        foreach (var key in filter.Computer.Registry.SubKeys(AdapterDns.JournalPath))
+            filter.Computer.Registry.DeleteKey($@"{AdapterDns.JournalPath}\{key}");
         filter.Computer.Registry.DeleteKey(AdapterDns.JournalPath);
         filter.NewController(out _).Release();
         Assert.Equal("", filter.Computer.Dns());
@@ -283,14 +285,39 @@ public sealed class WebFilterSettingsTests
         using var key = RSA.Create(2048);
         using var root = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        byte[] Part(uint id, byte[] data) =>
-            [.. BitConverter.GetBytes(id), .. BitConverter.GetBytes(1u), .. BitConverter.GetBytes((uint)data.Length), .. data];
         var registry = new FakeRegistry();
         registry.Set(User + Roots + "AB12", "Blob", Part(3, new byte[20]).Concat(Part(32, root.RawData)).ToArray());
         registry.Set(User + Roots + "FFFF", "Blob", new byte[] { 32, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 1 });
         Clean(registry);
         Assert.Equal(removed, registry.Get(User + Roots + "AB12", "Blob") is null);
         Assert.NotNull(registry.Get(User + Roots + "FFFF", "Blob"));
+    }
+
+    private static byte[] Part(uint id, byte[] data) =>
+        [.. BitConverter.GetBytes(id), .. BitConverter.GetBytes(1u), .. BitConverter.GetBytes((uint)data.Length), .. data];
+
+    // Every entry can be written by the person whose account it is. Mutants: open a file with a private key; remove the
+    // keys below an entry; stop at the first entry that fails; read any number of entries.
+    [Fact]
+    public void MadeUpCertificateEntriesAreLeftAloneAndDoNotStopTheCleanUp()
+    {
+        using var key = RSA.Create(2048);
+        using var root = new CertificateRequest("CN=OSRA Test Root", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var registry = new FakeRegistry();
+        registry.Set(User + Roots + "AA01", "Blob", Part(32, root.Export(X509ContentType.Pfx)));
+        registry.Set(User + Roots + "AA02", "Blob", Part(32, root.RawData));
+        registry.Set(User + Roots + @"AA02\Below", "Mine", "stays");
+        registry.Set(User + Roots + "AA03", "Blob", Part(32, root.RawData));
+        Clean(registry);
+        Assert.NotNull(registry.Get(User + Roots + "AA01", "Blob"));
+        Assert.Equal("stays", registry.Get(User + Roots + @"AA02\Below", "Mine"));
+        Assert.Null(registry.Get(User + Roots + "AA03", "Blob"));
+
+        registry.Set(User + Roots + "AA03", "Blob", Part(32, root.RawData));
+        for (var i = 0; i < OldProxyCleanup.MostCertificates; i++) registry.Set(User + Roots + $"B{i}", "Blob", new byte[1]);
+        Clean(registry);
+        Assert.NotNull(registry.Get(User + Roots + "AA03", "Blob"));
     }
 
     private static void Clean(FakeRegistry registry)

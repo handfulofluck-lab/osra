@@ -24,9 +24,9 @@ internal sealed class WebFilterService : BackgroundService
     private readonly Action _cleanOldSettings;
     private readonly HelplineAlertTracker _helplines = new();
     private readonly Dictionary<string, DateTime> _blockedReported = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _noticing = new(32);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private DateTime _retryAtUtc = DateTime.MinValue;
-    private DateTime _oldSettingsAtUtc = DateTime.MinValue;
     private DateTime _lastTamperAlertUtc = DateTime.MinValue;
     private DateTime _lastFailedAlertUtc = DateTime.MinValue;
     private volatile bool _stoppedAnswering;
@@ -43,7 +43,7 @@ internal sealed class WebFilterService : BackgroundService
         _store = store;
         _api = api;
         _config = config;
-        _controller = controller ?? WebFilterController.ForWindows(log, (d, name) => _ = ObserveAsync(d, name, DateTime.UtcNow));
+        _controller = controller ?? WebFilterController.ForWindows(log, Notice);
         _cleanOldSettings = cleanOldSettings ?? (() => new OldProxyCleanup(new WindowsMachineRegistry(), log).Run());
     }
 
@@ -58,6 +58,12 @@ internal sealed class WebFilterService : BackgroundService
         try
         {
             watchdog.Start();
+            Tick(DateTime.UtcNow);
+            // After the filter and beside it: what it reads is written by the accounts on this computer, and may be a lot.
+            new Thread(() => CleanOldSettings(stoppingToken))
+            {
+                IsBackground = true, Name = "OSRA old filter clean-up", Priority = ThreadPriority.BelowNormal,
+            }.Start();
             while (!stoppingToken.IsCancellationRequested)
             {
                 Tick(DateTime.UtcNow);
@@ -80,12 +86,6 @@ internal sealed class WebFilterService : BackgroundService
     /// <summary>One check. Internal so that the whole decision can be tested without a computer's real settings.</summary>
     internal void Tick(DateTime now)
     {
-        if (now - _oldSettingsAtUtc >= OldSettingsInterval)
-        {
-            _oldSettingsAtUtc = now;
-            Quietly(_cleanOldSettings);
-        }
-
         // #2024 and the end of protection: nothing of the filter stays on the computer.
         if (!_config.EnforceWebFilter || _store.ServicePaused)
         {
@@ -152,6 +152,33 @@ internal sealed class WebFilterService : BackgroundService
             _stoppedAnswering = true;
             Wake();
         }
+    }
+
+    private void CleanOldSettings(CancellationToken stop)
+    {
+        do Quietly(_cleanOldSettings);
+        while (!stop.WaitHandle.WaitOne(OldSettingsInterval));
+    }
+
+    /// <summary>Called while a question is being answered, so it only starts the work, and not without end.</summary>
+    private void Notice(DnsDecision decision, string asked)
+    {
+        if (!_noticing.Wait(0)) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await ObserveAsync(decision, asked, DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning("An alert from the web filter failed: {Error}", ex.GetType().Name);
+            }
+            finally
+            {
+                _noticing.Release();
+            }
+        });
     }
 
     /// <summary>

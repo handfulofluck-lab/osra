@@ -43,7 +43,11 @@ A filter for the whole computer sits in the path of everything the family does o
     a path. While it is off or missing, all sites share one count without a name. No site name is written to a log. The
     count that survives a restart is saved under a keyed hash, and key and counts go with the day.
 11. **The proxy, HTTPS inspection, its root certificate and `reset-proxy.bat` are gone.** Their leftovers are cleaned in
-    each account that signs in, and only if they are exactly OSRA's.
+    each account that signs in, and only if they are exactly OSRA's. That runs beside the filter, never before it, because an account's own entries can
+    be anything and any number: only the name is read out of a certificate, and an account with more than 2,000 is left alone.
+12. **Very many questions cost speed, never the filter.** Only a question for another server takes one of 256 places, and
+    without a free place it is dropped. What is decided on the computer, and the filter's own check, need no place. TCP has
+    32 connections of its own, and OSRA's server has 8 places of its own.
 
 ## Alternatives considered
 

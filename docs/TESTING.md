@@ -968,6 +968,9 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - Chrome, Edge and Firefox, each with its own encrypted DNS chosen by the child: the allowed site opens, the blocked site
   does not, and it opens once the parent allows it;
 - a changed DNS list is put right, and the first filter's old proxy setting is cleaned while another proxy stays;
+- the first filter's certificate is removed from the child's account; other entries beside it are left alone, and 20,000 of
+  them don't delay the filter;
+- three kinds of very many DNS questions from the child's account, one minute each: the blocked site stays closed;
 - a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
