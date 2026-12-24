@@ -234,6 +234,8 @@ export interface NotifyOptions {
   bypassPrefs?: boolean;
   /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
   excludeParentId?: string;
+  /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
+  onlyParentIds?: readonly string[];
 }
 
 export async function notifyParentsOfAlert(
@@ -319,7 +321,9 @@ export async function notifyParentsOfAlert(
           where: {
             familyId,
             ...(options?.excludeParentId ? { id: { not: options.excludeParentId } } : {}),
-            OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+            ...(options?.onlyParentIds
+              ? { AND: [{ id: { in: [...options.onlyParentIds] } }], role: { in: ["owner", "co-parent"] } }
+              : { OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }),
           },
           select: { id: true, sessionVersion: true, notificationLevels: true },
         });

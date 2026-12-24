@@ -20,6 +20,13 @@ model Family {
   createdAt DateTime @default(now())
   /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
+  /// ADR-0076 (#1981): the family switch for incoming message previews. Off until the owner turns it on. The
+  /// version rises by one with every accepted change, so a phone or a parent screen can tell an old state.
+  incomingPreviewsEnabled   Boolean   @default(false)
+  incomingPreviewsVersion   Int       @default(0)
+  incomingPreviewsChangedAt DateTime? @db.Timestamptz(3)
+  /// Parent id of the adult who last changed it.
+  incomingPreviewsChangedBy String?
   parents   Parent[]
   children  Child[]
   alerts    Alert[]
@@ -361,7 +368,18 @@ model Child {
   id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -372,12 +390,14 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
   usageLocalDays AppUsageLocalDaily[]
   usageTelemetryWindows UsageTelemetryWindow[]
+  helpRequests HelpRequest[]
   /// First local-day reporting write. Historical UTC totals keep their original calendar basis.
   usageLocalStartDay DateTime? @db.Date
   /// #1729 / Claude ruling 7667329465: immutable UTC instant of the family's usage cutover,
@@ -386,6 +406,23 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -457,6 +494,9 @@ model Device {
   /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
   /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
+  /// ADR-0076 (#1981): when a phone that did not call itself `play` first sent something only OSRA Kids Full can
+  /// send. After the Store listener ships, a phone with no stored edition keeps Full's rules only with this set.
+  legacyFullSeenAt DateTime? @db.Timestamptz(3)
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -586,6 +626,11 @@ model RuleSet {
   bonusMinutesToday   Int      @default(0)
   socialMonitoring    Json     @default("{}")
   socialMonitoringOrigin String?
+  /// ADR-0076 (#1981): `{appKey: boolean}`, the per-app preview switches of this child. An absent key is off.
+  incomingPreviews    Json     @default("{}")
+  /// ADR-0076 (#1981): `{appKey: number}`, one higher with every accepted change of that app's preview switch.
+  /// Server-owned: no save can set it and no answer carries it. It makes an off-and-on visible in the token.
+  incomingPreviewRevisions Json @default("{}")
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
@@ -698,6 +743,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
+  /// never used as a training sample, and its context upload is held to the preview switches.
+  origin        String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -995,6 +1043,9 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
@@ -1019,4 +1070,25 @@ model DeviceClientBuild {
   device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, seq])
+}
+
+/// #2031 "Ask for help" (ADR-0081): a message the child wrote and sent by hand. Deleted for real by the
+/// child ("take back"), by a parent, or after 30 days. `messageEncrypted` is a snippet-vault payload.
+/// `recipientIds` are the owner and co-parents whose names the child saw before sending; nobody else reads it.
+model HelpRequest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()"))
+  familyId         String   @map("family_id")
+  childId          String   @map("child_id")
+  deviceId         String   @map("device_id")
+  clientRequestId  String   @map("client_request_id")
+  messageEncrypted String   @map("message_encrypted")
+  recipientIds     String[] @map("recipient_ids")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  child            Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientRequestId])
+  @@index([familyId, createdAt])
+  @@index([childId, createdAt])
+  @@index([createdAt])
+  @@map("help_requests")
 }
