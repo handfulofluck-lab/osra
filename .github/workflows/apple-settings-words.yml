@@ -19,7 +19,7 @@ jobs:
           root = rt.get("runtimeRoot") or os.path.join(rt["bundlePath"], "Contents/Resources/RuntimeRoot")
           print(rt["name"], root)
           langs = ["en", "ar", "fr", "id", "ms", "tr", "ur"]
-          want = {"Always", "Location", "While Using the App", "Never", "Ask Next Time Or When I Share"}
+          want = {"Allow While Using App", "Change to Always Allow", "Keep Only While Using", "Allow Once", "Screen Time", "Settings"}
           def load(p):
               try:
                   with open(p, "rb") as f: return plistlib.load(f)
@@ -38,8 +38,7 @@ jobs:
                   if not isinstance(en, dict): continue
                   hits = [k for k, v in en.items() if isinstance(v, str) and v in want]
                   vals = {en[k] for k in hits}
-                  if "Always" not in vals and not ("Location" in vals and "rivacy" in p): continue
-                  if not any(s in p for s in ("rivacy", "ocation", "Preferences", "Settings", "TCC")): continue
+                  if vals <= {"Settings"} and not any(s in p for s in ("/Preferences.app/", "PreferencesManifests")): continue
                   print("==", p[len(root):]); seen += 1
                   for l in langs:
                       t2 = get(l); print("  ", l, {k: t2.get(k) for k in hits})
