@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { parseCapabilities, UPDATE_CHECK_FUTURE_SKEW_MS } from "../src/lib/capabilities.js";
+import { lookupDevices } from "../src/ops/clientVersions.js";
 import { sanitizeDevice } from "../src/middleware/requireFamily.js";
 import { buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -86,6 +87,54 @@ describe("ADR-0060: the Full updater's `update` block", () => {
     const near = new Date(Date.now() + 60_000).toISOString();
     const kept = parseCapabilities(report({ update: { ...CHECK, lastCheckAt: near } }), "android");
     expect(kept.ok && kept.value.update?.lastCheckAt).toBe(near);
+  });
+});
+
+describe("#628: the Mac's `update` block", () => {
+  const mac = (overrides: Record<string, unknown>) =>
+    report(overrides, { app: "agent-macos", version: "0.2.0", build: 2, flavour: "dev" });
+  const failed = { ...CHECK, channel: "production", lastResult: "failed", failureCode: "wrong_signer", build: 3 };
+
+  // Mutant: keep `update` for Android alone → a Mac that failed to update loses its whole report.
+  it("is kept with the reason and the build it is about", () => {
+    const parsed = parseCapabilities(mac({ update: failed }), "macos");
+    expect(parsed.ok && parsed.value.update).toEqual(failed);
+    const noBuild = { ...CHECK, lastResult: "failed", failureCode: "bad_signature" };
+    expect(parseCapabilities(mac({ update: noBuild }), "macos").ok).toBe(true);
+  });
+
+  // Mutant: forget one of the Mac's words → it is stored as `other` and nobody sees why Macs fall behind.
+  it("knows every word the Mac sends (`UpdateProblem` in the Mac agent)", () => {
+    for (const failureCode of [
+      "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
+      "bad_hash", "no_team", "wrong_signer", "not_notarised", "wrong_package", "wrong_contents", "installer_failed",
+      "not_started", "interrupted",
+    ]) {
+      const parsed = parseCapabilities(mac({ update: { ...failed, failureCode } }), "macos");
+      expect(parsed.ok && parsed.value.update?.failureCode).toBe(failureCode);
+    }
+  });
+
+  // Mutant: leave `build` out of `updateBlock` → the team can't tell an old failure from today's.
+  it("is what the team's lookup shows", async () => {
+    const now = new Date();
+    const row = { id: "dev-1", childId: "child-1", platform: "macos", lastSeen: now, pairedAt: now, capabilities: mac({ update: failed }) };
+    const tx = {
+      $executeRaw: async () => 0,
+      device: { findMany: async () => [row] },
+      deviceClientBuild: { findMany: async () => [] },
+    };
+    const db = { $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) };
+    const [view] = await lookupDevices(db as never, { deviceId: "dev-1" });
+    expect(view?.update).toEqual(failed);
+  });
+
+  // Mutant: open the Android-only fields together with `update`, or take any number as a build.
+  it("opens nothing else", () => {
+    expect(parseCapabilities(mac({ updateStatus: "update_stale" }), "macos").ok).toBe(false);
+    expect(parseCapabilities(mac({ pendingUpdate: { currentBuild: 2, readyBuild: 3 } }), "macos").ok).toBe(false);
+    expect(parseCapabilities(mac({ update: { ...failed, build: 0 } }), "macos").ok).toBe(false);
+    expect(parseCapabilities(mac({ update: { ...failed, path: "/x" } }), "macos").ok).toBe(false);
   });
 });
 
