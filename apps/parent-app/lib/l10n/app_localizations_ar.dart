@@ -7172,7 +7172,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get planConfirming => 'تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.';
+  String get planConfirming =>
+      'تم الدفع، وما زلنا نتحقّق منه. لا تدفع مرة أخرى.';
 
   @override
   String get planCheckAgain => 'تحقّق مرة أخرى';
