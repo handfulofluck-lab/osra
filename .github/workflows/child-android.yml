@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [limit1, limit2, limit3, nolook]
+        code: [full1, full2, full3, calls1, limit1, limit2, limit3, wake1]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
