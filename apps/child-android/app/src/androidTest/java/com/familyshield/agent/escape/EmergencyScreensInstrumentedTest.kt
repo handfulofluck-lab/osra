@@ -166,8 +166,10 @@ class EmergencyScreensInstrumentedTest {
         assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
         val opened = SystemClock.elapsedRealtime()
         val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
-        report("otherApp", "opened=${opened - tapped} lockAfter=${SystemClock.elapsedRealtime() - opened}")
+        val lockAfter = SystemClock.elapsedRealtime() - opened
+        report("otherApp", "opened=${opened - tapped} lockAfter=$lockAfter")
         assertTrue(inFront("Lock is back over the other app"), back)
+        assertTrue("Lock is back at once, not only when the wait is over: $lockAfter ms", lockAfter <= 1_000L)
     }
 
     @Test
@@ -204,9 +206,11 @@ class EmergencyScreensInstrumentedTest {
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar add-tile $tile")
         try {
             // As a child does it: the panel is open first, and the tile is in it.
-            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            assertTrue("the tile is in the panel", device.wait(Until.hasObject(By.desc(label)), WAIT_MS) == true)
+            assertTrue("the tile is in the panel", eventually {
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
+                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true
+            })
             sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
         } finally {
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar remove-tile $tile")
