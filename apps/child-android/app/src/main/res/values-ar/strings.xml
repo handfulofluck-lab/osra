@@ -227,6 +227,7 @@
 
     <string name="setup_protect_title">احمِ هذا الجهاز</string>
     <string name="setup_protect_body">في الشاشة التالية، اضغط زر التفعيل ليصبح تطبيق أسرة للأطفال مسؤول الجهاز. بذلك لا يمكن إلغاء تثبيته دون رمز PIN للوالدين، ويمكن قفل الجهاز عن بُعد من تطبيق الوالدين. وبدونه تقتصر الحماية على التنبيه.</string>
+    <string name="setup_second_space_xiaomi">ابحث في إعدادات هذا الهاتف عن «المساحة الثانية»: لا يمكن لتطبيق أسرة للأطفال رؤية ما بداخلها أو حمايته.</string>
     <string name="setup_activate_admin">تفعيل مسؤول الجهاز</string>
     <string name="setup_skip">التخطي الآن</string>
     <string name="setup_try_activate_again">إعادة محاولة التفعيل</string>

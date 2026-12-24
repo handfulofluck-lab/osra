@@ -210,6 +210,8 @@
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
     <string name="setup_protect_title">Protect this device</string>
     <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
+    <!-- Xiaomi phones only. The menu name in each language is still to be confirmed on a phone. -->
+    <string name="setup_second_space_xiaomi">Check this phone\'s Settings for a \"Second space\": OSRA can\'t see or protect anything inside it.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_try_activate_again">Try Activate again</string>

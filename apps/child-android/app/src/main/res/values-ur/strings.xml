@@ -185,6 +185,7 @@
     <!-- PairingActivity: "protect this device", setup complete, checklist and status screen. -->
     <string name="setup_protect_title">اس ڈیوائس کو محفوظ بنائیں</string>
     <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، تحفظ صرف الرٹ تک محدود رہے گا۔</string>
+    <string name="setup_second_space_xiaomi">اس فون کی سیٹنگز میں \"دوسری اسپیس\" تلاش کریں: OSRA اس کے اندر موجود کسی بھی چیز کو نہ دیکھ سکتا ہے نہ محفوظ رکھ سکتا ہے۔</string>
     <string name="setup_activate_admin">ڈیوائس ایڈمن فعال کریں</string>
     <string name="setup_skip">ابھی چھوڑ دیں</string>
     <string name="setup_try_activate_again">دوبارہ فعال کرنے کی کوشش کریں</string>

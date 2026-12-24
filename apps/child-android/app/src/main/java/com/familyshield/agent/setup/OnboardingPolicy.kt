@@ -255,6 +255,14 @@ object OnboardingPolicy {
     }
 
     /**
+     * The line about Xiaomi's "Second space" on the device admin page, or null on any other make. It is shown on
+     * every Xiaomi phone, whether or not it has such a space.
+     */
+    @StringRes
+    fun secondSpaceNoticeRes(manufacturer: String?): Int? =
+        if (MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer)) R.string.setup_second_space_xiaomi else null
+
+    /**
      * OEM hint for the grant, keyed on the manufacturer string (`Build.MANUFACTURER`, any case).
      * Samsung and Xiaomi are the two families that silently undo background work; the text tells the
      * parent where the hidden switch is. Null when there is nothing OEM-specific to say.

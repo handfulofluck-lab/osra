@@ -1419,7 +1419,10 @@ class PairingActivity : ComponentActivity() {
                 copy = SetupProtectCopy(
                     brandLabel = getString(R.string.brand_header),
                     title = getString(R.string.setup_protect_title),
-                    paragraphs = listOf(getString(R.string.setup_protect_body)),
+                    paragraphs = listOfNotNull(
+                        getString(R.string.setup_protect_body),
+                        OnboardingPolicy.secondSpaceNoticeRes(Build.MANUFACTURER)?.let { getString(it) },
+                    ),
                     primaryButton = getString(R.string.setup_activate_admin),
                 ),
                 onPrimary = { launchAdminSheet() },

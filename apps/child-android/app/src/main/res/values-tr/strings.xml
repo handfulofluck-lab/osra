@@ -188,6 +188,7 @@
     <!-- PairingActivity: protect device, setup complete, checklist, status -->
     <string name="setup_protect_title">Bu cihazı koruyun</string>
     <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan koruma yalnızca uyarı verir.</string>
+    <string name="setup_second_space_xiaomi">Bu telefonun Ayarlar bölümünde \"İkinci Alan\" olup olmadığını kontrol edin: OSRA bu alanın içindekileri göremez ve koruyamaz.</string>
     <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
     <string name="setup_skip">Şimdilik atla</string>
     <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>
