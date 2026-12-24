@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -147,7 +148,8 @@ class EmergencyScreensInstrumentedTest {
      * lacks one of the two is reported as not measured and done again; a measured one always counts.
      */
     private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
-        repeat(3) {
+        val times = mutableListOf<Long>()
+        repeat(MEASURED_ROUNDS * 3) {
             // Only an app that starts fresh gets a "Displayed" line.
             EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
             lock()
@@ -170,20 +172,26 @@ class EmergencyScreensInstrumentedTest {
             val displayed = first("Displayed ", otherApp)
             val launched = first("wm_activity_launch_time", otherApp)
             val resumed = displayed?.let { first("wm_on_resume_called", LockActivity::class.java.name, it)?.minus(it) }
+            val sinceStart = first("Focus entering", LockActivity::class.java.name)?.minus(started)
             val visible = displayed?.let { first("Focus entering", LockActivity::class.java.name, it)?.minus(it) }
             report(
                 key,
                 "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
-                    "lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null}",
+                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null}",
             )
             if (visible != null) {
-                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
+                times += visible
+                val limit = if (simulatedPhone) 2_000L else 1_000L
+                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limit)
+            }
+            if (times.size == MEASURED_ROUNDS) {
+                assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
                 return
             }
             LockState.clear(app)
             device.pressHome()
         }
-        throw AssertionError("not measured in three tries")
+        throw AssertionError("measured only ${times.size} of $MEASURED_ROUNDS rounds")
     }
 
     /** Android's own log since [fromMs], with the time of each line. */
@@ -664,6 +672,10 @@ class EmergencyScreensInstrumentedTest {
 
     private companion object {
         val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
+        const val MEASURED_ROUNDS = 5
+
+        /** A simulated phone on a shared computer is slower than a real one. In doubt it is a real one. */
+        val simulatedPhone = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         const val WAIT_MS = 10_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
