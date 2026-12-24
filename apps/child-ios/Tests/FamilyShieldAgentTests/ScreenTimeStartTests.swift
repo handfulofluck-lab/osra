@@ -119,6 +119,105 @@ final class ScreenTimeStartTests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: ack.body) as? [String: Any])
         XCTAssertEqual(body["status"] as? String, "ok")
     }
+
+    /// Ahmed: an unlock that arrives at app start opens the phone also when iOS never answers.
+    func testAnUnlockStillRunsAfterAWaitWithoutAnAnswer() async throws {
+        RuleStore.setAppliedRulesVersion(4)
+        let start = makeStart()
+        CommandDrainer.settleScreenTime = { await start.settle() }
+        StubProtocol.response = (200, Data(#"[{ "id": "c1", "type": "unlock" }]"#.utf8))
+        let shield = FakeShield(outcomes: [])
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session), shield: shield,
+                                          sync: { .notPaired })
+        XCTAssertEqual(status, .notDetermined)
+        XCTAssertEqual(sleeps, 50)
+        XCTAssertEqual(shield.calls, ["unshield lock"])
+    }
+
+    // MARK: - An apply that never returns
+
+    /// It is given up on, noted and told to the parent; no second one starts beside it; and when it returns after all,
+    /// the app refreshes again and the rules count as applied.
+    func testAStalledApplyIsNoticedToldAndTriedAgain() async {
+        StubProtocol.response = (200, rules)
+        let runner = ApplyRunner()
+        let stuck = DispatchSemaphore(value: 0)
+        let retried = expectation(description: "refreshed again")
+        var told: [Bool] = []
+        RuleSyncer.inForceChanged = { told.append(!RuleStore.applyOwed()) }
+        RuleSyncer.retryAfterStall = { retried.fulfill() }
+        defer {
+            RuleSyncer.inForceChanged = {}
+            RuleSyncer.retryAfterStall = {}
+        }
+        func refresh(_ apply: @escaping RuleSyncer.Apply) async {
+            _ = await RuleSyncer.syncNow(client: RuleSyncClient(session: StubProtocol.session), refreshHelplines: false,
+                                         apply: apply, runner: runner, applyWithin: 0.2, reportApplied: { _, _ in 202 })
+        }
+
+        await refresh { _ in stuck.wait() }
+        XCTAssertNil(RuleStore.appliedRulesVersion())
+        XCTAssertEqual(RefreshTrace.stages(), ["rules_stored", "apply_started", "apply_stalled"])
+        XCTAssertEqual(told, [false])
+
+        await refresh { _ in XCTFail("a second apply beside the stuck one") }
+        XCTAssertEqual(RefreshTrace.stages(), ["rules_stored", "earlier_apply_running"])
+        XCTAssertEqual(told, [false], "told once")
+
+        stuck.signal()
+        await fulfillment(of: [retried], timeout: 5)
+        await refresh { _ in }
+        XCTAssertEqual(RuleStore.appliedRulesVersion(), 5)
+        XCTAssertEqual(RefreshTrace.stages(), ["rules_stored", "apply_started", "apply_finished"])
+        XCTAssertEqual(told, [false, true])
+    }
+
+    /// Two refreshes at once: the second waits, and its rules are the ones written last.
+    func testASecondApplyWaitsForAFastOne() async throws {
+        let runner = ApplyRunner()
+        let order = Order()
+        async let first: Void = runner.run(within: 5, endedLate: {}) {
+            Thread.sleep(forTimeInterval: 0.3)
+            order.add("first")
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        try await runner.run(within: 5, endedLate: {}) { order.add("second") }
+        try await first
+        XCTAssertEqual(order.names, ["first", "second"])
+    }
+
+    func testRulesThatAreNotInForceAreReportedAsLimited() throws {
+        func features(inForce: Bool) throws -> [String: String] {
+            let report = CapabilityReport(client: .init(version: "1.0.0", build: 70, flavour: .dev), screenTime: .approved,
+                                          location: .noAccess, backgroundRefreshOn: true, groups: nil,
+                                          rulesInForce: inForce)
+            return try XCTUnwrap(report.json["features"] as? [String: String])
+        }
+        let limited = try features(inForce: false)
+        XCTAssertEqual(limited["app_blocking"], "degraded")
+        XCTAssertEqual(limited["screen_time"], "degraded")
+        XCTAssertEqual(limited["lock_screen"], "ready", "Lock doesn't depend on the stored rules")
+        XCTAssertEqual(try features(inForce: true)["screen_time"], "ready")
+    }
+
+    func testTheTraceHoldsOnlyFixedNamesAndTimes() async throws {
+        StubProtocol.response = (200, rules)
+        status = .approved
+        await sync()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: AgentIdentityStore.suiteName))
+        let trace = try XCTUnwrap(defaults.dictionary(forKey: RefreshTrace.key))
+        XCTAssertTrue(Set(trace.keys).isSubset(of: Set(RefreshTrace.Stage.allCases.map(\.rawValue))))
+        XCTAssertTrue(trace.values.allSatisfy { $0 is Date })
+        RuleStore.clear()
+        XCTAssertNil(defaults.dictionary(forKey: RefreshTrace.key), "unpairing removes it")
+    }
+}
+
+private final class Order: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    var names: [String] { lock.withLock { list } }
+    func add(_ name: String) { lock.withLock { list.append(name) } }
 }
 
 /// Refuses a Lock without the permission, as `LiveDeviceShield` does.

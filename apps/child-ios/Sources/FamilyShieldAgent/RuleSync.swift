@@ -276,7 +276,7 @@ public enum RuleStore {
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.bedtimeSkippedFrom, Keys.bedtimeSkippedUntil,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
-                    Keys.appliedRulesVersion, Keys.blockedGroupIds, Keys.applyOwed] {
+                    Keys.appliedRulesVersion, Keys.blockedGroupIds, Keys.applyOwed, RefreshTrace.key] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -389,6 +389,17 @@ public enum RuleSyncer {
     /// Sends the applied version to the server (`POST /v1/devices/:id/telemetry`); returns the HTTP status.
     public typealias ReportApplied = (AgentIdentity, Int) async -> Int
 
+    /// Set by the app: tells the parent when the stored rules stop or start being in force (`CapabilityReport`).
+    public static var inForceChanged: () async -> Void = {}
+    /// Set by the app: refreshes again after an apply that was given up on returned after all.
+    public static var retryAfterStall: () -> Void = {}
+
+    private static func setApplyOwed(_ owed: Bool) async {
+        let changed = RuleStore.applyOwed() != owed
+        RuleStore.setApplyOwed(owed)
+        if changed { await inForceChanged() }
+    }
+
     /// The real apply: Screen Time, where the frameworks exist; nil (nothing applied) elsewhere.
     public static var defaultApply: Apply? { defaultApply(forDeviceID: nil) }
 
@@ -410,6 +421,7 @@ public enum RuleSyncer {
     public static func syncNow(client: RuleSyncClient = RuleSyncClient(), enforce: Bool = true,
                                refreshHelplines: Bool = true,
                                apply: Apply? = nil,
+                               runner: ApplyRunner = .shared, applyWithin: Double = ApplyRunner.longestApplySeconds,
                                reportApplied: ReportApplied = { await LocationClient().reportAppliedRulesVersion($0, $1) }) async -> Outcome {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
         do {
@@ -431,14 +443,24 @@ public enum RuleSyncer {
                 if let helplines { HelplineStore.save(helplines) }
             }
             RuleStore.save(rules)
+            RefreshTrace.begin()
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
-                    try applying(rules)
-                    RuleStore.setApplyOwed(false)
+                    try await runner.run(within: applyWithin, endedLate: { retryAfterStall() }) {
+                        RefreshTrace.note(.applyStarted)
+                        try applying(rules)
+                    }
+                    RefreshTrace.note(.applyFinished)
                     RuleStore.setAppliedRulesVersion(rules.effectiveRulesVersion)
+                    await setApplyOwed(false)
                     _ = await reportApplied(identity, rules.effectiveRulesVersion)
                 } catch {
-                    RuleStore.setApplyOwed(true)
+                    switch error as? ApplyRunner.Failure {
+                    case .stalled: RefreshTrace.note(.applyStalled)
+                    case .earlierApplyRunning: RefreshTrace.note(.earlierApplyRunning)
+                    case nil: RefreshTrace.note(.applyRefused)
+                    }
+                    await setApplyOwed(true)
                     logger.error("rules \(rules.effectiveRulesVersion) stored but not applied: \(String(describing: error), privacy: .public)")
                 }
             }

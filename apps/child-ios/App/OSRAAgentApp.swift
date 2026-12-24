@@ -64,6 +64,12 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         // ADR-0034 A6 / ADR-0037: grant uploads carry the capability report when authorization is known.
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
         CommandDrainer.settleScreenTime = { [start = screenTimeStart] in await start.settle() }
+        RuleSyncer.inForceChanged = { await LocationController.shared.reportGrant() }
+        RuleSyncer.retryAfterStall = {
+            // The phone may have been unpaired while iOS held the call.
+            if AgentIdentityStore.load() == nil { ScreenTimeController().clearRules() }
+            Task { await RuleSyncer.syncNow() }
+        }
         screenTimeObservation = AuthorizationCenter.shared.$authorizationStatus
             .removeDuplicates()
             .dropFirst()

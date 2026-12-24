@@ -56,14 +56,17 @@ public struct CapabilityReport: Equatable {
     /// Nil when the groups could not be read: the report then leaves the field out, and the server keeps the last
     /// groups (a report without `groups` never erases them). An empty list says "no groups".
     public var groups: [Group]?
+    /// False while the last apply of the stored rules failed: what depends on them is then reported as limited.
+    public var rulesInForce: Bool
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
-                groups: [Group]?) {
+                groups: [Group]?, rulesInForce: Bool = true) {
         self.client = client
         self.screenTime = screenTime
         self.location = location
         self.backgroundRefreshOn = backgroundRefreshOn
         self.groups = groups
+        self.rulesInForce = rulesInForce
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
@@ -87,8 +90,9 @@ public struct CapabilityReport: Equatable {
         for key in Self.notSupported { features[key] = "not_supported" }
         for key in Self.shieldFeatures { features[key] = approved ? "ready" : "unavailable" }
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
-        features["app_blocking"] = approved ? "ready" : "unavailable"
-        features["screen_time"] = approved ? "ready" : "unavailable"
+        let ruleState = rulesInForce ? "ready" : "degraded"
+        features["app_blocking"] = approved ? ruleState : "unavailable"
+        features["screen_time"] = approved ? ruleState : "unavailable"
         // Blocked domains apply through WebContentSettings; blocked categories still need picker tokens.
         features["web_filter"] = approved ? "degraded" : "unavailable"
         features["location"] = {

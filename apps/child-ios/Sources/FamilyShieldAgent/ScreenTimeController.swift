@@ -141,10 +141,18 @@ public final class ScreenTimeController {
     /// `notAuthorized` without Screen Time authorization, `unscheduled` when the system refused a bedtime or
     /// routine activity.
     public func applyRules(_ rules: RuleSet, forDeviceID deviceID: String? = nil) throws {
+        switch FamilyControlsAuthorizer().status {
+        case .approved: RefreshTrace.note(.permissionApproved)
+        case .denied: RefreshTrace.note(.permissionDenied)
+        case .notDetermined: RefreshTrace.note(.permissionUndetermined)
+        }
         applyBlockedApps(packageIds: rules.blockedBundleIdentifiers)
+        RefreshTrace.note(.appsApplied)
         applyGroups(AppGroupStore<FamilyActivitySelection>().load(), serverBlocked: Set(rules.blockedGroupIds))
+        RefreshTrace.note(.groupsApplied)
         applyWebFilter(blockedCategories: rules.webFilter.blockedCategories,
                        blockedDomains: rules.webFilter.blockedDomains)
+        RefreshTrace.note(.webFilterApplied)
         guard ensureAuthorized(#function) else { throw ApplyError.notAuthorized }
         var refused: [String] = []
         if let start = parseHHMM(rules.screenTime.bedtimeStart), let end = parseHHMM(rules.screenTime.bedtimeEnd) {
@@ -165,9 +173,11 @@ public final class ScreenTimeController {
             Self.stop(center.activities.filter { $0.rawValue.hasPrefix("bedtime.") }, center: center)
         }
         refused += scheduleRoutines(RuleStore.routineSchedules())
+        RefreshTrace.note(.schedulesApplied)
         if #available(iOS 17.4, *), let deviceID = deviceID ?? AlertReporter.pairedDeviceId() {
             do {
                 try DailyScreenTimeMonitor.configure(rules, deviceID: deviceID)
+                RefreshTrace.note(.dailyFilesWritten)
             } catch {
                 refused.append("daily screen time: \(error.localizedDescription)")
             }
@@ -311,7 +321,7 @@ extension CapabilityReport {
         }
         return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
                                 backgroundRefreshOn: app.backgroundRefreshStatus == .available,
-                                groups: groups)
+                                groups: groups, rulesInForce: !RuleStore.applyOwed())
     }
 }
 #endif
