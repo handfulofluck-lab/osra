@@ -18,6 +18,10 @@ public struct OSRAMenuApp: App {
         Task { @MainActor in await screen.run() }
         let closed = ClosedAppModel(show: ClosedAppWindow(text: text).show, ask: { await daemon.closedApp() })
         Task { @MainActor in await closed.run() }
+        Task { @MainActor in
+            await MenuDoor.leaveWhenClosed(ask: { await daemon.isOtherAccount() },
+                                           isSosOpen: { await model.refresh(); return model.status.phase != .idle })
+        }
         Task { @MainActor in await FrontApp.run { await daemon.inFront(pid: $0) } }
     }
 

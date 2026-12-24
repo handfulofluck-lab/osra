@@ -57,4 +57,6 @@ public struct ClosedApp: Equatable, Sendable {
     func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void)
     /// The number of the program in front, or 0. The daemon looks up what it is, and only counts it for this account.
     func inFront(pid: Int32, reply: @escaping () -> Void)
+    /// True only when the child's account is known and the one asking is another.
+    func isOtherAccount(reply: @escaping (Bool) -> Void)
 }

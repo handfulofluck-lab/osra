@@ -86,6 +86,10 @@ final class MenuAnswers: NSObject, MenuService {
         }
     }
 
+    func isOtherAccount(reply: @escaping (Bool) -> Void) {
+        reply(ChildAccount.isAnother(user: user, named: MacAgentState.childUser()))
+    }
+
     private func answer(_ reply: @escaping (String, Int) -> Void,
                         _ ask: @escaping (SosDesk, UInt32) async -> SosStatus) {
         Task { [desk, user] in

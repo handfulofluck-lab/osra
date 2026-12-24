@@ -225,9 +225,14 @@ macOS starts the OSRA menu when somebody logs in and again when it ends
 it while the child's account is on the screen, starts it anew when it stops answering, and tells the parent app when it
 does not come back.
 
+In an account that is clearly not the child's, the menu stays away, so nobody sends an SOS there in the child's name. When
+no child's account was named, or the daemon doesn't answer, it is shown.
+
 | Test-Mac row | Expect |
 |---|---|
 | Restart, log in as the child | the OSRA menu is there without opening the app |
+| Log in as the parent, child's account named at pairing | no OSRA menu; the process `OSRAMacHost` waits |
+| The same without a named account | the menu is there |
 | End the app `OSRAMacHost` | the menu is back within 10 seconds |
 | Close the lid for ten minutes, open it | the same menu, not a new one; no `event=menu_started` in the log |
 
