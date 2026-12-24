@@ -614,6 +614,8 @@ void main() {
       await tester.pumpAndSettle();
       await tapSetupContinue(tester);
       expect(find.byType(SnackBarAction), findsOneWidget);
+      final retained =
+          tester.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed;
 
       await tester.pumpWidget(switchHarness(container, 'child-2'));
       await tester.pumpAndSettle();
@@ -626,6 +628,8 @@ void main() {
         await tester.tap(retry);
         await tester.pumpAndSettle();
       }
+      retained();
+      await tester.pumpAndSettle();
       expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
       expect(api.calls('PATCH', '/v1/rules/child-2'), isEmpty);
       expect(

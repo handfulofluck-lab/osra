@@ -8,6 +8,7 @@ import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../providers/onboarding_provider.dart';
@@ -35,7 +36,8 @@ class SetupMonitoringScreen extends ConsumerStatefulWidget {
       _SetupMonitoringScreenState();
 }
 
-class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
+class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen>
+    with ChildVisitGuard {
   final Set<String> _selected = <String>{};
   final Set<String> _userTouched = <String>{};
   String? _initializedForChildId;
@@ -43,34 +45,24 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   bool _preInventoryRulesApplied = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
-  String? _generationChildId;
-  bool _hasGenerationChild = false;
-  int _childGeneration = 0;
+  String? _visitChildId;
+  bool _hasVisitChild = false;
 
-  void _syncChildGeneration(String? childId) {
-    if (_hasGenerationChild && _generationChildId == childId) return;
-    final changedVisit = _hasGenerationChild;
-    _hasGenerationChild = true;
-    _generationChildId = childId;
-    _childGeneration++;
-    if (!changedVisit) return;
+  void _syncChildVisit(String? childId) {
+    if (_hasVisitChild && _visitChildId == childId) return;
+    final changedChild = _hasVisitChild;
+    _hasVisitChild = true;
+    _visitChildId = childId;
+    if (!changedChild) return;
     _saving = false;
-    final generation = _childGeneration;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && generation == _childGeneration) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      }
-    });
+    beginChildVisit();
   }
 
-  bool _isCurrentSave(String childId, int generation) {
-    return mounted &&
-        generation == _childGeneration &&
-        _resolveChildId(watch: false) == childId;
-  }
+  bool _isCurrentSave(ChildVisit visit) =>
+      isCurrentVisit(visit) && _resolveChildId(watch: false) == visit.childId;
 
-  void _retryFinish(String childId, int generation) {
-    if (_saving || !_isCurrentSave(childId, generation)) return;
+  void _retryFinish(ChildVisit visit) {
+    if (_saving || !_isCurrentSave(visit)) return;
     _finish();
   }
 
@@ -420,7 +412,6 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       GoRouter.maybeOf(context)?.go('/setup/done');
       return;
     }
-    final generation = _childGeneration;
     // F1 (#1591): never PATCH an uninitialized empty selection while inventory is loading or errored.
     if (!_selectionInitialized || _initializedForChildId != childId) return;
     // #1856 / #1882 (#1882#7700893926): never finish before fresh rules for this child have loaded
@@ -431,6 +422,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     final selectionVersion = socialMonitoringSelectionVersion(
       ref.read(rulesProvider(childId)).requireValue,
     );
+    final visit = visitFor(childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -446,13 +439,12 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         if (selectionVersion != null) 'expectedRulesVersion': selectionVersion,
         if (selectionVersion != null) 'socialMonitoringSelection': true,
       });
-      if (!_isCurrentSave(childId, generation)) return;
-      ref.invalidate(rulesProvider(childId));
-      ref.invalidate(familyProvider);
+      refreshSavedRules();
+      if (!_isCurrentSave(visit)) return;
       ref.read(onboardingProvider.notifier).monitoringFinished();
       GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
-      if (!_isCurrentSave(childId, generation)) return;
+      if (!_isCurrentSave(visit)) return;
       if (e is DioException && e.response?.statusCode == 409) {
         _preInventoryRulesApplied = false;
         _xChoiceInitialized = false;
@@ -462,15 +454,15 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         } catch (_) {
           // The recoverable error view keeps Continue disabled until a later reload succeeds.
         }
-        if (!_isCurrentSave(childId, generation)) return;
+        if (!_isCurrentSave(visit)) return;
       }
-      showErrorSnackBar(
+      showVisitNotice(showErrorSnackBar(
         context,
         saveErrorText(l10n, e),
-        onRetry: () => _retryFinish(childId, generation),
-      );
+        onRetry: () => _retryFinish(visit),
+      ));
     } finally {
-      if (_isCurrentSave(childId, generation)) {
+      if (_isCurrentSave(visit)) {
         setState(() => _saving = false);
       }
     }
@@ -485,7 +477,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final childId = _resolveChildId(watch: true);
-    _syncChildGeneration(childId);
+    _syncChildVisit(childId);
     final inventory =
         childId == null ? null : ref.watch(installedAppsProvider(childId));
     final rules = childId == null ? null : ref.watch(rulesProvider(childId));
