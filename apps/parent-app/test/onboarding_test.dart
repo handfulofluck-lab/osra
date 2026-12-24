@@ -379,7 +379,7 @@ void main() {
       await flush(tester);
       await waitFor(tester, find.byKey(const ValueKey('p04ChildName')));
       await tester.enterText(find.byKey(const ValueKey('p04ChildName')), 'Alex');
-      await tester.enterText(find.byKey(const ValueKey('p04ChildAge')), '12');
+      await pickBirthDate(tester, const ValueKey('p04ChildBirthDate'), DateTime(2014, 6, 15));
       final guardian = find.byType(CheckboxListTile).first;
       await scrollTo(tester, guardian);
       await tester.tap(guardian);
