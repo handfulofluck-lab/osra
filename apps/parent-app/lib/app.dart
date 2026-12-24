@@ -33,6 +33,7 @@ import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
+import 'features/plan/family_plan.dart';
 import 'features/plan/plan_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
@@ -159,7 +160,13 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
-  GoRoute(path: '/settings/plan', builder: (_, __) => const PlanScreen()),
+  // Settings and Home hide the way here while the plan is off. A link must not get past that.
+  GoRoute(
+    path: '/settings/plan',
+    redirect: (context, _) =>
+        ProviderScope.containerOf(context, listen: false).read(planEnabledProvider) ? null : '/settings',
+    builder: (_, __) => const PlanScreen(),
+  ),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
