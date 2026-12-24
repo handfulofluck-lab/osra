@@ -381,7 +381,11 @@ public enum CommandDrainer {
                 // Perhaps older than the PIN. No ack: when the report arrives, the server ends an older one and lets a
                 // newer one wait again. By itself it would offer it only three times.
                 if unlockUnknown { continue }
-                let outcome = await shield.shield(set)
+                let blockAllWebContent = ShieldWebContentPolicy.blocksAllWebContent(
+                    commandType: command.type,
+                    set: set
+                )
+                let outcome = await shield.shield(set, blockAllWebContent: blockAllWebContent)
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)
