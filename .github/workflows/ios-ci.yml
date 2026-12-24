@@ -320,6 +320,7 @@ jobs:
             -project OSRAMacAgent.xcodeproj \
             -scheme OSRAMacHost \
             -configuration Release \
+            -destination "generic/platform=macOS" \
             -derivedDataPath .build/hostDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
