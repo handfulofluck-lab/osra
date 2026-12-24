@@ -149,6 +149,8 @@ class LockRecoveryInstrumentedTest {
     fun sosOpensAgainAfterItWasCovered() {
         openSos()
         startCountdown()
+        // Left within two seconds of the tap, SOS would be opened once more. Here the child leaves it for good.
+        SystemClock.sleep(2_500L)
         device.pressHome()
         val coveredAt = System.currentTimeMillis()
         assertTrue("the SOS arrives", eventually { sosKeys().isNotEmpty() })
