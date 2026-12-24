@@ -1804,6 +1804,16 @@ class Alert {
   DateTime? get effectiveTimestamp =>
       lastActivityAt ?? socialLatestAt ?? updatedAt ?? createdAt;
 
+  /// True when something happened on this alert after [other], another copy of it: one more attempt or
+  /// message, or the same setup problem raised again. A resent notification changes neither.
+  bool isNewerThan(Alert other) {
+    if (attemptCount != other.attemptCount) {
+      return attemptCount > other.attemptCount;
+    }
+    final mine = lastActivityAt, theirs = other.lastActivityAt;
+    return mine != null && theirs != null && mine.isAfter(theirs);
+  }
+
   /// #1349: authoritative grouped SocialEvent IDs linked to this alert (deduplicated, ordered).
   /// Falls back to `[primarySocialEventId, latestSourceEventId]` for alerts created before `sourceEventIds`.
   List<String> get socialSourceEventIds {

@@ -1888,5 +1888,14 @@
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
   "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
-  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔"
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔",
+  "alertReviewPending": "جائزہ مکمل نشان زد کیا جا رہا ہے…",
+  "alertReviewNewMessage": "ایک اور پیغام کی نشاندہی ہوئی ہے۔ یہ الرٹ ہٹانے کے لیے اس کا جائزہ لیں۔",
+  "alertReviewSeeMessage": "پیغام دیکھیں",
+  "alertReviewUpdated": "یہ الرٹ اپ ڈیٹ ہو گیا ہے۔ جائزہ مکمل نشان زد کرنے سے پہلے اسے دوبارہ دیکھیں۔",
+  "alertReviewNotAllowed": "آپ کا جواب محفوظ ہو گیا ہے۔ خاندان کے مالک سے کہیں کہ وہ آپ کو الرٹس جائزہ مکمل نشان زد کرنے کی اجازت دیں۔",
+  "alertReviewOffline": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+  "alertReviewRateLimited": "اس وقت بہت زیادہ درخواستیں ہیں۔ تھوڑی دیر انتظار کریں اور دوبارہ کوشش کریں۔",
+  "alertReviewFailed": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
+  "alertReviewFailedAnswerSaved": "آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔"
 }
