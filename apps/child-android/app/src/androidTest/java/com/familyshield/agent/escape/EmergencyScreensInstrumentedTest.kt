@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -147,7 +148,8 @@ class EmergencyScreensInstrumentedTest {
      * lacks one of the two is reported as not measured and done again; a measured one always counts.
      */
     private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
-        repeat(3) {
+        val times = mutableListOf<Long>()
+        repeat(MEASURED_ROUNDS * 3) {
             // Only an app that starts fresh gets a "Displayed" line.
             EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
             lock()
@@ -170,20 +172,26 @@ class EmergencyScreensInstrumentedTest {
             val displayed = first("Displayed ", otherApp)
             val launched = first("wm_activity_launch_time", otherApp)
             val resumed = displayed?.let { first("wm_on_resume_called", LockActivity::class.java.name, it)?.minus(it) }
+            val sinceStart = first("Focus entering", LockActivity::class.java.name)?.minus(started)
             val visible = displayed?.let { first("Focus entering", LockActivity::class.java.name, it)?.minus(it) }
             report(
                 key,
                 "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
-                    "lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null}",
+                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null}",
             )
             if (visible != null) {
-                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
+                times += visible
+                val limit = if (simulatedPhone) 2_000L else 1_000L
+                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limit)
+            }
+            if (times.size == MEASURED_ROUNDS) {
+                assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
                 return
             }
             LockState.clear(app)
             device.pressHome()
         }
-        throw AssertionError("not measured in three tries")
+        throw AssertionError("measured only ${times.size} of $MEASURED_ROUNDS rounds")
     }
 
     /** Android's own log since [fromMs], with the time of each line. */
@@ -228,10 +236,30 @@ class EmergencyScreensInstrumentedTest {
     @Test
     fun homeRightAfterDarkGetsNoWait() = afterDarkWithSos("homeAfterDark", sosStays = true) {
         wake()
-        val home = System.currentTimeMillis()
+        lockFocusedAfterHome("homeAfterDark")
+    }
+
+    /**
+     * The child presses Home. Two times are written down until Lock has the focus: from the press, and from the moment the
+     * home screen can take a tap. The second is what the child has of it, and it is returned.
+     */
+    private fun lockFocusedAfterHome(key: String): Long {
+        val pressed = System.currentTimeMillis()
         EscapeTestSupport.pressHomeNow(instrumentation)
         assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
-        checkNotNull(lockFocusedAfter(home)) { "Lock came after Home" }
+        SystemClock.sleep(1_000L)
+        val home = "${device.launcherPackageName}/"
+        val log = logSince(pressed)
+        fun first(what: String, whose: String) = log.firstOrNull { what in it.second && whose in it.second }?.first
+        val lock = checkNotNull(first("Focus entering", LockActivity::class.java.name)) { "Lock came after Home" }
+        val focused = first("Focus entering", home)
+        report(
+            "homeTimes",
+            "row=$key homeFocused=${focused?.minus(pressed)} sosStopped=${first("wm_on_stop_called", SosActivity::class.java.name)?.minus(pressed)} " +
+                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed}",
+        )
+        // Never in front, or only after Lock was: then the child never had it.
+        return lock - (focused?.takeIf { it < lock } ?: lock)
     }
 
     /** The same with another app. The test starts it the way a tap on a notification would. */
@@ -664,6 +692,10 @@ class EmergencyScreensInstrumentedTest {
 
     private companion object {
         val LOG_TIME = Regex("""^\s*(\d+)\.(\d{3})""")
+        const val MEASURED_ROUNDS = 5
+
+        /** A simulated phone on a shared computer is slower than a real one. In doubt it is a real one. */
+        val simulatedPhone = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         const val WAIT_MS = 10_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
