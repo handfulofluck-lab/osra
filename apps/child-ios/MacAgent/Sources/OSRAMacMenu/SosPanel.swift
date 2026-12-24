@@ -7,6 +7,8 @@ struct SosPanel: View {
     let status: SosStatus
     let wasCancelled: Bool
     let text: MenuText
+    /// 1 in the menu; more on the lock screen, which is read from an arm's length.
+    var scale: CGFloat = 1
     let act: (SosModel.Question) -> Void
 
     static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
@@ -19,18 +21,18 @@ struct SosPanel: View {
         VStack(spacing: 16) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 28))
+                    .font(.system(size: 28 * scale))
                     .foregroundStyle(titleColor)
                     .accessibilityHidden(true) // the title says it
             }
             Text(text.title(status))
-                .font(.title2.bold())
+                .font(.system(size: 17 * scale, weight: .bold))
                 .foregroundStyle(titleColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 Text(detail)
-                    .font(.body)
+                    .font(.system(size: 13 * scale))
                     .foregroundStyle(Self.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -38,7 +40,7 @@ struct SosPanel: View {
         }
         .multilineTextAlignment(.center)
         .padding(24)
-        .frame(width: 320)
+        .frame(width: 320 * scale)
         .background(Self.background)
         .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
         .onChange(of: status) { _, new in announce(new) }
@@ -94,9 +96,9 @@ struct SosPanel: View {
     private var sosButton: some View {
         Button { act(.press) } label: {
             Text(text.line("sos_button") ?? "")
-                .font(.title.bold())
+                .font(.system(size: 22 * scale, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 56)
+                .frame(maxWidth: .infinity, minHeight: 56 * scale)
                 .background(Self.red, in: Capsule())
                 .contentShape(Capsule())
         }
@@ -110,10 +112,12 @@ struct SosPanel: View {
 
     private func plainLabel(_ key: String) -> some View {
         Text(text.line(key) ?? "")
-            .font(.title3.weight(.semibold))
+            .font(.system(size: 15 * scale, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, minHeight: 44 * scale)
+            // An outline and no fill: clearly a button, and SOS stays the strongest (UI/UX Bureau, 25 Dec).
+            .overlay(Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 1))
+            .contentShape(Capsule())
     }
 
     /// VoiceOver hears each new state, but not every second of the countdown.

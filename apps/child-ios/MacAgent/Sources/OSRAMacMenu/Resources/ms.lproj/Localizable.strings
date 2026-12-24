@@ -22,3 +22,6 @@
 "block_window_line" = "Disekat oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
 "block_title_blocked" = "Apl ini disekat oleh ibu bapa anda";
+/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
+"bedtime_title" = "";
+"bedtime_body" = "";

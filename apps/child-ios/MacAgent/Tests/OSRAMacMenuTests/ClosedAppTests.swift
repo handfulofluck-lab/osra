@@ -32,7 +32,7 @@ final class ClosedAppTests: XCTestCase {
         let folder = ProcessInfo.processInfo.environment["OSRA_MENU_PICTURES"].map { URL(fileURLWithPath: $0) }
         if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for language in MenuText.languages {
-            let text = MenuText(language: language)
+            let text = MenuText(language: language, hours: .zeroToTwentyThree)
             let parent = ClosedApp(number: 1, pid: 1, name: "Chess")
             let routine = ClosedApp(number: 2, pid: 2, name: "Chess", routine: "Homework", until: "18:00")
             XCTAssertFalse(text.reason(parent).isEmpty, language)

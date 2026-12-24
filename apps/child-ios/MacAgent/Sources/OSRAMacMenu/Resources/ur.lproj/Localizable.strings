@@ -22,3 +22,6 @@
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
 "block_window_bedtime" = "سونے کا وقت";
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
+/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
+"bedtime_title" = "";
+"bedtime_body" = "";

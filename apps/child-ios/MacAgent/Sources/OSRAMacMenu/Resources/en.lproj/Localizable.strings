@@ -22,3 +22,5 @@
 "block_window_line" = "Blocked by %1$@ until %2$@";
 "block_window_bedtime" = "Bedtime";
 "block_title_blocked" = "This app is blocked by your parent";
+"bedtime_title" = "It's bedtime";
+"bedtime_body" = "This computer opens again at %@.";
