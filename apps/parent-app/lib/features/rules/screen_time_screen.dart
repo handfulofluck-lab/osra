@@ -18,6 +18,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import 'app_display.dart';
+import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
 import 'rules_behind_banner.dart';
 // #1677 finding 1: one definition of "no limit", the editor's.
@@ -362,6 +363,8 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
+      // #442: with one phone switched off, today's minutes are not the whole story.
+      if (AppInfoOffNotice.forDevices(stDevices) case final notice?) notice,
       _TodayRing(summary: timeSummary),
       const SizedBox(height: AppSpace.sm),
       Card(
