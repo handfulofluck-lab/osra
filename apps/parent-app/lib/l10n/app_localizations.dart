@@ -5742,6 +5742,12 @@ abstract class AppLocalizations {
   /// **'Alert'**
   String get alertTitleGeneric;
 
+  /// No description provided for @alertPushTitleGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alert'**
+  String get alertPushTitleGeneric;
+
   /// No description provided for @alertPushBodyGeneric.
   ///
   /// In en, this message translates to:

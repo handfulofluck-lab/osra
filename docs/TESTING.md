@@ -152,6 +152,18 @@ the gates on 2026-10-18), so a row below is the floor, not the gate:
 A change is not done on the strength of a locally green suite whose build step was never exercised: the
 release-assembly step is where a release-only failure lives.
 
+For Android Child CI test reporting (`handfulofluck-lab/osra-security#161`), `.github/workflows/child-android.yml`
+runs `python3 ../../scripts/run-e06-2004-rows.py`, which defaults to wrapping the emulator instrumentation suite with
+`python3 ../../scripts/extract-e06-diag.py --inject-run-arg -- ./gradlew :app:connectedPlayDebugAndroidTest --console=plain`
+followed by `python3 ../../scripts/report-e06-switch-off.py`, and supports `workflow_dispatch` `e06_mode` targeted rows
+(`forced20_on`, `forced20_off`, `launcher_tap20`, `swipes100`, `vetoes5`).
+The wrapper generates a per-run 128-bit hex argument (omitted from the extracted report; carries no
+identifying data even if Gradle logging is raised to `--info`), preserves the Gradle exit code on every
+error path, and emits at most one complete, closed-grammar, CRC32-checked multi-line frame. Verify offline
+with `python3 -m unittest scripts/test-extract-e06-diag.py scripts/test-report-e06-switch-off.py -v` and
+`cd apps/child-android && ./gradlew :app:testPlayDebugUnitTest :app:testFullDebugUnitTest --tests "com.familyshield.agent.security.E06ShadeDiagnosticsTest" --tests "com.familyshield.agent.services.ShadePolicyTest"`.
+Release builds keep the fallback switch hard-pinned off; further context stays in `handfulofluck-lab/osra-security#161`.
+
 For localized invitation and digest emails (#796), run `pnpm --filter @familyshield/api exec vitest run
 test/email-localization.test.ts test/email.test.ts --maxWorkers=1 --minWorkers=1`. The 52 tests cover four
 inviter/family-name combinations, whole-sentence roles, a missing display name, HTML `<bdi>` and text
@@ -2383,6 +2395,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **Home accessibility (#1577).** The P-07 widget tests use synthetic child cards and a fake API. Compare the localized button name and feedback through touch and Flutter semantics in each supported locale. On supported cards, check the bedtime hint and verify that Undo restores the action after the local hold starts. These tests do not measure native VoiceOver or TalkBack behavior.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
+- **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 
