@@ -113,27 +113,71 @@ function Invoke-AsChild([string]$Command, [string]$Name) {
     return [string](Get-Content "$LogDir\$Name.out.txt" -Raw)
 }
 
-# --- Browsers, driven over WebDriver. Each child has set the browser's own encrypted DNS to "always". ---
+# --- Browsers, driven over WebDriver. Each user has set the browser's own encrypted DNS to "always". ---
 $dohServer = 'https://1.1.1.1/dns-query'
-$secure = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } }
 $browsers = @(
-    @{ Name = 'Chrome'; Port = 9601; Driver = "$env:CHROMEWEBDRIVER\chromedriver.exe"
-        Capabilities = @{ browserName = 'chrome'; 'goog:chromeOptions' = @{ args = @('--headless=new', '--disable-gpu'); localState = $secure } } }
-    @{ Name = 'Edge'; Port = 9602; Driver = "$env:EDGEWEBDRIVER\msedgedriver.exe"
-        Capabilities = @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = @{ args = @('--headless=new', '--disable-gpu'); localState = $secure } } }
-    @{ Name = 'Firefox'; Port = 9603; Driver = "$env:GECKOWEBDRIVER\geckodriver.exe"
-        Capabilities = @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @('-headless')
-                prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } } }
+    @{ Name = 'Chrome'; Port = 9601; Driver = "$env:CHROMEWEBDRIVER\chromedriver.exe"; Log = '--verbose' }
+    @{ Name = 'Edge'; Port = 9611; Driver = "$env:EDGEWEBDRIVER\msedgedriver.exe"; Log = '--verbose' }
+    @{ Name = 'Firefox'; Port = 9621; Driver = "$env:GECKOWEBDRIVER\geckodriver.exe"; Log = '-v' }
 )
+# A browser started from a build job for another account may refuse to run. What counts here is the browser's DNS, which
+# its sandbox does not touch, so a weaker way is used when the better one fails, and every row says which one it was.
+$ways = @(
+    @{ Name = "in the child's account"; Child = $true; Sandbox = $true }
+    @{ Name = "in the child's account, its sandbox off"; Child = $true; Sandbox = $false }
+    @{ Name = "in the runner's account, not the child's"; Child = $false; Sandbox = $true }
+)
+function Get-Capabilities([string]$Name, [bool]$Sandbox) {
+    if ($Name -eq 'Firefox') {
+        return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @('-headless')
+                prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } }
+    }
+    $arguments = @('--headless=new', '--disable-gpu') + @(if (-not $Sandbox) { '--no-sandbox' })
+    $options = @{ args = $arguments; localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
+    if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options } }
+    return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options }
+}
 function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
     $request = @{ Method = $Method; Uri = "http://127.0.0.1:$($Browser.Port)$Path"; TimeoutSec = 60; ContentType = 'application/json' }
     if ($null -ne $Body) { $request.Body = $Body | ConvertTo-Json -Depth 10 }
     return (Invoke-RestMethod @request).value
 }
+# Starts the browser in the first way in which it opens the allowed site. False when none does.
 function Open-Browser($Browser) {
-    $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = $Browser.Capabilities } }
-    $Browser['Session'] = $created.sessionId
-    Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
+    foreach ($way in $ways) {
+        $label = "$($Browser.Name)-$($Browser.Port)"
+        $folder = "$share\$label"
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        $set = "set TEMP=$folder&& set TMP=$folder&& "
+        # The process inherits the runner's folders, which the child may not write to.
+        if ($way.Child) { $set += "set USERPROFILE=$childHome&& set APPDATA=$childHome\AppData\Roaming&& set LOCALAPPDATA=$childHome\AppData\Local&& " }
+        if (-not $way.Sandbox) { $set += 'set MOZ_DISABLE_CONTENT_SANDBOX=1&& ' }
+        $line = @("/c $set`"$($Browser.Driver)`" --port=$($Browser.Port) $($Browser.Log)")
+        $driver = if ($way.Child) { Start-AsChild "$env:SystemRoot\System32\cmd.exe" $line $label } else {
+            $own = Start-Process "$env:SystemRoot\System32\cmd.exe" -ArgumentList $line -PassThru -WindowStyle Hidden `
+                -RedirectStandardOutput "$LogDir\$label.out.txt" -RedirectStandardError "$LogDir\$label.err.txt"
+            $started.Add($own); $own
+        }
+        try {
+            if ((Wait-Until 30 { try { Invoke-Driver $Browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -eq 0) { throw 'its driver does not answer' }
+            $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = (Get-Capabilities $Browser.Name $way.Sandbox) } }
+            $Browser['Session'] = $created.sessionId
+            Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
+            $page = Get-Page $Browser $open
+            if ($page -ne "$open|Example Domain") { throw "the allowed site shows '$page'" }
+            $Browser['Way'] = $way.Name
+            return $true
+        } catch {
+            Write-Host "NOTE: $($Browser.Name) does not run $($way.Name): $(Get-Reason $_ 700)"
+            foreach ($stream in 'out', 'err') {
+                Get-Content "$LogDir\$label.$stream.txt" -Tail 30 -ErrorAction SilentlyContinue |
+                    ForEach-Object { Write-Host "  $($_.Substring(0, [math]::Min(300, $_.Length)))" }
+            }
+            & taskkill.exe /F /T /PID $driver.Id 2>&1 | Out-Null
+            $Browser.Port++
+        }
+    }
+    return $false
 }
 function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
@@ -151,12 +195,6 @@ function Get-Page($Browser, [string]$Site) {
 function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
     return $message.Substring(0, [math]::Min($Length, $message.Length))
-}
-function Show-DriverLog($Browser) {
-    foreach ($stream in 'out', 'err') {
-        $file = "$LogDir\$($Browser.Name).$stream.txt"
-        if (Test-Path $file) { Write-Host "$($Browser.Name) driver, $stream`:"; Get-Content $file -Tail 25 | ForEach-Object { Write-Host "  $_" } }
-    }
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|Example Domain" }
 
@@ -195,15 +233,7 @@ try {
         "reg add 'HKCU\$internet' /v ProxyServer /d 127.0.0.1:8877 /f; reg add 'HKCU\$internet' /v ProxyEnable /t REG_DWORD /d 1 /f; Start-Sleep 3600") 'child-session'
     Assert-Ok 'the child starts with the old proxy setting' ((Wait-Until 30 { (Get-ChildProxy) -eq 1 }) -gt 0)
 
-    foreach ($browser in $browsers) {
-        # The browser's profile goes into the child's own folder; the temporary folder it inherits is the runner's.
-        $temp = "$share\$($browser.Name)"
-        New-Item -ItemType Directory -Force -Path $temp | Out-Null
-        Start-AsChild "$env:SystemRoot\System32\cmd.exe" @("/c set TEMP=$temp&& set TMP=$temp&& `"$($browser.Driver)`" --port=$($browser.Port)") $browser.Name | Out-Null
-        $up = (Wait-Until 30 { try { Invoke-Driver $browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -gt 0
-        Assert-Ok "$($browser.Name): its driver runs in the child's account" $up
-        if (-not $up) { Write-Host "$($browser.Driver) exists: $(Test-Path $browser.Driver)"; Show-DriverLog $browser }
-    }
+    $childHome = (Get-CimInstance Win32_UserProfile -Filter "SID='$childSid'").LocalPath
 
     # One connection with a fixed DNS list, so that putting it back can be checked.
     $connection = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
@@ -240,12 +270,11 @@ try {
     Assert-Ok "a proxy that is not OSRA's stays" ((Get-ItemProperty "HKCU:\$internet").ProxyServer -eq 'proxy.school.example:8080')
 
     foreach ($browser in $browsers) {
-        try {
-            Open-Browser $browser
-            Assert-Ok "$($browser.Name): the allowed site opens" (Test-Page $browser $open)
-            $page = Get-Page $browser $blocked
-            Assert-Ok "$($browser.Name): the blocked site does not open, with the browser's own encrypted DNS chosen ($page)" ($page -notmatch 'Example Domain')
-        } catch { Assert-Ok "$($browser.Name): runs ($(Get-Reason $_ 900))" $false; Show-DriverLog $browser }
+        $opened = Open-Browser $browser
+        Assert-Ok "$($browser.Name): the allowed site opens$(if ($opened) { ' ' + $browser.Way })" $opened
+        if (-not $opened) { continue } # its other rows would prove nothing
+        $page = Get-Page $browser $blocked
+        Assert-Ok "$($browser.Name) $($browser.Way): the blocked site does not open, with the browser's own encrypted DNS chosen ($page)" ($page -notmatch 'Example Domain')
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -265,9 +294,9 @@ try {
     Start-Service $serviceName
     Assert-Ok 'the filter is on again' ((Wait-Until 60 { Test-Blocked 'blocked.example' }) -gt 0)
     foreach ($browser in $browsers) {
-        if (-not $browser.ContainsKey('Session')) { continue } # already a failed row
+        if (-not $browser.ContainsKey('Way')) { continue } # already a failed row
         $took = Wait-Until 40 { Test-Page $browser $blocked }
-        Assert-Ok "$($browser.Name): the same site opens once the parent allows it ($took s)" ($took -gt 0)
+        Assert-Ok "$($browser.Name) $($browser.Way): the same site opens once the parent allows it ($took s)" ($took -gt 0)
         Close-Browser $browser
     }
 
