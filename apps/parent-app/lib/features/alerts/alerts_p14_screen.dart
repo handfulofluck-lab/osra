@@ -918,6 +918,8 @@ class _P14AlertRowCard extends ConsumerWidget {
         localeName: context.localeName,
         now: now,
         childName: childName,
+        viewerIsOwner:
+            ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
       if (body.isNotEmpty) subtitle = body;
     }

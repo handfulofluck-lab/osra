@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../children/awaiting_restart_notice.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
@@ -25,6 +26,7 @@ import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alert_review.dart';
 import '../alerts/alerts_screen.dart';
@@ -582,6 +584,11 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               AppSpace.xl,
             ),
             children: [
+              if (overview.family.timezoneQuestion != null)
+                TimeZoneQuestionCard(
+                  family: overview.family,
+                  margin: const EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               if (overview.children.isNotEmpty) ...[
                 _ChildFilterChipsRow(
                   children: overview.children,
@@ -1979,7 +1986,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       bonusHistoryKnown: bonusHistoryKnown,
     );
 
-    final offlineDevices = [for (final d in devices) if (!d.isOnline) d];
+    final offlineDevices = [for (final d in devices) if (!d.isOnline && !d.awaitingRestart) d];
+    final awaitingDevices = [for (final d in devices) if (d.awaitingRestart) d];
     final seenLine = _buildSeenAndBatteryLine(l10n, primaryDevice, now);
 
     return Card(
@@ -2013,16 +2021,19 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                             firstStrongIsolate(child.displayName),
                             style: text.titleMedium,
                           ),
-                          const SizedBox(height: AppSpace.xxs),
-                          Text(
-                            stateLabel,
-                            key: ValueKey('homeChildState-${child.id}'),
-                            style: text.labelMedium?.copyWith(
-                              color: isLocked
-                                  ? tokens.warn
-                                  : tokens.onSurfaceVariant,
+                          // Not while no device has come back: then no rule is known to act.
+                          if (awaitingDevices.isEmpty || awaitingDevices.length < devices.length) ...[
+                            const SizedBox(height: AppSpace.xxs),
+                            Text(
+                              stateLabel,
+                              key: ValueKey('homeChildState-${child.id}'),
+                              style: text.labelMedium?.copyWith(
+                                color: isLocked
+                                    ? tokens.warn
+                                    : tokens.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          ],
                           if (seenLine != null) ...[
                             const SizedBox(height: AppSpace.xxs),
                             Text(
@@ -2040,6 +2051,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 ),
               ),
             ),
+            for (final d in awaitingDevices)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+                child: AwaitingRestartNotice(
+                  device: d,
+                  deviceName: resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName,
+                ),
+              ),
             if (offlineDevices.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               for (final d in offlineDevices)

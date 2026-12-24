@@ -53,7 +53,7 @@ FakeApiClient _makeApi({
               'id': 'child-1',
               'familyId': 'fam-1',
               'displayName': 'Alex',
-              'birthYear': 2014,
+              'birthDate': '2014-06-15',
             },
           ],
           'devices': [
@@ -554,7 +554,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -582,7 +582,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -627,7 +627,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -653,7 +653,7 @@ void main() {
         familyMe: {
           ...familyMeTwoChildren(),
           'children': [
-            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+            {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
           ],
           'devices': [
             {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -682,7 +682,7 @@ void main() {
     final baseFamily = {
       ...familyMeTwoChildren(),
       'children': [
-        {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2014},
+        {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2014-06-15'},
       ],
       'devices': [
         {'id': 'dev-1', 'childId': 'child-1', 'platform': 'android', 'model': 'Galaxy S23', 'status': 'online'},
@@ -812,7 +812,7 @@ void main() {
               'id': 'child-1',
               'familyId': 'fam-1',
               'displayName': 'Alex',
-              'birthYear': 2014,
+              'birthDate': '2014-06-15',
             },
           ],
           'devices': [
