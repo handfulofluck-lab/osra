@@ -168,6 +168,39 @@ describe("what a phone is told when protection ends", () => {
       expect(res.json().releaseCommands).toEqual([expect.objectContaining({ id: "c1", type: "unlock" })]);
     });
 
+    // The server is released before the app: an older build sees the end, and its Unlock must survive until protection is back.
+    it("an older build gets the waiting Unlock with its next allowed read, after protection starts again", async () => {
+      const withdrawn = record({ grantedAt: new Date(Date.now() - 90 * HOUR), revokedAt: new Date() });
+      let status = "pending";
+      prismaMock.deviceCommand.updateMany.mockImplementation(async ({ where, data }) => {
+        const wanted = where.status?.in ?? [where.status];
+        if (where.type?.in?.includes("unlock") && wanted.includes(status)) status = data.status;
+        return { count: 1 };
+      });
+      prismaMock.$queryRaw.mockImplementation(async () => {
+        if (status !== "pending") return [];
+        status = "delivered";
+        return [row("c1", "unlock", status)];
+      });
+      const url = "/v1/devices/dev-1/commands?ack=1";
+      consentRecords(withdrawn);
+      const ended = await app.inject({ method: "GET", url, headers: deviceHeader(app) });
+      expect(ended.statusCode).toBe(428);
+      expect(ended.json()).toMatchObject({ protectionEnded: true, endKind: "final" });
+      expect(status).toBe("pending");
+
+      prismaMock.family.findUnique.mockResolvedValue(CHILD.family);
+      const again = await app.inject({
+        method: "POST", url: "/v1/family/children/child-1/consent", headers: authHeader(app),
+        payload: { method: "credit_card", jurisdiction: "OTHER" },
+      });
+      expect(again.statusCode).toBe(201);
+      consentRecords(withdrawn, record({ grantedAt: new Date() }));
+      const res = await app.inject({ method: "GET", url, headers: deviceHeader(app) });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual([expect.objectContaining({ id: "c1", type: "unlock" })]);
+    });
+
     it.each(both)("a peek shows only the safe kinds and claims nothing, %s", async (_name, rows) => {
       consentRecords(...rows);
       prismaMock.deviceCommand.findMany.mockResolvedValue([...SAFE, "lock", "ring", "rules_updated"].map((type) => row(type, type)));

@@ -7,6 +7,17 @@ import { protectionEndedEmail } from "./email/templates.js";
 import { childGate } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
+/**
+ * The child as a parent's app gets it. Three stored fields are the server's own: who confirmed an end and when, and
+ * the last new start, which travels only as `awaitingRestart` per device.
+ */
+export function childForParent<T extends object>(child: T) {
+  const {
+    protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, protectionRestartedAt: _restartedAt, ...rest
+  } = child as T & Partial<Pick<Child, "protectionEndConfirmedAt" | "protectionEndConfirmedBy" | "protectionRestartedAt">>;
+  return rest;
+}
+
 export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
 /** Set when a confirmed date closed the child: the names the notice to the other parents needs. */
 export type ProtectionEnded = { familyId: string; childName: string; actorName: string };
@@ -88,7 +99,7 @@ export async function updateChildProfile(input: {
   if (!outcome.ok) return outcome;
   if (outcome.ended) await expireEndedCommands(childId);
   if (outcome.opened) await expireCommandsBeforeNewStart(childId);
-  if (outcome.dateChanged) await publishChildRules(childId, "birth_date_changed");
+  if (outcome.dateChanged) await publishChildRules(childId);
   if (outcome.ended) await tellOtherParents(childId, parentId, outcome.ended);
   return { ok: true, child: outcome.child };
 }

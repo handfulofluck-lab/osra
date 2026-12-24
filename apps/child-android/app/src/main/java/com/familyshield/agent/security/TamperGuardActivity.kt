@@ -443,7 +443,7 @@ class TamperGuardTaskActivity : TamperGuardActivity() {
                         settings.deviceIdSync(),
                     ),
                     pinConfigured = entry.parentPinStore().isConfigured(),
-                    consentPaused = entry.consentState().removalReleased(),
+                    consentPaused = entry.consentState().isPaused(),
                     nowMs = nowMs,
                     graceUntilMs = TamperState.graceUntil(applicationContext),
                     sanctionedUntilMs = TamperState.sanctionedRemovalUntil(applicationContext),

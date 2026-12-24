@@ -578,7 +578,8 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-            val commands = commandPoller.runnable(response.body().orEmpty())
+            consentState.onPollStatus(200)
+            val commands = response.body().orEmpty()
             if (commands.isNotEmpty()) {
                 Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
             }
