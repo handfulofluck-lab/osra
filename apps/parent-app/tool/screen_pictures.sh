@@ -16,7 +16,7 @@ hour=$((10#$(date -u +%H)))
 export TZ="DAY$((hour - 10))"
 
 # Same switches as the store build in .github/workflows/parent-app.yml.
-flutter test --no-pub --concurrency="$(nproc)" --reporter=failures-only \
+flutter test --no-pub --concurrency="$(getconf _NPROCESSORS_ONLN)" --reporter=failures-only \
   --dart-define=OSRA_UX_FINAL=true \
   --dart-define=API_BASE=https://api.example.com \
   test/screens/pictures/*.dart
@@ -25,4 +25,7 @@ if [[ -n "${OSRA_SCREENS_ONLY:-}" ]]; then
   echo "Pictures are in $OSRA_SCREENS_DIR"
   exit 0
 fi
-dart run tool/screen_report.dart "$OSRA_SCREENS_DIR" "$@"
+failed=0
+dart run tool/screen_report.dart "$OSRA_SCREENS_DIR" "$@" || failed=1
+flutter test --no-pub test/screens/complete.dart || failed=1
+exit "$failed"

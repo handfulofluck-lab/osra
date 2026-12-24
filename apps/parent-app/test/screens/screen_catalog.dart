@@ -8,6 +8,7 @@ import 'package:familyshield_parent/features/auth/mfa_reset_request_screen.dart'
 import 'package:familyshield_parent/features/auth/mfa_reset_waiting_screen.dart';
 import 'package:familyshield_parent/features/auth/mfa_reset_witness_screen.dart';
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/features/children/birth_date_field.dart';
 import 'package:familyshield_parent/features/coach/coach_card_section.dart';
 import 'package:familyshield_parent/features/coach/coach_content.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
@@ -18,6 +19,7 @@ import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
 import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
 import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
+import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
 import 'package:familyshield_parent/features/social/chat_identity_uncertainty.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +31,7 @@ import 'screen_gallery_data.dart';
 import 'screen_harness.dart';
 
 /// Every picture. A new screen, sheet or dialog in `lib/` needs a line here (or a reason in
-/// `screen_catalog_test.dart`), otherwise that test fails.
+/// `complete.dart`), otherwise the picture job fails.
 final List<ScreenCase> screenCatalog = [
   ..._signIn,
   ..._setup,
@@ -141,6 +143,8 @@ final _setup = [
       prefs: const {'onboarding_child_id': 'child-1', 'pairing_pending': true},
       routes: (f) => f.routes(me: _noDevices(f))),
   ScreenCase('add-child', screen: (_) => const AddChildP04Screen(jurisdiction: 'AE')),
+  ScreenCase('add-child.birth-date-years',
+      screen: (_) => const AddChildP04Screen(jurisdiction: 'AE'), open: (d) => d.tapOn(find.byType(BirthDateField))),
   ScreenCase('add-child.what-is-collected',
       screen: (_) => const AddChildP04Screen(jurisdiction: 'AE'), open: (d) => d.tap('p04CollectedLink')),
 ];
@@ -158,6 +162,12 @@ final _home = [
                   'requests': [f.resetRequest('mailbox_confirmed')],
                 },
           }),
+  ScreenCase('home.time-zone-question',
+      route: '/',
+      routes: (f) => f.routes(me: {
+            ...f.me(),
+            'family': {...f.family, 'timezoneQuestion': _endsForMaya},
+          })),
   for (final tab in ['alerts', 'family', 'settings'])
     ScreenCase('home.$tab-tab', route: '/', open: (d) => d.tap('p07Tab-$tab')),
   const ScreenCase('family', route: '/family'),
@@ -199,6 +209,28 @@ Future<void> _deviceMenu(ScreenDriver d, String item) async {
 final _child = [
   const ScreenCase('child', route: '/child/child-1'),
   const ScreenCase('child.needs-attention', route: '/child/child-2'),
+  ScreenCase('child.birth-date-missing',
+      route: '/child/child-1',
+      routes: (f) => f.routes(me: f.me(children: [for (final c in f.children) {...c, 'birthDate': null}]))),
+  ScreenCase('child.birth-date-sheet', route: '/child/child-1', open: (d) => d.tap('editBirthDate')),
+  ScreenCase('child.birth-date-calendar', route: '/child/child-1', open: (d) async {
+    await d.tap('editBirthDate');
+    await d.tap('editBirthDateField');
+  }),
+  // The new date would end OSRA for the child, so the server asks first.
+  ScreenCase('child.birth-date-ends-osra',
+      route: '/child/child-1',
+      routes: (_) => {
+            'PATCH /v1/family/children/child-1': (_) =>
+                const FakeHttpError(409, {'error': 'birth_date_closes_child', 'otherParents': true}),
+          },
+      open: (d) async {
+        await d.tap('editBirthDate');
+        await d.tap('editBirthDateField');
+        await d.tapOn(find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('10')));
+        await d.tapText(MaterialLocalizations.of(d.tester.element(find.byType(CalendarDatePicker))).okButtonLabel);
+        await d.tap('editBirthDateSave');
+      }),
   ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
   ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
   ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),
@@ -342,11 +374,26 @@ final _places = [
           initialCenter: const LatLng(25.2048, 55.2708)))),
 ];
 
+const _endsForMaya = {
+  'children': [
+    {'displayName': 'Maya'},
+  ],
+  'otherParents': true,
+};
+
 final _settings = [
   const ScreenCase('settings', route: '/settings'),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
+  // The chosen zone would end OSRA for a child, so the server asks first.
+  ScreenCase('settings.time-zone-ends-osra',
+      route: '/settings',
+      routes: (_) => {'PATCH /v1/family/me': (_) => const FakeHttpError(409, {'error': 'timezone_closes_child', ..._endsForMaya})},
+      open: (d) async {
+        await d.tap('settingsRow-timeZone');
+        await d.tapOn(find.descendant(of: find.byType(TimezonePickerSheet), matching: find.byType(ListTile)).at(1));
+      }),
   const ScreenCase('settings-about', route: '/settings/about'),
   const ScreenCase('settings-digests', route: '/settings/digests'),
   ScreenCase('settings-digests.test-dialog',
