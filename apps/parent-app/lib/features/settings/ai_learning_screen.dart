@@ -168,7 +168,14 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
     final l10n = context.l10n;
     final provider = aiLearningProvider(aiLearningLocale(context));
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.aiLearningTitle)),
+      appBar: AppBar(
+        // Whole at every text size: a long title gets smaller instead of losing its end.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(l10n.aiLearningTitle),
+        ),
+      ),
       body: SafeArea(
         child: ref.watch(provider).when(
               skipLoadingOnRefresh: false,
@@ -198,13 +205,18 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
     final text = Theme.of(context).textTheme;
     final copy = data.copy;
     final locale = Locale(copy.locale);
-    Widget served(String value, {String? key, TextStyle? style}) => Text(
+    Widget served(String value, {String? key, TextStyle? style, TextAlign? align}) => Text(
           value,
           key: key == null ? null : ValueKey(key),
           style: style ?? text.bodyMedium,
           locale: locale,
           textDirection: copy.direction,
+          textAlign: align,
         );
+    // Room for a second line inside the outline when the text is large.
+    final buttonStyle = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
+    );
     final errorStyle = text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error);
 
     // Built whole, not as it scrolls in: the message about a missing tick has to be read out wherever the page stands.
@@ -230,6 +242,7 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
                 key: const ValueKey('aiLearningCheckbox'),
                 value: _ticked,
                 controlAffinity: ListTileControlAffinity.leading,
+                titleAlignment: ListTileTitleAlignment.top,
                 contentPadding: EdgeInsets.zero,
                 onChanged: _saving
                     ? null
@@ -257,15 +270,17 @@ class _AiLearningScreenState extends ConsumerState<AiLearningScreen> {
           if (!data.active) ...[
             OutlinedButton(
               key: const ValueKey('aiLearningConsent'),
+              style: buttonStyle,
               onPressed: _saving ? null : () => _choose(data, 'consent'),
-              child: served(copy.consentButton, style: const TextStyle()),
+              child: served(copy.consentButton, style: const TextStyle(), align: TextAlign.center),
             ),
             const SizedBox(height: AppSpace.sm),
           ],
           OutlinedButton(
             key: const ValueKey('aiLearningDecline'),
+            style: buttonStyle,
             onPressed: _saving ? null : () => _choose(data, data.active ? 'withdraw' : 'decline'),
-            child: served(copy.declineButton, style: const TextStyle()),
+            child: served(copy.declineButton, style: const TextStyle(), align: TextAlign.center),
           ),
         ],
       ),
