@@ -30,7 +30,7 @@ export async function applyPurchase(
   cause: string,
   at: string,
   log: BillingLog,
-  options: { reversesRefund?: true; ifStill?: RowSeen } = {},
+  options: { reversesRefund?: true; ifStill?: RowSeen | null } = {},
 ): Promise<EntitlementState> {
   const base = {
     familyId,

@@ -50,8 +50,9 @@ interface EntitlementChangeCore {
   /**
    * Only for an answer to our own question (#815): it counts only while the row is still as it was seen. A notice
    * that arrived meanwhile wins by having changed the row, because its store time can lie before the question.
+   * `null`: there was no row.
    */
-  ifStill?: RowSeen;
+  ifStill?: RowSeen | null;
 }
 
 interface Applying {
@@ -89,6 +90,14 @@ export class PurchaseBoundElsewhere extends Error {
   constructor() {
     super("purchase_already_bound");
     this.name = "PurchaseBoundElsewhere";
+  }
+}
+
+/** A refund judged by the store's answer, but the row has moved on since. Nothing was written: ask the store again. */
+export class AnswerOvertaken extends Error {
+  constructor() {
+    super("answer_overtaken");
+    this.name = "AnswerOvertaken";
   }
 }
 
@@ -234,9 +243,9 @@ async function decideRefund(
 }
 
 /** Whether a notice changed the row after the store was asked about it. */
-const overtaken = (seen: RowSeen | undefined, row: FamilyPurchase | null): boolean =>
-  !!seen && (row?.status !== seen.status || row.lastVerifiedAt.getTime() !== seen.lastVerifiedAt.getTime() ||
-    row.nextCheckAt?.getTime() !== seen.nextCheckAt?.getTime());
+const overtaken = (seen: RowSeen | null | undefined, row: RowSeen | null): boolean =>
+  seen !== undefined && (row?.status !== seen?.status || row?.lastVerifiedAt.getTime() !== seen?.lastVerifiedAt.getTime() ||
+    row?.nextCheckAt?.getTime() !== seen?.nextCheckAt?.getTime());
 
 type Coverage = "covers" | "ended" | "missing_expiry" | "recovery_ceiling";
 
@@ -429,8 +438,9 @@ class PrismaEntitlementStore implements EntitlementStore {
     // One transaction for the memory and the row: a verify running at the same moment either sees the
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
-      const stands = await decideRefund(tx, change, false, effectiveAt);
       const existing = await tx.familyPurchase.findUnique({ where });
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
+      const stands = await decideRefund(tx, change, false, effectiveAt);
       if (!existing) return null;
       const order = periodOrder(change, existing);
       // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.
