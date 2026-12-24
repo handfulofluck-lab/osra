@@ -92,7 +92,7 @@ describe("#1575 service-sender boolean report (server)", () => {
     // Mutant: dropping the column or migration leaves older/new rows unable to carry the service boolean.
     const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
     const migration = readFileSync(
-      new URL("../prisma/migrations/0082_social_event_sender_is_service/migration.sql", import.meta.url),
+      new URL("../prisma/migrations/0087_social_event_sender_is_service/migration.sql", import.meta.url),
       "utf8",
     );
     expect(schema).toContain("senderIsService Boolean?");
@@ -109,7 +109,7 @@ describe("#1575 service-sender boolean report (server)", () => {
       childId: CHILD.id,
       app: "sms",
       source: "sms",
-      contact: "Vodafone",
+      contact: "TelcoOne",
       text: "Your prepaid credit is low",
       senderIsService: true,
     });
@@ -124,7 +124,7 @@ describe("#1575 service-sender boolean report (server)", () => {
       childId: CHILD.id,
       app: "whatsapp",
       source: "screen",
-      contact: "Vodafone",
+      contact: "TelcoOne",
       text: "Your prepaid credit is low",
       senderIsService: true,
     });
@@ -143,7 +143,7 @@ describe("#1575 service-sender boolean report (server)", () => {
       childId: CHILD.id,
       app: "sms",
       source: "sms",
-      contact: "BATELCO",
+      contact: "MOBILECO",
       text: "Balance reminder",
     });
     expect(res.statusCode).toBe(200);
@@ -179,12 +179,12 @@ describe("#1575 service-sender boolean report (server)", () => {
     prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(feedbackRow);
     prismaMock.socialEventFeedback.findFirst.mockResolvedValue(feedbackRow);
 
-    // 1. Mixed-case operator ("Vodafone") with senderIsService:true -> permanent sender_muted.
+    // 1. Mixed-case operator ("TelcoOne") with senderIsService:true -> permanent sender_muted.
     const svcEvent = {
       id: "se-svc",
       childId: CHILD.id,
       app: "sms",
-      contact: "Vodafone",
+      contact: "TelcoOne",
       contactUncertain: false,
       senderIsService: true,
       severity: "warning",
@@ -212,12 +212,12 @@ describe("#1575 service-sender boolean report (server)", () => {
       expiresAt: null,
     });
 
-    // 2. Private number saved with company-like display name ("VODAFONE") and senderIsService:false -> 7-day template_suppressed.
+    // 2. Private number saved with company-like display name ("MOBILECO") and senderIsService:false -> 7-day template_suppressed.
     prismaMock.socialSenderMute.upsert.mockClear();
     prismaMock.socialEvent.findUnique.mockResolvedValue({
       ...svcEvent,
       id: "se-person",
-      contact: "VODAFONE",
+      contact: "MOBILECO",
       senderIsService: false,
     });
     const personVote = await app.inject({
@@ -228,6 +228,27 @@ describe("#1575 service-sender boolean report (server)", () => {
     });
     expect(personVote.statusCode).toBe(200);
     expect(personVote.json().mute).toEqual({ kind: "template_suppressed" });
+    expect(prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0]?.create).toMatchObject({
+      kind: "person",
+      templateHash: "tpl-svc",
+    });
+
+    // 2b. Email-to-SMS sender ("A@B.CO") with senderIsService:null -> 7-day template_suppressed, never permanent business mute.
+    prismaMock.socialSenderMute.upsert.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({
+      ...svcEvent,
+      id: "se-email-sms",
+      contact: "A@B.CO",
+      senderIsService: null,
+    });
+    const emailVote = await app.inject({
+      method: "POST",
+      url: "/v1/social/events/se-email-sms/feedback",
+      headers: { ...authHeader(app) },
+      payload: { verdict: "not_concerning" },
+    });
+    expect(emailVote.statusCode).toBe(200);
+    expect(emailVote.json().mute).toEqual({ kind: "template_suppressed" });
     expect(prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0]?.create).toMatchObject({
       kind: "person",
       templateHash: "tpl-svc",
@@ -267,5 +288,46 @@ describe("#1575 service-sender boolean report (server)", () => {
     });
     expect(delRes.statusCode, delRes.body).toBe(200);
     expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("muted service sender suppresses warning threat/coercion but a critical threat/coercion still alerts (Ahmed 8021279852)", async () => {
+    // Mutant: dropping the severity==="critical" guard in mayMute or checking mutes before mayMute silences a critical threat from a spoofed service sender.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    // Simulate an active permanent business mute for "TelcoOne" created by an earlier "Not concerning" vote.
+    prismaMock.socialSenderMute.findMany.mockResolvedValue([
+      { id: "mute-svc-1", kind: "business", templateHash: "", expiresAt: null },
+    ]);
+
+    // 1. A warning-level coercion/threat from the muted service is suppressed (no alert raised).
+    vi.stubGlobal("fetch", aiFlagged("violence", "warning"));
+    const warnRes = await postScan(app, {
+      childId: CHILD.id,
+      app: "sms",
+      source: "sms",
+      contact: "TelcoOne",
+      text: "Send a voucher code right now",
+      senderIsService: true,
+    });
+    expect(warnRes.statusCode).toBe(200);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    // 2. A critical-level coercion/threat from the exact same muted service MUST bypass the mute and still alert.
+    vi.stubGlobal("fetch", aiFlagged("violence", "critical"));
+    const critRes = await postScan(app, {
+      childId: CHILD.id,
+      app: "sms",
+      source: "sms",
+      contact: "TelcoOne",
+      text: "Send the top-up code tonight or else",
+      senderIsService: true,
+    });
+    expect(critRes.statusCode).toBe(200);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    const createdAlert = prismaMock.alert.create.mock.calls[0]?.[0]?.data as {
+      severity: string;
+      metadata: Record<string, unknown>;
+    };
+    expect(createdAlert.severity).toBe("critical");
+    expect(createdAlert.metadata.senderIsService).toBe(true);
   });
 });

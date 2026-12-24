@@ -265,6 +265,7 @@ class SnippetVaultModal extends StatelessWidget {
                 concernTypes: concernTypes,
                 flaggedDirection: flaggedDirection,
                 senderIsService: senderIsService,
+                severity: severity,
               )
               case final card?) ...[
             const SizedBox(height: 20),

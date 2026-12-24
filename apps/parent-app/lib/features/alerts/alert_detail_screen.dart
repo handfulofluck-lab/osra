@@ -961,7 +961,7 @@ class _SocialAlertDetailBodyState
     // #1297 / #1575: a card only where the category has a dedicated one, and hidden for
     // non-protected concerns from a reported service sender.
     final coachCard = coachCardForAlert(
-        alert.category, concernTypes, flaggedDirection, senderIsService);
+        alert.category, concernTypes, flaggedDirection, senderIsService, alert.severity);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),

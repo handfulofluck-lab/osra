@@ -38,6 +38,9 @@ export type SenderKind = "business" | "person";
 export function classifySender(contact: string): SenderKind {
   const value = contact.trim();
   if (value.length === 0) return "person";
+  // #1575 (Ahmed 8021279852): email-to-SMS gateway addresses ("@") can belong to a person and must never
+  // become a permanent business mute even when short and uppercase (e.g. "A@B.CO").
+  if (value.includes("@")) return "person";
   // Short codes are 3–6 digits (operator service numbers); a 7+ digit string with no prefix is a
   // local phone number, which belongs to a person and must never be muted as a sender.
   const digitsOnly = /^[0-9]+$/.test(value);
@@ -98,8 +101,8 @@ export function templateHash(childId: string, text: string, env: NodeJS.ProcessE
  *
  * #1575 (24 Dec): when the Full phone explicitly reported whether the raw SMS address is a service
  * (`senderIsService` is boolean), that classification wins over the display name in both directions
- * (e.g. "Vodafone" with `true` -> business; a private number saved as "VODAFONE" with `false` -> person).
- * When omitted/null (older app), falls back to `classifySender(contact)`.
+ * (e.g. "TelcoOne" with `true` -> business; a private number saved as "MOBILECO" with `false` -> person).
+ * When omitted/null (older app, or email-to-SMS with `@`), falls back to `classifySender(contact)`.
  */
 export function muteKindForVote(
   app: string,

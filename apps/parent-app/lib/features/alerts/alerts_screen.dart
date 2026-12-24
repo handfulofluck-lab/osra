@@ -396,6 +396,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       _concernTypesOf(alert),
       alertFlaggedDirection(alert),
       alert.senderIsService,
+      alert.severity,
     );
     showDialog(
       context: context,

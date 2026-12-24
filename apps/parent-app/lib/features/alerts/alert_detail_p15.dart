@@ -232,6 +232,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
       concernTypes: concernTypes,
       flaggedDirection: flaggedDirection,
       senderIsService: senderIsService,
+      severity: alert.severity,
     );
 
     return ListView(

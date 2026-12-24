@@ -193,7 +193,7 @@ class SocialScanQueueFlushTest {
         val now = System.currentTimeMillis()
         queue.enqueueDurable(
             app = "sms",
-            contact = "Vodafone",
+            contact = "TelcoOne",
             text = "Prepaid balance reminder",
             nowMs = now,
             source = "sms",
@@ -211,7 +211,7 @@ class SocialScanQueueFlushTest {
         )
         queue.enqueueDurable(
             app = "whatsapp",
-            contact = "BATELCO",
+            contact = "MOBILECO",
             text = "Chat message without address report",
             nowMs = now + 20L,
             source = "screen",

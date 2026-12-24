@@ -941,6 +941,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                   concernTypes: e.concernTypes,
                   flaggedDirection: e.flaggedDirection,
                   senderIsService: e.senderIsService,
+                  severity: e.severity,
                 )
                 case final card?)
               CoachCardSection(card: card),

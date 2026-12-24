@@ -19,10 +19,11 @@ import 'frame_capture.dart';
 /// #1575 point 2: service/operator sender address handling in Parent app.
 ///
 /// Mutants killed:
-/// - `showsHelpBlockAction` ignoring `senderIsService`: service routine + service protected rows fail.
-/// - `coachCardForSender` ignoring `senderIsService`: service cyberbullying/hate_speech rows fail.
+/// - `showsHelpBlockAction` ignoring `senderIsService`: service routine, critical threat, and protected rows fail.
+/// - `coachCardForSender` ignoring `senderIsService`: service warning cyberbullying/hate_speech rows fail.
 /// - `coachCardForSender` hiding protected cards for a service: self_harm/grooming/sexual_content rows fail.
-/// - `alertSenderIsService` guessing from uppercase/company display names: "DAD" and "VODAFONE" (`false`) rows fail.
+/// - `coachCardForSender` ignoring `severity == 'critical'`: service critical-threat row fails (Claude 8021309838).
+/// - `alertSenderIsService` guessing from uppercase/company display names: "DAD" and "MOBILECO" (`false`) rows fail.
 /// - `alertSenderIsService` taking only the newest event: mixed-group fail-safe row fails.
 /// - Omitting `senderIsService` changing behavior: legacy omitted-field + uncertain-sender rows fail.
 
@@ -30,6 +31,7 @@ Alert _smsAlert({
   required String contact,
   required List<String> concernTypes,
   bool? senderIsService,
+  String? severity,
   String? flaggedDirection = 'inbound',
   bool contactUncertain = false,
   String app = 'sms',
@@ -39,7 +41,8 @@ Alert _smsAlert({
       id: 'alert-1575',
       childId: 'child-1',
       deviceId: 'dev-1',
-      severity: concernTypes.any((c) => c == 'self_harm' || c == 'grooming') ? 'critical' : 'warning',
+      severity: severity ??
+          (concernTypes.any((c) => c == 'self_harm' || c == 'grooming') ? 'critical' : 'warning'),
       category: 'social_concern',
       title: 'Social concern in SMS',
       body: '',
@@ -64,6 +67,7 @@ FakeApiClient _api({
   required List<String> concernTypes,
   bool? senderIsService,
   bool? olderSenderIsService,
+  String severity = 'warning',
   String? flaggedDirection = 'inbound',
   bool contactUncertain = false,
   String app = 'sms',
@@ -95,7 +99,7 @@ FakeApiClient _api({
                 'app': app,
                 'contact': contact,
                 'preview': preview,
-                'severity': 'warning',
+                'severity': severity,
                 'concernTypes': concernTypes,
                 'createdAt': '2026-12-24T06:39:00Z',
                 if (flaggedDirection != null) 'flaggedDirection': flaggedDirection,
@@ -109,7 +113,7 @@ FakeApiClient _api({
                   'app': app,
                   'contact': contact,
                   'preview': 'Earlier line',
-                  'severity': 'warning',
+                  'severity': severity,
                   'concernTypes': concernTypes,
                   'createdAt': '2026-12-24T06:30:00Z',
                   if (flaggedDirection != null) 'flaggedDirection': flaggedDirection,
@@ -172,8 +176,8 @@ void main() {
   setUpAll(loadFrameFonts);
 
   group('#1575 service-sender unit rules', () {
-    test('showsHelpBlockAction hides block for service even on grooming/self_harm/sexual_content', () {
-      for (final concern in const ['cyberbullying', 'hate_speech', 'self_harm', 'grooming', 'sexual_content']) {
+    test('showsHelpBlockAction hides block for service even on grooming/self_harm/sexual_content/critical', () {
+      for (final concern in const ['cyberbullying', 'hate_speech', 'violence', 'self_harm', 'grooming', 'sexual_content']) {
         expect(
           showsHelpBlockAction(
             flaggedDirection: 'inbound',
@@ -207,7 +211,7 @@ void main() {
       }
     });
 
-    test('coachCardForSender hides non-protected cards for service and keeps self_harm, grooming, sexual_content', () {
+    test('coachCardForSender mirrors mayMute: hides non-critical non-protected cards for service, keeps critical and protected', () {
       for (final hidden in const ['cyberbullying', 'hate_speech', 'violence', 'unknown_type']) {
         expect(
           coachCardForSender(
@@ -215,9 +219,21 @@ void main() {
             concernTypes: [hidden],
             flaggedDirection: 'inbound',
             senderIsService: true,
+            severity: 'warning',
           ),
           isNull,
-          reason: 'service sender must hide non-protected advice for $hidden',
+          reason: 'service sender must hide non-critical non-protected advice for $hidden',
+        );
+        expect(
+          coachCardForSender(
+            'social_concern',
+            concernTypes: [hidden],
+            flaggedDirection: 'inbound',
+            senderIsService: true,
+            severity: 'critical',
+          ),
+          isNotNull,
+          reason: 'critical alert keeps advice even for a service sender ($hidden)',
         );
         expect(
           coachCardForSender(
@@ -225,6 +241,7 @@ void main() {
             concernTypes: [hidden],
             flaggedDirection: 'inbound',
             senderIsService: false,
+            severity: 'warning',
           ),
           isNotNull,
           reason: 'private sender keeps advice for $hidden',
@@ -244,6 +261,7 @@ void main() {
             concernTypes: [concern],
             flaggedDirection: 'inbound',
             senderIsService: true,
+            severity: 'warning',
           )?.id,
           expectedId,
           reason: 'protected concern $concern must keep its coaching card even for a service',
@@ -252,11 +270,11 @@ void main() {
     });
 
     test('alertSenderIsService fails safe to null when grouped events disagree', () {
-      final alert = _smsAlert(contact: 'Vodafone', concernTypes: ['hate_speech'], senderIsService: true, grouped: true);
+      final alert = _smsAlert(contact: 'TelcoOne', concernTypes: ['hate_speech'], senderIsService: true, grouped: true);
       final svc = const SocialConcernEvent(
         id: 'ev-1',
         app: 'sms',
-        contact: 'Vodafone',
+        contact: 'TelcoOne',
         severity: 'warning',
         preview: 'Balance low',
         senderIsService: true,
@@ -264,7 +282,7 @@ void main() {
       final person = const SocialConcernEvent(
         id: 'ev-2',
         app: 'sms',
-        contact: 'Vodafone',
+        contact: 'TelcoOne',
         severity: 'warning',
         preview: 'Hello',
         senderIsService: false,
@@ -282,9 +300,9 @@ void main() {
       addTearDown(tester.view.reset);
 
       for (final concern in const ['cyberbullying', 'hate_speech']) {
-        final alert = _smsAlert(contact: 'Vodafone', concernTypes: [concern], senderIsService: true);
+        final alert = _smsAlert(contact: 'TelcoOne', concernTypes: [concern], senderIsService: true, severity: 'warning');
         final api = _api(
-          contact: 'Vodafone',
+          contact: 'TelcoOne',
           preview: 'Prepaid credit notice — synthetic false-alert fixture.',
           concernTypes: [concern],
           senderIsService: true,
@@ -309,9 +327,9 @@ void main() {
       addTearDown(tester.view.reset);
 
       for (final concern in const ['self_harm', 'grooming', 'sexual_content']) {
-        final alert = _smsAlert(contact: 'Vodafone', concernTypes: [concern], senderIsService: true);
+        final alert = _smsAlert(contact: 'TelcoOne', concernTypes: [concern], senderIsService: true);
         final api = _api(
-          contact: 'Vodafone',
+          contact: 'TelcoOne',
           preview: 'Protected concern fixture.',
           concernTypes: [concern],
           senderIsService: true,
@@ -327,6 +345,35 @@ void main() {
       }
     });
 
+    testWidgets('critical threat from a service keeps advice and Talk tile, hides only block button (Claude 8021309838)',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final alert = _smsAlert(
+        contact: 'TelcoOne',
+        concernTypes: const ['violence'],
+        senderIsService: true,
+        severity: 'critical',
+      );
+      final api = _api(
+        contact: 'TelcoOne',
+        preview: 'Critical threat fixture from spoofed service sender.',
+        concernTypes: const ['violence'],
+        senderIsService: true,
+        severity: 'critical',
+      );
+      await tester.pumpWidget(_detail(api: api, alert: alert));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CoachCardSection), findsOneWidget);
+      expect(find.byKey(const ValueKey('p15Action-talk')), findsOneWidget);
+      expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsNothing);
+      expect(find.byKey(const ValueKey('p15VoteFooter')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('contact saved in capitals and private number with company-like name keep button and advice (Ahmed row)',
         (tester) async {
       tester.view.physicalSize = const Size(390, 2800);
@@ -335,8 +382,8 @@ void main() {
 
       for (final (contact, app, senderIsService) in const [
         ('DAD', 'whatsapp', null),
-        ('VODAFONE', 'sms', false),
-        ('DHL123', 'sms', false),
+        ('MOBILECO', 'sms', false),
+        ('PARCEL123', 'sms', false),
       ]) {
         final alert = _smsAlert(
           contact: contact,
@@ -366,9 +413,9 @@ void main() {
       addTearDown(tester.view.reset);
 
       // Older SMS app omitting senderIsService -> unchanged (keeps button and bullying advice).
-      final legacyAlert = _smsAlert(contact: 'BATELCO', concernTypes: const ['cyberbullying'], senderIsService: null);
+      final legacyAlert = _smsAlert(contact: 'CARRIERCO', concernTypes: const ['cyberbullying'], senderIsService: null);
       final legacyApi = _api(
-        contact: 'BATELCO',
+        contact: 'CARRIERCO',
         preview: 'Legacy SMS fixture.',
         concernTypes: const ['cyberbullying'],
         senderIsService: null,
@@ -404,15 +451,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('legacy detail screen and snippet vault also hide non-protected advice for a confirmed service',
+    testWidgets('legacy detail screen and snippet vault also hide non-protected non-critical advice for a confirmed service',
         (tester) async {
       tester.view.physicalSize = const Size(390, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final alert = _smsAlert(contact: 'Vodafone', concernTypes: const ['hate_speech'], senderIsService: true);
+      final alert = _smsAlert(contact: 'TelcoOne', concernTypes: const ['hate_speech'], senderIsService: true);
       final api = _api(
-        contact: 'Vodafone',
+        contact: 'TelcoOne',
         preview: 'Routine notice fixture.',
         concernTypes: const ['hate_speech'],
         senderIsService: true,
@@ -428,7 +475,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: const Scaffold(
             body: SnippetVaultModal(
-              title: 'Vodafone',
+              title: 'TelcoOne',
               snippet: 'Routine notice fixture.',
               severity: 'warning',
               concernTypes: ['cyberbullying'],
@@ -444,16 +491,18 @@ void main() {
     });
 
     // Frames for UI/UX Bureau review (#1575): light and dark, English and Arabic, 390 px 1x & 320 px 200%.
-    for (final (caseName, concern, previewEn, previewAr) in const [
+    for (final (caseName, concern, severity, previewEn, previewAr) in const [
       (
         'service-routine',
         'cyberbullying',
+        'warning',
         'Monthly credit reminder: top up before Friday to keep your bundle active.',
         'تذكير بالرصيد الشهري: اشحن قبل يوم الجمعة لاستمرار الباقة.',
       ),
       (
         'service-grooming',
         'grooming',
+        'critical',
         'Keep this secret and send your private details.',
         'احتفظ بهذا سرًا وأرسل تفاصيلك الخاصة.',
       ),
@@ -469,12 +518,18 @@ void main() {
                 addTearDown(tester.view.reset);
 
                 final preview = locale.languageCode == 'ar' ? previewAr : previewEn;
-                final alert = _smsAlert(contact: 'Vodafone', concernTypes: [concern], senderIsService: true);
+                final alert = _smsAlert(
+                  contact: 'TelcoOne',
+                  concernTypes: [concern],
+                  senderIsService: true,
+                  severity: severity,
+                );
                 final api = _api(
-                  contact: 'Vodafone',
+                  contact: 'TelcoOne',
                   preview: preview,
                   concernTypes: [concern],
                   senderIsService: true,
+                  severity: severity,
                 );
                 await tester.pumpWidget(_detail(
                   api: api,
@@ -497,6 +552,49 @@ void main() {
           }
         }
       }
+    }
+
+    // Additional UI/UX Bureau frames (Claude 8021309838): critical threat from a service (EN + AR, light, 390 px).
+    for (final (locale, preview) in const [
+      (Locale('en'), 'Pay the code tonight or I will come after you tomorrow.'),
+      (Locale('ar'), 'أرسل الرمز الليلة وإلا سألاحقك غدًا.'),
+    ]) {
+      testWidgets('frame service-critical-threat ${locale.languageCode} light 390px lays out cleanly', (tester) async {
+        tester.view.physicalSize = const Size(390, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final alert = _smsAlert(
+          contact: 'TelcoOne',
+          concernTypes: const ['violence'],
+          senderIsService: true,
+          severity: 'critical',
+        );
+        final api = _api(
+          contact: 'TelcoOne',
+          preview: preview,
+          concernTypes: const ['violence'],
+          senderIsService: true,
+          severity: 'critical',
+        );
+        await tester.pumpWidget(_detail(
+          api: api,
+          alert: alert,
+          locale: locale,
+          themeMode: ThemeMode.light,
+          textScale: 1.0,
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('p15Action-helpBlock')), findsNothing);
+        expect(find.byType(CoachCardSection), findsOneWidget);
+        expect(find.byKey(const ValueKey('p15Action-talk')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await maybeCaptureFrame(
+          tester,
+          'alert-1575-service-critical-threat-${locale.languageCode}-light-390.png',
+        );
+      });
     }
   });
 }
