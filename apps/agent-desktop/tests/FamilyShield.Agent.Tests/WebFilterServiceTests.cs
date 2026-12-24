@@ -139,25 +139,87 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Empty(_api.Alerts);
     }
 
-    // Mutants: name the site; one alert for each request; send a helpline as a blocked site.
-    [Fact]
-    public async Task TheParentHearsOnceADayWithoutTheSitesName()
+    private Task Visit(string host, DateTime now) => _service.ObserveAsync(_store.FilterTable(null).Decide(host), host, now);
+
+    private void Rules(bool siteNames) => _store.Sync(new RuleSetDto
     {
-        var table = new DnsFilterTable(blocked: ["bad.example"], categoryDomains: [new("casino.example", "gambling")]);
-        await _service.ObserveAsync(table.Decide("bad.example"), Now);
-        await _service.ObserveAsync(table.Decide("casino.example"), Now.AddHours(1));
-        var alert = Assert.Single(_api.Alerts);
-        Assert.Equal(("web_threat", "info", "web:2026-12-24"), (alert.Category, alert.Severity, alert.DedupeKey));
-        Assert.DoesNotContain("bad.example", System.Text.Json.JsonSerializer.Serialize(alert));
-        await _service.ObserveAsync(table.Decide("casino.example"), Now.AddDays(1));
-        Assert.Equal("category", _api.Alerts[1].Metadata!["reason"]);
+        SiteNames = siteNames,
+        WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example", "worse.example", "strict.bing.com", "osratech.com"] },
+    });
+
+    // #1218, #1222. Mutants: send the name in the child's spelling; one alert a day; one alert for each question; a count
+    // for all sites together; a count that starts again.
+    [Fact]
+    public async Task WithTheSwitchOnEachNewAttemptIsReportedWithTheSite()
+    {
+        Rules(siteNames: true);
+        await Visit("WWW.Bad.Example.", Now);
+        await Visit("www.bad.example", Now.AddMinutes(9));
+        await Visit("worse.example", Now.AddMinutes(9));
+        await Visit("www.bad.example", Now.AddMinutes(10));
+        Assert.Equal([("www.bad.example", 1), ("worse.example", 1), ("www.bad.example", 2)],
+            _api.Alerts.Select(a => ((string)a.Metadata!["domain"], a.AttemptCount!.Value)));
+        Assert.All(_api.Alerts, a => Assert.Equal(("web_threat", "info"), (a.Category, a.Severity)));
+        Assert.Equal("domain:www.bad.example:2026-12-24", _api.Alerts[2].DedupeKey);
+        await Visit("www.bad.example", Now.AddDays(1));
+        Assert.Equal(1, _api.Alerts[3].AttemptCount);
+    }
+
+    // Mutants: treat a missing switch as on; name the site in the key, the reason or the text; count per site.
+    [Theory]
+    [InlineData("""{"siteNames":false,"webFilter":{"blockedDomains":["bad.example","worse.example"]}}""")]
+    [InlineData("""{"webFilter":{"blockedDomains":["bad.example","worse.example"]}}""")]
+    public async Task WithTheSwitchOffOrMissingNoNameLeavesTheComputer(string rules)
+    {
+        _store.Sync(System.Text.Json.JsonSerializer.Deserialize<RuleSetDto>(rules)!);
+        await Visit("bad.example", Now);
+        await Visit("worse.example", Now.AddMinutes(1));
+        await Visit("worse.example", Now.AddMinutes(10));
+        Assert.Equal([1, 2], _api.Alerts.Select(a => a.AttemptCount!.Value));
+        Assert.All(_api.Alerts, a => Assert.Equal("web:2026-12-24", a.DedupeKey));
+        Assert.All(_api.Alerts, a => Assert.DoesNotContain("example", System.Text.Json.JsonSerializer.Serialize(a)));
+    }
+
+    // Mutant: report OSRA's own names or an enforcement host that a family's rule happens to block.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANameThatSaysNothingAboutTheChildIsNeverReported(bool siteNames)
+    {
+        Rules(siteNames);
+        await Visit("strict.bing.com", Now);
+        await Visit("www.osratech.com", Now);
+        Assert.Empty(_api.Alerts);
+        Assert.True(DnsFilterTable.IsExcludedFromReports("connectivitycheck.gstatic.com"));
+        Assert.False(DnsFilterTable.IsExcludedFromReports("notosratech.com"));
+    }
+
+    // The server ignores a count that is not higher than the last one. Mutants: keep the count in memory only; save the
+    // name; carry the count over to another child.
+    [Fact]
+    public async Task TheCountOutlivesARestartWithoutTheNameInTheFile()
+    {
+        Rules(siteNames: true);
+        await Visit("www.bad.example", Now);
+        _store.Dispose();
+        await using (var file = new FileStream(Path.Combine(_dir, "agent.db"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var bytes = new byte[file.Length];
+            await file.ReadExactlyAsync(bytes);
+            Assert.DoesNotContain("www.bad.example", System.Text.Encoding.UTF8.GetString(bytes));
+        }
+        using var again = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(_dir, "agent.db"), Path.Combine(_dir, "status.json"));
+        Assert.Equal(2, again.NextBlockedAttempt("www.bad.example", "2026-12-24"));
+        again.CommitEnrollmentBoundary("another-child", hasFractionalCarry: false);
+        Assert.Equal(1, again.NextBlockedAttempt("www.bad.example", "2026-12-24"));
     }
 
     // A closed internet is the parent's own choice. Mutant: report every name during a pause.
     [Fact]
     public async Task APauseIsNotReported()
     {
-        await _service.ObserveAsync(new DnsFilterTable(paused: true).Decide("other.example"), Now);
+        await _service.ObserveAsync(new DnsFilterTable(paused: true).Decide("other.example"), "other.example", Now);
         Assert.Empty(_api.Alerts);
     }
 

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -475,6 +477,29 @@ public sealed class LocalRuleStore : IDisposable
         return rows;
     }
 
+    /// <summary>
+    /// The next number for a blocked site today (#830). The server ignores a number that is not higher than the last, so
+    /// it has to survive a restart. The site is saved only as a keyed hash; the key and all counts go with the UTC day.
+    /// </summary>
+    internal int NextBlockedAttempt(string site, string day)
+    {
+        EnsureOpen();
+        lock (_gate)
+        {
+            var saved = ReadAgentState(BlockedAttemptsStateKey) is { } json ? JsonSerializer.Deserialize<BlockedAttempts>(json) : null;
+            if (saved?.Day != day) saved = new BlockedAttempts(day, RandomNumberGenerator.GetBytes(32), []);
+            var key = Convert.ToHexString(HMACSHA256.HashData(saved.Key, Encoding.UTF8.GetBytes(site)));
+            var next = saved.Counts.GetValueOrDefault(key) + 1;
+            saved.Counts[key] = next;
+            WriteAgentState(BlockedAttemptsStateKey, JsonSerializer.Serialize(saved));
+            return next;
+        }
+    }
+
+    private const string BlockedAttemptsStateKey = "blockedAttempts";
+
+    private sealed record BlockedAttempts(string Day, byte[] Key, Dictionary<string, int> Counts);
+
     private volatile bool _filterRunning;
 
     /// <summary>True while the whole-computer web filter is in place. <see cref="WebFilterService"/> sets it.</summary>
@@ -880,6 +905,7 @@ public sealed class LocalRuleStore : IDisposable
                 Run("DELETE FROM agent_state WHERE key LIKE 'bonusMinutes:%'");
                 Run("UPDATE bonus_command_receipts SET pending = 0");
                 DeleteAgentState(ReportedBuildKey, tx);
+                DeleteAgentState(BlockedAttemptsStateKey, tx); // another child's count
                 WriteAgentState("paused", "0", tx);
                 // #2024: another family's plan says nothing about this one.
                 DeleteAgentState(ServicePausedStateKey, tx);

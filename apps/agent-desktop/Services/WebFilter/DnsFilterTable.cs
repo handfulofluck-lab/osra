@@ -86,6 +86,20 @@ internal sealed class DnsFilterTable
 
     public bool SafeSearch { get; }
 
+    /// <summary>
+    /// Names that say nothing about the child: OSRA's own, the enforcement hosts and the connectivity checks. The same
+    /// list as the server's <c>EXCLUDED_SITE_HOSTS</c> and Android's <c>SiteVisitGate</c>. They are never reported.
+    /// </summary>
+    internal static bool IsExcludedFromReports(string name) =>
+        name.Length == 0 || name == "osratech.com" || name.EndsWith(".osratech.com", StringComparison.Ordinal)
+        || EnforcementHosts.Contains(name) || SystemHosts.Contains(name);
+
+    private static readonly HashSet<string> SystemHosts = new(StringComparer.Ordinal)
+    {
+        "connectivitycheck.gstatic.com", "connectivitycheck.android.com", "clients3.google.com", "time.android.com",
+        "time.google.com", "android.clients.google.com",
+    };
+
     /// <summary>"strict", "moderate", or anything else for off.</summary>
     public string YouTubeMode { get; }
 

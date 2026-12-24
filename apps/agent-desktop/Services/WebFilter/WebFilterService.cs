@@ -13,6 +13,7 @@ internal sealed class WebFilterService : BackgroundService
     internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan OldSettingsInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan AlertInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan BlockedSiteQuiet = TimeSpan.FromMinutes(10);
     private const int MissedProbesBeforeOpening = 3;
 
     private readonly ILogger<WebFilterService> _log;
@@ -22,7 +23,7 @@ internal sealed class WebFilterService : BackgroundService
     private readonly WebFilterController _controller;
     private readonly Action _cleanOldSettings;
     private readonly HelplineAlertTracker _helplines = new();
-    private readonly HelplineAlertTracker _blocked = new();
+    private readonly Dictionary<string, DateTime> _blockedReported = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private DateTime _retryAtUtc = DateTime.MinValue;
     private DateTime _oldSettingsAtUtc = DateTime.MinValue;
@@ -42,7 +43,7 @@ internal sealed class WebFilterService : BackgroundService
         _store = store;
         _api = api;
         _config = config;
-        _controller = controller ?? WebFilterController.ForWindows(log, d => _ = ObserveAsync(d, DateTime.UtcNow));
+        _controller = controller ?? WebFilterController.ForWindows(log, (d, name) => _ = ObserveAsync(d, name, DateTime.UtcNow));
         _cleanOldSettings = cleanOldSettings ?? (() => new OldProxyCleanup(new WindowsMachineRegistry(), log).Run());
     }
 
@@ -154,10 +155,10 @@ internal sealed class WebFilterService : BackgroundService
     }
 
     /// <summary>
-    /// The alerts for one DNS question. No site name leaves the computer. A helpline tells the parent which service, once
-    /// a day each (#1811). A blocked site is one quiet entry a day, as Android sends it without site names (#830).
+    /// The alerts for one DNS question. A helpline tells the parent which service, once a day each (#1811). A blocked
+    /// site is reported as Android's <c>reportBlockedSite</c> does (#830, #1218, #1222).
     /// </summary>
-    internal async Task ObserveAsync(DnsDecision decision, DateTime now)
+    internal async Task ObserveAsync(DnsDecision decision, string asked, DateTime now)
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
         if (decision.HelplineId is { } service)
@@ -174,20 +175,46 @@ internal sealed class WebFilterService : BackgroundService
                 DedupeKey = key,
             }));
         }
-        else if (decision.Action == DnsAction.Sink)
+        else if (decision.Action == DnsAction.Sink && BlockedSite(decision, asked, now) is { } alert)
         {
-            await _blocked.TrySendOnceAsync("web", now, _ => _api.PostAlert(new AlertDto
-            {
-                ChildId = _config.ChildId,
-                DeviceId = _config.DeviceId,
-                Severity = "info",
-                Category = "web_threat",
-                Title = "Blocked site opened",
-                Body = "Your child tried to open a blocked site.",
-                Metadata = new Dictionary<string, object> { ["reason"] = decision.Reason.Split(':')[0] },
-                DedupeKey = $"web:{HelplinePolicy.FormatUtcDay(now)}",
-            }));
+            await _api.PostAlert(alert);
         }
+    }
+
+    /// <summary>
+    /// One page is many DNS questions, so a site counts again only after ten minutes. The server alerts the parent for
+    /// the first attempts and groups the later ones by the count. The site's name goes along only while the server's
+    /// switch is on; otherwise all sites share one count and nothing names a site.
+    /// </summary>
+    private AlertDto? BlockedSite(DnsDecision decision, string asked, DateTime now)
+    {
+        var name = DnsFilterTable.Normalize(asked);
+        if (DnsFilterTable.IsExcludedFromReports(name)) return null;
+        // Read once, so that one alert is never half in each state.
+        var named = _store.Current?.SiteNames ?? false;
+        var key = named ? name : "";
+        lock (_blockedReported)
+        {
+            if (_blockedReported.TryGetValue(key, out var last) && now - last < BlockedSiteQuiet) return null;
+            foreach (var old in _blockedReported.Where(r => now - r.Value >= BlockedSiteQuiet).Select(r => r.Key).ToArray())
+                _blockedReported.Remove(old);
+            _blockedReported[key] = now;
+        }
+        var day = HelplinePolicy.FormatUtcDay(now);
+        return new AlertDto
+        {
+            ChildId = _config.ChildId,
+            DeviceId = _config.DeviceId,
+            Severity = "info",
+            Category = "web_threat",
+            Title = "Blocked site opened",
+            Body = "Your child tried to open a blocked site.",
+            Metadata = named
+                ? new Dictionary<string, object> { ["domain"] = name, ["reason"] = decision.Reason }
+                : new Dictionary<string, object> { ["reason"] = decision.Reason.Split(':')[0] },
+            DedupeKey = named ? $"domain:{name}:{day}" : $"web:{day}",
+            AttemptCount = _store.NextBlockedAttempt(key, day),
+        };
     }
 
     private void PostTamper(string severity, string title, string body, string type)

@@ -160,8 +160,8 @@ const UIUX_PATHS = [
   /^apps\/child-ios\/(App|Extensions)\//, // app shell, icons, shield screens, extension strings
   /^apps\/child-ios\/Sources\/[^/]+\/(Resources\/|L10n\.swift$|Shield[^/]*\.swift$)/,
   /Views?\.swift$/,
-  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web block page the proxy serves.
-  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterProxy)[^/]*\.cs$/,
+  // Desktop agents: the lock overlay, dialogs, the SOS prompt and the web filter's alert texts.
+  /^apps\/agent-(desktop|macos)\/(?!tests\/).*(Overlay|Dialog|Alert|Window|Form|View|Tray|Notification|Sos|WebFilterService)[^/]*\.cs$/,
   /^apps\/agent-(desktop|macos)\/(?!tests\/)(.*\/)?Resources\//, // strings, icons
   /\.xaml$/,
   /(^|\/)Assets\.xcassets\//,
@@ -522,9 +522,8 @@ function selftest() {
     'apps/parent-app/ios/Runner/Base.lproj/LaunchScreen.storyboard',
     'apps/agent-desktop/Services/LockOverlay.cs',
     'apps/agent-desktop/Services/PairingDialog.cs',
-    'apps/agent-desktop/Services/ProxyStartupAlert.cs',
     'apps/agent-desktop/Services/SosHotkey.cs',
-    'apps/agent-desktop/Services/WebFilterProxy.cs',
+    'apps/agent-desktop/Services/WebFilter/WebFilterService.cs',
     'apps/child-android/app/src/main/java/com/familyshield/agent/enforcement/BlockWindowCopy.kt',
     'apps/child-android/app/src/main/java/com/familyshield/agent/sos/SosTileService.kt',
     'apps/child-android/app/src/full/res/values/ic_app_colors.xml',

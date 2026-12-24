@@ -974,6 +974,10 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 Not covered there, so a hand check on Windows 11 before the first family: a home router, Wi-Fi changes and sleep, a
 network with IPv6 DNS, and a work VPN.
 
+One more hand check, on a disposable computer: end `OSRA.Service.exe` four times (`taskkill /F`), each time after Windows has
+started it again. After the fourth it stays off. Websites open, unfiltered, and within 30 to 35 minutes the parent gets
+"Device stopped reporting". After a restart of the computer the filter is back.
+
 For a Debug build on a development PC set `FS_WEB_FILTER=0` first; a Release build ignores it.
 
 W1b's salted PIN hashing and W3's installed-directory ACLs, MSI/service recovery and signing are required

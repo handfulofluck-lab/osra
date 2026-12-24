@@ -151,7 +151,7 @@ public sealed class HelplinePolicy1811Tests : IDisposable
     private static (DnsDecision Decision, Task AlertTask) Visit(WebFilterService filter, LocalRuleStore store, string host, DateTime utcNow)
     {
         var decision = store.FilterTable(null).Decide(host);
-        return (decision, filter.ObserveAsync(decision, utcNow));
+        return (decision, filter.ObserveAsync(decision, host, utcNow));
     }
 
     // Mutants (Kimi Code #1825 review 7664778870 #2):

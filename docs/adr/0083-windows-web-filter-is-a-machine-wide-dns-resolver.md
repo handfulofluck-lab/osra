@@ -38,7 +38,10 @@ A filter for the whole computer sits in the path of everything the family does o
    computer and removal** put everything back. The uninstaller runs `OSRA.Service.exe --uninstall-cleanup` as SYSTEM.
 9. **When the filter cannot run, the computer is open** and the parent gets one warning an hour at most. It tries again
    after a minute.
-10. **No site name** is written to a log or sent. The parent gets one quiet "Blocked site opened" a day.
+10. **A blocked site is reported as on Android** (#830, #1218, #1222): each site at most once in ten minutes, with the
+    day's count, and the server groups them. The host goes along only while the server's `siteNames` switch is on, never
+    a path. While it is off or missing, all sites share one count without a name. No site name is written to a log. The
+    count that survives a restart is saved under a keyed hash, and key and counts go with the day.
 11. **The proxy, HTTPS inspection, its root certificate and `reset-proxy.bat` are gone.** Their leftovers are cleaned in
     each account that signs in, and only if they are exactly OSRA's.
 
@@ -61,6 +64,9 @@ A filter for the whole computer sits in the path of everything the family does o
 - **Negative:** if the network's own servers do not answer, a question goes to Cloudflare or Google, as on Android.
 - **Negative:** another program that already uses port 53 on this computer keeps the filter off, and the parent is told.
 - **Changed for families:** a pause also closes the sites on the allowed list, as on Android.
+- **Negative:** after the third restart, one more crash within a day leaves the service stopped until the computer restarts, and the computer is
+  unfiltered. The parent hears of it as "Device stopped reporting", 30 to 35 minutes after the last contact
+  (ADR-0072 §5), not from the filter.
 - Needs Windows 10 version 2004 (build 19041) or later.
 
 ## How it is checked

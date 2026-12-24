@@ -16,7 +16,7 @@ internal interface IDnsServer : IDisposable
 
 /// <summary>
 /// DNS for this computer, on 127.0.0.1 and ::1 only. It answers what the family's rules decide and passes the rest to
-/// the network's own servers. The asked names are never written to a log, a file or an alert.
+/// the network's own servers. The asked names are never written to a log or a file.
 /// </summary>
 internal sealed class DnsResolver : IDnsServer
 {
@@ -29,7 +29,7 @@ internal sealed class DnsResolver : IDnsServer
 
     private readonly Func<DnsFilterTable> _table;
     private readonly Func<IReadOnlyList<IPAddress>> _upstreams;
-    private readonly Action<DnsDecision> _observe;
+    private readonly Action<DnsDecision, string> _observe;
     private readonly ILogger _log;
     private readonly int _port;
     private readonly Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>> _exchange;
@@ -41,7 +41,7 @@ internal sealed class DnsResolver : IDnsServer
     public DnsResolver(
         Func<DnsFilterTable> table,
         Func<IReadOnlyList<IPAddress>> upstreams,
-        Action<DnsDecision> observe,
+        Action<DnsDecision, string> observe,
         ILogger log,
         int port = 53,
         Func<byte[], IPAddress, bool, CancellationToken, Task<byte[]?>>? exchange = null)
@@ -108,7 +108,7 @@ internal sealed class DnsResolver : IDnsServer
         if (DnsMessage.ParseQuestion(query) is not { } question) return null;
         if (question.Name.Equals(ProbeName, StringComparison.OrdinalIgnoreCase)) return DnsMessage.Sink(query, question);
         var decision = _table().Decide(question.Name);
-        if (decision.Reason.Length > 0 && question.Type is DnsMessage.TypeA or DnsMessage.TypeAaaa) _observe(decision);
+        if (decision.Reason.Length > 0 && question.Type is DnsMessage.TypeA or DnsMessage.TypeAaaa) _observe(decision, question.Name);
         switch (decision.Action)
         {
             case DnsAction.Sink:

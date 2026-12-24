@@ -21,7 +21,7 @@ internal sealed class WebFilterController(
     private volatile DnsFilterTable _table = DnsFilterTable.Open;
     private volatile IDnsServer? _server;
 
-    public static WebFilterController ForWindows(ILogger log, Action<DnsDecision> observe)
+    public static WebFilterController ForWindows(ILogger log, Action<DnsDecision, string> observe)
     {
         var registry = new WindowsMachineRegistry();
         var backend = new WindowsAdapterBackend();
@@ -113,7 +113,7 @@ public static class WebFilterCleanup
         log ??= NullLogger.Instance;
         try
         {
-            WebFilterController.ForWindows(log, _ => { }).Release();
+            WebFilterController.ForWindows(log, (_, _) => { }).Release();
             var registry = new WindowsMachineRegistry();
             new OldProxyCleanup(registry, log).Run();
             // A setting that could not be put back stays saved for the next try.

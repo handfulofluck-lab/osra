@@ -111,7 +111,7 @@ public sealed class WebFilterTableTests
         Func<byte[], IPAddress, byte[]?>? upstream = null, List<DnsDecision>? seen = null)
     {
         using var resolver = new DnsResolver(() => table, () => [IPAddress.Parse("192.0.2.1"), IPAddress.Parse("192.0.2.2")],
-            d => seen?.Add(d), NullLogger.Instance, 0,
+            (d, _) => seen?.Add(d), NullLogger.Instance, 0,
             (query, server, _, _) => Task.FromResult((upstream ?? ((q, _) => AnswerFor(q, Real)))(query, server)));
         return (await resolver.AnswerAsync(DnsMessage.Query(0x1234, name, type), tcp: false, CancellationToken.None))!;
     }
@@ -196,7 +196,7 @@ public sealed class WebFilterTableTests
     [Fact]
     public async Task TheResolverAnswersOnThisComputerOverUdpAndTcp()
     {
-        using var resolver = new DnsResolver(() => Table(), () => [], _ => { }, NullLogger.Instance, port: 0);
+        using var resolver = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, port: 0);
         resolver.Start();
         Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
 
@@ -211,7 +211,7 @@ public sealed class WebFilterTableTests
         Assert.Equal(new byte[4], Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
 
         // A second copy cannot take the port, and that is an error, not a silent start.
-        using var second = new DnsResolver(() => Table(), () => [], _ => { }, NullLogger.Instance, resolver.BoundPort);
+        using var second = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, resolver.BoundPort);
         Assert.ThrowsAny<SocketException>(second.Start);
         resolver.Dispose();
         Assert.False(resolver.Probe(TimeSpan.FromMilliseconds(300)));

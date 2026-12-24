@@ -207,7 +207,7 @@ try {
     Write-Host "Settings with the filter:`n$(Get-Settings)"
 
     # --- 2. The child's account ---------------------------------------------------------------
-    Assert-Ok 'child: Windows gives no address for the blocked site' ((Invoke-AsChild "[Net.Dns]::GetHostAddresses('$blocked') -join ','" 'child-blocked') -notmatch '[1-9]')
+    Assert-Ok 'child: Windows gives no address for the blocked site' ((Invoke-AsChild "'asked:' + ([Net.Dns]::GetHostAddresses('$blocked') -join ',')" 'child-blocked') -match '^asked:(0\.0\.0\.0|::)(,(0\.0\.0\.0|::))*\s*$')
     Assert-Ok 'child: a program cannot ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-udp') -match 'refused')
     $tcp = "`$c = New-Object Net.Sockets.TcpClient; try { if (`$c.ConnectAsync('$outside', PORT).Wait(5000)) { 'connected' } else { 'refused' } } catch { 'refused' }"
     Assert-Ok 'child: port 53 over TCP is closed too' ((Invoke-AsChild $tcp.Replace('PORT', '53') 'direct-tcp') -match 'refused')
