@@ -19,6 +19,7 @@ import 'social_provider.dart';
 import 'world_class_provider.dart';
 
 import '../api/permission_errors.dart';
+import '../push/app_read_alerts.dart';
 
 /// #1574: optimistic device display-name overrides (`deviceId -> displayName`, null = hardware model)
 /// so renaming or undoing updates every surface at once while the refreshed family envelope loads.
@@ -77,6 +78,7 @@ class AlertFilter {
 final alertsProvider = FutureProvider.family<AlertsPage, AlertFilter>((ref, filter) async {
   final api = ref.watch(apiClientProvider);
   final res = await api.raw.get('/v1/alerts', queryParameters: {'page': 1, 'limit': 50, ...filter.toQuery()});
+  noteAlertsRead();
   return AlertsPage.fromJson(res.data);
 });
 
@@ -179,6 +181,7 @@ final unacknowledgedAlertsProvider = FutureProvider<UnacknowledgedAlertsSummary>
     if (ReadPermissionRequired.from(e) != null) return const UnacknowledgedAlertsSummary(total: 0);
     rethrow;
   }
+  noteAlertsRead();
   final data = res.data;
   if (data is Map) {
     final map = Map<String, dynamic>.from(data);
@@ -315,6 +318,7 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
     Iterable<Alert>? unackedItemsSnapshot,
   }) async {
     _userUpdated = true;
+    noteAlertsSeen(loadedItems);
     final merged = Map<String, int>.from(state.seenVersions);
     for (final a in loadedItems) {
       if (a.acknowledged) {
@@ -347,6 +351,7 @@ class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
   /// #1029: records that the parent opened [alert] at its current message count,
   /// clearing any `+{count} new` badge until additional flagged messages arrive.
   Future<void> markAlertOpened(Alert alert) async {
+    noteAlertsSeen([alert]);
     if (!alert.isSocialAlert) return;
     _userUpdated = true;
     final opened = Map<String, int>.from(state.openedSocialCounts);
