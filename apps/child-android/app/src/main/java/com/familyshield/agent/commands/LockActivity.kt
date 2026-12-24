@@ -174,11 +174,30 @@ class LockActivity : ComponentActivity() {
                 // Intercept and swallow back press: lock/pause overlay cannot be dismissed by child (AND-05)
             }
         })
+        // Finished before it has a window, so SOS below it stays what the child sees.
+        if (sosIsBack(intent)) {
+            finish()
+            return
+        }
         applyMode(intent)
+    }
+
+    /** SOS comes first: the child was back in it before this start reached us. The service raises Lock when SOS is left again. */
+    private fun sosIsBack(intent: Intent): Boolean {
+        val leftAt = intent.getLongExtra(EXTRA_SOS_LEFT_AT_MS, -1L)
+        return leftAt >= 0 && com.familyshield.agent.sos.SosActivity.isBackSince(leftAt)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (sosIsBack(intent)) {
+            com.familyshield.agent.sos.SosActivity.noteOpening()
+            startActivity(
+                Intent(this, com.familyshield.agent.sos.SosActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(com.familyshield.agent.sos.SosActivity.EXTRA_REOPEN, true),
+            )
+        }
         applyMode(intent)
     }
 
@@ -450,6 +469,9 @@ class LockActivity : ComponentActivity() {
 
         /** Intent extra selecting the mode (MODE_LOCKED, MODE_BEDTIME, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
+
+        /** When the child had left SOS, for a start that relies on it. */
+        internal const val EXTRA_SOS_LEFT_AT_MS: String = "sosLeftAtMs"
 
         /** Shows the lock overlay. */
         const val MODE_LOCKED: String = "locked"
