@@ -1,5 +1,6 @@
 package com.familyshield.agent.escape
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
 /** #2030: what happens to an SOS, and to its words, after the child has left the SOS screen. */
@@ -117,9 +119,22 @@ class SosNotSentInstrumentedTest {
             )
         }
         SosNotSentNotice.show(app, Status.EXPIRED)
-        EscapeTestSupport.awaitActivityDestroyed(app, SosNotSentActivity::class.java) {
-            app.startActivity(SosNotSentActivity.intent(app, Status.EXPIRED))
+        // Lock can come back before Android has created the screen with the words. Then there is no onDestroy to wait for.
+        val wordsShown = AtomicBoolean(false)
+        val watch = object : SimpleActivityLifecycleCallbacks() {
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is SosNotSentActivity) wordsShown.set(true)
+            }
         }
+        app.registerActivityLifecycleCallbacks(watch)
+        try {
+            EscapeTestSupport.awaitActivityResumed(app, LockActivity::class.java) {
+                app.startActivity(SosNotSentActivity.intent(app, Status.EXPIRED))
+            }
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watch)
+        }
+        assertFalse("the words never open over Lock", wordsShown.get())
         assertTrue("Lock stays in front", shows(R.string.lock_locked_title))
         assertTrue("and the words are not lost", SosNotSentNotice.isWaiting(app))
 
