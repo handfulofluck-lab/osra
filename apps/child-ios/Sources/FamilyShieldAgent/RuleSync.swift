@@ -210,7 +210,10 @@ public enum RuleStore {
         // #2024: "running" always counts, "paused" only when `isLate` let it through, anything else changes nothing.
         if rules.service == "running" || rules.service == "paused" {
             defaults.set(rules.service == "paused", forKey: Keys.servicePaused)
-            if let version = rules.serviceVersion { defaults.set(version, forKey: Keys.serviceVersion) }
+            // The highest version that came with "running": an old answer does not lower it, a pause does not raise it.
+            if rules.service == "running", let version = rules.serviceVersion {
+                defaults.set(max(version, defaults.integer(forKey: Keys.serviceVersion)), forKey: Keys.serviceVersion)
+            }
         }
         return true
     }
@@ -219,7 +222,7 @@ public enum RuleStore {
     /// and the parent PIN never ask this, and SOS must not either.
     public static func servicePaused() -> Bool { defaults?.bool(forKey: Keys.servicePaused) ?? false }
 
-    /// A "paused" answer that is not newer than the last one that counted. Its rules are empty, so all of it is
+    /// A "paused" answer that is not newer than every "running" one so far. Its rules are empty, so all of it is
     /// thrown away: keeping them would switch protection off.
     static func isLate(_ rules: RuleSet) -> Bool {
         guard rules.service == "paused", !servicePaused() else { return false }

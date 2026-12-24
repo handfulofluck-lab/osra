@@ -322,8 +322,8 @@ final class RuleSyncTests: XCTestCase {
         return applied
     }
 
-    // Mutants: read a missing or unknown value as "running"; ignore "running" with a lower version; keep the highest
-    // version on "running", which hides the current pause for good; leave the pause behind for the next pairing.
+    // Mutants: read a missing or unknown value as "running"; ignore "running" with a lower version; let a pause
+    // raise the version, so that an old "running" hides the current pause for good; leave the pause behind for the next pairing.
     func testAnswersCountByTheirVersion() async throws {
         defer { ProtectionEnd.resumed() }
         pair()
@@ -343,6 +343,20 @@ final class RuleSyncTests: XCTestCase {
         pair()
         _ = try await sync("paused", 1, blocked: "")
         XCTAssertTrue(RuleStore.servicePaused(), "another family counts from the start")
+    }
+
+    // Mutant: let an old "running" lower the version.
+    func testALateRunningAnswerDoesNotLetAnOldPauseIn() async throws {
+        defer { ProtectionEnd.resumed() }
+        pair()
+        _ = try await sync("running", 8)
+        _ = try await sync("running", 4)
+        let applied = try await sync("paused", 7, blocked: "")
+        XCTAssertFalse(applied)
+        XCTAssertFalse(RuleStore.servicePaused())
+        XCTAssertEqual(RuleStore.blockedApps(), ["com.example.own"])
+        _ = try await sync("paused", 9, blocked: "")
+        XCTAssertTrue(RuleStore.servicePaused())
     }
 
     // Mutant: drop the isLate return, or refuse only the flag.
