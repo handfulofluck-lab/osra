@@ -192,17 +192,21 @@ object SystemDialogPolicy {
         if (snapshot.focusedIsSystemType != true) return Action.NONE
         // Fail closed when panel-marker scan is truncated/unreadable (UNKNOWN) or panel is open (PRESENT).
         if (snapshot.panelScan != PanelScanState.ABSENT) return Action.NONE
-        // Fail closed when the focused SystemUI window class name is missing/blank or excluded.
+        // Never touch an excluded SystemUI window class (volume, power menu, biometric, keyguard).
         val windowClass = snapshot.focusedWindowClass?.trim().orEmpty()
-        if (windowClass.isEmpty() || isExcludedSystemUiClass(windowClass)) return Action.NONE
-        // Recognize power menu directly from the window itself even if cached windowClass is stale.
+        if (isExcludedSystemUiClass(windowClass)) return Action.NONE
+        // Recognize power menu directly from the window itself even if cached windowClass is missing/stale.
         if (isPowerMenuInWindow(snapshot.viewIds, snapshot.nodeClassNames)) return Action.NONE
         if (isBatteryDialog(snapshot.viewIds, snapshot.batteryLowOrPowerSave)) {
             return Action.WAIT_BATTERY_DIALOG
         }
+        // Positively identified reviewed close button (e.g. InternetDialog done_button): safe
+        // non-Home click even when a trampoline Activity (Settings.Panel) cleared cached class.
         if (snapshot.safeDismissButtonPresent) {
             return Action.CLICK_SAFE_DISMISS
         }
+        // Fail closed before any Home fallback when the focused SystemUI window class name is missing/blank.
+        if (windowClass.isEmpty()) return Action.NONE
         if (snapshot.homeFallbackBuildEnabled && snapshot.dialogHomeClosesDone < MAX_DIALOG_HOME_CLOSES) {
             return Action.CLOSE_VIA_HOME
         }

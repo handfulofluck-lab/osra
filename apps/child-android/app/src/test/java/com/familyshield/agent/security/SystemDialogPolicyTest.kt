@@ -251,14 +251,28 @@ class SystemDialogPolicyTest {
     }
 
     @Test
-    fun missingOrBlankWindowClassFailsClosed() {
+    fun missingOrBlankWindowClassNeverSendsHome() {
+        // Without a positively identified safe close button, missing/blank window class MUST fail
+        // closed to NONE and never send Home (protects power menu when event class is absent).
         assertEquals(
             SystemDialogPolicy.Action.NONE,
             SystemDialogPolicy.decide(baseSnapshot(focusedWindowClass = null, safeDismissButtonPresent = false)),
         )
         assertEquals(
             SystemDialogPolicy.Action.NONE,
-            SystemDialogPolicy.decide(baseSnapshot(focusedWindowClass = "   ", safeDismissButtonPresent = true)),
+            SystemDialogPolicy.decide(baseSnapshot(focusedWindowClass = "   ", safeDismissButtonPresent = false)),
+        )
+        // A positively identified InternetDialog exposing done_button (and no power-menu markers)
+        // still uses the safe non-Home click even if a trampoline Activity cleared cached class.
+        assertEquals(
+            SystemDialogPolicy.Action.CLICK_SAFE_DISMISS,
+            SystemDialogPolicy.decide(
+                baseSnapshot(
+                    focusedWindowClass = null,
+                    safeDismissButtonPresent = true,
+                    viewIds = setOf("com.android.systemui:id/wifi_toggle", "com.android.systemui:id/done_button"),
+                ),
+            ),
         )
     }
 

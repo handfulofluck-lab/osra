@@ -2364,7 +2364,9 @@ class AccessibilityMonitorService : AccessibilityService() {
                         safeDismissNode?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                     }.getOrDefault(false)
                     noteShade("sysDialog=safeDismiss clicked=$clicked")
-                    if (!clicked && buildEnabled && shadeDialogHomeCloses < SystemDialogPolicy.MAX_DIALOG_HOME_CLOSES) {
+                    if (!clicked && !windowClass.isNullOrBlank() && buildEnabled &&
+                        shadeDialogHomeCloses < SystemDialogPolicy.MAX_DIALOG_HOME_CLOSES
+                    ) {
                         shadeDialogHomeCloses += 1
                         if (BuildConfig.DEBUG) e06HomeFallbackCount += 1
                         val sent = performGlobalAction(GLOBAL_ACTION_HOME)
