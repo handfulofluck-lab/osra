@@ -199,6 +199,39 @@ class PairingActivity : ComponentActivity() {
         deviceAdminLauncher.launch(deviceAdmin.requestAdminIntent())
     }
 
+    /**
+     * ADR-0021 decision 6 (#442): the disclosure before Accessibility, background location and the web filter.
+     * Every route in this screen goes through [requestDisclosure], and only an agreed topic reaches
+     * [openAfterAgreement]. Not now returns to the setup list, or to parent settings when it was opened there.
+     */
+    private val disclosureLauncher = registerForActivityResult(DisclosureActivity.Contract()) { agreed ->
+        closeParentSettingsIfReturnIsStale()
+        ownPromptResultPending = false
+        if (agreed != null) {
+            whenResumed { openAfterAgreement(agreed) }
+        } else {
+            activeGuidedStage = DisclosureTopic.stageAfterNotNow(activeGuidedStage)
+            forceChecklistView = activeGuidedStage == GuidedStage.CHECKLIST
+        }
+    }
+
+    private fun requestDisclosure(topic: DisclosureTopic) = whenResumed {
+        awaitingExternalSetupReturn = true
+        ownPromptResultPending = true
+        disclosureLauncher.launch(topic)
+    }
+
+    /**
+     * An activity result arrives before `onResume`, and `onResume` clears the "own prompt is open" flags. A prompt
+     * opened straight from a result would lose them, and `onStop` would then close parent settings or the setup
+     * step behind it. So a prompt that follows a result waits until `onResume` has run.
+     */
+    private var onNextResume: (() -> Unit)? = null
+
+    private fun whenResumed(action: () -> Unit) {
+        if (activityResumed) action() else onNextResume = action
+    }
+
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         closeParentSettingsIfReturnIsStale()
@@ -739,6 +772,10 @@ class PairingActivity : ComponentActivity() {
         val returningFromExternalSetup = awaitingExternalSetupReturn && !ownPromptResultPending
         awaitingExternalSetupReturn = false
         ownPromptResultPending = false
+        onNextResume?.let { action ->
+            onNextResume = null
+            action()
+        }
         val restoredFromConfigChange = restoredParentSettingsFromConfigChange
         restoredParentSettingsFromConfigChange = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
@@ -1857,22 +1894,39 @@ class PairingActivity : ComponentActivity() {
         triggerGrant(g)
     }
 
-    private fun triggerGrant(g: OnboardingPolicy.Grant) {
-        when (g) {
-            OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
-            OnboardingPolicy.Grant.WEB_FILTER -> {
+    /** #442: what Agree opens. Called only with a topic the person has just agreed to. */
+    private fun openAfterAgreement(topic: DisclosureTopic) {
+        when (topic) {
+            DisclosureTopic.ACCESSIBILITY ->
+                grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
+            DisclosureTopic.LOCATION -> {
+                val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
+                else requestLocationPermission()
+            }
+            DisclosureTopic.WEB_FILTER -> {
                 val prepare = android.net.VpnService.prepare(this)
                 if (prepare != null) launchVpnConsent(prepare) else {
                     com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
                     com.familyshield.agent.vpn.FilterVpnService.start(this)
                     onPermissionOrActionReturned()
+                    // The tunnel needs a moment to come up; redraw parent settings so its row says connected.
+                    if (parentSettingsOnDisplay()) {
+                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
+                    }
                 }
             }
-            OnboardingPolicy.Grant.LOCATION -> {
-                val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
-                else requestLocationPermission()
-            }
+        }
+    }
+
+    private fun triggerGrant(g: OnboardingPolicy.Grant) {
+        DisclosureTopic.forGrant(g)?.let { topic ->
+            requestDisclosure(topic)
+            return
+        }
+        when (g) {
+            OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.BATTERY -> {
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
@@ -1890,12 +1944,8 @@ class PairingActivity : ComponentActivity() {
                 }
             }
             else -> grants.fixIntent(g)?.let { intent ->
-                if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
-                    launchAccessibilitySettings(intent)
-                } else {
-                    awaitingExternalSetupReturn = true
-                    runCatching { startActivity(intent) }
-                }
+                awaitingExternalSetupReturn = true
+                runCatching { startActivity(intent) }
             }
         }
     }
@@ -1964,7 +2014,7 @@ class PairingActivity : ComponentActivity() {
             container.addView(
                 Button(this).apply {
                     text = getString(R.string.setup_web_filter_setup)
-                    setOnClickListener { launchVpnConsent(prepare) }
+                    setOnClickListener { requestDisclosure(DisclosureTopic.WEB_FILTER) }
                 },
             )
             return
@@ -1981,10 +2031,7 @@ class PairingActivity : ComponentActivity() {
             container.addView(
                 Button(this).apply {
                     text = getString(R.string.setup_web_filter_reconnect)
-                    setOnClickListener {
-                        com.familyshield.agent.vpn.FilterVpnService.start(this@PairingActivity)
-                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
-                    }
+                    setOnClickListener { requestDisclosure(DisclosureTopic.WEB_FILTER) }
                 },
             )
         }
@@ -2177,9 +2224,7 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_open_accessibility)
-                        setOnClickListener {
-                            grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
-                        }
+                        setOnClickListener { requestDisclosure(DisclosureTopic.ACCESSIBILITY) }
                     },
                 )
                 val rows = currentOnboardingRows()
@@ -2434,13 +2479,8 @@ class PairingActivity : ComponentActivity() {
      */
     private fun onLocationStatusAction(status: LocationStatus) {
         when (status) {
-            LocationStatus.MISSING_PERMISSION -> requestLocationPermission()
-            LocationStatus.MISSING_BACKGROUND ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    launchBackgroundLocationPermission()
-                } else {
-                    requestLocationPermission()
-                }
+            LocationStatus.MISSING_PERMISSION, LocationStatus.MISSING_BACKGROUND ->
+                requestDisclosure(DisclosureTopic.LOCATION)
             LocationStatus.SERVICE_STOPPED -> {
                 startLocationServiceIfPermitted()
                 lifecycleScope.launch {

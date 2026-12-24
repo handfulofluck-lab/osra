@@ -5,7 +5,7 @@ import { publishJson } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { assertProcessingAllowed } from "../lib/consent.js";
+import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
 import {
@@ -13,9 +13,12 @@ import {
   IncomingPreviewMapSchema,
   familyPreviewState,
   newlyEnabledApps,
+  nextPreviewRevisions,
   previewSaveRefusal,
   readPreviewMap,
+  readPreviewRevisions,
   type IncomingPreviewMap,
+  type PreviewRevisions,
   type PreviewSaveRefusal,
 } from "../lib/incomingPreviews.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
@@ -198,11 +201,12 @@ async function resolvePreviewSave(
     expectedRulesVersion?: number;
     expectedIncomingPreviewsVersion?: number;
   },
-  storedRaw: unknown,
-): Promise<{ ok: true; map: IncomingPreviewMap } | ({ ok: false } & PreviewSaveRefusal)> {
-  const stored = readPreviewMap(storedRaw);
+  existing: { incomingPreviews?: unknown; incomingPreviewRevisions?: unknown } | null,
+): Promise<{ ok: true; map: IncomingPreviewMap; revisions: PreviewRevisions } | ({ ok: false } & PreviewSaveRefusal)> {
+  const stored = readPreviewMap(existing?.incomingPreviews);
+  const revisions = readPreviewRevisions(existing?.incomingPreviewRevisions);
   const requested = data.incomingPreviews;
-  if (requested === undefined) return { ok: true, map: stored };
+  if (requested === undefined) return { ok: true, map: stored, revisions };
   let family = familyPreviewState(null);
   if (newlyEnabledApps(requested, stored).length > 0) {
     family = familyPreviewState(
@@ -217,7 +221,8 @@ async function resolvePreviewSave(
     family,
   });
   if (refusal) return { ok: false, ...refusal };
-  return { ok: true, map: { ...stored, ...requested } };
+  const map = { ...stored, ...requested };
+  return { ok: true, map, revisions: nextPreviewRevisions(revisions, stored, map) };
 }
 
 /** Convert "HH:MM" to minutes since midnight. */
@@ -263,7 +268,7 @@ function toRow(
   data: z.infer<typeof RuleSetInputSchema>,
   childId: string,
   socialMonitoringOrigin: SocialMonitoringOrigin,
-  incomingPreviews: IncomingPreviewMap,
+  previews: { map: IncomingPreviewMap; revisions: PreviewRevisions },
 ) {
   return {
     childId,
@@ -288,7 +293,8 @@ function toRow(
     alwaysAllowedApps: data.alwaysAllowedApps,
     socialMonitoring: data.socialMonitoring,
     socialMonitoringOrigin,
-    incomingPreviews,
+    incomingPreviews: previews.map,
+    incomingPreviewRevisions: previews.revisions,
     contactAllowlist: data.contactAllowlist,
   };
 }
@@ -346,7 +352,7 @@ export async function rulesRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: a device must not keep enforcing or collecting once consent is withdrawn;
     // parents may still read the (dormant) ruleset.
     const user = req.user as { role?: string; deviceId?: string; sub?: string } | undefined;
-    if (user?.role === "device" && !(await assertProcessingAllowed(childId, reply))) return;
+    if (user?.role === "device" && !(await assertDeviceReadAllowed(childId, reply))) return;
     // Issue #601: this is the read an iOS agent makes every time it wakes, so it is the call that proves
     // the phone is alive — `lastSeen` moves here too, not only on the heartbeat. Parent reads are skipped.
     await touchAgentLastSeen(user);
@@ -377,7 +383,7 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
-      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing?.incomingPreviews);
+      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing);
       if (!previews.ok) return previews;
       // #1863 / osra-security#157: an unversioned PUT (every Parent build before #1856) keeps the stored
       // in_app_search; only the revision-checked PUT above may change it. With no row yet there is nothing to keep.
@@ -406,8 +412,8 @@ export async function rulesRoutes(app: FastifyInstance) {
         where: { childId },
         // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
         // writes only the switches the request sent, so an omitted one keeps its stored value.
-        create: toRow(effective, childId, origin, previews.map),
-        update: { ...toRow(input, childId, origin, previews.map), rulesVersion: { increment: 1 } },
+        create: toRow(effective, childId, origin, previews),
+        update: { ...toRow(input, childId, origin, previews), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: input });
       return { ok: true as const, row, resolvedAlerts };
@@ -439,7 +445,7 @@ export async function rulesRoutes(app: FastifyInstance) {
         : { childId, ...DEFAULT_RULESET, socialMonitoringOrigin: "seeded" as const };
       const conflict = rulesVersionConflict(parsed.data.expectedRulesVersion, existing);
       if (conflict) return { ok: false as const, status: 409 as const, body: conflict };
-      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing?.incomingPreviews);
+      const previews = await resolvePreviewSave(tx, familyId, parsed.data, existing);
       if (!previews.ok) return previews;
       const patch = parsed.data as Record<string, unknown>;
       const merged = {
@@ -485,8 +491,8 @@ export async function rulesRoutes(app: FastifyInstance) {
       );
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(validated.data, childId, origin, previews.map),
-        update: { ...toRow(validated.data, childId, origin, previews.map), rulesVersion: { increment: 1 } },
+        create: toRow(validated.data, childId, origin, previews),
+        update: { ...toRow(validated.data, childId, origin, previews), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, {
         childId,
