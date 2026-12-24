@@ -5,7 +5,7 @@ import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
-import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
+import { blockedSiteNamesEnabled, siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { normalizeE164Phone } from "./sms/index.js";
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
@@ -243,6 +243,11 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      * that has not synced since the flag went on behaves like one on a server where it is off.
      */
     siteNames: siteNamesEnabled(),
+    /**
+     * Separate blocked-site-names switch (off by default). Kept distinct from `siteNames` so an older
+     * app that reads only `siteNames` stays off for visited sites when only blocked-site names are on.
+     */
+    blockedSiteNames: blockedSiteNamesEnabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),
     socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
       ? "seeded"

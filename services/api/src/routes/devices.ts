@@ -45,7 +45,7 @@ import {
   MAX_USAGE_WINDOWS_PER_BATCH,
   validateUsageWindows,
 } from "../lib/usageWindows.js";
-import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import { blockedSiteNamesEnabled, siteNamesEnabled, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { authenticateInternalRequest, HEADER_SIGNATURE, registerRawBodyParser } from "../lib/internalAuth.js";
 import { recordSuggestiveSiteVisit, suggestiveSiteVisitSchema } from "../lib/suggestiveSite.js";
 import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEADER } from "../lib/stagingUpdateChannel.js";
@@ -1623,11 +1623,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     // the site-name gate before anything is stored: a `url` event that may not be kept is dropped here,
     // and a kept one carries only its host, so the raw log never holds a path or query (#841 Fable B1).
     const siteNames = siteNamesEnabled();
+    const blockedSiteNames = blockedSiteNamesEnabled();
     const persistentEvents = gateActivityEvents(
       acceptedInputEvents.filter(
         (e) => !(e.type === "app_usage" && (e.payload as Record<string, unknown>)?.live === true),
       ) as Array<{ ts?: string; type: string; payload: Record<string, unknown> }>,
       siteNames,
+      blockedSiteNames,
     );
     if (persistentEvents.length > 0) {
       const calendar = await readFamilyUsageCalendar(device.childId);
@@ -1658,6 +1660,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           await tx.activityEvent.createMany({ data: rawRows });
           await recordActivityUsage(device.childId, id, datedEvents, {
             siteNames,
+            blockedSiteNames,
             calendar: resolvedCalendar,
             at,
             tx,
@@ -1674,7 +1677,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         }));
         await prisma.activityEvent.createMany({ data: rawRows });
         try {
-          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, at });
+          await recordActivityUsage(device.childId, id, persistentEvents, { siteNames, blockedSiteNames, at });
         } catch (err) {
           req.log.warn({ err }, "usage rollup write failed (activity)");
         }

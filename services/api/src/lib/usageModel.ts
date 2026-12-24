@@ -5,7 +5,7 @@ import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
-import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
+import { hostOf, isExcludedSiteHost, siteVisitRetentionDays, stripBlockedSiteAlert, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import {
   allocateMinutesProportionally,
@@ -218,7 +218,11 @@ async function addLocalMinutes(
  * here, not only at the rollup; a blocked attempt stays because it is the parent's rule reporting
  * itself. Excluded hosts are dropped in both states.
  */
-export function gateActivityEvents<T extends { type: string; payload: Record<string, unknown> }>(events: T[], siteNames: boolean): T[] {
+export function gateActivityEvents<T extends { type: string; payload: Record<string, unknown> }>(
+  events: T[],
+  siteNames: boolean,
+  blockedSiteNames: boolean = siteNames,
+): T[] {
   const kept: T[] = [];
   for (const event of events) {
     if (event.type !== "url") {
@@ -229,10 +233,11 @@ export function gateActivityEvents<T extends { type: string; payload: Record<str
     const raw = typeof p.url === "string" && p.url ? p.url : typeof p.domain === "string" ? p.domain : "";
     const host = hostOf(raw).slice(0, 253);
     if (!host || isExcludedSiteHost(host)) continue;
-    // Claude's ruling on #841 finding 5: with the flag off, no host is stored anywhere — a blocked
-    // attempt included. Its count reaches the parent through the alert, which is gated separately below.
-    if (!siteNames) continue;
     const blocked = p.blocked === true;
+    // Visited (unblocked) sites stay strictly behind `siteNames` (SITE_NAMES_ENABLED). Blocked sites
+    // may pass when either `siteNames` or the blocked-only switch (`blockedSiteNames`) is on; while both
+    // are off, no host is stored anywhere.
+    if (blocked ? !blockedSiteNames : !siteNames) continue;
     const payload: Record<string, unknown> = { url: host, domain: host, blocked };
     if (typeof p.category === "string" && p.category) payload.category = p.category.slice(0, 64);
     kept.push({ ...event, payload });
@@ -247,6 +252,7 @@ export async function recordActivityUsage(
   events: IncomingEvent[],
   options: {
     siteNames?: boolean;
+    blockedSiteNames?: boolean;
     calendar?: FamilyUsageCalendar | null;
     at?: Date;
     tx?: Prisma.TransactionClient;
@@ -291,8 +297,10 @@ export async function recordActivityUsage(
   // visited.
   // Claude's ruling on #841 finding 5: while the flag is off, **no host** is stored — visited or blocked.
   // The blocked attempt still reaches the parent as a count (the alert row), with no name attached.
-  const keep = options.siteNames === true
-    ? visits.filter((v) => v.domain !== "unknown" && !isExcludedSiteHost(v.domain))
+  const keepAll = options.siteNames === true;
+  const keepBlocked = keepAll || options.blockedSiteNames === true;
+  const keep = keepBlocked
+    ? visits.filter((v) => (keepAll || v.blocked === true) && v.domain !== "unknown" && !isExcludedSiteHost(v.domain))
     : [];
   if (keep.length > 0) {
     await (options.tx ?? prisma).webVisit.createMany({ data: keep.map((v) => ({ childId, deviceId, ...v })) });
@@ -1163,6 +1171,12 @@ export interface RetentionResult {
    * location keys were removed. The rows stay; only the place goes.
    */
   alertLocations: number;
+  /**
+   * Blocked-site (`web_threat`) alerts still inside the 12-month alert window but past the 90-day
+   * site-name retention window whose domain copy was stripped from metadata, grouped attempts,
+   * dedupeKey and text. The hostless alert row stays; no site name outlives 90 days.
+   */
+  alertSiteNames: number;
 }
 
 export type RetentionCategory =
@@ -1175,7 +1189,8 @@ export type RetentionCategory =
   | "usage_local_days"
   | "usage_windows"
   | "alerts"
-  | "alert_locations";
+  | "alert_locations"
+  | "alert_site_names";
 
 /** The database error's short code (`P2024`, `ECONNRESET`), never its text, which can carry query values. */
 export function safeErrorCode(err: unknown): string {
@@ -1273,6 +1288,32 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       alertLocations += 1;
     }
   })());
+  let alertSiteNames = 0;
+  await attempt("alert_site_names", (async () => {
+    const stale = (await prisma.alert.findMany({
+      where: { category: "web_threat", createdAt: { lt: visitCutoff } },
+      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true },
+    })) ?? [];
+    for (const alert of stale) {
+      const stripped = stripBlockedSiteAlert(alert as {
+        metadata?: unknown;
+        dedupeKey?: string | null;
+        title?: string;
+        body?: string;
+      });
+      if (stripped === null) continue;
+      const data: Prisma.AlertUpdateInput = {};
+      if (stripped.metadata !== undefined) data.metadata = stripped.metadata as Prisma.InputJsonValue;
+      if (stripped.dedupeKey !== undefined) data.dedupeKey = stripped.dedupeKey;
+      if (stripped.title !== undefined) data.title = stripped.title;
+      if (stripped.body !== undefined) data.body = stripped.body;
+      await prisma.alert.update({
+        where: { id: (alert as { id: string }).id },
+        data,
+      });
+      alertSiteNames += 1;
+    }
+  })());
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {
     activityEvents: (a?.count ?? 0) + (url?.count ?? 0),
@@ -1283,6 +1324,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
     usageTelemetryWindows: tw?.count ?? 0,
     alerts: al?.count ?? 0,
     alertLocations,
+    alertSiteNames,
   };
 }
 

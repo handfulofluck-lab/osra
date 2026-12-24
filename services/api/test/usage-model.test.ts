@@ -153,7 +153,17 @@ describe("usage model — reads and rollup", () => {
     const out = await applyRetention(now, { RETENTION_DAYS: "90", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
     // #841: the url rows are deleted a second time against the 90-day site-name window; both counts
     // add into `activityEvents`, so the mock's 2 + 2 is reported as 4.
-    expect(out).toEqual({ activityEvents: 4, webVisits: 2, socialEvents: 2, locationPings: 2, usageDays: 4, usageTelemetryWindows: 2, alerts: 2, alertLocations: expect.any(Number) });
+    expect(out).toEqual({
+      activityEvents: 4,
+      webVisits: 2,
+      socialEvents: 2,
+      locationPings: 2,
+      usageDays: 4,
+      usageTelemetryWindows: 2,
+      alerts: 2,
+      alertLocations: expect.any(Number),
+      alertSiteNames: expect.any(Number),
+    });
     const rawCutoff = new Date(now.getTime() - 90 * 86_400_000);
     // ADR-0028 decision 5 (#238): location history stops at 30 days even when the raw window is 90.
     // This assertion used to expect `rawCutoff` for locationPing; that was the old decision, so the
@@ -247,6 +257,75 @@ describe("usage model — reads and rollup", () => {
     expect(out.alertLocations).toBe(1);
     // The alert itself is not deleted by this step: that stays the 365-day rule's job.
     expect(prismaMock.alert.deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("applyRetention strips the blocked site's domain from web_threat alerts older than 90 days (even when RETENTION_DAYS=365) while keeping the hostless alert", async () => {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert"] as const) {
+      prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
+    }
+    const now = new Date("2026-12-24T02:00:00Z");
+    const siteCutoff = new Date(now.getTime() - 90 * 86_400_000);
+    prismaMock.alert.findMany
+      .mockResolvedValueOnce([]) // alert_locations
+      .mockResolvedValueOnce([
+        {
+          id: "old-web-threat",
+          title: "Blocked website: bad.example",
+          body: "https://bad.example/secret",
+          dedupeKey: "grp:web:bad.example:2026-09-01:1700000000",
+          metadata: {
+            domain: "bad.example",
+            reason: "blocked_domain:bad.example",
+            bodyKey: "alertBodyWebThreat",
+            bodyParams: {},
+            blockGroup: {
+              kind: "web",
+              day: "2026-09-01",
+              firstAt: "2026-09-01T10:00:00.000Z",
+              latestAt: "2026-09-01T10:02:00.000Z",
+              pushedCount: 1,
+              summaryPending: false,
+              attempts: [{ at: "2026-09-01T10:00:00.000Z", site: "bad.example" }],
+            },
+          },
+        },
+        {
+          id: "old-already-hostless",
+          title: "Blocked site opened",
+          body: "Your child tried to open a blocked site.",
+          dedupeKey: null,
+          metadata: { reason: "blocked_domain", bodyKey: "alertBodyWebThreat", bodyParams: {} },
+        },
+      ]);
+    prismaMock.alert.update.mockResolvedValue({});
+
+    // Mutant: omitting alert_site_names or using alertCutoff (365d) / rawCutoff (365d) instead of
+    // visitCutoff (90d) leaves `bad.example` on the alert row past 90 days.
+    const out = await applyRetention(now, { RETENTION_DAYS: "365", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+
+    expect(prismaMock.alert.findMany).toHaveBeenNthCalledWith(2, {
+      where: { category: "web_threat", createdAt: { lt: siteCutoff } },
+      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true },
+    });
+    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+    const updateArg = prismaMock.alert.update.mock.calls[0][0] as { where: { id: string }; data: Record<string, unknown> };
+    expect(updateArg.where).toEqual({ id: "old-web-threat" });
+    expect(JSON.stringify(updateArg.data)).not.toContain("bad.example");
+    expect(JSON.stringify(updateArg.data)).not.toContain("secret");
+    expect(updateArg.data).toMatchObject({
+      dedupeKey: null,
+      title: "Blocked site opened",
+      body: "Your child tried to open a blocked site.",
+      metadata: {
+        reason: "blocked_domain",
+        bodyKey: "alertBodyWebThreat",
+        bodyParams: {},
+        blockGroup: expect.objectContaining({
+          attempts: [{ at: "2026-09-01T10:00:00.000Z" }],
+        }),
+      },
+    });
+    expect(out.alertSiteNames).toBe(1);
   });
 
   it("the alert window may be lowered but never raised past 365 (Play decision 10 B)", async () => {

@@ -188,6 +188,9 @@ class RuleRepository @Inject constructor(
     /** #830 gating: true only after the server flag went on and the phone synced that rule set. */
     fun siteNamesEnabled(): Boolean = cached?.siteNames == true
 
+    /** True when either all site names or the blocked-site-names switch is on in the synced rules. */
+    fun blockedSiteNamesEnabled(): Boolean = cached?.let { it.siteNames || it.blockedSiteNames } == true
+
     fun suggestiveSiteAlertsEnabled(): Boolean =
         cached?.let { it.siteNames && it.suggestiveSiteAlerts } == true
 

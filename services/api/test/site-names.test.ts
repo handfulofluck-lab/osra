@@ -2,7 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { reportsRoutes } from "../src/routes/reports.js";
 import { toApiRuleSet } from "../src/lib/ruleSync.js";
-import { isExcludedSiteHost, redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, siteVisitRetentionDays } from "../src/lib/siteNames.js";
+import {
+  blockedSiteNamesEnabled,
+  isExcludedSiteHost,
+  redactedBlockedSiteKey,
+  redactBlockedSiteHost,
+  sanitizeBlockedSiteMetadata,
+  siteNamesEnabled,
+  siteVisitRetentionDays,
+  stripBlockedSiteAlert,
+  suggestiveSiteAlertsEnabled,
+} from "../src/lib/siteNames.js";
+import { recordActivityUsage } from "../src/lib/usageModel.js";
 import { authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -35,6 +46,8 @@ async function postActivity(payload: unknown) {
 beforeEach(() => {
   resetPrismaMock();
   delete process.env.SITE_NAMES_ENABLED;
+  delete process.env.BLOCKED_SITE_NAMES_ENABLED;
+  delete process.env.SUGGESTIVE_SITE_ALERTS_ENABLED;
 });
 
 describe("#830 site names — the flag", () => {
@@ -214,5 +227,248 @@ describe("#830 site names — the read side", () => {
     const where = prismaMock.activityEvent.findMany.mock.calls[0][0].where as Record<string, unknown>;
     expect(where.NOT).toEqual({ type: "url" });
     await app.close();
+  });
+});
+
+describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
+  it("is off by default, turns on only for literal true, and keeps visited & suggestive switches off", () => {
+    expect(blockedSiteNamesEnabled({} as NodeJS.ProcessEnv)).toBe(false);
+    expect(blockedSiteNamesEnabled({ BLOCKED_SITE_NAMES_ENABLED: "" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(blockedSiteNamesEnabled({ BLOCKED_SITE_NAMES_ENABLED: "1" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(blockedSiteNamesEnabled({ BLOCKED_SITE_NAMES_ENABLED: "true" } as NodeJS.ProcessEnv)).toBe(true);
+    expect(blockedSiteNamesEnabled({ BLOCKED_SITE_NAMES_ENABLED: " TRUE " } as NodeJS.ProcessEnv)).toBe(true);
+    // SITE_NAMES_ENABLED=true implies blocked-site names are on too.
+    expect(blockedSiteNamesEnabled({ SITE_NAMES_ENABLED: "true" } as NodeJS.ProcessEnv)).toBe(true);
+    // Mutant: turning BLOCKED_SITE_NAMES_ENABLED on must never turn SITE_NAMES_ENABLED or suggestive alerts on.
+    const onlyBlocked = {
+      BLOCKED_SITE_NAMES_ENABLED: "true",
+      SUGGESTIVE_SITE_ALERTS_ENABLED: "true",
+    } as NodeJS.ProcessEnv;
+    expect(siteNamesEnabled(onlyBlocked)).toBe(false);
+    expect(suggestiveSiteAlertsEnabled(onlyBlocked)).toBe(false);
+  });
+
+  it("projects blockedSiteNames=true while keeping siteNames=false so older apps never start sending visits", () => {
+    const row = { id: "rs-1", childId: "child-1" };
+    const off = toApiRuleSet(row) as { siteNames: boolean; blockedSiteNames: boolean };
+    expect(off.siteNames).toBe(false);
+    expect(off.blockedSiteNames).toBe(false);
+
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    // Mutant: setting siteNames=true here would cause older apps that know only `siteNames` to send visits.
+    const blockedOnly = toApiRuleSet(row) as { siteNames: boolean; blockedSiteNames: boolean };
+    expect(blockedOnly.siteNames).toBe(false);
+    expect(blockedOnly.blockedSiteNames).toBe(true);
+
+    process.env.SITE_NAMES_ENABLED = "true";
+    const both = toApiRuleSet(row) as { siteNames: boolean; blockedSiteNames: boolean };
+    expect(both.siteNames).toBe(true);
+    expect(both.blockedSiteNames).toBe(true);
+  });
+
+  it("leaves nothing on the server for a visited site when only BLOCKED_SITE_NAMES_ENABLED is on", async () => {
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    const res = await postActivity({
+      events: [
+        { ts: "2026-12-24T10:00:00Z", type: "url", payload: { url: "https://visited.example/path?a=1", blocked: false } },
+      ],
+    });
+    expect(res.statusCode).toBe(202);
+    // Mutant: letting unblocked url events pass when only BLOCKED_SITE_NAMES_ENABLED is on writes to WebVisit/ActivityEvent.
+    expect(prismaMock.webVisit.createMany).not.toHaveBeenCalled();
+    expect(prismaMock.activityEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  it("stores only blocked sites as bare domains (without path/query) and drops visited and excluded sites", async () => {
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    const res = await postActivity({
+      events: [
+        { ts: "2026-12-24T10:00:00Z", type: "url", payload: { url: "https://visited.example/secret?token=1", blocked: false } },
+        { ts: "2026-12-24T10:01:00Z", type: "url", payload: { url: "https://Blocked.Example/secret/path?x=9", blocked: true, category: "adult" } },
+        { ts: "2026-12-24T10:02:00Z", type: "url", payload: { url: "https://api.osratech.com/v1/rules", blocked: true } },
+      ],
+    });
+    expect(res.statusCode).toBe(202);
+    const raw = prismaMock.activityEvent.createMany.mock.calls[0][0].data as Array<{ payload: Record<string, unknown> }>;
+    expect(raw).toHaveLength(1);
+    expect(raw[0].payload).toEqual({ url: "blocked.example", domain: "blocked.example", blocked: true, category: "adult" });
+    const visits = prismaMock.webVisit.createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ domain: "blocked.example", url: "blocked.example", blocked: true });
+    expect(JSON.stringify(raw)).not.toContain("visited.example");
+    expect(JSON.stringify(raw)).not.toContain("secret");
+    expect(JSON.stringify(visits)).not.toContain("visited.example");
+    expect(JSON.stringify(visits)).not.toContain("secret");
+  });
+
+  it("recordActivityUsage drops unblocked visits when called directly with blockedSiteNames=true, siteNames=false", async () => {
+    prismaMock.webVisit.createMany.mockResolvedValue({ count: 1 });
+    const out = await recordActivityUsage(
+      "child-1",
+      "dev-1",
+      [
+        { ts: "2026-12-24T10:00:00Z", type: "url", payload: { url: "https://visited.example/p", blocked: false } },
+        { ts: "2026-12-24T10:01:00Z", type: "url", payload: { url: "https://bad.example/p?q=1", blocked: true } },
+      ],
+      { siteNames: false, blockedSiteNames: true },
+    );
+    expect(out.visits).toBe(1);
+    const visits = prismaMock.webVisit.createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
+    expect(visits).toEqual([expect.objectContaining({ domain: "bad.example", url: "bad.example", blocked: true })]);
+  });
+
+  it("read reports return only blocked domains (never visited rows) when only BLOCKED_SITE_NAMES_ENABLED is on", async () => {
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", displayName: "Laila", birthYear: 2012 });
+
+    // /v1/reports/web?blocked=false returns empty without touching WebVisit.
+    const unblockedWeb = await app.inject({
+      method: "GET",
+      url: "/v1/reports/web?childId=child-1&blocked=false",
+      headers: authHeader(app),
+    });
+    expect(unblockedWeb.statusCode).toBe(200);
+    expect(unblockedWeb.json()).toEqual({ childId: "child-1", days: 7, items: [] });
+    expect(prismaMock.webVisit.findMany).not.toHaveBeenCalled();
+
+    // /v1/reports/web (without blocked param) forces blocked=true and filters out any unblocked row.
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    prismaMock.webVisit.findMany.mockResolvedValue([
+      { id: "w-blocked", domain: "bad.example", blocked: true },
+      { id: "w-visited", domain: "visited.example", blocked: false },
+    ]);
+    const webRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/web?childId=child-1",
+      headers: authHeader(app),
+    });
+    expect(webRes.statusCode).toBe(200);
+    expect(webRes.json().items).toEqual([{ id: "w-blocked", domain: "bad.example", blocked: true }]);
+    expect(prismaMock.webVisit.findMany.mock.calls[0][0].where).toMatchObject({ blocked: true });
+
+    // /v1/reports/activity?type=url filters to blocked=true and drops unblocked url rows.
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      { id: "e-blocked", type: "url", payload: { domain: "bad.example", blocked: true } },
+      { id: "e-visited", type: "url", payload: { domain: "visited.example", blocked: false } },
+    ]);
+    const actRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/activity?childId=child-1&type=url",
+      headers: authHeader(app),
+    });
+    expect(actRes.statusCode).toBe(200);
+    expect(actRes.json().items).toEqual([
+      { id: "e-blocked", type: "url", payload: { domain: "bad.example", blocked: true } },
+    ]);
+
+    // /v1/reports/summary keeps urlVisits=0 and returns topBlockedDomains without visited sites.
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      { type: "url", payload: { domain: "visited.example", blocked: false } },
+      { type: "url", payload: { domain: "bad.example", blocked: true } },
+    ]);
+    prismaMock.webVisit.findMany.mockClear();
+    prismaMock.webVisit.findMany.mockResolvedValue([
+      { domain: "bad.example", blocked: true },
+      { domain: "visited.example", blocked: false },
+    ]);
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([]);
+    prismaMock.deviceApp.findMany.mockResolvedValue([]);
+    prismaMock.socialEvent.count.mockResolvedValue(0);
+    const sumRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/summary?childId=child-1",
+      headers: authHeader(app),
+    });
+    expect(sumRes.statusCode).toBe(200);
+    expect(sumRes.json()).toMatchObject({
+      urlVisits: 0,
+      topBlockedDomains: [{ domain: "bad.example", count: 1 }],
+    });
+    expect(prismaMock.webVisit.findMany.mock.calls[0][0].where).toMatchObject({ blocked: true });
+
+    // /v1/reports/insights keeps summary.urlVisits=0 and never leaks visited hosts into timeline or summary.
+    prismaMock.webVisit.findMany.mockClear();
+    prismaMock.webVisit.findMany.mockResolvedValue([
+      { id: "w1", ts: new Date(), domain: "bad.example", blocked: true },
+      { id: "w2", ts: new Date(), domain: "visited.example", blocked: false },
+    ]);
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      { id: "a1", ts: new Date(), type: "url", payload: { domain: "visited.example", blocked: false } },
+      { id: "a2", ts: new Date(), type: "url", payload: { domain: "bad.example", blocked: true } },
+    ]);
+    prismaMock.socialEvent.findMany.mockResolvedValue([]);
+    prismaMock.alert.findMany.mockResolvedValue([]);
+    const insRes = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1",
+      headers: authHeader(app),
+    });
+    expect(insRes.statusCode).toBe(200);
+    const insBody = insRes.json();
+    expect(insBody.summary.urlVisits).toBe(0);
+    expect(insBody.summary.topBlockedDomains).toEqual([{ domain: "bad.example", count: 1 }]);
+    expect(JSON.stringify(insBody)).not.toContain("visited.example");
+    expect(prismaMock.webVisit.findMany.mock.calls[0][0].where).toMatchObject({ blocked: true });
+    await app.close();
+  });
+
+  it("sanitizeBlockedSiteMetadata reduces URLs to bare domains, drops paths and excluded hosts", () => {
+    expect(
+      sanitizeBlockedSiteMetadata({
+        url: "https://Bad.Example:8443/secret/path?token=abc#frag",
+        host: "bad.example/other",
+        reason: "blocked_domain:https://Bad.Example/secret?token=abc",
+        extraUntrusted: "https://leak.example/p",
+      }),
+    ).toEqual({
+      domain: "bad.example",
+      reason: "blocked_domain:bad.example",
+    });
+    expect(sanitizeBlockedSiteMetadata({ domain: "api.osratech.com" })).toBeNull();
+    expect(sanitizeBlockedSiteMetadata({ domain: "" })).toBeNull();
+  });
+
+  it("stripBlockedSiteAlert strips all domain copies idempotently", () => {
+    const alert = {
+      title: "Blocked website: bad.example",
+      body: "https://bad.example/secret (category: adult)",
+      dedupeKey: "grp:web:bad.example:2026-08-01:1700000000",
+      metadata: {
+        domain: "bad.example",
+        url: "https://bad.example/secret",
+        reason: "blocked_domain:bad.example",
+        bodyKey: "alertBodyWebThreat",
+        bodyParams: {},
+        blockGroup: {
+          kind: "web",
+          day: "2026-08-01",
+          firstAt: "2026-08-01T10:00:00.000Z",
+          latestAt: "2026-08-01T10:01:00.000Z",
+          pushedCount: 1,
+          summaryPending: false,
+          attempts: [{ at: "2026-08-01T10:00:00.000Z", site: "bad.example" }],
+        },
+      },
+    };
+    const stripped = stripBlockedSiteAlert(alert);
+    expect(stripped).not.toBeNull();
+    expect(JSON.stringify(stripped)).not.toContain("bad.example");
+    expect(JSON.stringify(stripped)).not.toContain("secret");
+    expect(stripped).toMatchObject({
+      title: "Blocked site opened",
+      body: "Your child tried to open a blocked site.",
+      dedupeKey: null,
+      metadata: {
+        reason: "blocked_domain",
+        bodyKey: "alertBodyWebThreat",
+        bodyParams: {},
+        blockGroup: expect.objectContaining({
+          attempts: [{ at: "2026-08-01T10:00:00.000Z" }],
+        }),
+      },
+    });
+    // Idempotent: a second pass sees nothing left to strip.
+    expect(stripBlockedSiteAlert({ ...alert, ...stripped })).toBeNull();
   });
 });

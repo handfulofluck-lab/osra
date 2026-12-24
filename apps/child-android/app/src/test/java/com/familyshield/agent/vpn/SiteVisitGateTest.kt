@@ -1,13 +1,16 @@
 package com.familyshield.agent.vpn
 
+import com.familyshield.agent.network.dto.RuleSetDto
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #830 gating: the two off-state rows Fable asked for, plus the exclusion and the flag-on control.
- * These are the mutants the verifier should plant: ignoring `siteNamesEnabled` on the phone (row 1
- * turns green) and ignoring `blocked` (row 2 turns red).
+ * #830 + blocked-site-names switch gating: the off-state rows, the blocked-only switch rows, the exclusion
+ * list and the flag-on control.
+ * Mutants: ignoring `siteNamesEnabled` on the phone lets visited sites upload while off; conflating
+ * `blockedSiteNamesEnabled` with `siteNamesEnabled` lets visited sites upload when only blocked-site
+ * names are on; ignoring `blocked` lets unblocked sites through or drops blocked ones.
  */
 class SiteVisitGateTest {
 
@@ -18,8 +21,48 @@ class SiteVisitGateTest {
 
     @Test
     fun `a blocked attempt is behind the flag too (Fable, blocker A)`() {
-        // The alert is the hostless count; the activity stream carries no name while the flag is off.
+        // The alert is the hostless count; the activity stream carries no name while both flags are off.
         assertFalse(SiteVisitGate.shouldUpload(siteNamesEnabled = false, blocked = true))
+    }
+
+    @Test
+    fun `blocked-only switch keeps visited sites off the queue and uploads blocked sites`() {
+        // Mutant: returning `blockedSiteNamesEnabled` without checking `blocked` uploads visited sites.
+        assertFalse(
+            SiteVisitGate.shouldUpload(
+                siteNamesEnabled = false,
+                blocked = false,
+                blockedSiteNamesEnabled = true,
+            ),
+        )
+        // Mutant: checking only `siteNamesEnabled` drops blocked sites when only the new switch is on.
+        assertTrue(
+            SiteVisitGate.shouldUpload(
+                siteNamesEnabled = false,
+                blocked = true,
+                blockedSiteNamesEnabled = true,
+            ),
+        )
+        // Excluded hosts stay dropped even with blocked-site names on.
+        assertFalse(
+            SiteVisitGate.shouldUpload(
+                siteNamesEnabled = false,
+                blocked = true,
+                excludedHost = true,
+                blockedSiteNamesEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `RuleSetDto defaults both site-name switches off and keeps them independent`() {
+        val defaults = RuleSetDto()
+        assertFalse(defaults.siteNames)
+        assertFalse(defaults.blockedSiteNames)
+
+        val blockedOnly = RuleSetDto(siteNames = false, blockedSiteNames = true)
+        assertFalse(blockedOnly.siteNames)
+        assertTrue(blockedOnly.blockedSiteNames)
     }
 
     @Test

@@ -13,6 +13,16 @@ export function siteNamesEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
   return String(env.SITE_NAMES_ENABLED ?? "").trim().toLowerCase() === "true";
 }
 
+/**
+ * Off unless `BLOCKED_SITE_NAMES_ENABLED=true` (or `SITE_NAMES_ENABLED=true`).
+ * Turns on domain-only reporting for **blocked** sites without collecting visited (unblocked) sites.
+ * Kept separate from `SITE_NAMES_ENABLED` (and projected as its own `RuleSet.blockedSiteNames` field)
+ * so an older app that only understands `siteNames` stays off for visits.
+ */
+export function blockedSiteNamesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return siteNamesEnabled(env) || String(env.BLOCKED_SITE_NAMES_ENABLED ?? "").trim().toLowerCase() === "true";
+}
+
 export const SUGGESTIVE_SITE_CATEGORY = "suggestive_site";
 
 /** A second default-off gate for collecting names for suggestive-site alerts (#1817). */
@@ -85,6 +95,173 @@ export function redactBlockedSiteHost(
 /** The hostless dedupe key for a blocked attempt while the flag is off: one row per day. */
 export function redactedBlockedSiteKey(at: Date = new Date()): string {
   return `web:${at.toISOString().slice(0, 10)}`;
+}
+
+export const GENERIC_WEB_THREAT_TITLE = "Blocked site opened";
+export const GENERIC_WEB_THREAT_BODY = "Your child tried to open a blocked site.";
+export const ACCESS_REQUEST_WEB_THREAT_TITLE = "Access requested";
+export const ACCESS_REQUEST_WEB_THREAT_BODY = "Your child asked to open a blocked site.";
+
+const SAFE_WEB_THREAT_TITLES = new Set([GENERIC_WEB_THREAT_TITLE, ACCESS_REQUEST_WEB_THREAT_TITLE]);
+const SAFE_WEB_THREAT_BODIES = new Set([GENERIC_WEB_THREAT_BODY, ACCESS_REQUEST_WEB_THREAT_BODY]);
+const SITE_METADATA_KEYS = ["domain", "host", "url", "site"] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Allowlists and reduces a `web_threat` alert's metadata to its bare domain (no path, query, scheme or
+ * port) when blocked-site names are enabled. Returns `null` when no usable non-excluded host exists so
+ * the caller falls back to `redactBlockedSiteHost`.
+ */
+export function sanitizeBlockedSiteMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> | null {
+  if (!metadata) return null;
+  let raw = "";
+  for (const key of SITE_METADATA_KEYS) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) {
+      raw = value;
+      break;
+    }
+  }
+  const host = hostOf(raw).slice(0, 253);
+  if (!host || isExcludedSiteHost(host)) return null;
+
+  const out: Record<string, unknown> = { domain: host };
+  if (typeof metadata.reason === "string" && metadata.reason.trim()) {
+    const trimmed = metadata.reason.trim();
+    const colon = trimmed.indexOf(":");
+    if (colon === -1) {
+      out.reason = trimmed.slice(0, 64);
+    } else {
+      const prefix = trimmed.slice(0, colon).trim().slice(0, 32);
+      const rest = trimmed.slice(colon + 1).trim();
+      const urlLike = prefix === "blocked_domain" || /[:/?#]/.test(rest);
+      const cleanRest = urlLike ? hostOf(rest).slice(0, 253) : rest.slice(0, 64);
+      if (prefix && cleanRest) out.reason = `${prefix}:${cleanRest}`;
+      else if (prefix) out.reason = prefix;
+    }
+  }
+  if (typeof metadata.category === "string" && metadata.category.trim()) {
+    out.category = metadata.category.trim().slice(0, 64);
+  }
+  if (metadata.requestType === "access" || metadata.requestType === "time") {
+    out.requestType = metadata.requestType;
+  }
+  if (typeof metadata.requestId === "string" && UUID_RE.test(metadata.requestId.trim())) {
+    out.requestId = metadata.requestId.trim().toLowerCase();
+  }
+  if (typeof metadata.day === "string" && DAY_RE.test(metadata.day.trim())) {
+    out.day = metadata.day.trim();
+  }
+  return out;
+}
+
+/** True when a `web_threat` dedupe key already carries no site name. */
+export function isHostlessBlockedSiteKey(key: string): boolean {
+  return (
+    /^web:\d{4}-\d{2}-\d{2}$/.test(key) ||
+    /^held\|web:\d{4}-\d{2}-\d{2}$/.test(key) ||
+    /^grp:web::\d{4}-\d{2}-\d{2}:\d+$/.test(key) ||
+    /^request:[^:]+:web::(?:[0-9a-f-]{36}:|time:\d+)$/i.test(key)
+  );
+}
+
+export interface StrippedBlockedSiteAlert {
+  metadata?: Record<string, unknown>;
+  dedupeKey?: null;
+  title?: string;
+  body?: string;
+}
+
+/**
+ * Strips every copy of a blocked site's domain from a `web_threat` alert once it passes the 90-day
+ * site-name retention window, while keeping the hostless alert record for the 12-month alert window.
+ * Returns `null` when the row already carries no site name (idempotent).
+ */
+export function stripBlockedSiteAlert(alert: {
+  metadata?: unknown;
+  dedupeKey?: string | null;
+  title?: string;
+  body?: string;
+}): StrippedBlockedSiteAlert | null {
+  let changed = false;
+  const update: StrippedBlockedSiteAlert = {};
+
+  if (alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)) {
+    const meta = alert.metadata as Record<string, unknown>;
+    let metaChanged = false;
+    const nextMeta: Record<string, unknown> = { ...meta };
+
+    for (const key of SITE_METADATA_KEYS) {
+      if (key in nextMeta) {
+        delete nextMeta[key];
+        metaChanged = true;
+      }
+    }
+
+    if (typeof nextMeta.reason === "string" && nextMeta.reason.includes(":")) {
+      const prefix = nextMeta.reason.split(":")[0].trim();
+      if (prefix) nextMeta.reason = prefix;
+      else delete nextMeta.reason;
+      metaChanged = true;
+    }
+
+    const bodyParams = nextMeta.bodyParams;
+    if (bodyParams && typeof bodyParams === "object" && !Array.isArray(bodyParams)) {
+      const params = bodyParams as Record<string, unknown>;
+      if (SITE_METADATA_KEYS.some((k) => k in params)) {
+        const cleanedParams = { ...params };
+        for (const key of SITE_METADATA_KEYS) delete cleanedParams[key];
+        nextMeta.bodyParams = cleanedParams;
+        metaChanged = true;
+      }
+    }
+
+    const blockGroup = nextMeta.blockGroup;
+    if (blockGroup && typeof blockGroup === "object" && !Array.isArray(blockGroup)) {
+      const group = blockGroup as Record<string, unknown>;
+      if (Array.isArray(group.attempts)) {
+        let attemptsChanged = false;
+        const cleanedAttempts = group.attempts.map((entry) => {
+          if (entry && typeof entry === "object" && !Array.isArray(entry) && "site" in entry) {
+            attemptsChanged = true;
+            const copy = { ...(entry as Record<string, unknown>) };
+            delete copy.site;
+            return copy;
+          }
+          return entry;
+        });
+        if (attemptsChanged) {
+          nextMeta.blockGroup = { ...group, attempts: cleanedAttempts };
+          metaChanged = true;
+        }
+      }
+    }
+
+    if (metaChanged) {
+      update.metadata = nextMeta;
+      changed = true;
+    }
+  }
+
+  if (typeof alert.dedupeKey === "string" && !isHostlessBlockedSiteKey(alert.dedupeKey)) {
+    update.dedupeKey = null;
+    changed = true;
+  }
+
+  if (typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
+    update.title = GENERIC_WEB_THREAT_TITLE;
+    changed = true;
+  }
+
+  if (typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
+    update.body = GENERIC_WEB_THREAT_BODY;
+    changed = true;
+  }
+
+  return changed ? update : null;
 }
 
 /**

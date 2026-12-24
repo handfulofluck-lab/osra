@@ -6,7 +6,18 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import {
+  ACCESS_REQUEST_WEB_THREAT_BODY,
+  ACCESS_REQUEST_WEB_THREAT_TITLE,
+  blockedSiteNamesEnabled,
+  GENERIC_WEB_THREAT_BODY,
+  GENERIC_WEB_THREAT_TITLE,
+  redactedBlockedSiteKey,
+  redactBlockedSiteHost,
+  sanitizeBlockedSiteMetadata,
+  SUGGESTIVE_SITE_CATEGORY,
+  suggestiveSiteAlertsEnabled,
+} from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -688,13 +699,27 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "warning";
     }
 
-    // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
-    // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
-    const redactSite = category === "web_threat" && !siteNamesEnabled();
-    const safeMetadata = redactSite ? redactBlockedSiteHost(metadata) : acceptedMetadata;
+    // While blocked-site names are off, a blocked site is a count with no host. When enabled (via
+    // BLOCKED_SITE_NAMES_ENABLED or SITE_NAMES_ENABLED), the server still allowlists and reduces
+    // `web_threat` metadata to the bare domain (no path/query) and owns the title/body so no client
+    // can smuggle a full URL path into the alert row.
+    const isWebThreat = category === "web_threat";
+    const allowBlockedSiteName = isWebThreat && blockedSiteNamesEnabled();
+    const sanitizedBlockedMeta = allowBlockedSiteName ? sanitizeBlockedSiteMetadata(acceptedMetadata) : null;
+    const redactSite = isWebThreat && (!allowBlockedSiteName || sanitizedBlockedMeta === null);
+    const safeMetadata = isWebThreat
+      ? (redactSite ? redactBlockedSiteHost(metadata) : sanitizedBlockedMeta!)
+      : acceptedMetadata;
+    const webThreatIsAccessRequest = isWebThreat && !redactSite && safeMetadata?.requestType === "access";
+    const webThreatTitle = webThreatIsAccessRequest ? ACCESS_REQUEST_WEB_THREAT_TITLE : GENERIC_WEB_THREAT_TITLE;
+    const webThreatBody = webThreatIsAccessRequest ? ACCESS_REQUEST_WEB_THREAT_BODY : GENERIC_WEB_THREAT_BODY;
     // ADR-0047: held retries share a separate namespace so a real post-setup event with the
     // producer's original key creates a new visible row instead of deduplicating the held one.
-    const baseDedupeKey = resolvedHelpline ? resolvedHelpline.dedupeKey : effectiveDedupeKey;
+    const baseDedupeKey = resolvedHelpline
+      ? resolvedHelpline.dedupeKey
+      : isWebThreat && !redactSite && typeof safeMetadata?.domain === "string"
+        ? `web:${safeMetadata.domain}:${new Date().toISOString().slice(0, 10)}`
+        : effectiveDedupeKey;
     const safeDedupeKey = redactSite
       ? redactedBlockedSiteKey()
       : heldDuringSetup && baseDedupeKey
@@ -713,8 +738,8 @@ export async function alertsRoutes(app: FastifyInstance) {
         timeZone: (child as { family?: { timezone?: string | null } | null }).family?.timezone ?? null,
         category,
         severity,
-        title: redactSite ? "Blocked site opened" : title,
-        body: redactSite ? "Your child tried to open a blocked site." : body,
+        title: isWebThreat ? webThreatTitle : title,
+        body: isWebThreat ? webThreatBody : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
         producerKey: dedupeKey ?? null,
@@ -731,21 +756,20 @@ export async function alertsRoutes(app: FastifyInstance) {
       deviceId: effectiveDeviceId,
       severity: isUpdateDeclined ? "warning" : effectiveSeverity,
       category,
-      // A redacted web_threat carries no client text either: the title and body are free text that could
-      // name a site, so the server owns both while the flag is off (Fable's blocker B).
+      // A web_threat alert carries server-owned copy (no client free text that could smuggle a URL path).
       title: isUpdateBlocked
         ? `OSRA update needed on ${child.displayName}'s phone`
         : isUpdateDeclined
           ? "OSRA update not installed"
-          : redactSite
-            ? "Blocked site opened"
+          : isWebThreat
+            ? webThreatTitle
             : effectiveTitle,
       body: isUpdateBlocked
         ? updateBlockedAlertBody(updateBlockedReason)
         : isUpdateDeclined
           ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
-          : redactSite
-            ? "Your child tried to open a blocked site."
+          : isWebThreat
+            ? webThreatBody
             : effectiveBody,
       ...(resolvedHelpline
         ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }
