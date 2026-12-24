@@ -111,4 +111,16 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA کی طرف سے بلاک کیا گیا</value>
   </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA کو الرٹ موصول ہو گیا ہے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>اس کمپیوٹر کا اس وقت OSRA سے رابطہ نہیں ہو پا رہا اور یہ کوشش جاری رکھے ہوئے ہے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>یہ کمپیوٹر بہت دیر تک انٹرنیٹ کے بغیر رہا۔ اگر آپ کو اب بھی مدد چاہیے تو SOS دوبارہ دبائیں یا ہنگامی نمبر پر کال کریں۔</value>
+  </data>
 </root>

@@ -15,6 +15,13 @@ internal static class AgentStrings
 {
     internal static readonly string[] SupportedLanguages = ["en", "ar", "tr", "ur", "id", "ms", "fr"];
 
+    /// <summary>
+    /// #2032: languages whose long SOS toast bodies are not supplied yet (Arabic Bureau, Hydrogen due Mon
+    /// 28 Dec 18:00 UAE). Their four body keys hold the approved short title words as placeholders and the
+    /// toast shows the short title only until the real lines are applied verbatim.
+    /// </summary>
+    internal static readonly string[] SosBodyPendingLanguages = ["ar", "id", "ms"];
+
     private static readonly ResourceManager Manager =
         new("FamilyShield.Agent.Resources.AgentStrings", typeof(AgentStrings).Assembly);
 
@@ -64,7 +71,7 @@ internal static class AgentStrings
         return $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><title>{heading}</title></head><body><h1>{heading}</h1></body></html>";
     }
 
-    // Strongly-named accessors for the 33 user-visible desktop UI strings.
+    // Strongly-named accessors for the 37 user-visible desktop UI strings.
     internal static string AppName(CultureInfo? c = null) => Get("AppName", c);
     internal static string PairingTitle(CultureInfo? c = null) => Get("PairingTitle", c);
     internal static string PairingCodeLabel(CultureInfo? c = null) => Get("PairingCodeLabel", c);
@@ -102,5 +109,11 @@ internal static class AgentStrings
     internal static string SosFeedbackFailed(CultureInfo? c = null) => Get("SosFeedbackFailed", c);
     internal static string SosFeedbackSending(CultureInfo? c = null) => Get("SosFeedbackSending", c);
     internal static string SosNotSentTitle(CultureInfo? c = null) => Get("SosNotSentTitle", c);
+    internal static bool SosBodySupplied(CultureInfo? c = null) =>
+        !SosBodyPendingLanguages.Contains(EffectiveCulture(c).TwoLetterISOLanguageName.ToLowerInvariant());
+    internal static string SosSentBody(CultureInfo? c = null) => Get("SosSentBody", c);
+    internal static string SosNotSentBody(CultureInfo? c = null) => Get("SosNotSentBody", c);
+    internal static string SosFailedBody(CultureInfo? c = null) => Get("SosFailedBody", c);
+    internal static string SosExpiredBody(CultureInfo? c = null) => Get("SosExpiredBody", c);
     internal static string WebFilterBlockedHeading(CultureInfo? c = null) => Get("WebFilterBlockedHeading", c);
 }

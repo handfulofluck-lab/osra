@@ -93,7 +93,7 @@ public sealed class SosQueueTests
 
         h.Wall += 2_500;
         h.Tick += 2_500;
-        Assert.Equal(1, await h.Queue.ProcessDueAsync());
+        Assert.Equal(1, (await h.Queue.ProcessDueAsync()).Delivered);
 
         Assert.Equal(2, h.Posts.Count);
         Assert.Equal(h.Posts[0].DedupeKey, h.Posts[1].DedupeKey);
@@ -166,7 +166,9 @@ public sealed class SosQueueTests
         // At 24 hours the SOS is given up and nothing stays behind.
         h.Wall = tapWall + 24L * 60 * 60 * 1000;
         h.Tick = tapTick + 24L * 60 * 60 * 1000;
-        Assert.Equal(0, await h.Queue.ProcessDueAsync());
+        var done = await h.Queue.ProcessDueAsync();
+        Assert.Equal(0, done.Delivered);
+        Assert.Equal(1, done.Expired);
         Assert.False(h.Queue.HasPending);
         Assert.Empty(h.Store.Records);
         Assert.Null(h.Queue.NextDueTickMs);
@@ -225,7 +227,7 @@ public sealed class SosQueueTests
 
         // The computer restarted: the boot clock starts again low, the wall clock moved on.
         var restarted = new Harness(h.Store) { Wall = h.Wall + 60_000, Tick = 3_000 };
-        Assert.Equal(1, await restarted.Queue.ProcessDueAsync());
+        Assert.Equal(1, (await restarted.Queue.ProcessDueAsync()).Delivered);
         Assert.Single(restarted.Posts);
         var json = restarted.LastPostJson();
         Assert.Equal($"sos:{DeviceId}:{h.Wall}", json.GetProperty("dedupeKey").GetString());
@@ -244,7 +246,7 @@ public sealed class SosQueueTests
         await h.Queue.TapAsync(Config, h.TapAt(h.Wall, h.Tick));
 
         var again = new Harness(h.Store) { Wall = h.Wall + 45_000, Tick = h.Tick + 45_000 };
-        Assert.Equal(1, await again.Queue.ProcessDueAsync());
+        Assert.Equal(1, (await again.Queue.ProcessDueAsync()).Delivered);
         var metadata = again.LastPostJson().GetProperty("metadata");
         Assert.Equal("45000", metadata.GetProperty("waitedMs").GetString());
     }
@@ -290,7 +292,7 @@ public sealed class SosQueueTests
         Assert.NotEmpty(h.Log.Messages);
 
         h.Wall += 2_000; h.Tick += 2_000;
-        Assert.Equal(1, await h.Queue.ProcessDueAsync());
+        Assert.Equal(1, (await h.Queue.ProcessDueAsync()).Delivered);
         Assert.False(h.Queue.HasPending);
     }
 

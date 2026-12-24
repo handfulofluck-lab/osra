@@ -194,7 +194,8 @@ public sealed class SosHotkey : BackgroundService
     /// <summary>
     /// The toast title for each state (#2032): Sending while in flight, then the words agreed for the
     /// computer — "Alert sent" only after the server confirmed it, "Not sent yet" when it is waiting,
-    /// "Alert not sent" when it was refused. No countdown line on Windows; the key press sends at once.
+    /// "Alert not sent" when it was refused or given up after 24 hours. No countdown line on Windows;
+    /// the key press sends at once.
     /// </summary>
     internal static string FeedbackTitle(SosFeedback? result, System.Globalization.CultureInfo? culture = null) => result?.Outcome switch
     {
@@ -204,8 +205,23 @@ public sealed class SosHotkey : BackgroundService
         _ => AgentStrings.SosFeedbackFailed(culture),
     };
 
-    /// <summary>The body under the title; the long bodies are supplied by the Bureaus (see the #2032 draft).</summary>
-    internal static string FeedbackBody(SosFeedback? result, System.Globalization.CultureInfo? culture = null) => string.Empty;
+    /// <summary>
+    /// The body under the title, from Claude's table of 24 Dec (the English and Neon's French, Turkish and
+    /// Urdu are applied; Arabic, Indonesian and Malay keep the short title only until their Bureaus' lines
+    /// arrive). Sending and an older service result without a body show no body at all.
+    /// </summary>
+    internal static string FeedbackBody(SosFeedback? result, System.Globalization.CultureInfo? culture = null)
+    {
+        if (result is null || !AgentStrings.SosBodySupplied(culture)) return string.Empty;
+        return result.Outcome switch
+        {
+            SosOutcome.sent => AgentStrings.SosSentBody(culture),
+            SosOutcome.queued => AgentStrings.SosNotSentBody(culture),
+            SosOutcome.refused => AgentStrings.SosFailedBody(culture),
+            SosOutcome.expired => AgentStrings.SosExpiredBody(culture),
+            _ => string.Empty,
+        };
+    }
 
     /// <summary>Message-only window + GetMessage loop on a dedicated STA thread.</summary>
     private sealed class HotkeyLoop

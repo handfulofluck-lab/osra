@@ -35,10 +35,13 @@ public sealed class SosHotkeyFeedbackTests
                 JsonSerializer.SerializeToElement(new { accepted = true, outcome = "sent" })));
             await actions.HandleAsync(new TrayMessage(TrayMessageKind.sos_result,
                 JsonSerializer.SerializeToElement(new { accepted = false, outcome = "refused" })));
+            await actions.HandleAsync(new TrayMessage(TrayMessageKind.sos_result,
+                JsonSerializer.SerializeToElement(new { accepted = false, outcome = "expired", offline = true })));
 
             Assert.Equal(new SosFeedback(SosOutcome.queued, Offline: true), feedback[1]);
             Assert.Equal(new SosFeedback(SosOutcome.sent), feedback[2]);
             Assert.Equal(new SosFeedback(SosOutcome.refused), feedback[3]);
+            Assert.Equal(new SosFeedback(SosOutcome.expired, Offline: true), feedback[4]);
         }
         finally
         {
@@ -57,7 +60,42 @@ public sealed class SosHotkeyFeedbackTests
         Assert.Equal("Not sent yet", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued, Offline: true), en));
         Assert.Equal("Not sent yet", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued, Offline: false), en));
         Assert.Equal("Alert not sent", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.refused), en));
-        Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), en));
+        Assert.Equal("Alert not sent", SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.expired), en));
+        Assert.Equal(string.Empty, SosHotkey.FeedbackBody(null, en));
+    }
+
+    [Fact]
+    public void FeedbackBodiesUseTheAgreedComputerWordsAndPendingLanguagesKeepTheShortTitle()
+    {
+        var en = new CultureInfo("en");
+        Assert.Equal("OSRA received the alert. If you are in danger, go to a safe place.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), en));
+        Assert.Equal("This computer can't reach OSRA right now and keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.queued, Offline: true), en));
+        Assert.Equal("This computer can't reach OSRA right now and keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.queued, Offline: false), en));
+        Assert.Equal("Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.refused), en));
+        Assert.Equal("This computer had no internet for too long. If you still need help, press SOS again or call the emergency number.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), en));
+        // "Keep your phone with you." is left out on a computer; the phone wording is gone.
+        Assert.DoesNotContain("phone", SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), en), StringComparison.OrdinalIgnoreCase);
+
+        // French, Turkish and Urdu bodies are supplied (Neon, 8028058005); Arabic, Indonesian and Malay keep the short title only.
+        foreach (var lang in new[] { "fr", "tr", "ur" })
+        {
+            var culture = new CultureInfo(lang);
+            Assert.False(string.IsNullOrWhiteSpace(SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), culture)), $"{lang} sent body");
+            Assert.False(string.IsNullOrWhiteSpace(SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), culture)), $"{lang} expired body");
+        }
+        foreach (var lang in new[] { "ar", "id", "ms" })
+        {
+            var culture = new CultureInfo(lang);
+            Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), culture));
+            Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.queued), culture));
+            Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.refused), culture));
+            Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), culture));
+        }
     }
 
     [Fact]

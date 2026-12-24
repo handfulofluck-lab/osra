@@ -111,4 +111,16 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA tarafından engellendi</value>
   </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA uyarıyı aldı. Tehlikedeysen güvenli bir yere git.</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>Bu bilgisayar şu anda OSRA’ya ulaşamıyor ve denemeye devam ediyor. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.</value>
+  </data>
 </root>

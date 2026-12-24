@@ -80,9 +80,26 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         }
     }
 
-    /// <summary>One pass over the waiting SOS list: sends whatever is due (#2032).</summary>
-    internal Task<int> ProcessSosQueueAsync(CancellationToken cancellationToken = default) =>
-        EnsureSosQueue().ProcessDueAsync(cancellationToken);
+    /// <summary>
+    /// One pass over the waiting SOS list: sends whatever is due (#2032). An SOS given up after 24 hours
+    /// sends an <c>expired</c> result to the tray so the child is told it never got out ("Alert not sent —
+    /// This computer had no internet for too long…").
+    /// </summary>
+    internal async Task<SosProcessResult> ProcessSosQueueAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await EnsureSosQueue().ProcessDueAsync(cancellationToken);
+        if (result.Expired > 0) await SendAsync(SosResultMessage(SosOutcome.expired, offline: true), cancellationToken);
+        return result;
+    }
+
+    /// <summary>The one shape of a sos_result message on the tray pipe: <c>accepted</c> kept for older readers, plus outcome and offline.</summary>
+    internal static TrayMessage SosResultMessage(SosOutcome outcome, bool offline) =>
+        new(TrayMessageKind.sos_result, JsonSerializer.SerializeToElement(new
+        {
+            accepted = outcome == SosOutcome.sent,
+            outcome = outcome.ToString(),
+            offline,
+        }));
 
     private TimeSpan NextLoopDelay()
     {
@@ -294,13 +311,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 break;
             case TrayMessageKind.sos:
                 var reply = await EnsureSosQueue().TapAsync(_config, ParseTap(message.Payload), cancellationToken);
-                return new TrayMessage(TrayMessageKind.sos_result,
-                    JsonSerializer.SerializeToElement(new
-                    {
-                        accepted = reply.Outcome == SosOutcome.sent,
-                        outcome = reply.Outcome.ToString(),
-                        offline = reply.Offline,
-                    }));
+                return SosResultMessage(reply.Outcome, reply.Offline);
             case TrayMessageKind.sos_location:
                 if (message.Payload is { } fixPayload && fixPayload.Deserialize<SosFixWire>()?.ToFix() is { } fix)
                     _ = PostSosLocationAsync(fix);

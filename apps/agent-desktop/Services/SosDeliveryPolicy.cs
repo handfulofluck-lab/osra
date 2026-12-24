@@ -15,12 +15,16 @@ public enum SosPostKind
     refused,
 }
 
-/// <summary>What the child is told after a press: the server confirmed it, it is waiting, or it was refused.</summary>
+/// <summary>
+/// What the child is told after a press: the server confirmed it, it is waiting, it was refused, or it was
+/// given up after 24 hours (#2032: the expired body differs from the refused one).
+/// </summary>
 public enum SosOutcome
 {
     sent,
     queued,
     refused,
+    expired,
 }
 
 /// <summary>The service's answer to one press (#2032): the outcome, and for a waiting SOS whether the request got no HTTP answer at all (offline).</summary>

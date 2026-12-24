@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(33, en.Count);
+        Assert.Equal(37, en.Count);
 
         foreach (var (key, value) in en)
         {
@@ -145,7 +145,20 @@ public sealed class AgentLocalization1148Tests
             Assert.Equal("Alert sent", AgentStrings.SosFeedbackSent(regionalCulture));
             Assert.Equal("Alert not sent", AgentStrings.SosFeedbackFailed(regionalCulture));
             Assert.Equal("Not sent yet", AgentStrings.SosNotSentTitle(regionalCulture));
+            Assert.Equal("OSRA received the alert. If you are in danger, go to a safe place.", AgentStrings.SosSentBody(regionalCulture));
+            Assert.StartsWith("This computer can't reach OSRA right now", AgentStrings.SosNotSentBody(regionalCulture));
         }
+
+        // #2032: long SOS toast bodies exist in all seven catalogs; only en, fr, tr and ur are supplied,
+        // so ar, id and ms keep the short title (FeedbackBody empty) until their Bureaus' lines arrive.
+        foreach (var key in new[] { "SosSentBody", "SosNotSentBody", "SosFailedBody", "SosExpiredBody" })
+        {
+            Assert.False(string.IsNullOrWhiteSpace(AgentStrings.Get(key, regionalCulture)), $"{regionalTag}.{key} empty");
+        }
+        var bodySupplied = lang is "en" or "fr" or "tr" or "ur";
+        Assert.Equal(bodySupplied, AgentStrings.SosBodySupplied(regionalCulture));
+        if (bodySupplied && lang != "en")
+            Assert.NotEqual(AgentStrings.SosSentBody(new CultureInfo("en")), AgentStrings.SosSentBody(regionalCulture));
     }
 
     // Mutant: replacing `c.TwoLetterISOLanguageName is "ar" or "ur"` with `"ar"` alone fails

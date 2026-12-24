@@ -9,6 +9,9 @@ public sealed record SosTapInput(long TappedAtMs, long TapTickMs, SosFix? Fix = 
 /// <summary>The queue's answer to one press: the outcome and, for a waiting SOS, whether there was no HTTP answer at all (offline).</summary>
 public sealed record SosTapReply(SosOutcome Outcome, bool Offline = false);
 
+/// <summary>One pass over the waiting list: how many SOS the server confirmed and how many were given up after 24 hours.</summary>
+public sealed record SosProcessResult(int Delivered, int Expired);
+
 /// <summary>
 /// #2032 / #1507: the service's SOS delivery state. Each press becomes one pending record with a stable
 /// dedupe key <c>sos:&lt;deviceId&gt;:&lt;sentAtMs&gt;</c>, written to the protected store before the first
@@ -151,8 +154,8 @@ public sealed class SosQueue
         return await AttemptAsync(dedupeKey, cancellationToken);
     }
 
-    /// <summary>Attempts every waiting record whose time has come; returns how many the server confirmed.</summary>
-    public async Task<int> ProcessDueAsync(CancellationToken cancellationToken = default)
+    /// <summary>Attempts every waiting record whose time has come; counts what the server confirmed and what was given up.</summary>
+    public async Task<SosProcessResult> ProcessDueAsync(CancellationToken cancellationToken = default)
     {
         List<string> due;
         lock (_gate)
@@ -162,13 +165,15 @@ public sealed class SosQueue
                 .Select(r => r.DedupeKey).ToList();
         }
         var delivered = 0;
+        var expired = 0;
         foreach (var key in due)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var reply = await AttemptAsync(key, cancellationToken);
             if (reply.Outcome == SosOutcome.sent) delivered++;
+            else if (reply.Outcome == SosOutcome.expired) expired++;
         }
-        return delivered;
+        return new SosProcessResult(delivered, expired);
     }
 
     private async Task<SosTapReply> AttemptAsync(string dedupeKey, CancellationToken cancellationToken)
@@ -225,8 +230,8 @@ public sealed class SosQueue
                         if (!SosDeliveryPolicy.ShouldKeepRetrying(ageMs))
                         {
                             _records.Remove(record);
-                            _lastOutcome = SosOutcome.refused;
-                            reply = new SosTapReply(SosOutcome.refused);
+                            _lastOutcome = SosOutcome.expired;
+                            reply = new SosTapReply(SosOutcome.expired);
                             _log?.LogInformation("A waiting SOS was given up after 24 hours");
                         }
                         else

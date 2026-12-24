@@ -76,7 +76,7 @@ public sealed class SosRateLimitTests
             // 61 s after the first press both are due: the first is retried by its own number (delivered),
             // then the second alert goes out.
             now = now.AddSeconds(56); tick += 56_000;
-            Assert.Equal(2, await worker.ProcessSosQueueAsync());
+            Assert.Equal(2, (await worker.ProcessSosQueueAsync()).Delivered);
             Assert.Equal(3, alerts.Count);
             Assert.Empty(sosStore.Records);
         }
@@ -85,6 +85,19 @@ public sealed class SosRateLimitTests
             store.Dispose();
             try { Directory.Delete(directory, recursive: true); } catch (Exception) { }
         }
+    }
+
+    [Fact]
+    public void AnExpiredResultMessageTellsTheTrayTheSosWasNotSent()
+    {
+        // Given up after 24 hours the service sends this result over the pipe so the child sees
+        // "Alert not sent" with the expired body (#2032).
+        var message = TrayServerWorker.SosResultMessage(SosOutcome.expired, offline: true);
+        Assert.Equal(TrayMessageKind.sos_result, message.Kind);
+        var payload = message.Payload!.Value;
+        Assert.False(payload.GetProperty("accepted").GetBoolean());
+        Assert.Equal("expired", payload.GetProperty("outcome").GetString());
+        Assert.True(payload.GetProperty("offline").GetBoolean());
     }
 
     private static TrayServerWorker BuildWorker(LocalRuleStore store, RecordingAlertHandler alerts, AgentConfig config,

@@ -111,4 +111,16 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Blocked by OSRA</value>
   </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA received the alert. If you are in danger, go to a safe place.</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>This computer can't reach OSRA right now and keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>This computer had no internet for too long. If you still need help, press SOS again or call the emergency number.</value>
+  </data>
 </root>
