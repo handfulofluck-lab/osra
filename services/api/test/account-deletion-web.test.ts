@@ -381,6 +381,27 @@ describe("POST /v1/account/delete/confirm — the same erase as the app, after t
     expect(verifyTotpFresh).toHaveBeenCalledWith(OWNER.id, "enc:secret", "123456");
   });
 
+  it.each([["Arabic", "١٢٣ ٤٥٦"], ["Persian and Urdu", "۱۲۳۴۵۶"]])(
+    "W14b a code typed with %s digits is the same code, and the form lets it through (#771)",
+    async (_name, mfaCode) => {
+      // Mutant: put `pattern="[0-9 ]{6,7}"` back.
+      const mfaOwner = { ...OWNER, mfaEnabled: true, mfaSecret: "enc:secret" };
+      prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
+        where.email === OWNER.email || where.id === OWNER.id ? mfaOwner : null,
+      );
+      vi.mocked(verifyTotpFresh).mockResolvedValue(true);
+      const a = await app();
+      await requestLink(a, OWNER.email);
+      const token = tokenMailedTo(OWNER.email);
+      const page = (await a.inject({ method: "GET", url: `/v1/account/delete/confirm?token=${token}` })).body;
+      const pattern = /name="mfaCode"[^>]*pattern="([^"]+)"/.exec(page)![1]!;
+      expect(new RegExp(`^(?:${pattern})$`, "u").test(mfaCode)).toBe(true);
+      const ok = await confirm(a, { token, password: PASSWORD, mfaCode });
+      expect(ok.statusCode).toBe(200);
+      expect(verifyTotpFresh).toHaveBeenLastCalledWith(OWNER.id, "enc:secret", "123456");
+    },
+  );
+
   it("W15 a link deletes once: a used link is the expired page, even when the erase failed after spending it", async () => {
     // Mutant: drop `consumeDeletionLink` (or ignore its answer), and the same link erases twice.
     const a = await app();
