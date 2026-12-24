@@ -10,6 +10,8 @@ struct UsageWindow: Codable, Equatable {
     var startedAt: Date
     var endedAt: Date
     var minutes: [String: Int]
+    /// How often the server refused this window by itself.
+    var refusals = 0
 
     var json: [String: Any] {
         let time = ISO8601DateFormatter()
@@ -62,6 +64,8 @@ public actor AppUsage {
     /// The server's limits: windows in one upload, apps in one window, and an age of 30 days.
     static let maximumWindows = 14
     static let maximumApps = 300
+    /// A window refused this often is let go. Until then it may only have been a clock that was ahead.
+    static let maximumRefusals = 3
     static let longestKept: TimeInterval = 29 * 24 * 60 * 60
 
     private let environment: Environment
@@ -118,7 +122,7 @@ public actor AppUsage {
         let now = environment.now()
         if let open = state.open, open.day != dayText(now) { finishOpen(keepingRest: false) }
         // While the server can't be reached the open window grows, so a month offline is about 30 windows.
-        if state.waiting.isEmpty { finishOpen(keepingRest: true) }
+        if state.waiting.allSatisfy({ $0.refusals > 0 }) { finishOpen(keepingRest: true) }
         // The server refuses the whole upload for one window that is too old or in the future.
         state.waiting.removeAll { $0.startedAt < now - Self.longestKept || $0.endedAt > now + 24 * 60 * 60 }
         let days = Set((-3...3).map { dayText(now + TimeInterval($0) * 24 * 60 * 60) })
@@ -130,6 +134,16 @@ public actor AppUsage {
     func sent(_ windows: [UsageWindow]) {
         let done = Set(windows.map(\.id))
         state.waiting.removeAll { done.contains($0.id) }
+        save()
+    }
+
+    func refused(_ window: UsageWindow) {
+        guard let index = state.waiting.firstIndex(where: { $0.id == window.id }) else { return }
+        state.waiting[index].refusals += 1
+        if state.waiting[index].refusals >= Self.maximumRefusals {
+            state.waiting.remove(at: index)
+            environment.log("event=usage_dropped reason=refused")
+        }
         save()
     }
 

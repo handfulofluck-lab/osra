@@ -160,19 +160,55 @@ final class AppUsageTests: XCTestCase {
         XCTAssertTrue(JSONSerialization.isValidJSONObject(body))
     }
 
-    // Mutant: windows let go before the server has stored them; or a refused count making the Mac look switched off.
-    func testWindowsAreLetGoOnlyWhenStored() async {
-        let window = UsageWindow(id: "W", day: "2027-01-01", startedAt: noon, endedAt: noon + 600, minutes: ["a.b": 3])
-        for (status, confirmed, uploads) in [(202, 1, [1]), (503, 0, [1]), (0, 0, [1]), (400, 0, [1, 0])] {
-            var stored = 0
-            var sent: [Int] = []
-            let answer = await UsageHeartbeat.send(windows: [window], confirm: { stored += $0.count }, log: { _ in }) {
-                sent.append($0.count)
-                return $0.isEmpty ? 202 : status
-            }
-            XCTAssertEqual(stored, confirmed, "\(status)")
-            XCTAssertEqual(sent, uploads, "\(status)")
-            XCTAssertEqual(answer, status == 400 ? 202 : status)
+    private func window(_ id: String) -> UsageWindow {
+        UsageWindow(id: id, day: "2027-01-01", startedAt: noon, endedAt: noon + 600, minutes: ["a.b": 3])
+    }
+
+    /// One heartbeat to a server that answers `status`, or refuses every upload that holds the window "bad".
+    private func upload(_ ids: [String], status: Int = 202) async -> (answer: Int, stored: [String], refused: [String], sent: [[String]]) {
+        var stored: [String] = [], refused: [String] = [], sent: [[String]] = []
+        let answer = await UsageHeartbeat.send(windows: ids.map(window), confirm: { stored += $0.map(\.id) },
+                                               refuse: { refused.append($0.id) }) {
+            sent.append($0.map(\.id))
+            return $0.contains { $0.id == "bad" } ? 400 : status
         }
+        return (answer, stored, refused, sent)
+    }
+
+    // Mutant: windows let go before the server has stored them.
+    func testWindowsAreLetGoOnlyWhenStored() async {
+        for (status, stored) in [(202, ["a", "b"]), (503, []), (0, [])] {
+            let result = await upload(["a", "b"], status: status)
+            XCTAssertEqual(result.answer, status)
+            XCTAssertEqual(result.stored, stored, "\(status)")
+            XCTAssertEqual(result.sent, [["a", "b"]], "\(status)")
+        }
+    }
+
+    // Mutant: one bad window holding up the good ones around it; or a refused count making the Mac look switched off.
+    func testABadWindowDoesNotHoldUpTheOthers() async {
+        let result = await upload(["a", "bad", "b"])
+        XCTAssertEqual(result.answer, 202)
+        XCTAssertEqual(result.stored, ["a", "b"])
+        XCTAssertEqual(result.refused, ["bad"])
+        let alone = await upload(["bad"])
+        XCTAssertEqual(alone.answer, 202)
+        XCTAssertEqual(alone.refused, ["bad"])
+        XCTAssertEqual(alone.sent, [["bad"], []])
+    }
+
+    // Mutant: a refused window kept for good, dropped at once, or stopping the next one from being made.
+    func testAWindowRefusedThreeTimesIsLetGo() async {
+        let usage = makeUsage()
+        await use(10, usage, minutes: 2)
+        let bad = await usage.toSend(deviceId: "D")
+        await usage.refused(bad[0])
+        await use(10, usage, minutes: 3)
+        let next = await usage.toSend(deviceId: "D")
+        XCTAssertEqual(next.map(\.minutes), [["com.example.Game": 2], ["com.example.Game": 3]])
+        await usage.refused(bad[0])
+        await usage.refused(bad[0])
+        let left = await usage.toSend(deviceId: "D")
+        XCTAssertEqual(left.map(\.id), [next[1].id])
     }
 }

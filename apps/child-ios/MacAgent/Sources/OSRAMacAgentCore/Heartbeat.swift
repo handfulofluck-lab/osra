@@ -50,14 +50,29 @@ public struct HeartbeatClient {
 
 /// One heartbeat with the usage that waits. The windows are let go only when the server has stored them.
 enum UsageHeartbeat {
-    static func send(windows: [UsageWindow], confirm: ([UsageWindow]) async -> Void, log: (String) -> Void,
+    static func send(windows: [UsageWindow], confirm: ([UsageWindow]) async -> Void, refuse: (UsageWindow) async -> Void,
                      heartbeat: ([UsageWindow]) async -> Int) async -> Int {
         let status = await heartbeat(windows)
         guard !windows.isEmpty else { return status }
         if status == 202 { await confirm(windows) }
         guard status == 400 else { return status }
-        // A refused count must not make the Mac look switched off. The windows stay for the next time.
-        log("event=usage_refused")
-        return await heartbeat([])
+
+        // The server refuses all of them for one bad window, so each goes by itself.
+        var isStored = false
+        if windows.count == 1 {
+            await refuse(windows[0])
+        } else {
+            for window in windows {
+                switch await heartbeat([window]) {
+                case 202:
+                    isStored = true
+                    await confirm([window])
+                case 400: await refuse(window)
+                case let other: return other
+                }
+            }
+        }
+        // A refused count must not make the Mac look switched off.
+        return isStored ? 202 : await heartbeat([])
     }
 }

@@ -224,7 +224,8 @@ extension AgentLoop.Dependencies {
                 let report = MacCapabilityReport(filterStatus: status,
                                                  childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)))
                 return await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
-                                                 confirm: { await usage?.sent($0) }, log: log) {
+                                                 confirm: { await usage?.sent($0) },
+                                                 refuse: { await usage?.refused($0) }) {
                     await HeartbeatClient().send(identity, report: report, usage: $0)
                 }
             },

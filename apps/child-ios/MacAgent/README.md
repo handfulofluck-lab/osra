@@ -224,9 +224,9 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
 
 - Not counted: a locked screen, a dark display, a sleeping Mac, another account's session, parts of macOS, OSRA itself.
   A video that runs in front does count.
-- Without the menu nothing is counted, so a limit does not end either. The menu must start at login (step vi).
 - The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
-  never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days.
+  never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days. One that the server
+  refuses three times by itself is dropped, so it can't hold up the others.
 - Without a pairing or the family's consent nothing is counted, and the count is deleted.
 - Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
 - `screen_time` is still reported `unavailable` until the signed rows below pass.
@@ -236,6 +236,7 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
 | Use Chess for five minutes, wait for a heartbeat | about five minutes for Chess in the parent app, on today's date |
 | Lock the screen for five minutes with Chess in front | the count does not rise |
 | Limit Chess to one minute more than was used | after that minute the child reads "Daily limit reached"; Chess closes within 20 seconds and closes again when opened |
+| Give Chess a limit it has already passed, while it is open | the child reads "Daily limit reached" and has 20 seconds to save; then it closes |
 | Restart the Mac, open Chess | still closed |
 | Network off, use an app, network on | the minutes arrive once |
 | Pair with an administrator as `--child-user` | the parent app shows its warning about the account |
