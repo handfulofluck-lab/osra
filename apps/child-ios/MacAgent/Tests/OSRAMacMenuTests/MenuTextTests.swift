@@ -100,15 +100,17 @@ final class MenuTextTests: XCTestCase {
         let folder = ProcessInfo.processInfo.environment["OSRA_MENU_PICTURES"].map { URL(fileURLWithPath: $0) }
         if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for language in MenuText.languages {
-            for status in Self.everyStatus {
-                let panel = SosPanel(status: status, wasCancelled: false, text: MenuText(language: language)) { _ in }
+            for (status, canCancel) in Self.everyStatus.map({ ($0, false) }) + [(SosStatus(.sending), true)] {
+                let panel = SosPanel(status: status, wasCancelled: false, canCancel: canCancel,
+                                     text: MenuText(language: language)) { _ in }
                 let renderer = ImageRenderer(content: panel)
                 renderer.scale = 2
                 let image = try XCTUnwrap(renderer.cgImage, "\(language) \(status.phase)")
                 XCTAssertEqual(image.width, 640, "\(language) \(status.phase)")
                 guard let folder else { continue }
                 let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-                try png.write(to: folder.appendingPathComponent("sos-\(status.phase.rawValue)-\(language).png"))
+                let name = "sos-\(status.phase.rawValue)\(canCancel ? "-cancel" : "")-\(language).png"
+                try png.write(to: folder.appendingPathComponent(name))
             }
         }
     }

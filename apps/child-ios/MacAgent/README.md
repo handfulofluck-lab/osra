@@ -146,6 +146,7 @@ the child logs out or the Mac restarts.
 |---|---|
 | Sending SOS in 5… | the five seconds in which Cancel stops it |
 | Sending SOS… | until the first answer, 10 seconds at most |
+| Sending SOS… with Cancel | the daemon doesn't answer yet, for example during an update. The menu asks for 20 seconds, and a menu that starts within two minutes asks again; then "Alert not sent" |
 | Alert sent | only after the server confirmed that it stored the alert |
 | Not sent yet | no answer; the daemon tries for 24 hours (#1507), and at once when the connection returns |
 | Alert not sent | at once when the server refuses, when the Mac has no family or the daemon does not answer; and after 24 hours |
@@ -319,6 +320,49 @@ CI builds the package unsigned and checks what is in it. It installs nothing.
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
 | Install it on an Intel Mac, if the team has one | the daemon starts |
 
+## Updates (#628, ADR-0041's amendment of 2026-12-25)
+
+The daemon updates the Mac by itself (`Sources/OSRAMacAgentCore/Update/`). **It is off in every build**:
+`UpdateChannel.builtIn` holds no manifest key, and without one it asks nobody and writes nothing. The keys wait for the
+maintainer.
+
+1. Ten minutes after its start, and then every six hours, it reads `latest.json` and `latest.json.sig` from
+   `https://osratech.com/mac/` (a staging build from `/mac/staging/`). The Ed25519 signature is over the exact bytes, and
+   nothing is read from them before it holds. An older manifest than the newest one this Mac took is refused.
+2. The package goes into `/Library/Application Support/OSRA/updates`, which only root can open. `PackageCheck` asks for our
+   team's installer certificate, Apple's notarisation with its ticket in the file, our package identifier, and the same
+   version, build and team for the app, the web filter and the daemon inside. The team is the one that signed the running
+   daemon; one without a Developer ID signature takes no update.
+3. It waits for an SOS and a Lock every time, and for bedtime and a Mac in use for 7 days, or 24 hours for an urgent one.
+4. A launchd job of its own (`osra-agent install-update`) gives the file to macOS's `installer` and waits five minutes for
+   the new daemon. If that fails it starts what is installed. A version is tried three times, at least a day apart. A lost
+   connection uses up no try.
+5. How the last check ended goes to the server with every normal report, in the `update` block that Android sends too
+   (ADR-0060): the time, the result, one word from a fixed list for a failure, and the build. The server needs #2200 before
+   the first key is in a build: without it, it refuses a Mac's whole report when it finds the block.
+
+`latest.json`, written and signed offline by `scripts/sign-update-manifest.mjs` (#2201), never in CI:
+
+```json
+{ "schema": 1, "platform": "macos", "keyId": "…", "version": "0.2.0", "build": 2,
+  "url": "https://osratech.com/mac/OSRA-0.2.0-2.pkg", "size": 0, "sha256": "…", "urgent": false,
+  "releasedAt": "2027-01-01T00:00:00Z", "expiresAt": "2027-03-01T00:00:00Z" }
+```
+
+### Test-Mac rows (two signed packages and a test key, `SERVER=staging`)
+
+| Do | Expect |
+|---|---|
+| Offer N+1 with the screen unused | it installs within a cycle; still paired; the new version in the next heartbeat; the log says `event=updated` |
+| The same with a site blocked and a video playing | the site stays blocked; write down how long no app was closed, and whether macOS asked anybody about the web filter |
+| Offer it during a Lock, at bedtime, during an SOS | `event=update_waits` with the reason, and nothing changes on the screen |
+| Press SOS at the moment the job starts, and once more five seconds later | one alert each time, and never "Alert not sent" |
+| As an administrator, switch Gatekeeper off, then offer N+1 | write down what `spctl` says; `gatekeeper_off` in the log and in the team's lookup, and nothing is installed |
+| Offer a package that is signed by another team, one without a ticket, and one with an old daemon inside | `wrong_signer`, `not_notarised`, `wrong_contents` in the log and in the team's lookup; the file is gone |
+| As a **standard** user, open the updates folder | refused |
+| Switch the Mac off while `installer` works | after the start the daemon runs and is paired; it tries again a day later |
+| An unsigned build with a test key | `no_team` |
+
 ## Build and test
 
 ```bash
@@ -352,5 +396,4 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The Safeguard check (v), updates that install themselves, a
-remover for families, and push wake.
+The Safeguard check (v), a remover for families, and push wake.

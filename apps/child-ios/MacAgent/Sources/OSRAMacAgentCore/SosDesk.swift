@@ -128,6 +128,12 @@ public actor SosDesk {
         for press in presses where press.stage.isOpen { finish(press.key, .refused, reason: " reason=not_paired") }
     }
 
+    /// Nothing counts down, is being sent or waits, and the next SOS would survive a restart. The updater asks before it
+    /// restarts the daemon.
+    func isSettledOnDisk() -> Bool {
+        !savingAgain && !presses.contains { $0.stage.isOpen } && environment.store.isWorking()
+    }
+
     // MARK: - One SOS, from the press to its end
 
     private func carry(_ key: String) { Task { await run(key) } }
