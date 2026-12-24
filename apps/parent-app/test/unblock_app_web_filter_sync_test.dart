@@ -27,7 +27,7 @@ void main() {
       'GET /v1/family/me': (_) => {
             'family': {'id': 'fam-1', 'name': 'Test Family'},
             'children': [
-              {'id': 'child-1', 'displayName': 'Zaid', 'birthYear': 2015},
+              {'id': 'child-1', 'displayName': 'Zaid', 'birthDate': '2015-06-15'},
             ],
             'devices': [
               {

@@ -22,7 +22,7 @@ import 'test_app.dart';
 /// localization_test.dart renders the app bar only; these render the strings a parent reads after
 /// tapping a marker or "add".
 
-const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
 const device = Device(
   id: 'dev-1',
   childId: 'child-1',
