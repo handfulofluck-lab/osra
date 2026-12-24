@@ -6880,7 +6880,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get planRestore => 'Restaurer les achats';
 
   @override
-  String get planRestoreNone => 'Aucun achat trouvé pour ce compte sur la boutique.';
+  String get planRestoreNone =>
+      'Aucun achat trouvé pour ce compte sur la boutique.';
 
   @override
   String planManage(String store) {
