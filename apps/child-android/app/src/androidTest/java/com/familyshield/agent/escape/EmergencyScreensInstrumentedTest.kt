@@ -163,6 +163,7 @@ class EmergencyScreensInstrumentedTest {
             "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockShown=${shown - dialer} " +
                 "lockFocused=${lock - dialer} onHome=$onHome over3s=${onHome > 3_000L}",
         )
+        assertEquals("no panel, no Home of ours", 1, homesSince(begin))
         // The wait for the dialer is 3 s, and Lock needs a moment to open after it.
         assertTrue("Lock starts ${started?.minus(dialer)} ms after the tap", started != null && started - dialer <= 3_100L)
         assertTrue("Lock shows ${shown - dialer} ms after the tap", shown - dialer <= 3_600L)
@@ -177,6 +178,41 @@ class EmergencyScreensInstrumentedTest {
         val afterTheWait = panelDuringTheWait(home = false) ?: return
         assertTrue("Lock is back $afterTheWait ms after the wait", afterTheWait <= 1_000L)
     }
+
+    /** SOS or a call comes up during the wait, with the panel open. Nothing presses Home on them. */
+    @Test
+    fun anSosDuringTheWaitWithThePanelOpenGetsNoHome() = noHomeOfOursDuringTheWait(sosStays = true) {
+        SosActivity.noteOpening()
+        app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    @Test
+    fun aCallDuringTheWaitWithThePanelOpenGetsNoHome() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        try {
+            noHomeOfOursDuringTheWait(sosStays = false) { audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION }
+        } finally {
+            audio.mode = android.media.AudioManager.MODE_NORMAL
+        }
+    }
+
+    private fun noHomeOfOursDuringTheWait(sosStays: Boolean, comesUp: () -> Unit) {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(1_000L)
+        comesUp()
+        SystemClock.sleep(4_000L)
+        val homes = homesSince(begin)
+        report("vetoed", "sos=$sosStays homes=$homes ours=${logSince(begin).count { "Home first, then Lock" in it.second }}")
+        assertEquals("only the child's own Home", 1, homes)
+        if (sosStays) assertTrue(inFront("SOS is in front"), SosActivity.isResumed)
+    }
+
+    private fun homesSince(fromMs: Long) =
+        logSince(fromMs).count { "START u0" in it.second && "android.intent.category.HOME" in it.second }
 
     /**
      * The dialer was in front, so the wait is over. The child is on the home screen by then, with the panel open, and Android

@@ -312,7 +312,17 @@ class AccessibilityMonitorService : AccessibilityService() {
      * now the only copy, and `classify()` reads it by the foreground package.
      */
     private val lastClassByPkg = HashMap<String, String>()
-    private val dialerCheck = Runnable { lookAgain() }
+    private val dialerCheck = Runnable {
+        afterDialerWait = true
+        try {
+            lookAgain()
+        } finally {
+            afterDialerWait = false
+        }
+    }
+
+    /** This look is one of the wait for the dialer. Only when the wait is over does it get as far as raising Lock. */
+    private var afterDialerWait = false
     private val sosHoldOver = Runnable { lookAgain() }
 
     /** A look fell on a dark or locked phone. It is made when the child uses the phone again. */
@@ -3209,12 +3219,39 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) {
             return
         }
+        if (afterDialerWait && homeBeforeLock()) return
         lastReraiseMs = System.currentTimeMillis()
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode),
         )
+    }
+
+    /** The panel is still open: Home first, which closes it, and Lock right after, with the same later checks. */
+    private fun homeBeforeLock(): Boolean {
+        val homeSent = ShadePolicy.executeHomeBeforeLock(
+            buildSwitchEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG,
+            apiLevel = Build.VERSION.SDK_INT,
+            readFocusedShadeAndMarker = { readFocusedShadePanelMarker() },
+            readMayRaiseLock = {
+                Log.i(TAG, "the panel is open when the wait is over")
+                ShadePolicy.shouldRaiseLockAfterShadeHome(
+                    locked = isEffectiveLockActive(),
+                    keyguardLocked = shadeKeyguardLocked(),
+                    sosShowing = emergencyScreenOpen(),
+                    inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()),
+                    pinGateShowing = GuardGateState.showing,
+                    alarmRinging = Ringer.isRinging,
+                )
+            },
+            performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
+        ) == true
+        if (homeSent) {
+            onShadeHomeFallbackDispatched()
+            Log.i(TAG, "Home first, then Lock")
+        }
+        return homeSent
     }
 
     /**
