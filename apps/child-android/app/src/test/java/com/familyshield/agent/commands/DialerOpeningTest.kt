@@ -38,7 +38,7 @@ class DialerOpeningTest {
     fun `the dialer in front ends the wait and a new tap starts a new one`() {
         val opening = DialerOpening()
         opening.tapped(1_000L)
-        opening.seen()
+        opening.seen(1_050L)
         assertEquals(0L, opening.remainingMs(1_100L))
         opening.tapped(2_000L)
         assertEquals(DialerOpening.LIMIT_MS, opening.remainingMs(2_000L))
@@ -49,13 +49,16 @@ class DialerOpeningTest {
         val opening = DialerOpening()
         assertEquals("never opened", null, opening.sinceOpenedMs(1_000L))
         opening.tapped(1_000L)
-        opening.seen()
+        opening.seen(1_500L)
+        assertTrue("a report from before says nothing", opening.seenSince(1_400L))
+        assertFalse(opening.seenSince(1_600L))
         assertEquals(60_000L, opening.sinceOpenedMs(61_000L))
         assertEquals("a clock that went back says nothing", null, opening.sinceOpenedMs(500L))
         opening.left()
         assertEquals(null, opening.sinceOpenedMs(61_000L))
         opening.tapped(70_000L)
         assertEquals(1L, opening.sinceOpenedMs(70_001L))
+        assertFalse("a new tap forgets the old sighting", opening.seenSince(1_400L))
     }
 
     private fun behindPanel(active: String?, vararg windows: String, resumed: String? = null, reported: String? = null) =
@@ -74,6 +77,26 @@ class DialerOpeningTest {
         assertFalse("the panel is no dialer", behindPanel(panel, panel, resumed = panel))
         assertFalse("home is in front", behindPanel(HOME, HOME, panel, resumed = DIALER))
         assertFalse("another app is in sight", behindPanel(panel, panel, GAME, resumed = DIALER))
+    }
+
+    @Test
+    fun `a call can only be behind the panel when nothing else is in sight`() {
+        val panel = "com.android.systemui"
+        fun call(active: String?, vararg windows: String) = LockEnforcementPolicy.isOnlyPanelInSight(
+            WindowSnapshot(active, windows.map { VisibleWindow(it, inPictureInPicture = false) }),
+        )
+        assertTrue(call(panel, panel))
+        assertFalse("another app is in sight", call(panel, panel, GAME))
+        assertFalse("home is in sight", call(HOME, HOME, panel))
+        assertFalse("nothing is named", call(null))
+    }
+
+    @Test
+    fun `the log line names kinds and no app`() {
+        val line = LockEnforcementPolicy.describe(
+            WindowSnapshot(GAME, listOf(GAME, HOME, DIALER, OWN).map { VisibleWindow(it, inPictureInPicture = false) }), OWN, facts,
+        )
+        assertEquals("active app, windows [app, home, dialer, ours]", line)
     }
 
     @Test
@@ -175,7 +198,7 @@ class DialerOpeningTest {
         val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
         val service = File(main, "java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
         val seen = service.substringAfter("private fun waitsForDialer(").substringAfter("isDialerInFront(").substringBefore("return false")
-        assertTrue(seen.contains("opening.seen()"))
+        assertTrue(seen.contains("opening.seen("))
         assertTrue(seen.contains("main.postDelayed(dialerCheck, remainingMs)"))
         val asked = service.substringAfter("private fun waitsForDialer(").substringBefore("isDialerInFront(")
         assertTrue("what is left is read before the wait ends", asked.contains("opening.remainingMs("))

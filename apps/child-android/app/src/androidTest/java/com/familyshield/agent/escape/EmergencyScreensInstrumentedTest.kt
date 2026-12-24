@@ -217,7 +217,7 @@ class EmergencyScreensInstrumentedTest {
         val log = logSince(begin)
         val dialerAt = checkNotNull(log.firstOrNull { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }) { "the dialer opened" }.first
         val locks = log.filter { it.first >= dialerAt && "START u0" in it.second && LockActivity::class.java.name in it.second }
-        report("panelOverDialer", "locks=${locks.map { it.first - dialerAt }} homes=${homesSince(begin)}")
+        report("panelOverDialer", "locks=${locks.map { it.first - dialerAt }} homes=${homesSince(begin)} by=${lockStartsIn(log, dialerAt)}")
         assertEquals("Lock over the open dialer, ms after it opened", emptyList<Long>(), locks.map { it.first - dialerAt })
         assertEquals("a Home of ours on the open dialer", 0, homesSince(begin))
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse")
@@ -226,6 +226,38 @@ class EmergencyScreensInstrumentedTest {
         assertTrue(inFront("the dialer is still there with the panel closed"), "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation))
         EscapeTestSupport.pressHomeNow(instrumentation)
         assertTrue(inFront("Lock is back after the dialer"), eventually { lockVisible() })
+    }
+
+    /** Which of our paths started Lock, and what it saw. */
+    private fun lockStartsIn(log: List<Pair<Long, String>>, fromMs: Long) =
+        log.filter { it.first >= fromMs && ("Lock starts, " in it.second || "lock recovery: " in it.second) }
+            .map { "${it.first - fromMs} ${it.second.substringAfter("): ")}" }
+
+    /**
+     * Without usage access the doubt ends with the panel: the child left the dialer for the home screen, and the panel is
+     * open over it. Once it closes, Lock is back within a second.
+     */
+    @Test
+    fun theDoubtWithoutUsageAccessEndsWithThePanel() {
+        usageAccess(false)
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        assertTrue(inFront("the dialer opens"), eventually { "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation) })
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(1_000L)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(4_000L)
+        val closing = System.currentTimeMillis()
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse")
+        SystemClock.sleep(4_000L)
+        val log = logSince(begin)
+        val focus = log.filter { "Focus entering" in it.second && it.first >= begin }
+        val since = focus.takeLastWhile { LockActivity::class.java.name in it.second }.firstOrNull()?.first
+        report("doubtEnds", "lockAfterClosing=${since?.minus(closing)} by=${lockStartsIn(log, begin)}")
+        assertTrue("Lock is in front ${since?.minus(closing)} ms after the panel closed", since != null && since - closing <= 1_000L)
+        assertTrue(inFront("Lock is in front"), lockVisible())
     }
 
     private fun homesSince(fromMs: Long) =
