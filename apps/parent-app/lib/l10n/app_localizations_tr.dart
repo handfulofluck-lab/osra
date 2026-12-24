@@ -6714,7 +6714,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialPreviewsEarlierChoicesNote =>
-      'Turning this on also starts checks in any apps already chosen for your children.';
+      'Bunu açtığınızda, çocuklarınız için daha önce seçilmiş uygulamalarda da kontrol başlar.';
 
   @override
   String get socialPreviewActiveNote =>

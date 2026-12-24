@@ -1867,6 +1867,7 @@
   "socialPreviewsFamilyDesc": "Bu ayar tüm aile için geçerlidir. Bu çocuk için hangi uygulamaların kontrol edileceğini aşağıdan seçin.",
   "socialAppPreviewLabel": "Gelen mesaj önizlemeleri",
   "socialPreviewWhatsappNote": "WhatsApp ve WhatsApp Business’ı kapsar.",
+  "socialPreviewsEarlierChoicesNote": "Bunu açtığınızda, çocuklarınız için daha önce seçilmiş uygulamalarda da kontrol başlar.",
   "socialPreviewActiveNote": "Yalnızca gelen mesaj önizlemelerini kontrol eder. Mesaj önizleme kontrolü; gönderilen mesajları, medya içeriğini ve sohbet uygulamasının gizlediği önizlemeleri kapsamaz.",
   "socialPreviewMissingPermission": "Çocuğunuzun telefonunda bildirim erişimi kapalı. İzin vermek için o telefonda OSRA Kids’i açın.",
   "socialPreviewNeedsStoreUpdate": "Çocuğunuzun telefonundaki OSRA Kids sürümü mesaj önizlemelerini kontrol edemiyor. O telefonda daha yeni bir sürüm gerekiyor.",
