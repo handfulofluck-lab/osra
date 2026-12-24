@@ -195,7 +195,7 @@ public final class AgentLoop {
 
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
-    public static func live(log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
+    public static func live(sos: SosDesk? = nil, log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
         return AgentLoop.Dependencies(
             loadIdentity: { AgentRuntime.loadIdentity() },
@@ -216,7 +216,10 @@ extension AgentLoop.Dependencies {
             },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
             reconcilePause: { pause.reconcile() },
-            release: { pause.release() },
+            release: {
+                pause.release()
+                if let sos { Task { await sos.pairingChanged() } }
+            },
             log: log
         )
     }

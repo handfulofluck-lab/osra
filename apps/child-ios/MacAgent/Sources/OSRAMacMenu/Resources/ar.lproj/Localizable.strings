@@ -1,0 +1,18 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032, unchanged. */
+/* An empty line waits for the language Bureau (due 28 December 2026). Until then the title stands alone. */
+"menu_name" = "أسرة للأطفال";
+"sos_need_help" = "هل تحتاج إلى مساعدة الآن؟";
+"sos_button" = "استغاثة";
+"sos_sending" = "إرسال الاستغاثة بعد ⁨%@⁩…";
+"sos_stay_calm" = "لا تقلق. إذا ضغطت بالخطأ فاضغط «إلغاء».";
+"sos_cancel" = "إلغاء";
+"sos_cancelled" = "أُلغيت الاستغاثة.";
+"sos_sending_title" = "جارٍ إرسال الاستغاثة…";
+"sos_sent_title" = "أُرسل التنبيه";
+"sos_sent_body" = "";
+"sos_not_sent_yet_title" = "لم تُرسل الاستغاثة بعد";
+"sos_not_sent_yet_body" = "";
+"sos_not_sent_title" = "لم تُرسل الاستغاثة";
+"sos_refused_body" = "قد لا يعلم والداك أنك بحاجة إلى المساعدة. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.";
+"sos_expired_body" = "";
+"sos_close" = "إغلاق";

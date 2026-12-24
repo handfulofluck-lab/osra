@@ -1,0 +1,18 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032, unchanged. */
+/* An empty line waits for the language Bureau (due 28 December 2026). Until then the title stands alone. */
+"menu_name" = "OSRA Kids";
+"sos_need_help" = "Perlukan bantuan sekarang?";
+"sos_button" = "SOS";
+"sos_sending" = "Menghantar SOS dalam %@…";
+"sos_stay_calm" = "Bertenang — ketik Batal jika ini tidak disengajakan.";
+"sos_cancel" = "Batal";
+"sos_cancelled" = "SOS dibatalkan.";
+"sos_sending_title" = "Menghantar SOS…";
+"sos_sent_title" = "Amaran dihantar";
+"sos_sent_body" = "";
+"sos_not_sent_yet_title" = "Belum dihantar";
+"sos_not_sent_yet_body" = "";
+"sos_not_sent_title" = "Amaran tidak dihantar";
+"sos_refused_body" = "Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.";
+"sos_expired_body" = "";
+"sos_close" = "Tutup";

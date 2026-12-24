@@ -1,0 +1,17 @@
+/* The OSRA menu on the Mac (#2032). The words are the approved ones of #2066 and #2032, unchanged. */
+"menu_name" = "OSRA Kids";
+"sos_need_help" = "Need help right now?";
+"sos_button" = "SOS";
+"sos_sending" = "Sending SOS in %@…";
+"sos_stay_calm" = "Stay calm — tap Cancel if this was accidental.";
+"sos_cancel" = "Cancel";
+"sos_cancelled" = "SOS cancelled.";
+"sos_sending_title" = "Sending SOS…";
+"sos_sent_title" = "Alert sent";
+"sos_sent_body" = "OSRA received the alert. If you are in danger, go to a safe place.";
+"sos_not_sent_yet_title" = "Not sent yet";
+"sos_not_sent_yet_body" = "This computer can't reach OSRA right now and keeps trying. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"sos_not_sent_title" = "Alert not sent";
+"sos_refused_body" = "Your parents may not know that you need help. If you are in danger, go to a safe place and ask an adult for help, or call the emergency number.";
+"sos_expired_body" = "This computer had no internet for too long. If you still need help, press SOS again or call the emergency number.";
+"sos_close" = "Close";

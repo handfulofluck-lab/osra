@@ -9,6 +9,11 @@
 		<string>/Library/PrivilegedHelperTools/com.osratech.agent</string>
 		<string>run</string>
 	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>com.osratech.agent.sos</key>
+		<true/>
+	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>
