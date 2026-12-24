@@ -29,6 +29,7 @@ command -v xcodegen >/dev/null || { echo "xcodegen is required" >&2; exit 2; }
 
 TEAM="${DEVELOPMENT_TEAM:-$(printf '%s' "$IDENTITY" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')}"
 [[ -n "$TEAM" ]] || { echo "no team id in CODESIGN_IDENTITY; pass DEVELOPMENT_TEAM" >&2; exit 2; }
+[[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]] || { echo "DEVELOPMENT_TEAM is not a team id (10 capital letters and digits)" >&2; exit 2; }
 
 mkdir -p "$OUT/signing"
 
@@ -46,6 +47,10 @@ check_profile() { # <profile> <bundle id> <variable name>
   grep -q "$NE_VALUE" "$OUT/signing/$2.ne" || { echo "$3 does not grant $NE_VALUE" >&2; exit 2; }
 }
 check_profile "${HOST_PROFILE:-}" "$HOST_ID" HOST_PROFILE
+# Only the app may install the extension, so only its profile needs this one.
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.system-extension.install' \
+  "$OUT/signing/$HOST_ID.profile.plist" 2>/dev/null || true)" == "true" ]] \
+  || { echo "HOST_PROFILE does not grant System Extension" >&2; exit 2; }
 check_profile "${FILTER_PROFILE:-}" "$FILTER_ID" FILTER_PROFILE
 
 xcodegen generate --spec project.yml
@@ -53,6 +58,7 @@ xcodebuild \
   -project OSRAMacAgent.xcodeproj \
   -scheme OSRAMacHost \
   -configuration Release \
+  -destination "generic/platform=macOS" \
   -derivedDataPath "$OUT" \
   CODE_SIGNING_ALLOWED=NO \
   OSRA_TEAM_PREFIX="$TEAM." \
@@ -85,4 +91,4 @@ sign "$APP" "$HOST_PROFILE" Host/OSRAMacHost.entitlements "$HOST_ID"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 echo "built and signed $APP"
-echo "Next: notarise it, copy it to /Applications and run its binary with 'activate'."
+echo "Next: scripts/build-installer.sh puts it in the package, or notarise it, copy it to /Applications and run its binary with 'activate'."

@@ -19,7 +19,8 @@ Issues #775 and #988.
 | `Sources/osra-agent/` | The binary, one line: it hands its arguments to `AgentCLI` |
 | `Tests/OSRAMacAgentCoreTests/` | Unit tests; each names the fault that would break it |
 | `launchd/com.osratech.agent.plist` | The launch daemon: `RunAtLoad`, `KeepAlive` |
-| `scripts/install-dev.sh`, `scripts/uninstall-dev.sh` | The **test bed's** installer. The product's installer is step (vi) |
+| `scripts/install-dev.sh`, `scripts/uninstall-dev.sh` | The **test bed's** installer |
+| `scripts/build-installer.sh`, `scripts/check-installer.sh`, `installer/` | The installer for families: how it is built, what must be in it, what it runs (below) |
 
 It is a nested package rather than a target of the shared one so that the iPhone builds never compile a
 macOS-only program, and it sits under `apps/child-ios/` so the existing CI path filter covers it unchanged.
@@ -34,9 +35,9 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
 
 ## What it does
 
-- **Server.** One constant, `https://api.staging.osratech.com` (`MacAgentServer`). Pairing has no server
-  field and no server option (ADR-0041 D5); nothing on the Mac can point the daemon elsewhere. Production
-  arrives with the installer step as its own change.
+- **Server.** Chosen when the build is made (`MacAgentServer`): staging, or `https://api.osratech.com` in an
+  installer built with `SERVER=production`. Pairing has no server field and no server option (ADR-0041 D5);
+  nothing on the Mac can point the daemon elsewhere. `osra-agent version` says which one a build has.
 - **Pairing.** `osra-agent pair` takes the 6-digit code, claims it, waits for the parent's Allow, then
   **proves the HMAC secret** before it stores anything or says `paired` (below).
 - **Secrets.** The device token and the HMAC secret are in the **System keychain**, stored by the daemon's
@@ -270,6 +271,34 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
 | Network off, use an app, network on | the minutes arrive once |
 | Pair with an administrator as `--child-user` | the parent app shows its warning about the account |
 
+## The installer (#628)
+
+`scripts/build-installer.sh` puts the app with the web filter, the daemon and both launchd jobs in one package,
+signs it and has Apple notarise it. Its first lines list what it needs. It has no default server.
+
+- The files belong to root and go where launchd and macOS look for them. Installing needs an administrator.
+- After the install, and after each update, it starts the daemon and the OSRA menu and asks macOS to install the
+  web filter. A parent then allows the filter in System Settings.
+- An update keeps the pairing: every version is signed with the same identifier and team, so the System keychain
+  sees the same program. This works only between signed packages. Run `scripts/uninstall-dev.sh` before the first
+  package on a Mac that had `install-dev.sh`.
+- The version is in three places, `Host/Info.plist`, `FilterExtension/Info.plist` and `MacCapabilityReport`.
+  `scripts/check-installer.sh` refuses a package in which they differ.
+
+CI builds the package unsigned and checks what is in it. It installs nothing.
+
+### Test-Mac rows (signed package, `SERVER=staging`)
+
+| Do | Expect |
+|---|---|
+| Download the package in Safari and open it | no "unidentified developer" warning; it asks for an administrator |
+| `pkgutil --check-signature` and `spctl --assess --type install --verbose=2` on it | signed by us, `source=Notarized Developer ID` |
+| Finish the install | the daemon runs, the OSRA menu is there, macOS asks to allow the web filter |
+| Allow the filter, pair, then `status` | `result: filter_on` in the first, `paired` in the second |
+| Install a package with a higher version over it | still paired without a new code; the rules still hold; the new version is in the next heartbeat |
+| As a **standard** user, open the package | nothing is installed without an administrator's password |
+| Install it on an Intel Mac, if the team has one | the daemon starts |
+
 ## Build and test
 
 ```bash
@@ -303,5 +332,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), and
-push wake.
+The pairing window and the parent PIN (step iv), the Safeguard check (v), updates that install themselves, a
+remover for families, and push wake.
