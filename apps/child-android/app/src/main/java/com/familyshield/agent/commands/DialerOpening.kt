@@ -16,10 +16,12 @@ class DialerOpening {
         seenAtMs = null
     }
 
-    /** The dialer is in front, so from here on the normal rule for the dialer applies. */
-    fun seen(nowElapsedMs: Long) {
+    /** The dialer is in front, so from here on the normal rule for the dialer applies. True the first time after a tap. */
+    fun seen(nowElapsedMs: Long): Boolean {
+        val first = seenAtMs == null
         tappedAtMs = null
         seenAtMs = nowElapsedMs
+        return first
     }
 
     /** True when the dialer was seen in front after this moment. */
