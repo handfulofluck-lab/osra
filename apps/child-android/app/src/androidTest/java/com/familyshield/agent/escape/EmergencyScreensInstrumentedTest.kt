@@ -275,7 +275,7 @@ class EmergencyScreensInstrumentedTest {
         val lockSince = focus.takeLastWhile { LockActivity::class.java.name in it.second }.firstOrNull()?.first
         // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
         val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
-        report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
+        report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} ${drawing(log, tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
         if (dialerUp && !home) return null
         assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
         return lockSince!! - tapped - DialerOpening.LIMIT_MS
@@ -317,7 +317,7 @@ class EmergencyScreensInstrumentedTest {
             report(
                 key,
                 "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
-                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null}",
+                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null} ${drawing(log, started)}",
             )
             if (visible == null) {
                 // The resume line names the screen only, the others name the app too.
@@ -338,6 +338,17 @@ class EmergencyScreensInstrumentedTest {
             device.pressHome()
         }
         throw AssertionError("measured only ${times.size} of $MEASURED_ROUNDS rounds")
+    }
+
+    /**
+     * What is ours and what is Android's: every Home and every start of Lock from [fromMs] on, and when Android had drawn Lock.
+     * It only explains a time. No round is judged by it or left out for it.
+     */
+    private fun drawing(log: List<Pair<Long, String>>, fromMs: Long): String {
+        fun all(what: String, whose: String) =
+            log.filter { it.first >= fromMs && what in it.second && whose in it.second }.map { it.first - fromMs }.joinToString(",").ifEmpty { "none" }
+        val lock = LockActivity::class.java.name
+        return "homes=${all("START u0", "android.intent.category.HOME")} lockStarts=${all("START u0", lock)} lockDrawn=${all("Displayed ", lock)}"
     }
 
     /** Android's own log since [fromMs], with the time of each line. */
@@ -402,7 +413,8 @@ class EmergencyScreensInstrumentedTest {
         report(
             "homeTimes",
             "row=$key homeFocused=${focused?.minus(pressed)} sosStopped=${first("wm_on_stop_called", SosActivity::class.java.name)?.minus(pressed)} " +
-                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed}",
+                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed} " +
+                drawing(log, pressed),
         )
         // Never in front, or only after Lock was: then the child never had it.
         return lock - (focused?.takeIf { it < lock } ?: lock)
