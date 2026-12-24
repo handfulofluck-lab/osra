@@ -135,24 +135,30 @@ class EmergencyScreensInstrumentedTest {
         }
     }
 
-    /** Trial only: the same app over Lock without any tap, so without any wait. */
-    @Test
-    fun anotherAppWithoutATap() {
-        lock()
-        SystemClock.sleep(1_500L)
-        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
-        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
-        assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) })
-        val opened = SystemClock.elapsedRealtime()
-        val back = device.wait(Until.hasObject(text(R.string.lock_locked_title)), 3_000L) == true
-        report("otherApp", "withoutTap lockAfter=${SystemClock.elapsedRealtime() - opened}")
-        assertTrue(inFront("Lock is back over the other app"), back)
-        assertTrue("print the log", false)
-    }
-
     /** The wait is for the dialer only: another app in front ends it at once. */
     @Test
     fun anotherAppEndsTheWaitForTheDialer() = lockIsBackOverAnotherApp("otherApp") {
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+    }
+
+    /** Trial only: the same app over Lock without any tap, so without any wait. */
+    @Test
+    fun anotherAppWithoutATap() = lockIsBackOverAnotherApp("withoutTap") { SystemClock.sleep(1_500L) }
+
+    /** Trial only: does a tap reach the other app before Lock is back? */
+    @Test
+    fun tapsWhileTheOtherAppIsOpen() = lockIsBackOverAnotherApp(
+        "tapsOpen",
+        whileOpen = {
+            var taps = 0
+            while (!lockVisible() && taps < 30) {
+                device.click(device.displayWidth / 2, device.displayHeight / 8)
+                taps++
+            }
+            report("taps", "$taps")
+        },
+    ) {
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.pressHomeNow(instrumentation)
     }

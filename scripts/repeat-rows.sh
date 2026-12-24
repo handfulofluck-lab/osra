@@ -24,7 +24,7 @@ E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
-  other|fast) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#anotherAppWithoutATap ;;
+  other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#anotherAppWithoutATap,$E#tapsWhileTheOtherAppIsOpen ;;
   aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
 esac
 while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
@@ -38,8 +38,9 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  sed -n '/started: tapsWhile/,/\(finished\|failed\): tapsWhile/p' log.txt | grep -E 'input_interaction|Displayed|Focus entering' | cut -c1-230 | sed 's/^/TAP /'
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (withoutTap|tapsOpen|taps|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
