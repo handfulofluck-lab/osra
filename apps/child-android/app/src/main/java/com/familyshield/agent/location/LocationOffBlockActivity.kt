@@ -204,7 +204,7 @@ class LocationOffBlockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
-        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime())
+        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val canResolve = emergencyIntent.resolveActivity(packageManager) != null
@@ -229,7 +229,7 @@ class LocationOffBlockActivity : ComponentActivity() {
     }
 
     private fun openParentDialer(phoneE164: String?) {
-        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime())
+        LockActivity.dialerOpening.tapped(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

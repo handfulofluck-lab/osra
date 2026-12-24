@@ -403,7 +403,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
-        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime())
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime(), android.os.SystemClock.uptimeMillis())
         emergencyDialerOpenedAtMs = android.os.SystemClock.elapsedRealtime()
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -444,7 +444,7 @@ class LockActivity : ComponentActivity() {
 
     /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
     private fun openParentDialer(phoneE164: String?) {
-        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime())
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime(), android.os.SystemClock.uptimeMillis())
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

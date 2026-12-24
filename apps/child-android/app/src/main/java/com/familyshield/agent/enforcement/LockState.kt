@@ -242,18 +242,19 @@ object LockEnforcementPolicy {
     }
 
     /**
-     * The app that reported something last, from [reportedAtMs]. Android's own windows say nothing about the app behind
-     * them, and our own report can come late, from the Lock that makes room for the dialer.
+     * The app that reported something last since [sinceMs], from [reportedAtMs]. Android's own windows say nothing about
+     * the app behind them, and our own report can come late, from the Lock that makes room for the dialer.
      */
-    fun lastReportedApp(reportedAtMs: Map<String, Long>, ownPackage: String): String? = reportedAtMs
+    fun lastReportedApp(reportedAtMs: Map<String, Long>, ownPackage: String, sinceMs: Long): String? = reportedAtMs
+        .filter { (_, atMs) -> atMs >= sinceMs }
         .filterKeys { it != ownPackage && it != "com.android.systemui" && it != EssentialPackages.FRAMEWORK_PACKAGE }
         .maxByOrNull { it.value }?.key
 
     /**
      * The dialer is open behind the notification panel. Android leaves a window that is fully covered out of the list,
      * so the list alone cannot tell the dialer from the home screen there. [lastResumed] is the app Android opened last.
-     * Without it (no usage access) the last app that reported something counts, and only while Android's own windows are
-     * all there is in sight.
+     * Without it (no usage access) the last app that reported something after the tap counts, and only while Android's own
+     * windows are all there is in sight. When none did, the dialer we opened is still the last thing we know.
      */
     fun isDialerBehindPanel(
         snapshot: WindowSnapshot,
@@ -268,7 +269,7 @@ object LockEnforcementPolicy {
         val onlyAndroid = (snapshot.windows.map { it.packageName } + snapshot.activePackage).all { pkg ->
             pkg.isNullOrBlank() || pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE
         }
-        return onlyAndroid && lastReported != null && isDialer(lastReported)
+        return onlyAndroid && (lastReported == null || isDialer(lastReported))
     }
 
     /**
