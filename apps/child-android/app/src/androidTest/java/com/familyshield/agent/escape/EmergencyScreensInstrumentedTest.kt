@@ -161,7 +161,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     /**
-     * How long the child sees the other app: from Android's own "Displayed" line until Lock has the focus. A try whose log
+     * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
      * lacks one of the two is reported as not measured and done again; a measured one always counts.
      */
     private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
@@ -183,12 +183,14 @@ class EmergencyScreensInstrumentedTest {
             val since = String.format(java.util.Locale.US, "%d.%03d", started / 1000, started % 1000)
             val log = EscapeTestSupport.runShell(instrumentation, "logcat -d -b events,system -v epoch -T $since").lines()
                 .mapNotNull { line -> LOG_TIME.find(line)?.let { (it.groupValues[1] + it.groupValues[2]).toLong() to line } }
-            val displayed = log.firstOrNull { "Displayed ${blocked.packageName}/" in it.second }?.first
+            val displayed = log.firstOrNull { ("Displayed " in it.second || "wm_activity_launch_time" in it.second) && "${blocked.packageName}/" in it.second }?.first
             val lockName = LockActivity::class.java.name
             fun after(what: String) = displayed?.let { from -> log.firstOrNull { it.first >= from && what in it.second && lockName in it.second }?.first?.minus(from) }
             val resumed = after("wm_on_resume_called")
             val visible = after("Focus entering")
             report(key, "displayedAfter=${displayed?.minus(started)} lockResumed=$resumed lockFocused=$visible oldClock=$oldClock measured=${visible != null} lines=${log.size}")
+            if (visible == null) report(key, listOf("Displayed", "wm_activity_launch_time", "Focus entering", blocked.packageName, lockName)
+                .joinToString(prefix = "in the log: ") { what -> "$what=${log.count { what in it.second }}" })
             if (visible != null) {
                 assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= 1_000L)
                 return
