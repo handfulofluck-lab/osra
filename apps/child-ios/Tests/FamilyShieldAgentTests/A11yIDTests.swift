@@ -85,7 +85,7 @@ final class A11yIDTests: XCTestCase {
         let names = ["pairServer", "pairCode", "pairName", "pairError", "pairButton",
                      "statusPaired", "statusChildName", "statusServer", "statusLastSynced", "statusSyncNow",
                      "statusSyncFailed", "statusScreenTime", "statusScreenTimeButton", "statusLocation",
-                     "statusLocationButton", "statusGroups", "statusRepair", "statusTechnicalDetails",
+                     "statusLocationButton", "statusParentSettings", "statusGroups", "statusRepair", "statusTechnicalDetails",
                      "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "ringView",
                      "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
                      "helpOpen", "helpMessage", "helpNext", "helpSend", "helpChange", "helpSent", "helpProblem", "helpRetry", "helpSos", "helpTakeBack", "helpTakeBackConfirm", "helpTakeBackCancel", "helpClose",

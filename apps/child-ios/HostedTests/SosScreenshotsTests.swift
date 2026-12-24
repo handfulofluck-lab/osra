@@ -26,7 +26,7 @@ final class SosScreenshotsTests: XCTestCase {
         }
         let waiting = SosController()
         waiting.phase = .queued
-        let home = NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("status_title")) }
+        let home = NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("pair_section_title")) }
         try await captureLooks(home, to: "\(directory)/sos-\(language)-home")
     }
 
@@ -53,7 +53,7 @@ final class SosScreenshotsTests: XCTestCase {
             Form {
                 SosHomeSection(sos: SosController()) {}
                 HelpHomeSection(help: offered) {}
-            }.navigationTitle(L10n.tr("status_title"))
+            }.navigationTitle(L10n.tr("pair_section_title"))
         }, to: "\(directory)/help-\(language)-home")
         for (name, phase, problem, checking) in steps {
             // A server that never answers: `refresh()` must not replace the state that is being drawn.
@@ -86,6 +86,44 @@ final class SosScreenshotsTests: XCTestCase {
                                   to: "\(directory)/help-\(language)-take-back\(look).png")
                 help.keepMessage()
             }
+        }
+    }
+
+    /// The home page's own pieces: all well, something to fix, and Parent settings open. The name is an example.
+    func testCaptureTheHomePage() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let directory = environment["OSRA_RING_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Manual screenshot capture only")
+        }
+        let language = try XCTUnwrap(environment["OSRA_RING_SCREENSHOT_LANGUAGE"])
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let now = Date()
+        let identity = AgentIdentity(apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "t", deviceId: "d",
+                                     childId: "c", familyId: "f", hmacSecret: "h", childName: language == "ar" ? "سارة" : "Sara")
+        for (name, well, open) in [("well", true, false), ("fix", false, false), ("parent", true, true)] {
+            let synced = now.addingTimeInterval(well ? -300 : -7200)
+            let screenTime = ScreenTimeRow.of(well ? .approved : .denied)
+            let page = NavigationStack {
+                Form {
+                    SosHomeSection(sos: SosController()) {}
+                    Section {
+                        PairedCard(state: SyncStatus.state(syncedAt: synced, now: now), now: now,
+                                   syncing: false, syncFailed: !well) {}
+                    }
+                    Section {
+                        GrantLine(title: L10n.tr("screen_time"), value: screenTime.value, icon: "hourglass",
+                                  fix: well ? nil : screenTime.footer)
+                    }
+                    Section {
+                        GrantLine(title: L10n.tr("location"), value: L10n.tr(well ? "location_always" : "location_off"),
+                                  icon: "location", fix: well ? nil : L10n.tr("location_footer"))
+                    }
+                    ParentSettingsSection(identity: identity, isOpen: .constant(open)) {}
+                }
+                .navigationTitle(L10n.tr("pair_section_title"))
+                .toolbar { OsraMarkToolbarItem() }
+            }
+            try await captureLooks(page.tint(BrandColors.primary), to: "\(directory)/kids-\(language)-home-\(name)")
         }
     }
 

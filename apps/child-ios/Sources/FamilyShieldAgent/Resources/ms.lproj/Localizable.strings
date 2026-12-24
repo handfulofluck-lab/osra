@@ -153,3 +153,6 @@
 "help_take_back" = "Tarik balik";
 "help_take_back_note" = "Menarik balik mesej akan memadamkannya. Mungkin ada yang sudah membacanya.";
 "help_not_deleted" = "Tidak dipadam. Cuba lagi.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Tetapan ibu bapa";

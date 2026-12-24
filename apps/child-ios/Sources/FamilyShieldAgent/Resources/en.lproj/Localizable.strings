@@ -155,3 +155,6 @@
 "help_take_back" = "Take back";
 "help_take_back_note" = "Taking a message back deletes it. Someone may already have read it.";
 "help_not_deleted" = "Not deleted. Try again.";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "Parent settings";

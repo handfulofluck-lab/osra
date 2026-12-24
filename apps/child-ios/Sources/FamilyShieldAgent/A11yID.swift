@@ -25,6 +25,7 @@ public enum A11yID {
     public static let statusAlarmRingingButton = "status.alarmRinging.button"
     public static let statusLocation = "status.location"
     public static let statusLocationButton = "status.location.button"
+    public static let statusParentSettings = "status.parentSettings"
     public static let statusGroups = "status.groups"
     public static let statusRepair = "status.repair"
     public static let statusTechnicalDetails = "status.technicalDetails"
@@ -85,7 +86,8 @@ public enum A11yID {
     public static let all: [String] = [
         pairServer, pairCode, pairName, pairError, pairButton,
         statusPaired, statusChildName, statusServer, statusLastSynced, statusSyncNow, statusSyncFailed,
-        statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusGroups, statusRepair,
+        statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusParentSettings,
+        statusGroups, statusRepair,
         statusTechnicalDetails,
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,

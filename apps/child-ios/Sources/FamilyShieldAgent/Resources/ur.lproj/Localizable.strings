@@ -154,3 +154,6 @@
 "help_take_back" = "واپس لیں";
 "help_take_back_note" = "پیغام واپس لینے سے وہ حذف ہو جاتا ہے۔ ہو سکتا ہے کوئی اسے پہلے ہی پڑھ چکا ہو۔";
 "help_not_deleted" = "حذف نہیں ہوا۔ دوبارہ کوشش کریں۔";
+
+/* The row at the bottom of the home page, in the Android app's words (c01_parent_settings). */
+"status_parent_settings" = "والدین کی ترتیبات";

@@ -14,5 +14,14 @@ public enum BrandColors {
     }
 
     public static let primary = Color(primaryUIColor)
+
+    /// Text and icons on `primary` (`onPrimary` in docs/design/tokens.json).
+    public static let onPrimaryUIColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x0E / 255.0, green: 0x14 / 255.0, blue: 0x17 / 255.0, alpha: 1)
+            : .white
+    }
+
+    public static let onPrimary = Color(onPrimaryUIColor)
 }
 #endif

@@ -135,11 +135,11 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         return ShieldConfiguration(
             backgroundBlurStyle: nil,
             backgroundColor: nil,
-            icon: nil,
+            icon: OsraMark.tile,
             title: ShieldConfiguration.Label(text: text.title, color: .label),
             subtitle: text.subtitle.map { ShieldConfiguration.Label(text: $0, color: .secondaryLabel) },
-            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: BrandColors.primaryUIColor),
-            primaryButtonBackgroundColor: nil,
+            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: BrandColors.onPrimaryUIColor),
+            primaryButtonBackgroundColor: BrandColors.primaryUIColor,
             secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .systemGray)
         )
     }
