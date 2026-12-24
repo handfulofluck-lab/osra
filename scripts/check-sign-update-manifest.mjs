@@ -66,14 +66,33 @@ test("a manifest is written, signed and read back", () => {
   assert.throws(() => readManifest(json, signature, KEYS, "macos", "staging"), /address/);
 });
 
+const WINDOWS = { platform: "windows", identifier: "OSRA Kids", signer: "Some Company" };
+
 test("Windows and the spare key take the same way", () => {
   const d = desk({
-    name: "OSRA-0.2.0-2-staging.msi", facts: { platform: "windows", identifier: "OSRA", signer: "Some Company" },
-    args: { "--signer": "Some Company", "--channel": "staging", "--key": M2.file, "--key-id": "m2", "--build": "2" },
+    name: "OSRA-0.2.0-2-staging.msi", facts: { ...WINDOWS, packageVersion: "0.2.0" },
+    args: { "--signer": "Some Company", "--channel": "staging", "--key": M2.file, "--key-id": "m2" },
   });
   const manifest = run(d);
   assert.equal(manifest.url, "https://osratech.com/windows/staging/OSRA-0.2.0-2-staging.msi");
   assert.equal(manifest.keyId, "m2");
+});
+
+test("a higher Windows build needs a higher version", () => {
+  const release = (version, build, previous, packageVersion = version) => desk({
+    name: `OSRA-Kids-${version}.msi`, facts: { ...WINDOWS, packageVersion },
+    args: { "--signer": "Some Company", "--version": version, "--build": build, "--previous": previous },
+  });
+  const later = { env: {}, now: new Date(+NOW + 1000) };
+  const first = release("0.2.9", "9", "none");
+  run(first);
+  // Mutant: the Mac's four numbers for Windows, whose Installer reads only three.
+  refused(release("0.2.10", "10", first.out, "0.2.10.10"), /another version/, later);
+  // Mutants: the version not compared, or compared as text, where 0.2.10 comes before 0.2.9.
+  refused(release("0.2.9", "10", first.out), /higher version/, later);
+  refused(release("0.1.10", "10", first.out), /higher version/, later);
+  assert.equal(run(release("0.2.10", "10", first.out), later.now).build, 10);
+  assert.equal(run(release("0.2.9", "9", first.out), later.now).build, 9);
 });
 
 test("it refuses the wrong package", () => {
@@ -144,7 +163,12 @@ test("a key never reaches the output", () => {
   }
   const good = spawnSync(process.execPath, [SCRIPT, "sign", ...desk().argv], { encoding: "utf8", env });
   assert.equal(good.status, 0, good.stderr);
-  assert.match(good.stdout, /^signed: macos 0\.2\.0\+2 with m1/);
+  // Mutants: silence about a comparison that was not made, or about the clock that was used.
+  assert.match(good.stdout, /^NO COMPARISON[^\n]*\nsigned: macos 0\.2\.0\+2 with m1, released 20\d\d-\S+, ends 20\d\d-/);
+  const first = desk();
+  run(first, new Date(Date.now() - 60_000));
+  const next = spawnSync(process.execPath, [SCRIPT, "sign", ...desk({ args: { "--previous": first.out } }).argv], { encoding: "utf8", env });
+  assert.match(next.stdout, /^signed: /, next.stderr);
   assert.throws(() => parseArgs("publish", []), /inspect or sign/);
 });
 
@@ -181,7 +205,7 @@ test("inspect asks macOS and Windows and keeps their answers", () => {
 
   const windows = (_, __, env) => {
     assert.equal(env.OSRA_PACKAGE, file);
-    return { status: 0, output: '{"signer":"Some Company","identifier":"OSRA","packageVersion":"0.2.0.2"}\r\n' };
+    return { status: 0, output: '{"signer":"Some Company","identifier":"OSRA Kids","packageVersion":"0.2.0"}\r\n' };
   };
   assert.equal(inspect(argv.with(1, "windows"), windows).signer, "Some Company");
   assert.throws(() => inspect(argv.with(1, "windows"), () => ({ status: 3, output: "" })), /no valid signature/);

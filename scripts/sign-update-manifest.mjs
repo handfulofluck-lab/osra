@@ -22,8 +22,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HOST = "osratech.com";
 const PLATFORMS = {
-  macos: { folder: "mac", extension: ".pkg", identifier: "com.osratech.agent.pkg" },
-  windows: { folder: "windows", extension: ".msi", identifier: "OSRA" },
+  macos: {
+    folder: "mac", extension: ".pkg", identifier: "com.osratech.agent.pkg",
+    packageVersion: (version, build) => `${version}.${build}`,
+  },
+  // Windows Installer compares three numbers only, so the build can't be a fourth (K31, #626).
+  windows: { folder: "windows", extension: ".msi", identifier: "OSRA Kids", packageVersion: (version) => version },
 };
 const LARGEST = 500_000_000;
 const EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
@@ -186,6 +190,12 @@ export function readManifest(json, signatureText, keys, platform, channel) {
   return manifest;
 }
 
+function isHigher(version, other) {
+  const [a, b] = [version, other].map((text) => text.split(".").map(Number));
+  const index = a.findIndex((number, place) => number !== b[place]);
+  return index >= 0 && a[index] > b[index];
+}
+
 function isInside(file, folder) {
   const relative = path.relative(fs.realpathSync(folder), fs.realpathSync(file));
   return !relative.startsWith("..") && !path.isAbsolute(relative);
@@ -208,7 +218,7 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
   must(facts.size === fs.statSync(file).size && facts.sha256 === sha256(file), "the facts are about another file");
   must(facts.signer === args["--signer"], "the package is not signed by us");
   must(facts.identifier === PLATFORMS[facts.platform].identifier, "the package is not OSRA's");
-  must(facts.packageVersion === `${version}.${build}`, "the package has another version or build");
+  must(facts.packageVersion === PLATFORMS[facts.platform].packageVersion(version, build), "the package has another version or build");
   // `build-installer.sh` gives only a package for the live server a plain name.
   must((channel === "staging") === path.basename(file).includes("-staging"), "the package's name belongs to the other channel");
 
@@ -229,6 +239,9 @@ export function signUpdate(argv, { env = process.env, now = new Date() } = {}) {
     const read = (name) => fs.readFileSync(path.join(args["--previous"], name));
     const previous = readManifest(read("latest.json"), read("latest.json.sig"), keys, facts.platform, channel);
     must(build >= previous.build, "the build is lower than the live one");
+    // Windows Installer leaves the old OSRA in place when the three numbers have not risen (#626).
+    must(facts.platform !== "windows" || build === previous.build || isHigher(version, previous.version),
+      "Windows needs a higher version for a higher build");
     // The same build again is right when the old manifest runs out or its file was broken. It must be newer.
     must(Date.parse(manifest.releasedAt) > Date.parse(previous.releasedAt), "the live manifest is newer than this one");
   }
@@ -255,7 +268,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
     } else {
       parseArgs(command, argv);
       const manifest = signUpdate(argv);
-      console.log(`signed: ${manifest.platform} ${manifest.version}+${manifest.build} with ${manifest.keyId}, until ${manifest.expiresAt}`);
+      if (argv[argv.indexOf("--previous") + 1] === "none") {
+        console.log("NO COMPARISON with a live manifest was made. That is right only for the very first release.");
+      }
+      // The times come from this computer's clock. One that runs ahead blocks every later manifest until then.
+      console.log(`signed: ${manifest.platform} ${manifest.version}+${manifest.build} with ${manifest.keyId}, ` +
+        `released ${manifest.releasedAt}, ends ${manifest.expiresAt}. Is the first time now?`);
     }
   } catch (error) {
     console.error(`refused: ${error instanceof Refusal ? error.message : "a file or a tool could not be used"}`);
