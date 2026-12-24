@@ -403,6 +403,10 @@ internal class LocalRulesServer : Closeable {
     /** The request line and body of every command ack. */
     val acks: MutableList<String> = CopyOnWriteArrayList()
 
+    /** How long an alert is on its way before it counts as arrived. */
+    @Volatile
+    var alertDelayMs: Long = 0L
+
     val baseUrl: String
         get() = "http://127.0.0.1:${socket.localPort}/"
 
@@ -435,6 +439,7 @@ internal class LocalRulesServer : Closeable {
                     }
                     if (requestLine.contains("/telemetry")) telemetryBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
+                        if (alertDelayMs > 0L) Thread.sleep(alertDelayMs)
                         alertBodies.add(posted)
                         alertPostCount.incrementAndGet()
                     }

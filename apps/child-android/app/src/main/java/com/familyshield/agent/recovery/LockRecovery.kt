@@ -43,6 +43,7 @@ object LockRecoveryPolicy {
         val ringing: Boolean,
         val callRunning: Boolean,
         val sinceEmergencyDialerMs: Long?,
+        val dialerOpening: Boolean = false,
     )
 
     enum class Action {
@@ -61,14 +62,15 @@ object LockRecoveryPolicy {
      * Whether a Lock command waits: SOS, the emergency dialer Lock opened, or a call. The app can't tell an emergency
      * call from another one, so every call counts. The PIN screen and a ring don't hold a parent's command back.
      */
-    fun holdsCommand(state: State): Boolean = state.sosOpen || state.callRunning || state.emergencyDialerOpen()
+    fun holdsCommand(state: State): Boolean =
+        state.sosOpen || state.callRunning || state.dialerOpening || state.emergencyDialerOpen()
 
     private fun State.emergencyDialerOpen() =
         sinceEmergencyDialerMs != null && sinceEmergencyDialerMs in 0 until EMERGENCY_DIALER_MS
 
     fun decide(state: State): Action = when {
         !state.lockActive || state.lockShowing -> Action.NOTHING
-        state.sosOpen -> Action.WAIT
+        state.sosOpen || state.dialerOpening -> Action.WAIT
         state.serviceRunning -> Action.ASK_SERVICE
         state.pinShowing || state.ringing || state.callRunning -> Action.WAIT
         state.emergencyDialerOpen() -> Action.WAIT
@@ -115,12 +117,13 @@ object LockRecovery {
     private fun read(context: Context) = LockRecoveryPolicy.State(
         lockActive = LockEnforcementPolicy.isLockingMode(LockState.mode(context)),
         lockShowing = LockActivity.isShowing,
-        sosOpen = SosActivity.holdsLock || SosActivity.isCounting,
+        sosOpen = SosActivity.isOpenOrOpening || SosActivity.isCounting,
         serviceRunning = AccessibilityMonitorService.isRunning,
         pinShowing = GuardGateState.showing,
         ringing = Ringer.isRinging || phoneRinging(context),
         callRunning = callRunning(context),
         sinceEmergencyDialerMs = LockActivity.emergencyDialerOpenedAtMs?.let { SystemClock.elapsedRealtime() - it },
+        dialerOpening = LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L,
     )
 
     /** The service's own rule: the audio mode of a ring counts only when a real phone call is known to own it. */

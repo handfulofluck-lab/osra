@@ -384,6 +384,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun openEmergencyDialer() {
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime())
         emergencyDialerOpenedAtMs = android.os.SystemClock.elapsedRealtime()
         val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -424,6 +425,7 @@ class LockActivity : ComponentActivity() {
 
     /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
     private fun openParentDialer(phoneE164: String?) {
+        dialerOpening.tapped(android.os.SystemClock.elapsedRealtime())
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -485,6 +487,9 @@ class LockActivity : ComponentActivity() {
         /** When Lock opened the emergency dialer, on the monotonic clock; `null` once Lock is back in front. */
         @Volatile
         internal var emergencyDialerOpenedAtMs: Long? = null
+
+        /** Not ended by Lock becoming visible: Lock can flicker while the dialer is still opening. */
+        internal val dialerOpening = DialerOpening()
 
         internal fun onStartedVisible() = visible.started()
 

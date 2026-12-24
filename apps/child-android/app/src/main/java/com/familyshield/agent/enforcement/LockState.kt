@@ -192,6 +192,22 @@ object LockEnforcementPolicy {
         return named && facts.isSystemApp(pkg)
     }
 
+    /** The active window is a dialer or a call. The system UI is exempt from Lock too, but it is no dialer. */
+    fun isDialerInFront(snapshot: WindowSnapshot, facts: PackageFacts): Boolean {
+        val active = snapshot.activePackage ?: return false
+        return active != "com.android.systemui" && isEmergencyOrSystemExempt(active, facts)
+    }
+
+    /**
+     * Whether Lock may wait for a dialer that is opening: nothing is in sight but us, the home screen, Android's own
+     * windows and the dialer. Any other app ends the wait at once.
+     */
+    fun mayWaitForDialer(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): Boolean =
+        (snapshot.windows.map { it.packageName } + snapshot.activePackage).all { pkg ->
+            pkg.isNullOrBlank() || pkg == ownPackage || pkg == EssentialPackages.FRAMEWORK_PACKAGE ||
+                pkg in facts.homePackages() || isEmergencyOrSystemExempt(pkg, facts)
+        }
+
     const val LOCK_ACTIVITY_CLASS: String = "com.familyshield.agent.commands.LockActivity"
 
     /**

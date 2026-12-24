@@ -1,5 +1,6 @@
 package com.familyshield.agent.enforcement
 
+import com.familyshield.agent.sos.SosOpening
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +113,15 @@ class BlockRaiseCheckPolicyTest {
         assertTrue(once.firstTime(null))
     }
 
+    /** Mutant: ask only whether SOS is visible, and the block screen comes up over an SOS that is just opening. */
+    @Test
+    fun `SOS tapped and its screen not up yet, and the block screen stays away`() {
+        val sos = SosOpening()
+        sos.asked(lost.raisedAtMs + 1_000L)
+        assertFalse(raises(lost.copy(sosShowing = sos.isOpening(lost.nowMs))))
+        assertTrue("without the tap it is raised", raises(lost.copy(sosShowing = SosOpening().isOpening(lost.nowMs))))
+    }
+
     // ---- wiring -------------------------------------------------------------------------------------
 
     private val service = source("services/AccessibilityMonitorService.kt")
@@ -151,7 +161,7 @@ class BlockRaiseCheckPolicyTest {
             "childLeftAtMs = BlockScreenExit.leftAtMs",
             "?.isInteractive == true",
             "?.isKeyguardLocked == true",
-            "sosShowing = SosActivity.isShowing",
+            "sosShowing = emergencyScreenOpen()",
             "inCall = calls.isRinging() || shadeAudioModeNormal() != true",
             "locked = LockActivity.isShowing || LockState.isActive(this) || isEffectiveLockActive()",
             "ringing = Ringer.isRinging",

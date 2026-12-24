@@ -20,6 +20,8 @@ import com.familyshield.agent.enforcement.BlockRaisePolicy
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.SetupCompletionStore
+import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosOpening
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -213,50 +215,9 @@ class BlockEscapeInstrumentedTest {
      */
     @Test
     fun ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt() {
-        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        val target = buryBlockScreen()
         val ownPkg = targetContext.packageName
-        touchedTargetPackages += target.packageName
-        forceStopTarget(target.packageName)
-        syncBlockedPackages(listOf(target.packageName))
-        device.pressHome()
-        device.waitForIdle()
-        val attemptsBefore = countedAttempts(target.packageName)
-
-        val homeSent = CountDownLatch(1)
-        // On a slow emulator the first screen created can already be the extra raise, or come when the check is
-        // due. A Home after the check is not what this row is about: then none is sent, and the row is reported
-        // as not forced (osra-security#186).
-        val notForced = AtomicBoolean(false)
-        val pressHomeOnce = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                if (activity !is BlockActivity) return
-                app.unregisterActivityLifecycleCallbacks(this)
-                // Asked in memory: reading the device log here took over a second and made the Home late.
-                val inTime = raiseCheckDueInMs().let { it != null && it >= 200L }
-                Thread {
-                    if (!inTime) {
-                        notForced.set(true)
-                        homeSent.countDown()
-                    } else if (EscapeTestSupport.pressHomeNow(instrumentation)) {
-                        homeSent.countDown()
-                    }
-                }.start()
-            }
-            override fun onActivityStarted(activity: Activity) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
-        }
-        app.registerActivityLifecycleCallbacks(pressHomeOnce)
-        try {
-            awaitBlockOverlay { app.startActivity(target.intent) }
-            assertTrue("Android must accept the test's Home", homeSent.await(5, TimeUnit.SECONDS))
-        } finally {
-            app.unregisterActivityLifecycleCallbacks(pressHomeOnce)
-        }
-        instrumentation.sendStatus(2, Bundle().apply { putString("forced", if (notForced.get()) "no" else "yes") })
+        val attemptsBefore = attemptsBeforeBurying
         // The buried screen may still be on its way out, so wait for the service's own extra raise first.
         val deadline = SystemClock.elapsedRealtime() + 5_000L
         while (raisedAgain() == 0 && !notForced.get() && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
@@ -310,6 +271,82 @@ class BlockEscapeInstrumentedTest {
         val heldMs = held!!.groupValues[1].toLong()
         instrumentation.sendStatus(2, Bundle().apply { putString("lateReturn", "held=$heldMs covered=$coveredMs") })
         assertTrue("the wait added $heldMs ms, at most 1,500 are allowed", heldMs <= 1_500L)
+    }
+
+    private val notForced = AtomicBoolean(false)
+    private var attemptsBeforeBurying = 0
+
+    /** Opens a blocked app and sends Home as soon as its block screen is created. */
+    private fun buryBlockScreen(onCreated: () -> Unit = {}): EscapeTestSupport.TargetAppIntent {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        device.pressHome()
+        device.waitForIdle()
+        attemptsBeforeBurying = countedAttempts(target.packageName)
+
+        val homeSent = CountDownLatch(1)
+        // On a slow emulator the first screen created can already be the extra raise, or come when the check is
+        // due. A Home after the check is not what this row is about: then none is sent, and the row is reported
+        // as not forced (osra-security#186).
+        notForced.set(false)
+        val pressHomeOnce = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity !is BlockActivity) return
+                app.unregisterActivityLifecycleCallbacks(this)
+                // Asked in memory: reading the device log here took over a second and made the Home late.
+                onCreated()
+                val inTime = raiseCheckDueInMs().let { it != null && it >= 200L }
+                Thread {
+                    if (!inTime) {
+                        notForced.set(true)
+                        homeSent.countDown()
+                    } else if (EscapeTestSupport.pressHomeNow(instrumentation)) {
+                        homeSent.countDown()
+                    }
+                }.start()
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        app.registerActivityLifecycleCallbacks(pressHomeOnce)
+        try {
+            awaitBlockOverlay { app.startActivity(target.intent) }
+            assertTrue("Android must accept the test's Home", homeSent.await(5, TimeUnit.SECONDS))
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(pressHomeOnce)
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("forced", if (notForced.get()) "no" else "yes") })
+        return target
+    }
+
+    /**
+     * The same buried block screen, but the child has just tapped SOS and its screen is not up yet: the service
+     * checks and leaves the screen alone.
+     *
+     * Mutant: ask only whether SOS is visible, and the block screen comes back over the SOS that is opening.
+     */
+    @Test
+    fun ab01_blockScreenStaysAwayWhileSosIsOpening() {
+        val opening = SosActivity::class.java.getDeclaredField("opening").apply { isAccessible = true }.get(null) as SosOpening
+        try {
+            buryBlockScreen(onCreated = { opening.asked(SystemClock.elapsedRealtime()) })
+            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            while (raiseCheckDueInMs() != null && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
+            device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 1_000L)
+            assertTrue("the service has checked", blockOrder.read().contains("service check after="))
+            if (!notForced.get()) {
+                assertEquals("no block screen while SOS opens", 0, raisedAgain())
+                assertFalse("nothing of ours in front", device.hasObject(By.pkg(targetContext.packageName)))
+            }
+        } finally {
+            opening.closed()
+        }
     }
 
     /** Milliseconds until the service checks its raise, or null when that check has run or none is waiting. */
