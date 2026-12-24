@@ -1,10 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import type { FastifyReply } from "fastify";
 import { prisma } from "../db.js";
+import { childGateFor, type ChildGateReason } from "./marketGate.js";
 
 export interface ActiveConsentResult {
   active: boolean;
-  reason?: "parental_consent_required" | "consent_jurisdiction_mismatch";
+  reason?: "parental_consent_required" | "consent_jurisdiction_mismatch" | ChildGateReason;
   jurisdiction?: string;
   consent?: {
     id: string;
@@ -21,9 +22,25 @@ export interface ActiveConsentResult {
 
 /**
  * Check whether a child currently has an active (non-revoked, non-expired)
- * ConsentRecord matching the family jurisdiction (spec §12.5, ADR-0008).
+ * ConsentRecord matching the family jurisdiction (spec §12.5, ADR-0008), and whether OSRA may process this
+ * child's data at all (#1372: US under-13, legal adulthood). Every collection, pairing and rules gate goes
+ * through here, so consent alone never opens a child the release gate keeps closed.
  */
 export async function checkActiveConsent(
+  childId: string,
+  familyRegion?: string,
+  db: Pick<Prisma.TransactionClient, "consentRecord"> = prisma,
+): Promise<ActiveConsentResult> {
+  const result = await checkConsentRecord(childId, familyRegion, db);
+  if (!result.active) return result;
+  // Inside a transaction the read stays on that connection; some callers pass a client with this table only.
+  const child = (db as Partial<Prisma.TransactionClient>).child;
+  const gate = await childGateFor(childId, child ? { child } : prisma);
+  return gate ? { active: false, reason: gate, jurisdiction: result.jurisdiction, consent: result.consent } : result;
+}
+
+/** The consent record alone, for showing its state to the parent. Never use it to allow processing. */
+export async function checkConsentRecord(
   childId: string,
   familyRegion?: string,
   db: Pick<Prisma.TransactionClient, "consentRecord"> = prisma,

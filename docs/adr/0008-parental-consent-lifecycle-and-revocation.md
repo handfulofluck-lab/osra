@@ -111,6 +111,16 @@ device that makes no successful poll between the withdrawal and the re-grant and
 days after the withdrawal: `consent_revoked` has expired by then (`COMMAND_TTL_SECONDS`), only
 `consent_granted` arrives, the state never flips, and the old floor can read the paused window.
 
+## Amendment 2026-12-23 (#1372): the same gate also closes a child OSRA may not process
+
+Consent is necessary, not sufficient. In production `checkActiveConsent` also refuses a child who may be a US
+child under 13 (`not_yet_available`) and a child who may have reached legal adulthood (`monitoring_ended`),
+using the reviewed constants in `services/api/src/lib/marketGate.ts`. Both are answered 428, so every agent
+already pauses, and no route can forget the check. The codes do not say why, because the answer reaches the
+child's phone. `GET /children/:id/consent` reads the record alone (`checkConsentRecord`), so a closed child
+still shows the consent its parent gave. Only a birth year is stored, so both limits err towards closed: under
+13 covers a year difference of 13, and adulthood starts on 1 January of the year the child turns 18.
+
 ## Amendment 2026-12-24: the device is told when protection has really ended
 
 A 428 alone only pauses a device. When the owner withdrew consent, the signed-in read of the rules or the commands also
