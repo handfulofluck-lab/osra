@@ -208,12 +208,25 @@ class EmergencyScreensInstrumentedTest {
         panelOverTheDialer()
     }
 
-    private fun panelOverTheDialer() {
+    /** The same, and the Lock that makes room for the dialer reports late. */
+    @Test
+    fun aLateReportOfLockDoesNotBringItOverTheDialer() {
+        usageAccess(false)
+        panelOverTheDialer {
+            instrumentation.runOnMainSync {
+                deliver(app.packageName, "com.android.systemui", "android.widget.FrameLayout", SystemClock.uptimeMillis())
+            }
+        }
+    }
+
+    private fun panelOverTheDialer(meanwhile: () -> Unit = {}) {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-        SystemClock.sleep(10_000L)
+        SystemClock.sleep(4_000L)
+        meanwhile()
+        SystemClock.sleep(6_000L)
         val log = logSince(begin)
         val dialerAt = checkNotNull(log.firstOrNull { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }) { "the dialer opened" }.first
         val locks = log.filter { it.first >= dialerAt && "START u0" in it.second && LockActivity::class.java.name in it.second }
@@ -233,13 +246,97 @@ class EmergencyScreensInstrumentedTest {
         log.filter { it.first >= fromMs && ("Lock starts, " in it.second || "lock recovery: " in it.second) }
             .map { "${it.first - fromMs} ${it.second.substringAfter("): ")}" }
 
+    /** Without usage access: the child opens an app from the panel that is over the dialer. That is a report of another app. */
+    @Test
+    fun anAppFromThePanelBringsLockBackWithoutUsageAccess() {
+        usageAccess(false)
+        EscapeTestSupport.runShell(instrumentation, "pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        val notices = app.getSystemService(android.app.NotificationManager::class.java)
+        notices.createNotificationChannel(
+            android.app.NotificationChannel(NOTICE, NOTICE, android.app.NotificationManager.IMPORTANCE_LOW),
+        )
+        val launch = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName))
+        val open = android.app.PendingIntent.getActivity(app, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE)
+        try {
+            lockIsBackOverAnotherApp(
+                "appFromPanel",
+                start = {
+                    val notice = checkNotNull(device.wait(Until.findObject(By.text(NOTICE)), WAIT_MS)) { "the notice is in the panel" }
+                    notice.click()
+                },
+            ) {
+                notices.notify(
+                    NOTICE, 1,
+                    android.app.Notification.Builder(app, NOTICE).setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(NOTICE).setContentIntent(open).setAutoCancel(true).build(),
+                )
+                tap(R.string.lock_emergency_call)
+                assertTrue(inFront("the dialer opens"), eventually { "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation) })
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                // The wait for the dialer is over by then.
+                SystemClock.sleep(4_000L)
+                assertFalse(inFront("Lock stays away from the dialer"), LockActivity.isShowing)
+            }
+        } finally {
+            notices.cancel(NOTICE, 1)
+            notices.deleteNotificationChannel(NOTICE)
+        }
+    }
+
+    /** A running call keeps Lock away behind the panel, whatever was opened last. When it ends, Lock is back. */
+    @Test
+    fun aRunningCallBehindThePanelKeepsLockAway() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        lock()
+        try {
+            callMode(audio, true)
+            val begin = System.currentTimeMillis()
+            tap(R.string.lock_emergency_call)
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            repeat(60) {
+                SystemClock.sleep(100L)
+                assertEquals("the call is running", android.media.AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+            }
+            val ended = System.currentTimeMillis()
+            val during = logSince(begin)
+            report("callBehindPanel", "homes=${homesSince(begin)} by=${lockStartsIn(during, begin)} ${drawing(during, begin)}")
+            assertTrue("Lock over a running call", during.none { "START u0" in it.second && LockActivity::class.java.name in it.second })
+            callMode(audio, false)
+            assertTrue(inFront("Lock is back after the call"), eventually { lockVisible() })
+            report("callEnded", drawing(logSince(ended), ended))
+        } finally {
+            callMode(audio, false)
+        }
+    }
+
+    /** Android only takes the call mode from an app that may change audio settings, and keeps it for one that acts as the phone app. */
+    private fun callMode(audio: android.media.AudioManager, running: Boolean) {
+        val shell = instrumentation.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val wanted = if (running) android.media.AudioManager.MODE_IN_COMMUNICATION else android.media.AudioManager.MODE_NORMAL
+        shell.adoptShellPermissionIdentity(android.Manifest.permission.MODIFY_AUDIO_SETTINGS, android.Manifest.permission.MODIFY_PHONE_STATE)
+        try {
+            audio.mode = wanted
+        } finally {
+            shell.dropShellPermissionIdentity()
+        }
+        assertTrue("Android took the audio mode", eventually { audio.mode == wanted })
+    }
+
     /**
      * Without usage access the doubt ends with the panel: the child left the dialer for the home screen, and the panel is
-     * open over it. Once it closes, Lock is back within a second.
+     * open over it. Once it closes, Lock is back within a second. Five times in a row, because a child can try it again.
      */
     @Test
     fun theDoubtWithoutUsageAccessEndsWithThePanel() {
         usageAccess(false)
+        repeat(MEASURED_ROUNDS) { round ->
+            if (round > 0) closeOurScreens()
+            doubtEndsWithThePanel()
+        }
+    }
+
+    private fun doubtEndsWithThePanel() {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
@@ -394,7 +491,7 @@ class EmergencyScreensInstrumentedTest {
      * How long the child sees the other app: from Android's own launch line ("Displayed") until Lock has the focus. A try whose log
      * shows that the app never came up is left out and done again. Without that proof a try that has no time counts as too late.
      */
-    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, before: () -> Unit) {
+    private fun lockIsBackOverAnotherApp(key: String, whileOpen: () -> Unit = {}, start: ((String) -> Unit)? = null, before: () -> Unit) {
         val times = mutableListOf<Long>()
         repeat(MEASURED_ROUNDS * 3) {
             // Only an app that starts fresh gets a "Displayed" line.
@@ -404,7 +501,7 @@ class EmergencyScreensInstrumentedTest {
             val started = System.currentTimeMillis()
             // From the shell: Android holds an app's own start back for five seconds after Home.
             val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
-            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+            if (start != null) start(target) else EscapeTestSupport.runShell(instrumentation, "am start -n $target")
             assertTrue(inFront("the other app opens"), eventually { opened(blocked.packageName) || lockVisible() })
             val noticed = SystemClock.elapsedRealtime()
             whileOpen()
@@ -951,7 +1048,7 @@ class EmergencyScreensInstrumentedTest {
     }
 
     /** Main thread: one event from [pkg] while the service reads [front] as the window in front. */
-    private fun deliver(pkg: String, front: String?, windowClass: String) {
+    private fun deliver(pkg: String, front: String?, windowClass: String, atMs: Long = 0L) {
         val service = service()
         hook().set(service, { _: WindowSnapshot -> WindowSnapshot(front, listOfNotNull(front?.let { VisibleWindow(it) })) })
         // The service leaves 700 ms between two raises; this moment is one where it may raise.
@@ -960,6 +1057,7 @@ class EmergencyScreensInstrumentedTest {
         val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
         event.packageName = pkg
         event.className = windowClass
+        event.eventTime = atMs
         service.onAccessibilityEvent(event)
         hook().set(service, null)
     }
@@ -1052,6 +1150,7 @@ class EmergencyScreensInstrumentedTest {
         const val WAIT_MS = 10_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
+        const val NOTICE = "Test notice"
         const val GOOGLE = "com.google.android.googlequicksearchbox"
         const val NUMBER = "+15555550100"
     }

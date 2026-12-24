@@ -3221,7 +3221,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         if (afterDialerWait && homeBeforeLock()) return
         lastReraiseMs = System.currentTimeMillis()
-        Log.i(TAG, "Lock starts, own look: ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}")
+        val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName)
+        Log.i(
+            TAG,
+            "Lock starts, own look: ${LockEnforcementPolicy.describe(snapshot, packageName, packageFacts)}, " +
+                "last report: ${LockEnforcementPolicy.kindOf(lastReported, packageName, packageFacts)}",
+        )
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -3330,7 +3335,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
         if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) {
-            opening.seen(SystemClock.elapsedRealtime())
+            if (opening.seen(SystemClock.elapsedRealtime())) {
+                // Android does not always tell us about the dialer itself, so seeing it counts as its report.
+                snapshot.activePackage?.let { lastSeenMsByPkg[it] = maxOf(lastSeenMsByPkg[it] ?: 0L, snapshotAtMs) }
+            }
             if (remainingMs > 0L) {
                 // The child can leave the dialer at once, and with the panel open Android may not tell us.
                 Log.i(TAG, "the dialer is in front, one more look when the wait would be over")
@@ -3363,9 +3371,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val resumed = lastResumedApp(sinceOpenedMs)
         // Android reports with a delay. An older report about our own screen says nothing once the dialer was seen after it.
         val lastResumed = resumed?.first?.takeUnless { it == packageName && opening.seenSince(resumed.second) }
-        val lastReported = lastSeenMsByPkg.filterKeys {
-            it != "com.android.systemui" && it != com.familyshield.agent.enforcement.EssentialPackages.FRAMEWORK_PACKAGE
-        }.maxByOrNull { it.value }?.key
+        val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName)
         val behind = LockEnforcementPolicy.isDialerBehindPanel(snapshot, packageName, packageFacts, lastResumed, lastReported)
         if (!behind && lastResumed != null) opening.left()
         return behind
