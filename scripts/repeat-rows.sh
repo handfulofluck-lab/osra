@@ -13,6 +13,16 @@ s=s.replace('SosActivity.isOpenOrOpening','SosActivity.isShowing').replace('serv
 open(p,'w').write(s)
 E
 fi
+if [ "${1:-fix}" = cancel ]; then
+  python3 - <<'E'
+p='app/src/androidTest/java/com/familyshield/agent/escape/EmergencyScreensInstrumentedTest.kt'
+s=open(p).read()
+a='            val cancel = device.wait(Until.findObject(cancelInNotice()), 3_000L)\n'
+assert s.count(a)==1
+s=s.replace(a,a+'            if (cancel != null) EscapeTestSupport.runShell(instrumentation, "screencap -p /data/local/tmp/notice-${System.currentTimeMillis()}.png")\n')
+open(p,'w').write(s)
+E
+fi
 ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --console=plain -q || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
@@ -22,10 +32,8 @@ rows=$C.EmergencyScreensInstrumentedTest#theNoticeStaysInThePanel,$C.EmergencySc
 if [ "${1:-}" = cancel ]; then
   rows=$C.EmergencyScreensInstrumentedTest#theNoticeStaysInThePanel,$C.EmergencyScreensInstrumentedTest#comingBackShowsTheSameCountdown,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos
   mkdir -p shots
-  adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep "STATUS: cancel" # warm
-  ( for i in $(seq 1 40); do adb exec-out screencap -p > shots/$(date +%s%N | cut -c1-13).png; done ) &
-  adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep 'STATUS: cancel'
-  wait
+  adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep "STATUS: cancel"
+  adb shell ls -la /data/local/tmp/ | grep notice; adb pull /data/local/tmp/ shots/ | tail -1
 fi
 end=$((SECONDS + ${2:-3000})); n=0
 while [ $SECONDS -lt $end ]; do
