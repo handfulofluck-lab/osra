@@ -242,7 +242,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -277,9 +276,6 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -295,7 +291,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: query,
       context: "search",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,
@@ -407,7 +402,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -428,9 +422,6 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -446,7 +437,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: title,
       context: "web",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,

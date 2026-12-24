@@ -3246,7 +3246,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (remainingMs == 0L) return false
         val inFront = windowSnapshot().activePackage
         if (!inFront.isNullOrBlank() && inFront != packageName && inFront != "com.android.systemui") {
-            Log.i(TAG, "no wait for SOS after dark: $inFront is in front")
+            Log.i(TAG, "no wait for SOS after dark: something else is in front")
             SosActivity.endWaitAfterDark()
             return false
         }
@@ -3287,8 +3287,17 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** A dialer opened from Lock or the location screen is about to be in front. We look again until it is. */
     private fun waitsForDialer(snapshot: WindowSnapshot): Boolean {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
-        if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) opening.seen()
         val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
+        if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) {
+            opening.seen()
+            if (remainingMs > 0L) {
+                // The child can leave the dialer at once, and with the panel open Android may not tell us.
+                Log.i(TAG, "the dialer is in front, one more look when the wait would be over")
+                main.removeCallbacks(dialerCheck)
+                main.postDelayed(dialerCheck, remainingMs)
+            }
+            return false
+        }
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) return false
         main.removeCallbacks(dialerCheck)
         main.postDelayed(dialerCheck, minOf(remainingMs, DIALER_CHECK_MS))

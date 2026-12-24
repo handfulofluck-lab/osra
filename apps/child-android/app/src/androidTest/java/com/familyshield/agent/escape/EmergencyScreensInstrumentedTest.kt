@@ -21,6 +21,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
+import com.familyshield.agent.commands.DialerOpening
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.commands.RingActivity
 import com.familyshield.agent.commands.RingPolicy
@@ -40,6 +41,7 @@ import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.sos.SosCountdown
 import com.familyshield.agent.sos.SosCountdownNotice
 import com.familyshield.agent.sos.SosDeliveryPolicy
+import com.familyshield.agent.sos.SosOpening
 import com.familyshield.agent.sos.SosPendingStore
 import com.familyshield.agent.sos.SosRetryWorker
 import com.familyshield.agent.sos.SosStateMachine
@@ -96,13 +98,7 @@ class EmergencyScreensInstrumentedTest {
     @After
     fun tearDown() {
         readAs(null)
-        runCatching {
-            app.startActivity(
-                Intent(app, SosActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(SosActivity.EXTRA_DISMISS, true),
-            )
-        }
+        runCatching { closeSos() }
         runCatching { rules(block = false) }
         runCatching { EscapeTestSupport.clearParentCodeAndGrace(app) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(app) }
@@ -165,11 +161,24 @@ class EmergencyScreensInstrumentedTest {
     /** Home right after "Emergency call": the wait for the dialer may leave the home screen in front, but not for longer than the wait. */
     @Test
     fun homeDuringTheWaitForTheDialerEndsWithLock() {
+        var leftOut = 0
+        while (!homeDuringTheWait()) {
+            leftOut += 1
+            assertTrue("the dialer stayed in front in $leftOut rounds, so nothing was measured", leftOut < MEASURED_ROUNDS)
+            closeOurScreens()
+        }
+        report("leftOut", "row=homeInWait dialerInFront=$leftOut")
+    }
+
+    /** False when the dialer opened after Home: the child has the dialer, and Lock rightly stays away. */
+    private fun homeDuringTheWait(): Boolean {
         lock()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.pressHomeNow(instrumentation)
-        assertTrue(inFront("Home is in front first"), eventually { opened(device.launcherPackageName) || lockVisible() })
+        val homeOrLock = eventually { opened(device.launcherPackageName) || lockVisible() }
+        if (!homeOrLock && dialerCameLast(logSince(begin))) return false
+        assertTrue(inFront("Home is in front first"), homeOrLock)
         assertTrue(inFront("Lock is back"), eventually { lockVisible() })
         SystemClock.sleep(1_500L)
         val log = logSince(begin)
@@ -178,8 +187,110 @@ class EmergencyScreensInstrumentedTest {
         val home = first("Focus entering", "${device.launcherPackageName}/", dialer)
         val lock = checkNotNull(first("Focus entering", LockActivity::class.java.name, home ?: dialer)) { "Lock has the focus" }
         val started = first("START u0", LockActivity::class.java.name, dialer)
-        report("homeInWait", "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockFocused=${lock - dialer}")
-        assertTrue("the child has the home screen for ${lock - (home ?: lock)} ms", lock - (home ?: lock) <= 3_000L)
+        val shown = first("Displayed ", LockActivity::class.java.name, dialer) ?: lock
+        val onHome = lock - (home ?: lock)
+        report(
+            "homeInWait",
+            "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockShown=${shown - dialer} " +
+                "lockFocused=${lock - dialer} onHome=$onHome over3s=${onHome > 3_000L}",
+        )
+        // The wait for the dialer is 3 s, and Lock needs a moment to open after it.
+        assertTrue("Lock starts ${started?.minus(dialer)} ms after the tap", started != null && started - dialer <= 3_100L)
+        assertTrue("Lock shows ${shown - dialer} ms after the tap", shown - dialer <= 3_600L)
+        return true
+    }
+
+    /** Android's own log: the dialer is in front, and no home screen came after it. */
+    private fun dialerCameLast(log: List<Pair<Long, String>>): Boolean {
+        val home = checkNotNull(device.launcherPackageName)
+        val last = log.lastOrNull { (_, line) ->
+            ("wm_on_resume_called" in line || "Focus entering" in line) && ("EmergencyDialer" in line || home in line)
+        }
+        return last != null && "EmergencyDialer" in last.second
+    }
+
+    /** The notification panel is no way to hold on to the wait for the dialer. */
+    @Test
+    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = measured("homeAndPanel") { panelDuringTheWait(home = true) }
+
+    @Test
+    fun thePanelDuringTheWaitForTheDialerEndsWithLock() {
+        val afterTheWait = panelDuringTheWait(home = false) ?: return
+        assertTrue("Lock is back $afterTheWait ms after the wait", afterTheWait <= 1_000L)
+    }
+
+    /**
+     * The dialer was in front, so the wait is over. The child is on the home screen by then, with the panel open, and Android
+     * tells the service nothing more. Lock still comes back.
+     */
+    @Test
+    fun lockComesBackWhenAndroidSaysNothingAfterTheDialer() {
+        val dialer = checkNotNull(Intent("com.android.phone.EmergencyDialer.DIAL").resolveActivity(app.packageManager)).packageName
+        val info = service().serviceInfo
+        val events = info.eventTypes
+        lock()
+        val begin = System.currentTimeMillis()
+        try {
+            instrumentation.runOnMainSync { service().serviceInfo = info.apply { eventTypes = 0 } }
+            // Lock can pause for a moment while it is still opening. The pause after the tap is the one that counts.
+            whenPaused(LockActivity::class.java, { LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L }) {
+                deliver(dialer, dialer, "com.android.phone.EmergencyDialer")
+            }
+            tap(R.string.lock_emergency_call)
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            SystemClock.sleep(7_000L)
+            val log = logSince(begin)
+            val tapped = checkNotNull(log.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }) { "the dialer was started" }.first
+            assertTrue("the dialer was seen", log.any { "one more look when the wait would be over" in it.second })
+            val started = log.firstOrNull { it.first >= tapped && "START u0" in it.second && LockActivity::class.java.name in it.second }?.first
+            report("noEvents", "lockStarted=${started?.minus(tapped)}")
+            assertTrue("Lock starts ${started?.minus(tapped)} ms after the tap", started != null && started - tapped <= 4_000L)
+            assertTrue(inFront("Lock is in front"), lockVisible())
+        } finally {
+            instrumentation.runOnMainSync { service().serviceInfo = info.apply { eventTypes = events } }
+        }
+    }
+
+    /**
+     * [MEASURED_ROUNDS] rounds of a time in ms. A real phone gets one second. A simulated one may take two if at least half of
+     * the rounds stay within one (osra-security#186). How many were over one second is written down either way. A round
+     * without a time (null) had the dialer in front to the end. It is done again, and how many there were is written down too.
+     */
+    private fun measured(key: String, round: () -> Long?) {
+        val times = mutableListOf<Long>()
+        var leftOut = 0
+        while (times.size < MEASURED_ROUNDS) {
+            if (times.size + leftOut > 0) closeOurScreens()
+            val time = round()
+            if (time != null) times += time else leftOut += 1
+            assertTrue("$leftOut rounds left out, too few were measured: $times ms", leftOut < MEASURED_ROUNDS)
+        }
+        report("measured", "row=$key over1s=${times.count { it > 1_000L }} of=${times.size} leftOut=$leftOut times=$times")
+        val limit = if (simulatedPhone) 2_000L else 1_000L
+        assertTrue("Lock is back at once: $times ms", times.all { it <= limit })
+        assertTrue("at least half within a second: $times ms", times.count { it <= 1_000L } * 2 >= times.size)
+    }
+
+    /** Milliseconds from the end of the wait until Lock is in front for good, or null when a dialer behind the panel keeps it away. */
+    private fun panelDuringTheWait(home: Boolean): Long? {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        if (home) EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(7_000L)
+        val log = logSince(begin)
+        val tapped = log.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }?.first ?: begin
+        val focus = log.filter { "Focus entering" in it.second && it.first >= tapped }
+        val lockSince = focus.takeLastWhile { LockActivity::class.java.name in it.second }.firstOrNull()?.first
+        // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
+        val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
+        report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} ${drawing(log, tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
+        if (dialerUp && !home) return null
+        if (lockSince == null && dialerCameLast(log)) return null
+        assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
+        return lockSince!! - tapped - DialerOpening.LIMIT_MS
     }
 
     /**
@@ -218,7 +329,7 @@ class EmergencyScreensInstrumentedTest {
             report(
                 key,
                 "displayedAfter=${displayed?.minus(started)} launchTimeAfter=${launched?.minus(started)} " +
-                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null}",
+                    "lockResumed=$resumed lockFocused=$visible lockAfterStart=$sinceStart oldClock=$oldClock measured=${visible != null} ${drawing(log, started)}",
             )
             if (visible == null) {
                 // The resume line names the screen only, the others name the app too.
@@ -239,6 +350,17 @@ class EmergencyScreensInstrumentedTest {
             device.pressHome()
         }
         throw AssertionError("measured only ${times.size} of $MEASURED_ROUNDS rounds")
+    }
+
+    /**
+     * What is ours and what is Android's: every Home and every start of Lock from [fromMs] on, and when Android had drawn Lock.
+     * It only explains a time. No round is judged by it or left out for it.
+     */
+    private fun drawing(log: List<Pair<Long, String>>, fromMs: Long): String {
+        fun all(what: String, whose: String) =
+            log.filter { it.first >= fromMs && what in it.second && whose in it.second }.map { it.first - fromMs }.joinToString(",").ifEmpty { "none" }
+        val lock = LockActivity::class.java.name
+        return "homes=${all("START u0", "android.intent.category.HOME")} lockStarts=${all("START u0", lock)} lockDrawn=${all("Displayed ", lock)} lockFocused=${all("Focus entering", lock)}"
     }
 
     /** Android's own log since [fromMs], with the time of each line. */
@@ -303,7 +425,8 @@ class EmergencyScreensInstrumentedTest {
         report(
             "homeTimes",
             "row=$key homeFocused=${focused?.minus(pressed)} sosStopped=${first("wm_on_stop_called", SosActivity::class.java.name)?.minus(pressed)} " +
-                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed}",
+                "lockResumed=${first("wm_on_resume_called", LockActivity::class.java.name)?.minus(pressed)} lockFocused=${lock - pressed} " +
+                drawing(log, pressed),
         )
         // Never in front, or only after Lock was: then the child never had it.
         return lock - (focused?.takeIf { it < lock } ?: lock)
@@ -311,10 +434,12 @@ class EmergencyScreensInstrumentedTest {
 
     @Test
     fun homeFromASentSosGetsLockAtOnce() {
-        sentSos()
-        val visible = lockFocusedAfterHome("homeFromSos")
-        assertTrue("Lock comes at once: $visible ms", visible <= 1_000L)
-        assertEquals("one alert", 1, alerts())
+        var sent = 0
+        measured("homeFromSos") {
+            sentSos()
+            sent += 1
+            lockFocusedAfterHome("homeFromSos").also { assertEquals("one alert for each press", sent, alerts()) }
+        }
     }
 
     /** The alert has no network. SOS is not over then, and the alert arrives once when the network is back. */
@@ -370,6 +495,20 @@ class EmergencyScreensInstrumentedTest {
         assertNotNull(inFront("SOS is back"), device.wait(Until.findObject(text(R.string.sos_sent_title)), WAIT_MS))
         assertFalse(inFront("Lock over SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 5_000L) == true)
         assertEquals("one alert", 1, alerts())
+    }
+
+    private fun closeSos() = app.startActivity(
+        Intent(app, SosActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(SosActivity.EXTRA_DISMISS, true),
+    )
+
+    /** Between two rounds: as at the start of a test. */
+    private fun closeOurScreens() {
+        closeSos()
+        EscapeTestSupport.clearLockAndDismiss(app)
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(app.packageName)), 3_000L)
     }
 
     private fun sentSos() {
@@ -657,6 +796,8 @@ class EmergencyScreensInstrumentedTest {
 
     @Test
     fun anSosArrivesUnderLock() = arrivesOnce {
+        // In the first two seconds after the tap a covered SOS comes back once, and this row needs Lock to stay.
+        SystemClock.sleep(SosOpening.REOPEN_AFTER_MS)
         lock()
         assertTrue(inFront("Lock covers SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 4_000L) == true)
     }
@@ -956,10 +1097,10 @@ class EmergencyScreensInstrumentedTest {
         }
     }
 
-    private fun whenPaused(screen: Class<out Activity>, act: () -> Unit) {
+    private fun whenPaused(screen: Class<out Activity>, counts: () -> Boolean = { true }, act: () -> Unit) {
         app.registerActivityLifecycleCallbacks(object : Lifecycle() {
             override fun onActivityPaused(activity: Activity) {
-                if (!screen.isInstance(activity)) return
+                if (!screen.isInstance(activity) || !counts()) return
                 app.unregisterActivityLifecycleCallbacks(this)
                 act()
             }

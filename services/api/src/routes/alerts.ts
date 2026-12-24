@@ -39,6 +39,7 @@ import { guardianPermissions, requireFamily, requireGuardianRead, requireParent,
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
+import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
@@ -175,6 +176,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
     // is no "Ask for help" message for this parent, and is absent while the feature is off.
     const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
+    alertsFetchedByParent(user.sub, alerts);
     return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
