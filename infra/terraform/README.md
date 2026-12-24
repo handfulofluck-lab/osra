@@ -303,6 +303,69 @@ is a new task-definition revision, which is what the re-run path (*Everyday use*
 
 On later sessions only `up.sh` is needed: base already has the repository, secrets and certificate.
 
+## Turning store payments on (#620, #621, #685)
+
+Nothing here is a secret and no key file is created at any point. If a page offers to create a service account
+key, stop: this setup does not use one. Do staging now. **Production waits:** its API cannot reach Google, so
+the exit service will make these calls with its own role (#637). Until it does, a production plan with
+`play_billing` fails, and nobody should run step 1 for production.
+
+**1. Google Cloud** (project owner; replace the CAPITALS). `ROLE_NAME` is the last part of the
+staging stack's `api_task_role_arn` output: its SMS and WhatsApp role, or `<name prefix>-api-billing` when it has
+neither, once `play_billing` is set. For production it is `osra-production-exit`, never the API's e-mail role.
+
+```bash
+gcloud services enable iam.googleapis.com androidpublisher.googleapis.com iamcredentials.googleapis.com sts.googleapis.com pubsub.googleapis.com
+gcloud iam service-accounts create play-billing --display-name="OSRA Play billing"
+gcloud iam service-accounts create play-push --display-name="OSRA Play notices"
+gcloud iam workload-identity-pools create osra-STAGE --location=global
+gcloud iam workload-identity-pools providers create-aws aws-STAGE --location=global \
+  --workload-identity-pool=osra-STAGE --account-id=AWS_ACCOUNT_ID \
+  --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role}/')" \
+  --attribute-condition="assertion.arn.startsWith('arn:aws:sts::AWS_ACCOUNT_ID:assumed-role/ROLE_NAME/')"
+gcloud iam service-accounts add-iam-policy-binding play-billing@PROJECT_ID.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/osra-STAGE/attribute.aws_role/ROLE_NAME"
+```
+
+Google wants 4 to 32 characters in the pool and provider names, so `aws` alone is refused.
+
+`play-billing` gets no role on the project. Its only power comes from step 2.
+
+**2. Play Console** (account owner). Users and permissions, invite `play-billing@PROJECT_ID.iam.gserviceaccount.com`,
+for the Parent app only, with two rights: **View financial data** and **Manage orders and subscriptions**. Google adds
+two read-only ones by itself, **View app information** and **View app quality information**, and locks the second on.
+So four rights on one app is correct. Anything more is not: no account rights, no other app, no release rights. The
+orders right includes refunds and cancelling, and Play does not tell staging orders from live ones.
+
+**3. Play notices.** Create a Pub/Sub topic, let `google-play-developer-notifications@system.gserviceaccount.com`
+publish to it, name the topic in Play Console under Monetisation setup, and add a push subscription to
+`https://API_HOST/v1/billing/google/rtdn` that authenticates as `play-push` with that same address as audience.
+Play Console takes **one topic per app**. While staging's topic is entered there, notices about real purchases go to
+staging. **Before the first real sale**, enter the production topic instead and send Play's test notification to
+prove it arrives; staging then gets no notices.
+
+**4. App Store Connect** (account holder). Copy the Parent app's numeric Apple ID. Set the production and sandbox
+server URLs to `https://API_HOST/v1/billing/apple/notifications`, version 2. Switch on Billing Grace Period.
+
+Asking Apple again about a purchase (#815) also needs an **In-App Purchase key** (Users and Access, Integrations,
+In-App Purchase; Account Holder or Admin). Apple names no way to limit it to the sandbox, to one app or to reading, so
+treat it as opening live purchases:
+- **Production:** only the closed exit holds it. `check-production-taskdef.mjs` refuses it on the API.
+- **Staging:** its own key, only until the first real sale. **Revoke that key before then.**
+- **To revoke:** the same page, Revoke Key. Account Holder or Admin. It cannot be undone; make a new key instead.
+- The key file downloads once. Never send it through chat, the repo or a log.
+
+**5. The stack.** Put `play_billing` and `apple_iap` in its tfvars (see `store_billing.tf`), never in the repo, and apply.
+With one missing, that store's routes answer 503 and everything else works.
+
+**6. Production goes through the closed exit** (#637, #815). `play_billing` is refused there without `closed_exit`.
+- Google's provider must trust the **exit's** role, not the API's: `ROLE_NAME` in part 1 is the last part of the env
+  output `exit_task_role_arn`, `osra-production-exit-billing`. That role has no AWS permission.
+- Asking Apple needs `key = { key_id, issuer_id }` in `apple_iap`, and the key file as the value of the base secret
+  `osra-production/apple-iap-key`. Write that value before applying `key`, or the exit does not start and **no push
+  leaves either**. Only the exit can read it.
+
 ## Publishing the image
 
 ECR stores images; it does not build them. `.github/workflows/api-publish.yml` builds the ARM64 image
@@ -653,10 +716,150 @@ The API sends as `osratech.com` through SES in eu-central-1. Once, in this order
 4. Set `email_provider = "ses"` and `email_from` in `env/production.tfvars`. The guard refuses this before step 1.
 5. **Leave the sandbox.** A new account may only mail verified addresses, 200 a day. Lifting that is a request to AWS
    (`aws sesv2 put-account-details`, transactional mail, `https://osratech.com`), not Terraform. Until AWS agrees,
-   verify a tester's address with `aws sesv2 create-email-identity --email-identity <address>`; AWS mails them a link.
+   use tester addresses at `osratech.com`. One verified on its own is probably refused by the role (proof 3 below).
 
 The task role `osra-production-api-task` may call `ses:SendEmail` as that domain and nothing else. Two alarms ring
 before AWS would review the account: bounces above 3% and complaints above 0.05%.
+
+**Proof before the first real family** (Ahmed's review of #1982). Post each result on #637 without any address:
+
+1. One message the API sent, delivered to a tester, whose `Authentication-Results` header shows `dkim=pass` and
+   `dmarc=pass` for `osratech.com`.
+2. One send from another domain, made with the task role, refused with `AccessDenied`.
+3. While the account is in the sandbox: one send to a tester, made with the task role. Expect a refusal for an address
+   verified on its own, because in the sandbox SES also asks for permission on the recipient's identity (staging
+   needed a second policy for this). Use tester addresses at `osratech.com`: the role already covers that identity.
+   **Never widen the role to `identity/*`.** Another address needs a security review first.
+
+**A parent gets no e-mail.** An address that bounced or complained goes on the account's suppression list. SES then
+accepts a send and drops it, so the API sees no error. Only Claude or Codex may do this, with the production
+role, and only after the parent wrote to support from another address or confirmed by another channel:
+
+1. Look: `aws sesv2 get-suppressed-destination --region eu-central-1 --email-address <address>`. `NotFoundException`
+   means it is not suppressed, so look elsewhere. Otherwise note the `Reason` and the date.
+2. `BOUNCE`: ask the parent to check that the address is right and the mailbox takes mail. `COMPLAINT`: the parent
+   marked OSRA as spam, so remove it only if they ask for our mail again.
+3. Remove: `aws sesv2 delete-suppressed-destination --region eu-central-1 --email-address <address>`, then ask the
+   parent to request the message again. If it bounces again, do not repeat this: change the account's address.
+4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
+
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
+
+### The closed exit (`env/closed_exit.tf`)
+
+With `closed_exit = true` the subnets of the API and the database task have no route to the internet, and both NAT
+gateways go. AWS is reached through private endpoints that accept only our own account's identities. Push messages go
+through a small service of our own, `osra-production-exit`: two tasks from the API image, running
+`dist/egress/sender.js`. The API asks it to send one push. It accepts only messages that OSRA builds
+(`services/api/src/lib/push/messages.ts`), and sends them to our own Firebase project and Apple apps. It holds the two
+push keys, and the API then holds none.
+
+A log line holds the time, `google`, `apple` or `unknown`, the decision and a fixed reason. Nothing the caller sent is
+logged. A request that is not valid HTTP counts as refused too. The resolver's own query log
+(`env/dns_allow_list.tf`) does hold looked-up names. It is a separate log and needs its own review.
+
+**What catches an attempt to get out:**
+
+| Attempt by an API task | What stops it | Log | Alarm |
+|---|---|---|---|
+| Direct connection to a listed name, such as `fcm.googleapis.com` | The name resolves, then the security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| Direct connection to a raw address, any port | The security group refuses | `/vpc/osra-production-blocked` | `osra-production-direct-attempt` |
+| A name that is not listed | The DNS filter answers that it does not exist | `/aws/vendedlogs/route53/osra-production` | `osra-production-dns-blocked` |
+| Anything but one of OSRA's messages, sent to the push sender | The sender answers 400, 404 or 405 | `/ecs/osra-production-exit` | `osra-production-exit-refused` |
+| Another account's S3 bucket | The endpoint policy refuses | None: a gateway endpoint keeps no log | None |
+| Very many valid pushes | Nothing. They are sent | `/ecs/osra-production-exit` | `osra-production-exit-volume-burst` over 100 in 5 minutes, `-hour` over 400 in an hour |
+
+**What remains open, for acceptance on #637:**
+
+- A taken-over API can still choose the device token and, for some messages, a delivery id in the shape of a UUID.
+  That is a narrow way out: to our own Firebase project, to Apple, or to a phone the attacker controls whose token
+  is valid for our apps. A few hundred pushes an hour stay under the alarm. The token field holds up to 4,096
+  characters, so small pieces of data could leave in it.
+- The exit itself can reach any address on port 443. The API and the exit run the same image, so a bad image is not
+  contained there: it would run in the exit as well, next to the push keys. What limits this is how images are built,
+  reviewed and pinned, not the network. The exit has no database access, no other secret and no child data except
+  the tokens that pass through.
+- An attempt on another account's S3 bucket is refused but not seen.
+
+**The one exception to "our own account only".** ECR hands out image layers from a bucket that AWS owns. The S3
+endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
+and nothing else: no write and no list. Without it no task starts.
+
+**Store payments go the same way** (`services/api/src/egress/stores.ts`, #815). `POST /store` takes one of four questions
+and, but for the third, the purchase it is about. No address, header, product or text is accepted:
+
+| Question | What the exit does | What goes back |
+|---|---|---|
+| `google_check` | Reads that purchase at Google | State, period, expiry, product, family reference, replaced purchase, renewal, confirmation |
+| `google_confirm` | Reads it, and confirms it only if Google says it is paid and unconfirmed. The product comes from Google | Done or refused |
+| `google_keys` | Fetches Google's public signing keys, at most every 5 minutes. Without them the API would refuse every Google notice | The keys |
+| `apple_check` | Asks Apple for that purchase's status | The same fields as `google_check` |
+
+The Google sign-in and the Apple key are in the exit's task only. No answer, or no exit, reads as "the store did not
+answer": the plan stays as it is. The log holds the store, the question, the decision and a fixed reason, never the
+purchase. Alarms: `osra-production-exit-store-failed` over 5 in 5 minutes, `-store-volume-burst` over 250 in 5 minutes,
+`-store-volume-hour` over 500 in an hour. A refused question rings `osra-production-exit-refused`.
+
+What stays open: a taken-over API can ask about any purchase of our own apps. The purchase field holds up to 4,096
+letters, digits and `._~-`, so small pieces of data could reach Google in it, but only as a purchase nobody made. The
+exit also gains two things worth stealing, the Google sign-in and the Apple key, and it runs the API's image.
+
+**Adding a call to another provider** means adding a named operation to the sender, with its own fixed address and
+fields. There is no general tunnel.
+
+It needs `ai_engine` (its endpoints and private zone) and `push_enabled`. Switching it on or off interrupts pushes for a
+few minutes, so do it while the API runs no tasks. Without it, the guard refuses to run the API after 2 January 2027.
+
+**Proof on the live network, before the first real family.** Use a one-off task with the API's task definition, subnets
+and security group, and a `node` command. Post the results on #637:
+
+1. Direct connections to `1.1.1.1:443`, to `1.1.1.1:53` and to `fcm.googleapis.com:443` time out, over IPv4 and IPv6,
+   and a lookup of `example.com` fails. The table's two logs show them, and the two alarms ring.
+2. The API's running task definition holds no push key (`node scripts/check-production-taskdef.mjs`).
+3. The sender answers 400 to a push with a title of the caller's own and to one with an extra data field, and 404 to
+   any other path. `CONNECT example.com:443` gets 405, and bytes that are not HTTP get 400.
+4. The alarm `osra-production-exit-refused` rang for step 3.
+5. A real alert reaches an Android and an iPhone parent, a wake and a ring reach a child iPhone, the API starts from its
+   secrets, and one e-mail goes out.
+6. Cold start in each zone: with the service limited to one private subnet, then to the other, a fresh task pulls its
+   image, reads its secrets and becomes healthy.
+7. Stop one of the two sender tasks while pushes run. Google and Apple pushes both go on through the other. Check each
+   on its own. The task that replaces the stopped one opens its own HTTP/2 connection to Apple.
+8. Google's sign-in token is fetched, used, and fetched again after it expires (one hour), with a delivery after it.
+9. Stop both. The app still signs in, reads and saves. Pushes fail and are not sent any other way, and the alarm
+   `osra-production-exit-down` rings within about 5 minutes. Then start both again and send one push.
+10. `aws ec2 describe-route-tables` shows no `0.0.0.0/0` route for the private subnets, and
+    `aws ec2 describe-security-group-rules` shows no address range in the API group's outbound rules.
+
+### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
+
+OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
+the internet. It starts only from a pinned image and a pinned release record, and counts as healthy only when
+every released language has passed its controls. In this order:
+
+1. Set `ai_engine_enabled = true` in `base/production.tfvars`, then plan and apply base.
+2. Copy each archive the release record names to the `ai_release_bucket` output, under the exact key in the record.
+3. Publish the image: `gh workflow run ai-engine-publish.yml`. Its summary prints the digest.
+4. Set `ai_engine` in `env/production.tfvars` without `approval_sha256`, plan, review and apply. No task serves yet.
+5. Prove the release: run the task definition once, in the same subnets and security group, with the command
+   `python -m production_scoring`. It prints one JSON line and exits.
+6. Get the four reviews and store the approval file, as `services/ai-engine/releases/README.md` describes.
+7. Set `approval_sha256`, plan and review. Before the apply, open all four review comments and check who wrote them,
+   in which role and for which subject digest. No script does this yet.
+8. Apply, then check the task that runs, at the released commit: `aws ecs describe-task-definition --task-definition
+   osra-production-ai-engine > engine.json`, then `node scripts/check-production-taskdef.mjs --file engine.json
+   --approval approval.json --account <12 digits>`. It fails if the approval names another record or image.
+
+**Changing the release takes two applies.** First add the new configuration to `accepted_config_sha256` and wait
+until every old API task is gone. Then change the engine. Going back is the reverse order: engine first, then the API.
+The locked gate step that ADR-0077 D2 asks for does not exist yet, so do not change a release before it does.
+
+The endpoints for ECR and logs use private DNS, so the API's own image pulls and logs go through them as well.
 
 ### Load balancer to task: plain HTTP inside the VPC (#766 item 4, proposed acceptance)
 
@@ -850,7 +1053,8 @@ lock-file changes reviewable with the code. No production plan/apply is part of 
 | AWS Config | management account, IAM users only, one rule | <1 |
 | **Total** | at minimum scale (2 tasks) | **~US$330–340** |
 
-Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
+With `closed_exit`: NAT gateways −83, public addresses +7, exit tasks +21, endpoints for secrets and mail +35, so about
+US$20 a month less. Each extra API task adds ~US$33/month. Data out to the internet beyond 100 GB/month, taxes and AWS Support are
 excluded. The audit and security lines (GuardDuty to backups) were added with the #766 hardening and raise the
 ~US$300 first estimate by ~US$30–40. **This is an estimate, not a quote**; the budget alarm at US$400 is the real check.
 

@@ -70,6 +70,11 @@ output "apns_key_p8_secret_arn" {
   value       = aws_secretsmanager_secret.apns_key_p8.arn
 }
 
+output "apple_iap_key_secret_arn" {
+  description = "Secret holding the App Store In-App Purchase key (production, for the exit only); empty elsewhere. Its value is written out of band."
+  value       = var.environment == "production" ? aws_secretsmanager_secret.apple_iap_key[0].arn : ""
+}
+
 output "hosted_zone_name_servers" {
   description = "Name servers of the zone created here (production). The parent zone needs an NS record for hosted_zone_name with these four values; empty when no zone is created."
   value       = var.create_hosted_zone ? aws_route53_zone.api[0].name_servers : []
@@ -128,4 +133,14 @@ output "email_dkim_records" {
     for token in aws_sesv2_email_identity.domain[0].dkim_signing_attributes[0].tokens :
     "${token}._domainkey.${var.email_domain}" => "${token}.dkim.amazonses.com"
   } : {}
+}
+
+output "ai_engine_repository_url" {
+  description = "ECR repository for production's AI service image, or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_ecr_repository.ai_engine[0].repository_url : ""
+}
+
+output "ai_release_bucket" {
+  description = "Bucket of released model archives (own-model/<tag>-<sha256>.tar.gz), or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_s3_bucket.ai_releases[0].id : ""
 }

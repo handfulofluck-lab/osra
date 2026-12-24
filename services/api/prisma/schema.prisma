@@ -74,6 +74,19 @@ model FamilyPurchase {
   storeRefHash   String   @map("store_ref") @db.Char(64)
   status         String
   expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// The store's reference itself, encrypted (`secretVault.ts`), only to ask the store again (#815). Never logged,
+  /// returned or used to find a row. Open it with `openStoreRef`, which ties it to this row's hash.
+  storeRefEnc    String?   @map("store_ref_enc")
+  /// Not before this time is the store asked about this row again.
+  nextCheckAt    DateTime? @map("next_check_at") @db.Timestamptz(3)
+  /// When the store last told us something new: any notice, or an answer that changed the state or the date.
+  storeNewsAt    DateTime? @map("store_news_at") @db.Timestamptz(3)
+  /// SHA-256 of the store's reference of the paid period this row stands for, and when that period began. Apart
+  /// from `expiresAt`, which grace moves past the paid end. Null when the store names no periods (Google).
+  periodRefHash  String?   @map("period_ref") @db.Char(64)
+  periodStartedAt DateTime? @map("period_started_at") @db.Timestamptz(3)
+  /// Only while a refund holds the plan off: what the store last said about this period apart from the refund.
+  heldCoverage   Json?     @map("held_coverage")
   /// The first transition into a revoking state. Re-verification never moves this end forward.
   endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
   autoRenews     Boolean  @map("auto_renews")
@@ -89,14 +102,34 @@ model FamilyPurchase {
 
 /// A purchase the store took the money back for, remembered so it can never grant a plan again. A refund
 /// can arrive before any family is bound to the purchase, so this row names no family: only the store and
-/// the SHA-256 of the store's reference.
+/// the SHA-256 of the store's reference. A reversed refund keeps its row, so a late copy of the refund stays
+/// undone; `decidedAt` is the store's time of whichever came last.
 model RefundedPurchase {
   source       String
   storeRefHash String   @map("store_ref") @db.Char(64)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  reversed     Boolean  @default(false)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@id([source, storeRefHash], name: "source_storeRefHash")
   @@map("refunded_purchases")
+}
+
+/// A refund the store has told us about, while the store cannot say which paid period is current. The plan stays on
+/// until it can. Only the SHA-256 of the purchase and of the refunded order, and times; gone once applied.
+model UnansweredRefund {
+  source        String
+  storeRefHash  String   @map("store_ref") @db.Char(64)
+  /// Empty when the notice named no order.
+  periodRefHash String   @default("") @map("period_ref") @db.VarChar(64)
+  /// The store's time of the refund.
+  refundedAt    DateTime @map("refunded_at") @db.Timestamptz(3)
+  firstTriedAt  DateTime @map("first_tried_at") @db.Timestamptz(3)
+  tries         Int      @default(1)
+  nextTryAt     DateTime @map("next_try_at") @db.Timestamptz(3)
+
+  @@id([source, storeRefHash, periodRefHash])
+  @@map("unanswered_refunds")
 }
 
 /// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),

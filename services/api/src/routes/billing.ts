@@ -1,30 +1,30 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireVerifiedEmail } from "../middleware/requireVerifiedEmail.js";
 import { z } from "zod";
+import { fromHttp } from "@aws-sdk/credential-provider-http";
 import { prisma } from "../db.js";
 import { requireOwner, requireParent } from "../middleware/requireFamily.js";
 import {
   PurchaseBoundElsewhere,
   findFamilyByStoreAccountId,
   findFamilyForPurchase,
-  grantEntitlement,
-  isGranting,
-  isRevoking,
-  refundEntitlement,
-  revokeEntitlement,
+  hashStoreRef,
   storeAccountIdFor,
   type EntitlementState,
 } from "../lib/entitlement.js";
+import { acknowledgeIfPending, applyPurchase, effectiveAt, type BillingLog as Log } from "../lib/billing/apply.js";
+import { applyGoogleRefund, forgetUnansweredRefund, keepUnansweredRefund, type GoogleRefund } from "../lib/billing/googleRefund.js";
 import {
   PlayUnavailable,
   PurchaseAlreadyOwned,
   PurchaseRejected,
   assertPurchaseBelongsToFamily,
   createPlayClient,
-  createServiceAccountTokenProvider,
   type PlayClient,
   type VerifiedPurchase,
 } from "../lib/billing/google.js";
+import { googleKeysThroughExit, playThroughExit } from "../lib/billing/storeExit.js";
+import { createFederatedTokenProvider } from "../lib/billing/googleFederation.js";
 import {
   MalformedNotification,
   createGoogleOidcVerifier,
@@ -51,11 +51,9 @@ import {
 export interface BillingDeps {
   /**
    * The Play client, or `null` for "not configured". Injected by tests; by default built from
-   * `PLAY_PACKAGE_NAME` and the service-account secret named by `PLAY_SERVICE_ACCOUNT_SECRET_NAME`.
+   * `PLAY_PACKAGE_NAME`, `PLAY_WIF_PROVIDER` and `PLAY_SERVICE_ACCOUNT_EMAIL`.
    */
   play?: PlayClient | null;
-  /** Fetch a secret's contents by name. The route supplies it (see `PLAY_SERVICE_ACCOUNT_SECRET_NAME`). */
-  loadSecret?: (name: string) => Promise<string>;
   /** Pub/Sub OIDC verifier. Injected by tests; by default built from the two `PLAY_RTDN_*` names. */
   verifyPushToken?: OidcVerifier;
   /** RTDN dedupe set. Injected by tests; by default Redis (`SET NX`). */
@@ -63,8 +61,6 @@ export interface BillingDeps {
   /** Structured log sink. Injected by tests so "ignored, and logged" is assertable. */
   log?: (event: string, fields?: Record<string, unknown>) => void;
 }
-
-type Log = (event: string, fields?: Record<string, unknown>) => void;
 
 const VerifySchema = z.object({
   purchaseToken: z.string().trim().min(1).max(4096),
@@ -107,74 +103,50 @@ function pushVerifier(opts: BillingDeps): OidcVerifier | null {
   const audience = process.env.PLAY_RTDN_AUDIENCE?.trim();
   const serviceAccountEmail = process.env.PLAY_RTDN_SERVICE_ACCOUNT_EMAIL?.trim();
   if (!audience || !serviceAccountEmail) return null;
-  envVerifier ??= createGoogleOidcVerifier({ audience, serviceAccountEmail });
+  const exit = process.env.OSRA_PUSH_SENDER_URL;
+  envVerifier ??= createGoogleOidcVerifier({ audience, serviceAccountEmail, ...(exit ? { transport: googleKeysThroughExit(exit) } : {}) });
   return envVerifier;
 }
 
 /**
- * The Play client from the environment, or `null` when this deployment has no Play credentials.
- *
- * The service-account JSON is fetched **by name** through [BillingDeps.loadSecret]; without a loader
- * this route cannot talk to Play at all, which is a 503 rather than a guess. No key, path or project id
- * appears here — how the deployment obtains the service account is Workload Identity Federation's
- * problem, and deliberately not something an environment variable carries.
+ * The Play client from the environment, or `null` when this deployment has no Play settings, which is a 503
+ * rather than a guess. None of the three settings is a secret: access comes from this task's own AWS role
+ * (`googleFederation.ts`, #685), and no Google key exists anywhere.
  */
-async function buildEnvPlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
+async function buildEnvPlay(log: Log): Promise<PlayClient | null> {
   const packageName = process.env.PLAY_PACKAGE_NAME?.trim();
-  const secretName = process.env.PLAY_SERVICE_ACCOUNT_SECRET_NAME?.trim();
-  if (!packageName || !secretName) {
-    log("billing.play.not_configured", { missing: [!packageName && "PLAY_PACKAGE_NAME", !secretName && "PLAY_SERVICE_ACCOUNT_SECRET_NAME"].filter(Boolean) });
+  // Production's API has no route to Google and no sign-in there. The package name only says that Play is in use.
+  const exit = process.env.OSRA_PUSH_SENDER_URL;
+  if (exit && packageName) return playThroughExit(exit);
+  const provider = process.env.PLAY_WIF_PROVIDER?.trim();
+  const serviceAccountEmail = process.env.PLAY_SERVICE_ACCOUNT_EMAIL?.trim();
+  if (!packageName || !provider || !serviceAccountEmail) {
+    log("billing.play.not_configured", {
+      missing: [
+        !packageName && "PLAY_PACKAGE_NAME",
+        !provider && "PLAY_WIF_PROVIDER",
+        !serviceAccountEmail && "PLAY_SERVICE_ACCOUNT_EMAIL",
+      ].filter(Boolean),
+    });
     return null;
   }
-  if (!opts.loadSecret) {
-    log("billing.play.no_secret_loader", { secretName });
-    return null;
-  }
-  const serviceAccountJson = await opts.loadSecret(secretName);
-  return createPlayClient({ packageName, getAccessToken: createServiceAccountTokenProvider(serviceAccountJson) });
+  // The task role only: never a key somebody left in the environment.
+  const getAccessToken = createFederatedTokenProvider({ provider, serviceAccountEmail, credentials: fromHttp() });
+  return createPlayClient({ packageName, getAccessToken });
 }
 
-async function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
-  if (opts.play !== undefined) return opts.play;
-  envPlay ??= buildEnvPlay(opts, log).catch((err: unknown) => {
+function resolvePlay(opts: BillingDeps, log: Log): Promise<PlayClient | null> {
+  return opts.play !== undefined ? Promise.resolve(opts.play) : playFromEnv(log);
+}
+
+/** The one Play client of this process, shared with the re-check job (#815). */
+export async function playFromEnv(log: Log): Promise<PlayClient | null> {
+  envPlay ??= buildEnvPlay(log).catch((err: unknown) => {
     // A failed secret fetch is not cached: the next request tries again rather than staying dark.
     envPlay = null;
     throw err;
   });
   return envPlay;
-}
-
-/**
- * Report a verified purchase through the seam, choosing the half its state belongs to.
- *
- * The seam's types make the choice impossible to get wrong: [revokeEntitlement] accepts only the states
- * that end a purchase. Answers the state this purchase was stored with, not the one Play just reported: a
- * refunded, replaced, elapsed or already newer purchase is answered as what it is.
- */
-async function applyPurchase(purchase: VerifiedPurchase, familyId: string, cause: string, at: string, log: Log): Promise<EntitlementState> {
-  const base = {
-    familyId,
-    source: "google_play" as const,
-    productId: purchase.productId,
-    expiresAt: purchase.expiryTime,
-    autoRenews: purchase.autoRenews,
-    storeRef: purchase.storeRef,
-    replacesStoreRef: purchase.linkedStoreRef,
-    effectiveAt: at,
-    cause,
-  };
-  const outcome = isRevoking(purchase.state)
-    ? await revokeEntitlement({ ...base, state: purchase.state })
-    : await grantEntitlement({ ...base, state: purchase.state });
-  if (outcome.replacedAcrossFamilies) log("billing.replaced_across_families", { source: base.source });
-  if (outcome.result === "refunded") {
-    log("billing.refunded_purchase_refused", { familyId, cause });
-  }
-  if (outcome.duplicateOf) {
-    // Karim, 18 December 2026: a double payment is recorded internally only. No refund, no extra notice.
-    log("billing.duplicate_family_plan", { familyId, source: "google_play", other: outcome.duplicateOf });
-  }
-  return outcome.state;
 }
 
 /** One status per typed refusal: 400 forged, 403 another family's, 503 Play's own trouble. */
@@ -195,33 +167,24 @@ function refusal(reply: FastifyReply, log: Log, err: unknown) {
 }
 
 /**
- * When the change took effect: **the server's clock, unless the store's time is earlier.**
- *
- * A delayed push should record when Play acted rather than when we finally heard; a store time ahead of
- * ours is not trusted (clock skew, or a crafted `eventTimeMillis`), so the server's clock wins there.
+ * The signed-in parent's family, or `null` after answering the refusal. The token's `familyId` is a snapshot
+ * from minting time; the Parent row is authoritative, the same rule `requireFamily` applies. A stale claim
+ * must not decide which family a plan is written to.
  */
-function effectiveAt(storeTimeMillis: string | undefined, now: number = Date.now()): string {
-  const storeMs = Number(storeTimeMillis);
-  return new Date(Number.isFinite(storeMs) && storeMs > 0 && storeMs < now ? storeMs : now).toISOString();
-}
-
-/**
- * Acknowledge a purchase Play still shows as unacknowledged, and never fail the request over it: refusing
- * would take away a plan the family has paid for over a retryable fault. Acknowledging tells Play the plan was
- * delivered, so it needs both: Play says the purchase is on now, and it is what gives this family its plan.
- *
- * The push is also the retry path: `/verify` can fail to acknowledge (a Play fault at that moment) and no client
- * is involved afterwards, so the next push — renewal, cancellation, anything — is the only chance to
- * tell Play we delivered the purchase.
- */
-async function acknowledgeIfPending(play: PlayClient, purchase: VerifiedPurchase, applied: EntitlementState, path: "verify" | "rtdn", log: Log): Promise<void> {
-  if (purchase.acknowledgementState !== "pending" || !isGranting(purchase.state) || !isGranting(applied)) return;
-  try {
-    await play.acknowledgeSubscription(purchase.storeRef, purchase.productId);
-    log(`billing.${path}.acknowledged`, { productId: purchase.productId });
-  } catch (err) {
-    log(`billing.${path}.acknowledge_failed`, { productId: purchase.productId, error: (err as Error).message });
+export async function callersFamily(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+  const user = req.user as { sub?: string; familyId?: string };
+  const parent = user.sub
+    ? await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } })
+    : null;
+  if (!parent) {
+    await reply.code(401).send({ error: "unauthorized" });
+    return null;
   }
+  if (user.familyId && user.familyId !== parent.familyId) {
+    await reply.code(403).send({ error: "forbidden" });
+    return null;
+  }
+  return parent.familyId;
 }
 
 export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}): Promise<void> {
@@ -234,14 +197,8 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
     const parsed = VerifySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
 
-    const user = req.user as { sub?: string; familyId?: string };
-    const parent = user.sub
-      ? await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true } })
-      : null;
-    if (!parent) return reply.code(401).send({ error: "unauthorized" });
-    // The token's `familyId` is a snapshot from minting time; the Parent row is authoritative, the same
-    // rule `requireFamily` applies. A stale claim must not decide which family a plan is written to.
-    if (user.familyId && user.familyId !== parent.familyId) return reply.code(403).send({ error: "forbidden" });
+    const familyId = await callersFamily(req, reply);
+    if (!familyId) return reply;
 
     let play: PlayClient | null;
     try {
@@ -256,7 +213,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
     try {
       purchase = await play.verifySubscription(parsed.data.purchaseToken);
       // The account id is the family's stored value (B1), not something this server derives.
-      assertPurchaseBelongsToFamily(await storeAccountIdFor(parent.familyId), purchase);
+      assertPurchaseBelongsToFamily(await storeAccountIdFor(familyId), purchase);
     } catch (err) {
       return refusal(reply, log, err);
     }
@@ -270,10 +227,10 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
 
     let state: EntitlementState;
     try {
-      state = await applyPurchase(purchase, parent.familyId, "verify", new Date().toISOString(), log);
+      state = await applyPurchase("google_play", purchase, familyId, "verify", new Date().toISOString(), log);
     } catch (err) {
       if (err instanceof PurchaseBoundElsewhere) return refusal(reply, log, new PurchaseAlreadyOwned("bound_to_another_family"));
-      log("billing.verify.entitlement_failed", { familyId: parent.familyId, error: (err as Error).message });
+      log("billing.verify.entitlement_failed", { familyId, error: (err as Error).message });
       return reply.code(503).send({ error: "entitlement_unavailable" });
     }
     await acknowledgeIfPending(play, purchase, state, "verify", log);
@@ -334,8 +291,10 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
 
     try {
       // #692: a refund arrives as a voided purchase, not a subscription notification. ADR-0041 D3's rule is
-      // one rule — a revocation, a refund and a chargeback all end access when we learn of it — so this
-      // ends the plan immediately with `refunded`, and it needs no Play call: the store has already told us.
+      // one rule — a revocation, a refund and a chargeback all end access when we learn of it.
+      // Every renewal has its own order under one token, so Play is asked which order is current: only a refund of
+      // that one ends the plan. For an earlier one the family has paid since, and Play's current state counts
+      // (osra-security#230).
       const voided = notification.voidedPurchaseNotification;
       // `productType` 2 is a one-time product: voiding it must not touch a family plan. Only a subscription
       // (1) or an unstated type — which Play only omits on older payloads — can revoke one.
@@ -344,21 +303,39 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
         return reply.code(204).send();
       }
       if (voided && (voided.purchaseToken ?? "") !== "") {
-        const familyId = await refundEntitlement({
-          source: "google_play",
-          productId: voided.productId ?? "",
-          expiresAt: null,
-          autoRenews: false,
-          storeRef: voided.purchaseToken!,
-          effectiveAt: effectiveAt(notification.eventTimeMillis),
-          cause: "voided_purchase",
-        });
-        if (!familyId) {
-          // No family yet, but the refund is remembered, so a later verify cannot grant this purchase.
-          log("billing.rtdn.unknown_refund", { messageId });
-          return reply.code(204).send();
+        const token = voided.purchaseToken!;
+        const refund: GoogleRefund = {
+          storeRef: token,
+          orderHash: voided.orderId ? hashStoreRef(voided.orderId) : null,
+          refundedAt: effectiveAt(notification.eventTimeMillis),
+        };
+        const askedAt = new Date().toISOString();
+        // Google repeats the notice for a while, and the record keeps the refund when it stops.
+        const unanswered = async (reason?: string) => {
+          await keepUnansweredRefund(refund);
+          await seen.release(messageId).catch(() => undefined);
+          log("billing.rtdn.play_unavailable", { messageId, ...(reason ? { reason } : {}) });
+          return reply.code(503).send({ error: "play_unavailable" });
+        };
+        let answer: Parameters<typeof applyGoogleRefund>[1] = null;
+        // Without a family there is no plan to end: the named order is remembered, and nothing needs asking.
+        if (!voided.orderId || (await findFamilyForPurchase("google_play", token))) {
+          const play = await resolvePlay(opts, log);
+          if (!play) return await unanswered();
+          try {
+            answer = { play, purchase: await play.verifySubscription(token), askedAt };
+          } catch (err) {
+            if (err instanceof PlayUnavailable) return await unanswered(err.reason);
+            // Play no longer knows the token, so no later order can be paid: the refund ends it.
+            if (!(err instanceof PurchaseRejected)) throw err;
+            log("billing.rtdn.purchase_rejected", { messageId, reason: err.reason });
+          }
         }
-        log("billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
+        const outcome = await applyGoogleRefund(refund, answer, log);
+        await forgetUnansweredRefund(hashStoreRef(token), refund.orderHash);
+        // Without a family the refund is remembered, so a later verify cannot grant this purchase.
+        if (outcome === "no_family") log("billing.rtdn.unknown_refund", { messageId });
+        else log(outcome === "earlier_order" ? "billing.rtdn.earlier_order_refunded" : "billing.rtdn.refunded", { messageId, orderId: voided.orderId ?? null });
         return reply.code(204).send();
       }
 
@@ -407,7 +384,7 @@ export async function billingRoutes(app: FastifyInstance, opts: BillingDeps = {}
       const { cause, known } = notificationCause(sub.notificationType);
       if (!known) log("billing.rtdn.unknown_type", { messageId, type: sub.notificationType ?? null, cause });
 
-      const applied = await applyPurchase(purchase, familyId, cause, effectiveAt(notification.eventTimeMillis), log);
+      const applied = await applyPurchase("google_play", purchase, familyId, cause, effectiveAt(notification.eventTimeMillis), log);
       await acknowledgeIfPending(play, purchase, applied, "rtdn", log);
       return reply.code(204).send();
     } catch (err) {

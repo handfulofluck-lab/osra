@@ -89,6 +89,21 @@ approved OSRA model is the one answering, and what happens when it stops answeri
     and the AWS endpoints each service needs). The release shows this from the deployed network configuration
     (security-group egress, routes and VPC endpoints), not from code alone. A client-construction test cannot
     prove the whole network policy, so it is not accepted as the only evidence.
+    **Exception for the team's proof only (Ahmed, 23 Dec 2026, #637 7987766708).** The engine meets the
+    rule above: it has no internet route. The API still leaves through the NAT, because push providers publish
+    no fixed addresses. For a proof by the team, with synthetic text only, the VPC resolver answers for the names
+    in `infra/terraform/env/dns_allow_list.tf`, refuses and logs every other name, and refuses all of them if the
+    DNS firewall fails. **During that time a direct connection from the API to an IP address is still open.** The
+    exception ends with the proof, or on 2 January 2027 at 23:59 UAE at the latest: the API then scales to zero
+    and Terraform refuses to start it again. No real family's data may pass before the API's direct route is
+    closed.
+    **What closes it (#637 7988111071).** With `closed_exit` on, the API's and the database task's subnets have no
+    route to the internet. AWS is reached through private endpoints that accept only our own account's identities,
+    and nothing else is reachable except OSRA's own push sender (`services/api/src/egress/sender.ts`). It holds the
+    push keys, so the API holds none. It sends only messages that OSRA builds, to OSRA's own Firebase project and
+    Apple apps. Refused attempts, direct or through the sender, are logged and ring. What remains, and needs a written
+    acceptance in the #637 sign-off: the device token and a UUID as a narrow way out, and the exit's own route to any
+    address on port 443 with the same image as the API (`infra/terraform/README.md`, "The closed exit").
 - Bedrock and `eval/deepseek_scorer.py` stay where ADR-0033 Decision 7 put them: staging and evaluation, on
   synthetic text, for pre-launch development and testing only. Offline synthetic research, such as the approved
   two-pass study, does not authorize a second route in production.

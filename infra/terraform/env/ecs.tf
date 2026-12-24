@@ -23,7 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
-  task_role_arn            = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : local.production_api_task_role_arn
+  task_role_arn            = local.api_task_role_arn
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -85,6 +85,8 @@ resource "aws_ecs_task_definition" "api" {
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        local.ai_engine_api_env,
+        var.closed_exit ? [{ name = "OSRA_PUSH_SENDER_URL", value = "http://${local.exit_host}:${local.exit_port}" }] : [],
         local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
@@ -131,14 +133,10 @@ resource "aws_ecs_task_definition" "api" {
         local.loadtest_env,
         # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
         # check-ins there; unset = phones keep using the main hostname.
+        local.store_billing_env,
         local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
-        var.apns_enabled ? [
-          { name = "APNS_KEY_ID", value = var.apns_key_id },
-          { name = "APNS_TEAM_ID", value = var.apns_team_id },
-          { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
-          { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
-          { name = "APNS_ENV", value = "production" },
-        ] : [],
+        # Behind the closed exit the API needs only to know whether a child iPhone can be woken.
+        var.closed_exit ? [for e in local.apns_env : e if e.name == "APNS_DEVICE_BUNDLE_ID"] : local.apns_env,
       )
 
       # Secrets are injected from Secrets Manager, never baked into the task definition.
@@ -156,12 +154,7 @@ resource "aws_ecs_task_definition" "api" {
         var.environment != "production" ? [
           { name = "SEED_DEMO_PASSWORD", valueFrom = data.terraform_remote_state.base.outputs.demo_password_secret_arn },
         ] : [],
-        var.push_enabled ? [
-          { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
-        ] : [],
-        var.apns_enabled ? [
-          { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
-        ] : [],
+        var.closed_exit ? [] : local.push_secrets,
         # Production's service credential (#714): a `secrets` entry, never `environment`, so the value is in
         # no task definition. try(): a staging base from before this change has no such output.
         var.secrets_out_of_band ? [
@@ -382,6 +375,12 @@ resource "aws_ecs_service" "api" {
     aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
+    aws_ecs_service.ai_engine,
+    aws_ecs_service.exit,
+    aws_vpc_endpoint.ai_engine,
+    aws_vpc_endpoint.ai_engine_s3,
+    aws_vpc_security_group_egress_rule.api_to_exit,
+    aws_vpc_security_group_egress_rule.api_to_s3,
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,

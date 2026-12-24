@@ -24,6 +24,7 @@ import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerifi
 import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
+import { appleBillingRoutes } from "./routes/billingApple.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
@@ -32,6 +33,7 @@ import { startUnconfirmedChildDeletionScheduler } from "./jobs/unconfirmedChildD
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
+import { startBillingRecheckScheduler } from "./jobs/billingRecheck.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
@@ -202,6 +204,7 @@ await app.register(linkPageRoutes);
 // ADR-0041 D2 / #620: Play purchase verification (a parent session) and the Pub/Sub push (its own OIDC
 // token). Both write the plan only through `lib/entitlement.ts`.
 await app.register(billingRoutes, { prefix: "/v1/billing" });
+await app.register(appleBillingRoutes, { prefix: "/v1/billing" });
 
 registerRealtime(app);
 
@@ -219,6 +222,8 @@ startUnconfirmedChildDeletionScheduler();
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
 startMfaResetExpiryScheduler();
+// #815: ask the store again about purchases whose notice got lost. Off until PLAY_/APPLE_RECHECK_ENABLED=true.
+startBillingRecheckScheduler();
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps

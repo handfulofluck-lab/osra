@@ -10,9 +10,10 @@ vi.mock("../src/redis.js", async () => {
 
 import { entitlement, hashStoreRef, setEntitlementStore } from "../src/lib/entitlement.js";
 import { hasEnforcingPlan } from "../src/lib/planGate.js";
-import { normaliseSubscriptionPurchase, type PlayClient } from "../src/lib/billing/google.js";
+import { PlayUnavailable, PurchaseRejected, normaliseSubscriptionPurchase, type PlayClient } from "../src/lib/billing/google.js";
 import { createMemorySeenMessages } from "../src/lib/billing/rtdn.js";
 import { billingRoutes } from "../src/routes/billing.js";
+import { installPurchaseTables, type PurchaseTables, type Row } from "./purchaseTables.js";
 
 /**
  * The store-state rules end to end: the real routes and the real entitlement store over an in-memory
@@ -23,71 +24,32 @@ const FUTURE = new Date(Date.now() + 30 * 86_400_000).toISOString();
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
 const ACCOUNT = "a".repeat(32);
 
-type Row = Record<string, any>;
-let rows: Row[];
-let refunded: Row[];
-let replaced: Row[];
-
-function installTables() {
-  rows = [];
-  refunded = [];
-  replaced = [];
-  const key = (where: Row) => where.source_storeRefHash as { source: string; storeRefHash: string };
-  const byKey = (table: Row[], where: Row) =>
-    table.find((r) => r.source === key(where).source && r.storeRefHash === key(where).storeRefHash) ?? null;
-  const purchase = prismaMock.familyPurchase;
-  purchase.findUnique.mockImplementation(async ({ where }: Row) => {
-    const row = byKey(rows, where);
-    return row ? { ...row } : null;
-  });
-  purchase.findMany.mockImplementation(async ({ where }: Row) => rows.filter((r) => r.familyId === where.familyId));
-  purchase.findFirst.mockImplementation(async ({ where }: Row) =>
-    rows.find((r) => r.familyId === where.familyId && r.source !== where.source.not && where.status.in.includes(r.status)
-      && r.expiresAt > where.expiresAt.gt && !(r.source === where.NOT.source && r.storeRefHash === where.NOT.storeRefHash)) ?? null);
-  purchase.create.mockImplementation(async ({ data }: Row) => { rows.push({ ...data }); return data; });
-  purchase.update.mockImplementation(async ({ where, data }: Row) => Object.assign(byKey(rows, where)!, data));
-  purchase.updateMany.mockImplementation(async ({ where, data }: Row) => {
-    const hit = rows.filter((r) => r.familyId === where.familyId && r.source === where.source
-      && r.storeRefHash === where.storeRefHash && where.status.in.includes(r.status));
-    hit.forEach((r) => Object.assign(r, data));
-    return { count: hit.length };
-  });
-  prismaMock.refundedPurchase.findUnique.mockImplementation(async ({ where }: Row) => byKey(refunded, where));
-  prismaMock.refundedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
-    if (!byKey(refunded, where)) refunded.push(create);
-    return create;
-  });
-  const replacedRow = (where: Row) => replaced.find((r) =>
-    Object.entries(where.source_storeRefHash_familyId as Row).every(([k, v]) => r[k] === v)) ?? null;
-  prismaMock.replacedPurchase.findUnique.mockImplementation(async ({ where }: Row) => replacedRow(where));
-  prismaMock.replacedPurchase.findFirst.mockImplementation(async ({ where }: Row) =>
-    replaced.find((r) => r.source === where.source && r.storeRefHash === where.storeRefHash && r.familyId !== where.familyId.not) ?? null);
-  prismaMock.replacedPurchase.upsert.mockImplementation(async ({ where, create }: Row) => {
-    if (!replacedRow(where)) replaced.push(create);
-    return create;
-  });
-  prismaMock.family.findUnique.mockImplementation(async ({ where }: Row) =>
-    where.id === "fam-1" || where.storeAccountId === ACCOUNT ? { id: "fam-1", storeAccountId: ACCOUNT, timezone: "UTC" } : null);
-}
-
 /** What Play answers per token; a row changes it between calls. */
-let play: Record<string, Row>;
+let play: Record<string, Row | Error>;
 let acknowledged: string[];
+let tables: PurchaseTables;
 let log: ReturnType<typeof vi.fn>;
+
+const items = (latestSuccessfulOrderId?: string, expiryTime = FUTURE) =>
+  [{ productId: PRODUCT, expiryTime, latestSuccessfulOrderId, autoRenewingPlan: { autoRenewEnabled: true } }];
 
 function playSays(token: string, state: string, extra: Row = {}) {
   play[token] = {
     subscriptionState: `SUBSCRIPTION_STATE_${state}`,
     acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
     externalAccountIdentifiers: { obfuscatedExternalAccountId: ACCOUNT },
-    lineItems: [{ productId: PRODUCT, expiryTime: FUTURE, autoRenewingPlan: { autoRenewEnabled: true } }],
+    lineItems: items(`GPA.${token}`),
     ...extra,
   };
 }
 
 async function start() {
   const client: PlayClient = {
-    verifySubscription: async (token) => normaliseSubscriptionPurchase(play[token], token),
+    verifySubscription: async (token) => {
+      const answer = play[token];
+      if (answer instanceof Error) throw answer;
+      return normaliseSubscriptionPurchase(answer, token);
+    },
     acknowledgeSubscription: async (token) => { acknowledged.push(token); },
   };
   const app = await buildApp((a) => billingRoutes(a, {
@@ -108,14 +70,14 @@ async function start() {
   };
 }
 const event = (purchaseToken: string, notificationType = 4) => ({ subscriptionNotification: { purchaseToken, notificationType } });
-const refund = (purchaseToken: string) => ({ voidedPurchaseNotification: { purchaseToken, productType: 1, refundType: 1 } });
-const row = (token: string) => rows.find((r) => r.storeRefHash === hashStoreRef(token));
+const refund = (purchaseToken: string, orderId?: string) => ({ voidedPurchaseNotification: { purchaseToken, orderId, productType: 1, refundType: 1 } });
+const row = (token: string) => tables.rows.find((r) => r.storeRefHash === hashStoreRef(token));
 
 beforeAll(() => { process.env.JWT_SECRET = "test-only-secret"; });
 beforeEach(() => {
   resetPrismaMock();
   setEntitlementStore(null);
-  installTables();
+  tables = installPurchaseTables(ACCOUNT);
   play = {};
   acknowledged = [];
   log = vi.fn();
@@ -216,6 +178,111 @@ describe("a refund is final for its purchase", () => {
     playSays("t2", "ACTIVE");
     await app.verify("t2");
     expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+  });
+});
+
+describe("a Google refund touches only the order it names (osra-security#230)", () => {
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const FIRST = "GPA.1";
+  const SECOND = "GPA.1..0";
+  const THIRD = "GPA.1..1";
+  const paid = async (order?: string) => {
+    const app = await start();
+    playSays("t1", "ACTIVE", { lineItems: items(order) });
+    await app.verify("t1");
+    await later();
+    return app;
+  };
+  const renewed = async (app: Awaited<ReturnType<typeof start>>, order: string) => {
+    playSays("t1", "ACTIVE", { lineItems: items(order) });
+    await later();
+    return app.push(event("t1", 2));
+  };
+
+  it("an earlier month: the running month and the next renewal keep the plan", async () => {
+    const app = await paid(SECOND);
+    expect((await app.push(refund("t1", FIRST))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("the running month: the plan ends and stays off, until a later month is paid", async () => {
+    const app = await paid(SECOND);
+    await app.push(refund("t1", SECOND));
+    await later();
+    await app.push(event("t1", 1));
+    expect((await app.verify("t1")).json()).toMatchObject({ state: "refunded" });
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+    await renewed(app, THIRD);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+  });
+
+  it("the month the row knows, when the notice of the next payment was lost", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", FIRST));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
+    await later();
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("the newest month, when the notice of its payment was lost", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("an earlier month of a subscription that has ended by now: Play's state counts", async () => {
+    const app = await paid(SECOND);
+    playSays("t1", "EXPIRED", { lineItems: items(SECOND, PAST) });
+    await app.push(refund("t1", FIRST));
+    expect(row("t1")!.status).toBe("expired");
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+  });
+
+  it("an order refunded as an earlier one never gives the plan, even if Play names it later", async () => {
+    const app = await paid(FIRST);
+    await app.push(refund("t1", SECOND));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+    await renewed(app, SECOND);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("changes nothing while Play cannot be asked, and is not lost", async () => {
+    const app = await paid(SECOND);
+    play.t1 = new PlayUnavailable("verify_status_500");
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    const [kept] = tables.unanswered;
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(503);
+    expect(tables.unanswered).toEqual([{ ...kept, tries: 2 }]);
+    expect(JSON.stringify(kept)).not.toContain(SECOND);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: "family" });
+    playSays("t1", "ACTIVE", { lineItems: items(SECOND) });
+    expect((await app.push(refund("t1", SECOND))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
+    expect(tables.unanswered).toEqual([]);
+  });
+
+  it.each([
+    ["the notice names no order", SECOND, undefined, undefined],
+    ["Play names no current order", undefined, SECOND, undefined],
+    ["neither names one", undefined, undefined, undefined],
+    ["Play no longer knows the purchase", SECOND, SECOND, new PurchaseRejected("verify_status_410")],
+  ])("ends the plan when %s", async (_name, current, named, error) => {
+    const app = await paid(current);
+    if (error) play.t1 = error;
+    expect((await app.push(refund("t1", named))).statusCode).toBe(204);
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null, status: "ended" });
+  });
+
+  it("a later answer with an earlier end still counts, because Play always answers about now", async () => {
+    const app = await paid(FIRST);
+    playSays("t1", "EXPIRED", { lineItems: items(SECOND, PAST) });
+    await app.push(event("t1", 12));
+    expect(await entitlement("fam-1")).toMatchObject({ plan: null });
   });
 });
 
@@ -392,7 +459,7 @@ describe("one family, more than one purchase", () => {
       playSays("t2", state, { linkedPurchaseToken: "t1" });
       await hear(app, "t2");
       expect(row("t1")!.status).toBe("active");
-      expect(replaced).toEqual([]);
+      expect(tables.replaced).toEqual([]);
       expect(await entitlement("fam-1")).toMatchObject({ plan: "family", status: "active" });
     });
   });
@@ -400,20 +467,20 @@ describe("one family, more than one purchase", () => {
   it("records a double payment across stores once, keeps both, and leaves a free grant out of it", async () => {
     const app = await start();
     const other = { familyId: "fam-1", productId: PRODUCT, status: "active", expiresAt: new Date(FUTURE), autoRenews: true, lastVerifiedAt: new Date(0) };
-    rows.push({ ...other, source: "grant", storeRefHash: "g" });
+    tables.rows.push({ ...other, source: "grant", storeRefHash: "g" });
     playSays("t0", "ACTIVE");
     await app.verify("t0");
     expect(log).not.toHaveBeenCalledWith("billing.duplicate_family_plan", expect.anything());
 
-    rows = rows.filter((r) => r.storeRefHash === "g");
-    rows.push({ ...other, source: "app_store", storeRefHash: "x" });
+    tables.rows = tables.rows.filter((r) => r.storeRefHash === "g");
+    tables.rows.push({ ...other, source: "app_store", storeRefHash: "x" });
     playSays("t1", "ACTIVE");
     await app.verify("t1");
     await new Promise((r) => setTimeout(r, 5));
     await app.verify("t1");
     const events = log.mock.calls.filter(([name]) => name === "billing.duplicate_family_plan");
     expect(events).toEqual([["billing.duplicate_family_plan", { familyId: "fam-1", source: "google_play", other: "app_store" }]]);
-    expect(rows.filter((r) => r.status === "active")).toHaveLength(3);
+    expect(tables.rows.filter((r) => r.status === "active")).toHaveLength(3);
   });
 
   it("logs a replacement across two families without saying whose", async () => {

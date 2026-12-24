@@ -35,8 +35,8 @@ resource "terraform_data" "production_guard" {
       error_message = "production: redis_transit_encryption and redis_failover must be true."
     }
     precondition {
-      condition     = var.nat_gateway_count == 2
-      error_message = "production: nat_gateway_count must be 2."
+      condition     = var.closed_exit || var.nat_gateway_count == 2
+      error_message = "production: nat_gateway_count must be 2, or closed_exit must be true."
     }
     precondition {
       condition     = var.waf_enabled
@@ -73,12 +73,22 @@ resource "terraform_data" "production_guard" {
       error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
+      # Google would have to trust the API's own role, and the API has no route to Google. The exit service gets its
+      # own role and the purchase calls first (#637, #685).
+      condition     = var.play_billing == null || var.closed_exit
+      error_message = "production: play_billing needs closed_exit: only the exit service may sign in to Google Play (#637, #685)."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }
     precondition {
       condition     = local.https_enabled && local.dns_record_enabled
       error_message = "production: base must provide a certificate and a hosted zone (HTTPS only)."
+    }
+    precondition {
+      condition     = !var.api_service_enabled || var.closed_exit || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
+      error_message = "production: the team's proof ended on 2 January 2027 (#637, 7987766708). The API may run again only behind the closed exit, or after a new ruling."
     }
     precondition {
       condition     = startswith(var.region, "eu-")

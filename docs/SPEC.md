@@ -888,12 +888,46 @@ never grants again even if it expires in between or is first seen after its repl
 replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
 first is kept and logged as `billing.duplicate_family_plan`, nothing more.
 
+```
+POST /v1/billing/apple/verify         (owner JWT, verified email)  { signedTransaction }
+  → 200 { state, source: "app_store", productId, expiresAt, autoRenews } | 400 | 403 | 503
+POST /v1/billing/apple/notifications  (App Store Server Notifications V2)  { signedPayload }
+  → 204 applied, repeated or not ours | 400 malformed | 401 not signed by Apple for this app | 503 send again
+```
+
+Play access (#685) uses no Google key: the API signs a `GetCallerIdentity` request with its AWS task role, Google
+checks it with AWS and lets that one role act as one service account, for one hour, for the Play Developer API
+only. A missing setting or a refusal at any step answers 503 and changes no plan.
+
+Every Google renewal has its own order under one purchase token, and a refund notice names the order. The row's
+period is Play's latest successful order. A refund of that order ends the plan and is remembered for that order, so a
+later paid month gives the plan again. For an earlier order the refund is only remembered and Play's current state is
+applied. If Play cannot be asked the plan stays on, the answer is 503 so Google sends the notice
+again, and `unanswered_refunds` keeps the SHA-256 of the purchase and of the order, the refund's time, the first try and the number of
+tries. The hourly re-check asks Play again with doubling gaps, from an hour to a day, inside its 100 an hour. The record
+goes only when the answer is applied. After 24 hours one line an hour, `billing.refund_unanswered`, gives the count and
+rings an alarm, also while the re-check is switched off. When no order can be compared,
+the refund ends the plan. Play names no period start, so between two orders the newer message wins.
+
+App Store messages (#621) prove themselves by Apple's signature, checked with Apple's own library against a
+pinned Apple root, the bundle id and the app id; this needs no Apple credential and no call to
+Apple. Certificate revocation is not checked online. A purchase binds to a family only by `appAccountToken`,
+which is `store_account_id` written as a UUID. Billing retry after store grace is `on_hold`. Apple keeps one
+purchase id for life, so a refund is remembered per paid period: refunding an earlier month leaves a later paid
+month alone, buying again after a refund works, and `REFUND_REVERSED` undoes the refund of its own period only.
+The row names its paid period (`period_ref`, `period_started_at`) apart from `expires_at`, which grace moves past
+the paid end. A message about an earlier period changes nothing; about the same period the store's newest message
+wins, whatever order they arrive in. While a refund holds the plan off, `held_coverage` keeps what the store last said
+about the period apart from the refund, so a reversal gives back that, or its own state if it is newer. A row without a period learns it from its next message. An expired
+transaction sent by the app never ends a purchase already followed; only Apple's notices do. Sandbox purchases
+are refused unless `APPLE_IAP_ALLOW_SANDBOX=true`, which App Review needs, and never share a row with real ones.
+
 `active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The
 warning is emitted per `entitlement()` read past the ceiling, so the metric counts reads, not unique rows;
-once-per-row alerting belongs to #815. `expired` ends eligibility at the earlier of store expiry and the
+a metric counts the rows the re-check below could not resolve. `expired` ends eligibility at the earlier of store expiry and the
 effective verification time; `revoked` and `refunded` end at their effective time. Once `ended_at` exists
 it only ever moves earlier. Among eligible rows,
 latest expiry wins, then latest verification. A null expiry is ineligible and logged without a store
@@ -901,6 +935,18 @@ reference: there is no lifetime plan. When eligibility ends,
 `requirePlan` and the agent rule projection wait until the next family-local 10:00 before refusing
 premium enforcement; the response still reports the store's expiry. A premium route answers exactly
 `402 { error: "plan_required" }`.
+
+**Asking the store again (#815).** With `PLAY_RECHECK_ENABLED=true` the server asks Google, and with
+`APPLE_RECHECK_ENABLED=true` and a key it asks Apple, about a purchase that
+should have renewed, recovered or ended and was not heard of: first after 1 hour, then with doubling gaps up to a
+day, at most 100 purchases an hour. It stops 100 days after the paid time or the store's last news, whichever is
+later, and news starts the gaps again at 1 hour; an answer that repeats what is known is not news. A refund during
+a paid period whose notice was lost is not found this way, because no check is due before the paid time passes. It also asks about a purchase another family's purchase replaced.
+The answer goes through the same rules as a notice, dated from before the question, so a newer notice wins. No
+answer, a refusal, "not found" or a reference that does not open changes nothing and counts as unresolved. For
+this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never logged, returned or used to find a
+row, and it is refused unless its hash equals the row's. Apple's answer counts only through the signed transaction
+and renewal inside it, and only for the purchase asked about. One store being down does not hold up the other.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

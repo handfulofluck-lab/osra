@@ -106,6 +106,16 @@ resource "aws_secretsmanager_secret" "apns_key_p8" {
   recovery_window_in_days = var.secret_recovery_window_days # see database_url above
 }
 
+# App Store In-App Purchase key (#815). Production only, and only the closed exit reads it: it opens live purchases, so
+# it is not in the API's list in iam.tf. The value is written out of band by the machine that holds Apple's file.
+resource "aws_secretsmanager_secret" "apple_iap_key" {
+  count = var.environment == "production" ? 1 : 0
+
+  name                    = "${local.name_prefix}/apple-iap-key"
+  description             = "App Store In-App Purchase key (.p8) for the OSRA production exit service"
+  recovery_window_in_days = var.secret_recovery_window_days # see database_url above
+}
+
 # INTERNAL_HMAC_SECRET (#714 requirement, 14 Nov): the global SERVICE credential the ai-engine signs with
 # (services/api/src/lib/internalAuth.ts). Generated here, fresh, so production can never inherit a value
 # that was ever pasted anywhere; its fingerprint goes into the #637 evidence, never the value. It reaches
