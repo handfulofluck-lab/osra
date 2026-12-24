@@ -769,7 +769,6 @@ model TrainingFeedbackSample {
   childId            String
   familyId           String
   verdict            String
-  messageCipher      String
   app                String
   concernTypes       String[]          @default([])
   modelVersion       String?
@@ -807,6 +806,8 @@ model TrainingBatchRun {
   exportedCount  Int                      @default(0)
   artifactUri    String?
   artifactSha256 String?                  @db.Char(64)
+  /// ADR-0050: when the set's files were deleted, at most 30 days after the run.
+  artifactDeletedAt DateTime?             @db.Timestamptz(3)
   startedAt      DateTime                 @default(now()) @db.Timestamptz(3)
   completedAt    DateTime?                @db.Timestamptz(3)
   samples        TrainingFeedbackSample[]
