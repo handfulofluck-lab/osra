@@ -2449,5 +2449,12 @@
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
   "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
   "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
-  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل."
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
+  "aiLearningTitle": "تعلّم نماذج الذكاء الاصطناعي",
+  "aiLearningOn": "مفعّل. يمكنك تغيير ذلك في أي وقت.",
+  "aiLearningOff": "اختياري. غير مفعّل.",
+  "aiLearningPending": "بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.",
+  "aiLearningTickFirst": "للموافقة، ضع علامة في المربّع أولًا.",
+  "aiLearningSaved": "تم حفظ اختيارك.",
+  "aiLearningUnavailable": "هذا غير متاح لحسابك."
 }

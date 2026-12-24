@@ -220,11 +220,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
             // #1371: with an approved Approval 1 pack the screen renders that instead - and only when
             // the server serves the whole block. A copy with neither is not something a parent can
             // accept.
-            // F1 (#1305) is withheld, not merely off: the server refuses a saved
-            // `ai_improvement` grant at sign-up (`consent_purpose_not_offered`) because no build has
-            // shown approved wording yet, so rendering the box would offer a consent that fails
-            // account creation. The box and its gate come back with the server half (#1322) and the
-            // lawyer-approved text; the pure gate keeps its tests meanwhile.
+            // AI model learning is never asked here: it has its own screen after this one (#1373).
             if (approval1 == null && purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.

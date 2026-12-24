@@ -3963,5 +3963,12 @@
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "aiLearningTitle": "Apprentissage des modèles d’IA",
+  "aiLearningOn": "Activé. Vous pouvez changer cela à tout moment.",
+  "aiLearningOff": "Facultatif. Désactivé.",
+  "aiLearningPending": "En attente d’une vérification. Désactivé d’ici là.",
+  "aiLearningTickFirst": "Pour donner votre accord, cochez d’abord la case.",
+  "aiLearningSaved": "Votre choix est enregistré.",
+  "aiLearningUnavailable": "Cette option n’est pas disponible pour votre compte."
 }

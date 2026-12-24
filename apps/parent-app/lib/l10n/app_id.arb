@@ -1839,5 +1839,12 @@
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "aiLearningTitle": "Pembelajaran model AI",
+  "aiLearningOn": "Aktif. Anda dapat mengubahnya kapan saja.",
+  "aiLearningOff": "Opsional. Nonaktif.",
+  "aiLearningPending": "Menunggu pemeriksaan lanjutan. Nonaktif sampai saat itu.",
+  "aiLearningTickFirst": "Untuk menyetujui, centang kotaknya terlebih dahulu.",
+  "aiLearningSaved": "Pilihan Anda telah disimpan.",
+  "aiLearningUnavailable": "Ini tidak tersedia untuk akun Anda."
 }

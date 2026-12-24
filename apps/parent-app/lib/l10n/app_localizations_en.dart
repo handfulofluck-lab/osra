@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3893,7 +3894,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4306,7 +4310,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -6749,4 +6756,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA is no longer available for this child.';
+
+  @override
+  String get aiLearningTitle => 'AI Model Learning';
+
+  @override
+  String get aiLearningOn => 'On. You can change this at any time.';
+
+  @override
+  String get aiLearningOff => 'Optional. Off.';
+
+  @override
+  String get aiLearningPending =>
+      'Waiting for a further check. Off until then.';
+
+  @override
+  String get aiLearningTickFirst => 'To consent, tick the box first.';
+
+  @override
+  String get aiLearningSaved => 'Your choice is saved.';
+
+  @override
+  String get aiLearningUnavailable => 'This isn\'t available for your account.';
 }

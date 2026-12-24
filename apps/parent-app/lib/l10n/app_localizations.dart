@@ -68,7 +68,7 @@ import 'app_localizations_ur.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -91,11 +91,11 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -105,7 +105,7 @@ abstract class AppLocalizations {
     Locale('id'),
     Locale('ms'),
     Locale('tr'),
-    Locale('ur')
+    Locale('ur'),
   ];
 
   /// No description provided for @appName.
@@ -6407,7 +6407,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} restarted {when} and was back {minutes, plural, =0{in less than a minute} =1{after 1 minute} other{after {minutes} minutes}}.'**
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes);
+    String device,
+    String when,
+    int minutes,
+  );
 
   /// No description provided for @alertDeviceRestartedBodyHours.
   ///
@@ -6924,7 +6927,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{actor} kept {app} blocked{timeSuffix}'**
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix);
+    String actor,
+    String app,
+    String timeSuffix,
+  );
 
   /// No description provided for @accessRequestAllowedByYou.
   ///
@@ -10765,6 +10771,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// Row in Settings, Privacy, and the title of its screen (#1373). The signed notice calls this place AI Model Learning.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Model Learning'**
+  String get aiLearningTitle;
+
+  /// State under the row: the parent consented.
+  ///
+  /// In en, this message translates to:
+  /// **'On. You can change this at any time.'**
+  String get aiLearningOn;
+
+  /// State under the row: no consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Off.'**
+  String get aiLearningOff;
+
+  /// State under the row: the parent consented, but a further check is open, so nothing is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a further check. Off until then.'**
+  String get aiLearningPending;
+
+  /// Shown when the parent taps the consent button without the box.
+  ///
+  /// In en, this message translates to:
+  /// **'To consent, tick the box first.'**
+  String get aiLearningTickFirst;
+
+  /// Short confirmation after either choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your choice is saved.'**
+  String get aiLearningSaved;
+
+  /// The screen was opened, but the server does not offer it.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available for your account.'**
+  String get aiLearningUnavailable;
 }
 
 class _AppLocalizationsDelegate
@@ -10778,14 +10826,14 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) => <String>[
-        'ar',
-        'en',
-        'fr',
-        'id',
-        'ms',
-        'tr',
-        'ur'
-      ].contains(locale.languageCode);
+    'ar',
+    'en',
+    'fr',
+    'id',
+    'ms',
+    'tr',
+    'ur',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -10811,8 +10859,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

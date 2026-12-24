@@ -1839,5 +1839,12 @@
   "setupMonitoringInAppSearchLoading": "Menyemak tetapan semasa…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuatkan tetapan carian semasa.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "aiLearningTitle": "Pembelajaran model AI",
+  "aiLearningOn": "Hidup. Anda boleh mengubahnya pada bila-bila masa.",
+  "aiLearningOff": "Pilihan. Dimatikan.",
+  "aiLearningPending": "Menunggu semakan lanjut. Dimatikan sehingga itu.",
+  "aiLearningTickFirst": "Untuk bersetuju, tandakan kotak dahulu.",
+  "aiLearningSaved": "Pilihan anda telah disimpan.",
+  "aiLearningUnavailable": "Ini tidak tersedia untuk akaun anda."
 }

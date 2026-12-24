@@ -1888,5 +1888,12 @@
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
   "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
-  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔"
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔",
+  "aiLearningTitle": "اے آئی ماڈل کی تربیت",
+  "aiLearningOn": "آن ہے۔ آپ اسے کسی بھی وقت بدل سکتے ہیں۔",
+  "aiLearningOff": "اختیاری۔ بند ہے۔",
+  "aiLearningPending": "مزید جانچ کا انتظار ہے۔ تب تک بند ہے۔",
+  "aiLearningTickFirst": "رضامندی کے لیے پہلے خانے پر نشان لگائیں۔",
+  "aiLearningSaved": "آپ کا انتخاب محفوظ ہو گیا۔",
+  "aiLearningUnavailable": "یہ آپ کے اکاؤنٹ کے لیے دستیاب نہیں ہے۔"
 }

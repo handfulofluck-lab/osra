@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4101,7 +4102,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4554,7 +4558,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -7093,4 +7100,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String get aiLearningTitle => 'تعلّم نماذج الذكاء الاصطناعي';
+
+  @override
+  String get aiLearningOn => 'مفعّل. يمكنك تغيير ذلك في أي وقت.';
+
+  @override
+  String get aiLearningOff => 'اختياري. غير مفعّل.';
+
+  @override
+  String get aiLearningPending =>
+      'بانتظار تحقّق إضافي. غير مفعّل حتى ذلك الحين.';
+
+  @override
+  String get aiLearningTickFirst => 'للموافقة، ضع علامة في المربّع أولًا.';
+
+  @override
+  String get aiLearningSaved => 'تم حفظ اختيارك.';
+
+  @override
+  String get aiLearningUnavailable => 'هذا غير متاح لحسابك.';
 }

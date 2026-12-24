@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
@@ -11,6 +12,25 @@ import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../children/phone_setup_section.dart';
+import '../settings/ai_learning_screen.dart';
+
+/// Ends the setup and opens the dashboard. The optional AI model learning question then comes on top, once per parent on
+/// this phone, also when they leave it without a choice (#1373; signed pack, Schedule 3.2 step 7). No answer yet from
+/// the server means no question: the setup never waits for it.
+Future<void> _finishSetup(BuildContext context, ProviderContainer container, String locale) async {
+  final ask = container.exists(aiLearningProvider(locale)) &&
+      (container.read(aiLearningProvider(locale)).valueOrNull?.shouldAsk ?? false);
+  final parentId = container.read(familyProvider).valueOrNull?.parent.id;
+  final router = GoRouter.of(context);
+  container.read(onboardingProvider.notifier).completeSetup();
+  router.go('/');
+  if (!ask || parentId == null) return;
+  final prefs = await SharedPreferences.getInstance();
+  final key = 'aiLearningAsked:$parentId';
+  if (prefs.getBool(key) ?? false) return;
+  await prefs.setBool(key, true);
+  router.push('$aiLearningRoute?from=setup');
+}
 
 /// Final wizard step. It completes only for the child being onboarded and only
 /// after the phone explicitly confirms every required grant. Other devices and
@@ -73,6 +93,8 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final onboarding = ref.watch(onboardingProvider);
+    // Read ahead, so the answer is there when the parent finishes.
+    ref.watch(aiLearningProvider(aiLearningLocale(context)));
     final tokens = context.tokens;
     void backFromDone() {
       if (onboarding.pairingPending) {
@@ -191,12 +213,10 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                           const SizedBox(height: AppSpace.sm),
                           FilledButton(
                             key: const ValueKey('onboardingFinish'),
-                            onPressed: () {
-                              ref
-                                  .read(onboardingProvider.notifier)
-                                  .completeSetup();
-                              context.go('/');
-                            },
+                            onPressed: () => _finishSetup(
+                                context,
+                                ProviderScope.containerOf(context),
+                                aiLearningLocale(context)),
                             child: Text(complete
                                 ? l10n.familyDone
                                 : l10n.onboardingGoToDashboard),
@@ -350,11 +370,8 @@ class _PendingBody extends StatelessWidget {
             const SizedBox(height: AppSpace.xl),
             FilledButton(
               key: const ValueKey('onboardingFinish'),
-              onPressed: () {
-                final container = ProviderScope.containerOf(context);
-                container.read(onboardingProvider.notifier).completeSetup();
-                context.go('/');
-              },
+              onPressed: () =>
+                  _finishSetup(context, ProviderScope.containerOf(context), aiLearningLocale(context)),
               child: Text(button),
             ),
           ],
