@@ -512,45 +512,12 @@ void _revealSelectedSegment(
 /// 7/14/30 window control shown on a fallback or error after Insights has
 /// already succeeded in this visit (#1932). Mirrors `_InsightsWindowSelector`
 /// with a full localized duration announced for each compact segment.
-class _FallbackWindowSelector extends StatefulWidget {
+class _FallbackWindowSelector extends StatelessWidget {
+  static const _windows = [7, 14, 30];
   final int days;
   final ValueChanged<int> onChanged;
 
   const _FallbackWindowSelector({required this.days, required this.onChanged});
-
-  @override
-  State<_FallbackWindowSelector> createState() =>
-      _FallbackWindowSelectorState();
-}
-
-class _FallbackWindowSelectorState extends State<_FallbackWindowSelector> {
-  static const _windows = [7, 14, 30];
-  final _scrollController = ScrollController();
-  final _scrollKey = GlobalKey();
-  final Map<int, GlobalKey> _keys = {
-    for (final d in _windows) d: GlobalKey(),
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _reveal();
-  }
-
-  @override
-  void didUpdateWidget(covariant _FallbackWindowSelector oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.days != widget.days) _reveal();
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _reveal() =>
-      _revealSelectedSegment(_scrollController, _scrollKey, _keys[widget.days]);
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +532,7 @@ class _FallbackWindowSelectorState extends State<_FallbackWindowSelector> {
         width: double.infinity,
         child: CupertinoSlidingSegmentedControl<int>(
           key: const ValueKey('reportsWindowControlIos'),
-          groupValue: widget.days,
+          groupValue: days,
           children: {
             for (final d in _windows)
               d: Padding(
@@ -577,27 +544,34 @@ class _FallbackWindowSelectorState extends State<_FallbackWindowSelector> {
               ),
           },
           onValueChanged: (v) {
-            if (v != null) widget.onChanged(v);
+            if (v != null) onChanged(v);
           },
         ),
       );
     }
-    return SingleChildScrollView(
-      key: _scrollKey,
-      controller: _scrollController,
-      scrollDirection: Axis.horizontal,
-      child: SegmentedButton<int>(
+    return SegmentsOrWrap(
+      labels: [for (final d in _windows) l10n.daysShort(d)],
+      wrapped: Wrap(
+        key: const ValueKey('reportsWindowControl'),
+        spacing: AppSpace.sm,
+        children: [
+          for (final d in _windows)
+            ChoiceChip(
+              label: label(d),
+              showCheckmark: false,
+              selected: days == d,
+              onSelected: (_) => onChanged(d),
+            ),
+        ],
+      ),
+      segmented: SegmentedButton<int>(
         key: const ValueKey('reportsWindowControl'),
         showSelectedIcon: false,
         segments: [
-          for (final d in _windows)
-            ButtonSegment(
-              value: d,
-              label: KeyedSubtree(key: _keys[d], child: label(d)),
-            ),
+          for (final d in _windows) ButtonSegment(value: d, label: label(d)),
         ],
-        selected: {widget.days},
-        onSelectionChanged: (s) => widget.onChanged(s.first),
+        selected: {days},
+        onSelectionChanged: (s) => onChanged(s.first),
       ),
     );
   }

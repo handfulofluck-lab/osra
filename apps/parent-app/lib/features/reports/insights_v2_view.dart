@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import 'insights_sections.dart';
@@ -535,15 +536,27 @@ class _InsightsWindowSelector extends StatelessWidget {
         ),
       );
     }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SegmentedButton<int>(
+    return SegmentsOrWrap(
+      labels: [for (final d in const [7, 14, 30]) l10n.daysShort(d)],
+      wrapped: Wrap(
+        key: const ValueKey('insightsWindowControl'),
+        spacing: AppSpace.sm,
+        children: [
+          for (final d in const [7, 14, 30])
+            ChoiceChip(
+              label: label(d),
+              showCheckmark: false,
+              selected: days == d,
+              onSelected: (_) => onChanged(d),
+            ),
+        ],
+      ),
+      segmented: SegmentedButton<int>(
         key: const ValueKey('insightsWindowControl'),
         showSelectedIcon: false,
         segments: [
-          ButtonSegment(value: 7, label: label(7)),
-          ButtonSegment(value: 14, label: label(14)),
-          ButtonSegment(value: 30, label: label(30)),
+          for (final d in const [7, 14, 30])
+            ButtonSegment(value: d, label: label(d)),
         ],
         selected: {days},
         onSelectionChanged: (s) => onChanged(s.first),

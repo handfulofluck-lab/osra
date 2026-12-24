@@ -13,6 +13,7 @@ import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/l10n/app_localizations_ur.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'day_choice.dart';
 import 'fake_api_client.dart';
 
 /// #1058 headline window accessibility: the recorded-time headline must expose
@@ -199,8 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(target);
     await tester.pumpAndSettle();
-    final segmented = tester.widget<SegmentedButton<int>>(control);
-    expect(segmented.selected, {days},
+    expect(chosenDays(tester, control), {days},
         reason: 'existing chip must stay selected for $days');
   }
 

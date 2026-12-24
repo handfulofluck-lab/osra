@@ -9,6 +9,45 @@ import '../theme/app_tokens.dart';
 bool isTightForWords(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
+/// Shows [segmented], or [wrapped] when the choices with these [labels] don't fit side by side: a row that
+/// has to be pushed sideways hides a choice without saying so.
+class SegmentsOrWrap extends StatelessWidget {
+  const SegmentsOrWrap({super.key, required this.labels, required this.segmented, required this.wrapped});
+
+  final List<String> labels;
+  final Widget segmented;
+  final Widget wrapped;
+
+  /// The space beside a label: the button's own side padding and its border.
+  static const _beside = 2 * 12.0 + 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    var widest = 0.0;
+    for (final label in labels) {
+      painter
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    // Every segment is as wide as the widest one.
+    final needed = labels.length * (widest + _beside);
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: needed <= constraints.maxWidth ? segmented : wrapped,
+      ),
+    );
+  }
+}
+
 /// Formats a device's platform and optional OS version into a clean,
 /// human-readable label (for example `Android 14` or `iOS 17.4`).
 /// The version belongs to the system, so it is "iOS"; without one the device is an "iPhone".

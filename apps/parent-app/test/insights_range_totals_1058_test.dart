@@ -13,6 +13,7 @@ import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'day_choice.dart';
 import 'fake_api_client.dart';
 
 /// Test-only regression for #1058 returned totals across 7 -> 14 -> 30 -> 7 on
@@ -257,8 +258,7 @@ void main() {
           tester.widget<CupertinoSlidingSegmentedControl<int>>(selFinder);
       expect(ctrl.groupValue, days);
     } else {
-      final ctrl = tester.widget<SegmentedButton<int>>(selFinder);
-      expect(ctrl.selected, {days});
+      expect(chosenDays(tester, selFinder), {days});
     }
     final chipSem = find.descendant(
       of: selFinder,
