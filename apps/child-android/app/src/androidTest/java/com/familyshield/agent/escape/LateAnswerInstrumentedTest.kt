@@ -3,18 +3,23 @@ package com.familyshield.agent.escape
 import android.app.Application
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.familyshield.agent.commands.CommandPoller
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.db.AgentStateEntity
 import com.familyshield.agent.data.db.UsageEventEntity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.network.DeviceUnlinker
+import com.familyshield.agent.network.UnlinkPolicy
+import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.telemetry.UsageReporter
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import retrofit2.Response
 
 /**
  * The phone asks, is paired again, and only then gets the answer. That answer belongs to the earlier pairing and must
@@ -202,6 +209,56 @@ class LateAnswerInstrumentedTest {
 
     @Test
     fun aLateLockToTheServicesPoll() = aLateLockChangesNothingAndACurrentOneCounts { pollInTheService() }
+
+    /**
+     * The old pairing's removal is confirmed, and the phone is paired again before it runs. The new pairing and its
+     * removal protection stay, and only two answers of its own remove it.
+     */
+    @Test
+    fun aNewPairingBetweenTheConfirmationAndTheRemovalStays() {
+        allowAdmin()
+        val settings = entry.agentSettings()
+        val poller = entry.commandPoller()
+        val unlinker = entry.deviceUnlinker()
+        val policyField = CommandPoller::class.java.getDeclaredField("unlinkPolicy").apply { isAccessible = true }
+        val unlinkedField = DeviceUnlinker::class.java.getDeclaredField("unlinked").apply { isAccessible = true }
+        val before = policyField.get(poller)
+        var pairing: Thread? = null
+        val policy = UnlinkPolicy(confirmAfterMs = 0L, persist = { first ->
+            // Runs while the confirming answer takes effect, so the new pairing is the next in line.
+            if (first == null && pairing == null) {
+                pairing = thread { pair("test-device-late-2") }
+                Thread.sleep(1_000L)
+            }
+        })
+
+        fun confirmedRemoval() = runBlocking {
+            assertFalse("one answer is not enough", policy.onDeviceRevoked(System.currentTimeMillis()))
+            val revoked = Response.error<List<DeviceCommandDto>>(
+                401,
+                """{"error":"device_revoked"}""".toResponseBody(),
+            )
+            poller.onPollAnswer(revoked, settings.pairingGenerationSync())
+        }
+
+        try {
+            policyField.set(poller, policy)
+            server.silent = true
+            confirmedRemoval()
+            checkNotNull(pairing).join(10_000L)
+            assertEquals("the new pairing stays", "test-device-late-2", runBlocking { settings.deviceId() })
+            assertFalse("no removal is left to finish", runBlocking { settings.unlinkPending() })
+            assertFalse("removal protection stays on", waitUntil(3_000L) { !adminOn })
+
+            confirmedRemoval()
+            assertNull("its own two answers remove it", runBlocking { settings.deviceId() })
+            assertTrue("and removal protection goes", waitUntil(10_000L) { !adminOn })
+        } finally {
+            policyField.set(poller, before)
+            unlinkedField.setBoolean(unlinker, false)
+            runBlocking { settings.setUnlinkPending(false) }
+        }
+    }
 
     /**
      * The end was stored and the app died before it stored anything else. After the parent's new yes, screen time from

@@ -2,14 +2,20 @@ package com.familyshield.agent.data
 
 import com.familyshield.agent.enforcement.PackageFacts
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.network.DeviceUnlinker
+import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.security.DeviceAdminManager
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +103,48 @@ class LateAnswerTest {
         )
         Mockito.clearInvocations(settings)
         assertEquals(emptyList<String>(), rulesRead(pairedAgain = true) { RuleSetDto(rulesVersion = 7) })
+    }
+
+    /** What a removal did, in order. A new pairing starts while the old one is being cleared. */
+    private fun removal(asked: String): Pair<Boolean, List<String>> = runBlocking {
+        val done = mutableListOf<String>()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val admin = Mockito.mock(DeviceAdminManager::class.java)
+        val scope = this
+        Mockito.`when`(settings.clearPairingHeld()).thenAnswer {
+            done += "pairing"
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { PairingGeneration.changes.withLock { done += "new pairing" } }
+            Unit
+        }
+        Mockito.`when`(rules.forgetRules()).thenAnswer { done += "rules" }
+        Mockito.`when`(admin.removeAdmin(false)).thenAnswer {
+            done += "admin"
+            null
+        }
+        DeviceUnlinker(Mockito.mock(android.content.Context::class.java), settings, rules, admin).unlink(asked) to done
+    }
+
+    /** Mutant: take the lock for clearing the pairing only. */
+    @Test
+    fun `a new pairing waits for the last step of a removal`() {
+        assertEquals(true to listOf("pairing", "rules", "admin", "new pairing"), removal("pairing-1"))
+    }
+
+    @Test
+    fun `a removal of an earlier pairing touches nothing`() {
+        generation.set("pairing-2")
+        assertEquals(false to emptyList<String>(), removal("pairing-1"))
+    }
+
+    @Test
+    fun `a new pairing needs two answers of its own`() {
+        val policy = UnlinkPolicy(confirmAfterMs = 60_000L)
+        assertFalse(policy.onDeviceRevoked(1_000L))
+        assertTrue(policy.onDeviceRevoked(61_000L))
+        policy.onPairedAgain()
+        assertFalse(policy.isUnlinked())
+        assertFalse(policy.onDeviceRevoked(62_000L))
+        assertTrue(policy.onDeviceRevoked(122_000L))
     }
 
     /** Mutant: read the pairing after the answer, and every answer looks current. */

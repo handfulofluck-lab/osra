@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.whilePairedAs
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.services.LocationService
@@ -113,8 +114,19 @@ class DeviceUnlinker @Inject constructor(
     var unlinked: Boolean = false
         private set
 
-    suspend fun unlink() {
-        if (unlinked) return
+    /**
+     * Removes the pairing that the server's answer was [asked] with. If the phone was paired again since, nothing is
+     * touched and the result is false. A pairing that is saved meanwhile waits until the last step is done, so no step
+     * reaches it. The wait for the lock can't be cancelled either: whoever started an unlink, it finishes.
+     */
+    suspend fun unlink(asked: String?): Boolean = withContext(NonCancellable) {
+        unlinked || settings.whilePairedAs(asked) {
+            unlinkHeld()
+            true
+        } ?: false
+    }
+
+    private suspend fun unlinkHeld() {
         runUnlinkSteps(
             steps = buildUnlinkSteps(
                 stopVpn = { FilterVpnService.stop(context) },
@@ -127,7 +139,7 @@ class DeviceUnlinker @Inject constructor(
                     com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 },
                 stopLocation = { LocationService.stop(context) },
-                clearPairing = { settings.clearPairing() },
+                clearPairing = { settings.clearPairingHeld() },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
                 notify = { UnlinkedNotice.show(context) },

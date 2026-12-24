@@ -68,6 +68,13 @@ class UnlinkPolicy(
         persist(null)
     }
 
+    /** The phone was paired again before the confirmed unlink ran: the new pairing needs two answers of its own. */
+    fun onPairedAgain() {
+        unlinked = false
+        firstRevokedAtMs = null
+        persist(null)
+    }
+
     /** True once the unlink is confirmed: nothing may enforce, and no further poll is made. */
     fun isUnlinked(): Boolean = unlinked
 

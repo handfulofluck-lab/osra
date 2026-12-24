@@ -418,7 +418,10 @@ class AgentSettings @Inject constructor(
     }
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
-    suspend fun clearPairing(): Unit = PairingGeneration.changes.withLock {
+    suspend fun clearPairing(): Unit = PairingGeneration.changes.withLock { clearPairingHeld() }
+
+    /** [clearPairing] for a caller that already holds [PairingGeneration.changes]. */
+    internal suspend fun clearPairingHeld() {
         // #1647 follow-up (osra-security#139): run idempotent enrolment cleanup BEFORE removing
         // the durable pairing identifiers (`KEY_DEVICE_ID` / `SECURE_DEVICE_TOKEN`) so an
         // interruption mid-cleanup leaves no orphaned enrolment state after credentials vanish.

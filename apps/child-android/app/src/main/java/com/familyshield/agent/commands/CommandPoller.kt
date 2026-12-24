@@ -146,7 +146,7 @@ class CommandPoller @Inject constructor(
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         val confirmed = settings.whilePairedAs(asked) { unlinkPolicy.onDeviceRevoked(System.currentTimeMillis()) } ?: return true
         if (confirmed) {
-            unlinker.unlink()
+            if (!unlinker.unlink(asked)) unlinkPolicy.onPairedAgain()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second
