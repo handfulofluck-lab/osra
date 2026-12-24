@@ -258,6 +258,7 @@ jobs:
             echo '| osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
             echo '| osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
           } >> "$GITHUB_STEP_SUMMARY"
+          sha256sum app/build/outputs/apk/*/debug/osra-child-*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: child-android-apks
