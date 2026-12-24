@@ -7,9 +7,12 @@ public struct MenuText {
 
     private let bundle: Bundle
     public let language: String
+    private let hours: Locale.HourCycle
 
     /// The Mac's language, or a given one for the tests and the Bureaus' pictures.
-    public init(language: String? = nil) {
+    /// `hours`: the Mac's own 12 or 24-hour clock.
+    public init(language: String? = nil, hours: Locale.HourCycle = Locale.autoupdatingCurrent.hourCycle) {
+        self.hours = hours
         let chosen = language ?? Bundle.module.preferredLocalizations.first ?? "en"
         self.language = chosen
         bundle = Bundle.module.path(forResource: chosen, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .module
@@ -29,12 +32,37 @@ public struct MenuText {
         switch notice.reason {
         case .open: return ""
         case .locked: return line("lock_locked_title") ?? ""
-        case .bedtime: return String(format: line("block_window_line") ?? "", line("block_window_bedtime") ?? "", notice.until)
+        case .bedtime:
+            return line("bedtime_title")
+                ?? String(format: line("block_window_line") ?? "", line("block_window_bedtime") ?? "", clock(notice.until))
         }
     }
 
     func detail(_ notice: ScreenNotice) -> String? {
-        notice.reason == .locked ? line("lock_locked_body") : nil
+        switch notice.reason {
+        case .open: return nil
+        case .locked: return line("lock_locked_body")
+        case .bedtime: return line("bedtime_body").map { String(format: $0, clock(notice.until)) }
+        }
+    }
+
+    /// "07:00" from the rules as this Mac's clock shows it, always with the digits 0 to 9.
+    func clock(_ time: String) -> String {
+        // A 24-hour clock keeps the rules' own "07:00".
+        if hours == .zeroToTwentyThree || hours == .oneToTwentyFour { return time }
+        let reader = DateFormatter()
+        reader.locale = Locale(identifier: "en_US_POSIX")
+        reader.timeZone = .gmt
+        reader.dateFormat = "HH:mm"
+        guard let date = reader.date(from: time) else { return time }
+        var parts = Locale.Components(identifier: language)
+        parts.hourCycle = hours
+        parts.numberingSystem = Locale.NumberingSystem("latn")
+        let writer = DateFormatter()
+        writer.locale = Locale(components: parts)
+        writer.timeZone = .gmt
+        writer.setLocalizedDateFormatFromTemplate("jmm")
+        return writer.string(from: date)
     }
 
     func title(_ status: SosStatus) -> String {

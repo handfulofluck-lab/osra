@@ -89,22 +89,25 @@ struct LockPanel: View {
     let act: (SosModel.Question) -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             Image(systemName: notice.reason == .bedtime ? "moon.fill" : "lock.fill")
                 .font(.system(size: 44))
                 .accessibilityHidden(true) // the title says it
             Text(text.title(notice))
-                .font(.largeTitle.bold())
+                .font(.system(size: 40, weight: .bold))
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let detail = text.detail(notice) {
-                Text(detail).font(.title2)
+                Text(detail)
+                    .font(.system(size: 22))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            SosPanel(status: status, wasCancelled: wasCancelled, text: text, act: act)
-                .padding(.top, 48)
+            SosPanel(status: status, wasCancelled: wasCancelled, text: text, scale: 1.5, act: act)
+                .padding(.top, 24)
         }
         .foregroundStyle(.white)
         .multilineTextAlignment(.center)
-        .frame(maxWidth: 720)
+        .frame(maxWidth: 900)
         .padding(48)
         .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
     }

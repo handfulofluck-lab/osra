@@ -21,3 +21,6 @@
 "lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
+/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
+"bedtime_title" = "";
+"bedtime_body" = "";

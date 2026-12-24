@@ -72,13 +72,38 @@ final class ScreenModelTests: XCTestCase {
     // Mutant: a missing word, or a bedtime without its end, in one of the languages.
     func testEveryLanguageSaysWhyTheScreenIsCovered() {
         for language in MenuText.languages {
-            let text = MenuText(language: language)
+            let text = MenuText(language: language, hours: .zeroToTwentyThree)
             let locked = text.title(ScreenNotice(.locked))
             XCTAssertFalse(locked.isEmpty || locked.contains("_"), language)
             XCTAssertNotNil(text.detail(ScreenNotice(.locked)), language)
             let bedtime = text.title(ScreenNotice(.bedtime, until: "07:00"))
-            XCTAssertTrue(bedtime.contains("07:00"), "\(language): \(bedtime)")
-            XCTAssertFalse(bedtime.contains("%"), "\(language): \(bedtime)")
+            XCTAssertFalse(bedtime.isEmpty, language)
+            let all = bedtime + (text.detail(ScreenNotice(.bedtime, until: "07:00")) ?? "")
+            XCTAssertTrue(all.contains("07:00"), "\(language): \(all)")
+            XCTAssertFalse(all.contains("%"), "\(language): \(all)")
+        }
+    }
+
+    // Mutant: a 24-hour time on a Mac with a 12-hour clock, or Arabic digits.
+    func testTheTimeFollowsTheMacsClock() {
+        for language in MenuText.languages {
+            XCTAssertEqual(MenuText(language: language, hours: .zeroToTwentyThree).clock("19:30"), "19:30", language)
+            let twelve = MenuText(language: language, hours: .oneToTwelve).clock("19:30")
+            XCTAssertTrue(twelve.contains("7:30") && !twelve.contains("19"), "\(language): \(twelve)")
+            XCTAssertNotEqual(twelve, MenuText(language: language, hours: .oneToTwelve).clock("07:30"), language)
+        }
+    }
+
+    // Mutant: a lock screen that is taller than a small display, so the SOS or its advice is cut off.
+    func testEveryStateFitsASmallDisplay() {
+        for language in MenuText.languages {
+            for phase in SosStatus.Phase.allCases {
+                let panel = LockPanel(notice: ScreenNotice(.locked), status: SosStatus(phase, secondsLeft: 5),
+                                      wasCancelled: false, text: MenuText(language: language)) { _ in }
+                    .frame(width: 1280)
+                let height = NSHostingView(rootView: panel).fittingSize.height
+                XCTAssertLessThanOrEqual(height, 800, "\(language) \(phase)")
+            }
         }
     }
 
@@ -87,8 +112,10 @@ final class ScreenModelTests: XCTestCase {
         let folder = ProcessInfo.processInfo.environment["OSRA_MENU_PICTURES"].map { URL(fileURLWithPath: $0) }
         if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for language in MenuText.languages {
-            for notice in [ScreenNotice(.locked), ScreenNotice(.bedtime, until: "07:00")] {
-                let panel = LockPanel(notice: notice, status: .idle, wasCancelled: false,
+            for (name, notice, status) in [("locked", ScreenNotice(.locked), SosStatus.idle),
+                                           ("bedtime", ScreenNotice(.bedtime, until: "07:00"), .idle),
+                                           ("locked-sos-waiting", ScreenNotice(.locked), SosStatus(.waiting))] {
+                let panel = LockPanel(notice: notice, status: status, wasCancelled: false,
                                       text: MenuText(language: language)) { _ in }
                     .frame(width: 1280, height: 800)
                     .background(SosPanel.background)
@@ -96,7 +123,7 @@ final class ScreenModelTests: XCTestCase {
                 XCTAssertEqual(image.width, 1280)
                 guard let folder else { continue }
                 let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-                try png.write(to: folder.appendingPathComponent("lock-\(notice.reason.rawValue)-\(language).png"))
+                try png.write(to: folder.appendingPathComponent("lock-\(name)-\(language).png"))
             }
         }
     }
