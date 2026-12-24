@@ -765,6 +765,7 @@ class CommsLogger @Inject constructor(
                     markerTimestampMs = candidate.timestampMs,
                     contactUncertain = false,
                     direction = candidate.direction,
+                    senderIsService = candidate.senderIsService,
                 )
                 if (admitted) {
                     scanQueue.recordContextLine(

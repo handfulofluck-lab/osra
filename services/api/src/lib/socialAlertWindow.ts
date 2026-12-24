@@ -414,6 +414,10 @@ end
 return 0
 `;
 
+export function normalizeSenderIsService(raw: unknown): boolean | null {
+  return typeof raw === "boolean" ? raw : null;
+}
+
 export interface DeferredSocialObservation {
   /** Opaque per-observation id for idempotent replay across post-commit crashes (zero PII). */
   id?: string;
@@ -424,6 +428,8 @@ export interface DeferredSocialObservation {
   observedAt: string;
   sourceEventId?: string;
   flaggedDirection?: SocialDirection | null;
+  /** #1575: boolean reported from raw Full SMS sender address, or null when absent. */
+  senderIsService?: boolean | null;
   attribution?: Record<string, unknown>;
 }
 
@@ -442,6 +448,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
       flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
+      senderIsService: normalizeSenderIsService(parsed.senderIsService),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
@@ -538,6 +545,8 @@ export interface RecordFlaggedSocialAlertInput {
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1575: boolean reported from raw Full SMS sender address, or null/undefined when absent. */
+  senderIsService?: boolean | null;
   /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
   secondCopy?: boolean;
   /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
@@ -639,8 +648,11 @@ async function applyObservationsToAlert(
     let latestSourceAt = existingMeta?.latestAt ?? "";
     // Missing or mixed direction remains unknown even as the window receives more scans.
     let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
+    // #1575: missing or mixed service classification fails safe to null (never wrongly hides block/advice).
+    let senderIsService = normalizeSenderIsService(existingMetaObj.senderIsService);
     for (const obs of unapplied) {
       if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
+      if (senderIsService !== normalizeSenderIsService(obs.senderIsService)) senderIsService = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -709,6 +721,7 @@ async function applyObservationsToAlert(
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
       flaggedDirection,
+      ...(senderIsService !== null ? { senderIsService } : {}),
       latestAt: effectiveLatestAt,
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
@@ -730,6 +743,9 @@ async function applyObservationsToAlert(
       // #1139: a new delivery identity only when this update is pushed.
       ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
     };
+    if (senderIsService === null) {
+      delete nextMetadata.senderIsService;
+    }
 
     const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
     const nextBody = formatSocialAlertBody({
@@ -900,6 +916,7 @@ export async function recordFlaggedSocialAlert(
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
   const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const senderIsService = normalizeSenderIsService(input.senderIsService);
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
@@ -921,6 +938,7 @@ export async function recordFlaggedSocialAlert(
       concernTypes,
       observedAt: nowIso,
       flaggedDirection,
+      senderIsService,
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     };
@@ -981,6 +999,7 @@ export async function recordFlaggedSocialAlert(
               contentKind,
               ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(senderIsService !== null && { senderIsService }),
               ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,

@@ -60,6 +60,7 @@ class CommsSmsScanWiringTest {
         assertTrue("harvestSms must pass candidate.source", harvest.contains("source = candidate.source"))
         assertTrue("harvestSms must feed admitted scans into context", harvest.contains("scanQueue.recordContextLine("))
         assertTrue("harvestSms must preserve candidate direction", harvest.contains("direction = candidate.direction"))
+        assertTrue("harvestSms must pass candidate senderIsService boolean only (#1575)", harvest.contains("senderIsService = candidate.senderIsService"))
         assertTrue("SMS scans must preserve the provider sender identity and existing mute keys", harvest.contains("contactUncertain = false"))
         assertFalse("harvestSms must not use fire-and-forget scanQueue.enqueue", harvest.contains("scanQueue.enqueue("))
 

@@ -58,6 +58,8 @@ const ScanSchema = z.object({
   secondCopy: z.boolean().optional().default(false),
   /** #1708: classify the line even when its direction is unavailable or unrecognized. */
   direction: z.unknown().transform(normalizeSocialDirection),
+  /** #1575: boolean reported by Full SMS from the raw sender address; omitted/null when absent. */
+  senderIsService: z.boolean().nullish().transform((v) => (typeof v === "boolean" ? v : null)),
   /** ADR-0076 (#1981): the permission a Play preview was read under. Ignored for everything else. */
   previewToken: z.string().max(128).optional(),
 });
@@ -346,12 +348,14 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, senderIsService, previewToken } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
     return { ok: false, reason: "invalid_sms_source", status: 400 };
   }
+  // #1575: only the authenticated Full SMS source inspects raw carrier addresses; ignore on non-SMS sources.
+  const effectiveSenderIsService = isSmsSource ? senderIsService : null;
 
   if (device) {
     if (device.childId !== childId) return { ok: false, reason: "cross_child_forbidden", status: 400 };
@@ -488,6 +492,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contact,
     contactUncertain,
     direction,
+    ...(effectiveSenderIsService !== null ? { senderIsService: effectiveSenderIsService } : {}),
     ...(isPlayPreview ? { origin: PLAY_PREVIEW_ORIGIN } : {}),
     severity: verdict.severity,
     previewCipher,
@@ -544,6 +549,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     appName,
     contact,
     contactUncertain,
+    senderIsService: effectiveSenderIsService,
     secondCopy,
     source,
     category,
@@ -875,6 +881,7 @@ export async function socialRoutes(app: FastifyInstance) {
       app?: string;
       contact?: string;
       contactUncertain?: boolean;
+      senderIsService?: boolean | null;
       templateHash?: string;
       origin?: string | null;
       previewCipher?: string;
@@ -937,7 +944,8 @@ export async function socialRoutes(app: FastifyInstance) {
       if (parsed.data.verdict === "not_concerning") {
         if (mayMute(event.severity, event.concernTypes ?? [])) {
           // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
-          const kind = muteKindForVote(event.app ?? "", event.contact);
+          // #1575: Full SMS address classification overrides display-name heuristics in both directions.
+          const kind = muteKindForVote(event.app ?? "", event.contact, event.senderIsService);
           const applied = await applyVoteMute({
             familyId,
             childId,
@@ -980,12 +988,38 @@ export async function socialRoutes(app: FastifyInstance) {
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
-    const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
+    const event = (req as unknown as { socialEvent: {
+      id: string;
+      childId?: string;
+      app?: string;
+      contact?: string;
+      contactUncertain?: boolean;
+      child?: { id?: string } | null;
+    } }).socialEvent;
+    let deletedNotConcerning = false;
+    let remainingNotConcerning = 0;
     await prisma.$transaction(async (tx) => {
       if (!(await lockTrainingParent(parentId, tx))) throw new Error("parent_not_found");
+      const ownExisting = typeof tx.socialEventFeedback.findUnique === "function"
+        ? await tx.socialEventFeedback.findUnique({
+            where: { socialEventId_parentId: { socialEventId: event.id, parentId } },
+            select: { verdict: true },
+          })
+        : null;
+      deletedNotConcerning = ownExisting?.verdict === "not_concerning";
       await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
       await deleteTrainingFeedbackForVote(event.id, parentId, tx);
+      if (deletedNotConcerning && typeof tx.socialEventFeedback.count === "function") {
+        remainingNotConcerning = await tx.socialEventFeedback.count({
+          where: { socialEventId: event.id, verdict: "not_concerning" },
+        });
+      }
     });
+    const childId = event.childId ?? event.child?.id;
+    if (deletedNotConcerning && remainingNotConcerning === 0 && childId && event.contact) {
+      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
+      await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
+    }
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
@@ -1019,6 +1053,7 @@ export async function socialRoutes(app: FastifyInstance) {
         contact: row.contact,
         contactUncertain: row.contactUncertain ?? false,
         flaggedDirection: row.direction ?? null,
+        senderIsService: (row as { senderIsService?: boolean | null }).senderIsService ?? null,
         severity: row.severity,
         preview: decryptSnippet(row.previewCipher),
         ...(context.before.length > 0 ? { contextBefore: context.before } : {}),

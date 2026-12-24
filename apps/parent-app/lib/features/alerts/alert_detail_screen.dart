@@ -954,12 +954,14 @@ class _SocialAlertDetailBodyState
             ?.where((event) => event.id == concernId)
             .firstOrNull;
     final flaggedDirection = alertFlaggedDirection(alert, flaggedEvent);
+    final senderIsService = alertSenderIsService(alert, flaggedEvent);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
-    // #1297: a card only where the category has a dedicated one; routine alerts get none.
-    final coachCard =
-        coachCardForAlert(alert.category, concernTypes, flaggedDirection);
+    // #1297 / #1575: a card only where the category has a dedicated one, and hidden for
+    // non-protected concerns from a reported service sender.
+    final coachCard = coachCardForAlert(
+        alert.category, concernTypes, flaggedDirection, senderIsService);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),

@@ -29,6 +29,7 @@ class SnippetVaultModal extends StatelessWidget {
   final DateTime? timestamp;
   final String? eventId;
   final String? flaggedDirection;
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
 
@@ -42,6 +43,7 @@ class SnippetVaultModal extends StatelessWidget {
     this.timestamp,
     this.eventId,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
   });
@@ -57,6 +59,7 @@ class SnippetVaultModal extends StatelessWidget {
     DateTime? timestamp,
     String? eventId,
     String? flaggedDirection,
+    bool? senderIsService,
     List<SocialContextLine> contextBefore = const [],
     List<SocialContextLine> contextAfter = const [],
   }) {
@@ -73,6 +76,7 @@ class SnippetVaultModal extends StatelessWidget {
         timestamp: timestamp,
         eventId: eventId,
         flaggedDirection: flaggedDirection,
+        senderIsService: senderIsService,
         contextBefore: contextBefore,
         contextAfter: contextAfter,
       ),
@@ -256,10 +260,16 @@ class SnippetVaultModal extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 20),
-          CoachCardSection(
-              card: coachCardFor(
-                  'social_concern', concernTypes, flaggedDirection)),
+          if (coachCardForSender(
+                'social_concern',
+                concernTypes: concernTypes,
+                flaggedDirection: flaggedDirection,
+                senderIsService: senderIsService,
+              )
+              case final card?) ...[
+            const SizedBox(height: 20),
+            CoachCardSection(card: card),
+          ],
         ],
       ),
     );

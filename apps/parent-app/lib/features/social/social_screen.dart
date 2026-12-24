@@ -927,17 +927,23 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     timestamp: e.createdAt,
                     eventId: e.id,
                     flaggedDirection: e.flaggedDirection,
+                    senderIsService: e.senderIsService,
                     contextBefore: e.contextBefore,
                     contextAfter: e.contextAfter,
                   ),
                 ),
               ),
             ),
-            // Feature #16: same coaching card as alert details,
-            // keyed off the AI concern types.
-            CoachCardSection(
-                card: coachCardFor(
-                    'social_concern', e.concernTypes, e.flaggedDirection)),
+            // Feature #16 / #1575: same coaching card as alert details,
+            // keyed off the AI concern types and service-sender flag.
+            if (coachCardForSender(
+                  'social_concern',
+                  concernTypes: e.concernTypes,
+                  flaggedDirection: e.flaggedDirection,
+                  senderIsService: e.senderIsService,
+                )
+                case final card?)
+              CoachCardSection(card: card),
           ],
         );
       }),

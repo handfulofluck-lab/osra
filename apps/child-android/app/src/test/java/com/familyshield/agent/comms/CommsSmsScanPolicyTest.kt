@@ -447,4 +447,61 @@ class CommsSmsScanPolicyTest {
             sentAfterOutbox.occurrenceId,
         )
     }
+
+    @Test
+    fun `isServiceSenderAddress classifies raw SMS addresses without guessing from display names (#1575)`() {
+        // Mutant: returning null/false for mixed-case alphanumeric IDs ("Vodafone") breaks service classification;
+        // returning true for 7+ digit phone numbers wrongly treats private phone numbers as services.
+        // Alphanumeric sender IDs (mixed case, uppercase, hyphenated, letters+digits) -> true
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("Vodafone"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("Ooredoo"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("BATELCO"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("DHL123"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("QNB-SMS"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("Etisalat Info"))
+
+        // Short codes (1–6 digits, no letters) -> true
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("111"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("1234"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("88888"))
+        assertEquals(true, CommsSmsScanPolicy.isServiceSenderAddress("123456"))
+
+        // Private phone numbers (7+ digits, formatted or E.164) -> false
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("1234567"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("39001234"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("+97455123456"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("+1 (555) 123-4567"))
+        assertEquals(false, CommsSmsScanPolicy.isServiceSenderAddress("050-123-4567"))
+
+        // Blank or punctuation-only -> null (omitted on wire)
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress(null))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress(""))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("   "))
+        assertNull(CommsSmsScanPolicy.isServiceSenderAddress("---"))
+
+        // End-to-end through decide(): mixed-case operator sets senderIsService=true, private phone sets false.
+        val operatorSms = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 91L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "Vodafone",
+            rawBody = "Your prepaid balance is low.",
+            timestampMs = 1_700_000_009_000L,
+        )!!
+        assertEquals(true, operatorSms.senderIsService)
+
+        val personSms = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 92L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "+97455123456",
+            rawBody = "See you after school",
+            timestampMs = 1_700_000_010_000L,
+        )!!
+        assertEquals(false, personSms.senderIsService)
+    }
 }

@@ -162,4 +162,23 @@ describe("#1531 the vote's mute kind depends on the source (osra-security#121)",
     expect(muteKindForVote("whatsapp", "DHL123")).toBe("person");
     expect(muteKindForVote("telegram", "Mum")).toBe("person");
   });
+
+  // #1575: Full SMS address classification overrides display-name heuristics in both directions,
+  // while absent/null preserves legacy behavior and non-SMS never becomes a permanent business mute.
+  // Mutant: ignoring senderIsService in muteKindForVote fails "Vodafone"+true (becomes person) and "VODAFONE"+false (becomes business).
+  it("#1575: explicit SMS address classification wins over display name in both directions", () => {
+    // Mixed-case operator address ("Vodafone") reported as service -> business mute.
+    expect(muteKindForVote("sms", "Vodafone", true)).toBe("business");
+    expect(muteKindForVote("sms", "Ooredoo", true)).toBe("business");
+    // Private phone number saved under a company-looking display name ("VODAFONE", "DHL123", "12345") -> person template mute.
+    expect(muteKindForVote("sms", "VODAFONE", false)).toBe("person");
+    expect(muteKindForVote("sms", "DHL123", false)).toBe("person");
+    expect(muteKindForVote("sms", "12345", false)).toBe("person");
+    // Absent/null (older app) preserves legacy display-name classification.
+    expect(muteKindForVote("sms", "BATELCO", null)).toBe("business");
+    expect(muteKindForVote("sms", "Vodafone", null)).toBe("person");
+    expect(muteKindForVote("sms", "BATELCO", undefined)).toBe("business");
+    // Chat apps stay person even if senderIsService=true is passed (osra-security#121).
+    expect(muteKindForVote("whatsapp", "Vodafone", true)).toBe("person");
+  });
 });

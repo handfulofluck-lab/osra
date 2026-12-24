@@ -95,9 +95,20 @@ export function templateHash(childId: string, text: string, env: NodeJS.ProcessE
  * as a business sender — indefinitely, across every template — which the #1531 ruling does not allow. A
  * permanent sender mute is only for the authenticated SMS ingestion source (`app === "sms"`); every chat
  * contact stays on the seven-day template policy.
+ *
+ * #1575 (24 Dec): when the Full phone explicitly reported whether the raw SMS address is a service
+ * (`senderIsService` is boolean), that classification wins over the display name in both directions
+ * (e.g. "Vodafone" with `true` -> business; a private number saved as "VODAFONE" with `false` -> person).
+ * When omitted/null (older app), falls back to `classifySender(contact)`.
  */
-export function muteKindForVote(app: string, contact: string): SenderKind {
-  return app.trim().toLowerCase() === "sms" ? classifySender(contact) : "person";
+export function muteKindForVote(
+  app: string,
+  contact: string,
+  senderIsService?: boolean | null,
+): SenderKind {
+  if (app.trim().toLowerCase() !== "sms") return "person";
+  if (typeof senderIsService === "boolean") return senderIsService ? "business" : "person";
+  return classifySender(contact);
 }
 
 /** True when a vote may create a mute at all (ruling point 3). */

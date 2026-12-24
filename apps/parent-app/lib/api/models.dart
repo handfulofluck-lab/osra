@@ -1174,6 +1174,8 @@ class SocialConcernEvent {
   final String severity;
   final String preview;
   final String? flaggedDirection;
+  /// #1575: true/false reported by Full SMS from the raw sender address; null when absent.
+  final bool? senderIsService;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
@@ -1196,6 +1198,7 @@ class SocialConcernEvent {
     required this.severity,
     required this.preview,
     this.flaggedDirection,
+    this.senderIsService,
     this.contextBefore = const [],
     this.contextAfter = const [],
     this.concernTypes = const [],
@@ -1231,6 +1234,8 @@ class SocialConcernEvent {
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
       flaggedDirection: flaggedDirection,
+      senderIsService:
+          json['senderIsService'] is bool ? json['senderIsService'] as bool : null,
       contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
       contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
@@ -1748,6 +1753,10 @@ class Alert {
       socialSenderDisplayName(metadata['contact']?.toString());
 
   bool get contactUncertain => metadata['contactUncertain'] == true;
+
+  /// #1575: boolean reported from raw Full SMS sender address, or null when not reported.
+  bool? get senderIsService =>
+      metadata['senderIsService'] is bool ? metadata['senderIsService'] as bool : null;
 
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {

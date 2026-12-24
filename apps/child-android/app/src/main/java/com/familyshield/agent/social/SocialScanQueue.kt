@@ -211,6 +211,7 @@ class SocialScanQueue @Inject constructor(
         contactUncertain: Boolean = false,
         userId: Int = 0,
         direction: Direction? = null,
+        senderIsService: Boolean? = null,
     ) {
         if (text.isBlank()) return
         scope.launch {
@@ -224,6 +225,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                senderIsService = senderIsService,
             )
         }
     }
@@ -245,6 +247,7 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        senderIsService: Boolean? = null,
         isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
@@ -264,6 +267,7 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
+                senderIsService = senderIsService,
             )
             val insertionResult = runCatching {
                 if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
@@ -339,6 +343,7 @@ class SocialScanQueue @Inject constructor(
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
                         direction = row.direction,
+                        senderIsService = row.senderIsService,
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },

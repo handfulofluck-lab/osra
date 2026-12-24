@@ -184,6 +184,50 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
+    fun `persists and forwards senderIsService boolean without adding any address field (#1575)`() = runBlocking {
+        // Mutant: dropping senderIsService between PendingScanEntity and SocialScanDto makes service/private SMS indistinguishable on the server.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts, CompletableDeferred())
+
+        val now = System.currentTimeMillis()
+        queue.enqueueDurable(
+            app = "sms",
+            contact = "Vodafone",
+            text = "Prepaid balance reminder",
+            nowMs = now,
+            source = "sms",
+            occurrenceId = "sms-service-1",
+            senderIsService = true,
+        )
+        queue.enqueueDurable(
+            app = "sms",
+            contact = "+97455123456",
+            text = "Private message text",
+            nowMs = now + 10L,
+            source = "sms",
+            occurrenceId = "sms-person-1",
+            senderIsService = false,
+        )
+        queue.enqueueDurable(
+            app = "whatsapp",
+            contact = "BATELCO",
+            text = "Chat message without address report",
+            nowMs = now + 20L,
+            source = "screen",
+            occurrenceId = "wa-null-1",
+        )
+
+        queue.flush()
+
+        val items = posts.single().items
+        assertEquals(3, items.size)
+        assertEquals(true, items[0].senderIsService)
+        assertEquals(false, items[1].senderIsService)
+        assertNull(items[2].senderIsService)
+    }
+
+    @Test
     fun `open-chat screen line flushes well before the legacy 3s delay even when a slower timer was armed (#1453)`() = runBlocking {
         // Mutant: keeping FLUSH_DELAY_MS (3000 ms) for SOURCE_SCREEN causes elapsed >= 3000 ms.
         val dao = FakePendingScanDao()

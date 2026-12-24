@@ -29,6 +29,20 @@ String? alertFlaggedDirection(Alert alert,
   return directions.length == 1 ? directions.single : null;
 }
 
+/// #1575: whether the phone reported the raw sender address as a service/operator.
+///
+/// Follows the same unanimous-group rule as [alertFlaggedDirection]: when grouped events disagree
+/// (or any omits the field), returns `null` so the app fails safe and never hides block/advice on
+/// an uncertain or mixed group.
+bool? alertSenderIsService(Alert alert,
+    [SocialConcernEvent? event, Iterable<SocialConcernEvent> groupEvents = const []]) {
+  final group = [...groupEvents];
+  if (event != null && !group.any((e) => e.id == event.id)) group.add(event);
+  if (group.isEmpty) return alert.senderIsService;
+  final flags = group.map((e) => e.senderIsService).toSet();
+  return flags.length == 1 ? flags.single : null;
+}
+
 /// The line under an alert's title: "From {contact}" only when the child received the flagged line,
 /// "Sent to {contact}" when the child wrote it, and "Chat with {contact}" when that is not known.
 String socialContactHeaderLine(AppLocalizations l10n, String? flaggedDirection, String contactDisplay) =>
@@ -38,15 +52,22 @@ String socialContactHeaderLine(AppLocalizations l10n, String? flaggedDirection, 
       _ => l10n.socialAlertChatWithContact(contactDisplay),
     };
 
-/// "Help {child} block {contact}" is advice for a child who received something. It is hidden only
-/// when the flagged line is known to be the child's own (outbound) and the alert is not grooming,
-/// where blocking the contact is right whoever wrote the line. Not known, a mixed group included,
-/// keeps the action: hiding it there would take it off alerts that show it today.
+/// "Help {child} block {contact}" is advice for a child who received something.
+///
+/// - #1575: hidden whenever the phone reported the raw sender address as a service/operator
+///   (`senderIsService == true`), including self-harm, grooming and sexual content (where the
+///   alert and coaching advice stay, and only the block button goes). When `senderIsService` is
+///   `false` or `null` (private number, older app, or chat app), falls through unchanged.
+/// - #1735: otherwise hidden only when the flagged line is known to be the child's own (outbound)
+///   and the alert is not grooming, where blocking the contact is right whoever wrote the line.
+///   Not known, a mixed group included, keeps the action.
 bool showsHelpBlockAction({
   required String? flaggedDirection,
   required String category,
   List<String> concernTypes = const [],
+  bool? senderIsService,
 }) {
+  if (senderIsService == true) return false;
   if (normalizeFlaggedDirection(flaggedDirection) != kDirectionOutbound) return true;
   bool grooming(String v) {
     final t = v.trim().toLowerCase();
