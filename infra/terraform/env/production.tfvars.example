@@ -17,16 +17,20 @@ base_state_key = "production/base/terraform.tfstate"
 api_image = "<prod-account-id>.dkr.ecr.eu-central-1.amazonaws.com/osra-production/api:<git-sha>"
 
 # API: 1 vCPU / 2 GiB per task. ADR-0056 (1 Dec 2026 load test): a task handles ~70 req/s healthy; scale at
-# 40 req/s per task; ceiling = expected peak req/s / 40 x 1.5. The Fargate vCPU quota must be >= 2 x
-# api_max_count x 1 vCPU (deploys double the tasks) plus one-off tasks.
-# The database must fit the ceiling too: each task keeps up to 10 connections, and twice that for a minute after a
-# database failover. db.t4g.small allows about 225 by AWS's formula: 6 tasks need 60 to 120, 20 tasks 200 to 400.
-# More than about 10 tasks needs a larger database (or a connection pooler) first.
+# 40 req/s per task; ceiling = expected peak req/s / 40 x 1.5. The Fargate vCPU quota must cover
+# api_max_count x api_deployment_maximum_percent x 1 vCPU, plus one-off tasks.
+# The database must fit the ceiling too. A task keeps up to 10 connections, and up to 22 for a minute while it replaces
+# its pool after a failover; a one-off task adds 10. db.t4g.small allows at most 225 by AWS's formula, less in practice:
+# read `SHOW max_connections` on the real database. 6 tasks need 142, and 208 in the middle of a deployment at 150%
+# (9 tasks). 20 tasks would need 450. If the database allows less than 208 plus its reserved connections, use 5 tasks
+# (164). More than 6 needs a larger database or a connection pooler first.
 api_cpu                 = 1024
 api_memory              = 2048
 api_min_count           = 2
 api_max_count           = 6
 api_requests_per_target = 2400
+
+api_deployment_maximum_percent = 150
 
 # Network: one NAT gateway per AZ.
 nat_gateway_count = 2
