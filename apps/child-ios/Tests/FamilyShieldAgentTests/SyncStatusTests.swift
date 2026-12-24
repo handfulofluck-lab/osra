@@ -34,8 +34,10 @@ final class SyncStatusTests: XCTestCase {
         for region in ["ar", "ar_AE", "ar_EG", "ar_SA"] {
             for (age, spoken) in [(0.75 * hour, "قبل 45 دقيقة"), (hour, "قبل ساعة واحدة"), (2 * hour, "قبل ساعتين"),
                                   (3 * hour, "قبل 3 ساعات"), (48 * hour, "قبل يومين")] {
+                let line = SyncStatus.text(.stale(now.addingTimeInterval(-age)), now: now, locale: Locale(identifier: region), language: "ar")
+                // iOS puts invisible direction marks (U+2068, U+2069) around the inserted time; the reader sees the rest.
                 XCTAssertEqual(
-                    SyncStatus.text(.stale(now.addingTimeInterval(-age)), now: now, locale: Locale(identifier: region), language: "ar"),
+                    line.filter { $0 != "\u{2068}" && $0 != "\u{2069}" },
                     "آخر تحديث: \(spoken). تحقّق من اتصال الإنترنت، ثم اضغط «تحديث الآن».", region
                 )
             }
