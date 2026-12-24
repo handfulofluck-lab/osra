@@ -60,6 +60,7 @@ for _ in $(seq 1 240); do [ -s "$alerts" ] && break; sleep 0.5; done
 [ -s "$alerts" ] || fail "the saved press was not sent within two minutes"
 arrived=$(adb shell date +%s%3N | tr -d '\r')
 pressed=$(date -d "$(head -1 "$alerts" | cut -d' ' -f2)" +%s%3N)
+adb logcat -d -b main,system,events -v time | grep -E "OsraSosKill|am_proc_start.*osratech|am_kill.*osratech|am_proc_died.*osratech|am_schedule_service_restart.*osratech|Start proc.*osratech|WM-|SosPendingRequeue|SosRetryWorker|Scheduling restart.*osratech|job.*osratech" | tail -40 | cut -c1-220
 sleep 15
 [ "$(cut -d' ' -f1 "$alerts" | sort -u | wc -l)" = 1 ] || fail "one press must be one alert"
 echo "PASS: SOS pressed, $mode during the countdown, one alert $((arrived - pressed)) ms after the press"
