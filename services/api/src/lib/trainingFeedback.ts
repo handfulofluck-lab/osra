@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
+import { aiModelLearningReleased } from "./marketGate.js";
 import { PLAY_PREVIEW_ORIGIN } from "./incomingPreviews.js";
 import { currentConsents } from "./parentConsent.js";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
@@ -32,6 +33,7 @@ export type TrainingIneligibilityReason =
   | "ai_consent_not_granted"
   | "child_consent_inactive"
   | "us_under_13_excluded"
+  | "region_not_released"
   | "play_preview_excluded"
   | "empty_message";
 
@@ -76,6 +78,10 @@ export function evaluateTrainingEligibility(input: TrainingEligibilityInput): Tr
   }
   if (!input.childConsentActive) {
     return { eligible: false, reason: "child_consent_inactive" };
+  }
+  // #1372: the region's own release comes before consent can count (Schedule 11 section 11.2).
+  if (!aiModelLearningReleased([input.childJurisdiction, input.familyRegion])) {
+    return { eligible: false, reason: "region_not_released" };
   }
   const now = input.now ?? new Date();
   if (
