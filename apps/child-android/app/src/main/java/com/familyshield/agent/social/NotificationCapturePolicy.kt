@@ -67,6 +67,8 @@ object NotificationCapturePolicy {
         val userId: Int = 0,
         /** #1708: verified direction from MessagingStyle self vs sender, or [Direction.UNKNOWN] when unconfirmed. */
         val direction: Direction = Direction.UNKNOWN,
+        /** True when the live tracker already followed this text at this time, so this line is a further one. */
+        val continuesTracked: Boolean = false,
     ) {
         val secondCopy: Boolean get() = userId > 0
     }
@@ -339,7 +341,8 @@ object NotificationCapturePolicy {
             val lastAtMs: Long,
             val touchedAtMs: Long,
             val occurrences: ArrayDeque<Occurrence>,
-            val nextSequence: Long = 0L,
+            /** The next ordinal per (time, text) for lines at or after [lastAtMs]; older lines are never fresh again. */
+            val nextOrdinals: Map<Pair<Long, String>, Long> = emptyMap(),
         )
 
         private data class Occurrence(
@@ -405,7 +408,7 @@ object NotificationCapturePolicy {
                     lastAtMs = lastAt,
                     touchedAtMs = clock(),
                     occurrences = occurrences,
-                    nextSequence = state?.nextSequence ?: 0L,
+                    nextOrdinals = state?.nextOrdinals.orEmpty(),
                 ),
             )
 
@@ -461,18 +464,21 @@ object NotificationCapturePolicy {
             val previous = state?.occurrences?.filter { it.atMs != null }.orEmpty()
             val overlap = longestSuffixPrefixOverlap(previous, current)
             val lastAt = state?.lastAtMs ?: 0L
-            var nextSequence = state?.nextSequence ?: 0L
+            val knownOrdinals = state?.nextOrdinals.orEmpty()
+            val nextOrdinals = LinkedHashMap(knownOrdinals)
             val resolved = current.mapIndexed { index, line ->
                 if (index < overlap) {
                     previous[previous.size - overlap + index]
                 } else {
+                    val group = line.atMs to line.textSignature
+                    val ordinal = nextOrdinals[group] ?: 0L
+                    nextOrdinals[group] = ordinal + 1L
                     val occurrence = Occurrence(
-                        occurrenceId = timestampedOccurrenceId(snapshot, line, nextSequence),
+                        occurrenceId = timestampedOccurrenceId(snapshot, line, ordinal),
                         atMs = line.atMs,
                         textSignature = line.textSignature,
                         identity = line.identity,
                     )
-                    nextSequence += 1
                     occurrence
                 }
             }
@@ -491,14 +497,14 @@ object NotificationCapturePolicy {
                 if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
                 occurrences.addLast(occurrence)
             }
-            val newestAt = current.maxOf { it.atMs }
+            val newestAt = maxOf(lastAt, current.maxOf { it.atMs })
             remember(
                 stateKey,
                 Seen(
-                    lastAtMs = maxOf(lastAt, newestAt),
+                    lastAtMs = newestAt,
                     touchedAtMs = clock(),
                     occurrences = occurrences,
-                    nextSequence = nextSequence,
+                    nextOrdinals = nextOrdinals.filterKeys { it.first >= newestAt },
                 ),
             )
 
@@ -512,6 +518,7 @@ object NotificationCapturePolicy {
                     occurrenceId = occurrence.occurrenceId,
                     userId = snapshot.userId,
                     direction = line.identity.direction,
+                    continuesTracked = (line.atMs to line.textSignature) in knownOrdinals,
                 )
             }
         }
@@ -550,8 +557,11 @@ object NotificationCapturePolicy {
             return "$prefix:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
         }
 
-        private fun timestampedOccurrenceId(snapshot: Snapshot, line: TimestampedLine, sequence: Long): String =
-            "${trackerKey(snapshot.key, snapshot.userId)}:${line.atMs}:$sequence:${line.textSignature}"
+        private fun timestampedOccurrenceId(snapshot: Snapshot, line: TimestampedLine, ordinal: Long): String =
+            NotificationLineMarks.id(
+                group = "${trackerKey(snapshot.key, snapshot.userId)}:${line.atMs}:${line.textSignature}",
+                mark = NotificationLineMarks.Mark(line.identity.direction, ordinal),
+            )
 
         /** Drops entries older than [ttlMs]; called on every access so an idle key cannot outlive its use. */
         private fun prune() {

@@ -65,6 +65,10 @@ class SocialScanQueue @Inject constructor(
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
 
+    /** Moves on whenever all context is cleared, so a line that was read before is not added after it. */
+    private var contextEpoch = 0L
+    private var lastNotificationJob: Job? = null
+
     /** Staging-only switch (defaults to BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED = false in production). */
     @Volatile
     internal var contextEnabled: Boolean = BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED
@@ -129,6 +133,7 @@ class SocialScanQueue @Inject constructor(
     /** Immediately drops all in-memory context buffers and pending windows (consent withdrawal / re-pair). */
     fun onAllContextInvalidated() {
         synchronized(contextLock) {
+            contextEpoch += 1
             clearContextStateLocked()
         }
     }
@@ -228,6 +233,73 @@ class SocialScanQueue @Inject constructor(
         }
     }
 
+    /** One new line of a notification; [redactedText] is what may be kept in memory as context. */
+    internal class NotificationLine(
+        val app: String,
+        val appPackage: String,
+        val contact: String?,
+        val text: String,
+        val redactedText: String,
+        val atMs: Long,
+        val occurrenceId: String,
+        val sourceIdentity: String,
+        val continuesTracked: Boolean = false,
+        val userId: Int = 0,
+        val direction: Direction = Direction.UNKNOWN,
+    )
+
+    /**
+     * Queues the new lines of one notification update. A line becomes context only after the store confirmed that
+     * it is new, so a notification that is read again after a restart adds neither a scan nor context. Updates are
+     * handled one after the other: a later one must find the marks of an earlier one.
+     */
+    internal fun enqueueNotification(lines: List<NotificationLine>, isConsentPaused: () -> Boolean): Job {
+        val batch = NotificationLineBatch(
+            occurrenceIds = lines.map { it.occurrenceId },
+            continued = lines.filter { it.continuesTracked }.mapTo(HashSet()) { it.occurrenceId },
+        )
+        val observedAtElapsedMs = elapsedClock()
+        return synchronized(contextLock) {
+            val observedEpoch = contextEpoch
+            val previous = lastNotificationJob
+            scope.launch {
+                previous?.join()
+                for (line in lines) {
+                    enqueueDurable(
+                        app = line.app,
+                        contact = line.contact,
+                        text = line.text,
+                        nowMs = line.atMs,
+                        source = ScanQueuePolicy.SOURCE_NOTIFICATION,
+                        occurrenceId = line.occurrenceId,
+                        contactUncertain = true,
+                        userId = line.userId,
+                        direction = line.direction,
+                        notificationBatch = batch,
+                        onNewContextLine = { occurrenceId ->
+                            synchronized(contextLock) {
+                                if (contextEpoch == observedEpoch) {
+                                    recordContextLine(
+                                        appKey = line.app,
+                                        appPackage = line.appPackage,
+                                        sourceIdentity = line.sourceIdentity,
+                                        verifiedChatKey = null,
+                                        direction = line.direction,
+                                        occurrenceId = occurrenceId,
+                                        redactedText = line.redactedText,
+                                        consentPaused = isConsentPaused(),
+                                        observedAtElapsedMs = observedAtElapsedMs,
+                                        userId = line.userId,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }.also { lastNotificationJob = it }
+        }
+    }
+
     /**
      * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
      * is durably inserted into Room or its occurrence was already admitted (including after a restart),
@@ -245,6 +317,8 @@ class SocialScanQueue @Inject constructor(
         markerTimestampMs: Long = nowMs,
         userId: Int = 0,
         direction: Direction? = null,
+        notificationBatch: NotificationLineBatch? = null,
+        onNewContextLine: ((occurrenceId: String) -> Unit)? = null,
         isValid: () -> Boolean = { true },
     ): Boolean {
         if (text.isBlank()) return true
@@ -255,6 +329,19 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
             pruneLocked(nowMs)
+            val decision = runCatching {
+                occurrenceId?.let { id -> notificationBatch?.decide(id) { from, until -> dao.scanMarksBetween(from, until) } }
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                return@withLock false
+            }
+            // Not recorded as a duplicate: the same text read in the open chat must still be scanned.
+            if (decision?.outcome == NotificationLineMarks.Outcome.HELD) return@withLock true
+            if (decision?.outcome == NotificationLineMarks.Outcome.SEEN) {
+                dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+                return@withLock true
+            }
+            val durableId = decision?.occurrenceId ?: occurrenceId
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
@@ -266,8 +353,8 @@ class SocialScanQueue @Inject constructor(
                 direction = directionToScanWire(direction),
             )
             val insertionResult = runCatching {
-                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
-                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(occurrenceId), scan = entity, committedAtMs = markerTimestampMs)
+                if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, durableId)) {
+                    val rowId = dao.insertOnce(occurrenceId = requireNotNull(durableId), scan = entity, committedAtMs = markerTimestampMs)
                     if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)
@@ -280,9 +367,12 @@ class SocialScanQueue @Inject constructor(
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
             dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted) {
-                if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
+                if (!durableId.isNullOrBlank() && decision?.outcome != NotificationLineMarks.Outcome.NEW_WITHOUT_CONTEXT) {
+                    onNewContextLine?.invoke(durableId)
+                }
+                if (contextEnabled && insertedRowId != null && !durableId.isNullOrBlank()) {
                     synchronized(contextLock) {
-                        rememberOccurrenceLocked(insertedRowId, occurrenceId)
+                        rememberOccurrenceLocked(insertedRowId, durableId)
                     }
                 }
                 val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {

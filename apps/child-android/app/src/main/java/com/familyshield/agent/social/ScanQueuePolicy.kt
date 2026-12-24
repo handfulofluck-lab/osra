@@ -42,7 +42,7 @@ object ScanQueuePolicy {
         else -> false
     }
 
-    private val NOTIFICATION_TIMESTAMP = Regex(":(\\d+)(?::\\d+:[0-9a-fA-F]{64})?$")
+    private val NOTIFICATION_TIMESTAMP = Regex(":(\\d+)(?::\\d+:[0-9a-fA-F]{64}|:[0-9a-f]{64}:[iou]:o\\d+)?$")
 
     /**
      * Builds the capture from a notification's fields: [title] is the sender (or the group), the

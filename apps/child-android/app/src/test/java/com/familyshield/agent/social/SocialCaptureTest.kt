@@ -1971,6 +1971,8 @@ class SocialCaptureTest {
             override suspend fun insertOccurrenceMarker(
                 marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
             ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+            override suspend fun scanMarksBetween(from: String, until: String): List<String> =
+                occurrenceMarkers.filter { it.first == "scan" && it.second >= from && it.second < until }.map { it.second }
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
