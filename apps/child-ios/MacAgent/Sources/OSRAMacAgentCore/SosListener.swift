@@ -8,13 +8,15 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
     private let desk: SosDesk
     private let screen: ScreenDesk
     private let apps: AppGuard
+    private let usage: AppUsage
     private let listener = NSXPCListener(machServiceName: SosLink.machService)
     private let connection = NWPathMonitor()
 
-    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard) {
+    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
+        self.usage = usage
     }
 
     public func start(team: String? = SosLink.ownTeam()) {
@@ -30,7 +32,8 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
-        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, user: peer.effectiveUserIdentifier)
+        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, usage: usage,
+                                          user: peer.effectiveUserIdentifier)
         peer.resume()
         return true
     }
@@ -41,12 +44,14 @@ final class MenuAnswers: NSObject, MenuService {
     private let desk: SosDesk
     private let screen: ScreenDesk
     private let apps: AppGuard
+    private let usage: AppUsage
     private let user: UInt32
 
-    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, user: UInt32) {
+    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, user: UInt32) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
+        self.usage = usage
         self.user = user
     }
 
@@ -62,10 +67,17 @@ final class MenuAnswers: NSObject, MenuService {
         }
     }
 
-    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool) -> Void) {
+    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void) {
         Task { [apps, user] in
             let app = await apps.closedApp(of: user)
-            reply(app.number, app.pid, app.name, app.routine, app.until, app.wasOpen)
+            reply(app.number, app.pid, app.name, app.routine, app.until, app.wasOpen, app.isLimit)
+        }
+    }
+
+    func inFront(pid: Int32, reply: @escaping () -> Void) {
+        Task { [usage, user] in
+            await usage.inFront(pid: pid, user: user)
+            reply()
         }
     }
 

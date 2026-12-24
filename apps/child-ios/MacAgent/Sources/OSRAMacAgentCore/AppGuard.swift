@@ -16,6 +16,8 @@ public actor AppGuard {
         var now: () -> Date
         var calendar: () -> Calendar
         var log: (String) -> Void
+        /// Today's seconds by identifier, for the daily limits.
+        var used: () async -> [String: TimeInterval] = { [:] }
     }
 
     public static let gap: TimeInterval = 2
@@ -38,7 +40,7 @@ public actor AppGuard {
 
     public func run() async {
         while !Task.isCancelled {
-            look()
+            await look()
             try? await Task.sleep(nanoseconds: UInt64(Self.gap * 1_000_000_000))
         }
     }
@@ -46,13 +48,15 @@ public actor AppGuard {
     /// The last app closed in this account, for the menu to explain.
     public func closedApp(of user: UInt32) -> ClosedApp { last[user] ?? .none }
 
-    func look() {
+    func look() async {
+        let used = await environment.used()
         let now = environment.now()
         let rules = environment.rules()
         let calendar = environment.calendar()
         var next: [pid_t: Closing] = [:]
         for process in environment.running() {
-            guard let reason = rules.reason(for: process.identifiers, at: now, calendar: calendar) else { continue }
+            guard let reason = rules.reason(for: process.identifiers, at: now, calendar: calendar,
+                                            used: used) else { continue }
             var item: Closing
             if let current = closing[process.pid], current.process == process {
                 item = current
@@ -61,7 +65,8 @@ public actor AppGuard {
                 item = Closing(process: process, deadline: isNew ? now : now + Self.timeToSave)
                 count += 1
                 last[process.user] = ClosedApp(number: count, pid: process.pid, name: process.name,
-                                               routine: reason.routine, until: reason.until, wasOpen: !isNew)
+                                               routine: reason.routine, until: reason.until, wasOpen: !isNew,
+                                               isLimit: reason.isLimit)
                 environment.log("event=app_blocked was_open=\(!isNew)")
             }
             if now >= item.deadline, !environment.end(process), !item.isReported {
@@ -75,7 +80,8 @@ public actor AppGuard {
 }
 
 extension AppGuard.Environment {
-    public static func live(log: @escaping (String) -> Void = AgentLog.write) -> AppGuard.Environment {
+    public static func live(usage: AppUsage? = nil,
+                            log: @escaping (String) -> Void = AgentLog.write) -> AppGuard.Environment {
         let processes = AppProcesses()
         return AppGuard.Environment(
             rules: { AppRules.stored() },
@@ -86,7 +92,8 @@ extension AppGuard.Environment {
             end: { AppProcesses.end($0) },
             now: { Date() },
             calendar: { .autoupdatingCurrent },
-            log: log
+            log: log,
+            used: { await usage?.usedToday() ?? [:] }
         )
     }
 }

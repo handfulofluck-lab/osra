@@ -55,9 +55,11 @@ final class ClosedAppTests: XCTestCase {
             let parent = ClosedApp(number: 1, pid: 1, name: "Chess")
             let open = ClosedApp(number: 1, pid: 1, name: "Chess", wasOpen: true)
             let routine = ClosedApp(number: 2, pid: 2, name: "Chess", routine: "Homework", until: "18:00")
+            let limit = ClosedApp(number: 3, pid: 3, name: "Chess", wasOpen: true, isLimit: true)
             XCTAssertFalse(text.reason(parent).isEmpty, language)
+            XCTAssertTrue(text.reason(limit).contains("Chess"), "\(language): one app's limit, not the whole day's")
             XCTAssertTrue(text.reason(routine).contains("Homework") && text.reason(routine).contains("18:00"), language)
-            for (name, app) in [("parent", parent), ("parent-was-open", open), ("routine", routine)] {
+            for (name, app) in [("parent", parent), ("parent-was-open", open), ("routine", routine), ("limit", limit)] {
                 let renderer = ImageRenderer(content: ClosedAppPanel(app: app, text: text) {})
                 renderer.scale = 2
                 let image = try XCTUnwrap(renderer.cgImage, language)

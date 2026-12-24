@@ -24,15 +24,19 @@ public struct MacCapabilityReport: Equatable {
     /// What the daemon observed of the content filter. Defaults to "not installed", which is the truth on a
     /// build without step (iii)'s extension.
     public var filterStatus: FilterStatus
+    /// The macOS account the parent named at pairing; nil when they named none, and then nothing is said about it.
+    public var childAccount: ChildAccount.Kind?
 
     public init(version: String = "0.1.0",
                 build: Int = 1,
                 flavour: String = "dev",
-                filterStatus: FilterStatus = FilterStatus(provider: .notInstalled)) {
+                filterStatus: FilterStatus = FilterStatus(provider: .notInstalled),
+                childAccount: ChildAccount.Kind? = nil) {
         self.version = version
         self.build = build
         self.flavour = flavour
         self.filterStatus = filterStatus
+        self.childAccount = childAccount
     }
 
     /// What ADR-0036 plans for the Mac.
@@ -49,6 +53,13 @@ public struct MacCapabilityReport: Equatable {
             case "pause_internet": features[key] = filterStatus.pauseInternetState
             default: features[key] = "unavailable"
             }
+        }
+        // The parent app warns on `degraded`: an administrator can remove OSRA (ADR-0041 D5.5, #663).
+        switch childAccount {
+        case .standard?: features["child_account_admin"] = "ready"
+        case .administrator?: features["child_account_admin"] = "degraded"
+        case .unknown?: features["child_account_admin"] = "unavailable"
+        case nil: break
         }
         return [
             "client": ["app": Self.app, "version": version, "build": build, "flavour": flavour] as [String: Any],

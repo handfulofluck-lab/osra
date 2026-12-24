@@ -16,8 +16,9 @@
 "sos_expired_body" = "ظل هذا الكمبيوتر غير متصل بالإنترنت لمدة طويلة جدًا. إذا كنت لا تزال بحاجة إلى المساعدة، فاضغط على زر الاستغاثة مرة أخرى أو اتصل برقم الطوارئ.";
 "sos_close" = "إغلاق";
 "block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
-/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
-"closed_app_save_now" = "";
+"closed_app_save_now" = "احفظ عملك الآن. سيُغلق التطبيق بعد ثوانٍ قليلة.";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "انتهى الوقت المحدد لتطبيق \U2068%@\U2069 اليوم.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "قفل أهلك هذا الجهاز";
 "lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";

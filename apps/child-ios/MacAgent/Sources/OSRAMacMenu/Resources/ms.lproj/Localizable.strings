@@ -19,6 +19,8 @@
 "block_title_blocked" = "Apl ini disekat oleh ibu bapa anda";
 /* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
 "closed_app_save_now" = "";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "Anda telah mencapai had hari ini untuk %@.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Peranti ini dikunci oleh ibu bapa anda";
 "lock_locked_body" = "Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.";

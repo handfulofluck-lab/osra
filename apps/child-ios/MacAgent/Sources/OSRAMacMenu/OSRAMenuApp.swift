@@ -2,8 +2,8 @@ import OSRAMacMenuLink
 import SwiftUI
 
 /// The OSRA menu in the Mac's menu bar (roadmap 5.9, step (iv)). It holds the SOS (#2032) and covers the child's
-/// screen when the parent locks the Mac or at bedtime, and says why an app was closed (#628). The app that carries the filter starts it when it is
-/// opened without a command (`Host/main.swift`).
+/// screen when the parent locks the Mac or at bedtime, says why an app was closed, and tells the daemon which program is
+/// in front (#628). The app that carries the filter starts it when it is opened without a command (`Host/main.swift`).
 public struct OSRAMenuApp: App {
     @StateObject private var sos: SosModel
     private let text = MenuText()
@@ -18,6 +18,7 @@ public struct OSRAMenuApp: App {
         Task { @MainActor in await screen.run() }
         let closed = ClosedAppModel(show: ClosedAppWindow(text: text).show, ask: { await daemon.closedApp() })
         Task { @MainActor in await closed.run() }
+        Task { @MainActor in await FrontApp.run { await daemon.inFront(pid: $0) } }
     }
 
     public var body: some Scene {

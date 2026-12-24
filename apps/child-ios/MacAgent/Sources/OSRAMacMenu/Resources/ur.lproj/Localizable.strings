@@ -18,6 +18,8 @@
 "sos_close" = "بند کریں";
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
 "closed_app_save_now" = "اپنا کام ابھی محفوظ کریں۔ ایپ چند سیکنڈ میں بند ہو جائے گی۔";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "آج کے لیے \U2068%@\U2069 کا وقت ختم ہو گیا ہے۔";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "آپ کے والدین نے یہ ڈیوائس لاک کر دی ہے";
 "lock_locked_body" = "جب آپ کے والدین اجازت دیں گے تو یہ ان لاک ہو جائے گی۔";

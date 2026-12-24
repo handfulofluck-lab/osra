@@ -11,6 +11,13 @@ struct AppProcess: Equatable {
     var identifiers: Set<String>
     /// The name on the app in the Finder.
     var name: String
+    /// The one identifier the parent knows the app by: the bundle's, as in the list of apps.
+    var bundleIdentifier: String?
+
+    /// What usage is reported under; nil when the server would not take it.
+    var reportedIdentifier: String? {
+        (bundleIdentifier ?? identifiers.min()).flatMap { $0.isEmpty || $0.count > 200 ? nil : $0 }
+    }
 }
 
 /// The programs running on this Mac, from the kernel's own list, so nothing in the child's session is needed.
@@ -35,14 +42,27 @@ final class AppProcesses {
             let key = Key(pid: pid, startedAt: startedAt)
             if let process = known[key] {
                 next[key] = process
-            } else if let path = Self.path(of: pid) {
-                next[key] = AppProcess(pid: pid, user: user, startedAt: startedAt,
-                                       identifiers: Self.isPartOfMacOS(path) ? [] : Self.identifiers(pid: pid, path: path),
-                                       name: Self.name(path: path))
+            } else {
+                next[key] = Self.process(pid: pid, user: user, startedAt: startedAt)
             }
         }
         known = next
         return next.values.filter { !$0.identifiers.isEmpty }
+    }
+
+    /// One program; `last` saves reading the same one again. macOS's own parts have no identifiers.
+    static func process(pid: pid_t, last: AppProcess?) -> AppProcess? {
+        guard let (user, startedAt) = owner(of: pid) else { return nil }
+        if let last, last.pid == pid, last.startedAt == startedAt { return last }
+        return process(pid: pid, user: user, startedAt: startedAt)
+    }
+
+    private static func process(pid: pid_t, user: uid_t, startedAt: Date) -> AppProcess? {
+        guard let path = Self.path(of: pid) else { return nil }
+        let inBundle = bundle(path: path).flatMap { Bundle(url: $0)?.bundleIdentifier }
+        let identifiers = isPartOfMacOS(path) ? [] : Set([inBundle, signingIdentifier(of: pid)].compactMap { $0 })
+        return AppProcess(pid: pid, user: user, startedAt: startedAt, identifiers: identifiers, name: name(path: path),
+                          bundleIdentifier: inBundle)
     }
 
     /// Ends a program, but only while that number still belongs to it.
@@ -90,11 +110,6 @@ final class AppProcesses {
         let isMain = program.deletingLastPathComponent().path == app.path + "/Contents/MacOS"
         let isInner = app.deletingLastPathComponent().path.contains(".app/")
         return isMain && !isInner && app.pathExtension.lowercased() == "app" ? app : nil
-    }
-
-    private static func identifiers(pid: pid_t, path: String) -> Set<String> {
-        let inBundle = bundle(path: path).flatMap { Bundle(url: $0)?.bundleIdentifier }
-        return Set([inBundle, signingIdentifier(of: pid)].compactMap { $0 })
     }
 
     private static func name(path: String) -> String {

@@ -202,7 +202,7 @@ public final class AgentLoop {
 
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
-    public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil,
+    public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil, usage: AppUsage? = nil,
                             log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
         let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
@@ -221,7 +221,13 @@ extension AgentLoop.Dependencies {
                 // degrades the report rather than vanishing from it.
                 let snapshot = PolicySnapshotStore().read()
                 let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
-                return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
+                let report = MacCapabilityReport(filterStatus: status,
+                                                 childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)))
+                return await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
+                                                 confirm: { await usage?.sent($0) },
+                                                 refuse: { await usage?.refused($0) }) {
+                    await HeartbeatClient().send(identity, report: report, usage: $0)
+                }
             },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
             reportApps: { identity in
@@ -231,7 +237,10 @@ extension AgentLoop.Dependencies {
             release: {
                 pause.release()
                 // Not while the keychain is only unreadable for a moment: that must not lift a Lock.
-                if !AgentIdentityStore.holdsPairingIds { ShieldSet.clearAllStores() }
+                if !AgentIdentityStore.holdsPairingIds {
+                    ShieldSet.clearAllStores()
+                    MacAgentState.setAppLimits([])
+                }
                 if let sos { Task { await sos.pairingChanged() } }
             },
             log: log
@@ -270,6 +279,7 @@ public enum AgentRuntime {
         switch outcome {
         case .synced(let rules):
             MacAgentState.setRulesVersion(rules.effectiveRulesVersion)
+            MacAgentState.setAppLimits(rules.appRules)
             log("event=rules_synced version=\(rules.effectiveRulesVersion)")
             // Step (iii), #988: the content filter reads this file, not the server. A publish failure is logged
             // and survived — the daemon keeps the rules it has and the extension keeps the policy it read.
@@ -285,6 +295,7 @@ public enum AgentRuntime {
             return (outcome, .synced(version: rules.effectiveRulesVersion))
         case .consentWithdrawn:
             MacAgentState.setRulesVersion(nil)
+            MacAgentState.setAppLimits([])
             // Step (iii), #988: the filter stops enforcing too. Leaving the last policy in place would keep
             // sinking domains after the family revoked consent.
             do {
