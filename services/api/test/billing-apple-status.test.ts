@@ -88,7 +88,7 @@ describe("asking Apple for one subscription's status (#815)", () => {
   });
 
   it.each([
-    ["another purchase's transaction under our id", answer(item(1, { originalTransactionId: "900" })), "status_of_another_purchase"],
+    ["another purchase's transaction under our id", answer(item(1, { originalTransactionId: "900" }, { originalTransactionId: "900" })), "status_of_another_purchase"],
     ["another purchase's renewal", answer(item(1, {}, { originalTransactionId: "900" })), "renewal_of_another_purchase"],
     ["a sandbox transaction for a live purchase", answer(item(1, { environment: "Sandbox" }, { environment: "Sandbox" })), "status_of_another_purchase"],
     ["a transaction nobody signed", answer({ ...item(1), signedTransactionInfo: "a.b.c" }), "app_store_signature"],
