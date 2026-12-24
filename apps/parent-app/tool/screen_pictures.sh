@@ -16,7 +16,7 @@ hour=$((10#$(date -u +%H)))
 export TZ="DAY$((hour - 10))"
 
 # Same switches as the store build in .github/workflows/parent-app.yml.
-flutter test --no-pub --concurrency="$(nproc)" --reporter=failures-only \
+flutter test --no-pub --concurrency="$(getconf _NPROCESSORS_ONLN)" --reporter=failures-only \
   --dart-define=OSRA_UX_FINAL=true \
   --dart-define=API_BASE=https://api.example.com \
   test/screens/pictures/*.dart
