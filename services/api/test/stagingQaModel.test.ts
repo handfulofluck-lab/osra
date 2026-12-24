@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
-import { stagingQaDeadline, stagingQaModel } from "../src/lib/stagingQaModel.js";
+import { OWN_MODEL_MAX_TEXT_CHARS, stagingQaDeadline, stagingQaModel } from "../src/lib/stagingQaModel.js";
 
 const now = Date.parse("2026-11-21T03:35:00Z");
 const text = "A synthetic staging fixture.";
@@ -188,9 +188,14 @@ describe("consented staging own-model scoring", () => {
     { source: undefined }, { app: "unlisted", socialMonitoring: { unlisted: true } },
     { app: "sms", source: "screen", socialMonitoring: { sms: true } },
     { app: "discord", source: "sms", socialMonitoring: { discord: true } },
-    { text: "🙂".repeat(257) }, { text: "   " },
+    { text: "م".repeat(OWN_MODEL_MAX_TEXT_CHARS + 1) }, { text: "   " },
   ])("does not authorize an ineligible capture: %j", (override) => {
     expect(stagingQaModel({ ...sample, ...override }, broad, now)).toBeNull();
+  });
+
+  it.each([513, 4_000, OWN_MODEL_MAX_TEXT_CHARS])("sends a long text to our own models: %i Arabic letters", (length) => {
+    // Mutant: a limit in bytes stops Arabic and Urdu at half the length of English.
+    expect(stagingQaModel({ ...sample, text: "م".repeat(length) }, broad, now)).toMatchObject({ providerMode: "own" });
   });
 
   it("restricts screen captures to OSRA_STAGING_QA_SCREEN_APPS while keeping notifications unchanged", () => {

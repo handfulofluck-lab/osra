@@ -95,20 +95,24 @@ function privateAnalyzerUrl(env: NodeJS.ProcessEnv, allChildren: boolean): URL |
   return endpoint;
 }
 
+/** The longest text our own models take. They read it in parts (`MAX_TEXT_CHARS` in `staging_own_model.py`). */
+export const OWN_MODEL_MAX_TEXT_CHARS = 16_000;
+const FIXTURE_MAX_TEXT_BYTES = 1024;
+
 /** Select the private analyzer for a paired capture under the enabled staging mode. */
 export function stagingQaModel(capture: Capture, env: NodeJS.ProcessEnv = process.env, now = Date.now()): StagingQaModel | null {
   if (!stagingQaModelEnabled(env) || !capture.device || !capture.deviceId || !capture.childId ||
       capture.device.id !== capture.deviceId || capture.device.childId !== capture.childId ||
-      !capture.text || Buffer.byteLength(capture.text, "utf8") > 1024) return null;
+      !capture.text) return null;
 
   if (env.OSRA_STAGING_AI_ALL_CHILDREN === "1") {
-    if (!stagingAiAllChildrenEnabled(env) || !capture.text.trim() || !eligibleCaptureSource(capture, "1", env.OSRA_STAGING_QA_SCREEN_APPS)) return null;
+    if (!stagingAiAllChildrenEnabled(env) || !capture.text.trim() || capture.text.length > OWN_MODEL_MAX_TEXT_CHARS || !eligibleCaptureSource(capture, "1", env.OSRA_STAGING_QA_SCREEN_APPS)) return null;
     const endpoint = privateAnalyzerUrl(env, true);
     if (!endpoint) return null;
     return { endpoint, expiresAt: Infinity, traceId: randomUUID(), fixtureNumber: null, providerMode: "own", allChildren: true };
   }
 
-  if (capture.deviceId !== env.OSRA_STAGING_QA_DEVICE_ID ||
+  if (Buffer.byteLength(capture.text, "utf8") > FIXTURE_MAX_TEXT_BYTES || capture.deviceId !== env.OSRA_STAGING_QA_DEVICE_ID ||
       capture.childId !== env.OSRA_STAGING_QA_CHILD_ID ||
       !eligibleCaptureSource(capture, env.OSRA_STAGING_QA_ANDROID_SOURCES, env.OSRA_STAGING_QA_SCREEN_APPS)) return null;
 
@@ -168,7 +172,7 @@ export function stagingQaContentModel(
     (capture.deviceId && capture.device.id !== capture.deviceId) ||
     !capture.text ||
     !capture.text.trim() ||
-    Buffer.byteLength(capture.text, "utf8") > 1024
+    capture.text.length > OWN_MODEL_MAX_TEXT_CHARS
   ) {
     return null;
   }

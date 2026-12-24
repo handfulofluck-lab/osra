@@ -3,7 +3,7 @@ import json
 import sys
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import boto3
@@ -164,6 +164,42 @@ def test_consented_stockholm_collector_reaches_cpu_without_fixture_or_expiry(con
     assert bedrock.calls == []
 
 
+@pytest.mark.parametrize("length", [1_025, 4_000, staging_qa.MAX_TEXT_CHARS])
+def test_consented_mode_scores_a_long_text_whole(consented_staging, caplog, length):
+    # Mutants: bring back the 1,024-byte limit, cut the text before the model, or hide how much was read.
+    scorer, hosted, bedrock = consented_staging
+    text = ("The group agreed to leave an example out. " * 400)[:length]
+    scorer.return_value = own_model_service.PartScores(scorer.return_value, parts_read=16, parts_total=40)
+    with caplog.at_level("INFO"):
+        response = TestClient(app).post(PATH, json=payload(text=text, include_provider_outcomes=True,
+                                                          consented_staging=True))
+    assert response.status_code == 200
+    own = response.json()["outcomes"]["own"]
+    assert own["status"] == "scored" and (own["parts_read"], own["parts_total"]) == (16, 40)
+    scorer.assert_called_once_with(text)
+    assert "parts_read=16 parts_total=40" in caplog.text and text[:20] not in caplog.text
+    hosted.assert_not_called()
+    assert bedrock.calls == []
+
+
+def test_the_request_limit_fits_the_longest_arabic_text(consented_staging, monkeypatch):
+    # Mutant: a byte limit below six bytes per character refuses escaped Arabic that is short enough.
+    score = AsyncMock(return_value={"status": "uncertain", "reason": "uncalibrated_language"})
+    monkeypatch.setattr(staging_qa, "score_cpu", score)
+    text = "م" * staging_qa.MAX_TEXT_CHARS
+    body = json.dumps(payload(text=text, include_provider_outcomes=True, consented_staging=True), ensure_ascii=True)
+    response = TestClient(app).post(PATH, content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 200
+    assert score.await_args.args[0] == text
+
+
+def test_fixture_mode_keeps_its_short_limit(setup_qa):
+    # Mutant: the long limit also opens the mode that calls an external provider.
+    response = TestClient(app).post(PATH, json=payload(text="é" * 513, include_provider_outcomes=True))
+    assert response.status_code == 422 and response.json() == {"detail": "invalid_request"}
+    assert setup_qa.calls == []
+
+
 @pytest.mark.parametrize("name,value", [
     ("OSRA_DEPLOYMENT_SCOPE", "production"),
     ("OSRA_STAGING_QA_ANALYZER_ENABLED", "0"),
@@ -212,13 +248,13 @@ def test_consented_collector_requires_strict_true_rollout_marker(consented_stagi
 
 
 def test_consented_mode_applies_body_guards_and_closes_raw_cpu_http(consented_staging):
-    # Mutants: accept direct HTTP CPU calls or remove the text-byte/receipt boundary.
+    # Mutants: accept direct HTTP CPU calls or remove the text-length/receipt boundary.
     scorer, hosted, bedrock = consented_staging
     with TestClient(app) as client:
         direct = client.post(f"{PATH}/own", json=payload())
         missing_outcomes = client.post(PATH, json=payload(consented_staging=True))
-        oversized = client.post(PATH, json=payload(text="é" * 513, include_provider_outcomes=True,
-                                                  consented_staging=True))
+        oversized = client.post(PATH, json=payload(text="é" * (staging_qa.MAX_TEXT_CHARS + 1),
+                                                  include_provider_outcomes=True, consented_staging=True))
     with TestClient(own_model_service.own_model_app) as standalone:
         direct_alias = standalone.post(PATH, json=payload())
     assert direct.status_code == direct_alias.status_code == 404

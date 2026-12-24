@@ -30,6 +30,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -40,7 +41,12 @@ from typing import Callable, Literal, Mapping, Sequence
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, UUID4, ValidationError
 
-from staging_own_model import APPROVED_PROMPT_SHA256, consented_staging_scoring, is_in_process_cpu_call
+from staging_own_model import (
+    APPROVED_PROMPT_SHA256,
+    MAX_TEXT_CHARS,
+    consented_staging_scoring,
+    is_in_process_cpu_call,
+)
 
 LABELS: tuple[str, ...] = (
     "cyberbullying",
@@ -72,8 +78,8 @@ SWAP_PREP_V11_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v11-swap-
 SWAP_PREP_V11_CONFIG_SHA256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"
 
 REGION_DEFAULT = "eu-central-1"
-MAX_REQUEST_BYTES = 8192
-MAX_TEXT_BYTES = 1024
+# MAX_TEXT_CHARS as JSON with every character escaped to six bytes, and room for the other fields.
+MAX_REQUEST_BYTES = 131_072
 MAX_APPROVAL_WINDOW = timedelta(hours=1)
 DEFAULT_INFERENCE_TIMEOUT_SECONDS = 5.0
 STAGING_OWN_MODEL_INFERENCE_TIMEOUT_SECONDS = 8.0
@@ -251,7 +257,7 @@ class UncertainLanguageError(RuntimeError):
 class OwnModelQaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=1024)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     trace_id: UUID4
     lang: Literal["en", "ar", "fr", "id", "ms", "tr", "ur"] | None = None
 
@@ -271,6 +277,8 @@ class OwnModelQaResponse(BaseModel):
     model_sha256: str
     thresholds_sha256: str
     trace_id: UUID4
+    parts_read: int = 1
+    parts_total: int = 1
 
 
 @dataclass(frozen=True)
@@ -634,6 +642,71 @@ def ensure_model_dir(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+# A model reads at most `max_len` word pieces at once, so a longer message is read in parts. Neighbouring parts share
+# PART_OVERLAP pieces, so a sentence cut by one part is whole in the next. MAX_PARTS and the time budget bound the time
+# one message takes: a part costs about a second on two processors, and an answer after the timeout is no answer at all.
+PART_OVERLAP = 32
+MAX_PARTS = 16
+PARTS_PER_BATCH = 2
+PARTS_TIME_SHARE = 0.5
+
+
+class PartScores(dict[str, float]):
+    """The highest score per category over all parts read, and how much of the message that covers."""
+
+    def __init__(self, scores: Mapping[str, float], *, parts_read: int, parts_total: int) -> None:
+        super().__init__(scores)
+        self.parts_read = parts_read
+        self.parts_total = parts_total
+
+
+def split_parts(pieces: Sequence[int], room: int) -> tuple[list[list[int]], int]:
+    """Cut `pieces` into overlapping parts of at most `room`; return the parts to read and how many there are.
+
+    The last part ends at the last piece and is full, never a few pieces without context. The first part comes first,
+    then the newest ones backwards: a chat screen shows its newest message last, and reading can stop early.
+    """
+    if len(pieces) <= room:
+        return [list(pieces)], 1
+    step = max(1, room - PART_OVERLAP)
+    starts = list(range(0, len(pieces) - room, step)) + [len(pieces) - room]
+    chosen = [starts[0], *reversed(starts[1:])][:MAX_PARTS]
+    return [list(pieces[start:start + room]) for start in chosen], len(starts)
+
+
+def score_in_parts(
+    pieces: Sequence[int],
+    room: int,
+    run_batch: Callable[[list[list[int]]], list[list[float]]],
+    *,
+    budget_seconds: float = math.inf,
+    clock: Callable[[], float] = time.monotonic,
+) -> PartScores:
+    """Score the parts and keep the highest score per category, as if each part were a message of its own.
+
+    Another batch starts only when one as slow as the slowest so far still fits the budget. The first always runs.
+    """
+    parts, total = split_parts(pieces, room)
+    rows: list[list[float]] = []
+    started = clock()
+    now = started
+    slowest = 0.0
+    read = 0
+    while read < len(parts) and (read == 0 or now - started + slowest <= budget_seconds):
+        batch = parts[read:read + PARTS_PER_BATCH]
+        rows.extend(run_batch(batch))
+        read += len(batch)
+        before, now = now, clock()
+        slowest = max(slowest, now - before)
+    if len(rows) != read or any(len(row) != len(LABELS) for row in rows):
+        raise AdapterUnavailable("model returned unexpected logit shape")
+    # Each part is checked on its own: max() could hide a NaN.
+    scored = [validate_probs(dict(zip(LABELS, row))) for row in rows]
+    return PartScores(
+        {label: max(part[label] for part in scored) for label in LABELS}, parts_read=read, parts_total=total
+    )
+
+
 def load_hf_cpu_model(
     tag: str,
     model_dir: Path,
@@ -676,19 +749,21 @@ def load_hf_cpu_model(
     except Exception as exc:
         raise AdapterUnavailable(f"checkpoint {tag} did not load: {type(exc).__name__}") from exc
 
-    def _score(text: str) -> dict[str, float]:
-        with torch.no_grad():
-            encoded = tokenizer(
-                text,
-                return_tensors="pt",
-                truncation=True,
-                max_length=max_len,
+    room = max_len - tokenizer.num_special_tokens_to_add(pair=False)
+
+    def _score(text: str) -> PartScores:
+        def run_batch(parts: list[list[int]]) -> list[list[float]]:
+            # Every part of a long message has the same length, so a batch needs no padding.
+            input_ids = torch.tensor(
+                [tokenizer.build_inputs_with_special_tokens(part) for part in parts], dtype=torch.long
             )
-            logits = model(**encoded).logits[0]
-            probs = torch.sigmoid(logits).cpu().tolist()
-        if not isinstance(probs, list) or len(probs) != len(LABELS):
-            raise AdapterUnavailable("model returned unexpected logit shape")
-        return {label: float(probs[idx]) for idx, label in enumerate(LABELS)}
+            with torch.no_grad():
+                logits = model(input_ids=input_ids, attention_mask=torch.ones_like(input_ids)).logits
+            return torch.sigmoid(logits).cpu().tolist()
+
+        pieces = tokenizer(text, add_special_tokens=False, truncation=False)["input_ids"]
+        budget = effective_inference_timeout_seconds() * PARTS_TIME_SHARE
+        return score_in_parts(pieces, room, run_batch, budget_seconds=budget)
 
     return LoadedModel(
         tag=tag,
@@ -801,7 +876,13 @@ class OwnModelRegistry:
             raise
         except Exception as exc:
             raise AdapterUnavailable(f"scoring failed: {type(exc).__name__}") from exc
-        probs = validate_probs(raw_probs)
+        probs = PartScores(
+            validate_probs(raw_probs),
+            parts_read=getattr(raw_probs, "parts_read", 1),
+            parts_total=getattr(raw_probs, "parts_total", 1),
+        )
+        if probs.parts_read < probs.parts_total:
+            logger.warning("own model read part of a message parts_read=%d parts_total=%d", probs.parts_read, probs.parts_total)
         flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang])
         return resolved_lang, loaded, probs, flagged, cfg.sha256
 
@@ -944,7 +1025,7 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         text_bytes = data.text.encode("utf-8")
     except (ValidationError, UnicodeEncodeError):
         raise HTTPException(status_code=422, detail="invalid_request") from None
-    if len(text_bytes) > MAX_TEXT_BYTES or not data.text.strip():
+    if not data.text.strip():
         raise HTTPException(status_code=422, detail="invalid_request")
     if digests is not None and hashlib.sha256(text_bytes).hexdigest() not in digests:
         raise HTTPException(status_code=403, detail="fixture_not_approved")
@@ -1027,6 +1108,8 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         model_sha256=loaded.model_sha256,
         thresholds_sha256=thresholds_sha,
         trace_id=data.trace_id,
+        parts_read=probs.parts_read,
+        parts_total=probs.parts_total,
     )
 
 

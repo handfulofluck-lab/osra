@@ -33,6 +33,9 @@ LANGUAGES = {"v9": {"en", "id", "ms", "tr", "ur"}, "v9b": {"ar", "fr"}}
 # These are the native checkpoint labels pinned by #997. No Bedrock vocabulary or cutoff applies.
 LABELS = ("cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech")
 MAX_REPLY_BYTES = 8192
+# A phone stops collecting a screen after 4,000 characters (`MAX_CAPTURE_CHARS`), but its last message is sent whole.
+# The CPU models read a long text in parts. The API's limit (`OWN_MODEL_MAX_TEXT_CHARS`) is the same.
+MAX_TEXT_CHARS = 16_000
 
 
 def consented_staging_scoring(approved_prompt_sha256: str) -> bool:
@@ -204,7 +207,11 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
               "model_sha256": reply["model_sha256"], "thresholds_sha256": reply["thresholds_sha256"],
               "probs": {label: scores[label] for label in LABELS}, "flagged_categories": reply["flagged_categories"],
               "verdict": "flagged" if reply["flagged"] else "safe"}
-    return _validated(native, version, pins, allowed_languages=allowed_languages)
+    result = _validated(native, version, pins, allowed_languages=allowed_languages)
+    read, total = reply.get("parts_read", 1), reply.get("parts_total", 1)
+    if type(read) is not int or type(total) is not int or not 1 <= read <= total:
+        raise ValueError("Invalid CPU receipt parts")
+    return {**result, "parts_read": read, "parts_total": total}
 
 
 def score_own(text, trace, expires, deadline):
