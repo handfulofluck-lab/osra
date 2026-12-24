@@ -414,6 +414,21 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       expect(askedApple).toEqual(["100"]);
     });
 
+    it("Google refunds that wait leave room for Apple in the same hour", async () => {
+      await bought("grace", at(-2 * HOUR));
+      const mine = await row();
+      const tokens = Array.from({ length: MAX_PER_RUN + 1 }, (_, i) => `token-${i}`);
+      await prisma.familyPurchase.createMany({ data: tokens.map((token) => ({
+        ...mine, heldCoverage: undefined, id: undefined, source: "google_play", expiresAt: at(200 * DAY), storeRefHash: hashStoreRef(token), storeRefEnc: encryptSecret(token),
+      })) });
+      await prisma.unansweredRefund.deleteMany();
+      for (const token of tokens) await keepUnansweredRefund({ storeRef: token, orderHash: hashStoreRef("order-1"), refundedAt: at(0).toISOString() }, at(-2 * HOUR));
+      answer = month("101", at(28 * DAY));
+      await ask();
+      expect([askedApple, asked.length]).toEqual([["100"], MAX_PER_RUN / 2]);
+      await prisma.unansweredRefund.deleteMany();
+    });
+
     it("asks nothing of a store that is named but missing", async () => {
       await bought("grace", at(-2 * HOUR));
       expect(await runBillingRecheck({ google_play: play, app_store: undefined }, () => now, log)).toMatchObject({ asked: 0 });
@@ -441,6 +456,7 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     const YEAR_END = 200 * DAY;
     const hash = hashStoreRef("token-1");
     const refund = (order: string | null = "order-1") => ({ storeRef: "token-1", orderHash: order && hashStoreRef(order), refundedAt: at(0).toISOString() });
+    const heard = (periodRef: string) => stored("active", at(YEAR_END), { periodRef, effectiveAt: now.toISOString() });
     const kept = () => prisma.unansweredRefund.findMany();
     const down = new PlayUnavailable("verify_status_503");
     const report = () => reportUnansweredRefunds(now, log);
@@ -510,6 +526,48 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       await run();
       expect([asked, await kept()]).toEqual([[], []]);
       expect(await prisma.refundedPurchase.count()).toBe(1);
+    });
+
+    it("that named no order does not wait for ever when no family has the purchase, and holds for the first order", async () => {
+      await prisma.family.deleteMany();
+      await keepUnansweredRefund(refund(null), at(-25 * HOUR));
+      await run();
+      expect([asked, await kept()]).toEqual([[], []]);
+      await report();
+      expect(log).not.toHaveBeenCalledWith("billing.refund_unanswered", expect.anything());
+      familyId = await newFamily();
+      expect((await heard("order-1")).state).toBe("refunded");
+      now = at(1000);
+      expect((await heard("order-1")).state).toBe("refunded");
+      expect(await plan()).toBeNull();
+      now = at(1000);
+      expect((await heard("order-2")).state).toBe("active");
+    });
+
+    it("that named no order is a refund of the order we know, when Google no longer knows the purchase", async () => {
+      await keepUnansweredRefund(refund(null), at(-2 * HOUR));
+      says["token-1"] = new PurchaseRejected("verify_status_410");
+      await run();
+      expect(await plan()).toBeNull();
+      now = at(1000);
+      expect((await heard("order-1")).state).toBe("refunded");
+    });
+
+    it("waits when the family pays while Google is being asked, and is asked about again", async () => {
+      await keepUnansweredRefund(refund(), at(-2 * HOUR));
+      says["token-1"] = async () => {
+        await stored("active", at(YEAR_END), { periodRef: "order-2", effectiveAt: at(-2000).toISOString() });
+        return { periodRef: "order-1", expiryTime: at(YEAR_END).toISOString() };
+      };
+      await run();
+      expect(await plan()).toBe("family");
+      expect(await kept()).toHaveLength(1);
+      expect(log).toHaveBeenCalledWith("billing.refund.unresolved", { reason: "overtaken" });
+      says["token-1"] = { periodRef: "order-2", expiryTime: at(YEAR_END).toISOString() };
+      now = at(DAY);
+      await run();
+      expect(await plan()).toBe("family");
+      expect(await kept()).toEqual([]);
     });
 
     it("stays and is counted when the reference cannot be opened", async () => {
