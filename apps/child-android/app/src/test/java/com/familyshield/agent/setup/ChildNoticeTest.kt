@@ -26,17 +26,19 @@ class ChildNoticeTest {
 
     @Test
     fun `the words are the approved words`() {
-        // SHA-256 of 4.1 and 4.2 as extracted from the final pack. New words need legal approval and a new VERSION.
-        assertEquals("14d78ca5e2059a7b8af86467559e340ed8defcdda8528a042d2a4f3ff67f53f7", sha256(notice))
+        // SHA-256 of 4.1 and 4.2 as extracted from version 2 of the pack, 4.1 without the passage about screenshots. New words need legal approval and a new VERSION.
+        assertEquals("e4f982316d334d1db54d5a7bc1adeeac15d1276fa3f5a5a18dee02ce4523327a", sha256(notice))
         assertEquals("ce57670e3e8fc3da805e2093ab184baead14b83fc806013d961ca83c43f3b09a", sha256(teen))
-        assertEquals("2026-11-29", ChildNotice.VERSION)
+        assertEquals("2026-12-23", ChildNotice.VERSION)
+        // The approval: this passage stays out of every published text until screenshots are released.
+        assertFalse(notice.contains("screenshot"))
     }
 
     @Test
     fun `the pages hold every paragraph once and in order`() {
         val pages = ChildNotice.pages(notice, teen, teen = false)
         assertEquals(notice.trim(), pages.flatten().joinToString("\n\n"))
-        assertEquals(4, pages.size)
+        assertEquals(5, pages.size)
     }
 
     @Test

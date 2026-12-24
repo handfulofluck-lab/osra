@@ -5,14 +5,15 @@ import android.content.Context
 /**
  * #1374: the child and teen notice of the final legal pack (Schedule 4). The words are legal text and live
  * unchanged in `res/raw/child_notice.txt` (4.1) and `res/raw/child_notice_teen.txt` (4.2); a new wording is a new
- * file and a new [VERSION]. A translation is added as `raw-<language>/` only once it has been approved.
+ * file and a new [VERSION]. The approval keeps the passage about screenshots in "Ask for help" out until that part is
+ * released, so 4.1 stands here without it. A translation is added as `raw-<language>/` only once it has been approved.
  */
 object ChildNotice {
     /** Date of the pack the text comes from. */
-    const val VERSION = "2026-11-29"
+    const val VERSION = "2026-12-23"
 
     /** Paragraphs of 4.1 on each page, in order: Schedule 4.3 asks for short screens. */
-    internal val PARAGRAPHS_PER_PAGE = listOf(2, 2, 1, 2)
+    internal val PARAGRAPHS_PER_PAGE = listOf(2, 2, 2, 1, 2)
 
     fun paragraphs(text: String): List<String> =
         text.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }

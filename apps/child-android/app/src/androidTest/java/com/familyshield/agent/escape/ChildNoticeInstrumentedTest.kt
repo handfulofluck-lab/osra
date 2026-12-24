@@ -293,7 +293,7 @@ class ChildNoticeInstrumentedTest {
 
     private companion object {
         const val TEST_DEVICE_ID = "test-device-1374"
-        const val TEEN_PAGES = 5
+        const val TEEN_PAGES = 6
         const val MAX_FRAMES = 12
 
         /** Slow enough that the page stops where the finger stops, so no line is skipped between two frames. */
