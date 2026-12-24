@@ -278,6 +278,9 @@ class Device {
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
+  /// #442: false when this phone says it doesn't send its app list and screen time. Null when it has never said.
+  final bool? appInfoShared;
+
   const Device({
     required this.id,
     required this.childId,
@@ -299,6 +302,7 @@ class Device {
     this.clientBuild,
     this.clientFlavour,
     this.clientChangedAt,
+    this.appInfoShared,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -324,6 +328,7 @@ class Device {
             : null,
         clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
+        appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -405,7 +410,11 @@ class Device {
         clientBuild: clientBuild,
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
+        appInfoShared: appInfoShared,
       );
+
+  /// Only an explicit "no" from the phone counts as off.
+  bool get appInfoOff => appInfoShared == false;
 }
 
 /// ADR-0034 decision 3 — the "Phone setup" answer for one device.
@@ -891,10 +900,14 @@ class DeviceApps {
 
   final InstalledAppsReport report;
 
+  /// #442: the phone says its app list is switched off, so an empty [report] is not "no apps".
+  final bool appInfoOff;
+
   const DeviceApps({
     required this.deviceId,
     required this.label,
     this.report = const InstalledAppsReport(),
+    this.appInfoOff = false,
   });
 }
 

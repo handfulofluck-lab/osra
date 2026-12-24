@@ -1442,6 +1442,17 @@ class AppLocalizationsTr extends AppLocalizations {
       'Liste, çocuk cihazının bir sonraki bağlantısından sonra görünür (en fazla 15 dakika).';
 
   @override
+  String get appInfoOffTitle => 'App list and screen time are off';
+
+  @override
+  String get appInfoOffBody =>
+      'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone, go to Parent settings, then Protection checklist, and agree under Usage access. The rules you set still work.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'The apps shown here are from the last time the list was sent, so it may be out of date.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Henüz uygulama seçilmedi';
 
   @override

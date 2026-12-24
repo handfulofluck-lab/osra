@@ -444,6 +444,8 @@ model Device {
   /// reports — a device that has never reported must not produce a warning in the parent app.
   appliedRulesVersion Int?
   appsVersion    Int?
+  /// #442: whether the phone sends its app list and screen time. Null: it has never said, which is not "off".
+  appInfoShared  Boolean?
   /// Issue #221: the location grant an Android agent last reported in its telemetry upload —
   /// `background` | `while_in_use` | `none` (src/lib/locationGrant.ts). Null until the agent has
   /// reported once, which must be treated as "unknown", never as "missing": an older agent that

@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
+import '../rules/app_info_off_notice.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_behind_banner.dart';
 import '../../providers/social_provider.dart';
@@ -466,7 +467,9 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
-          if (inventoryPending)
+          if (devices.any((d) => d.appInfoOff))
+            AppInfoOffNotice(olderListShown: report.apps.isNotEmpty)
+          else if (inventoryPending)
             Padding(
               key: const ValueKey('socialInventoryPending'),
               padding: const EdgeInsets.only(bottom: AppSpace.sm),

@@ -171,6 +171,8 @@ Map<String, dynamic> familyMeTwoChildren({
   // #643: an iOS child never reports an app list, so a screen that offers the Android picker is a dead end.
   String alexPlatform = 'android',
   Duration samLastSeen = const Duration(hours: 2),
+  // #442: what Alex's phone says about its app list and screen time; null is a phone that never said.
+  bool? alexAppInfoShared,
 }) {
   final now = DateTime.now().toUtc();
   return {
@@ -210,6 +212,7 @@ Map<String, dynamic> familyMeTwoChildren({
         'childId': 'child-1',
         'platform': alexPlatform,
         'model': alexModel,
+        if (alexAppInfoShared != null) 'appInfoShared': alexAppInfoShared,
         'osVersion': '14',
         'status': 'online',
         'batteryPct': 55,

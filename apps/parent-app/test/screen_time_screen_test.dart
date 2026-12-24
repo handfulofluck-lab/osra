@@ -91,6 +91,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // #442. Mutant: drop the notice from `_rulesSection` -> the first expectation fails.
+  testWidgets('a phone that sends no screen time says so above the minutes', (tester) async {
+    await pump(tester, api(me: familyMeTwoChildren(alexAppInfoShared: false)));
+    expect(find.byKey(const ValueKey('appInfoOff')), findsOneWidget);
+    await pump(tester, api(me: familyMeTwoChildren(alexAppInfoShared: true)));
+    expect(find.byKey(const ValueKey('appInfoOff')), findsNothing);
+  });
+
   testWidgets('S1 a school day uses the school-day limit', (tester) async {
     await pump(tester, api());
 

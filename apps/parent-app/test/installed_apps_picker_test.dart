@@ -227,6 +227,47 @@ void main() {
     expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
   });
 
+  // #442. Mutants: read `appInfoShared == null` as off -> the second row fails; drop the notice from the picker ->
+  // the first row reads "No apps reported yet"; drop `olderListShown` -> the third row fails.
+  testWidgets('a phone that switched its app list off is not shown as having no apps', (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: familyMeTwoChildren(alexAppInfoShared: false)),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+    });
+    await pumpRules(tester, api);
+    await openPicker(tester);
+
+    expect(find.text('App list and screen time are off'), findsOneWidget);
+    expect(find.textContaining('Protection checklist'), findsOneWidget);
+    expect(find.text('No apps reported yet'), findsNothing);
+    expect(find.textContaining('out of date'), findsNothing);
+  });
+
+  testWidgets('a phone that never said keeps the old words', (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+    });
+    await pumpRules(tester, api);
+    await openPicker(tester);
+
+    expect(find.byKey(const ValueKey('appInfoOff')), findsNothing);
+    expect(find.text('No apps reported yet'), findsOneWidget);
+  });
+
+  testWidgets('an older list stays usable and says that it can be out of date', (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: familyMeTwoChildren(alexAppInfoShared: false)),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: [installedAppJson('com.example.game', 'Game')]),
+    });
+    await pumpRules(tester, api);
+    await openPicker(tester);
+
+    expect(find.byKey(const ValueKey('appInfoOff')), findsOneWidget);
+    expect(find.textContaining('out of date'), findsOneWidget);
+    expect(find.text('Game'), findsOneWidget);
+  });
+
   testWidgets('an empty inventory says so and points at the next check-in', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(),

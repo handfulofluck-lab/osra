@@ -834,6 +834,18 @@
   "essentialAppRow": "Always allowed (needed for calls and safety)",
   "installedAppsEmpty": "No apps reported yet",
   "installedAppsEmptyHint": "The list appears after the child device's next check-in (up to 15 minutes).",
+  "appInfoOffTitle": "App list and screen time are off",
+  "@appInfoOffTitle": {
+    "description": "#442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone."
+  },
+  "appInfoOffBody": "Your child's phone isn't sending them. To turn them on, open OSRA Kids on that phone, go to Parent settings, then Protection checklist, and agree under Usage access. The rules you set still work.",
+  "@appInfoOffBody": {
+    "description": "#442: Parent settings, Protection checklist and Usage access are the names OSRA Kids uses in the same language."
+  },
+  "appInfoOffOlderList": "The apps shown here are from the last time the list was sent, so it may be out of date.",
+  "@appInfoOffOlderList": {
+    "description": "#442: added under appInfoOffBody when an earlier list is still shown."
+  },
   "appPickerIosEmptyTitle": "No apps chosen yet",
   "appPickerIosEmptyBody": "Open OSRA Kids on {child}'s iPhone and choose the apps you want to manage. They'll appear here.",
   "installedAppsNoMatch": "No apps match your search.",
