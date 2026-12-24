@@ -12,6 +12,7 @@ import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
 import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
+import { aiStatusColumns } from "../lib/aiEngine.js";
 import { analyzeContentCapture, type ContentAnalysis, type Severity, type Verdict } from "../lib/contentAnalysis.js";
 import {
   STAGING_QA_REGION,
@@ -242,7 +243,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -277,9 +277,6 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -295,7 +292,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: query,
       context: "search",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,
@@ -313,7 +309,7 @@ export async function contentRoutes(app: FastifyInstance) {
       // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
       // what was searched even when nothing in it is a concern.
       const created = await prisma.socialEvent.create({
-        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status) },
       });
       if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
@@ -321,7 +317,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -342,6 +338,7 @@ export async function contentRoutes(app: FastifyInstance) {
         previewCipher,
         concernTypes: verdict.concernTypes,
         ...eventTelemetry,
+        ...aiStatusColumns(ai.status),
       },
     });
     if (receipt) {
@@ -407,7 +404,6 @@ export async function contentRoutes(app: FastifyInstance) {
       select: {
         id: true,
         familyId: true,
-        birthYear: true,
         displayName: true,
         ...(allChildren ? { family: { select: { timezone: true, region: true } } } : {}),
         ruleSet: { select: { socialMonitoring: true } },
@@ -428,9 +424,6 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 
-    const childAge = child.birthYear
-      ? new Date().getFullYear() - child.birthYear
-      : undefined;
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     const qa = allChildren && !familyRegion
       ? null
@@ -446,7 +439,6 @@ export async function contentRoutes(app: FastifyInstance) {
     const ai = await analyzeContentCapture({
       text: title,
       context: "web",
-      childAge,
       familyId: child.familyId,
       timeZone,
       qa,
@@ -463,7 +455,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -484,6 +476,7 @@ export async function contentRoutes(app: FastifyInstance) {
         previewCipher,
         concernTypes: verdict.concernTypes,
         ...eventTelemetry,
+        ...aiStatusColumns(ai.status),
       },
     });
     if (receipt) {

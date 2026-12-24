@@ -16,7 +16,10 @@ import {
   passwordChangedEmail,
   passwordResetEmail,
   phoneChangedEmail,
+  protectionEndedEmail,
   sosAlertEmail,
+  timeZoneCheckEmail,
+  timeZoneProtectionEndedEmail,
   type DigestChild,
   type EmailLanguage,
   type Locale,
@@ -89,6 +92,16 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
     {
       name: "childDeletedEmail",
       msg: childDeletedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    {
+      name: "protectionEndedEmail",
+      msg: protectionEndedEmail("p@example.invalid", { childName: "Layla", actorName: "Nadia" }, locale),
+    },
+    { name: "timeZoneCheckEmail", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla" }, locale) },
+    { name: "timeZoneCheckEmail to the owner", msg: timeZoneCheckEmail("p@example.invalid", { childName: "Layla", zone: "New York (GMT-5)" }, locale) },
+    {
+      name: "timeZoneProtectionEndedEmail",
+      msg: timeZoneProtectionEndedEmail("p@example.invalid", { childName: "Layla" }, locale),
     },
   ];
 }
