@@ -680,6 +680,13 @@ role, and only after the parent wrote to support from another address or confirm
    parent to request the message again. If it bounces again, do not repeat this: change the account's address.
 4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
 
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
+
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
 OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
