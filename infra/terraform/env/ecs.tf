@@ -67,6 +67,8 @@ resource "aws_ecs_task_definition" "api" {
         # The SES client reads its region from here; it must be the region of base's e-mail identity.
         var.environment == "production" && var.email_provider == "ses" ? [{ name = "AWS_REGION", value = var.region }] : [],
         var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
+        # Who may create an account. The API lets everyone sign up when it is absent; production's guard requires it.
+        var.signup_allowed != "" ? [{ name = "SIGNUP_ALLOWED_SHA256", value = var.signup_allowed }] : [],
         # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
         # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.
         var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [{ name = "CORS_ALLOW_ANY_ORIGIN", value = "1" }],
