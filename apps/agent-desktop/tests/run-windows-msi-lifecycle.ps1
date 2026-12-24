@@ -40,8 +40,11 @@ function Get-OsraService {
 }
 
 function Get-ArpEntry {
-    return Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -eq 'OSRA Kids' } | Select-Object -First 1
+    foreach ($item in @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue)) {
+        $name = $item.PSObject.Properties['DisplayName']
+        if ($null -ne $name -and $name.Value -eq 'OSRA Kids') { return $item }
+    }
+    return $null
 }
 
 # --- install silently -------------------------------------------------------------------------
@@ -94,7 +97,8 @@ foreach ($file in @('OSRA.exe', 'OSRA.Service.exe', 'OSRA.Agent.dll')) {
 
 $arp = Get-ArpEntry
 Assert-Ok "Windows' list of apps shows 'OSRA Kids'" ($null -ne $arp)
-Assert-Ok "the installed version is recorded" (-not [string]::IsNullOrWhiteSpace($arp.DisplayVersion))
+$displayVersion = $arp.PSObject.Properties['DisplayVersion']
+Assert-Ok "the installed version is recorded" ($null -ne $displayVersion -and -not [string]::IsNullOrWhiteSpace([string]$displayVersion.Value))
 
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs\OSRA Kids\OSRA Kids.lnk'
 Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
