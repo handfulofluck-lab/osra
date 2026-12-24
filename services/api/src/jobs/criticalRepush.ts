@@ -3,6 +3,7 @@ import { getRedis } from "../redis.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
 import {
   CRITICAL_REPEAT_MINUTES,
+  criticalRepeatEnabled,
   forgetUnreadCritical,
   planNextRepeat,
   UNREAD_CRITICAL_DUE,
@@ -14,7 +15,9 @@ import {
  * #2088: a critical alert that no parent phone has fetched is pushed again, `CRITICAL_REPEAT_MINUTES` after the first
  * push. It stops when a parent phone reads the alerts, when a parent marks the alert as seen, or after the last repeat.
  * Every repeat goes through `notifyParentsOfAlert`, so signed-out phones, muted categories and guardians without
- * `alerts` are left out exactly as the first time. A Redis claim per repeat keeps several API instances from sending
+ * `alerts` are left out exactly as the first time. Only Android phones get a repeat: they fetch by themselves after a
+ * push, so a missing read means that something went wrong. An iPhone shows the push itself and fetches only when the
+ * app is opened, so a repeat would ring again for an alert its owner has already been shown. A Redis claim per repeat keeps several API instances from sending
  * the same one twice.
  */
 
@@ -50,6 +53,7 @@ export async function runCriticalRepush(now: Date = new Date()): Promise<{ due: 
       await notifyParentsOfAlert(record.familyId, alert, undefined, {
         ...(record.bypassPrefs ? { bypassPrefs: true } : {}),
         ...(record.excludeParentId ? { excludeParentId: record.excludeParentId } : {}),
+        ...(record.onlyParentIds ? { onlyParentIds: record.onlyParentIds } : {}),
         repeat: true,
       });
       pushed.push(alertId);
@@ -64,7 +68,7 @@ export async function runCriticalRepush(now: Date = new Date()): Promise<{ due: 
 let timer: NodeJS.Timeout | null = null;
 
 export function startCriticalRepushScheduler(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test" || timer) return;
+  if (!criticalRepeatEnabled(env) || env.JOBS_ENABLED === "0" || env.NODE_ENV === "test" || timer) return;
   const tick = () => runCriticalRepush().catch((err) => console.error("[critical-repush] tick failed", err instanceof Error ? err.name : "unknown"));
   timer = setInterval(tick, TICK_MS);
   timer.unref();

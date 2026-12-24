@@ -33,6 +33,7 @@ describe("a critical alert that no parent phone has fetched", () => {
 
   beforeEach(async () => {
     resetPrismaMock();
+    vi.stubEnv("CRITICAL_REPEAT_ENABLED", "1");
     vi.useFakeTimers({ now: START, toFake: ["Date"] });
     store = new Map();
     due = new Map();
@@ -64,6 +65,7 @@ describe("a critical alert that no parent phone has fetched", () => {
   });
   afterEach(async () => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     setPushProviders(null);
     await app.close();
   });
@@ -141,6 +143,33 @@ describe("a critical alert that no parent phone has fetched", () => {
     const before = pushes;
     await run(10);
     expect(pushes).toBe(before);
+  });
+
+  it("a repeat goes to the chosen parents only, never to a guardian", async () => {
+    await notifyParentsOfAlert("fam-1", alert as never, undefined, { onlyParentIds: ["p1"] });
+    expect(await run(3)).toBe(1);
+    expect(prismaMock.parent.findMany.mock.calls.at(-1)![0].where).toMatchObject({
+      AND: [{ id: { in: ["p1"] } }],
+      role: { in: ["owner", "co-parent"] },
+    });
+  });
+
+  it("an iPhone gets the first push and no repeat", async () => {
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t1", parentId: "p1", token: "tok", platform: "android", sessionVersion: 0 },
+      { id: "t2", parentId: "p1", token: "tok-ios", platform: "ios", sessionVersion: 0 },
+    ]);
+    await push();
+    expect(pushes).toBe(2);
+    await run(3);
+    expect(pushes).toBe(3);
+  });
+
+  it("nothing is planned while the switch is off", async () => {
+    vi.stubEnv("CRITICAL_REPEAT_ENABLED", "");
+    await push();
+    expect(pushes).toBe(1);
+    expect(due.size).toBe(0);
   });
 
   it("an SOS and an alert that is not critical are never planned", async () => {

@@ -323,7 +323,7 @@ export interface NotifyOptions {
   excludeParentId?: string;
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
-  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), which plans the next one itself. */
+  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
   repeat?: boolean;
 }
 
@@ -452,6 +452,7 @@ export async function notifyParentsOfAlert(
         retired.push({ id: row.id, parentId: row.parentId, minVersion });
         return false;
       }
+      if (options?.repeat && row.platform !== "android") return false;
       if (levelByParent.get(row.parentId) === "app_only") {
         appOnlyTokens += 1;
         return false;
@@ -508,6 +509,7 @@ export async function notifyParentsOfAlert(
         familyId,
         bypassPrefs: options?.bypassPrefs,
         excludeParentId: options?.excludeParentId,
+        onlyParentIds: options?.onlyParentIds,
       });
     }
     const dead: string[] = [];

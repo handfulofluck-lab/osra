@@ -11,6 +11,11 @@ import { getRedis } from "../../redis.js";
  * A successful `GET /v1/alerts` proves that a phone fetched the alert, not that anybody saw it.
  */
 
+/** Off until the repeats are agreed. */
+export function criticalRepeatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.CRITICAL_REPEAT_ENABLED === "1";
+}
+
 /** Minutes after the first push. Four repeats, then the alert only stays in the list. */
 export const CRITICAL_REPEAT_MINUTES = [3, 10, 30, 60] as const;
 
@@ -21,6 +26,7 @@ export interface UnreadCritical {
   sent: number;
   bypassPrefs?: boolean;
   excludeParentId?: string;
+  onlyParentIds?: readonly string[];
 }
 
 export const UNREAD_CRITICAL_DUE = "unread-critical:due";
@@ -53,10 +59,10 @@ export async function planNextRepeat(alertId: string, record: UnreadCritical): P
  */
 export async function rememberUnreadCritical(
   alert: AlertRow,
-  to: Pick<UnreadCritical, "familyId" | "bypassPrefs" | "excludeParentId">,
+  to: Pick<UnreadCritical, "familyId" | "bypassPrefs" | "excludeParentId" | "onlyParentIds">,
   now = Date.now(),
 ): Promise<void> {
-  if (!repeats(alert)) return;
+  if (!criticalRepeatEnabled() || !repeats(alert)) return;
   try {
     await planNextRepeat(alert.id, { ...to, firstPushedAt: now, sent: 0 });
     const fetched = await getRedis().get(fetchedCriticalKey(alert.id));
@@ -76,6 +82,7 @@ export async function forgetUnreadCritical(alertIds: readonly string[]): Promise
 
 /** A parent phone has just been given these alerts. Never delays or fails the read. */
 export function alertsFetchedByParent(alerts: ReadonlyArray<AlertRow & { lastActivityAt: Date }>, now = Date.now()): void {
+  if (!criticalRepeatEnabled()) return;
   const recent = alerts.filter((a) => repeats(a) && now - a.lastActivityAt.getTime() < TTL_SECONDS * 1000);
   if (recent.length === 0) return;
   void (async () => {
