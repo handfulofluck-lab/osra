@@ -1403,6 +1403,25 @@ class LockEscapeInstrumentedTest {
             meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintWithTensorGoogle),
         )
 
+        val unknownFingerprintWithOtherMakerQcom = isAndroidEmulator(
+            fingerprint = "unknown",
+            model = "CPH2581",
+            product = "CPH2581",
+            hardware = "qcom",
+            manufacturer = "OnePlus",
+            brand = "OnePlus",
+            device = "OP595DL1",
+        )
+        assertFalse(
+            "Unknown fingerprint with another maker (OnePlus) and qcom hardware must fail closed to 1,000 ms",
+            unknownFingerprintWithOtherMakerQcom,
+        )
+        assertEquals(1_000L, launcherVisibilityCeilingMs(unknownFingerprintWithOtherMakerQcom))
+        assertFalse(
+            "Unknown fingerprint with another maker (OnePlus) and qcom hardware must reject 1,250 ms",
+            meetsLauncherLimitSeries(listOf(1_250L), unknownFingerprintWithOtherMakerQcom),
+        )
+
         assertFalse(
             "Contradictory emulator-looking strings with non-emulator hardware must fail closed to 1,000 ms",
             isAndroidEmulator(
