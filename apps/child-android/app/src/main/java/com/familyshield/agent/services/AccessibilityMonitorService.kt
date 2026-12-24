@@ -293,6 +293,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val lastClassByPkg = HashMap<String, String>()
     private val dialerCheck = Runnable { lookAgain() }
     private val sosHoldOver = Runnable { lookAgain() }
+
+    /** A look fell on a dark or locked phone. It is made when the child uses the phone again. */
+    private var lookWhenUnlocked = false
     private val sosOpenedCheck = Runnable { checkSosOpened() }
 
     /**
@@ -501,12 +504,14 @@ class AccessibilityMonitorService : AccessibilityService() {
                     scheduleForegroundHeartbeat()
                     syncBedtimeLock()
                     scheduleBedtimeBoundaryTick()
+                    lookAgainAfterDark()
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     scheduleForegroundHeartbeat()
                     // osra-security#95 / #1445: re-arm lock/bedtime enforcement after keyguard dismissal so
                     // LockActivity appears immediately even when the revealed window is Child Home or emits no new event.
                     onUserPresentLockCheck()
+                    lookAgainAfterDark()
                     evaluateLocationOffState(launchIfOff = true)
                     scheduleBedtimeBoundaryTick()
                     ChildUpdateSchedule.resumePending(applicationContext)
@@ -1148,9 +1153,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val inCall = runCatching {
             getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
         }.getOrDefault(false)
-        val dark = getSystemService(android.os.PowerManager::class.java)?.isInteractive == false ||
-            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-        val busy = dark || Ringer.isRinging || calls.isRinging() || inCall || shadeAudioModeNormal() == false ||
+        val busy = isDarkOrLocked() || Ringer.isRinging || calls.isRinging() || inCall || shadeAudioModeNormal() == false ||
             LockEnforcementPolicy.isDialerInFront(windowSnapshot(), packageFacts)
         when (SosActivity.nextOpening(busy)) {
             com.familyshield.agent.sos.SosOpening.Next.DONE -> Unit
@@ -2654,10 +2657,16 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /**
      * What was held back for SOS or a dialer comes back without waiting for the next event: the screen can stay as it
-     * is from here on, and then there is none.
+     * is from here on, and then there is none. Our screens light the phone up, so on a dark one this waits: the child
+     * may have switched it off to hide that they asked for help.
      */
     private fun lookAgain() {
+<<<<<<< HEAD
         Log.i("OsraBlockTrace", "lookAgain")
+=======
+        lookWhenUnlocked = isDarkOrLocked()
+        if (lookWhenUnlocked) return
+>>>>>>> local/2053-with-2017
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         onUserPresentLockCheck()
@@ -2667,6 +2676,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (isEffectiveLockActive() || Ringer.isRinging || GuardGateState.showing) return
         enforceVisibleBlocks(snapshot, snapshot.activePackage)
     }
+
+    /** The screen is on again. What was open before, such as SOS, gets a moment to be in front first. */
+    private fun lookAgainAfterDark() {
+        if (!lookWhenUnlocked) return
+        main.removeCallbacks(sosHoldOver)
+        main.postDelayed(sosHoldOver, AFTER_DARK_MS)
+    }
+
+    private fun isDarkOrLocked(): Boolean =
+        getSystemService(android.os.PowerManager::class.java)?.isInteractive == false ||
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
 
     /** A dialer opened from Lock or the location screen is about to be in front. We look again until it is. */
     private fun waitsForDialer(snapshot: WindowSnapshot): Boolean {
@@ -2848,6 +2868,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     companion object {
         private const val SOS_RECHECK_MS = 500L
         private const val DIALER_CHECK_MS = 250L
+        private const val AFTER_DARK_MS = 1_000L
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */

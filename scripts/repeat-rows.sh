@@ -39,6 +39,8 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   sed -n '/started: tapsWhile/,/\(finished\|failed\): tapsWhile/p' log.txt | grep -E 'input_interaction|Displayed|Focus entering' | cut -c1-230 | sed 's/^/TAP /'
+  [ $n = 1 ] && grep -E 'launch_time|Displayed' log.txt | sed 's/^/LAUNCH /' | head -12
+  [ $n = 1 ] && T0=$(adb shell date +%s) && adb shell "logcat -d -b events,system -v epoch -T $((T0-60)).000" | grep -E 'launch_time|Displayed|Focus entering' | head -8 | sed 's/^/EPOCH /'
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (withoutTap|tapsOpen|taps|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
