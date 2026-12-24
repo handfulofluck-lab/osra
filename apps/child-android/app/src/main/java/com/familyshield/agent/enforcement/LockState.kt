@@ -192,6 +192,28 @@ object LockEnforcementPolicy {
     }
 
     /**
+     * The dialer is open behind the notification panel. Android leaves a window that is fully covered out of the list,
+     * so the list alone cannot tell the dialer from the home screen there. [lastResumed] is the app Android opened last.
+     * Without it (no usage access) the last app that reported something counts, and only while Android's own windows are
+     * all there is in sight.
+     */
+    fun isDialerBehindPanel(
+        snapshot: WindowSnapshot,
+        ownPackage: String,
+        facts: PackageFacts,
+        lastResumed: String?,
+        lastReported: String?,
+    ): Boolean {
+        if (snapshot.activePackage in facts.homePackages() || !mayWaitForDialer(snapshot, ownPackage, facts)) return false
+        fun isDialer(pkg: String) = pkg != "com.android.systemui" && isEmergencyOrSystemExempt(pkg, facts)
+        if (lastResumed != null) return isDialer(lastResumed)
+        val onlyAndroid = (snapshot.windows.map { it.packageName } + snapshot.activePackage).all { pkg ->
+            pkg.isNullOrBlank() || pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE
+        }
+        return onlyAndroid && lastReported != null && isDialer(lastReported)
+    }
+
+    /**
      * Whether Lock may wait for a dialer that is opening: nothing is in sight but us, the home screen, Android's own
      * windows and the dialer. Any other app ends the wait at once.
      */
