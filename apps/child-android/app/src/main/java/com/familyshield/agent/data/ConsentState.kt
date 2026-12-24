@@ -81,6 +81,12 @@ class ConsentState @Inject constructor(
     private val endListeners = java.util.concurrent.CopyOnWriteArrayList<(ProtectionEnd.Kind) -> Unit>()
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
+    init {
+        // A new pairing starts protected. [AgentSettings] forgets the stored end with the old pairing; this is the copy
+        // in memory. The pause stays: collection waits until the server says yes for the new pairing.
+        settings.addPairingListener { _, _ -> ended = null }
+    }
+
     fun addListener(listener: (Boolean) -> Unit) {
         listeners += listener
     }

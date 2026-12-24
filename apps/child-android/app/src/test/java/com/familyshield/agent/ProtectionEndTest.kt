@@ -142,6 +142,31 @@ class ProtectionEndTest {
         Mockito.verify(settings).clearProtectionEnd()
     }
 
+    /** What [ConsentState] registered for a changed pairing. The real call is in the emulator test. */
+    private fun pairingChanged() = Mockito.mockingDetails(settings).invocations
+        .filter { it.method.name == "addPairingListener" }
+        .forEach { it.getArgument<(String?, String?) -> Unit>(0)("child-2", "device-2") }
+
+    @Test
+    fun `a new pairing starts protected before any rules are read, and collection still waits`() = quietly {
+        val consent = state()
+        consent.onReadRefused(428, finalEnd)
+        assertTrue(consent.removalReleased())
+        pairingChanged()
+        assertNull(consent.protectionEnd())
+        assertFalse(consent.removalReleased())
+        assertTrue("collection waits for the server's yes", consent.isPaused())
+    }
+
+    @Test
+    fun `a pairing that could not be saved changes nothing, and a saved one forgets the stored end first`() {
+        val save = source("data/AgentSettings.kt").substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing()")
+        val refused = save.lastIndexOf("return false")
+        val forgotten = save.indexOf("it.remove(KEY_PROTECTION_END)")
+        assertTrue(refused in 0 until forgotten)
+        assertTrue(forgotten < save.indexOf("pairingGeneration.advance()"))
+    }
+
     @Test
     fun `an unreadable stored kind keeps the removal protection`() {
         val consent = state(stored = "SOMETHING")

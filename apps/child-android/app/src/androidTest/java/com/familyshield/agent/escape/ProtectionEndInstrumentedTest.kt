@@ -290,6 +290,37 @@ class ProtectionEndInstrumentedTest {
         lockByCommand()
     }
 
+    /**
+     * The same process pairs again: no restart, and no answer from the server in between.
+     * Mutant: remove `addPairingListener` in `ConsentState`, and the new pairing starts without removal protection.
+     */
+    @Test
+    fun aNewPairingStartsProtectedAtOnceAndAFailedOneChangesNothing() {
+        end()
+        val consent = entry.consentState()
+        assertTrue(consent.removalReleased())
+        server.silent = true
+
+        // Half a character can't be stored as UTF-8, so the secure store doesn't read back what was written.
+        assertFalse("this pairing must fail to save", pair(jwt = "test-jwt-\uD800", deviceId = "test-device-not-saved"))
+        assertEquals("a failed pairing changes nothing", ProtectionEnd.Kind.FINAL, consent.protectionEnd())
+        assertTrue(consent.removalReleased())
+        assertEquals(DEVICE_ID, entry.agentSettings().deviceIdSync())
+
+        assertTrue(pair(jwt = "test-jwt-paired-again", deviceId = "test-device-paired-again"))
+        assertNull("the old end is gone at once", consent.protectionEnd())
+        assertFalse(consent.removalReleased())
+        assertTrue("collection still waits for the server's yes", consent.isPaused())
+        assertNull("and a restart agrees", ConsentState(entry.agentSettings(), app).protectionEnd())
+
+        server.silent = false
+        syncRules()
+    }
+
+    private fun pair(jwt: String, deviceId: String): Boolean = runBlocking {
+        entry.agentSettings().savePairing(server.baseUrl, jwt, deviceId, CHILD_ID)
+    }
+
     private companion object {
         const val DEVICE_ID = "test-device-protection-end"
         const val CHILD_ID = "test-child-protection-end"

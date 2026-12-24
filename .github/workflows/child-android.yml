@@ -446,7 +446,7 @@ jobs:
           import os, pathlib, sys, xml.etree.ElementTree as ET
 
           mode = os.environ.get("E06_MODE", "").strip()
-          min_tests = 1 if mode else 64
+          min_tests = 1 if mode else 65
           root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
           xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
           if not xml_files:
