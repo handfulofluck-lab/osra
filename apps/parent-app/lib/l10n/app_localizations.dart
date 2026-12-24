@@ -2688,6 +2688,24 @@ abstract class AppLocalizations {
   /// **'The list appears after the child device\'s next check-in (up to 15 minutes).'**
   String get installedAppsEmptyHint;
 
+  /// #442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not receiving apps and screen time'**
+  String get appInfoOffTitle;
+
+  /// #442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.'**
+  String get appInfoOffBody;
+
+  /// #442: added under appInfoOffBody when an earlier list is still shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The apps shown here are from the last time the list was sent, so it may be out of date.'**
+  String get appInfoOffOlderList;
+
   /// No description provided for @appPickerIosEmptyTitle.
   ///
   /// In en, this message translates to:
