@@ -440,6 +440,19 @@ class EmergencyScreensInstrumentedTest {
         throw AssertionError("not measured in three tries")
     }
 
+    /** Trial only: does Android show the notice at the top by itself? */
+    @Test
+    fun theNoticeShowsItself() {
+        var pressed = 0L
+        openSosAndPress { SystemClock.sleep(2_500L); pressed = SystemClock.elapsedRealtime() }
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val found = device.wait(Until.findObject(cancelInNotice()), 4_000L) != null
+        report("cancel", "byItself=$found after=${SystemClock.elapsedRealtime() - pressed} setting=" +
+            EscapeTestSupport.runShell(instrumentation, "settings get global heads_up_notifications_enabled").trim())
+        SystemClock.sleep(8_000L)
+        device.pressHome()
+    }
+
     private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
 
     @Test

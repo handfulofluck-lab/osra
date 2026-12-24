@@ -20,8 +20,9 @@ adb logcat -G 64M
 C=com.familyshield.agent.escape
 rows=$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterOneSecond,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesAfterThreeSeconds,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenTheChildLeavesJustBeforeTheEnd,$C.EmergencyScreensInstrumentedTest#anSosArrivesWhenItsScreenIsRemoved,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderLock,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderARing,$C.EmergencyScreensInstrumentedTest#anSosArrivesUnderThePinScreen,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos,$C.EmergencyScreensInstrumentedTest#cancelAtTheEndOfTheCountdownStillWins,$C.EmergencyScreensInstrumentedTest#unpairingDeletesASavedPress,$C.EmergencyScreensInstrumentedTest#aSavedPressIsSentWithoutItsCountdown,$C.EmergencyScreensInstrumentedTest#sosClosedByTheChildDoesNotComeBack,$C.EmergencyScreensInstrumentedTest#aCancelledCountdownSendsNothingAndDoesNotComeBack
 if [ "${1:-}" = cancel ]; then
-  rows=$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos
+  rows=$C.EmergencyScreensInstrumentedTest#theNoticeShowsItself,$C.EmergencyScreensInstrumentedTest#cancelInTheNotificationStopsTheSos
   mkdir -p shots
+  adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep "STATUS: cancel" # warm
   ( for i in $(seq 1 40); do adb exec-out screencap -p > shots/$(date +%s%N | cut -c1-13).png; done ) &
   adb shell am instrument -w -r -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner | grep 'STATUS: cancel'
   wait
