@@ -70,5 +70,9 @@ class SosOpenedAgainTest {
         dark.leftInTheDark()
         dark.closed()
         assertEquals("the child closed it", 0L, dark.comesBackWithinMs(70_000L))
+        dark.leftInTheDark()
+        assertEquals(1_000L, dark.comesBackWithinMs(80_000L))
+        dark.endWaitAfterDark()
+        assertEquals("something else is in front", 0L, dark.comesBackWithinMs(80_100L))
     }
 }
