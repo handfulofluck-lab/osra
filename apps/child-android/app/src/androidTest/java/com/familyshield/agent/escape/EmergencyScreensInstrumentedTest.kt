@@ -613,6 +613,11 @@ class EmergencyScreensInstrumentedTest {
         val there = app.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == SosCountdownNotice.NOTIFICATION_ID }
         report("cancel", "byItself=false inPanel=$there")
         assertTrue("it is in the panel", there)
+        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
+        val channel = app.getSystemService(NotificationManager::class.java).getNotificationChannel(shown.channelId)
+        assertTrue("no sound", channel.sound == null)
+        assertTrue("no vibration", !channel.shouldVibrate())
+        assertEquals("hidden on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
         assertTrue("the alert goes out", eventually { alerts() == 1 })
     }
 
