@@ -39,7 +39,7 @@ async function main() {
       where: { familyId: family.id, displayName: "Alex" },
     })) ??
     (await prisma.child.create({
-      data: { familyId: family.id, displayName: "Alex", birthYear: 2013 },
+      data: { familyId: family.id, displayName: "Alex", birthYear: 2013, birthDate: new Date("2013-06-15") },
     }));
 
   // Valid, active sms_plus consent in the US jurisdiction (non-revoked, non-expired).
