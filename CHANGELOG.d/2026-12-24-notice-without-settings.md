@@ -1,0 +1,1 @@
+- Parent app (Android): an alert is also announced when the phone cannot open the app's settings file, an SOS with the SOS words. A signed-out phone stays silent (#2088).

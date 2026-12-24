@@ -25,6 +25,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
 /// osra#2088: a push to a signed-in Android parent phone is never silent, the sign-in is kept fresh by the open
 /// app, and a late notification says when its alert was recorded.
@@ -153,6 +155,25 @@ class SignInServer implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class BrokenSettings extends InMemorySharedPreferencesStore {
+  BrokenSettings() : super.empty();
+
+  /// How many more reads fail.
+  int failures = 1000;
+  int reads = 0;
+
+  @override
+  Future<Map<String, Object>> getAllWithParameters(
+      GetAllParameters parameters) async {
+    reads++;
+    if (failures > 0) {
+      failures--;
+      throw PlatformException(code: 'settings');
+    }
+    return super.getAllWithParameters(parameters);
+  }
 }
 
 void main() {
@@ -434,6 +455,57 @@ void main() {
       expect(await (await buildWake(httpClientAdapter: server)).run(sos: true),
           WakeOutcome.signedOut);
       expect(shown(), isEmpty);
+    });
+
+    // Mutant: end the wake when the settings file can't be opened.
+    group('a settings file that cannot be opened', () {
+      late BrokenSettings settings;
+      setUp(() {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        AndroidFlutterLocalNotificationsPlugin.registerWith();
+        FlutterSecureStorage.setMockInitialValues({'jwt': 'sign-in'});
+        SharedPreferencesStorePlatform.instance = settings = BrokenSettings();
+        SharedPreferences.resetStatic();
+      });
+
+      Future<WakeOutcome> wake({bool sos = false}) async =>
+          (await buildWake(httpClientAdapter: SignInServer(DateTime.now())))
+              .run(sos: sos);
+
+      test('is heard, an SOS as an SOS', () async {
+        expect(await wake(), WakeOutcome.failed);
+        expect(await wake(sos: true), WakeOutcome.failed);
+        expect(shown().map((r) => r['title']),
+            [en.alertPushTitleGeneric, en.alertTitleSos]);
+      });
+
+      test('stays silent when the parent has signed out', () async {
+        for (final storage in <Map<String, String>>[
+          {},
+          {
+            'parent_session_pair_v1':
+                '{"generation":3,"access":null,"refresh":null}'
+          },
+        ]) {
+          FlutterSecureStorage.setMockInitialValues(storage);
+          expect(await wake(sos: true), WakeOutcome.signedOut);
+        }
+        expect(shown(), isEmpty);
+      });
+
+      test('a second try that works goes on as usual', () async {
+        settings.failures = 1;
+        await wake();
+        expect(settings.reads, greaterThan(1));
+        expect(settings.failures, 0);
+      });
+
+      test('an iPhone adds nothing to the banner of the system', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        IOSFlutterLocalNotificationsPlugin.registerWith();
+        expect(await wake(sos: true), WakeOutcome.failed);
+        expect(shown(), isEmpty);
+      });
     });
 
     test('only an app on the screen answers a notice or marks an alert as seen',
