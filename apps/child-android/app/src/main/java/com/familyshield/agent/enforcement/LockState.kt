@@ -208,17 +208,27 @@ object LockEnforcementPolicy {
     }
 
     /** What is in sight, for the log: kinds of windows and never the name of an app. */
-    fun describe(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): String {
-        fun kind(pkg: String?) = when {
-            pkg.isNullOrBlank() -> "none"
-            pkg == ownPackage -> "ours"
-            pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE -> "android"
-            pkg in facts.homePackages() -> "home"
-            isEmergencyOrSystemExempt(pkg, facts) -> "dialer"
-            else -> "app"
-        }
-        return "active ${kind(snapshot.activePackage)}, windows ${snapshot.windows.map { kind(it.packageName) }}"
+    fun describe(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): String =
+        "active ${kindOf(snapshot.activePackage, ownPackage, facts)}, " +
+            "windows ${snapshot.windows.map { kindOf(it.packageName, ownPackage, facts) }}"
+
+    /** The kind of app for the log, never its name. */
+    fun kindOf(pkg: String?, ownPackage: String, facts: PackageFacts): String = when {
+        pkg.isNullOrBlank() -> "none"
+        pkg == ownPackage -> "ours"
+        pkg == "com.android.systemui" || pkg == EssentialPackages.FRAMEWORK_PACKAGE -> "android"
+        pkg in facts.homePackages() -> "home"
+        isEmergencyOrSystemExempt(pkg, facts) -> "dialer"
+        else -> "app"
     }
+
+    /**
+     * The app that reported something last, from [reportedAtMs]. Android's own windows say nothing about the app behind
+     * them, and our own report can come late, from the Lock that makes room for the dialer.
+     */
+    fun lastReportedApp(reportedAtMs: Map<String, Long>, ownPackage: String): String? = reportedAtMs
+        .filterKeys { it != ownPackage && it != "com.android.systemui" && it != EssentialPackages.FRAMEWORK_PACKAGE }
+        .maxByOrNull { it.value }?.key
 
     /**
      * The dialer is open behind the notification panel. Android leaves a window that is fully covered out of the list,
