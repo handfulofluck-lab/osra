@@ -37,10 +37,13 @@ final class ClosedAppModel {
     }
 }
 
-/// A small window in the middle of the screen that goes away by itself and never takes the keyboard.
+/// A small window that goes away by itself and never takes the keyboard. It is at the top of the screen, because the app
+/// asks "Save?" in the middle.
 @MainActor
 final class ClosedAppWindow {
     static let time: TimeInterval = 10
+    /// Also for an app that never closes.
+    static let longest: TimeInterval = 40
 
     private let text: MenuText
     private var panel: NSPanel?
@@ -56,11 +59,32 @@ final class ClosedAppWindow {
         next.isOpaque = false
         next.contentView = NSHostingView(rootView: ClosedAppPanel(app: app, text: text) { [weak next] in next?.orderOut(nil) })
         next.setContentSize(next.contentView?.fittingSize ?? .zero)
-        next.center()
+        if let area = NSScreen.main?.visibleFrame { next.setFrameOrigin(Self.origin(of: next.frame.size, in: area)) }
         next.orderFrontRegardless()
         panel = next
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.time) { [weak next] in next?.orderOut(nil) }
-        AccessibilityNotification.Announcement("\(app.name). \(text.reason(app))").post()
+        Task { @MainActor [weak next] in
+            let start = Date()
+            while !Self.isOver(app, after: Date().timeIntervalSince(start), isRunning: Self.isRunning(app.pid)) {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            next?.orderOut(nil)
+        }
+        let words = [app.name + ".", text.reason(app), text.saveNow(app)].compactMap { $0 }
+        AccessibilityNotification.Announcement(words.joined(separator: " ")).post()
+    }
+
+    /// A little below the menu bar, which `area` leaves out.
+    static func origin(of size: NSSize, in area: NSRect) -> NSPoint {
+        NSPoint(x: area.midX - size.width / 2, y: area.maxY - 12 - size.height)
+    }
+
+    /// The words "closes in a few seconds" stay as long as they are true.
+    static func isOver(_ app: ClosedApp, after age: TimeInterval, isRunning: Bool) -> Bool {
+        age >= longest || (age >= time && !(app.wasOpen && isRunning))
+    }
+
+    private static func isRunning(_ pid: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
     }
 }
 
@@ -80,6 +104,11 @@ struct ClosedAppPanel: View {
                 .accessibilityAddTraits(.isHeader)
             Text(text.reason(app))
                 .fixedSize(horizontal: false, vertical: true)
+            if let saveNow = text.saveNow(app) {
+                Text(saveNow)
+                    .bold()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button(text.line("sos_close") ?? "", action: close)
                 .padding(.top, 8)
         }

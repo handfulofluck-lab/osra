@@ -201,7 +201,8 @@ running routine blocks. It recognises an app by its bundle identifier and by the
 menu tells the child which app and why.
 
 - An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
-  the child can save their work.
+  the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
+  question, and stays until the app has closed.
 - Parts of macOS (the Finder, the Dock, the login window) and OSRA are never closed. "Always allowed" wins over a block.
 - A routine that lists only *allowed* apps closes nothing on the Mac: that list may name phone apps alone.
 - Not yet: the daily limit for the whole computer, school hours and blocked categories.
@@ -213,7 +214,7 @@ menu tells the child which app and why.
 |---|---|
 | Open the Mac's apps in the parent app | the Mac's apps with their icons |
 | Block Chess, open it as the child | closes within about two seconds; the child reads why; `event=app_blocked was_open=false` |
-| Write a line in TextEdit, then block TextEdit | it asks to save; closed after 20 seconds at the latest |
+| Write a line in TextEdit, then block TextEdit | it asks to save, and OSRA's window doesn't cover the question; closed after 20 seconds at the latest, then the window goes |
 | Open the blocked app as the parent | stays open |
 | Unblock it | opens again |
 
@@ -248,8 +249,8 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
 |---|---|
 | Use Chess for five minutes, wait for a heartbeat | about five minutes for Chess in the parent app, on today's date |
 | Lock the screen for five minutes with Chess in front | the count does not rise |
-| Limit Chess to one minute more than was used | after that minute the child reads "Daily limit reached"; Chess closes within 20 seconds and closes again when opened |
-| Give Chess a limit it has already passed, while it is open | the child reads "Daily limit reached" and has 20 seconds to save; then it closes |
+| Limit Chess to one minute more than was used | after that minute the child reads "You reached today's limit for Chess."; Chess closes within 20 seconds and closes again when opened |
+| Give Chess a limit it has already passed, while it is open | the child reads "You reached today's limit for Chess." and has 20 seconds to save; then it closes |
 | Restart the Mac, open Chess | still closed |
 | Network off, use an app, network on | the minutes arrive once |
 | Pair with an administrator as `--child-user` | the parent app shows its warning about the account |

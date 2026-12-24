@@ -16,7 +16,10 @@
 "sos_expired_body" = "Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.";
 "sos_close" = "Fermer";
 "block_title_blocked" = "Cette app est bloquée par votre parent";
-"block_title_time_limit" = "Limite quotidienne atteinte";
+/* Waiting for the Bureau, 29 December 2026. Until then the line is left out. */
+"closed_app_save_now" = "";
+/* The Android app's c02_subtitle_app_limit, unchanged. */
+"app_limit_reached" = "Vous avez atteint la limite d’aujourd’hui pour %@.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Votre parent a verrouillé cet appareil";
 "lock_locked_body" = "Votre parent peut le déverrouiller.";
