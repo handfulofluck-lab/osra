@@ -20,7 +20,15 @@ import 'awaiting_restart_notice.dart';
 class PhoneSetupSection extends StatelessWidget {
   final Device device;
   final String? childName;
-  const PhoneSetupSection({super.key, required this.device, this.childName});
+
+  /// The time the rules wait is measured against; tests set it.
+  final DateTime? now;
+  const PhoneSetupSection(
+      {super.key, required this.device, this.childName, this.now});
+
+  /// An iPhone sends this again as soon as its rules are in force, so a report that has stood this long is not the
+  /// short moment after pairing or a restart.
+  static const rulesNotActiveAfter = Duration(minutes: 15);
 
   /// The server's `GRANT_KEYS`, verbatim (`packages/shared-types/src/capabilities.ts`).
   ///
@@ -94,9 +102,12 @@ class PhoneSetupSection extends StatelessWidget {
     ];
 
     // An iPhone sends this pair only while its stored rules are not in force (osra#2149).
-    final rulesNotActive = device.platform.toLowerCase() == 'ios' &&
+    final rulesNotInForce = device.platform.toLowerCase() == 'ios' &&
         setup.features['app_blocking'] == 'degraded' &&
         setup.features['screen_time'] == 'degraded';
+    final rulesNotActive = rulesNotInForce &&
+        (now ?? DateTime.now()).difference(setup.reportedAt!) >=
+            rulesNotActiveAfter;
 
     return Padding(
       key: const ValueKey('phoneSetupSection'),
@@ -126,7 +137,7 @@ class PhoneSetupSection extends StatelessWidget {
               context.tokens.ok,
               device.tracksSetupCompletion &&
                       device.setupCompletedAt != null &&
-                      !rulesNotActive
+                      !rulesNotInForce
                   ? l10n.phoneSetupProtected
                   : l10n.phoneSetupNothingMissing,
             )

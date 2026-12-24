@@ -57,14 +57,15 @@ void main() {
       });
 
   Future<void> pump(WidgetTester tester, Device d,
-      {Locale locale = const Locale('en'), String? childName}) async {
+      {Locale locale = const Locale('en'), String? childName, DateTime? now}) async {
     await tester.pumpWidget(MaterialApp(
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
           body: SingleChildScrollView(
-              child: PhoneSetupSection(device: d, childName: childName))),
+              child: PhoneSetupSection(
+                  device: d, childName: childName, now: now))),
     ));
     await tester.pumpAndSettle();
   }
@@ -83,6 +84,20 @@ void main() {
               setupCompletedAt: DateTime.utc(2026, 12, 24)));
       expect(find.text(sentence), findsOneWidget);
       expect(find.text('This phone is protected.'), findsNothing);
+    });
+
+    // The report in `device()` came in at 09:15 UTC.
+    testWidgets('waits 15 minutes, but never says protected meanwhile',
+        (tester) async {
+      final d = device(
+          platform: 'ios',
+          features: limited,
+          setupCompletedAt: DateTime.utc(2026, 11, 10));
+      await pump(tester, d, now: DateTime.utc(2026, 11, 10, 9, 29, 59));
+      expect(find.text(sentence), findsNothing);
+      expect(find.text('This phone is protected.'), findsNothing);
+      await pump(tester, d, now: DateTime.utc(2026, 11, 10, 9, 30));
+      expect(find.text(sentence), findsOneWidget);
     });
 
     testWidgets('no sentence once the rules are in force', (tester) async {
