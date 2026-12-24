@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -126,17 +127,33 @@ class LockRecoveryInstrumentedTest {
         }
     }
 
-    /** The SOS goes out although the phone's screen goes dark during the countdown. */
+    /** The SOS goes out although the child switches the screen off, and nothing of ours lights it up again. */
     @Test
-    fun theSosArrivesWithADarkScreen() {
-        openSos()
+    fun theSosArrivesWithADarkScreen() = staysDark { startCountdown() }
+
+    /** The same when the screen goes dark right after the countdown. */
+    @Test
+    fun theScreenStaysDarkRightAfterTheCountdown() = staysDark {
         startCountdown()
+        assertTrue("the countdown ends", device.wait(Until.gone(text(R.string.sos_cancel)), 7_000L) == true)
+    }
+
+    private fun staysDark(until: () -> Unit) {
+        openSos()
+        until()
         device.sleep()
         try {
             assertTrue("the screen is dark", eventually { !device.isScreenOn })
+            val darkSince = SystemClock.elapsedRealtime()
             runRecovery()
-            assertTrue("the SOS arrives", eventually { sosKeys().isNotEmpty() })
-            assertFalse("the screen stayed dark", device.isScreenOn)
+            // Longer than everything that looks again after SOS was tapped or counted.
+            var lit = false
+            while (SystemClock.elapsedRealtime() - darkSince < 13_000L) {
+                lit = lit || device.isScreenOn
+                SystemClock.sleep(100)
+            }
+            assertTrue("the SOS arrives", sosKeys().isNotEmpty())
+            assertFalse("the screen stayed dark", lit)
         } finally {
             device.wakeUp()
             EscapeTestSupport.runShell(instrumentation, "wm dismiss-keyguard")
@@ -149,6 +166,8 @@ class LockRecoveryInstrumentedTest {
     fun sosOpensAgainAfterItWasCovered() {
         openSos()
         startCountdown()
+        // Left within two seconds of the tap, SOS would be opened once more. Here the child leaves it for good.
+        SystemClock.sleep(2_500L)
         device.pressHome()
         val coveredAt = System.currentTimeMillis()
         assertTrue("the SOS arrives", eventually { sosKeys().isNotEmpty() })
