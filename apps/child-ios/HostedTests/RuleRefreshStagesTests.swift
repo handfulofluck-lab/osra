@@ -95,6 +95,13 @@ final class RuleRefreshStagesTests: XCTestCase {
         let store = try files()
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.lockURL.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.stateURL.path))
+        RefreshTrace.begin()
+        DailyScreenTimeMonitor.noteFiles()
+        XCTAssertTrue(RefreshTrace.stages().contains("daily_files_seen"))
+        try FileManager.default.removeItem(at: store.stateURL)
+        RefreshTrace.begin()
+        DailyScreenTimeMonitor.noteFiles()
+        XCTAssertTrue(RefreshTrace.stages().contains("daily_files_missing"))
     }
 
     /// A lock file that can't be opened throws, so `applyRules` would list it as refused.

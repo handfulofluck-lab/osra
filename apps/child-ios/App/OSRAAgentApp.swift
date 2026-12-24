@@ -75,6 +75,7 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
             .dropFirst()
             .sink { [start = screenTimeStart] status in
                 Task { @MainActor in
+                    // Only an approval matters here, so a refusal is passed on as undetermined.
                     await start.statusChanged(to: status == .approved ? .approved : .notDetermined) {
                         _ = await RuleSyncer.syncNow()
                     }

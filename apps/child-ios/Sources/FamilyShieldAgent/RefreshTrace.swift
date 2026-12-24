@@ -15,6 +15,11 @@ enum RefreshTrace {
         case permissionCheckPassed = "permission_check_passed"
         case schedulesApplied = "schedules_applied"
         case dailyFilesWritten = "daily_files_written"
+        /// Read back from the app's own view of the group folder, which a tool on a computer may see differently.
+        case dailyFilesSeen = "daily_files_seen"
+        case dailyFilesMissing = "daily_files_missing"
+        /// The group folder the app was given also holds the group's preferences file.
+        case groupFolderHasPreferences = "group_folder_has_preferences"
         case applyFinished = "apply_finished"
         case applyRefused = "apply_refused"
         case applyStalled = "apply_stalled"

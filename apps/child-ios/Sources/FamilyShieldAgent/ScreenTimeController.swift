@@ -179,6 +179,7 @@ public final class ScreenTimeController {
             do {
                 try DailyScreenTimeMonitor.configure(rules, deviceID: deviceID)
                 RefreshTrace.note(.dailyFilesWritten)
+                DailyScreenTimeMonitor.noteFiles()
             } catch {
                 refused.append("daily screen time: \(error.localizedDescription)")
             }
