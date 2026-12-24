@@ -957,8 +957,9 @@ class _P14AlertRowCard extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  // Same rule as AlertTile: only the ring line keeps its two-line limit.
+                  maxLines: alert.category == 'ring' ? 2 : null,
+                  overflow: alert.category == 'ring' ? TextOverflow.ellipsis : null,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

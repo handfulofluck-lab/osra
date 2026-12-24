@@ -2194,15 +2194,8 @@ class AlertTile extends ConsumerWidget {
                         )
                       : Icon(Icons.circle,
                           color: severityColor(alert.severity, context), size: 14),
-              // A request names what the child asks for at the end; cutting it would hide the question.
-              title: isParentDecisionAlert(alert)
-                  ? Text(titleText,
-                      softWrap: true, overflow: TextOverflow.visible)
-                  : Text(
-                      titleText,
-                      maxLines: alert.hasSocialCountSummary ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              // Whole in every language and text size: the end of the sentence often carries the point.
+              title: Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),
