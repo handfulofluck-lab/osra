@@ -230,7 +230,7 @@ public enum AgentRuntime {
     /// One rule sync through the shared `RuleSyncer`. `enforce: false`: the rules are stored for the steps that
     /// will enforce them, and no "applied" version is recorded or reported.
     static func syncRules(log: (String) -> Void) async -> (outcome: RuleSyncer.Outcome, summary: AgentLoop.Sync) {
-        let outcome = await RuleSyncer.syncNow(enforce: false, refreshHelplines: false)
+        let outcome = await RuleSyncer.syncNow(enforce: false, refreshHelplines: true)
         switch outcome {
         case .synced(let rules):
             MacAgentState.setRulesVersion(rules.effectiveRulesVersion)
@@ -238,7 +238,7 @@ public enum AgentRuntime {
             // Step (iii), #988: the content filter reads this file, not the server. A publish failure is logged
             // and survived — the daemon keeps the rules it has and the extension keeps the policy it read.
             do {
-                let published = try MacPolicyPublisher.publish(rules)
+                let published = try MacPolicyPublisher.publish(rules, helplines: HelplineStore.domains())
                 log(published.changed
                     ? "event=policy_published version=\(published.version) rules=\(rules.effectiveRulesVersion)"
                     : "event=policy_unchanged version=\(published.version) rules=\(rules.effectiveRulesVersion)")

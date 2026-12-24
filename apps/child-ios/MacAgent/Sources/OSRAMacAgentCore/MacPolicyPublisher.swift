@@ -31,12 +31,14 @@ public enum MacPolicyPublisher {
 
     /// The policy a rule set describes. Categories are deliberately empty: the blocklist pack that maps a
     /// domain to a category exists only on Android today, and inventing one here would be a different step.
-    public static func policy(for rules: RuleSet) -> FilterPolicy {
+    /// Helplines travel with the policy, because the extension has no other source (#1811).
+    public static func policy(for rules: RuleSet, helplines: [String] = []) -> FilterPolicy {
         FilterPolicy(pausedInternet: false,
                      safeSearchEnforced: rules.webFilter.safeSearchEnforced,
                      allowedDomains: rules.webFilter.allowedDomains,
                      blockedDomains: rules.webFilter.blockedDomains,
-                     categoryDomains: [:])
+                     categoryDomains: [:],
+                     helplineDomains: helplines)
     }
 
     /// Consent withdrawn: stop enforcing. The shared syncer clears the stored rules on that outcome, and the
@@ -56,9 +58,10 @@ public enum MacPolicyPublisher {
     /// Writes the snapshot when the rules say something new. Returns the version now on disk.
     @discardableResult
     public static func publish(_ rules: RuleSet,
+                               helplines: [String] = [],
                                store: PolicySnapshotStore = PolicySnapshotStore(),
                                now: Date = Date()) throws -> Published {
-        let next = policy(for: rules)
+        let next = policy(for: rules, helplines: helplines)
         let current = store.read()
         if let current, current.policy == next, current.rulesVersion == rules.effectiveRulesVersion {
             return Published(version: current.version, changed: false)

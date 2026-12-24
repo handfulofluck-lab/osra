@@ -50,16 +50,16 @@ final class FilterObservationTests: XCTestCase {
             .webFilterState, "unavailable")
     }
 
-    // Mutant: forgetting one of the two conditions for `ready` — running, and a policy it could read.
-    func testReadyNeedsBothARunningProviderAndAPolicy() {
+    // Mutant: losing one of the inputs on the way, so the report says more than was observed.
+    func testAssessPassesOnWhatWasObserved() {
         let fresh = liveness(true, ageSeconds: 1)
-        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: true, safeSearchRequested: false, now: now)
-            .webFilterState, "ready")
-        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: false, safeSearchRequested: false, now: now)
-            .webFilterState, "degraded")
+        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: true, safeSearchRequested: false, now: now),
+                       FilterStatus(provider: .running, policyLoaded: true))
+        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: false, safeSearchRequested: false, now: now),
+                       FilterStatus(provider: .running, policyLoaded: false))
         // Codex's SafeSearch decision (#988 `7072593070`): a rule the Mac cannot enforce degrades the report.
-        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: true, safeSearchRequested: true, now: now)
-            .webFilterState, "degraded")
+        XCTAssertEqual(FilterObservation.assess(liveness: fresh, policyLoaded: true, safeSearchRequested: true, now: now),
+                       FilterStatus(provider: .running, policyLoaded: true, safeSearchRequested: true))
     }
 
     // Mutant: letting a stale file plus a policy file promote the report.

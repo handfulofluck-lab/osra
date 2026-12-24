@@ -12,15 +12,21 @@
   sign this bundle; a signature without it loads nothing. That grant and the profile are the dependency Ahmed
   is confirming.
 
-  Deliberately absent: `com.apple.security.app-sandbox` (the extension and the root daemon live outside the App
-  Store, and the snapshot handoff needs the path both can reach) and any team identifier (it comes from the
-  signing identity, and a placeholder would be a lie codesign rejects).
+  The app group exists for one reason: `NEMachServiceName` in Info.plist has to start with it.
+
+  `$(OSRA_TEAM_PREFIX)` is filled in by `scripts/build-filter-extension.sh`, which also adds the application and
+  team identifiers; no team identifier is committed. Deliberately absent: `com.apple.security.app-sandbox` (the
+  extension reads the root daemon's policy file, outside any container).
 -->
 <plist version="1.0">
 <dict>
     <key>com.apple.developer.networking.networkextension</key>
     <array>
         <string>content-filter-provider-systemextension</string>
+    </array>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>$(OSRA_TEAM_PREFIX)com.osratech.agent</string>
     </array>
 </dict>
 </plist>

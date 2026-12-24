@@ -30,13 +30,16 @@ final class FilterEvidenceTests: XCTestCase {
     }
 
     // The healthy case, so the fixture below is a change of one variable rather than a different setup.
-    func testFreshEvidenceWithAPolicyIsReady() throws {
-        try livenessStore.write(FilterLiveness(running: true, updatedAt: now.addingTimeInterval(-30)))
+    func testFreshEvidenceWithAPolicyIsARunningFilter() throws {
+        try livenessStore.write(FilterLiveness(running: true, updatedAt: now.addingTimeInterval(-30),
+                                               appliedPolicyVersion: 1))
         let status = FilterObservation.current(safeSearchRequested: false,
                                                store: policyStore,
                                                livenessStore: livenessStore,
                                                now: now)
-        XCTAssertEqual(status.webFilterState, "ready")
+        XCTAssertEqual(status, FilterStatus(provider: .running, policyLoaded: true))
+        // Not `ready` until a signed row has proven the filter's coverage.
+        XCTAssertEqual(status.webFilterState, "degraded")
     }
 
     // The fixture Codex asked for: the extension stopped refreshing, the file is still on disk and still says
@@ -57,7 +60,7 @@ final class FilterEvidenceTests: XCTestCase {
     func testTheBoundaryIsTheWindowItself() throws {
         try livenessStore.write(FilterLiveness(running: true, updatedAt: now.addingTimeInterval(-300)))
         XCTAssertEqual(FilterObservation.current(safeSearchRequested: false, store: policyStore,
-                                                 livenessStore: livenessStore, now: now).webFilterState, "ready")
+                                                 livenessStore: livenessStore, now: now).webFilterState, "degraded")
         try livenessStore.write(FilterLiveness(running: true, updatedAt: now.addingTimeInterval(-301)))
         XCTAssertEqual(FilterObservation.current(safeSearchRequested: false, store: policyStore,
                                                  livenessStore: livenessStore, now: now).webFilterState, "unavailable")
@@ -75,5 +78,31 @@ final class FilterEvidenceTests: XCTestCase {
         try livenessStore.write(FilterLiveness(running: true, updatedAt: now))
         XCTAssertEqual(FilterObservation.current(safeSearchRequested: true, store: policyStore,
                                                  livenessStore: livenessStore, now: now).webFilterState, "degraded")
+    }
+
+    // Mutant: asking whether the DAEMON can read the policy. It wrote the file, so it always can; an extension
+    // the system keeps out of that folder would be reported as filtering while it enforces nothing.
+    func testAnExtensionThatHoldsNoPolicyIsNotCounted() throws {
+        try livenessStore.write(FilterLiveness(running: true, updatedAt: now))
+        let status = FilterObservation.current(safeSearchRequested: false, store: policyStore,
+                                               livenessStore: livenessStore, now: now)
+        XCTAssertEqual(status, FilterStatus(provider: .running, policyLoaded: false))
+    }
+
+    // Mutant: accepting any old version for ever, or none at all for the seconds the extension needs.
+    func testAnOldPolicyCountsOnlyWhileTheNewOneIsArriving() throws {
+        let snapshot = PolicySnapshot(version: 5, rulesVersion: 4, policy: FilterPolicy(), writtenAt: now)
+        func applied(_ version: Int?, after seconds: TimeInterval) -> Bool {
+            FilterObservation.policyApplied(snapshot: snapshot,
+                                            liveness: FilterLiveness(running: true, updatedAt: now,
+                                                                     appliedPolicyVersion: version),
+                                            now: now.addingTimeInterval(seconds))
+        }
+        XCTAssertTrue(applied(5, after: 9_999))
+        XCTAssertTrue(applied(4, after: 60))
+        XCTAssertFalse(applied(4, after: 121))
+        XCTAssertFalse(applied(4, after: -60), "a clock that went back is not evidence")
+        XCTAssertFalse(applied(6, after: 0), "a version nobody wrote")
+        XCTAssertFalse(applied(nil, after: 0))
     }
 }

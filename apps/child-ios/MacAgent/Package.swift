@@ -13,10 +13,9 @@ let package = Package(
         .executable(name: "osra-agent", targets: ["osra-agent"]),
         .library(name: "OSRAMacAgentCore", targets: ["OSRAMacAgentCore"]),
         .library(name: "OSRAMacAgentFilter", targets: ["OSRAMacAgentFilter"]),
-        // A dynamic library, because a `.systemextension` bundle's payload is a loadable image, not a program.
-        // `swift build` produces `libOSRAFilterProvider.dylib`; `scripts/build-filter-extension.sh` assembles the
-        // bundle around it. Nothing here is signed or installed by CI.
-        .library(name: "OSRAFilterProvider", type: .dynamic, targets: ["OSRAMacAgentFilterProvider"]),
+        // Static, so the provider class is inside the system extension's own executable (`project.yml`). As a
+        // dynamic library it was linked but never embedded, and the extension could not have started.
+        .library(name: "OSRAFilterProvider", type: .static, targets: ["OSRAMacAgentFilterProvider"]),
     ],
     dependencies: [.package(path: "..")],
     targets: [

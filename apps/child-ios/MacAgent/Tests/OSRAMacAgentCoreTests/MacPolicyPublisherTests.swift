@@ -135,4 +135,15 @@ final class MacPolicyPublisherTests: XCTestCase {
             XCTAssertEqual(error as? PolicySnapshotStore.StoreError, .unsafeFileMode(0o644))
         }
     }
+
+    // Mutant: publishing the rules without the helplines, or not noticing that only the helplines changed.
+    func testHelplinesTravelWithThePolicy() throws {
+        _ = try MacPolicyPublisher.publish(try rules(blocked: ["help.example"]), store: store)
+        XCTAssertEqual(store.read()?.policy.decide(host: "help.example"), .block(reason: "blocked_domain:help.example"))
+
+        let second = try MacPolicyPublisher.publish(try rules(blocked: ["help.example"]),
+                                                    helplines: ["help.example"], store: store)
+        XCTAssertEqual(second, MacPolicyPublisher.Published(version: 2, changed: true))
+        XCTAssertEqual(store.read()?.policy.decide(host: "help.example"), .allow)
+    }
 }

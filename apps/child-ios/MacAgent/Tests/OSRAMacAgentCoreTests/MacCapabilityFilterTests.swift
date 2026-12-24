@@ -21,7 +21,8 @@ final class MacCapabilityFilterTests: XCTestCase {
 
     // Mutant: mapping `degraded` to `ready`, or sending a word outside the server's vocabulary.
     func testTheFilterStatesAreTheServersVocabulary() throws {
-        let ready = try features(MacCapabilityReport(filterStatus: FilterStatus(provider: .running, policyLoaded: true)))
+        let ready = try features(MacCapabilityReport(filterStatus: FilterStatus(provider: .running, policyLoaded: true,
+                                                                                 coverageProven: true)))
         XCTAssertEqual(ready["web_filter"], "ready")
 
         let degraded = try features(MacCapabilityReport(filterStatus: FilterStatus(provider: .running, policyLoaded: false)))

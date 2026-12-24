@@ -7,6 +7,8 @@ import Foundation
 /// gets the same answer on a Mac as on a phone. Nothing here imports NetworkExtension: the provider moves
 /// bytes, this decides, and the whole table is unit-tested without a signed process.
 ///
+/// Above the table: a **helpline** is never blocked, whatever the rules say (#1811), as on the phones.
+///
 /// Precedence, highest first (ADR-0015 decision 1):
 ///  1. pause-internet — every request is blocked;
 ///  2. an explicit allowed domain, or a subdomain of one — allowed, whatever else says;
@@ -36,6 +38,8 @@ public struct FilterPolicy: Codable, Equatable {
     /// Domain → category name, already narrowed to the categories this family blocks. Empty until a
     /// blocklist pack ships for the Mac; the table takes it as an input rather than inventing one.
     public var categoryDomains: [String: String]
+    /// Crisis and support lines from the server's blocklist pack (#1811): always reachable.
+    public var helplineDomains: [String]
     /// `categoryDomains`' keys in sorted order, computed once here rather than per decision. A dictionary has
     /// no order, and sorting it inside `decide` would allocate and sort on every flow in the data path.
     public private(set) var sortedCategoryDomains: [String]
@@ -44,11 +48,13 @@ public struct FilterPolicy: Codable, Equatable {
                 safeSearchEnforced: Bool = false,
                 allowedDomains: [String] = [],
                 blockedDomains: [String] = [],
-                categoryDomains: [String: String] = [:]) {
+                categoryDomains: [String: String] = [:],
+                helplineDomains: [String] = []) {
         self.pausedInternet = pausedInternet
         self.safeSearchEnforced = safeSearchEnforced
         self.allowedDomains = Self.clean(allowedDomains)
         self.blockedDomains = Self.clean(blockedDomains)
+        self.helplineDomains = Self.clean(helplineDomains)
         var categories: [String: String] = [:]
         for (domain, category) in categoryDomains {
             let name = Self.normalize(domain)
@@ -58,6 +64,9 @@ public struct FilterPolicy: Codable, Equatable {
         self.categoryDomains = categories
         self.sortedCategoryDomains = categories.keys.sorted()
     }
+
+    /// Whether any rule can block a site by its name.
+    public var hasNameRules: Bool { !blockedDomains.isEmpty || !categoryDomains.isEmpty }
 
     // MARK: - Decision
 
@@ -92,6 +101,7 @@ public struct FilterPolicy: Codable, Equatable {
     func verdict(forHost rawHost: String) -> Verdict {
         let host = Self.normalize(rawHost)
         guard !host.isEmpty else { return .unblocked }
+        if Self.firstMatch(host, in: helplineDomains) != nil { return .allowedExplicitly }
         if pausedInternet { return .blocked("paused_internet") }
         if Self.firstMatch(host, in: allowedDomains) != nil { return .allowedExplicitly }
         if let rule = Self.firstMatch(host, in: blockedDomains) { return .blocked("blocked_domain:\(rule)") }
@@ -220,7 +230,7 @@ public struct FilterPolicy: Codable, Equatable {
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
-        case pausedInternet, safeSearchEnforced, allowedDomains, blockedDomains, categoryDomains
+        case pausedInternet, safeSearchEnforced, allowedDomains, blockedDomains, categoryDomains, helplineDomains
     }
 
     /// Decoded through the memberwise initialiser, so a snapshot written by an older daemon is normalised the
@@ -231,6 +241,7 @@ public struct FilterPolicy: Codable, Equatable {
                   safeSearchEnforced: try container.decodeIfPresent(Bool.self, forKey: .safeSearchEnforced) ?? false,
                   allowedDomains: try container.decodeIfPresent([String].self, forKey: .allowedDomains) ?? [],
                   blockedDomains: try container.decodeIfPresent([String].self, forKey: .blockedDomains) ?? [],
-                  categoryDomains: try container.decodeIfPresent([String: String].self, forKey: .categoryDomains) ?? [:])
+                  categoryDomains: try container.decodeIfPresent([String: String].self, forKey: .categoryDomains) ?? [:],
+                  helplineDomains: try container.decodeIfPresent([String].self, forKey: .helplineDomains) ?? [])
     }
 }

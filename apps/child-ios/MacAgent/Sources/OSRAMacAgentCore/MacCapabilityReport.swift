@@ -10,8 +10,8 @@ import OSRAMacAgentFilter
 /// and SMS log, notification scan, uninstall guard) are left out rather than guessed; `not_supported` is the
 /// server's word (A1), never the device's.
 ///
-/// Step (iii), #988: `web_filter` is the first feature to stop being a constant. It says `ready` only when a
-/// running provider has a policy it could read, `degraded` when the provider runs without one, and
+/// Step (iii), #988: `web_filter` is the first feature to stop being a constant. It says `degraded` while the
+/// provider runs, `ready` only once a signed row has also proven its coverage (no build yet), and
 /// `unavailable` for every other state — see `FilterStatus`. The daemon passes what it observed; nothing here
 /// infers that a build that *can* filter is filtering.
 public struct MacCapabilityReport: Equatable {

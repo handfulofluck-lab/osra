@@ -23,9 +23,9 @@
     <key>CFBundleDisplayName</key>
     <string>OSRA Filter</string>
     <key>CFBundleExecutable</key>
-    <string>OSRAFilter</string>
+    <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
-    <string>com.osratech.agent.filter</string>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -40,6 +40,10 @@
     <string>14.0</string>
     <key>NetworkExtension</key>
     <dict>
+        <!-- The system refuses the extension unless this name starts with one of its app groups
+             (`OSRAFilter.entitlements`). The prefix is the signing team, set at build time. -->
+        <key>NEMachServiceName</key>
+        <string>$(OSRA_TEAM_PREFIX)com.osratech.agent.filter</string>
         <key>NEProviderClasses</key>
         <dict>
             <key>com.apple.networkextension.filter-data</key>

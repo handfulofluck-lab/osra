@@ -49,4 +49,12 @@ final class FilterLivenessTests: XCTestCase {
         try store.write(written)
         XCTAssertEqual(store.read(), written)
     }
+
+    // Mutant: dropping the applied version from the file, so the daemon can never learn what is enforced.
+    func testTheAppliedPolicyVersionRoundTrips() throws {
+        try store.write(FilterLiveness(running: true, appliedPolicyVersion: 7))
+        XCTAssertEqual(store.read()?.appliedPolicyVersion, 7)
+        try store.write(FilterLiveness(running: true))
+        XCTAssertNil(try XCTUnwrap(store.read()).appliedPolicyVersion)
+    }
 }

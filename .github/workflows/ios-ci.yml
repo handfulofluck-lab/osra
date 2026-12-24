@@ -277,6 +277,8 @@ jobs:
         run: |
           plutil -lint apps/child-ios/MacAgent/FilterExtension/Info.plist
           plutil -lint apps/child-ios/MacAgent/FilterExtension/OSRAFilter.entitlements
+          plutil -lint apps/child-ios/MacAgent/Host/Info.plist
+          plutil -lint apps/child-ios/MacAgent/Host/OSRAMacHost.entitlements
 
       - name: Build the Mac agent
         working-directory: apps/child-ios/MacAgent
@@ -292,7 +294,7 @@ jobs:
       # is caught here rather than on the test Mac. Signing and activation stay a device row.
       - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }} for the Mac host
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip"             "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
           echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
@@ -309,10 +311,9 @@ jobs:
             -derivedDataPath .build/hostDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
-          # The layout is the thing Apple documents: the extension is embedded, not linked.
-          find .build/hostDerivedData/Build/Products/Release -name '*.systemextension' -print -quit \
-            | grep . \
-            || { echo "no system extension in the host's SystemExtensions directory" >&2; exit 1; }
+          # XcodeGen once emptied these files; the checked-in ones are what the bundles must be built from.
+          git diff --exit-code -- Host FilterExtension
+          ./scripts/check-filter-bundle.sh .build/hostDerivedData/Build/Products/Release/OSRAMacHost.app
 
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)

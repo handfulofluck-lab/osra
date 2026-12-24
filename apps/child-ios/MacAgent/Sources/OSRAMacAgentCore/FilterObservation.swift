@@ -40,15 +40,30 @@ public enum FilterObservation {
                      safeSearchRequested: safeSearchRequested)
     }
 
+    /// How long after a write the extension may still hold the version before it. It looks at the file on every
+    /// connection and at least once a minute.
+    public static let applyGrace: TimeInterval = 2 * 60
+
+    /// Whether the extension is enforcing the policy the daemon published, by the extension's own word.
+    public static func policyApplied(snapshot: PolicySnapshot?,
+                                     liveness: FilterLiveness?,
+                                     now: Date = Date()) -> Bool {
+        guard let snapshot, let applied = liveness?.appliedPolicyVersion else { return false }
+        if applied == snapshot.version { return true }
+        let sinceWrite = now.timeIntervalSince(snapshot.writtenAt)
+        return applied < snapshot.version && sinceWrite >= 0 && sinceWrite <= applyGrace
+    }
+
     /// Reads both files. The policy answers "was the family asked for SafeSearch", which the Mac cannot
-    /// enforce; the liveness file answers "is anything running at all".
+    /// enforce; the liveness file answers "is anything running" and "which policy does it hold".
     public static func current(safeSearchRequested: Bool,
                                store: PolicySnapshotStore = PolicySnapshotStore(),
                                livenessStore: FilterLivenessStore = FilterLivenessStore(),
                                now: Date = Date()) -> FilterStatus {
-        assess(liveness: livenessStore.read(),
-               policyLoaded: store.read() != nil,
-               safeSearchRequested: safeSearchRequested,
-               now: now)
+        let liveness = livenessStore.read()
+        return assess(liveness: liveness,
+                      policyLoaded: policyApplied(snapshot: store.read(), liveness: liveness, now: now),
+                      safeSearchRequested: safeSearchRequested,
+                      now: now)
     }
 }

@@ -13,7 +13,7 @@ import Foundation
 /// enforcement it cannot see.
 public struct FilterLiveness: Codable, Equatable {
     /// Bumped when the file's shape changes; another value is "not mine" and reads as nothing.
-    public static let currentSchema = 1
+    public static let currentSchema = 2
 
     public var schemaVersion: Int
     /// False is written on a clean stop, so a deliberate stop is not mistaken for a crash.
@@ -21,11 +21,15 @@ public struct FilterLiveness: Codable, Equatable {
     /// The extension's own clock. The daemon compares it with its own, so a badly-skewed extension clock reads
     /// as stale rather than as fresh — the failure direction that under-claims.
     public var updatedAt: Date
+    /// The version of the policy the extension holds, nil when it has none. The daemon can always read its own
+    /// file; only the extension knows whether *it* could, so the report believes this and not the file.
+    public var appliedPolicyVersion: Int?
 
-    public init(running: Bool, updatedAt: Date = Date()) {
+    public init(running: Bool, updatedAt: Date = Date(), appliedPolicyVersion: Int? = nil) {
         self.schemaVersion = Self.currentSchema
         self.running = running
         self.updatedAt = Self.wholeSeconds(updatedAt)
+        self.appliedPolicyVersion = appliedPolicyVersion
     }
 
     /// Seconds only, like the policy snapshot: the file stores ISO-8601 and the value must compare equal to

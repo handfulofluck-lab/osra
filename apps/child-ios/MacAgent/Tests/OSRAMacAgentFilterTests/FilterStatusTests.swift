@@ -7,7 +7,7 @@ final class FilterStatusTests: XCTestCase {
     // Mutant: reporting `ready` from the build's ability rather than from a running provider, which tells a
     // parent the Mac is filtered while it is not — the exact over-promise ADR-0034 exists to prevent.
     func testOnlyARunningProviderWithAPolicyIsReady() {
-        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true).webFilterState, "ready")
+        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true, coverageProven: true).webFilterState, "ready")
         XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: false).webFilterState, "degraded")
         XCTAssertEqual(FilterStatus(provider: .stopped, policyLoaded: true).webFilterState, "unavailable")
         XCTAssertEqual(FilterStatus(provider: .failed, policyLoaded: true).webFilterState, "unavailable")
@@ -26,12 +26,21 @@ final class FilterStatusTests: XCTestCase {
     // decision (#988 `7072593070`) is to record SafeSearch as unavailable; with no key of its own in the
     // vocabulary, `degraded` on `web_filter` is the honest word, and silence would read as "all rules active".
     func testASafeSearchRuleDegradesAWorkingFilter() {
-        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true, safeSearchRequested: false).webFilterState,
+        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true, safeSearchRequested: false,
+                                    coverageProven: true).webFilterState,
                        "ready")
-        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true, safeSearchRequested: true).webFilterState,
+        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true, safeSearchRequested: true,
+                                    coverageProven: true).webFilterState,
                        "degraded")
         // Degraded is never a promotion: a stopped filter stays unavailable even with SafeSearch asked for.
         XCTAssertEqual(FilterStatus(provider: .stopped, policyLoaded: true, safeSearchRequested: true).webFilterState,
+                       "unavailable")
+    }
+
+    // Mutant: dropping the coverage condition, so a filter no signed row has proven tells a parent `ready`.
+    func testAnUnprovenFilterIsNeverReady() {
+        XCTAssertEqual(FilterStatus(provider: .running, policyLoaded: true).webFilterState, "degraded")
+        XCTAssertEqual(FilterStatus(provider: .stopped, policyLoaded: true, coverageProven: true).webFilterState,
                        "unavailable")
     }
 }

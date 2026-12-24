@@ -28,18 +28,23 @@ public struct FilterStatus: Equatable {
     /// configured rule is unenforced is `degraded`, not `ready`. That is what the word is for, and it is the
     /// only way to say it without inventing a server key.
     public var safeSearchRequested: Bool
+    /// Whether a signed row has shown the filter sees every browser's traffic. No build has passed one yet, so
+    /// the daemon never sets it and the best the Mac can report is `degraded` (#988).
+    public var coverageProven: Bool
 
-    public init(provider: Provider, policyLoaded: Bool = false, safeSearchRequested: Bool = false) {
+    public init(provider: Provider, policyLoaded: Bool = false, safeSearchRequested: Bool = false,
+                coverageProven: Bool = false) {
         self.provider = provider
         self.policyLoaded = policyLoaded
         self.safeSearchRequested = safeSearchRequested
+        self.coverageProven = coverageProven
     }
 
     /// Not running is not filtering, whatever the policy says.
     public var webFilterState: String {
         guard provider == .running else { return "unavailable" }
-        guard policyLoaded else { return "degraded" }
-        return safeSearchRequested ? "degraded" : "ready"
+        guard policyLoaded, coverageProven, !safeSearchRequested else { return "degraded" }
+        return "ready"
     }
 
     /// Pause-internet takes the default route on the DNS sinkhole; on the Mac it is a separate enforcement

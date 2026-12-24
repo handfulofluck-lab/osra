@@ -210,4 +210,18 @@ final class FilterPolicyTests: XCTestCase {
         let p = policy(blocked: ["example"], safeSearch: true)
         XCTAssertEqual(p.decide(url: url("file:///Users/child/notes.txt")), .allow)
     }
+
+    // Mutant: checking helplines after pause or the block list, so a child in trouble cannot reach one (#1811).
+    func testAHelplineIsNeverBlocked() throws {
+        let policy = FilterPolicy(pausedInternet: true,
+                                  blockedDomains: ["example", "help.example"],
+                                  categoryDomains: ["help.example": "health"],
+                                  helplineDomains: ["Help.example."])
+        XCTAssertEqual(policy.decide(host: "help.example"), .allow)
+        XCTAssertEqual(policy.decide(host: "chat.help.example"), .allow)
+        XCTAssertEqual(policy.decide(host: "nothelp.example"), .block(reason: "paused_internet"))
+        // And it survives the file, which is how the extension gets it.
+        let copy = try JSONDecoder().decode(FilterPolicy.self, from: JSONEncoder().encode(policy))
+        XCTAssertEqual(copy, policy)
+    }
 }
