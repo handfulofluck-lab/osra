@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.familyshield.agent.network.dto.AlertDto
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The SOS countdown. It belongs to the app and not to the SOS screen, so it goes on when the child leaves the screen
@@ -56,6 +58,9 @@ internal object SosCountdown {
     private const val TAG = "SosCountdown"
     private const val TICK_MS = 100L
 
+    /** Storage that doesn't answer must not keep an SOS from starting. Normally the press is on disk within milliseconds. */
+    private const val SAVE_WAIT_MS = 1_000L
+
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val machine = SosStateMachine()
@@ -67,8 +72,11 @@ internal object SosCountdown {
     private var saving: Job? = null
     private var ticker: Job? = null
 
+    /** The press is being written; the five seconds begin right after it. */
+    private var starting = false
+
     val isCounting: Boolean
-        get() = current.value is SosStateMachine.State.Counting
+        get() = starting || current.value is SosStateMachine.State.Counting
 
     /** Starts the countdown for a new press. A press while one is running changes nothing: the first one goes out. */
     fun start(context: Context, alertFor: suspend (Press) -> AlertDto, send: (Press) -> Unit): Press {
@@ -76,15 +84,24 @@ internal object SosCountdown {
         val app = context.applicationContext
         val started = Press(System.currentTimeMillis())
         press = started
-        current.value = machine.restart(SystemClock.elapsedRealtime())
+        starting = true
         SosActivity.noteCounting()
+        val written = CompletableDeferred<Unit>()
         saving = io.launch {
-            val alert = alertFor(started)
-            started.dedupeKey = alert.dedupeKey
-            if (!SosRetryWorker.hold(app, alert, started.atMs)) Log.w(TAG, "sos press could not be saved")
+            try {
+                val alert = alertFor(started)
+                started.dedupeKey = alert.dedupeKey
+                val saved = SosRetryWorker.hold(app, alert, started.atMs, onWritten = { written.complete(Unit) })
+                if (!saved) Log.w(TAG, "sos press could not be saved")
+            } finally {
+                written.complete(Unit)
+            }
         }
         ticker?.cancel()
         ticker = main.launch {
+            withTimeoutOrNull(SAVE_WAIT_MS) { written.await() }
+            current.value = machine.restart(SystemClock.elapsedRealtime())
+            starting = false
             while (isCounting) {
                 delay(TICK_MS)
                 current.value = machine.tick(SystemClock.elapsedRealtime())
@@ -112,6 +129,7 @@ internal object SosCountdown {
         }
         val app = context.applicationContext
         ticker?.cancel()
+        starting = false
         machine.reset()
         current.value = SosStateMachine.State.Cancelled
         SosActivity.noteCancelled()

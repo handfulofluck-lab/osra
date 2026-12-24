@@ -151,11 +151,14 @@ class SosRetryWorker(
         /**
          * Saves a press while its countdown runs. Nothing is sent before [SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS],
          * which is longer than the countdown: by then it was cancelled ([forget]) or [enqueue] has replaced it, unless
-         * the app was ended.
+         * the app was ended. [onWritten] says that the press is on disk, before the work is scheduled.
          */
-        internal suspend fun hold(context: Context, alert: AlertDto, pressedAtMs: Long): Boolean = try {
+        internal suspend fun hold(
+            context: Context, alert: AlertDto, pressedAtMs: Long, onWritten: () -> Unit = {},
+        ): Boolean = try {
             val request = SosAlertCodec.Queued(alert, pressedAtMs, retryIndex = 0)
             val saved = runCatching { SosPendingStore.save(context, request) }.isSuccess
+            onWritten()
             schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
             saved
         } catch (err: kotlinx.coroutines.CancellationException) {
