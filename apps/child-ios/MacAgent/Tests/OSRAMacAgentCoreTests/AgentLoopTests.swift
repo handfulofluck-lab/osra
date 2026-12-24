@@ -12,6 +12,7 @@ final class AgentLoopTests: XCTestCase {
         var drain = AgentLoop.Drain()
         var sync: AgentLoop.Sync = .synced(version: 3)
         var heartbeatStatus = 202
+        var removalConfirmed = false
         var childAccount: ChildAccount.Kind?
         var calls: [String] = []
         var lines: [String] = []
@@ -28,6 +29,10 @@ final class AgentLoopTests: XCTestCase {
                 },
                 syncRules: { self.calls.append("sync"); return self.sync },
                 heartbeat: { _ in self.calls.append("heartbeat"); return self.heartbeatStatus },
+                confirmRemoval: {
+                    if self.removalConfirmed { self.identity = nil }
+                    return self.removalConfirmed
+                },
                 childAccount: { self.childAccount },
                 log: { self.lines.append($0) }
             )
@@ -82,6 +87,21 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(wait, AgentLoop.Cadence.refused)
         XCTAssertEqual(world.lines, ["state=secret_refused reason=invalid_signature"])
         XCTAssertFalse(world.lines.contains { $0.contains("state=paired") })
+    }
+
+    // A restart between the two "removed" answers: the server refuses the secret of a removed Mac, so the poll is
+    // never reached. Mutant: not asking for the second answer there, which keeps the pairing for ever.
+    func testARefusedSecretOfARemovedMacEndsThePairing() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .refused("unauthorized")
+        world.removalConfirmed = true
+        let loop = AgentLoop(world.dependencies)
+        let wait = await loop.tick(now: start)
+        XCTAssertEqual(world.calls, ["prove"])
+        XCTAssertEqual(loop.state, .notPaired)
+        XCTAssertEqual(wait, AgentLoop.Cadence.unpaired)
+        XCTAssertEqual(world.lines, ["event=removed_by_parent", "state=not_paired"])
     }
 
     // Mutant: counting "no verdict" (offline, a server fault, a clock five minutes off) as accepted.
