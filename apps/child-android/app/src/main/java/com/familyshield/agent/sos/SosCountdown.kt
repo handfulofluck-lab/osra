@@ -1,0 +1,114 @@
+package com.familyshield.agent.sos
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.familyshield.agent.network.dto.AlertDto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The SOS countdown. It belongs to the app and not to the SOS screen, so it goes on when the child leaves the screen
+ * or Android removes it. Only the child ([cancel]) or a parent's clear ends it early.
+ *
+ * The press is saved at once ([SosRetryWorker.hold]). If the app itself is ended during the countdown, the saved press
+ * is sent: in doubt an SOS goes out. The countdown sends the same press with the same key, so it stays one alert.
+ *
+ * Used on the main thread only, where the screen, the notification's button and the ticker all run.
+ */
+internal object SosCountdown {
+
+    /** One press of the SOS button. */
+    class Press(val atMs: Long) {
+        val progress = SosDeliveryProgress()
+
+        /** Set as soon as the press is about to be saved. */
+        @Volatile
+        var dedupeKey: String? = null
+
+        var retry: (() -> Unit)? = null
+    }
+
+    private const val TAG = "SosCountdown"
+    private const val TICK_MS = 100L
+
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val machine = SosStateMachine()
+    private val current = MutableStateFlow(machine.state)
+    val state = current.asStateFlow()
+
+    var press: Press? = null
+        private set
+    private var saving: Job? = null
+    private var ticker: Job? = null
+
+    val isCounting: Boolean
+        get() = current.value is SosStateMachine.State.Counting
+
+    /** Starts the countdown for a new press. A press while one is running changes nothing: the first one goes out. */
+    fun start(context: Context, alertFor: suspend (Press) -> AlertDto, send: (Press) -> Unit): Press {
+        press?.takeIf { isCounting }?.let { return it }
+        val app = context.applicationContext
+        val started = Press(System.currentTimeMillis())
+        press = started
+        current.value = machine.restart(SystemClock.elapsedRealtime())
+        SosActivity.noteCounting()
+        saving = io.launch {
+            val alert = alertFor(started)
+            started.dedupeKey = alert.dedupeKey
+            if (!SosRetryWorker.hold(app, alert, started.atMs)) Log.w(TAG, "sos press could not be saved")
+        }
+        ticker?.cancel()
+        ticker = main.launch {
+            while (isCounting) {
+                delay(TICK_MS)
+                current.value = machine.tick(SystemClock.elapsedRealtime())
+            }
+            if (current.value != SosStateMachine.State.Fired) return@launch
+            SosCountdownNotice.remove(app)
+            saving?.cancel() // From here on the alert is saved with its place.
+            send(started)
+        }
+        return started
+    }
+
+    /** The child, or a parent's clear, ends the countdown. Nothing is sent, and the saved press is deleted. */
+    fun cancel(context: Context) {
+        if (!isCounting) return
+        val app = context.applicationContext
+        ticker?.cancel()
+        current.value = machine.cancel()
+        SosActivity.noteCancelled()
+        SosCountdownNotice.remove(app)
+        val cancelled = press
+        val save = saving
+        io.launch {
+            save?.cancelAndJoin()
+            SosRetryWorker.forget(app, cancelled?.dedupeKey)
+        }
+    }
+
+    /** For a screen that is opened anew: it doesn't show how the last SOS ended. */
+    fun reset() {
+        if (isCounting) return
+        press = null
+        current.value = machine.reset()
+    }
+
+    /** "Cancel" in the notification. After the app was ended and started again only the saved press is left. */
+    fun cancelFromNotice(context: Context, dedupeKey: String?) {
+        val running = press
+        when {
+            running == null -> io.launch { SosRetryWorker.forget(context.applicationContext, dedupeKey) }
+            running.dedupeKey == dedupeKey -> cancel(context)
+        }
+    }
+}

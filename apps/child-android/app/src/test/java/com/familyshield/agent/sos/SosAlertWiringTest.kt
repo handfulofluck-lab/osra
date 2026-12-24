@@ -20,8 +20,8 @@ class SosAlertWiringTest {
 
     private val sos = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt")
 
-    /** The body of `sendSos`, up to the KDoc of the next function. */
-    private val send: String = sos.substringAfter("private fun sendSos()").substringBefore("/**")
+    /** `sendSos` and the function that builds its alert. */
+    private val send: String = sos.substringAfter("private fun sendSos(").substringBefore("private suspend fun deliver(")
 
     @Test
     fun `the alert carries the last fix`() {

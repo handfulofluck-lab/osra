@@ -347,6 +347,7 @@
     <string name="sos_need_help">هل تحتاج إلى مساعدة الآن؟</string>
     <string name="sos_cancelled">أُلغيت الاستغاثة.</string>
     <string name="sos_close">إغلاق</string>
+    <string name="sos_countdown_notice">سيتم إرسال رسالة خلال ثوانٍ.</string>
     <!-- #725 Bureau section 9 (13 Nov, comment 6861740969): the SOS button and tile, and the lock/pause
          overlays, which its first sweep did not cover. The lock lines drop the «· أسرة» tail, like the titles. -->
     <string name="sos_button">استغاثة</string>
