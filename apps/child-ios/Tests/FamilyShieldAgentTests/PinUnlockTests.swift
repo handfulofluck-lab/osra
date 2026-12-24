@@ -28,6 +28,7 @@ final class PinUnlockTests: XCTestCase {
         PinUnlock.clearBedtime = platformClearBedtime
         AgentIdentityStore.clear()
         ParentPinStore.clear()
+        PinReports.holdsUnlocks = false
         StubProtocol.reset()
         super.tearDown()
     }
@@ -192,10 +193,67 @@ final class PinUnlockTests: XCTestCase {
         XCTAssertTrue(PinReports.load().isEmpty)
     }
 
+    // MARK: - The open page
+
+    /// Mutant: tell the server after a failed unlock, or report each try -> the Parent app shows an open phone, or
+    /// the parents get two messages.
+    @MainActor
+    func testAFailedUnlockSaysSoAndIsReportedOnceWhenThePhoneOpens() async throws {
+        pair()
+        var results = [false, true]
+        var told = 0
+        let attempt = PinUnlockAttempt(unlock: { results.removeFirst() }, tellServer: { told += 1 })
+        let first = await attempt.rightPin()
+        XCTAssertEqual(first, L10n.tr("sos_retry"))
+        XCTAssertEqual(told, 0)
+        // A push wakes the app meanwhile: the report waits, and so does every Lock.
+        await drain(reportStatus: 204, shield: FakeShield(outcomes: []))
+        XCTAssertFalse(paths.contains { $0.hasSuffix("/pin-unlock") })
+        XCTAssertFalse(paths.contains { $0.hasSuffix("/c1/ack") })
+        let second = await attempt.rightPin()
+        XCTAssertNil(second)
+        attempt.end() // the page goes away
+        XCTAssertEqual(told, 1)
+        XCTAssertEqual(PinReports.load().count, 1)
+        await drain(reportStatus: 204, shield: FakeShield(outcomes: []))
+        XCTAssertEqual(paths.filter { $0.hasSuffix("/pin-unlock") }.count, 1)
+        XCTAssertTrue(PinReports.load().isEmpty)
+    }
+
+    /// Mutant: forget to tell the server on Close -> the parents never hear of a right PIN.
+    @MainActor
+    func testAFailedUnlockThenCloseIsReportedOnce() async {
+        pair()
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        var told = 0
+        let attempt = PinUnlockAttempt(unlock: { false }, tellServer: { told += 1 })
+        _ = await attempt.rightPin()
+        attempt.end()
+        attempt.end() // Close, and then the page disappears
+        XCTAssertEqual(told, 1)
+        XCTAssertEqual(PinReports.load().map(\.failures), [nil])
+        XCTAssertEqual(ParentPinStore.loadLockout().failures, 0)
+    }
+
+    /// Mutant: count or report something on Close.
+    @MainActor
+    func testCloseWithoutARightPinChangesNothing() {
+        pair()
+        XCTAssertTrue(ParentPinStore.set("4729"))
+        for _ in 0..<3 { _ = ParentPinStore.check("1357", now: at(5, 12)) }
+        shielded = every
+        var told = 0
+        let attempt = PinUnlockAttempt(unlock: { XCTFail("no right PIN"); return true }, tellServer: { told += 1 })
+        attempt.end()
+        XCTAssertEqual(told, 0)
+        XCTAssertTrue(PinReports.load().isEmpty)
+        XCTAssertEqual(ParentPinStore.loadLockout().failures, 3)
+        XCTAssertEqual(shielded, every)
+    }
+
     func testANewPairingNeverSendsTheOldFamilysReport() async {
         pair()
-        shielded = ["osraLock"]
-        _ = await PinUnlock.unlock(shield: FakeShield(outcomes: [.cleared]), now: at(5, 12), calendar: calendar)
+        PinReports.add()
         XCTAssertEqual(PinReports.load().count, 1)
         AgentIdentityStore.clear()
         XCTAssertTrue(PinReports.load().isEmpty)

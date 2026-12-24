@@ -32,10 +32,9 @@ public enum PinUnlock {
             && (ShieldSet.allCases.map(\.rawValue) + [bedtimeStore]).contains(where: isShielded)
     }
 
-    /// Called after the right PIN. False when a store kept its shield.
+    /// Called after the right PIN, through `PinUnlockAttempt`. False when a store kept its shield.
     static func unlock(shield: DeviceShielding = LiveDeviceShield(), now: Date = Date(),
                        calendar: Calendar = .current) async -> Bool {
-        PinReports.add() // first: an app that is closed now must still tell the parents
         var cleared = true
         for set in ShieldSet.allCases where isShielded(set.rawValue) {
             if await shield.unshield(set) != .cleared { cleared = false }
@@ -47,6 +46,40 @@ public enum PinUnlock {
             if isShielded(bedtimeStore) { cleared = false }
         }
         return cleared
+    }
+}
+
+/// One open PIN page: one report, also after several tries. The server hears of it when the phone is open or the page
+/// is closed, so the Parent app doesn't show an open phone that is still locked.
+@MainActor
+final class PinUnlockAttempt: ObservableObject {
+    private let unlock: () async -> Bool
+    private let tellServer: () -> Void
+    private var reported = false
+
+    init(unlock: @escaping () async -> Bool = { await PinUnlock.unlock() },
+         tellServer: @escaping () -> Void = { Task { _ = await CommandDrainer.drainNow() } }) {
+        self.unlock = unlock
+        self.tellServer = tellServer
+    }
+
+    /// Returns the line to show, or nil when the phone is open.
+    func rightPin() async -> String? {
+        PinReports.holdsUnlocks = true
+        if !reported {
+            reported = true
+            PinReports.add() // before the unlock: an app that is closed now must still tell the parents
+        }
+        guard await unlock() else { return L10n.tr("sos_retry") }
+        end()
+        return nil
+    }
+
+    /// The phone is open, the page is closed, or the app leaves the screen.
+    func end() {
+        guard PinReports.holdsUnlocks else { return }
+        PinReports.holdsUnlocks = false
+        tellServer()
     }
 }
 
@@ -79,12 +112,10 @@ struct PinUnlockHost: ViewModifier {
                 }
             }
             .sheet(isPresented: $asking) {
-                PinUnlockPage(unlock: {
-                    let done = await PinUnlock.unlock()
+                PinUnlockPage {
                     offered = PinUnlock.isOffered
-                    Task { _ = await CommandDrainer.drainNow() } // tells the server, when there is a connection
-                    return done
-                }, close: { asking = false })
+                    asking = false
+                }
             }
     }
 }
@@ -93,13 +124,11 @@ struct PinUnlockHost: ViewModifier {
 struct PinUnlockPage: View {
     @State private var pin = ""
     @State private var message: String?
-    /// False when something stayed locked after the right PIN.
-    private let unlock: @MainActor () async -> Bool
+    @StateObject private var attempt = PinUnlockAttempt()
     private let close: () -> Void
 
-    init(message: String? = nil, unlock: @escaping @MainActor () async -> Bool, close: @escaping () -> Void) {
+    init(message: String? = nil, close: @escaping () -> Void) {
         _message = State(initialValue: message)
-        self.unlock = unlock
         self.close = close
     }
 
@@ -107,7 +136,8 @@ struct PinUnlockPage: View {
         NavigationStack {
             PinGateView(title: L10n.tr("pin_parent"), pin: $pin, message: $message, onUnlock: {
                 Task {
-                    if await unlock() { close() } else { message = L10n.tr("sos_retry") }
+                    message = await attempt.rightPin()
+                    if message == nil { close() }
                 }
             }, showsButtons: true)
                 // A large title is cut in Arabic at the largest text size.
@@ -118,6 +148,11 @@ struct PinUnlockPage: View {
                             .accessibilityIdentifier(A11yID.pinClose)
                     }
                 }
+        }
+        // Also after a swipe. In the background the app may be asleep before the page is closed.
+        .onDisappear { attempt.end() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            attempt.end()
         }
     }
 }

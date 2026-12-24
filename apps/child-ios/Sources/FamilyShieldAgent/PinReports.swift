@@ -20,6 +20,9 @@ public enum PinReports {
     /// Set by the host app: a report must not wait for the next contact when the phone is online.
     public static var sendSoon: () -> Void = {}
 
+    /// Set while the PIN page is open and the phone did not open yet. Only in memory: after a relaunch the report goes.
+    static var holdsUnlocks = false
+
     static func add(failures: Int? = nil, at: Date = Date(), clock: SosClock? = .now()) {
         guard let identity = AgentIdentityStore.load() else { return }
         save(load() + [Report(id: UUID(), deviceId: identity.deviceId, childId: identity.childId, at: at,
@@ -43,7 +46,7 @@ public enum PinReports {
     @discardableResult
     public static func flush(_ identity: AgentIdentity, client: CommandClient = CommandClient(),
                              clock: SosClock? = .now()) async -> Bool {
-        for report in load() {
+        for report in load() where !(holdsUnlocks && report.failures == nil) {
             var settled = report.deviceId != identity.deviceId
             if !settled {
                 guard let request = request(report, identity, clock) else { continue }

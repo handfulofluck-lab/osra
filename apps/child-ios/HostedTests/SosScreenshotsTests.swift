@@ -57,7 +57,7 @@ final class SosScreenshotsTests: XCTestCase {
             .navigationTitle(L10n.tr("status_title"))
         }
         func page(_ message: String?) -> AnyView {
-            AnyView(PinUnlockPage(message: message, unlock: { true }, close: {}))
+            AnyView(PinUnlockPage(message: message) {})
         }
         let views = [("home", AnyView(home)), ("page", page(nil)),
                      ("wrong", page(PinGateMessage.text(for: .wrong(attemptsLeft: 4)))),

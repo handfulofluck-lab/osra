@@ -251,11 +251,11 @@ jobs:
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
           # #2030 adds 45 SOS cases (494 -> 539).
-          # The parent PIN: four cases for the wait after wrong tries (#2081), eleven for a locked phone (#2024) (539 -> 554).
+          # The parent PIN: four cases for the wait after wrong tries (#2081), fourteen for a locked phone (#2024) (539 -> 557).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 554:
-              print(f"macOS test count changed: expected 554, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 554:
+          if len(tests) != 557:
+              print(f"macOS test count changed: expected 557, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 557:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
