@@ -84,6 +84,8 @@ class ArabicChildAppName1814Test {
             "call_parent_no_number_body",
             // #2030: OSRA itself received the SOS, not the app on this phone (Arabic Bureau's text).
             "sos_sent_body",
+            // #2030: OSRA itself cannot be reached, not the app on this phone (Arabic Bureau's text).
+            "sos_no_answer_body",
         )
         val barePhrase = Regex("تطبيق أسرة(?! للأطفال)")
         val offenders = mutableListOf<String>()
