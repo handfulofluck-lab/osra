@@ -414,7 +414,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: ./gradlew :app:connectedPlayDebugAndroidTest --console=plain
+          script: rc=0; ./gradlew :app:connectedPlayDebugAndroidTest --console=plain || rc=$?; (adb logcat -d -s OsraE06Trace:I | grep 'AL01_E06_TRACE ' | tail -n 2) || true; exit $rc
       - name: Verify non-zero instrumentation test execution
         if: always()
         run: |

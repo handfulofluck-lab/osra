@@ -269,8 +269,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AL01 E06: panel re-syncs in this shade episode and the pending dismiss; see [ShadePolicy.shouldResyncShade]. */
     private var shadeResyncs = 0
     private var shadeResyncDismiss: Runnable? = null
-    /** #741 AL01 E06: the last shade decisions, main thread only; read by [shadeTraceForTest]. */
-    private val shadeTrace = ArrayDeque<String>()
+    /** #741 AL01 E06: first event + bounded tail of shade decisions; read by [shadeTraceForTest]. */
+    private val shadeTrace = ShadePolicy.TraceBuffer()
     @Volatile private var shadeTraceSnapshot = ""
     /** #741 AL01 E06: LockActivity's focus loss starts the follow-up chain; see [startShadeFollowUpOnLockFocusLoss]. */
     private val lockFocus = LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })
@@ -854,8 +854,11 @@ class AccessibilityMonitorService : AccessibilityService() {
                 callRinging = calls.isRinging(),
             )
         ) {
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            noteShade("trigger")
+            ShadePolicy.runDismissAndRecord(
+                trigger = "trigger:windowState",
+                dismiss = { performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) },
+                record = ::noteShade,
+            )
             if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
@@ -1685,8 +1688,11 @@ class AccessibilityMonitorService : AccessibilityService() {
         val task = Runnable {
             setShadePulse(slot, null)
             if (!ShadePolicy.shouldRecheck(isEffectiveLockActive(), calls.isRinging())) return@Runnable
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            noteShade("pulse $slot")
+            ShadePolicy.runDismissAndRecord(
+                trigger = "pulse:$slot",
+                dismiss = { performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) },
+                record = ::noteShade,
+            )
             if (slot == ShadePulse.FINAL) scheduleShadeFollowUp()
         }
         setShadePulse(slot, task)
@@ -1898,9 +1904,11 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     private fun noteShade(entry: String) {
-        shadeTrace.addLast("${android.os.SystemClock.uptimeMillis() % 100_000} $entry")
-        while (shadeTrace.size > SHADE_TRACE_MAX) shadeTrace.removeFirst()
-        shadeTraceSnapshot = shadeTrace.joinToString(" | ")
+        shadeTraceSnapshot = shadeTrace.record(SystemClock.elapsedRealtime(), entry)
+    }
+
+    private fun resetShadeTrace() {
+        shadeTraceSnapshot = shadeTrace.reset()
     }
 
     /** True while a SystemUI window (the expanded shade) holds input focus; false if the list is unreadable. */
@@ -2745,8 +2753,11 @@ class AccessibilityMonitorService : AccessibilityService() {
             apiLevel = Build.VERSION.SDK_INT,
             callRinging = calls.isRinging(),
         ) {
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            noteShade("trigger")
+            ShadePolicy.runDismissAndRecord(
+                trigger = "trigger:ringEnd",
+                dismiss = { performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) },
+                record = ::noteShade,
+            )
             if (shadeFollowUp == null) shadeFollowUps = 0
             scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
             scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
@@ -2779,7 +2790,6 @@ class AccessibilityMonitorService : AccessibilityService() {
         internal const val SHADE_TAIL_RECHECK_MS = 1_200L
         internal const val SHADE_FINAL_RECHECK_MS = 2_000L
         internal const val SHADE_FOLLOWUP_MS = 1_000L
-        private const val SHADE_TRACE_MAX = 24
         internal const val SHADE_CONTENT_RECHECK_MS = 300L
 
         internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =
@@ -2841,9 +2851,14 @@ class AccessibilityMonitorService : AccessibilityService() {
          * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when
          * device Lock activates while [com.familyshield.agent.enforcement.LockForceCloseFlags.enabled] is true.
          */
-        /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
+        /** #741 AL01 E06: first event + bounded tail of shade decisions, for the emulator test. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
+        /** #741 AL01 E06: clears prior-test trace so the current test preserves its own first event. */
+        internal fun resetShadeTraceForTest() {
+            activeInstance?.resetShadeTrace()
+        }
 
         internal fun onLockActivated() {
             if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return
