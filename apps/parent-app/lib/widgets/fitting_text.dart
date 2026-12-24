@@ -28,6 +28,9 @@ bool fitsOnOneLine(BuildContext context, String text, TextStyle? style, double w
   return fits;
 }
 
+/// Whether the reader's text is large enough that things side by side need to go below each other.
+bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+
 /// An [AppBar] whose title goes on to a second or third line instead of ending in "…".
 ///
 /// Flutter cuts a long title because the bar has a fixed height. This one measures the title in the reader's

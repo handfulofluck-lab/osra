@@ -7,6 +7,7 @@ import '../../core/digits.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// The dates of birth OSRA accepts (#1372): from the day after an 18th birthday today, up to today. Protection
 /// ends on the 18th birthday, so an earlier date would be refused by the server after the form is finished.
@@ -71,21 +72,25 @@ class _BirthDateFieldState extends ConsumerState<BirthDateField> {
           onTap: widget.enabled ? _choose : null,
           onFocusChange: (focused) => setState(() => _focused = focused),
           borderRadius: BorderRadius.circular(4),
-          child: InputDecorator(
-            isEmpty: value == null,
-            isFocused: _focused,
-            decoration: InputDecoration(
-              enabled: widget.enabled,
-              labelText: l10n.birthDateLabel,
-              helperText: widget.showHelp ? l10n.birthDateHelp : null,
-              helperMaxLines: 4,
-              errorText: widget.errorText,
-              errorMaxLines: 5,
-              suffixIcon: const Icon(Icons.calendar_today_outlined),
-              border: const OutlineInputBorder(),
+          child: FittingLabel(
+            label: l10n.birthDateLabel,
+            iconsInField: 1,
+            builder: (context, label) => InputDecorator(
+              isEmpty: value == null,
+              isFocused: _focused,
+              decoration: InputDecoration(
+                enabled: widget.enabled,
+                labelText: label,
+                helperText: widget.showHelp ? l10n.birthDateHelp : null,
+                helperMaxLines: 4,
+                errorText: widget.errorText,
+                errorMaxLines: 5,
+                suffixIcon: const Icon(Icons.calendar_today_outlined),
+                border: const OutlineInputBorder(),
+              ),
+              // An empty line keeps the field as high as the text fields around it, before and after a date is chosen.
+              child: Text(value == null ? '' : birthDateText(context, value), style: Theme.of(context).textTheme.bodyLarge),
             ),
-            // An empty line keeps the field as high as the text fields around it, before and after a date is chosen.
-            child: Text(value == null ? '' : birthDateText(context, value), style: Theme.of(context).textTheme.bodyLarge),
           ),
         ),
       ),
