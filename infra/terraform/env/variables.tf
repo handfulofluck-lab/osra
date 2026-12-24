@@ -295,7 +295,7 @@ variable "api_requests_per_target" {
 }
 
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056) and from the connections its database allows (production.tfvars.example)."
   type        = number
   default     = 4
 

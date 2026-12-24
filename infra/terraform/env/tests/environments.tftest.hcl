@@ -2443,6 +2443,17 @@ run "loadtest_runner_and_deadline_guard" {
     ])
     error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
+
+  # The failover drill (#1501): the runner asks the API through this stack's load balancer, and may force a failover
+  # of this stack's database and of no other. Mutant: Resource = "*" on the FailoverDrill statement.
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "API_URL"]) == "http://${aws_lb.main.dns_name}",
+      one([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : s.Resource if contains(flatten([s.Action]), "rds:RebootDBInstance")]) == aws_db_instance.main.arn,
+      alltrue([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : length([for a in flatten([s.Action]) : a if startswith(a, "rds:") && !contains(["rds:RebootDBInstance", "rds:DescribeDBInstances"], a)]) == 0]),
+    ])
+    error_message = "the runner measures the drill through this stack's load balancer and can fail over only this stack's database"
+  }
 }
 
 run "production_refuses_loadtest_mode" {

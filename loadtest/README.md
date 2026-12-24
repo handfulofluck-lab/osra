@@ -52,7 +52,18 @@ the organisation's SCP denies EventBridge Scheduler and S3 bucket creation to th
 
 Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it
 running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run),
-`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=20m,BG=1 sleep:300 failover wait redeploy`.
+`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=30m,BG=1 sleep:600 failover wait`
+(the first five minutes are the ramp-up; no `redeploy`, because the API must come back by itself).
+
+Every step except `sleep` ends with a line `OUTCOME {json}`: `ok`, `failed`, `refused`, `skipped`, `timed_out` or
+`inconclusive`. The last line and the exit code give the whole plan: 0 passed, 1 not passed, 3 inconclusive. The
+`failover` line carries, in UTC, the request, the database available again, the API's first missed answer and its
+recovery (the first good `/health/ready` of a full minute without a miss), and `api_after_db_s`, which must be at
+most 120. It also counts the load balancer's `unhealthy` events and the pools the API replaced itself, which tells a
+self-repair from ECS replacing stuck tasks. When the API is not ready before the drill, no failover is forced. When
+the database was never seen away or the API never missed an answer, the drill is inconclusive, not passed. Latency
+and traffic back at normal are read from the `metrics.txt` lines of the background run (one point a minute).
+Test: `node --test loadtest/runner/run-plan.test.mjs` (fake clock, no AWS).
 
 The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
 ECS, read the stack's log group and metrics, redeploy the API service and fail over the stack's database. The guard's
