@@ -22,6 +22,9 @@ double _measureVoteButtonWidth(BuildContext context, String label) {
   return painter.width + 18 + 8 + 24;
 }
 
+/// The compact buttons have 12 at each side; the detail ones keep Flutter's 16 and 24.
+const double _detailButtonExtraPadding = 16;
+
 double measureCompactVoteControlWidth(BuildContext context, String? verdict) {
   final l10n = context.l10n;
   if (verdict == null) {
@@ -183,8 +186,12 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
   Widget _buildDetail(SocialVoteState vote, String? voterLine) {
     final l10n = context.l10n;
     return LayoutBuilder(builder: (context, constraints) {
+      // Side by side only while both labels fit whole: "Tidak mengkhawatirkan" broke in the middle of a word.
+      final half = (constraints.maxWidth - AppSpace.sm) / 2;
       final vertical = constraints.maxWidth < 340 ||
-          MediaQuery.textScalerOf(context).scale(14) > 21;
+          MediaQuery.textScalerOf(context).scale(14) > 21 ||
+          [l10n.flagVoteConcerning, l10n.flagVoteNotConcerning].any((label) =>
+              _measureVoteButtonWidth(context, label) + _detailButtonExtraPadding > half);
       final choices = [
         _detailChoice('concerning', vote.ownVerdict),
         _detailChoice('not_concerning', vote.ownVerdict),

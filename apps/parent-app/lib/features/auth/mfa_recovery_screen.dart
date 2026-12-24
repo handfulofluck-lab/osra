@@ -6,6 +6,7 @@ import '../../core/digits.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../settings/mfa_enroll_screen.dart';
 import '../settings/mfa_messages.dart';
 import 'mfa_reset_request_screen.dart';
@@ -77,52 +78,63 @@ class _MfaRecoveryScreenState extends ConsumerState<MfaRecoveryScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaRecoveryTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaRecoveryTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
             Text(l10n.mfaRecoveryIntro, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppSpace.lg),
-            TextField(
-              key: const ValueKey('mfaRecoveryEmail'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: InputDecoration(
-                labelText: l10n.emailLabel,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-              ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-              key: const ValueKey('mfaRecoveryPassword'),
-              controller: _password,
-              obscureText: _obscured,
-              autofillHints: const [AutofillHints.password],
-              decoration: InputDecoration(
-                labelText: l10n.passwordLabel,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                suffixIcon: IconButton(
-                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _obscured = !_obscured),
+            FittingLabel(
+              label: l10n.emailLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaRecoveryEmail'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
               ),
             ),
             const SizedBox(height: AppSpace.md),
-            TextField(
-              key: const ValueKey('mfaRecoveryCode'),
-              controller: _code,
-              textCapitalization: TextCapitalization.characters,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: l10n.mfaRecoveryCodeLabel,
-                hintText: l10n.mfaRecoveryCodeHint,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            FittingLabel(
+              label: l10n.passwordLabel,
+              iconsInField: 1,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaRecoveryPassword'),
+                controller: _password,
+                obscureText: _obscured,
+                autofillHints: const [AutofillHints.password],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscured = !_obscured),
+                  ),
+                ),
               ),
-              onSubmitted: (_) {
-                if (!_submitting) _submit();
-              },
+            ),
+            const SizedBox(height: AppSpace.md),
+            FittingLabel(
+              label: l10n.mfaRecoveryCodeLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaRecoveryCode'),
+                controller: _code,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: label,
+                  // A break is allowed after each hyphen, so large text does not split a group.
+                  hintText: l10n.mfaRecoveryCodeHint.replaceAll('-', '-\u200B'),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
+                onSubmitted: (_) {
+                  if (!_submitting) _submit();
+                },
+              ),
             ),
             if (_error != null) ...[
               const SizedBox(height: AppSpace.md),
