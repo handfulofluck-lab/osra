@@ -152,6 +152,7 @@ What exists today (checked on `main@4d3a291`):
   one of our Authenticode signers before running it (a list of up to two, so a move from a personal
   certificate to a company certificate ships first as an update that trusts both); the Mac uses Sparkle 2 with an EdDSA-signed appcast, which
   also checks the Developer ID signature.
+  *Replaced, proposed 2026-12-25:* the Mac does not use Sparkle. See the amendment at the end.
 
 ### D5 — Pairing a computer from the parent app
 
@@ -300,7 +301,7 @@ Windows (5.4): W1 service + tray split, release config without env overrides, pr
 service recovery, unsigned CI artifact, signing step (K31; the certificate is M1) → W4 signed self-update
 (K31) → W5 parent app "Add a computer" (Kimi).
 
-Mac (5.9): ADR-0036 steps (i)–(vi) (Ahmed), plus Sparkle updater and notarised package.
+Mac (5.9): ADR-0036 steps (i)–(vi) (Ahmed), plus Sparkle updater and notarised package. *(The updater: amendment of 2026-12-25.)*
 
 Website (5.13): `/windows/` and `/mac/` pages, the no-payment CI check, the upload roles (Claude), merged
 only with the first release of each client.
@@ -319,3 +320,142 @@ only with the first release of each client.
 - Risk: a child who is an administrator on the computer can remove the client. We say so to the parent
   at pairing; we do not pretend otherwise.
 - Risk: the Mac date depends on Ahmed's time after the iPhone kids build ships to TestFlight.
+
+## Amendment 2026-12-25 (proposed): the Mac updates itself without Sparkle, and has no parent PIN
+
+**Status:** Ahmed said yes to the design on 25 December 2026 (#2199, 8047933145), with five additions that are in the
+text, and three more points came from the lead (8048005836). It is not a signature for code: the updater is R3 and gets its
+own review. The two keys wait for the maintainer. It replaces the Sparkle sentence in D4 and "plus Sparkle updater" in the build order, and it leaves
+the parent PIN of D5 points 2 and 6 out of the first Mac version. The last two sections are about D5. Nothing else changes.
+
+### Why
+
+Sparkle's own page on [package updates](https://sparkle-project.org/documentation/package-updates/) (read
+2026-12-25) says that installing a package always needs the user's authorisation and that this prevents silent
+installs. OSRA on a Mac is a root daemon, a system extension and an app, installed as one package, and the child is a
+Standard user (ADR-0036 rule 4). With Sparkle a parent would have to type a password at the child's Mac for every
+version, and a Mac nobody visits would stay on an old one. The daemon already runs as root, so it can do what the
+Windows service does in D4.
+
+### U1: The manifest
+
+1. The rules of ADR-0039's amendment: S1 (signed offline, never in CI) and updater rows 1 to 4 (Ed25519 over the exact
+   bytes and parsed only afterwards, `expiresAt`, two public keys with `keyId`, strict addresses without redirects).
+   The host is `osratech.com` and the path begins with `/mac/`.
+2. It names its platform, `macos`. The Mac refuses one without it or with another, so a manifest written for Android
+   or Windows is refused even if the same key signed it.
+3. It holds the version, the build number, whether it is urgent, and the package's address, size and SHA-256. An equal or lower build is
+   refused, and so is a manifest older than the newest one this Mac ever accepted. Its release time is its own number.
+4. It ends 30 days after its release, and then no Mac updates any more. So it is signed again every 14 days, also without
+   a new version: by Claude on the maintainer's computer, as in ADR-0039 S1. If that was forgotten, the team's lookup
+   shows `expired_manifest` for the Macs (U5).
+5. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
+
+**On Windows (#626)** the version is `major.minor.<build>` and the build never starts again, not even with a new minor
+version (`0.2.57`, then `0.3.58`), because Windows Installer compares only these three numbers and the manifest only the
+build.
+
+### U2: One file is checked and installed
+
+1. The daemon downloads into a folder that only root can open (`0700`, owner root). The checks run on that file, in
+   that folder, and macOS's `installer` gets that same path. Nothing is copied in between.
+2. All must hold: size and SHA-256 from the manifest; signed with a Developer ID Installer certificate of our team;
+   notarised, with the ticket attached to the file, so the answer is the same when Apple can't be reached; the package's
+   identifier is ours; its version is the manifest's.
+3. The team is written into the build. A daemon without one refuses every update: two missing teams are not the same
+   team.
+4. The version a package gives itself is only its own word. The app, the web filter and the daemon inside it must be
+   signed by the same team and carry the manifest's version and build too.
+5. One refusal deletes the file.
+
+### U3: Protection stays
+
+1. No update starts during a Lock or bedtime, or while an SOS counts down, is being sent or is waiting, and none starts
+   before nobody has used the Mac for five minutes. The daemon asks again at its next cycle.
+   - **Bedtime and a Mac in use hold it only for a time**, because a Mac that is only switched on then would never
+     update: 7 days after the Mac first saw the version, or 24 hours if the signed manifest calls it urgent (a security
+     fix). After that the screen may be uncovered at bedtime for the seconds in which the menu restarts.
+   - **A Lock** ends by itself within 24 hours, so an update waits for it every time.
+   - **An SOS** always goes first. It can't hold an update for ever: one that is still waiting ends by itself 24 hours
+     after the press and tells the child so (#2032). Before an update starts, the daemon writes its SOS file and reads
+     it back. If that fails, the update waits.
+2. `installer` runs as a launchd job of its own. As a child of the daemon it would end when the package restarts the
+   daemon.
+3. The web filter is a process of its own and keeps the last rules on disk while the daemon restarts. Lock, bedtime,
+   blocked apps and used minutes are on disk too, and the new daemon applies them before it asks the server anything.
+   The gap in app blocking is the restart; a row measures it.
+4. The old files stay in place until `installer` replaces them. If it fails, or the new daemon has not reported itself
+   within five minutes, the job starts whatever is installed and records a failure. A version is tried three times,
+   at least a day apart, and then left until the next manifest: a signed one with a later release time, so an old one
+   played back starts nothing. A lost connection uses up no try.
+5. There is no automatic way back to an older version. A bad release is repaired by a newer one.
+
+### U4: The system extension
+
+macOS replaces a system extension when the app asks for it, and OSRA's app answers "replace"
+(`Host/main.swift`). **Not known:** whether macOS then asks a person again, and whether the filter pauses in between.
+The MacBook answers both before this is used, and the answer is written here. If macOS asks each time, a release that
+changes the extension needs a parent at the Mac, and such releases are kept rare.
+
+### U5: What we and the parent see
+
+The server learns the new version from `X-OSRA-Client` after the restart, as from every client. A version alone shows
+that a Mac is behind, not why. So how the last check ended goes to our server with every normal report, in the block
+that Full Android sends since ADR-0060 (decision 6): the time, the result, for a failure one word from a fixed list, and
+the build it is about, with no path and no user name. The server keeps only the newest. The parent is shown nothing.
+
+### Claims (this amendment's part of claims 6 and 7)
+
+Each is a unit test, and a row on the test Mac with a real package:
+
+| Try | Expect |
+|---|---|
+| One changed byte in `latest.json` | refused, nothing is downloaded |
+| A manifest for Android or Windows signed with the same key | refused |
+| An older or equal build, or an older manifest | refused |
+| A package signed by another team, or not notarised | refused, deleted |
+| Another package of ours in the place of OSRA's | refused, deleted |
+| A download that is cut off | refused, tried again later |
+| Another file put in its place between check and install | a Standard user can't open the folder; the row tries it |
+| An update during a Lock, during bedtime, during an SOS and while the Mac is in use | it waits |
+| An urgent update and an SOS that has been waiting since yesterday | the SOS ends as "not sent" after 24 hours, then the update installs |
+| An SOS pressed in the second in which the update starts | it is on disk and goes out after the restart |
+| A package without a team; a daemon built without a team | refused |
+| An older app or daemon in a package with a newer version | refused, deleted |
+| An urgent one, 24 hours later, still at bedtime | it installs; the time without a cover is measured and recorded |
+| `installer` fails, or power is lost during it | the Mac is protected after the restart, still paired, and tries again a day later |
+| An update from N to N+1 with a site blocked and a video playing | the site stays blocked; the gap in app blocking is measured and recorded |
+
+### What it needs from the maintainer
+
+Two manifest keys for the Mac, made and kept as in ADR-0039 S1. No key is made and no manifest is published before his
+yes. Until then the updater is off in every build.
+
+### Alternatives to this updater
+
+- **Sparkle with an app instead of a package.** The app would have to register the daemon itself (`SMAppService`), and
+  a Standard user's session would still have to replace an app that belongs to root.
+- **No updates, only a new download.** Then every fix waits for a parent at the child's Mac.
+
+### Who may pair (D5 point 2)
+
+Installing needs an administrator of the Mac. Pairing afterwards does not: it needs the code from the parent app and the
+parent's Allow, so it works in the child's account as well. A Mac that belongs to a family can't be paired again there.
+
+### No parent PIN on the Mac, for now (D5 points 2 and 6)
+
+D5 asks for a parent PIN, typed twice, at the first run. On the Mac it would protect nothing today: nothing in OSRA's
+menu is the parent's, and changing or removing OSRA needs the Mac's administrator password. A PIN without a use is
+only forgotten. Windows keeps its PIN. Two things follow, and a reader must know both:
+
+1. **Ending a Lock without internet.** The parent's Unlock comes from the parent app, so it needs the Mac to be
+   online. Without internet a parent has two ways, both with the Mac's administrator password:
+   - Use their own account. A Lock covers only the child's account. The child's stays locked.
+   - Remove OSRA. That ends the pairing and the Lock with it, and the Mac must be paired again later.
+
+   Without either, a Lock ends by itself after 24 hours.
+2. **A child who is an administrator can do the same.** That is D5 point 5's warning, so the Mac's report of an
+   administrator account (#2190) must be in before the first family uses it.
+
+If parents turn out to need a way to end a Lock offline in the child's account, as on phones, the PIN comes back as a
+change of its own.
