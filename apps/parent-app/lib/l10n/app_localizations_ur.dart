@@ -3398,6 +3398,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleGeneric => 'الرٹ';
 
   @override
+  String get alertPushTitleGeneric => 'OSRA الرٹ';
+
+  @override
   String get alertPushBodyGeneric =>
       'تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔';
 
