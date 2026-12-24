@@ -360,6 +360,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01/AB05: the raise to check once, as package and monotonic time ([raiseAgainIfLost]). */
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
+    private val lookAfterRaise = Runnable { lookForBlockedApp() }
 
     /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
     private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
@@ -1263,10 +1264,28 @@ class AccessibilityMonitorService : AccessibilityService() {
         raiseToCheck = raise.pkg to SystemClock.elapsedRealtime()
         main.removeCallbacks(raiseCheck)
         main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)
+        main.removeCallbacks(lookAfterRaise)
+        main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AFTER_RAISE_MS)
+    }
+
+    /**
+     * #741 AB01: events that came while the spacing between two raises still ran led to nothing, and a quiet app sends no
+     * more of them. So one look when the spacing is over: a blocked app that is in front by then is left like any other.
+     */
+    private fun lookForBlockedApp() {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) return
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        val snapshot = windowSnapshot()
+        val active = snapshot.activePackage ?: return
+        if (active == packageName || rules.verdict(active).decision == RuleRepository.Decision.ALLOW) return
+        Log.i(BLOCK_TRACE_TAG, "look after raise: blocked app in front")
+        enforceVisibleBlocks(snapshot, active, windowsReadAgain = true)
     }
 
     private fun cancelRaiseCheck() {
         main.removeCallbacks(raiseCheck)
+        main.removeCallbacks(lookAfterRaise)
         raiseToCheck = null
     }
 
