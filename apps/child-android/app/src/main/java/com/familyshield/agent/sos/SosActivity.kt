@@ -381,6 +381,8 @@ class SosActivity : ComponentActivity() {
         internal fun comesBackWithinMs(): Long =
             if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
 
+        internal fun endWaitAfterDark() = opening.endWaitAfterDark()
+
         internal fun noteCounting() {
             opening.counting(SystemClock.elapsedRealtime())
             com.familyshield.agent.services.AccessibilityMonitorService.checkAfterSosHold()
