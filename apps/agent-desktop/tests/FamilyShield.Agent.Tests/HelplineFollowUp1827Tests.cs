@@ -291,5 +291,14 @@ public sealed class HelplineFollowUp1827Tests
         Assert.NotNull(source);
         Assert.Contains("_helplineTracker.TrySendOnceAsync(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("_sentHelplinesByDay", source, StringComparison.Ordinal);
+
+        // The blocked-site alert: the proxy sees a request, not a person opening a page, and its text carries no
+        // address. Mutant: putting `Blocked website: {host}` or the url back in the title or body fails here.
+        var start = source!.IndexOf("private void RaiseBlockAlert(", StringComparison.Ordinal);
+        var end = source.IndexOf("private void RaiseProxyFailedAlert(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var blockAlert = source[start..end];
+        Assert.Contains("Title = \"Blocked site\",", blockAlert, StringComparison.Ordinal);
+        Assert.Contains("Body = \"This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.\",", blockAlert, StringComparison.Ordinal);
     }
 }

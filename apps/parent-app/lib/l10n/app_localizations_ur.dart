@@ -3394,7 +3394,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleSos => 'SOS دبایا گیا';
 
   @override
-  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ کھولنے کی کوشش';
+  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3416,11 +3416,6 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'سائٹ: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5768,7 +5763,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'آپ کے بچے نے ایک بلاک شدہ سائٹ کھولنے کی کوشش کی۔';
+      'اس ڈیوائس نے ایک بلاک شدہ سائٹ سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'اس ڈیوائس نے $site سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+  }
 
   @override
   String get alertBodyAppBlocked =>

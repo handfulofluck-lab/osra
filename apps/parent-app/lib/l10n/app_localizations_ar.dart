@@ -3556,7 +3556,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleSos => 'تم الضغط على زر الاستغاثة';
 
   @override
-  String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
+  String get alertTitleBlockedSite => 'موقع محظور';
 
   @override
   String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
@@ -3577,11 +3577,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'الموقع: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -6067,7 +6062,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+  String get alertBodyWebThreat =>
+      'حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'حاول هذا الجهاز الوصول إلى $site، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+  }
 
   @override
   String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';

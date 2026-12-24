@@ -1883,7 +1883,7 @@
   "mfaResetStageWitnessBodyResumed": "If an 8-digit code is shown on your child's phone, enter it below. If another owner or co-parent is approving instead, they must do it from their app; this request moves on when that happens.",
   "digestPrefsSendHourLabel": "Send hour",
   "alertTitleSos": "SOS pressed",
-  "alertTitleBlockedSite": "Blocked site attempted",
+  "alertTitleBlockedSite": "Blocked site",
   "alertTitleSuggestiveSite": "Visited a website that may not suit their age",
   "alertBodySuggestiveSite": "{childName} opened {site}.",
   "alertActionBlockSite": "Block this site",
@@ -1904,14 +1904,6 @@
     "description": "Disabled action after the site is present in the child blocked-site rules.",
     "placeholders": {
       "childName": {
-        "type": "String"
-      }
-    }
-  },
-  "blockedSiteDomainLine": "Site: {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
         "type": "String"
       }
     }
@@ -3856,7 +3848,12 @@
       }
     }
   },
-  "alertBodyWebThreat": "Your child tried to open a blocked site.",
+  "alertBodyWebThreat": "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "alertBodyWebThreatNamed": "This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "@alertBodyWebThreatNamed": {
+    "description": "Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.",
+    "placeholders": { "site": { "type": "String" } }
+  },
   "alertBodyAppBlocked": "Your child tried to open a blocked app.",
   "alertBodyScreenTimeExceeded": "Your child reached their screen-time limit.",
   "alertBodyGeofenceGeneric": "Your child's location changed around a saved place.",

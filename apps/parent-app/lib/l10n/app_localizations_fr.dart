@@ -3416,7 +3416,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleSos => 'Alerte SOS déclenchée';
 
   @override
-  String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
+  String get alertTitleBlockedSite => 'Site bloqué';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3438,11 +3438,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Impossible de bloquer ce site. Réessayez.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site : $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5804,7 +5799,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Votre enfant a essayé d’ouvrir un site bloqué.';
+      'Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Cet appareil a essayé de se connecter à $site, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
