@@ -1,9 +1,9 @@
-# OSRA Agent for the Mac (roadmap 5.9, build step ii)
+# OSRA Agent for the Mac (roadmap 5.9, build steps ii and iii)
 
 The Mac's background agent: a launch daemon that runs as root with no window. It **pairs** with the server,
-**syncs the child's rules** and **sends heartbeats**. It enforces nothing yet: web filtering is step (iii)
-and the lock screen and app blocking are step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
-Issue #775.
+**syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
+built here but not yet run on a signed Mac; the lock screen and app blocking are step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+Issues #775 and #988.
 
 ## Where the code is, and why
 
@@ -11,6 +11,9 @@ Issue #775.
 |---|---|
 | `Package.swift` | Its own Swift package, nested in the shared package's folder. It depends on the package above (`..`) and copies nothing from it |
 | `Sources/OSRAMacAgentCore/` | Everything testable: the cycle (`AgentLoop`), the System keychain store, the secret proof, the heartbeat, the capability report, the child-account check, the commands |
+| `Sources/OSRAMacAgentFilter/` | The web filter's decisions: the rules, a connection's name, the policy file, the liveness file. No Network Extension, so all of it is unit-tested |
+| `Sources/OSRAMacAgentFilterProvider/`, `SystemExtension/`, `FilterExtension/` | The system extension: the class macOS calls, its entry point, its Info.plist and entitlements |
+| `Host/`, `project.yml` | The app that carries the extension and turns the filter on, and the Xcode project that assembles both |
 | `Sources/osra-agent/` | The binary, one line: it hands its arguments to `AgentCLI` |
 | `Tests/OSRAMacAgentCoreTests/` | Unit tests; each names the fault that would break it |
 | `launchd/com.osratech.agent.plist` | The launch daemon: `RunAtLoad`, `KeepAlive` |
@@ -44,8 +47,8 @@ the Mac can say `platform: "macos"` and send its capability report with the clai
   `failed: not_supported`, never left silent. At start and every 15 minutes it also syncs the rules and sends
   a heartbeat (`POST /v1/devices/:id/telemetry` with the capability report), which is what shows the Mac as
   online in the parent app.
-- **Honest report.** Every feature planned for the Mac is reported `unavailable`, and no "applied rules
-  version" is sent, because nothing is enforced yet.
+- **Honest report.** Every feature planned for the Mac is reported `unavailable`, except `web_filter`, which
+  is `degraded` while the filter runs (below). No "applied rules version" is sent.
 - **Child account.** `pair --child-user <account>` checks whether that macOS account is an administrator
   (ADR-0036 rule 4) and prints `warning: child_account_admin`; the daemon logs `child_account=…`. The warning
   the parent reads in the app needs the `child_account_admin` capability on the server and Bureau wording:
@@ -66,18 +69,73 @@ while it is refused it sends nothing as the device: no poll, no heartbeat, so th
 offline. Unless the reason is a wrong key, it asks the rules route every five minutes whether the Mac was removed: a
 removal is confirmed twice before the device lets go (#690).
 
+A Mac without a pairing also ends its web filter and its internet pause, however the pairing ended: removed by the
+parent, found at start, or `unpair`. A failure is tried again on every cycle and at the next start.
+
 ## Commands (all but `version` need root)
 
 ```
 osra-agent run                      the daemon (launchd starts it)
 osra-agent pair [<code>] [--child-user <account>] [--device-name <name>]
 osra-agent status                   paired | not_paired | secret_refused …, rules version, last sync
-osra-agent unpair                   clears this Mac's side only
+osra-agent unpair                   clears this Mac's side only, with the filter's rules
 osra-agent version
 ```
 
 With no code on the command line, `pair` reads it from standard input. The words these print are for the
 test bed and the installer, not for families: this step has no screen and no translated text.
+
+## The web filter (#988)
+
+The daemon writes the family's web rules, and the helplines that are never blocked (#1811), to
+`/Library/Application Support/OSRA/filter-policy.json` (root, `0600`). The extension reads that file, never the
+server. For each outgoing connection it finds the site's name (from macOS, or from the connection's first bytes)
+and allows or drops it. Without a policy file it allows everything.
+
+The extension writes `filter-status.json` once a minute: that it runs, and **which policy version it holds**.
+The daemon reports from that, never from its own copy of the policy:
+
+| `web_filter` | When |
+|---|---|
+| `unavailable` | the extension is not running, or its file is older than 5 minutes |
+| `degraded` | it runs. This is the best any build can say until the signed row below has passed |
+| `ready` | not reported by any build yet (`FilterStatus.coverageProven`) |
+
+Known limits: SafeSearch cannot be enforced by a content filter (it cannot redirect); blocked categories need the
+blocklist pack; a connection opened while the family had no web rule at all has no recorded name, so the first rule
+does not end it.
+
+### Pause internet (#990)
+
+`pause_internet` writes the pause into the same policy file. The extension looks at the file every two seconds, ends
+the open connections the new policy forbids, and then says which version it holds. Only then is the command
+acknowledged. Without that answer the command stays unacknowledged ("waiting" for the parent), the request is kept
+in `pause-state.json`, and it takes effect when the filter is back. A Mac with no filter answers
+`filter_not_installed`.
+
+During a pause these stay reachable: OSRA's server (for Resume), the helplines, address look-ups (DNS, DHCP) and the
+home network. A pause ends by itself after 24 hours, the iPhone's rule; the extension checks this too, so it holds
+even if the daemon has died. A Mac removed from the family is released at once: no pause, no blocked sites.
+
+`pause_internet` is still reported `unavailable` until the signed row below passes.
+
+**Signing** needs two Developer ID profiles, both with Network Extensions: `com.osratech.agent.filter` and
+`com.osratech.agent.host` (which also needs System Extension). `scripts/build-filter-extension.sh` builds, embeds
+the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the result; CI runs it unsigned.
+
+### Test-Mac row (signed build)
+
+| Do | Expect |
+|---|---|
+| Notarise, copy to `/Applications`, run `…/OSRAMacHost activate`, allow both prompts | `result: extension_active`, `result: filter_on`; `status` prints `filter: on` |
+| `log stream --predicate 'subsystem == "com.osratech.agent"' --level info` | `event=filter_started`, `event=policy_applied version=N`; no `policy_unreadable` or `liveness_write_failed` |
+| Block a site in the parent app, open it in Safari, Chrome, Firefox and Edge | it does not load; other sites do; a listed helpline still opens |
+| Play a video, then pause the internet in the parent app | the video stops within about a minute (one poll); `event=pause_applied`; new pages do not load in any browser; a helpline does |
+| Resume | pages load again; `event=resume_applied` |
+| Restart the Mac during a pause | still paused, and Resume still works |
+| With no pause: a video call, a large download, a copy to a network drive | all work at normal speed (every internet connection now stays under the filter) |
+| Read the next heartbeat in the parent app | web filter `degraded` |
+| Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |
 
 ## Build and test
 
@@ -112,6 +170,6 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the content filter (iii), the lock overlay and app blocking
+The pairing window and the parent PIN (step iv), the lock overlay and app blocking
 (iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
 the `child_account_admin` capability.
