@@ -1,0 +1,1 @@
+- **Child Android (#1721):** Repeated unnamed screen reads of the same app and OS window within 10 s (capped at 30 s total monotonic age) now continue the prior viewport bucket when the visible lines match in order (or extend it), preventing duplicate capture rows across transient window-state events without inventing a contact name or weakening 1-line fail-closed guards.
