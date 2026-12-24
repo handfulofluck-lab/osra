@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/api/session_token_store.dart';
@@ -740,6 +741,29 @@ void main() {
           'Recorded by OSRA at \u206600:01\u2069');
       expect(line(DateTime(2026, 12, 23, 23, 59)), contains('yesterday'));
       expect(line(DateTime(2026, 12, 19, 10, 42)), contains('Dec'));
+    });
+
+    // Mutant: a date format of its own in the opened alert.
+    test('writes the date like the opened alert, in every language', () {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        for (final at in [
+          DateTime(2026, 12, 24, 0, 1),
+          DateTime(2026, 12, 23, 15, 52),
+          DateTime(2026, 12, 19, 10, 42),
+          DateTime(2025, 12, 19, 10, 42),
+        ]) {
+          expect(
+            lateAlertLine(
+                NotificationDelivery(alert: alertOf('a', at: at), createdAt: at),
+                l10n: l10n,
+                now: now),
+            formatAlertLocalTime(at,
+                l10n: l10n, localeName: l10n.localeName, now: now),
+          );
+        }
+      }
+      expect(line(DateTime(2026, 12, 19, 10, 42)), contains('19 Dec'));
     });
 
     test('is only late after ten minutes, and an SOS keeps its own rules', () {
