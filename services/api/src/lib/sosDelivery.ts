@@ -208,10 +208,10 @@ export function buildSosSmsBody(
 
 /**
  * Turkish carriers block or mask texts that contain a link since 1 April 2026 (AWS, "Turkey sender ID
- * registration"). The text then says that the app shows the place, and the email still carries it.
+ * registration"), and Malaysian ones since 1 September 2024 (Twilio's SMS guidelines for Malaysia). The text then says that the app shows the place, and the email still carries it.
  */
 export function smsMayCarryLink(e164: string): boolean {
-  return !e164.startsWith("+90");
+  return !e164.startsWith("+90") && !e164.startsWith("+60");
 }
 
 function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "permissions">): boolean {

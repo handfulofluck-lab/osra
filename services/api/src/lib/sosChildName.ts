@@ -26,6 +26,13 @@ const wordSet = (words: string) => new Set(words.split(" ").map(plain));
 const HALF_NAMES = wordSet(
   "عبد أبو أم أمة ذو غلام قرة قرۃ Abd Ab Abdul Abdel Abdal Abdur Abdus Abdoul Abu Umm Umme Um Oum Ghulam Qurat Qurrat",
 );
+/** A title or a short form before the given name: "Mohd. Hakim", "Syed Danial", "Tengku Amir". Malay and Urdu rule. */
+const TITLES = wordSet("Mohd Muhd Mhd Md Syed Syeda Tengku Tg Tunku Ungku Engku Megat Meor Mior");
+/** Only with the Urdu ی. With the Arabic ي it is a first name on its own in Egypt: "سيد محمود" stays "سيد". */
+const URDU_TITLES = new Set(["سید", "سیده"]);
+const MAX_TITLES = 2;
+/** Start the father's name, which never goes out: "Mohd bin Ali" stays "Mohd". */
+const FATHER_WORDS = wordSet("bin binti bt bte b a/l a/p anak ak بن ابن بنت");
 /** Stand between the two halves, as in "Abd al Rahman". Elsewhere they start a family name: "Sara Al Ahmed". */
 const JOINING_WORDS = wordSet("al el ul ar er ur as es us ash ush an un at ut ad ud az uz ال");
 /** Never a name alone, so they belong to the word before: "نور الدين". */
@@ -33,16 +40,23 @@ const SECOND_HALVES = wordSet("الله اللہ الدين");
 const ABD = plain("عبد");
 const RABB = plain("رب");
 
+function isTitle(word: string): boolean {
+  const urdu = word.normalize("NFD").replace(/[\p{M}\p{Cf}\u0640]/gu, "").replace(/ہ/g, "ه");
+  return TITLES.has(plain(word)) || URDU_TITLES.has(urdu);
+}
+
 /** Where the name that starts at `start` ends. */
-function nameEnd(words: string[], start: number): number {
+function nameEnd(words: string[], start: number, titles = 0): number {
   const first = plain(words[start]);
+  const title = titles < MAX_TITLES && isTitle(words[start]);
   let next = start + 1;
-  if (HALF_NAMES.has(first)) {
+  if (HALF_NAMES.has(first) || title) {
     while (next < words.length && (JOINING_WORDS.has(plain(words[next])) || (first === ABD && plain(words[next]) === RABB))) {
       next += 1;
     }
+    if (next < words.length && FATHER_WORDS.has(plain(words[next]))) return next;
     // "أبو عبد الله": the second half can itself be half a name.
-    return next < words.length ? nameEnd(words, next) : words.length;
+    return next < words.length ? nameEnd(words, next, title ? titles + 1 : titles) : words.length;
   }
   return next < words.length && SECOND_HALVES.has(plain(words[next])) ? next + 1 : next;
 }
@@ -60,7 +74,7 @@ export function sosChildName(displayName: string | null | undefined, otherNames:
     const otherWords = splitName(other);
     return otherWords.length > 0 && compareKey(otherWords.slice(0, nameEnd(otherWords, 0))) === key;
   });
-  if (shared && end < words.length) {
+  if (shared && end < words.length && !FATHER_WORDS.has(plain(words[end]))) {
     while (end < words.length - 1 && JOINING_WORDS.has(plain(words[end]))) end += 1;
     end = nameEnd(words, end);
   }
