@@ -7,6 +7,7 @@ import { updateChildProfile } from "../lib/childProfile.js";
 import { awaitingTimeZoneAnswer, chooseFamilyTimeZone, fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { ageGroup, BirthDateSchema } from "../lib/childAge.js";
 import { familyZone } from "../lib/marketGate.js";
+import { consentDueAt } from "../lib/unconfirmedChild.js";
 import { checkConsentRecord } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -170,7 +171,8 @@ export async function familyRoutes(app: FastifyInstance) {
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
         const {
           usageLocalStartDay: _usageLocalStartDay, usageCutoverAt: _usageCutoverAt,
-          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, ...child
+          protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy,
+          consentDueAt: _consentDueAt, ...child
         } = c;
         return {
           ...child,
@@ -319,7 +321,14 @@ export async function familyRoutes(app: FastifyInstance) {
         return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
       }
       const created = await prisma.$transaction(async (tx) => {
-        const child = await tx.child.create({ data: { familyId: family.id, ...childData, birthYear: childData.birthDate.getUTCFullYear() } });
+        const child = await tx.child.create({
+          data: {
+            familyId: family.id,
+            ...childData,
+            birthYear: childData.birthDate.getUTCFullYear(),
+            consentDueAt: consentDueAt(childData.birthDate, family),
+          },
+        });
         const consent = await tx.consentRecord.create({
           data: {
             childId: child.id,

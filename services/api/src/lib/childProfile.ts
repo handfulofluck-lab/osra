@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGate } from "./marketGate.js";
+import { childGate, isUsUnder13 } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 export type ChildProfileUpdate = { displayName?: string; birthDate?: Date; avatarUrl?: string | null };
@@ -34,14 +34,14 @@ export async function updateChildProfile(input: {
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, consentDueAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
     let ended: ProtectionEnded | null = null;
     const dateChanged = newDate !== undefined && newDate.getTime() !== before.birthDate?.getTime();
+    const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
     if (dateChanged) {
-      const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
       const completesYear = before.birthDate === null && newDate.getUTCFullYear() === before.birthYear;
       if (!completesYear && childGate(before.birthDate, signals) !== null && childGate(newDate, signals) === null) {
         return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
@@ -76,6 +76,8 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
+        // Not a US child under 13 with this date: no consent is awaited, so the child is not deleted for it.
+        ...(before.consentDueAt && !isUsUnder13(newDate, signals) ? { consentDueAt: null } : {}),
       },
     });
     return { ok: true as const, child, dateChanged, ended };

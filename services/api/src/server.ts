@@ -28,6 +28,7 @@ import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
+import { startUnconfirmedChildDeletionScheduler } from "./jobs/unconfirmedChildDeletion.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -212,6 +213,8 @@ startDigestScheduler();
 startUsageRollupScheduler();
 // #2031: "Ask for help" messages never outlive their 30 days.
 startHelpRequestPurgeScheduler();
+// #1372: a US child under 13 is deleted when the parent's consent does not come (off unless US_CONSENT_DELETION_ENABLED=1).
+startUnconfirmedChildDeletionScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
