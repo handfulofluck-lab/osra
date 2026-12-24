@@ -39,9 +39,13 @@ bool usesMeridiem(BuildContext context) {
 
 /// The time of [at] in the phone's own clock (#1613), for a row of text: Western digits, never broken
 /// before AM/PM, and in its own reading direction (Arabic `10:05 م`, Latin `10:05 PM`).
-String phoneClockLabel(BuildContext context, DateTime at) {
+String phoneClockLabel(BuildContext context, DateTime at) =>
+    phoneClockTime(context, TimeOfDay.fromDateTime(at.toLocal()));
+
+/// [phoneClockLabel] for a time of day, such as the start of a rule.
+String phoneClockTime(BuildContext context, TimeOfDay at) {
   final time = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(at.toLocal()),
+    at,
     alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
   );
   return firstStrongIsolate(normalizeDigits(time).replaceAll(' ', '\u00A0'));

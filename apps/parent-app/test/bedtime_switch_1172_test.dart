@@ -220,17 +220,17 @@ void main() {
 
   testWidgets('B5 the time rows follow the device 12/24-hour clock, on and off', (tester) async {
     // #1613: the tile shows the time in the phone's clock, so the same rules read differently on a
-    // 24-hour phone (21:00) and a 12-hour one (9:00 PM). Hidden while Bedtime is off on both.
+    // 24-hour phone (21:00) and a 12-hour one (9:00 PM, never broken before PM). Hidden while Bedtime is off on both.
     await pump(tester, bedtimeOn: true, use24Hour: true);
     expect(find.textContaining('21:00'), findsOneWidget);
-    expect(find.textContaining('9:00 PM'), findsNothing);
+    expect(find.textContaining('9:00\u00A0PM'), findsNothing);
 
     await pump(tester, bedtimeOn: false, use24Hour: false);
-    expect(find.textContaining('9:00 PM'), findsNothing);
+    expect(find.textContaining('9:00\u00A0PM'), findsNothing);
     expect(find.textContaining('21:00'), findsNothing);
 
     await pump(tester, bedtimeOn: true, use24Hour: false);
-    expect(find.textContaining('9:00 PM'), findsOneWidget);
+    expect(find.textContaining('9:00\u00A0PM'), findsOneWidget);
     expect(find.textContaining('21:00'), findsNothing);
   });
 

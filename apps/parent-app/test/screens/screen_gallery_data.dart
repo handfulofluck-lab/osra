@@ -313,11 +313,11 @@ class GalleryFamily {
       };
 
   Map<String, dynamic> insights(String childId) {
-    final video = _app('com.google.android.youtube', 'YouTube', 'video', 195, 35, 60);
-    final games = _app('com.roblox.client', 'Roblox', 'games', 135, 15, 45);
-    final social = _app('com.instagram.android', 'Instagram', 'social', 90, 32, 30);
-    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 60, 2);
-    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 30, 1);
+    final video = _app('com.google.android.youtube', 'YouTube', 'video', 270, 35, 60);
+    final games = _app('com.roblox.client', 'Roblox', 'games', 185, 15, 45);
+    final social = _app('com.instagram.android', 'Instagram', 'social', 128, 32, 30);
+    final learning = _app('org.khanacademy.android', 'Khan Academy', 'learning', 85, 2);
+    final chat = _app('com.whatsapp', 'WhatsApp', 'communication', 42, 1);
     Map<String, dynamic> group(String category, int share, Map<String, dynamic> app) => {
           'category': category,
           'minutes': app['minutes'],
@@ -335,8 +335,8 @@ class GalleryFamily {
     return {
       'childId': childId,
       'days': 7,
-      'totalAppMinutes': 510,
-      'avgDailyMinutes': 73,
+      'totalAppMinutes': 710,
+      'avgDailyMinutes': 101,
       'categories': [
         group('video', 38, video),
         group('games', 26, games),
@@ -362,10 +362,10 @@ class GalleryFamily {
   }
 
   Map<String, dynamic> get summary => {
-        'totalAppMinutes': 510,
+        'totalAppMinutes': 710,
         'topApps': [
-          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 195},
-          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 135},
+          {'packageId': 'com.google.android.youtube', 'appName': 'YouTube', 'app': 'YouTube', 'minutes': 270},
+          {'packageId': 'com.roblox.client', 'appName': 'Roblox', 'app': 'Roblox', 'minutes': 185},
         ],
         'urlVisits': 48,
         'topBlockedDomains': [
@@ -380,17 +380,26 @@ class GalleryFamily {
   Map<String, dynamic> usage(String childId, int days) => {
         'childId': childId,
         'days': days,
-        'totalMinutes': 510,
+        'totalMinutes': 710,
         'series': [
-          for (final (i, m) in const [65, 90, 75, 135, 110, 150, 85].indexed)
+          // The day, then YouTube, Instagram and Roblox: each adds up to its week on Insights.
+          for (final (i, (m, video, social, games)) in const [
+            (65, 24, 10, 18),
+            (90, 34, 14, 24),
+            (75, 28, 12, 20),
+            (135, 51, 20, 37),
+            (110, 41, 17, 30),
+            (150, 57, 23, 41),
+            (85, 35, 32, 15),
+          ].indexed)
             {
               'day': _day(6 - i),
               'minutes': m,
-              // The server names an app by its package; today's minutes are the ones on Insights.
+              // The server names an app by its package.
               'apps': [
-                {'app': 'com.google.android.youtube', 'minutes': i == 6 ? 35 : m ~/ 2},
-                {'app': 'com.instagram.android', 'minutes': i == 6 ? 32 : m ~/ 6},
-                {'app': 'com.roblox.client', 'minutes': i == 6 ? 15 : m ~/ 3},
+                {'app': 'com.google.android.youtube', 'minutes': video},
+                {'app': 'com.instagram.android', 'minutes': social},
+                {'app': 'com.roblox.client', 'minutes': games},
               ],
             },
         ],

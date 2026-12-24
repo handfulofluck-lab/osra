@@ -16,6 +16,7 @@ import '../dashboard/home_p07_screen.dart'
     show HomeTimeSummary, computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
@@ -680,62 +681,73 @@ class _LimitStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final names = [
+      Text(label, style: theme.textTheme.titleSmall),
+      Text(range, style: theme.textTheme.bodySmall),
+      const SizedBox(height: AppSpace.xxs),
+    ];
+    // Beside the buttons a long word such as the Malay "persekolahan" would break in the middle.
+    final namesAbove = isTightForWords(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: theme.textTheme.titleSmall),
-                Text(range, style: theme.textTheme.bodySmall),
-                const SizedBox(height: AppSpace.xxs),
-                Text(value, key: ValueKey('screenTimeValue-$keyName'), style: theme.textTheme.bodyLarge),
-                // #1677 finding 2: the switch lives under the value, not beside the steppers. At 320 px
-                // with 200 % text the row has no width left for a fourth control, and a control that
-                // clips is worse than one that wraps.
-                if (onNoLimit != null)
-                  // One stop for a screen reader: whose limit it is, and "No limit".
-                  MergeSemantics(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Transform.scale(
-                          scale: 0.8,
-                          child: Semantics(
-                            label: label,
-                            child: Switch(
-                              key: ValueKey('screenTimeNoLimit-$keyName'),
-                              value: noLimit,
-                              onChanged: onNoLimit,
+          if (namesAbove) ...names,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!namesAbove) ...names,
+                    Text(value, key: ValueKey('screenTimeValue-$keyName'), style: theme.textTheme.bodyLarge),
+                    // #1677 finding 2: the switch lives under the value, not beside the steppers. At 320 px
+                    // with 200 % text the row has no width left for a fourth control, and a control that
+                    // clips is worse than one that wraps.
+                    if (onNoLimit != null)
+                      // One stop for a screen reader: whose limit it is, and "No limit".
+                      MergeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Transform.scale(
+                              scale: 0.8,
+                              child: Semantics(
+                                label: label,
+                                child: Switch(
+                                  key: ValueKey('screenTimeNoLimit-$keyName'),
+                                  value: noLimit,
+                                  onChanged: onNoLimit,
+                                ),
+                              ),
                             ),
-                          ),
+                            Flexible(
+                              child: Text(l10n.appsNoLimit,
+                                  key: ValueKey('screenTimeNoLimitLabel-$keyName'),
+                                  style: theme.textTheme.labelSmall),
+                            ),
+                          ],
                         ),
-                        Flexible(
-                          child: Text(l10n.appsNoLimit,
-                              key: ValueKey('screenTimeNoLimitLabel-$keyName'),
-                              style: theme.textTheme.labelSmall),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            key: ValueKey('screenTimeLess-$keyName'),
-            tooltip: l10n.stLess(label),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: onLess,
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-          IconButton(
-            key: ValueKey('screenTimeMore-$keyName'),
-            tooltip: l10n.stMore(label),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: onMore,
-            icon: const Icon(Icons.add_circle_outline),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: ValueKey('screenTimeLess-$keyName'),
+                tooltip: l10n.stLess(label),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: onLess,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              IconButton(
+                key: ValueKey('screenTimeMore-$keyName'),
+                tooltip: l10n.stMore(label),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: onMore,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
           ),
         ],
       ),

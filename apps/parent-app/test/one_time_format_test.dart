@@ -34,7 +34,9 @@ void main() {
       testWidgets('$locale: an alert shows its time in the same clock as a rule, 24-hour phone: $use24', (tester) async {
         final context = await pump(tester, locale, const SizedBox(), use24: use24);
         final alert = plain(phoneClockLabel(context, DateTime(2026, 12, 24, 21, 5)));
-        expect(alert, displayTimeOnPhoneClock(context, const TimeOfDay(hour: 21, minute: 5)));
+        final rule = displayTimeOnPhoneClock(context, const TimeOfDay(hour: 21, minute: 5));
+        expect(alert, plain(rule));
+        expect(rule, isNot(contains(' ')), reason: 'AM or PM would stand alone on the next line');
         if (use24) expect(alert, matches(r'^21[:.]05$'));
         if (!use24 && locale.languageCode == 'en') expect(alert, '9:05 PM');
         if (!use24 && locale.languageCode == 'ar') expect(alert, '9:05 م');

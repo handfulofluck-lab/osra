@@ -47,10 +47,8 @@ String formatTime(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minu
 /// #1613 (Claude, UI/UX Bureau, 22:05 UAE): a time is *shown* in the phone's own clock — 12-hour with
 /// AM/PM where the phone is set that way, 24-hour otherwise — and always with Western digits, because the
 /// Arabic localizations format with Arabic-Indic numerals and the product shows `0–9` everywhere.
-String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => normalizeDigits(
-      MaterialLocalizations.of(context)
-          .formatTimeOfDay(t, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
-    );
+/// AM and PM never stand on a line of their own.
+String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => phoneClockTime(context, t);
 
 /// Issue #172 / ADR-0035: the payment surfaces the decision names. The list is a *suggestion* for the
 /// shortcut, not a policy: nothing here is exempt from bedtime, and the parent confirms the package name
@@ -466,7 +464,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   Widget _editorBody() => switch (_section) {
         null => RulesOverviewList(
             draft: _draft,
-            displayTime: (stored) => displayTimeOnPhoneClock(context, parseTime(stored, _noon)),
+            displayTime: _onPhoneClock,
             onOpen: _open,
             onBedtimeChanged: _setBedtimeEnabled,
             onSchoolHoursChanged: _setSchoolHoursEnabled,
@@ -498,12 +496,15 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   void _setSchoolHoursEnabled(bool on) => _updateScreenTime(_draft.screenTime.copyWith(schoolHoursEnabled: on));
 
+  /// A stored `HH:mm` as the phone's own clock writes it (#1613).
+  String _onPhoneClock(String stored) => displayTimeOnPhoneClock(context, parseTime(stored, _noon));
+
   Widget _timeTile(String label, String value, ValueChanged<String> onPicked) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
         child: LabelValueRow(
           label: label,
           // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
-          value: displayTimeOnPhoneClock(context, parseTime(value, _noon)),
+          value: _onPhoneClock(value),
           labelStyle: Theme.of(context).textTheme.bodyLarge,
           onValueTap: () async {
             final t = await _pickTime(parseTime(value, _noon));
@@ -518,6 +519,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final days = _draft.screenTime.schoolDays;
     return Wrap(
       spacing: AppSpace.sm,
+      runSpacing: AppSpace.sm,
       children: [
         for (var i = 1; i <= 7; i++)
           FilterChip(
@@ -1148,7 +1150,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             child: ListTile(
               leading: isTightForWords(context) ? null : const Icon(Icons.schedule),
               title: Text(r.name),
-              subtitle: Text('${r.startTime}–${r.endTime} · ${r.days.map(l10n.weekdayShort).join(' ')}'),
+              subtitle: Text('${l10n.rulesTimeRange(_onPhoneClock(r.startTime), _onPhoneClock(r.endTime))}'
+                  ' · ${r.days.map(l10n.weekdayShort).join(' ')}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 tooltip: l10n.removeNamedItem(r.name),
@@ -1465,6 +1468,8 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     };
     return AlertDialog(
       scrollable: true,
+      // Wider than usual, so that long words such as the Turkish "uygulamalarından" stay whole.
+      insetPadding: isTightForWords(context) ? const EdgeInsets.all(AppSpace.xl) : null,
       title: Text(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1475,13 +1480,14 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
             spacing: AppSpace.sm,
             runSpacing: AppSpace.sm,
             children: [
-              OutlinedButton(onPressed: () => _pick(true), child: Text(l10n.startTimeButton(formatTime(_start)))),
-              OutlinedButton(onPressed: () => _pick(false), child: Text(l10n.endTimeButton(formatTime(_end)))),
+              OutlinedButton(onPressed: () => _pick(true), child: Text(l10n.startTimeButton(displayTimeOnPhoneClock(context, _start)))),
+              OutlinedButton(onPressed: () => _pick(false), child: Text(l10n.endTimeButton(displayTimeOnPhoneClock(context, _end)))),
             ],
           ),
           const SizedBox(height: AppSpace.md),
           Wrap(
             spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
             children: [
               for (var i = 1; i <= 7; i++)
                 FilterChip(
@@ -1584,7 +1590,8 @@ class _RoutineAppsField extends StatelessWidget {
                   else
                     _FallbackChip(
                       key: ValueKey('$keyPrefix-$id'),
-                      avatar: appDisplayAvatar(apps, id),
+                      // The question mark of an app that is gone says less than whole words do.
+                      avatar: apps.containsKey(id) || !isTightForWords(context) ? appDisplayAvatar(apps, id) : null,
                       label: appDisplayName(context, apps, id, reportKnown: reportKnown),
                       tooltip: apps.containsKey(id)
                           ? l10n.removeNamedItem(appDisplayName(context, apps, id, reportKnown: reportKnown))
@@ -1598,7 +1605,7 @@ class _RoutineAppsField extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
             key: ValueKey('$keyPrefix-pick'),
-            icon: const Icon(Icons.apps),
+            icon: isTightForWords(context) ? null : const Icon(Icons.apps),
             label: Text(l10n.chooseInstalledApp),
             onPressed: onPick,
           ),
@@ -1626,7 +1633,7 @@ class _FallbackChip extends StatelessWidget {
     required this.onDeleted,
   });
 
-  final Widget avatar;
+  final Widget? avatar;
   final String label;
   final String tooltip;
   final VoidCallback onDeleted;
@@ -1636,15 +1643,17 @@ class _FallbackChip extends StatelessWidget {
     final tokens = context.tokens;
     return Material(
       color: tokens.surfaceVariant,
-      shape: const StadiumBorder(),
+      // Round ends would cut the first letters of a name on several lines without a picture before it.
+      shape: avatar == null
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm))
+          : const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.sm, AppSpace.xs, 0, AppSpace.xs),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            avatar,
-            const SizedBox(width: AppSpace.xs),
+            if (avatar != null) ...[avatar!, const SizedBox(width: AppSpace.xs)],
             Flexible(
               // No `maxLines` and no ellipsis: Codex measured the English label needing **three**
               // lines inside the routine dialog at 320 px / 200 %, so a two-line cap only moved the cut

@@ -554,6 +554,7 @@ class _FallbackWindowSelector extends StatelessWidget {
       wrapped: Wrap(
         key: const ValueKey('reportsWindowControl'),
         spacing: AppSpace.sm,
+        runSpacing: AppSpace.sm,
         children: [
           for (final d in _windows)
             ChoiceChip(

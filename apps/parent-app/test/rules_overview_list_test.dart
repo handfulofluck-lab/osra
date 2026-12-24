@@ -73,6 +73,7 @@ void main() {
     RulesSection? initialSection,
     bool pushed = false,
     double height = 844,
+    bool use24 = true,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -93,7 +94,7 @@ void main() {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
-            alwaysUse24HourFormat: true,
+            alwaysUse24HourFormat: use24,
           ),
           child: RepaintBoundary(key: const ValueKey('frameRoot'), child: child),
         ),
@@ -213,6 +214,34 @@ void main() {
     expect(find.text('open editor'), findsOneWidget);
   });
 
+  for (final (use24, from, to) in const [(false, '5:00 PM', '7:00 PM'), (true, '17:00', '19:00')]) {
+    testWidgets('a routine shows its times in the phone\'s clock on every page, 24-hour phone: $use24', (tester) async {
+      String plain(Finder text) => (tester.widget<Text>(text).data!)
+          .replaceAll(RegExp('[\u2066-\u2069]'), '')
+          .replaceAll('\u00A0', ' ');
+      Finder textWith(String part) => find.byWidgetPredicate(
+          (w) => w is Text && (w.data ?? '').replaceAll('\u00A0', ' ').contains(part));
+      final api = await pump(tester, payload(routines: [routine('Homework', '17:00', '19:00')]), use24: use24);
+      expect(linesOf(tester, RulesSection.routines).last.replaceAll('\u00A0', ' '), 'Homework, $from to $to');
+      await openRule(tester, RulesSection.routines);
+      expect(plain(textWith(from)), '$from to $to · Mon Tue');
+      await tester.tap(find.text('Homework'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      expect(plain(find.descendant(of: dialog, matching: textWith(from))), 'Start $from');
+      expect(plain(find.descendant(of: dialog, matching: textWith(to))), 'End $to');
+      // Shown in the phone's clock, saved as the server keeps it.
+      await tester.tap(find.descendant(of: dialog, matching: find.text('Wed')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: dialog, matching: find.byType(FilledButton)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save').first);
+      await tester.pumpAndSettle();
+      final saved = (api.calls('PATCH', '/v1/rules/child-1').single.body['routines'] as List).single as Map;
+      expect((saved['startTime'], saved['endTime']), ('17:00', '19:00'));
+    });
+  }
+
   testWidgets('the row and its switch are two separate, named controls', (tester) async {
     final semantics = tester.ensureSemantics();
     await pump(tester, full);
@@ -220,7 +249,7 @@ void main() {
       tester.getSemantics(find.byKey(const ValueKey('bedtimeEnabledSwitch'))),
       isSemantics(label: 'Bedtime', hasToggledState: true, isToggled: true, hasTapAction: true),
     );
-    expect(find.bySemanticsLabel(RegExp(r'^Bedtime\n21:00 to 07:00$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Bedtime\n\u2068?21:00\u2069? to \u2068?07:00\u2069?\$')), findsOneWidget);
     semantics.dispose();
   });
 

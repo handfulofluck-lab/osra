@@ -541,6 +541,7 @@ class _InsightsWindowSelector extends StatelessWidget {
       wrapped: Wrap(
         key: const ValueKey('insightsWindowControl'),
         spacing: AppSpace.sm,
+        runSpacing: AppSpace.sm,
         children: [
           for (final d in const [7, 14, 30])
             ChoiceChip(
