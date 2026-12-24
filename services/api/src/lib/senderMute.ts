@@ -319,16 +319,23 @@ export async function withdrawFeedbackVote(
       return { deletedNotConcerning, muteRemoved: 0 };
     }
 
+    const isSms = appName.trim().toLowerCase() === "sms";
+    const requiredSmsFlag = kind === "business";
     const personCutoff = new Date(now.getTime() - PERSON_TEMPLATE_MUTE_DAYS * 24 * 60 * 60_000);
-    const remainingOnThisEvent = typeof tx.socialEventFeedback.count === "function"
-      ? await tx.socialEventFeedback.count({
-          where: {
-            socialEventId: event.id,
-            verdict: "not_concerning",
-            ...(kind === "person" ? { lastChangedAt: { gt: personCutoff } } : {}),
-          },
-        })
-      : 0;
+    // #1575 (Claude 8022910876, Ahmed 8022446715): on a withdrawal, an SMS event without explicit
+    // senderIsService (null) never counts as affirmative support — not even another parent's vote on
+    // this same legacy SMS event. Non-SMS chat events keep their existing same-event check.
+    const sameEventCanSupport = !isSms || event.senderIsService === requiredSmsFlag;
+    const remainingOnThisEvent =
+      sameEventCanSupport && typeof tx.socialEventFeedback.count === "function"
+        ? await tx.socialEventFeedback.count({
+            where: {
+              socialEventId: event.id,
+              verdict: "not_concerning",
+              ...(kind === "person" ? { lastChangedAt: { gt: personCutoff } } : {}),
+            },
+          })
+        : 0;
     if (remainingOnThisEvent > 0) {
       return { deletedNotConcerning, muteRemoved: 0 };
     }
@@ -343,6 +350,7 @@ export async function withdrawFeedbackVote(
           socialEvent: {
             childId,
             app: appName,
+            ...(isSms ? { senderIsService: requiredSmsFlag } : {}),
             ...(kind === "person" ? { templateHash: targetTemplateHash } : {}),
           },
         },
@@ -376,7 +384,11 @@ export async function withdrawFeedbackVote(
           if (socialContactKey(childId, other.contact, env, other.contactUncertain === true) !== senderKey) {
             return false;
           }
-          if (muteKindForVote(other.app ?? "", other.contact, other.senderIsService) !== kind) return false;
+          if (isSms) {
+            if (other.senderIsService !== requiredSmsFlag) return false;
+          } else if (muteKindForVote(other.app ?? "", other.contact, other.senderIsService) !== kind) {
+            return false;
+          }
           if (kind === "person") {
             return typeof other.templateHash === "string" && other.templateHash.length > 0 && other.templateHash === targetTemplateHash;
           }

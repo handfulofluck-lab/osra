@@ -520,6 +520,89 @@ describe("#1575 service-sender boolean report (server)", () => {
     expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
   });
 
+  it("DELETE /feedback requires explicit senderIsService on supporting SMS rows (unclassified null never supports a mute)", async () => {
+    // Mutants: falling back to muteKindForVote(displayName) on supporting SMS rows keeps the mute alive
+    // for unclassified (senderIsService: null) SMS events in cases 1, 2 and 6 below.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const baseSms = {
+      childId: CHILD.id,
+      app: "sms",
+      contactUncertain: false,
+      severity: "warning",
+      concernTypes: ["hate_speech"],
+      templateHash: "tpl-a",
+      modelVersion: "v9b",
+      lang: "en",
+      topCategory: "hate_speech",
+      topScore: 0.7,
+      cutoff: null,
+      path: "own",
+      child: { familyId: "fam-1" },
+    };
+    const now = new Date();
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValue({ verdict: "not_concerning" });
+    prismaMock.socialEventFeedback.deleteMany.mockResolvedValue({ count: 1 });
+    prismaMock.socialEventFeedback.count.mockResolvedValue(0);
+    prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 0 });
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(null);
+
+    // 1. Confirmed service (MOBILECO, senderIsService:true) withdrawn; other standing SMS vote has senderIsService:null -> REMOVE mute.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-svc-mob", contact: "MOBILECO", senderIsService: true });
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([
+      { verdict: "not_concerning", lastChangedAt: now, socialEvent: { ...baseSms, contact: "MOBILECO", senderIsService: null } },
+    ]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-svc-mob/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.socialSenderMute.deleteMany.mock.calls[0]?.[0]?.where).toMatchObject({ kind: "business", templateHash: "" });
+
+    // 2. Confirmed private (TelcoOne, senderIsService:false) withdrawn; other standing SMS vote has same template, fresh, senderIsService:null -> REMOVE template mute.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-priv-t1", contact: "TelcoOne", senderIsService: false });
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([
+      { verdict: "not_concerning", lastChangedAt: now, socialEvent: { ...baseSms, contact: "TelcoOne", senderIsService: null } },
+    ]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-priv-t1/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.socialSenderMute.deleteMany.mock.calls[0]?.[0]?.where).toMatchObject({ kind: "person", templateHash: "tpl-a" });
+
+    // 3. Explicit control A: confirmed service (MOBILECO, true) + other confirmed service (MOBILECO, true) -> KEEP mute.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-svc-mob", contact: "MOBILECO", senderIsService: true });
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([
+      { verdict: "not_concerning", lastChangedAt: now, socialEvent: { ...baseSms, contact: "MOBILECO", senderIsService: true } },
+    ]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-svc-mob/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).not.toHaveBeenCalled();
+
+    // 4. Explicit control B: confirmed private (TelcoOne, false, tpl-a) + other fresh confirmed private (TelcoOne, false, tpl-a) -> KEEP template mute.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-priv-t1", contact: "TelcoOne", senderIsService: false });
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([
+      { verdict: "not_concerning", lastChangedAt: now, socialEvent: { ...baseSms, contact: "TelcoOne", senderIsService: false } },
+    ]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-priv-t1/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).not.toHaveBeenCalled();
+
+    // 5. Explicit control C: confirmed service (MOBILECO, true) + other confirmed private (MOBILECO, false) -> REMOVE service mute.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-svc-mob", contact: "MOBILECO", senderIsService: true });
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([
+      { verdict: "not_concerning", lastChangedAt: now, socialEvent: { ...baseSms, contact: "MOBILECO", senderIsService: false } },
+    ]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-svc-mob/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
+
+    // 6. Legacy same-event case: two votes on one unclassified legacy SMS (MOBILECO, senderIsService:null); withdrawing one removes the mute even with count=1.
+    prismaMock.socialSenderMute.deleteMany.mockClear();
+    prismaMock.socialEvent.findUnique.mockResolvedValue({ ...baseSms, id: "se-legacy-mob", contact: "MOBILECO", senderIsService: null });
+    prismaMock.socialEventFeedback.count.mockResolvedValue(1);
+    prismaMock.socialEventFeedback.findMany.mockResolvedValue([]);
+    expect((await app.inject({ method: "DELETE", url: "/v1/social/events/se-legacy-mob/feedback", headers: { ...authHeader(app) } })).statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.socialSenderMute.deleteMany.mock.calls[0]?.[0]?.where).toMatchObject({ kind: "business", templateHash: "" });
+  });
+
   it("muted service sender suppresses warning threat/coercion but a critical threat/coercion still alerts (Ahmed 8021279852)", async () => {
     // Mutant: dropping the severity==="critical" guard in mayMute or checking mutes before mayMute silences a critical threat from a spoofed service sender.
     const app = await buildApp(socialRoutes, "/v1/social");
