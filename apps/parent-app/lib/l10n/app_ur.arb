@@ -911,6 +911,7 @@
   "alertTitleAppFirstUsed": "نئی ایپ پہلی بار استعمال ہوئی",
   "alertTitleUnknownContact": "نامعلوم رابطہ",
   "alertTitleGeneric": "الرٹ",
+  "alertPushTitleGeneric": "OSRA الرٹ",
   "alertPushBodyGeneric": "تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔",
   "alertSosWhereMinutes": "{n, plural, =1{آخری مقام: {coords}، 1 منٹ پہلے} other{آخری مقام: {coords}، {n} منٹ پہلے}}",
   "alertSosWhereHours": "{n, plural, =1{آخری مقام: {coords}، 1 گھنٹے سے زیادہ پہلے} other{آخری مقام: {coords}، {n} گھنٹوں سے زیادہ پہلے}}",
