@@ -11,3 +11,4 @@
 - Alerts, Routines and the Insights timeline show times in the phone's own 12 or 24-hour clock, as rules and requests already did.
 - An app install request says which app and which child under its title. The Insights total says "Last 7 days". In Arabic and Urdu the chart icon is no longer mirrored.
 - With large text on a small phone, long words on Screen time and in the routine box are no longer broken in the middle, and day buttons keep a gap between their rows.
+- With large text on a small phone, the app picker, the time box, the daily limit of an app and the "Leave without saving?" question show all their words.

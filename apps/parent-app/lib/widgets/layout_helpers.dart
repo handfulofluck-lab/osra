@@ -9,6 +9,25 @@ import '../theme/app_tokens.dart';
 bool isTightForWords(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
+/// The space around a dialog, smaller where words are tight, so that long words such as the Turkish
+/// "uygulamalarından" stay whole. Null keeps Flutter's own.
+EdgeInsets? tightDialogInset(BuildContext context) =>
+    isTightForWords(context) ? const EdgeInsets.all(AppSpace.xl) : null;
+
+/// A dialog title that grows less than the text under it where words are tight, as Flutter's app bar titles
+/// do. It is still the largest text of the dialog, and its long words stay whole.
+class FittingDialogTitle extends StatelessWidget {
+  const FittingDialogTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        title,
+        textScaler: isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null,
+      );
+}
+
 /// Shows [segmented], or [wrapped] when the choices with these [labels] don't fit side by side: a row that
 /// has to be pushed sideways hides a choice without saying so.
 class SegmentsOrWrap extends StatelessWidget {

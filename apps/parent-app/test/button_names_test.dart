@@ -6,9 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Breaks when any `tooltip:` is taken off an icon button in `lib`.
 void main() {
-  /// Still without a name, on a page that is being rebuilt. This list may only get shorter.
-  const known = {'lib/features/rules/rules_editor_screen.dart: Icons.delete_outline'};
-
   test('every icon button has a name', () {
     final unnamed = <String>{};
     var buttons = 0;
@@ -30,6 +27,6 @@ void main() {
       }
     }
     expect(buttons, greaterThan(20), reason: 'the search itself has to find the buttons');
-    expect(unnamed, known);
+    expect(unnamed, isEmpty);
   });
 }

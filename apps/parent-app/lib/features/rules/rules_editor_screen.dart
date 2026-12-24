@@ -23,6 +23,7 @@ import 'app_picker.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
 
@@ -198,7 +199,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         key: const ValueKey('rules-discard-dialog'),
-        title: Text(l10n.mfaCodesLeaveTitle),
+        scrollable: true,
+        insetPadding: tightDialogInset(ctx),
+        title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
         // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
         // leaving is the deliberate, quieter choice.
         actions: [
@@ -1389,12 +1392,15 @@ class _AppRuleTileState extends State<_AppRuleTile> {
               ),
             ],
             if (r.action == 'time_limit') ...[
-              const SizedBox(height: AppSpace.sm),
-              TextField(
-                controller: _minutes,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l10n.limitPerDayLabel, border: const OutlineInputBorder(), isDense: true),
-                onChanged: (v) => widget.onChanged(AppRule(packageId: r.packageId, appName: r.appName, action: r.action, dailyLimitMinutes: int.tryParse(normalizeDigits(v)))),
+              SizedBox(height: isLargeText(context) ? AppSpace.lg : AppSpace.sm),
+              FittingLabel(
+                label: l10n.limitPerDayLabel,
+                builder: (context, label) => TextField(
+                  controller: _minutes,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+                  onChanged: (v) => widget.onChanged(AppRule(packageId: r.packageId, appName: r.appName, action: r.action, dailyLimitMinutes: int.tryParse(normalizeDigits(v)))),
+                ),
               ),
             ],
           ],
@@ -1468,9 +1474,8 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     };
     return AlertDialog(
       scrollable: true,
-      // Wider than usual, so that long words such as the Turkish "uygulamalarından" stay whole.
-      insetPadding: isTightForWords(context) ? const EdgeInsets.all(AppSpace.xl) : null,
-      title: Text(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
+      insetPadding: tightDialogInset(context),
+      title: FittingDialogTitle(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -115,6 +115,24 @@ void main() {
     expect(drainExceptions(tester), isEmpty);
   });
 
+  testWidgets('at 320 px and 200 % text the child, the search and the system apps switch all stay', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpRules(tester, FakeApiClient(standardRoutes()), surface: const Size(320, 1600));
+    await openPicker(tester);
+
+    expect(find.descendant(of: picker(), matching: find.text('Alex')), findsOneWidget);
+    expect(tile('com.android.settings'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('appPickerSystemFilter')));
+    await tester.pumpAndSettle();
+    expect(tile('com.android.settings'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('appPickerSearch')), 'reader');
+    await tester.pumpAndSettle();
+    expect(tile('org.example.reader'), findsOneWidget);
+    expect(tile('com.android.settings'), findsNothing);
+    expect(drainExceptions(tester), isEmpty);
+  });
+
   /// #953, the P0 half: the preinstalled chip filters browsing, not searching. Before this, a parent who typed
   /// the name of a preinstalled app — YouTube on basically every Android image — got the no-match line, with no
   /// hint that a switch they had never been told about was hiding it.

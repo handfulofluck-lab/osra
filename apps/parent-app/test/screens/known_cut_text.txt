@@ -1,11 +1,6 @@
 # Texts that were already cut off when the screen pictures were switched on, or accepted since.
 # language | width-text size | screen | what is wrong | text
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
-ar | 320-200 | child-rules.app-picker | hidden | Maya
-ar | 320-200 | child-rules.app-picker | hidden | التطبيقات المثبتة
-ar | 320-200 | child-rules.app-picker | shortened | البحث في التطبيقات
-ar | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ar | 320-200 | child-rules.app-picker | wordBroken | messenger
 ar | 320-200 | child-social | shortened | Unknown number
 ar | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 ar | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -31,12 +26,6 @@ en | 320-200 | child-pair.denied | shortened | Connect Maya's phone
 en | 320-200 | child-pair.expired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | child-pair.pending | shortened | Connect Maya's phone
-en | 320-200 | child-rules.app-picker | hidden | Installed apps
-en | 320-200 | child-rules.app-picker | hidden | Maya
-en | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-en | 320-200 | child-rules.app-picker | wordBroken | messenger
-en | 320-200 | child-rules.apps-tab | hidden | Limit (minutes/day)
-en | 320-200 | child-rules.time-dialog | shortened | Minute
 en | 320-200 | child-social | shortened | Unknown number
 en | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 en | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -83,16 +72,6 @@ fr | 320-200 | child-pair.denied | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.expired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | child-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 320-200 | child-rules.app-picker | boxTooSmall | Afficher les applications système
-fr | 320-200 | child-rules.app-picker | hidden | Maya
-fr | 320-200 | child-rules.app-picker | shortened | Applications installées
-fr | 320-200 | child-rules.app-picker | shortened | Rechercher des applications
-fr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-fr | 320-200 | child-rules.app-picker | wordBroken | messenger
-fr | 320-200 | child-rules.apps-tab | shortened | Limite (minutes/jour)
-fr | 320-200 | child-rules.leave-dialog | wordBroken | Quitter sans enregistrer ?
-fr | 320-200 | child-rules.routine-dialog | wordBroken | L’application n’est plus installée
-fr | 320-200 | child-rules.time-dialog | shortened | Minute
 fr | 320-200 | child-social | shortened | Numéro de téléphone
 fr | 320-200 | child-social | shortened | Unknown number
 fr | 320-200 | child-social | wordBroken | Non préoccupant
@@ -196,12 +175,6 @@ id | 320-200 | child-pair.denied | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.expired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | child-pair.pending | shortened | Hubungkan ponsel Maya
-id | 320-200 | child-rules.app-picker | boxTooSmall | Tampilkan aplikasi sistem
-id | 320-200 | child-rules.app-picker | hidden | Aplikasi terpasang
-id | 320-200 | child-rules.app-picker | hidden | Maya
-id | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-id | 320-200 | child-rules.app-picker | wordBroken | messenger
-id | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
 id | 320-200 | child-social | shortened | Unknown number
 id | 320-200 | child-social | wordBroken | Mengkhawatirkan
 id | 320-200 | child-social | wordBroken | Tidak mengkhawatirkan
@@ -275,13 +248,6 @@ ms | 320-200 | child-pair.expired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | child-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | child-pair.pending | shortened | Sambungkan telefon Maya
-ms | 320-200 | child-rules.app-picker | boxTooSmall | Tunjukkan apl sistem
-ms | 320-200 | child-rules.app-picker | hidden | Apl dipasang
-ms | 320-200 | child-rules.app-picker | hidden | Maya
-ms | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ms | 320-200 | child-rules.app-picker | wordBroken | messenger
-ms | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
-ms | 320-200 | child-screen-time | wordBroken | Hari persekolahan
 ms | 320-200 | child-searches.details-sheet | wordBroken | Cara membincangkan perkara ini
 ms | 320-200 | child-social | shortened | Nombor telefon
 ms | 320-200 | child-social | shortened | Unknown number
@@ -368,14 +334,6 @@ tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.expired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.pending | shortened | Maya için telefonu bağlayın
-tr | 320-200 | child-rules.app-picker | boxTooSmall | Sistem uygulamalarını göster
-tr | 320-200 | child-rules.app-picker | hidden | Maya
-tr | 320-200 | child-rules.app-picker | hidden | Yüklü uygulamalar
-tr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-tr | 320-200 | child-rules.app-picker | wordBroken | messenger
-tr | 320-200 | child-rules.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
-tr | 320-200 | child-rules.routine-dialog | wordBroken | Çocuğun uygulamalarından seç
-tr | 320-200 | child-rules.time-dialog | shortened | Dakika
 tr | 320-200 | child-social | shortened | Telefon numarası
 tr | 320-200 | child-social | shortened | Unknown number
 tr | 320-200 | child-social | wordBroken | Diğer uygulamalardaki aramalar
@@ -428,10 +386,6 @@ tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
 tr | 390-100 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹائپ کریں
-ur | 320-200 | child-rules.app-picker | hidden | Maya
-ur | 320-200 | child-rules.app-picker | hidden | انسٹال شدہ ایپس
-ur | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
-ur | 320-200 | child-rules.app-picker | wordBroken | messenger
 ur | 320-200 | child-social | shortened | Unknown number
 ur | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 ur | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
