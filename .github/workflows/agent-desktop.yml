@@ -3,18 +3,20 @@ name: Agent desktop
 # The Windows desktop agent. Until 2026-10-24 this was the `agent-desktop` job of ci.yml and ran on every pull
 # request on a Windows runner (billed above the Linux rate in a private repository — about 1.67× at the
 # 2026 rates); now it runs when the
-# agent changes, on main when it changes, and weekly on main whatever changed. Nothing outside
-# `apps/agent-desktop/` is read by this job. `scripts/check-ci-paths.mjs` keeps the two lists identical and
-# makes sure they name this file.
+# agent changes, on main when it changes, and weekly on main whatever changed. The job reads
+# `apps/agent-desktop/` and runs the made-up-helper test of `scripts/windows-release/sign-msi.ps1`;
+# nothing else. `scripts/check-ci-paths.mjs` keeps the two lists identical and makes sure they name this file.
 on:
   push:
     branches: [main]
     paths:
       - "apps/agent-desktop/**"
+      - "scripts/windows-release/**"
       - ".github/workflows/agent-desktop.yml"
   pull_request:
     paths:
       - "apps/agent-desktop/**"
+      - "scripts/windows-release/**"
       - ".github/workflows/agent-desktop.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -57,17 +59,23 @@ jobs:
         run: |
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
+      - name: Test the release signing script with a made-up helper
+        shell: pwsh
+        run: ../../scripts/windows-release/test-sign-msi.ps1
       - name: Build unsigned win-x64 and win-arm64 MSIs
         shell: pwsh
         run: |
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
           ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-      - name: Install and uninstall the unsigned win-x64 MSI
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: Install, update and uninstall the unsigned win-x64 MSI
         shell: pwsh
         run: |
           $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
           if (-not $msi) { throw 'win-x64 MSI not found' }
-          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -LogDir artifacts/msi-logs
+          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
+          if (-not $oldMsi) { throw 'older win-x64 MSI not found' }
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/windows-w1 -OldMsiPath $oldMsi -LogDir artifacts/msi-logs
       - uses: actions/upload-artifact@v4
         with:
           name: OSRA.Windows-W1-unsigned

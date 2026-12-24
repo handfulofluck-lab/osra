@@ -3,13 +3,20 @@ using Xunit;
 namespace FamilyShield.Agent.Tests;
 
 /// <summary>
-/// #625 / #2078: the WiX v5 manifest, its build script and the CI job. Source-level assertions only;
-/// the real install/uninstall check is apps/agent-desktop/tests/run-windows-msi-lifecycle.ps1 on windows-latest.
-/// Mutant: rename the visible product back to OSRA, drop a service recovery action or stop stopping/removing
-/// the service, drop the protected install-directory ACL, ship agent.config.json, or sign inside CI.
+/// #625 / #2078 / ADR-0072 §6: the WiX v5 manifest, its build script, the recovery-action value and the CI
+/// job. Source-level assertions only; the real install/update/uninstall check and the ordered recovery
+/// sequence (with its negative cases) are apps/agent-desktop/tests/run-windows-msi-lifecycle.ps1 on
+/// windows-latest, and the signing script test is scripts/windows-release/test-sign-msi.ps1.
+/// Mutant: rename the visible product back to OSRA, drop Start="install", use another recovery sequence
+/// or omit the terminal stop, add the non-crash flag, drop the protected install-directory ACL, ship
+/// agent.config.json, or sign inside CI.
 /// </summary>
 public sealed class Installer625Tests
 {
+    // reset 86,400 s; 4 actions; RESTART/15000, RESTART/60000, RESTART/300000, NONE/0.
+    private const string RecoveryHex =
+        "805101000400000001000000983a00000100000060ea000001000000e09304000000000000000000";
+
     private static string LocateDesktopRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -40,18 +47,29 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void ManifestInstallsTheLocalSystemAutoServiceWithThreeRestartsAndCleanUninstall()
+    public void ManifestInstallsTheLocalSystemAutoServiceThatStartsAndStopsWithThePackage()
     {
         var wxs = ReadWxs();
         Assert.Contains("Name=\"OSRA Service\"", wxs);
         Assert.Contains("Start=\"auto\"", wxs);
         Assert.Contains("Account=\"LocalSystem\"", wxs);
-        Assert.Contains("FirstFailureActionType=\"restart\"", wxs);
-        Assert.Contains("SecondFailureActionType=\"restart\"", wxs);
-        Assert.Contains("ThirdFailureActionType=\"restart\"", wxs);
+        Assert.Contains("Start=\"install\"", wxs);
         Assert.Contains("Stop=\"both\"", wxs);
         Assert.Contains("Remove=\"uninstall\"", wxs);
         Assert.Contains("MajorUpgrade", wxs);
+    }
+
+    [Fact]
+    public void ManifestWritesTheExactRecoverySequenceWithTerminalStopAndNoNonCrashFlag()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("/v FailureActions /t REG_BINARY /d " + RecoveryHex + " /f", wxs);
+        Assert.Contains("<Custom Action=\"ConfigureServiceRecovery\" After=\"InstallServices\" />", wxs);
+        Assert.Contains("Return=\"check\"", wxs);
+        // The old single-delay util:ServiceConfig cannot express 15/60/300 s plus a terminal stop.
+        Assert.DoesNotContain("util:ServiceConfig", wxs);
+        Assert.DoesNotContain("FailureActionsOnNonCrashFailures", wxs);
+        Assert.DoesNotContain("failureflag", wxs);
     }
 
     [Fact]
@@ -65,14 +83,17 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void CiBuildsBothUnsignedArchitecturesAndRunsTheInstallUninstallCheck()
+    public void CiBuildsBothUnsignedArchitecturesRunsTheLifecycleAndTheSigningScriptTest()
     {
         var root = Directory.GetParent(Directory.GetParent(LocateDesktopRoot())!.FullName)!.FullName;
         var workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "agent-desktop.yml"));
         Assert.Contains("dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2", workflow);
         Assert.Contains("Build-Msi.ps1 -RuntimeIdentifier win-x64", workflow);
         Assert.Contains("Build-Msi.ps1 -RuntimeIdentifier win-arm64", workflow);
+        Assert.Contains("-Version 0.0.9", workflow);
         Assert.Contains("run-windows-msi-lifecycle.ps1", workflow);
+        Assert.Contains("-OldMsiPath", workflow);
+        Assert.Contains("test-sign-msi.ps1", workflow);
         Assert.Contains("OSRA.Windows-W1-msi-unsigned", workflow);
         Assert.DoesNotContain("signtool", workflow, StringComparison.OrdinalIgnoreCase);
     }
@@ -84,5 +105,22 @@ public sealed class Installer625Tests
         Assert.Contains("[ValidateSet('win-x64', 'win-arm64')]", script);
         Assert.Contains("WixToolset.Util.wixext/5.0.2", script);
         Assert.Contains("OSRA-Kids-$Version-$RuntimeIdentifier-unsigned.msi", script);
+    }
+
+    [Fact]
+    public void ReleaseSigningScriptTakesTheHelperAndMsiesAndIsTestedWithAMadeUpHelper()
+    {
+        var root = Directory.GetParent(Directory.GetParent(LocateDesktopRoot())!.FullName)!.FullName;
+        var sign = File.ReadAllText(Path.Combine(root, "scripts", "windows-release", "sign-msi.ps1"));
+        Assert.Contains("[Parameter(Mandatory = $true)][string]$HelperPath", sign);
+        Assert.Contains("[string[]]$MsiPath", sign);
+        Assert.Contains("& $helper -Path $file", sign);
+        Assert.Contains("Get-AuthenticodeSignature", sign);
+        Assert.Contains("TimeStamperCertificate", sign);
+        Assert.Contains("Get-FileHash", sign);
+        var test = File.ReadAllText(Path.Combine(root, "scripts", "windows-release", "test-sign-msi.ps1"));
+        Assert.Contains("a failing helper throws", test);
+        Assert.Contains("an unsigned file throws", test);
+        Assert.Contains("a signature without a time stamp throws", test);
     }
 }
