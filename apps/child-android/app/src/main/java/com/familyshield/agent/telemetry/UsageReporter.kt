@@ -230,19 +230,21 @@ class UsageReporter @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         )?.let { restartFrom ->
+            // Complete all idempotent clears BEFORE acknowledging KEY_CONSENT_EPOCH so an
+            // interruption mid-reset leaves the reset due on the next tick instead of allowing
+            // pre-grant state to be consumed.
+            // 1. Atomically clear carry remainders, pending sealed batch, deferred backfill, and
+            //    invalidate any stale UsageStats snapshot (in case a fresh baseline is unavailable).
+            settings.resetUsageStateForConsent()
+            // Issue #267: when UsageStats is available, establish a fresh baseline so the withdrawn
+            // window and morning before the grant are excluded rather than uploaded.
+            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
+            // 2. Advance Room watermark, discard withdrawn-window rows, and zero unlocks.
             stateDao.set(AgentStateEntity(KEY_WATERMARK, restartFrom))
             dao.deleteOlderThan(restartFrom)
             unlockCounter.set(0)
+            // 3. Acknowledge the consent epoch LAST once every prior state reset has committed.
             stateDao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))
-            // Issue #267: a re-grant establishes a UsageStats baseline instead of adding anything, so the
-            // withdrawn window and the morning before the grant are excluded rather than uploaded — this
-            // replaces the "skip the backfill on a re-grant day" rule from #266.
-            usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
-            // Issue #276: the carry is the tail of the withdrawn window; dropped with its events so the
-            // re-grant cannot upload it as the first minute of the new one (#266's rule).
-            settings.setUsageRemainderMs(emptyMap(), null)
-            // #1729: any pre-withdrawal sealed usage batch must also be discarded on consent reset.
-            settings.setPendingUsageBatchJson(null)
         }
         if (consent.isPaused()) return@withLock // ADR-0008 §3: no telemetry while consent is withdrawn
         val windowEnd = System.currentTimeMillis()
@@ -253,6 +255,7 @@ class UsageReporter @Inject constructor(
         val unlocks = unlockCounter.getAndSet(0)
         var lastEvents: List<UsageEventEntity> = emptyList()
         var unlocksDelivered = false
+        var stagedBackfillCommit: PendingBackfillCommit? = null
 
         val coordinator = UsageTelemetryBatchCoordinator(
             zoneIdProvider = { zoneId },
@@ -263,6 +266,7 @@ class UsageReporter @Inject constructor(
             readPendingBatchJson = { settings.pendingUsageBatchJson() },
             writePendingBatchJson = { settings.setPendingUsageBatchJson(it) },
             buildBatchOverride = { events, fromMs, endMs, tz, carried, carriedDay ->
+                stagedBackfillCommit = null
                 val split = splitUsageAcrossMidnight(
                     events,
                     windowStartMs = fromMs,
@@ -273,13 +277,50 @@ class UsageReporter @Inject constructor(
                     carriedRemainderDay = carriedDay,
                 )
                 if (!split.hasMoreWindows) {
-                    val backfillMap = HashMap<String, Int>()
-                    val backfillAdded = backfillFromUsageStats(backfillMap, split.eventPackages)
                     val todayDate = java.time.Instant.ofEpochMilli(endMs).atZone(tz).toLocalDate().toString()
-                    appendTodayBackfill(split, fromMs, endMs, todayDate, backfillMap, backfillAdded)
+                    val hasTodayEventWindow = split.windows.any { it.childLocalDate == todayDate }
+                    val backfillMap = HashMap<String, Int>()
+                    var snapshotBucket: Long? = null
+                    var snapshotTotals: Map<String, Int>? = null
+                    backfillFromUsageStats(
+                        perApp = backfillMap,
+                        eventPackages = split.eventPackages,
+                        persistSnapshot = false,
+                        onSnapshotReady = { bucket, totals ->
+                            snapshotBucket = bucket
+                            snapshotTotals = totals
+                        },
+                    )
+                    val (storedDeferredDay, storedDeferred) = settings.deferredBackfillState()
+                    val resolved = UsageStatsDelta.resolveDeferredBackfill(
+                        existingDay = storedDeferredDay,
+                        existingDeferred = storedDeferred,
+                        todayLocalDate = todayDate,
+                        freshBackfill = backfillMap,
+                        hasTodayEventWindow = hasTodayEventWindow,
+                        eventPackages = split.eventPackages,
+                    )
+                    stagedBackfillCommit = PendingBackfillCommit(
+                        snapshotBucket = snapshotBucket,
+                        snapshotTotals = snapshotTotals,
+                        deferredDay = resolved.nextDeferredDay,
+                        deferredPerApp = resolved.nextDeferredPerApp,
+                    )
+                    appendTodayBackfill(split, fromMs, endMs, todayDate, resolved.attachedPerApp, resolved.attachedMinutes)
                 } else {
                     split
                 }
+            },
+            persistBuiltBatch = { _, encodedPendingJson ->
+                val commit = stagedBackfillCommit
+                stagedBackfillCommit = null
+                settings.commitUsageBatchTransition(
+                    pendingBatchJson = encodedPendingJson,
+                    snapshotBucket = commit?.snapshotBucket,
+                    snapshotTotals = commit?.snapshotTotals,
+                    deferredDay = commit?.deferredDay,
+                    deferredPerApp = commit?.deferredPerApp,
+                )
             },
             postBatch = { batch, currentChildLocalDate ->
                 val grant = currentLocationGrant()
@@ -310,6 +351,18 @@ class UsageReporter @Inject constructor(
                         bootCount = BootClock.bootCountNow(context),
                         childLocalDate = currentChildLocalDate,
                         usageWindows = batch.windows.takeIf { it.isNotEmpty() },
+                    ),
+                )
+                Log.i(
+                    TAG,
+                    UsageUploadLogFormatter.format(
+                        uploadedAt = java.time.Instant.now(),
+                        childLocalDate = currentChildLocalDate,
+                        eventMinutes = batch.eventTotalMinutes,
+                        backfillMinutes = batch.backfillMinutes,
+                        uploadedTotalMinutes = batch.legacyTotalMinutes,
+                        handsetCounterMinutes = rules.totalMinutesUsedToday(),
+                        windowCount = batch.windows.size,
                     ),
                 )
                 unlocksDelivered = true
@@ -698,7 +751,19 @@ class UsageReporter @Inject constructor(
      * last snapshot, and every package's total is recorded so a later window without it adds only its
      * increase. A total below the snapshot means the day rolled over, and the whole total is new.
      */
-    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()): Int {
+    private data class PendingBackfillCommit(
+        val snapshotBucket: Long?,
+        val snapshotTotals: Map<String, Int>?,
+        val deferredDay: String?,
+        val deferredPerApp: Map<String, Int>,
+    )
+
+    private suspend fun backfillFromUsageStats(
+        perApp: MutableMap<String, Int>,
+        eventPackages: Set<String> = emptySet(),
+        persistSnapshot: Boolean = true,
+        onSnapshotReady: ((Long, Map<String, Int>) -> Unit)? = null,
+    ): Int {
         val (bucketBegin, totals) = usageStatsTotals() ?: return 0
         val (storedBucket, lastSeen) = settings.usageStatsSnapshot()
         val hasSnapshot = storedBucket != null
@@ -729,7 +794,10 @@ class UsageReporter @Inject constructor(
         // Recorded for every package, including those the events covered: a later window without one of
         // them must add only what Android saw after this upload. With no snapshot this is the baseline
         // and nothing was added, which is #229's rule for the first upload after a pairing.
-        settings.setUsageStatsSnapshot(bucketBegin, totals)
+        onSnapshotReady?.invoke(bucketBegin, totals)
+        if (persistSnapshot) {
+            settings.setUsageStatsSnapshot(bucketBegin, totals)
+        }
         return addedMinutes
     }
 
