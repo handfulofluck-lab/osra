@@ -202,34 +202,64 @@ class DisclosureInstrumentedTest {
     }
 
     /**
-     * A phone that was paired before this build: the question comes by itself, once. Mutants: drop `askAppInfoOnce()`
-     * and it never comes; drop `AppInfoSharing.decline` and it comes again.
+     * A phone that was paired before this build: the question never comes by itself, and "Finish setup" leads to the
+     * parent PIN first. Mutants: ask on resume, or open it from `onFinishSetup` outside `requirePin`, and this fails.
      */
     @Test
-    fun aPairedPhoneIsAskedAboutAppInformationOnce() {
+    fun aPairedPhoneAsksAboutAppInformationOnlyBehindTheParentPin() {
         AppInfoSharing.clear(app)
-        val open = {
+        val guard = openFinishSetupGuard()
+        assertTrue(
+            "no question without the PIN",
+            !device.wait(Until.hasObject(By.pkg(ownPkg).text(targetContext.getString(R.string.disclosure_agree))), 3_000L),
+        )
+        assertEquals(AppInfoSharing.Choice.UNDECIDED, AppInfoSharing.choice(app))
+        assertTrue("nothing is shared before an answer", !AppInfoSharing.isShared(app))
+
+        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { enterPin(guard) }
+        shownNow(DisclosureTopic.APP_INFO, R.string.disclosure_app_info_title)
+        EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
+            button(targetContext.getString(R.string.disclosure_not_now)).click()
+        }
+        assertEquals(AppInfoSharing.Choice.DECLINED, AppInfoSharing.choice(app))
+        assertTrue("nothing is shared after Not now", !AppInfoSharing.isShared(app))
+    }
+
+    /** Mutant: drop `AppInfoSharing.agree` from the agreed branch and this fails. */
+    @Test
+    fun agreeBehindTheParentPinSharesAppInformation() {
+        AppInfoSharing.clear(app)
+        val guard = openFinishSetupGuard()
+        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { enterPin(guard) }
+        EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
+            button(targetContext.getString(R.string.disclosure_agree)).click()
+        }
+        val until = android.os.SystemClock.uptimeMillis() + 5_000L
+        while (!AppInfoSharing.isShared(app) && android.os.SystemClock.uptimeMillis() < until) Thread.sleep(100)
+        assertTrue("Agree behind the PIN shares", AppInfoSharing.isShared(app))
+        device.pressHome() // Agree opens Android's usage access page
+    }
+
+    private fun openFinishSetupGuard(): TamperGuardActivity {
+        EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
             app.startActivity(
                 Intent(app, PairingActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        EscapeTestSupport.awaitActivityResumed(app, DisclosureActivity::class.java, timeoutMs = 12_000L) { open() }
-        shownNow(DisclosureTopic.APP_INFO, R.string.disclosure_app_info_title)
-        EscapeTestSupport.awaitActivityDestroyed(app, DisclosureActivity::class.java) {
-            button(targetContext.getString(R.string.disclosure_not_now)).click()
-        }
-        button(targetContext.getString(R.string.c01_parent_settings))
-        assertEquals(AppInfoSharing.Choice.DECLINED, AppInfoSharing.choice(app))
+        val row = button(targetContext.getString(R.string.c01_finish_setup_title))
+        return EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { row.click() }
+    }
 
-        device.pressHome()
-        device.wait(Until.gone(By.pkg(ownPkg)), 5_000L)
-        EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) { open() }
-        button(targetContext.getString(R.string.c01_parent_settings))
-        assertTrue(
-            "not asked again",
-            !device.wait(Until.hasObject(By.pkg(ownPkg).text(targetContext.getString(R.string.disclosure_agree))), 3_000L),
-        )
+    private fun enterPin(guard: TamperGuardActivity) {
+        val continueText = targetContext.getString(R.string.pin_gate_continue)
+        EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
+            instrumentation.runOnMainSync {
+                val root = guard.window.decorView
+                EscapeTestSupport.findViews(root, EditText::class.java).single().setText(EscapeTestSupport.validTestCode())
+                EscapeTestSupport.findViews(root, Button::class.java).first { it.text.toString() == continueText }.performClick()
+            }
+        }
     }
 
     /** On the screen without any scrolling. */
@@ -249,14 +279,7 @@ class DisclosureInstrumentedTest {
         }
         val settingsRow = button(targetContext.getString(R.string.c01_parent_settings))
         val guard = EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) { settingsRow.click() }
-        val continueText = targetContext.getString(R.string.pin_gate_continue)
-        EscapeTestSupport.awaitActivityDestroyed(app, TamperGuardActivity::class.java) {
-            instrumentation.runOnMainSync {
-                val root = guard.window.decorView
-                EscapeTestSupport.findViews(root, EditText::class.java).single().setText(EscapeTestSupport.validTestCode())
-                EscapeTestSupport.findViews(root, Button::class.java).first { it.text.toString() == continueText }.performClick()
-            }
-        }
+        enterPin(guard)
         assertTrue(
             "parent settings opens after the PIN",
             device.wait(Until.hasObject(By.pkg(ownPkg).text(statusTitle)), EscapeTestSupport.DEFAULT_TIMEOUT_MS),

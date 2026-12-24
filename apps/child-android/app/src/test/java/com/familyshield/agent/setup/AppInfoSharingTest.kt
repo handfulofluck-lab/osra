@@ -93,9 +93,10 @@ class AppInfoSharingTest {
     }
 
     @Test
-    fun `a paired phone is asked once and only when setup was finished`() {
-        inOrder(body(pairing, "private fun askAppInfoOnce("), "Choice.UNDECIDED) return", "isCompletedForDevice(", "requestDisclosure(DisclosureTopic.APP_INFO)")
-        assertEquals(1, Regex("(?<!fun )askAppInfoOnce\\(\\)").findAll(pairing).count())
+    fun `a paired phone is asked only behind the parent PIN`() {
+        inOrder(body(pairing, "private fun askAppInfoAfterPin("), "Choice.UNDECIDED", "requestDisclosure(DisclosureTopic.APP_INFO)")
+        assertEquals(1, Regex("(?<!fun )askAppInfoAfterPin\\(\\)").findAll(pairing).count())
+        inOrder(pairing, "onFinishSetup = {", "requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {", "askAppInfoAfterPin()", "onInstallUpdate = {")
     }
 
     @Test

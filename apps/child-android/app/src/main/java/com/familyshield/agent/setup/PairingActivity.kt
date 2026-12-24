@@ -242,13 +242,12 @@ class PairingActivity : ComponentActivity() {
     }
 
     /**
-     * #442: a phone that was paired before this build is asked once, the next time OSRA Kids is opened. Until then
-     * nothing is sent, and the server keeps the last list it has.
+     * #442: a phone that was paired before this build. Whether its app list and screen time are shared is the parent's
+     * decision, so nothing asks by itself: Child Home shows "Finish setup", and the question opens after the parent
+     * PIN. Until then nothing is sent, and the server keeps the last list it has. After an answer the setup list asks.
      */
-    private fun askAppInfoOnce() {
-        if (AppInfoSharing.choice(this) != AppInfoSharing.Choice.UNDECIDED) return
-        if (!SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync())) return // setup asks
-        requestDisclosure(DisclosureTopic.APP_INFO)
+    private fun askAppInfoAfterPin() {
+        if (AppInfoSharing.choice(this) == AppInfoSharing.Choice.UNDECIDED) requestDisclosure(DisclosureTopic.APP_INFO)
     }
 
     /**
@@ -822,7 +821,6 @@ class PairingActivity : ComponentActivity() {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
                 val stage = activeGuidedStage
-                val updateBefore = shownUpdate
                 if (activityResumed && !parentSettingsOnDisplay() && pinStore.isConfigured() &&
                     (stage == null || stage == GuidedStage.STATUS)
                 ) {
@@ -847,8 +845,6 @@ class PairingActivity : ComponentActivity() {
                     }
                     PairedResumeAction.RENDER_STAGE -> {
                         renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
-                        // Not on top of an update dialog that has just opened: the next return asks.
-                        if (activityResumed && pinStore.isConfigured() && shownUpdate == updateBefore) askAppInfoOnce()
                     }
                     PairedResumeAction.CONTINUE_SETUP -> onPermissionOrActionReturned()
                 }
@@ -2172,6 +2168,7 @@ class PairingActivity : ComponentActivity() {
                                     showComplete()
                                 } else {
                                     showChecklist(rows, firstRun = false)
+                                    askAppInfoAfterPin()
                                 }
                             }
                         },
