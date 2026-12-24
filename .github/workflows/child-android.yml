@@ -388,7 +388,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [rows, kill, restart]
+        code: [rows1, rows2, rows3, kill]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -418,7 +418,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash ../../scripts/repeat-${{ matrix.code == 'rows' && 'rows' || 'kill' }}.sh ${{ matrix.code }} 2700
+          script: bash ../../scripts/repeat-${{ matrix.code == 'kill' && 'kill' || 'rows' }}.sh ${{ matrix.code }} 2700
 
   publish-hold:
     # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no
