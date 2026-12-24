@@ -186,4 +186,174 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     expect(await db.socialEventFeedback.findUnique({ where: { id: vote.id } })).toBeNull();
     await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
   });
+
+  it("serializes two parents withdrawing Not-concerning votes concurrently in one transaction and respects 7-day age and single-template scope (#1575)", async () => {
+    // Mutants:
+    // 1. Removing the transaction advisory lock allows two concurrent DELETEs to each read the other's uncommitted vote and leave the mute row standing.
+    // 2. Omitting the 7-day lastChangedAt cutoff allows an 8-day-old vote to keep a renewed private template mute alive.
+    // 3. Using sender-wide delete on private template withdrawal deletes an unrelated template mute for the same sender.
+    const { applyVoteMute, withdrawFeedbackVote } = await import("../src/lib/senderMute.js");
+    const { socialContactKey } = await import("../src/lib/socialAlertWindow.js");
+
+    const family = await db.family.create({ data: { name: "Mute Undo DB Test", region: "EU" } });
+    const parentA = await db.parent.create({
+      data: { familyId: family.id, email: `mute-a-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent A" },
+    });
+    const parentB = await db.parent.create({
+      data: { familyId: family.id, email: `mute-b-${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Parent B" },
+    });
+    const child = await db.child.create({ data: { familyId: family.id, displayName: "DB Child", birthYear: 2015 } });
+
+    try {
+      // Part 1: Concurrent two-parent withdrawal on the SAME service event must never leave the business mute standing.
+      const svcEvent = await db.socialEvent.create({
+        data: {
+          childId: child.id,
+          app: "sms",
+          contact: "TelcoOne",
+          senderIsService: true,
+          severity: "warning",
+          concernTypes: ["hate_speech"],
+          templateHash: "tpl-svc-db",
+          modelVersion: "checkpoint-test",
+          lang: "en",
+          path: "own",
+        },
+      });
+      const svcSenderKey = socialContactKey(child.id, "TelcoOne");
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: svcEvent.id, parentId: parentA.id, verdict: "not_concerning" },
+          { socialEventId: svcEvent.id, parentId: parentB.id, verdict: "not_concerning" },
+        ],
+      });
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: svcSenderKey, kind: "business", app: "sms", templateHash: "" },
+        db,
+      );
+      await Promise.all([
+        withdrawFeedbackVote({ event: svcEvent, parentId: parentA.id }, db),
+        withdrawFeedbackVote({ event: svcEvent, parentId: parentB.id }, db),
+      ]);
+      expect(await db.socialEventFeedback.count({ where: { socialEventId: svcEvent.id } })).toBe(0);
+      expect(await db.socialSenderMute.count({ where: { childId: child.id, senderKey: svcSenderKey, app: "sms" } })).toBe(0);
+
+      // Part 1b (Codex 8022544813): two DIFFERENT events sharing one service mute —
+      // withdrawing one while another valid vote stands preserves the mute; then two concurrent
+      // withdrawals from different events sharing that mute leave 0 votes and 0 mutes.
+      const svcEvent2 = await db.socialEvent.create({
+        data: {
+          childId: child.id,
+          app: "sms",
+          contact: "TelcoOne",
+          senderIsService: true,
+          severity: "warning",
+          concernTypes: ["cyberbullying"],
+          templateHash: "tpl-svc-db-2",
+          modelVersion: "checkpoint-test",
+          lang: "en",
+          path: "own",
+        },
+      });
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: svcEvent.id, parentId: parentA.id, verdict: "not_concerning" },
+          { socialEventId: svcEvent2.id, parentId: parentB.id, verdict: "not_concerning" },
+        ],
+      });
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: svcSenderKey, kind: "business", app: "sms", templateHash: "" },
+        db,
+      );
+      // Single withdrawal while Parent B's vote on svcEvent2 still stands -> mute stays.
+      await withdrawFeedbackVote({ event: svcEvent, parentId: parentA.id }, db);
+      expect(await db.socialSenderMute.count({ where: { childId: child.id, senderKey: svcSenderKey, app: "sms" } })).toBe(1);
+      // Re-add Parent A on svcEvent, then withdraw both parents CONCURRENTLY across the two distinct events -> 0 votes, 0 mutes.
+      await db.socialEventFeedback.create({
+        data: { socialEventId: svcEvent.id, parentId: parentA.id, verdict: "not_concerning" },
+      });
+      await Promise.all([
+        withdrawFeedbackVote({ event: svcEvent, parentId: parentA.id }, db),
+        withdrawFeedbackVote({ event: svcEvent2, parentId: parentB.id }, db),
+      ]);
+      expect(
+        await db.socialEventFeedback.count({ where: { socialEventId: { in: [svcEvent.id, svcEvent2.id] } } }),
+      ).toBe(0);
+      expect(await db.socialSenderMute.count({ where: { childId: child.id, senderKey: svcSenderKey, app: "sms" } })).toBe(0);
+
+      // Part 2: Another parent's "concerning" vote does NOT keep a service mute standing.
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: svcEvent.id, parentId: parentA.id, verdict: "concerning" },
+          { socialEventId: svcEvent.id, parentId: parentB.id, verdict: "not_concerning" },
+        ],
+      });
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: svcSenderKey, kind: "business", app: "sms", templateHash: "" },
+        db,
+      );
+      await withdrawFeedbackVote({ event: svcEvent, parentId: parentB.id }, db);
+      expect(await db.socialSenderMute.count({ where: { childId: child.id, senderKey: svcSenderKey, app: "sms" } })).toBe(0);
+
+      // Part 3: Private SMS template A renewed by Parent B while Parent A holds an 8-day-old vote on template A
+      // AND a fresh vote on template B. Withdrawing Parent B removes template A's mute and keeps template B's mute.
+      const now = new Date();
+      const eightDaysAgo = new Date(now.getTime() - 8 * 24 * 60 * 60_000);
+      const privEventA = await db.socialEvent.create({
+        data: {
+          childId: child.id,
+          app: "sms",
+          contact: "MOBILECO",
+          senderIsService: false,
+          severity: "warning",
+          concernTypes: ["hate_speech"],
+          templateHash: "tpl-priv-a",
+          modelVersion: "checkpoint-test",
+          lang: "en",
+          path: "own",
+        },
+      });
+      const privEventB = await db.socialEvent.create({
+        data: {
+          childId: child.id,
+          app: "sms",
+          contact: "MOBILECO",
+          senderIsService: false,
+          severity: "warning",
+          concernTypes: ["hate_speech"],
+          templateHash: "tpl-priv-b",
+          modelVersion: "checkpoint-test",
+          lang: "en",
+          path: "own",
+        },
+      });
+      const privSenderKey = socialContactKey(child.id, "MOBILECO");
+      await db.socialEventFeedback.createMany({
+        data: [
+          { socialEventId: privEventA.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: eightDaysAgo, lastChangedAt: eightDaysAgo },
+          { socialEventId: privEventA.id, parentId: parentB.id, verdict: "not_concerning", firstVotedAt: now, lastChangedAt: now },
+          { socialEventId: privEventB.id, parentId: parentA.id, verdict: "not_concerning", firstVotedAt: now, lastChangedAt: now },
+        ],
+      });
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-priv-a", now },
+        db,
+      );
+      await applyVoteMute(
+        { familyId: family.id, childId: child.id, senderKey: privSenderKey, kind: "person", app: "sms", templateHash: "tpl-priv-b", now },
+        db,
+      );
+      await withdrawFeedbackVote({ event: privEventA, parentId: parentB.id, now }, db);
+      const remainingMutes = await db.socialSenderMute.findMany({
+        where: { childId: child.id, senderKey: privSenderKey, app: "sms" },
+        select: { kind: true, templateHash: true },
+      });
+      expect(remainingMutes).toEqual([{ kind: "person", templateHash: "tpl-priv-b" }]);
+    } finally {
+      await db.socialSenderMute.deleteMany({ where: { childId: child.id } });
+      await db.child.deleteMany({ where: { id: child.id } });
+      await db.parent.deleteMany({ where: { id: { in: [parentA.id, parentB.id] } } });
+      await db.family.deleteMany({ where: { id: family.id } });
+    }
+  });
 });

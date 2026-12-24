@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { normalizeSocialDirection, recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
-import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
+import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes, withdrawFeedbackVote } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
@@ -994,32 +994,23 @@ export async function socialRoutes(app: FastifyInstance) {
       app?: string;
       contact?: string;
       contactUncertain?: boolean;
+      senderIsService?: boolean | null;
+      templateHash?: string;
+      concernTypes?: string[];
+      severity?: string;
       child?: { id?: string } | null;
     } }).socialEvent;
-    let deletedNotConcerning = false;
-    let remainingNotConcerning = 0;
-    await prisma.$transaction(async (tx) => {
-      if (!(await lockTrainingParent(parentId, tx))) throw new Error("parent_not_found");
-      const ownExisting = typeof tx.socialEventFeedback.findUnique === "function"
-        ? await tx.socialEventFeedback.findUnique({
-            where: { socialEventId_parentId: { socialEventId: event.id, parentId } },
-            select: { verdict: true },
-          })
-        : null;
-      deletedNotConcerning = ownExisting?.verdict === "not_concerning";
-      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
-      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
-      if (deletedNotConcerning && typeof tx.socialEventFeedback.count === "function") {
-        remainingNotConcerning = await tx.socialEventFeedback.count({
-          where: { socialEventId: event.id, verdict: "not_concerning" },
-        });
-      }
-    });
-    const childId = event.childId ?? event.child?.id;
-    if (deletedNotConcerning && remainingNotConcerning === 0 && childId && event.contact) {
-      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
-      await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
-    }
+    await withdrawFeedbackVote(
+      {
+        event: { ...event, childId: event.childId ?? event.child?.id },
+        parentId,
+      },
+      prisma,
+      {
+        lockParent: lockTrainingParent,
+        deleteTraining: deleteTrainingFeedbackForVote,
+      },
+    );
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
