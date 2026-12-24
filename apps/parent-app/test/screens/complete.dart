@@ -48,7 +48,12 @@ void main() {
           if (opener.allMatches(file.readAsStringSync()).length case final count when count > 0)
             file.path.replaceFirst('lib/', ''): count,
     };
-    expect(found, _dialogsAndSheets,
+    final changed = [
+      for (final file in {...found.keys, ..._dialogsAndSheets.keys})
+        if (found[file] != _dialogsAndSheets[file])
+          '$file opens ${found[file] ?? 0}, known here: ${_dialogsAndSheets[file] ?? 0}',
+    ];
+    expect(changed, isEmpty,
         reason: 'Add a picture of the new dialog or sheet to screen_catalog.dart, then correct the number here.');
   });
 
