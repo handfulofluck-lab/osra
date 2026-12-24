@@ -351,6 +351,10 @@ Windows service does in D4.
    shows `expired_manifest` for the Macs (U5).
 5. Nothing else starts an update: no command from the server, no request from the menu, no file on the Mac.
 
+**On Windows (#626)** the version is `major.minor.<build>` and the build never starts again, not even with a new minor
+version (`0.2.57`, then `0.3.58`), because Windows Installer compares only these three numbers and the manifest only the
+build.
+
 ### U2: One file is checked and installed
 
 1. The daemon downloads into a folder that only root can open (`0700`, owner root). The checks run on that file, in
