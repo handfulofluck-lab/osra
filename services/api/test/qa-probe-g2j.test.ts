@@ -7,7 +7,7 @@ const ok = (...ids: string[]): List => ({ status: 200, devices: ids.map((id) => 
 const failed: List = { status: 500, devices: [] };
 
 /** Gives the lists in order (the last one stays) on a clock that only `sleep` and `readMs` move. */
-async function run(lists: List[], readMs = 0, winner: string | undefined = "winner") {
+async function run(lists: List[], readMs = 0, winner: string | undefined = "winner", lateMs = (_time: number) => 0) {
   let time = 0;
   let reads = 0;
   const result = await onlyTheWinnerIsListed(
@@ -16,7 +16,7 @@ async function run(lists: List[], readMs = 0, winner: string | undefined = "winn
       return lists[Math.min(reads++, lists.length - 1)];
     },
     winner,
-    { now: () => time, sleep: async (ms: number) => void (time += ms) },
+    { now: () => time, sleep: async (ms: number) => void (time += ms + lateMs(time)) },
   );
   return { ok: result.ok, reads, time };
 }
@@ -57,5 +57,16 @@ describe("G2j: only the winner of the pairing race is listed", () => {
     expect(passed).toBe(false);
     expect(reads).toBe(3);
     expect(time).toBeLessThanOrEqual(5_000 + 1_500);
+  });
+
+  // Mutant: look at the clock only before the sleep.
+  it("starts no search read when the timer wakes after 5 s (last reads would be 4800, 5201, 5401)", async () => {
+    const late = (time: number) => (time === 4_800 ? 201 : 0);
+    expect(await run([...empty(25), ok("winner")], 0, "winner", late)).toEqual({ ok: false, reads: 25, time: 5_201 });
+  });
+
+  it("may confirm after 5 s a winner that was found in time", async () => {
+    const late = (time: number) => (time === 5_000 ? 201 : 0);
+    expect(await run([...empty(25), ok("winner")], 0, "winner", late)).toEqual({ ok: true, reads: 27, time: 5_401 });
   });
 });
