@@ -2672,11 +2672,11 @@ class AccessibilityMonitorService : AccessibilityService() {
         enforceVisibleBlocks(snapshot, snapshot.activePackage)
     }
 
-    /** The screen is on again. What was open before, such as SOS, gets a moment to be in front first. */
+    /** The screen is on again. An SOS that was just sent gets a moment to be in front first; anything else gets none. */
     private fun lookAgainAfterDark() {
         if (!lookWhenUnlocked) return
         main.removeCallbacks(sosHoldOver)
-        main.postDelayed(sosHoldOver, AFTER_DARK_MS)
+        main.postDelayed(sosHoldOver, if (SosActivity.isCounting) AFTER_DARK_MS else 0L)
     }
 
     private fun isDarkOrLocked(): Boolean =
