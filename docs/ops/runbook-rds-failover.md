@@ -36,7 +36,10 @@ every failover or reboot.
 
    With #1503 live, each affected task also logs `Prisma connection pool: replacement started` during the
    failover and `Prisma connection pool: replaced` a few seconds after the database is back. A task with the
-   first line and not the second still can't reach the database.
+   first line and not the second still can't reach the database. `replacement failed` with
+   `failure: too_many_open_clients` means the task stopped trying: it already holds as many unanswered connections as
+   it may. The readiness check then replaces it. The same happens when a second failover comes before the system has
+   given up the dead sockets of the first, because a task never holds more than two pools.
 3. **If the API has not recovered 3 minutes after the database is available, force a new deployment:**
 
    ```

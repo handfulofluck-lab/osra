@@ -80,7 +80,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
             const tries = await replacement;
             req.log.warn({ reason, tries }, "Prisma connection pool: replaced");
           })
-          .catch((err) => req.log.error({ err, reason }, "Prisma connection pool: replacement failed"));
+          // A fixed word, not the error: a driver's message can name the host or carry parts of a query.
+          .catch((err: { code?: unknown } | null) => {
+            const failure = err?.code === "TOO_MANY_OPEN_CLIENTS" ? "too_many_open_clients" : "unexpected";
+            req.log.error({ reason, failure }, "Prisma connection pool: replacement failed");
+          });
       }
       return reply.code(503).send({ error: "temporarily_unavailable" });
     }

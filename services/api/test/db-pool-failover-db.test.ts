@@ -26,14 +26,14 @@ const POOL = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Relay {
-  private links = new Set<{ silent: boolean }>();
+  private links = new Set<{ silent: boolean; drop: () => void }>();
   private sockets = new Set<net.Socket>();
   private newConnections: "relay" | "silent" | "refuse" = "relay";
   private server = net.createServer((client) => {
     client.on("error", () => undefined);
     this.sockets.add(client);
     if (this.newConnections === "refuse") { client.destroy(); return; }
-    const link = { silent: this.newConnections === "silent" };
+    const link = { silent: this.newConnections === "silent", drop: () => { client.destroy(); } };
     this.links.add(link);
     if (link.silent) return;
     const upstream = net.connect(Number(target!.port || 5432), target!.hostname);
@@ -52,6 +52,8 @@ class Relay {
     for (const link of this.links) link.silent = true;
   }
   restore(): void { this.newConnections = "relay"; }
+  /** What the system does in the end with a socket that nobody answers. */
+  dropSilent(): void { for (const link of this.links) if (link.silent) link.drop(); }
   /** Really closes every socket, so that no client is left waiting when the test worker ends. */
   stop(): void { this.server.close(); for (const s of this.sockets) s.destroy(); }
 }
@@ -93,17 +95,21 @@ describeDatabase("a new pool after the database went away (#1503)", () => {
   it("a pool whose sockets all went silent stays stuck by itself, and a replacement answers at once", async () => {
     expect(await answers(2_000)).toBe("answer");
     await cutWithWorkInProgress("silent");
-    const replacement = db.replacePrismaPool({ probeTimeoutMs: 500, probePauseMs: 100, retireAfterMs: 300 });
+    const replacement = db.replacePrismaPool({ probeTimeoutMs: 1_500, probePauseMs: 100, retireAfterMs: 300 });
     expect(replacement).not.toBeNull();
     expect(db.replacePrismaPool()).toBeNull(); // one at a time
-    await sleep(800);
+    await sleep(1_500);
     // While the database is away, requests still get their error instead of hanging.
     expect(await answers(3_000)).toBe("P2024");
     relay.restore();
     expect(await replacement).toBeGreaterThan(1);
     expect(await answers(1_000)).toBe("answer");
     expect(await Promise.all(Array.from({ length: POOL * 2 }, () => answers(1_000)))).toEqual(Array(POOL * 2).fill("answer"));
-    await sleep(400); // the old pool counts as closed, so the next test may replace again
+    // The old pool still waits for its silent sockets. It counts until they are gone, however long that takes.
+    await sleep(1_000);
+    expect(db.replacePrismaPool()).toBeNull();
+    relay.dropSilent();
+    await sleep(500); // closed now, so the next test may replace again
   }, 15_000);
 
   it("a transaction still running on the old pool finishes and commits after the switch", async () => {

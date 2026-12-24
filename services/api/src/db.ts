@@ -59,14 +59,27 @@ async function reaches(client: PrismaClient, timeoutMs: number): Promise<"yes" |
   }
 }
 
-/** Never awaited by a caller: `$disconnect()` waits for sockets that may never answer. */
-function closeInBackground(client: PrismaClient): void {
-  void Promise.resolve().then(() => client.$disconnect()).catch(() => undefined);
+/**
+ * Never awaited by a request: `$disconnect()` waits for sockets that may never answer. `closed` runs when it is really
+ * done, which with a silent socket is only when the system gives that socket up.
+ */
+function closeInBackground(client: PrismaClient, closed: () => void): void {
+  void Promise.resolve().then(() => client.$disconnect()).catch(() => undefined).then(closed);
+}
+
+/** Tries that connected and then got no answer. Each holds one connection until it is closed. */
+const MAX_SILENT_TRIES_OPEN = 2;
+
+/** The replacement stopped: this process already holds as many unanswered clients as it may. */
+export class PoolReplacementGaveUp extends Error {
+  readonly code = "TOO_MANY_OPEN_CLIENTS";
 }
 
 export interface ReplaceOptions { probeTimeoutMs?: number; probePauseMs?: number; retireAfterMs?: number }
 let replacing: Promise<number> | null = null;
+/** The pool before the current one is not closed yet. */
 let retiring = false;
+let silentTriesOpen = 0;
 
 /**
  * #1503: give the process a new connection pool after the database went away, as in an RDS failover.
@@ -77,11 +90,15 @@ let retiring = false;
  * reaches the database, switch to it, and close the old one later in the background. Until the switch nothing
  * changes for requests, and a transaction still running on the old client can finish.
  *
- * Returns null when a replacement is already under way or the previous pool is not closed yet, so a process never has
- * more than two pools open. Otherwise the number of tries it took.
+ * A process never holds more than two pools, plus `MAX_SILENT_TRIES_OPEN` single connections of tries that got no
+ * answer. A client counts until its close has finished, not until it was asked to close. So this returns null while a
+ * replacement is under way, while the previous pool is still closing, or while too many tries are; and a replacement
+ * that reaches the limit rejects with `PoolReplacementGaveUp`. From there the readiness check takes over and has the
+ * whole task replaced, as it also does when a second failover comes while sockets of the first are still open.
+ * Otherwise the result is the number of tries it took.
  */
 export function replacePrismaPool(opts: ReplaceOptions = {}): Promise<number> | null {
-  if (replacing || retiring) return null;
+  if (replacing || retiring || silentTriesOpen >= MAX_SILENT_TRIES_OPEN) return null;
   replacing = (async () => {
     let next = createClient();
     for (let tries = 1; ; tries++) {
@@ -92,13 +109,15 @@ export function replacePrismaPool(opts: ReplaceOptions = {}): Promise<number> | 
         current = next;
         recordDbSuccess();
         retiring = true;
-        setTimeout(() => { retiring = false; closeInBackground(old); }, opts.retireAfterMs ?? RETIRE_AFTER_MS).unref();
+        setTimeout(() => closeInBackground(old, () => { retiring = false; }), opts.retireAfterMs ?? RETIRE_AFTER_MS).unref();
         return tries;
       }
       // The same client tries again after an error: a client costs over 1 MB that is not given back, too much for one
       // per try in a long outage. Only one that got no answer at all may hold a dead socket and is given up.
       if (answer === "silent") {
-        closeInBackground(next);
+        silentTriesOpen++;
+        closeInBackground(next, () => { silentTriesOpen--; });
+        if (silentTriesOpen >= MAX_SILENT_TRIES_OPEN) throw new PoolReplacementGaveUp("no answer from the database");
         next = createClient();
       }
       await new Promise((r) => { setTimeout(r, opts.probePauseMs ?? PROBE_PAUSE_MS).unref(); });

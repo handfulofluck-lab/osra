@@ -120,7 +120,7 @@ describe("a pool stuck on timeouts after a failover is replaced (#1503, 3 Dec 20
 
 describe("replacement log lines and trigger scope (#1509 Codex review)", () => {
   async function logsFor(err: Error, times: number) {
-    const lines: Array<{ level: number; msg: string; reason?: string }> = [];
+    const lines: Array<Record<string, unknown> & { msg: string }> = [];
     const stream = { write: (l: string) => { lines.push(JSON.parse(l)); } };
     const app = Fastify({ logger: { level: "info", stream } });
     registerErrorHandler(app);
@@ -129,7 +129,7 @@ describe("replacement log lines and trigger scope (#1509 Codex review)", () => {
     for (let i = 0; i < times; i++) statuses.push((await app.inject({ method: "GET", url: "/x" })).statusCode);
     await new Promise((r) => setTimeout(r, 30));
     await app.close();
-    return { statuses, msgs: lines.map((l) => l.msg) };
+    return { statuses, lines, msgs: lines.map((l) => l.msg) };
   }
 
   it("logs start and end once, and the tries it took", async () => {
@@ -154,6 +154,24 @@ describe("replacement log lines and trigger scope (#1509 Codex review)", () => {
     expect(statuses).toEqual([503]);
     expect(msgs).toContain("Prisma connection pool: replacement failed");
     expect(msgs).not.toContain("Prisma connection pool: replaced");
+  });
+
+  // Codex on #2171. Mutant: pass `err` to the logger again.
+  it("the failure line carries a fixed word and nothing of the error", async () => {
+    for (const [err, failure] of [
+      [new Error("Can't reach database server at db.internal.example:5432"), "unexpected"],
+      [Object.assign(new Error("db.internal.example"), { code: "P1001", meta: { query: "SELECT secret" } }), "unexpected"],
+      [Object.assign(new Error("db.internal.example"), { code: "TOO_MANY_OPEN_CLIENTS" }), "too_many_open_clients"],
+    ] as const) {
+      pool.busy = false;
+      pool.outcome = async () => { throw err; };
+      const { lines } = await logsFor(known("P1017"), 1);
+      const [line, ...more] = lines.filter((l) => l.msg === "Prisma connection pool: replacement failed");
+      expect(more).toEqual([]);
+      const { level, time: _time, pid: _pid, hostname: _hostname, reqId: _reqId, ...rest } = line!;
+      expect(level).toBe(50);
+      expect(rest).toEqual({ reason: "broken_connection", failure, msg: "Prisma connection pool: replacement failed" });
+    }
   });
 
   it("operation timeouts (P1008) answer 503 but never count toward the stuck pool", async () => {
