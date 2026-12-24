@@ -9,7 +9,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -2043,7 +2046,7 @@ class PairingActivity : ComponentActivity() {
                 val initialCopy = buildChildHomeCopy()
                 childHomeCopyState.value = initialCopy
                 startChildHomeRefresh()
-                replaceWithCompose {
+                replaceWithCompose(tabBar = true) {
                     com.familyshield.agent.ui.home.ChildHomeScreen(
                         copy = childHomeCopyState.value ?: initialCopy,
                         onCallParent = ::openParentDialer,
@@ -2899,26 +2902,36 @@ class PairingActivity : ComponentActivity() {
 
     /**
      * The bars take the colour of the page, with icons that can be read on it. Up to Android 14 they had colours of
-     * their own, grey and black (UI/UX Bureau, #1992). From Android 15 they are see-through and show [root].
+     * their own, grey and black (UI/UX Bureau, #1992). From Android 15 they are see-through and show [root], which
+     * is padded by their height. [bottom] differs from [color] only on child home, where it continues the tab bar.
      */
     @Suppress("DEPRECATION")
-    private fun paintBars(color: Int, light: Boolean) {
-        root.setBackgroundColor(color)
+    private fun paintBars(color: Int, light: Boolean, bottom: Int = color) {
+        root.background = object : ColorDrawable(color) {
+            private val strip = Paint().apply { this.color = bottom }
+
+            override fun draw(canvas: Canvas) {
+                super.draw(canvas)
+                val b = bounds
+                canvas.drawRect(b.left.toFloat(), (b.bottom - root.paddingBottom).toFloat(), b.right.toFloat(), b.bottom.toFloat(), strip)
+            }
+        }
         window.statusBarColor = color
-        window.navigationBarColor = color
+        window.navigationBarColor = bottom
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = light
         controller.isAppearanceLightNavigationBars = light
     }
 
-    private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun replaceWithCompose(tabBar: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
         accessibilityBindObserver.stop()
         repairButtonView = null
         repairErrorView = null
         root.setPadding(0, 0, 0, 0)
         root.removeAllViews()
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        paintBars(OsraTheme.paletteFor(dark).page.toArgb(), light = !dark)
+        val palette = OsraTheme.paletteFor(dark)
+        paintBars(palette.page.toArgb(), light = !dark, bottom = (if (tabBar) palette.card else palette.page).toArgb())
         root.addView(
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
