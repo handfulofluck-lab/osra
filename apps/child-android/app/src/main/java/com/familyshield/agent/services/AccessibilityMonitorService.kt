@@ -512,7 +512,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                     // LockActivity appears immediately even when the revealed window is Child Home or emits no new event.
                     onUserPresentLockCheck()
                     lookAgainAfterDark()
-                    evaluateLocationOffState(launchIfOff = true)
+                    evaluateLocationOffState(launchIfOff = !waitsForSosAfterDark())
                     scheduleBedtimeBoundaryTick()
                     ChildUpdateSchedule.resumePending(applicationContext)
                 }
@@ -2622,6 +2622,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val mode = effectiveLockMode()
         if (!LockEnforcementPolicy.isLockingMode(mode)) return
         if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        if (waitsForSosAfterDark()) return
         lockRetryBudget.reset()
         lastReraiseMs = 0L
         val snapshot = windowSnapshot()
@@ -2661,7 +2662,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun lookAgain() {
         lookWhenUnlocked = isDarkOrLocked()
-        if (lookWhenUnlocked) return
+        if (lookWhenUnlocked || waitsForSosAfterDark()) return
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         onUserPresentLockCheck()
@@ -2672,11 +2673,24 @@ class AccessibilityMonitorService : AccessibilityService() {
         enforceVisibleBlocks(snapshot, snapshot.activePackage)
     }
 
-    /** The screen is on again. An SOS that was just sent gets a moment to be in front first; anything else gets none. */
+    /**
+     * Android tells us that the phone is unlocked a moment before the screen that was in front is back. If that is SOS,
+     * the child must see it again and not Lock, so we look again when its time is over.
+     */
+    private fun waitsForSosAfterDark(): Boolean {
+        if (isDarkOrLocked()) return false
+        val remainingMs = SosActivity.comesBackWithinMs()
+        if (remainingMs == 0L) return false
+        main.removeCallbacks(sosHoldOver)
+        main.postDelayed(sosHoldOver, remainingMs)
+        return true
+    }
+
+    /** The screen is on again. */
     private fun lookAgainAfterDark() {
         if (!lookWhenUnlocked) return
         main.removeCallbacks(sosHoldOver)
-        main.postDelayed(sosHoldOver, if (SosActivity.isCounting) AFTER_DARK_MS else 0L)
+        main.post(sosHoldOver)
     }
 
     private fun isDarkOrLocked(): Boolean =
@@ -2860,7 +2874,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     companion object {
         private const val SOS_RECHECK_MS = 500L
         private const val DIALER_CHECK_MS = 250L
-        private const val AFTER_DARK_MS = 1_000L
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */

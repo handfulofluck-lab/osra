@@ -174,6 +174,7 @@ class SosActivity : ComponentActivity() {
             markedVisible = false
             onStoppedVisible()
         }
+        if (!isFinishing && getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) opening.leftInTheDark()
     }
 
     override fun onDestroy() {
@@ -375,6 +376,10 @@ class SosActivity : ComponentActivity() {
 
         internal fun nextOpening(busy: Boolean): SosOpening.Next =
             opening.next(SystemClock.elapsedRealtime(), visible = isShowing, busy = busy)
+
+        /** The phone was just switched on: how long SOS, in front when it went dark, still has to be there again. */
+        internal fun comesBackWithinMs(): Long =
+            if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
 
         internal fun noteCounting() {
             opening.counting(SystemClock.elapsedRealtime())
