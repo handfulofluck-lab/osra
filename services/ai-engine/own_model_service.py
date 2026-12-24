@@ -147,6 +147,80 @@ _ARABIZI_SUPPORTING_WORD_RE = re.compile(
 _LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
 
 
+# #1981: ordinary grammar words, counted, so that a message with none of the few words above still reaches its own
+# language. They only choose the route; they never raise an alert. No names, topics or slurs: those would tie a language
+# to a subject. A weak word also occurs in other languages (French "tu" in Spanish, Turkish "da" in German), so weak
+# words need company.
+def _words(text: str) -> re.Pattern[str]:
+    longest_first = sorted(text.split(), key=len, reverse=True)
+    return re.compile(r"(?<![^\W_])(?:" + "|".join(longest_first).replace("'", "['’]") + r")(?![^\W_])", re.IGNORECASE)
+
+
+# Indonesian only, chat spellings included.
+_INDONESIAN_WORDS = _words(
+    "aja bahwa banget bgt bilang bisa cuma dgn doang dong elo emang engga enggak ga gak gimana gini gitu gue gw "
+    "jgn kalian kalo karena kayak kayanya kenapa ketemu kok krn loh lu mending ngapain ngga nggak nih pengen saat "
+    "sdh setelah sih tdk temen tetapi tidak udah udh utk yg "
+)
+# Malay only.
+_MALAY_WORDS = _words(
+    "awak awek boleh cakap camni camtu cikgu dah diorang dorang hendak ialah janganlah jom kenape kerana kitorang "
+    "korang macam mcm nak ni pasal sahaja saje selepas seorang takda takde tengok teruk xde "
+)
+# Shared by Indonesian and Malay: they show the pair, not which of the two.
+_MALAYIC_WORDS = _words(
+    "ada adalah akan aku anak antara apa atau bagi banyak bodoh buat bukan dalam dan dari datang dekat dengan di "
+    "dia gila hanya hari harus hingga ini itu jadi jalan jangan juga kalau kami kamu kau kawan ke kembali kepada "
+    "kita lagi lain lebih makin malam mana masih mau menjadi mereka oleh orang pada paling pergi punya rumah sama "
+    "sampai sangat saya sebab sebagai sekarang semua sendiri seperti siapa sudah tahun tak tanpa tapi telah "
+    "tempat terhadap terus untuk yang "
+)
+_FRENCH_WORDS = _words(
+    "aussi avec avoir beaucoup bonjour c'est cette ceux chez d'un d'une dans elle etre faire fait faut ils j'ai "
+    "jamais l'on leur leurs mais merci meuf n'ai n'est nous oui parce pas pour pourquoi putain qu'elle qu'il "
+    "qu'on quand quoi rien s'est salut sont suis t'as t'es toujours tous toutes vous vraiment y'a être "
+)
+_FRENCH_WEAK_WORDS = _words(
+    "au aux bien ce ces comme contre cul de des du en est et il je le les ma mec mes moi mon ne on ou par plus "
+    "qui ses sur ta tes toi ton tout trop tu une va "
+)
+# With and without Turkish letters, because chats often drop them.
+_TURKISH_WORDS = _words(
+    "amk amq aq aynen bana bence beni benim bir boyle bugun bugün böyle cok degil degilsin değil diye diyen evet "
+    "gerizekali gibi guzel gün güzel hangi hayir hayır icin için kimse merhaba misin mq musun mısın nasil nasıl "
+    "neden niye niçin olacak oldu olmaz olsun olur oyle peki sadece sen seni senin siktir simdi sonra tesekkur "
+    "teşekkür ulan veya yok zaten çok öyle şey şimdi "
+)
+_TURKISH_WEAK_WORDS = _words(
+    "abi ama ben bi bile biz bu da daha de hem her ile kadar ki lan mi mu mü mı ne sana siz var ya "
+)
+
+
+def _different(pattern: re.Pattern[str], text: str) -> int:
+    return len({match.lower() for match in pattern.findall(text)})
+
+
+def _by_grammar_words(text: str) -> str | None:
+    """`fr`, `id`, `ms` or `tr` when their grammar words clearly outnumber the English ones, `"id/ms"` when the text is
+    one of the two and nothing says which, else None."""
+    only_id, only_ms, shared = (_different(p, text) for p in (_INDONESIAN_WORDS, _MALAY_WORDS, _MALAYIC_WORDS))
+    french, french_weak = _different(_FRENCH_WORDS, text), _different(_FRENCH_WEAK_WORDS, text)
+    french += bool(_FRENCH_DIACRITIC_RE.search(text))
+    turkish, turkish_weak = _different(_TURKISH_WORDS, text), _different(_TURKISH_WEAK_WORDS, text)
+    scores = {
+        "id/ms": 2 * (only_id + only_ms) + shared if only_id + only_ms or shared >= 2 else 0,
+        "fr": 2 * french + french_weak if french or french_weak >= 3 else 0,
+        "tr": 2 * turkish + turkish_weak if turkish or turkish_weak >= 3 else 0,
+    }
+    best = max(scores.values())
+    if best <= 2 * _different(_ENGLISH_WORD_RE, text) or list(scores.values()).count(best) > 1:
+        return None
+    lang = max(scores, key=scores.__getitem__)
+    if lang != "id/ms" or only_id == only_ms:
+        return lang
+    return "id" if only_id > only_ms else "ms"
+
+
 def _looks_like_arabizi(text: str) -> bool:
     strong = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
     strong |= {m.lower() for m in _ARABIZI_STRONG_WORD_RE.findall(text)}
@@ -367,7 +441,14 @@ def detect_language(text: str) -> str | None:
         if _URDU_ONLY_RE.search(text):
             return "ur"
         return "ar"
-    if _TURKISH_DIACRITIC_RE.search(text) or _TURKISH_WORD_RE.search(text):
+    if _TURKISH_DIACRITIC_RE.search(text):
+        return "tr"
+    counted = _by_grammar_words(text)
+    if counted == "id/ms":
+        return None  # osra-security#72: never guess between the two; `score` takes the strictest Latin cut-offs
+    if counted is not None:
+        return counted
+    if _TURKISH_WORD_RE.search(text):
         return "tr"
     if _FRENCH_DIACRITIC_RE.search(text) or _FRENCH_WORD_RE.search(text):
         return "fr"
