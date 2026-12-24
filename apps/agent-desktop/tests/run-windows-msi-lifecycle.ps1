@@ -193,6 +193,35 @@ function Assert-ServiceRecovery {
     Assert-Ok "SCM reports reset 86400 and exactly restarts at 15000, 60000, 300000 ms (sc qfailure)" $qOk
 }
 
+function Stop-ServiceHardAndWaitForNewProcess {
+    param([int]$MinSeconds, [int]$MaxSeconds, [string]$Label)
+    $before = Get-OsraService
+    if ($null -eq $before -or $before.ProcessId -le 0) {
+        throw "FAILED: ${Label} - service or PID missing before the hard stop"
+    }
+    $oldPid = [int]$before.ProcessId
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    & taskkill.exe /F /PID $oldPid | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "FAILED: ${Label} - taskkill /F /PID $oldPid exited $LASTEXITCODE" }
+    $deadline = (Get-Date).AddSeconds($MaxSeconds + 10)
+    $restarted = $null
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        $now = Get-OsraService
+        if ($null -ne $now -and $now.State -eq 'Running' -and [int]$now.ProcessId -gt 0 -and [int]$now.ProcessId -ne $oldPid) {
+            $restarted = $now
+            break
+        }
+    }
+    $stopwatch.Stop()
+    $elapsed = $stopwatch.Elapsed.TotalSeconds
+    if ($null -eq $restarted) {
+        throw "FAILED: ${Label} - service did not come back with a new PID within $($MaxSeconds + 10) s"
+    }
+    Write-Output ("{0}: PID {1} -> {2} after {3:N1} s" -f $Label, $oldPid, [int]$restarted.ProcessId, $elapsed)
+    Assert-Ok "${Label}: new PID and restarted not before $MinSeconds s, no later than $MaxSeconds s ($([math]::Round($elapsed, 1)) s)" ($elapsed -ge $MinSeconds -and $elapsed -le $MaxSeconds)
+}
+
 function Get-MsiVersionFromName {
     param([string]$Path)
     $name = Split-Path -Leaf $Path
@@ -218,6 +247,9 @@ Assert-Ok "service '$serviceName' starts automatically" ($svc.StartMode -eq 'Aut
 Assert-Ok "service '$serviceName' runs as LocalSystem" ($svc.StartName -match '^(LocalSystem|NT AUTHORITY\\SYSTEM)$')
 
 Assert-ServiceRecovery
+# Windows must act on the stored value: end the process the hard way twice and time SCM's restarts.
+Stop-ServiceHardAndWaitForNewProcess -MinSeconds 15 -MaxSeconds 30 -Label 'first crash (15 s restart)'
+Stop-ServiceHardAndWaitForNewProcess -MinSeconds 60 -MaxSeconds 90 -Label 'second crash (60 s restart)'
 
 $expectedPayload = Get-ExpectedPayload -Root $publish
 $installedPayload = Get-InstalledPayload

@@ -16,7 +16,7 @@
     <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — اس ڈیوائس کو جوڑیں</value>
+    <value>OSRA Kids — اس ڈیوائس کو جوڑیں</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>جوڑنے کا کوڈ:</value>
@@ -70,13 +70,13 @@
     <value>ان لاک کریں</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — لاک ہے</value>
+    <value>OSRA Kids — لاک ہے</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>یہ PC والدین نے لاک کر دیا ہے۔ ان لاک کرنے کے لیے والدین سے PIN درج کرنے کو کہیں۔</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — موقوف ہے</value>
+    <value>OSRA Kids — موقوف ہے</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>یہ PC والدین نے موقوف کر دیا ہے۔ اسے دوبارہ شروع کرنے یا PIN درج کرنے کے لیے والدین سے کہیں۔</value>
@@ -91,7 +91,7 @@
     <value>اسکرین ٹائم کی حد مکمل ہو گئی ہے۔ والدین سے PIN درج کرنے کو کہیں۔</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>ٹھیک ہے</value>
@@ -106,6 +106,6 @@
     <value>آپ کے والدین کو SOS بھیجا جا رہا ہے…</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>OSRA کی طرف سے بلاک کیا گیا</value>
+    <value>OSRA Kids کی طرف سے بلاک کیا گیا</value>
   </data>
 </root>
