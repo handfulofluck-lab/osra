@@ -23,4 +23,4 @@
 "block_window_bedtime" = "سونے کا وقت";
 /* For the whole computer (Neon, 25 December 2026). */
 "bedtime_title" = "سونے کا وقت ہو گیا ہے";
-"bedtime_body" = "یہ کمپیوٹر %@ پر دوبارہ کھلے گا۔";
+"bedtime_body" = "یہ کمپیوٹر \U2066%@\U2069 پر دوبارہ کھلے گا۔";
