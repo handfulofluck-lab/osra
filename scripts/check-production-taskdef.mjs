@@ -140,6 +140,9 @@ const OPTIONAL = {
   APNS_DEVICE_BUNDLE_ID: null,
   // ADR-0033: the scorer is a private service in the same VPC. A public address would send a child's text out.
   AI_ENGINE_URL: (v) => (/^http:\/\/[a-z0-9.-]+\.(internal|local)(:\d+)?(\/.*)?$/i.test(v) ? null : 'must be the private service address inside the VPC (ADR-0033), not a public host'),
+  // ADR-0077 D2: the serving configurations whose answers the API accepts. Two at most: a rolling update
+  // accepts the previous and the next release, never an open list.
+  OSRA_AI_ACCEPTED_CONFIG_SHA256: (v) => (/^[0-9a-f]{64}(,[0-9a-f]{64})?$/.test(v) ? null : 'one or two serving configuration SHA-256 digests, separated by a comma (ADR-0077)'),
   INTERNAL_SERVICE_CALLERS: null,
   JOBS_ENABLED: null,
   DIGEST_HOUR: null,
@@ -327,6 +330,10 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     if (!env.has(name) || !rule) continue;
     const reason = rule(env.get(name));
     if (reason) findings.push(`${name}: ${reason}`);
+  }
+  // ADR-0077: without the accepted identities the API would take any answer from that address as a model's.
+  if (env.has('AI_ENGINE_URL') !== env.has('OSRA_AI_ACCEPTED_CONFIG_SHA256')) {
+    findings.push('AI_ENGINE_URL and OSRA_AI_ACCEPTED_CONFIG_SHA256: set both or neither (ADR-0077)');
   }
   // #1645 threat model row 8: when AWS WhatsApp is enabled, require an explicit EU AWS_WHATSAPP_REGION
   // rather than relying on AWS_SMS_REGION / AWS_REGION fallback.
@@ -664,7 +671,9 @@ function selftest() {
     ['internet retry advertisement malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_ADVERTISE', 'true'), 'INTERNET_CONDITIONAL_RETRY_ADVERTISE: must be "0" or "1"'],
     ['internet retry reject-all malformed', (t) => setEnv(t, 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL', 'yes'), 'INTERNET_CONDITIONAL_RETRY_REJECT_ALL: must be "0" or "1"'],
     ['sandbox push', (t) => setEnv(t, 'APNS_ENV', 'sandbox'), 'APNS_ENV: must be "production"'],
-    ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
+    ['scorer without the accepted identity', (t) => setEnv(t, 'AI_ENGINE_URL', 'http://ai.osra.internal:8000'), 'AI_ENGINE_URL and OSRA_AI_ACCEPTED_CONFIG_SHA256: set both'],
+    ['open list of accepted identities', (t) => { setEnv(t, 'AI_ENGINE_URL', 'http://ai.osra.internal:8000'); setEnv(t, 'OSRA_AI_ACCEPTED_CONFIG_SHA256', ['a', 'b', 'c'].map((c) => c.repeat(64)).join(',')); }, 'OSRA_AI_ACCEPTED_CONFIG_SHA256: one or two'],
+    ['public scorer address', (t) => { setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'); setEnv(t, 'OSRA_AI_ACCEPTED_CONFIG_SHA256', 'a'.repeat(64)); }, 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
       .map((name) => [`consented staging setting ${name} forbidden in production`, (t) => setEnv(t, name, '0'), `${name}: not allowed`]),
     ['AI-training opt-in switch even when off', (t) => setEnv(t, 'CONSENT_AI_IMPROVEMENT_VISIBLE', 'false'), 'CONSENT_AI_IMPROVEMENT_VISIBLE: not allowed'],

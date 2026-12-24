@@ -698,6 +698,10 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
