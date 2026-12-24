@@ -442,7 +442,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pauseInternetBody =>
-      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working.';
+      'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.';
 
   @override
   String get internetRetryPause => 'Send pause to all devices again';

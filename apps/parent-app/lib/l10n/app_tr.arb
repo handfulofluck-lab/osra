@@ -122,7 +122,7 @@
   "internetNotConfirmed": "{device} onaylamadı",
   "pauseInternetTitle": "{name} için internet duraklatılsın mı?",
   "resumeInternetTitle": "{name} için internet devam ettirilsin mi?",
-  "pauseInternetBody": "İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder.",
+  "pauseInternetBody": "İnternet gerektiren siteler ve uygulamalar, siz devam ettirene kadar çalışmaz. Telefon ve tabletlerde “Her zaman izinli” listenizdeki uygulamalar çalışmaya devam eder. iPhone ve iPad'de, Telefon dışındaki diğer tüm uygulamalar da kapanır.",
   "internetRetryPause": "Duraklatmayı tüm cihazlara tekrar gönder",
   "internetRetryResume": "Yeniden açmayı tüm cihazlara tekrar gönder",
   "resumeInternetBody": "Kayıtlı uygulama ve site kuralları geçerli kalır.",

@@ -184,7 +184,7 @@
       }
     }
   },
-  "pauseInternetBody": "Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles.",
+  "pauseInternetBody": "Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.",
   "internetRetryPause": "Renvoyer la demande de pause à tous les appareils",
   "internetRetryResume": "Renvoyer la demande de reprise à tous les appareils",
   "resumeInternetBody": "Les règles définies pour les applications et les sites restent en vigueur.",

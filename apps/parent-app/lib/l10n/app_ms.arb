@@ -122,7 +122,7 @@
   "internetNotConfirmed": "{device} tidak mengesahkan",
   "pauseInternetTitle": "Henti sementara internet untuk {name}?",
   "resumeInternetTitle": "Sambung semula internet untuk {name}?",
-  "pauseInternetBody": "Laman web dan apl yang memerlukan internet berhenti berfungsi sehingga anda menyambungnya semula. Pada telefon dan tablet, apl dalam senarai “Sentiasa dibenarkan” terus berfungsi.",
+  "pauseInternetBody": "Laman web dan apl yang memerlukan internet berhenti berfungsi sehingga anda menyambungnya semula. Pada telefon dan tablet, apl dalam senarai “Sentiasa dibenarkan” terus berfungsi. Pada iPhone dan iPad, semua apl lain kecuali Telefon turut ditutup.",
   "internetRetryPause": "Hantar semula permintaan henti sementara ke semua peranti",
   "internetRetryResume": "Hantar semula permintaan sambung semula ke semua peranti",
   "resumeInternetBody": "Peraturan apl dan laman web yang disimpan masih berkuat kuasa.",

@@ -443,7 +443,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get pauseInternetBody =>
-      'Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi.';
+      'Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi. Di iPhone dan iPad, semua aplikasi lain kecuali Telepon juga ditutup.';
 
   @override
   String get internetRetryPause =>

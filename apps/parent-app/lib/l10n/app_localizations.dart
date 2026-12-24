@@ -855,7 +855,7 @@ abstract class AppLocalizations {
   /// No description provided for @pauseInternetBody.
   ///
   /// In en, this message translates to:
-  /// **'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working.'**
+  /// **'Websites and apps that need the internet stop working until you resume. On phones and tablets, apps on your “Always allowed” list keep working. On iPhone and iPad, all other apps except Phone close too.'**
   String get pauseInternetBody;
 
   /// No description provided for @internetRetryPause.

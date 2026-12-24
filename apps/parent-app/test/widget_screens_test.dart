@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:familyshield_parent/api/models.dart' show kRecommendedCategories;
+import 'package:familyshield_parent/api/models.dart' show Child, kRecommendedCategories;
 import 'package:familyshield_parent/app.dart' show FamilyShieldApp, routerProvider;
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
@@ -539,6 +539,39 @@ void main() {
 
       expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
       expect(find.descendant(of: alexCard, matching: find.text('Internet paused')), findsOneWidget);
+    });
+
+    // The question is three sentences. Mutant: drop `scrollable` from the dialog.
+    testWidgets('pause and cancel stay reachable on a small screen with large text, in every language', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final locale in AppLocalizations.supportedLocales) {
+        await tester.pumpWidget(ProviderScope(
+          key: ValueKey(locale),
+          overrides: [apiClientProvider.overrideWithValue(pausedApi(startPaused: false))],
+          child: localizedTestApp(
+            Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => toggleInternetWithConfirm(
+                    context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2016), false),
+                child: const Text('open'),
+              ),
+            ),
+            locale: locale,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final l10n = lookupAppLocalizations(locale);
+        final dialog = find.byType(AlertDialog);
+        expect(find.descendant(of: dialog, matching: find.text(l10n.pause)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(find.descendant(of: dialog, matching: find.text(l10n.cancel)).hitTestable(), findsOneWidget, reason: '$locale');
+        expect(drainExceptions(tester), isEmpty, reason: '$locale');
+      }
     });
 
     testWidgets('cancel on the confirm dialog keeps the pill unchanged and skips the POST', (tester) async {

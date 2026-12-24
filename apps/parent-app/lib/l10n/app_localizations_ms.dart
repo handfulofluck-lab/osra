@@ -445,7 +445,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get pauseInternetBody =>
-      'Laman web dan apl yang memerlukan internet berhenti berfungsi sehingga anda menyambungnya semula. Pada telefon dan tablet, apl dalam senarai “Sentiasa dibenarkan” terus berfungsi.';
+      'Laman web dan apl yang memerlukan internet berhenti berfungsi sehingga anda menyambungnya semula. Pada telefon dan tablet, apl dalam senarai “Sentiasa dibenarkan” terus berfungsi. Pada iPhone dan iPad, semua apl lain kecuali Telefon turut ditutup.';
 
   @override
   String get internetRetryPause =>

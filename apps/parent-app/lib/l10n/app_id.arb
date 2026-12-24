@@ -122,7 +122,7 @@
   "internetNotConfirmed": "{device} tidak mengonfirmasi",
   "pauseInternetTitle": "Jeda internet untuk {name}?",
   "resumeInternetTitle": "Lanjutkan internet untuk {name}?",
-  "pauseInternetBody": "Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi.",
+  "pauseInternetBody": "Situs web dan aplikasi yang memerlukan internet berhenti berfungsi sampai Anda melanjutkannya. Di ponsel dan tablet, aplikasi dalam daftar “Selalu diizinkan” tetap berfungsi. Di iPhone dan iPad, semua aplikasi lain kecuali Telepon juga ditutup.",
   "internetRetryPause": "Kirim ulang permintaan jeda ke semua perangkat",
   "internetRetryResume": "Kirim ulang permintaan lanjutkan ke semua perangkat",
   "resumeInternetBody": "Aturan aplikasi dan situs yang tersimpan tetap berlaku.",
