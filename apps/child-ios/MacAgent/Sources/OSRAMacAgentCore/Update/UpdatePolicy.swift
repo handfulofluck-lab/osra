@@ -33,6 +33,13 @@ struct UpdateMemory: Codable, Equatable {
         newestRelease = manifest.releasedAt
     }
 
+    /// A stored time that lies ahead means that the Mac's date was wrong and is right now. It counts from now, or an
+    /// update could wait for years.
+    mutating func correct(now: Date) {
+        firstSeen = min(firstSeen, now)
+        lastTry = min(lastTry, now)
+    }
+
     mutating func failed(_ problem: UpdateProblem, now: Date) {
         tries += 1
         lastTry = now

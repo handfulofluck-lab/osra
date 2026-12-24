@@ -73,7 +73,8 @@ struct LockView: View {
     let text: MenuText
 
     var body: some View {
-        LockPanel(notice: notice, status: sos.status, wasCancelled: sos.wasCancelled, text: text) { sos.act($0) }
+        LockPanel(notice: notice, status: sos.status, wasCancelled: sos.wasCancelled, canCancel: sos.canCancel,
+                  text: text) { sos.act($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SosPanel.background)
             // The SOS may have been pressed in the menu bar before the screen was covered.
@@ -85,6 +86,7 @@ struct LockPanel: View {
     let notice: ScreenNotice
     let status: SosStatus
     let wasCancelled: Bool
+    var canCancel = false
     let text: MenuText
     let act: (SosModel.Question) -> Void
 
@@ -102,7 +104,7 @@ struct LockPanel: View {
                     .font(.system(size: 22))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            SosPanel(status: status, wasCancelled: wasCancelled, text: text, scale: 1.5, act: act)
+            SosPanel(status: status, wasCancelled: wasCancelled, canCancel: canCancel, text: text, scale: 1.5, act: act)
                 .padding(.top, 24)
         }
         .foregroundStyle(.white)

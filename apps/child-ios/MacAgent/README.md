@@ -146,6 +146,7 @@ the child logs out or the Mac restarts.
 |---|---|
 | Sending SOS in 5… | the five seconds in which Cancel stops it |
 | Sending SOS… | until the first answer, 10 seconds at most |
+| Sending SOS… with Cancel | the daemon doesn't answer yet, for example during an update. The menu asks for 20 seconds, and a menu that starts within two minutes asks again; then "Alert not sent" |
 | Alert sent | only after the server confirmed that it stored the alert |
 | Not sent yet | no answer; the daemon tries for 24 hours (#1507), and at once when the connection returns |
 | Alert not sent | at once when the server refuses, when the Mac has no family or the daemon does not answer; and after 24 hours |
@@ -355,7 +356,8 @@ maintainer.
 | Offer N+1 with the screen unused | it installs within a cycle; still paired; the new version in the next heartbeat; the log says `event=updated` |
 | The same with a site blocked and a video playing | the site stays blocked; write down how long no app was closed, and whether macOS asked anybody about the web filter |
 | Offer it during a Lock, at bedtime, during an SOS | `event=update_waits` with the reason, and nothing changes on the screen |
-| Press SOS at the moment the job starts | it goes out after the restart |
+| Press SOS at the moment the job starts, and once more five seconds later | one alert each time, and never "Alert not sent" |
+| As an administrator, switch Gatekeeper off, then offer N+1 | write down what `spctl` says; `gatekeeper_off` in the log and in the team's lookup, and nothing is installed |
 | Offer a package that is signed by another team, one without a ticket, and one with an old daemon inside | `wrong_signer`, `not_notarised`, `wrong_contents` in the log and in the team's lookup; the file is gone |
 | As a **standard** user, open the updates folder | refused |
 | Switch the Mac off while `installer` works | after the start the daemon runs and is paired; it tries again a day later |

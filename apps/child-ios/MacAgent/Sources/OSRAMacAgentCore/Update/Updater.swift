@@ -23,6 +23,7 @@ public actor Updater {
     static let askEvery: TimeInterval = 6 * 60 * 60
     /// The install that just restarted the daemon gets time to end, and a Mac that just started gets its network.
     static let restAfterStart: TimeInterval = 10 * 60
+    private static let downloadAgainAfter: TimeInterval = 60 * 60
     private static let cycle: TimeInterval = 60
 
     private let environment: Environment
@@ -60,6 +61,11 @@ public actor Updater {
     func look() async {
         guard environment.channel.isOn else { return }
         let now = environment.now()
+        let before = memory
+        memory.correct(now: now)
+        if memory != before { save() }
+        nextQuestion = min(nextQuestion, now.addingTimeInterval(Self.askEvery))
+        nextDownload = min(nextDownload, now.addingTimeInterval(Self.downloadAgainAfter))
         if let installing = memory.installing {
             guard let problem = ended(installing, now: now) else { return }
             environment.folder.removeResult()
@@ -155,7 +161,7 @@ public actor Updater {
         removePackage()
         guard problem == .cutOff else { return fail(problem) }
         // A bad connection says nothing about the package, so it uses up no try.
-        nextDownload = now.addingTimeInterval(60 * 60)
+        nextDownload = now.addingTimeInterval(Self.downloadAgainAfter)
         memory.last = UpdateReport(at: now, result: .failed, problem: problem, build: memory.newestBuild)
         save()
         environment.log("event=update_failed reason=\(problem.rawValue)")

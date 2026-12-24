@@ -89,6 +89,12 @@ final class PackageCheckTests: XCTestCase {
         XCTAssertEqual(problem(), .notNotarised)
     }
 
+    // Mutant: a Mac that judges nothing taken for one that accepts us, or for a package that isn't notarised.
+    func testAMacWithoutGatekeeperTakesNoUpdate() {
+        gate = "OSRA.pkg: accepted\nsource=Notarized Developer ID\noverride=security disabled"
+        XCTAssertEqual(problem(), .gatekeeperOff)
+    }
+
     // Mutant: reading the trailer of a file that was never stapled.
     func testTheTicketIsReadFromTheEndOfTheFile() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

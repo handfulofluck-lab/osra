@@ -23,6 +23,8 @@ struct PackageCheck {
 
         // Gatekeeper's own answer, and the ticket in the file: then the answer doesn't depend on Apple being reachable.
         let gate = run("/usr/sbin/spctl", ["--assess", "--type", "install", "--verbose=2", package.path])
+        // With Gatekeeper switched off macOS accepts everything and judges nothing. That is not the package's fault.
+        guard !gate.output.contains("security disabled") else { return .gatekeeperOff }
         guard gate.status == 0, gate.output.contains("source=Notarized Developer ID"), hasTicket(package)
         else { return .notNotarised }
 

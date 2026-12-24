@@ -15,6 +15,7 @@ enum UpdateProblem: String, Codable, CaseIterable, Error {
     case noTeam = "no_team"
     case wrongSigner = "wrong_signer"
     case notNotarised = "not_notarised"
+    case gatekeeperOff = "gatekeeper_off"
     case wrongPackage = "wrong_package"
     case wrongContents = "wrong_contents"
     case installerFailed = "installer_failed"

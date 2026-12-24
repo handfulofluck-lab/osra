@@ -15,7 +15,7 @@ public struct OSRAMenuApp: App {
         let model = SosModel(ask: { await daemon.ask($0) })
         _sos = StateObject(wrappedValue: model)
         // An SOS from before a restart must show in the menu bar without the menu being opened.
-        Task { @MainActor in await model.refresh() }
+        Task { @MainActor in await model.start() }
         let pair = PairingModel(ask: { await daemon.pairing() }, pair: { await daemon.pair(code: $0, childUser: $1) })
         _pairing = StateObject(wrappedValue: pair)
         Task { @MainActor in
@@ -39,7 +39,8 @@ public struct OSRAMenuApp: App {
     public var body: some Scene {
         MenuBarExtra {
             VStack(spacing: 0) {
-                SosPanel(status: sos.status, wasCancelled: sos.wasCancelled, text: text) { sos.act($0) }
+                SosPanel(status: sos.status, wasCancelled: sos.wasCancelled, canCancel: sos.canCancel,
+                         text: text) { sos.act($0) }
                 if pairing.isNeeded {
                     Button(text.line("pair_button") ?? "") { PairingWindow.shared.open(pairing, text: text) }
                         .padding(.bottom, 24)

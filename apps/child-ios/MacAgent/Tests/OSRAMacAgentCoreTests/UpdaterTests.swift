@@ -162,8 +162,8 @@ final class UpdaterTests: XCTestCase {
         // `UPDATE_FAILURE_CODES` in packages/shared-types.
         XCTAssertEqual(Set(UpdateProblem.allCases.map(\.rawValue)), [
             "bad_signature", "bad_manifest", "wrong_platform", "expired_manifest", "stale_manifest", "bad_url", "download",
-            "bad_hash", "no_team", "wrong_signer", "not_notarised", "wrong_package", "wrong_contents", "installer_failed",
-            "not_started", "interrupted",
+            "bad_hash", "no_team", "wrong_signer", "not_notarised", "gatekeeper_off", "wrong_package",
+            "wrong_contents", "installer_failed", "not_started", "interrupted",
         ])
         var report = MacCapabilityReport()
         XCTAssertNil(report.json["update"])
@@ -273,6 +273,42 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(folder.loadMemory().tries, 1)
         let report = await updater.report()
         XCTAssertEqual(report, UpdateReport(at: clock, result: .failed, problem: .wrongSigner, build: 2))
+    }
+
+    // Mutant: a date that was once years ahead, believed for the last try, the first sight, the next question
+    // or the next download.
+    func testADateThatWasOnceWrongBlocksNothing() async throws {
+        let day = UpdatePolicy.day
+        let today = clock
+        let mac = FakeMac()
+        mac.moments[0].isBedtime = true
+        let updater = makeUpdater(mac)
+        offer(mac, ["expiresAt": "2099-01-01T00:00:00Z"])
+        clock += 1000 * day
+        mac.download = .cutOff
+        await updater.look()
+        XCTAssertEqual(mac.calls, ["ask", "download"])
+
+        clock = today
+        await updater.look()
+        XCTAssertEqual(mac.calls.count, 2)
+        XCTAssertEqual(folder.loadMemory().firstSeen, today)
+        mac.download = nil
+        clock = today + 60 * 60
+        await updater.look()
+        XCTAssertEqual(mac.calls, ["ask", "download", "download"], "the next download")
+        clock = today + 6 * 60 * 60
+        await updater.look()
+        XCTAssertEqual(mac.calls, ["ask", "download", "download", "ask"], "the next question")
+        clock = today + 7 * day
+        await updater.look()
+        XCTAssertEqual(mac.calls.suffix(2), ["check", "install"], "the first sight")
+
+        var memory = UpdateMemory()
+        memory.failed(.wrongFile, now: today + 1000 * day)
+        memory.correct(now: today)
+        XCTAssertFalse(UpdatePolicy.mayTry(memory, now: today + day - 1))
+        XCTAssertTrue(UpdatePolicy.mayTry(memory, now: today + day))
     }
 
     // Mutant: a daemon that never strikes the entry out, so its own job calls it dead.
