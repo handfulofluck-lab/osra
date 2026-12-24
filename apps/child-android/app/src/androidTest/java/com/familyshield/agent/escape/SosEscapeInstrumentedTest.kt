@@ -48,8 +48,13 @@ class SosEscapeInstrumentedTest {
     private lateinit var server: LocalRulesServer
     private lateinit var entry: WorkerEntryPoint
 
+    private var startedAtMs = 0L
+    private var waitingAtStart = ""
+
     @Before
     fun setUp() {
+        startedAtMs = System.currentTimeMillis()
+        waitingAtStart = com.familyshield.agent.sos.SosPendingStore.pending(app).toString()
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
@@ -70,6 +75,13 @@ class SosEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        // Trial only: every alert that arrived, and when.
+        instrumentation.sendStatus(
+            2,
+            android.os.Bundle().apply {
+                putString("aq01", "now=${System.currentTimeMillis()} started=$startedAtMs alerts=${server.alertBodies.map { it.replace('\n', ' ') }} atStart=$waitingAtStart")
+            },
+        )
         runCatching {
             app.startActivity(
                 Intent(app, SosActivity::class.java)

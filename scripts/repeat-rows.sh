@@ -26,7 +26,8 @@ case "${1:-fix}" in
   other*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromSosWithoutDark,$E#homeFromLock; max=20 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
   dark*) rows=$C.LockRecoveryInstrumentedTest#theSosArrivesWithADarkScreen,$C.LockRecoveryInstrumentedTest#theScreenStaysDarkRightAfterTheCountdown,$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile; max=24 ;;
-  aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest; max=12 ;;
+  aq01*) rows=$C.RingEdgeEscapeInstrumentedTest,$C.RingEscapeInstrumentedTest,$C.SosEscapeInstrumentedTest ;;
+  clean*) rows=$C.SosEscapeInstrumentedTest ;;
 esac
 while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   n=$((n + 1)); rest=$(( (n % 2) * 5000 )); echo "ATTEMPT $n rest=$rest"
@@ -40,15 +41,15 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (afterDark|homeTimes|otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (aq01|afterDark|homeTimes|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
     echo "FAILED $t | $s" | cut -c1-1500
     echo "LOG BEGIN $n $t"
     awk -v r=" started: $t(" -v e=" finished: $t(" '{l[NR]=$0} index($0,r){b=NR} index($0,e){z=NR} END{if(!b)exit; if(!z)z=NR; for(i=b;i<=z;i++)print l[i]}' log.txt \
-      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
+      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|SosActivity|SosRetry|TamperGuard|WM-Worker|Alert|LockTrace|wm_on_stop|input_focus|KEYGUARD|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
     echo "LOG END $n $t"
-  done < <(cat failed.txt; [ $n -le 2 ] && printf "homeRightAfterDarkGetsNoWait\tpassed or not\nhomeFromSosWithoutDark\tpassed or not\nhomeFromLock\tpassed or not\n")
+  done < failed.txt
 done
 echo "ATTEMPTS $n"
