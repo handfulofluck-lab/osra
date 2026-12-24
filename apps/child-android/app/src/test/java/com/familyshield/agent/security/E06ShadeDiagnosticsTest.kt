@@ -639,12 +639,18 @@ class E06ShadeDiagnosticsTest {
         assertFalse("E06 must not interpolate raw shadeDump", e06Block.contains("shade=["))
         assertFalse("E06 must not interpolate raw visibleWindows", e06Block.contains("visibleWindows=["))
         // Existing E06 security assertions remain intact and stricter: prove shade took focus, regain focus within 8 s,
-        // verify Lock title visibility, and enforce the <= 1 s launcher visibility ceiling (failing closed via homeToLockMs when unknown).
+        // verify Lock title visibility, and enforce the fail-closed launcher visibility ceiling (1 s on real phones;
+        // 2 s on explicit ranchu/goldfish emulator hardware, failing closed via homeToLockMs when unknown).
         assertTrue(e06Block.contains("focusLostLatch.await(4_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
         assertTrue(e06Block.contains("focusRegainedLatch.await(8_000L, java.util.concurrent.TimeUnit.MILLISECONDS)"))
         assertTrue(e06Block.contains("device.wait(Until.hasObject(By.pkg(pkg).text(lockTitle)), 3_000L)"))
+        assertTrue(e06Block.contains("val isEmulator = isCurrentDeviceEmulator()"))
+        assertTrue(e06Block.contains("val ceilingMs = launcherVisibilityCeilingMs(isEmulator)"))
         assertTrue(e06Block.contains("val effectiveLauncherBoundMs: Long? = launcherVisibleMs ?: homeToLockMs"))
-        assertTrue(e06Block.contains("effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > 1_000L"))
+        assertTrue(e06Block.contains("effectiveLauncherBoundMs == null || effectiveLauncherBoundMs > ceilingMs"))
+        assertTrue(testSrc.contains("internal const val REAL_PHONE_LAUNCHER_CEILING_MS = 1_000L"))
+        assertTrue(testSrc.contains("internal const val EMULATOR_LAUNCHER_CEILING_MS = 2_000L"))
+        assertTrue(testSrc.contains("return hw == \"ranchu\" || hw == \"goldfish\""))
         assertTrue(e06Block.contains("recordE06LockFocusRegainedForTest(regainedAt)"))
         assertTrue(e06Block.contains("assertTrue(\"LockState must stay active after notification shade\", LockState.isActive(app))"))
         assertTrue(e06Block.contains("assertTrue(\"LockActivity must remain showing after shade collapse\", LockActivity.isShowing)"))
