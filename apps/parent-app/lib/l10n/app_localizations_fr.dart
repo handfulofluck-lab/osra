@@ -6837,16 +6837,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Tentative d’accès à un service d’aide ou d’urgence';
+      'Connexion à un service d’aide ou d’urgence';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Cet appareil a tenté d’accéder à $service. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
+    return 'Cet appareil a essayé de se connecter à $service. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Cet appareil a tenté d’accéder à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
+      'Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
