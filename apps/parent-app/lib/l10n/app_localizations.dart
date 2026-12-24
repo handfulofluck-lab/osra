@@ -10783,6 +10783,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// While the server is asked to mark an alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Marking as reviewed…'**
+  String get alertReviewPending;
+
+  /// The review was refused because one more message was flagged in the same alert (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Another message was flagged. Review it to clear this alert.'**
+  String get alertReviewNewMessage;
+
+  /// Button in the notice about another flagged message. Scrolls up to that message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'See message'**
+  String get alertReviewSeeMessage;
+
+  /// The review was refused because the alert changed, with no new message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'This alert was updated. Check it again before marking it as reviewed.'**
+  String get alertReviewUpdated;
+
+  /// This guardian may answer but may not mark alerts as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. Ask your family owner to let you mark alerts as reviewed.'**
+  String get alertReviewNotAllowed;
+
+  /// The review could not be sent: no connection (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Check your connection and try again.'**
+  String get alertReviewOffline;
+
+  /// The server refused the review because of too many requests (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests right now. Wait a little and try again.'**
+  String get alertReviewRateLimited;
+
+  /// The server failed to mark the alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Try again.'**
+  String get alertReviewFailed;
+
+  /// The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
+  String get alertReviewFailedAnswerSaved;
 }
 
 class _AppLocalizationsDelegate

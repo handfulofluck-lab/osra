@@ -630,6 +630,7 @@ staging wipe. Child erasure also removes receipts for that child.
 | `APNS_DEVICE_BUNDLE_ID` | The iOS child agent's bundle id, the topic of the silent device wake and the visible ring alert (5.5 PR D, #750). Unset, neither is sent: under the parent topic Apple would refuse them with `DeviceTokenNotForTopic` and the token would be cleared as dead. Non-ring wakes go as `apns-push-type: background`, priority 5; an iPhone `ring` is the one child alert push (`alert`, priority 10, time-sensitive, mutable content, `osra-ring` collapse, bundled loc-keys only). |
 | `PUSH_MIN_SEVERITY` (`info`\|`warning`\|`critical`, default `info`) | Severity floor; SOS and tamper always push. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Enables real email. Without them emails are logged (dev) or a warning is logged (production); invites then echo `acceptToken` in dev only. |
+| `SIGNUP_ALLOWED_SHA256` | Who may create an account: SHA-256 digests of the allowed addresses (trimmed, lower case), separated by commas, or `open`. Not set = open (staging, CI, development); production refuses to deploy without it. An address that is not listed gets `403 signup_closed`, also when it already has an account. Signing in is not affected. |
 | `APP_PUBLIC_URL` | Base URL used in reset/invite/digest links (default `http://localhost:3000`). |
 | `DIGEST_HOUR` (default 18, the family's **local** hour per `Family.timezone`), `JOBS_ENABLED` (`0` disables the in-process scheduler) | Digest delivery schedule (ADR-0017). `DIGEST_HOUR_UTC` is the pre-ADR-0017 name: still read as a **local** hour, deprecated, and logged at boot when it is the one set. The e2e/probe stacks should set `JOBS_ENABLED=0`. |
 | `ROLLUP_HOUR_UTC` (default 2), `RETENTION_DAYS` (default 90, floor 7), `LOCATION_RETENTION_DAYS` (default 30, floor 7, never above `RETENTION_DAYS`; ADR-0028 decision 5), `ROLLUP_RETENTION_DAYS` (default 365), `ALERT_RETENTION_DAYS` (default 365, may be lowered but **never raised past 365**; Play decision 10 B) | Phase 2c nightly usage rollup + retention (ADR-0013); same `JOBS_ENABLED` switch. `LocationPing` rows are deleted at the location window, every other raw table at `RETENTION_DAYS`. External cron: call `runUsageRollup()` from `src/jobs/usageRollup.ts`. |
@@ -1030,6 +1031,44 @@ flutter test test/widget_screens_test.dart
 ```
 
 `configureDateFormatting()` applies Western digits to Arabic `DateFormat` output and awaits locale-data initialization; app startup and the background notification isolate each call it once. The direct test exercises that background entry point with no session, no network and no alert posted. The alert and social widget rows cover the locale-native day headers and reject Arabic-Indic digits in the alert detail. English expectations use `DateFormat.yMMMMEEEEd` too, not the old abbreviated `EEEE, MMM d, yyyy` pattern. Existing Arabic copy and number/plural paths are unchanged.
+
+### Pictures of every screen (roadmap 3.1, 2026-12-24)
+
+The job **Pictures of every screen** in `parent-app.yml` draws every page, sheet and dialog of the Parent app in
+all 7 languages, light and dark, 390 px wide at normal text and 320 px wide at 200 % text. It uses the same
+switches as the store build and one made-up family (`test/screens/screen_gallery_data.dart`), never real data.
+Each language is one download on the run's page: unpack it and open `index.html`, then filter by theme, size,
+screen, or "only with cut-off text".
+
+The job fails when
+
+- a text is cut off and is not in `test/screens/known_cut_text.txt`: ended with dots, part of a line missing, a
+  word broken in the middle, hidden behind an edge, outside the screen, or a row that does not fit;
+- a page, sheet or dialog of the app is in no picture, or a picture could not be made (the screen crashed, or it
+  asked the server something the made-up family has no answer for).
+
+It is not a required check. Run it with `apps/parent-app/tool/screen_pictures.sh` (about 4 minutes on 4 cores);
+`OSRA_SCREENS_ONLY='^settings'` draws only the matching screens.
+
+**When it fails on your pull request**
+
+1. A new cut-off text: change the layout so the text wraps or scrolls. If the UI/UX Bureau accepts the cut on the
+   pull request, add the printed line to `known_cut_text.txt`.
+2. A new screen, sheet or dialog: add a line to `test/screens/screen_catalog.dart`.
+3. "no made-up answer for GET …": add the answer to `screen_gallery_data.dart`.
+4. A repaired text: the report names the lines to remove. Remove them in the same pull request. This never
+   fails the job.
+
+The list only gets shorter: a line is added only with a UI/UX yes on that pull request (lead's rule, 2026-12-24).
+
+`test/screens/*_test.dart` run with every `flutter test`: planted faults for the finder (`text_fit.dart`) and for
+the report (`tool/screen_report.dart`). Whether an address, a dialog or a language has no picture is checked in
+`test/screens/complete.dart`, by the picture job only, so a new screen never turns anybody's other tests red.
+
+**What it does not show.** Urdu is drawn in Noto Nastaliq Urdu and Arabic in Noto Naskh Arabic UI, which is close to
+phones but not the exact font of each phone. A stroke painted outside its own line is not measured (see the P-07
+note above). Text is enlarged evenly, while Android 14 and later enlarge big headings less. Maps are grey, and
+nothing here tests touch or a screen reader.
 
 ### The parent app's iOS build (roadmap 3.9, 2026-10-24)
 
@@ -1661,6 +1700,17 @@ mis-measure.
 
 ### Parent grouped notifications (#1139)
 
+**Review after feedback (#1905).** From `apps/parent-app`, run
+`flutter test test/alert_detail_p15_test.dart test/alerts_bell_seen_test.dart test/widget_screens_test.dart`.
+Opening a detail leaves the count alone. Either saved verdict sends one review after Undo closes.
+Undo, withdrawal, failed feedback and switching parents during Undo must send none. A late response
+after a parent switch must leave the new session alone. A review retry must leave feedback alone.
+Confirm the tab and Home counts clear on success. For a grouped social or gaming alert, inspect
+`seenCount` on the review request. It must equal the count displayed before a new line arrived.
+A 409 refreshes the group without retrying or claiming the newer line was reviewed. Check both
+the detail and the legacy swipe path. An ordinary SOS swipe must still dismiss just that row.
+Before distributing a build, verify the target API enforces #1906. Older servers may ignore the count.
+
 **Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
 In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
@@ -1700,6 +1750,24 @@ cases cover the exact Android header from `ApiClient`, the same header on the ba
 one cached package-info read across two iOS requests. The expected values use the existing API parser's
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
+
+
+**The bell and the list (#1971, #1972, #1973).** From `apps/parent-app`, run
+`flutter test test/alerts_bell_seen_test.dart test/alerts_bell_visit_1972_test.dart test/alerts_bulk_actions_test.dart`.
+The bell counts what arrived after the last visit to Alerts. The last row of the first feed page marks the
+visit, in the server's order (`lastActivityAt desc, id desc`). A row below it was already there. The unread
+list may arrive before or after the page and must give the same number. A setup problem raised again keeps
+its count and has a later activity time: it rings once, a resent notification does not. On the server, run
+`test/device-setup-order-db.test.ts` and `test/blocked-attempt-summary-ack-1973.test.ts`. Known limit: when
+more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
+first 50 stay on the bell until the next visit.
+
+**What became of a review (#1908).** Run
+`flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
+its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
+After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
+write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
+long previews.
 
 ### Parent session identity boundary (ADR-0067)
 
