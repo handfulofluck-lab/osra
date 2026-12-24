@@ -26,12 +26,15 @@ class ChildNoticeTest {
 
     @Test
     fun `the words are the approved words`() {
-        // SHA-256 of 4.1 and 4.2 as extracted from version 2 of the pack, 4.1 without the passage about screenshots. New words need legal approval and a new VERSION.
-        assertEquals("e4f982316d334d1db54d5a7bc1adeeac15d1276fa3f5a5a18dee02ce4523327a", sha256(notice))
+        // SHA-256 of 4.1 and 4.2 as extracted from version 3 of the pack, 4.1 without the passages below. New words
+        // need legal approval and a new VERSION.
+        assertEquals("2b9df43ce372de108afcaa22c26b67bf2a56ca71f349363b6a60df060a80a955", sha256(notice))
         assertEquals("ce57670e3e8fc3da805e2093ab184baead14b83fc806013d961ca83c43f3b09a", sha256(teen))
-        assertEquals("2026-12-23", ChildNotice.VERSION)
-        // The approval: this passage stays out of every published text until screenshots are released.
-        assertFalse(notice.contains("screenshot"))
+        assertEquals("2026-12-24", ChildNotice.VERSION)
+        // The approval: a passage stays out of every published text until its feature is live.
+        for (words in listOf("message alerts", "three messages before", "Windows", "Ask for help", "screenshot")) {
+            assertFalse(words, notice.contains(words))
+        }
     }
 
     @Test
