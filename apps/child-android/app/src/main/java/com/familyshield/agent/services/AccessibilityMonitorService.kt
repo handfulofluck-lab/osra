@@ -3264,7 +3264,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) return
         val lookedAt = SystemClock.uptimeMillis()
         val fresh = android.os.Build.VERSION.SDK_INT >= 33 && runCatching { clearCache() }.getOrDefault(false)
+        val clearedAt = SystemClock.uptimeMillis()
         val snapshot = windowSnapshot()
+        Log.i(TAG, "SOS look at ${lookedAt - pausedAt} ms: clear ${clearedAt - lookedAt}, read ${SystemClock.uptimeMillis() - clearedAt}, " +
+            LockEnforcementPolicy.describe(snapshot, packageName, packageFacts))
         // Without the cache the name in front is from now, as good as an event of that app.
         if (fresh) snapshot.activePackage?.let { lastSeenMsByPkg[it] = lookedAt }
         if (childLeftSos(snapshot)) {
