@@ -1,6 +1,7 @@
 // Uploads carry a reference to the family's settings period. The rule on its own; the routes are in consent-period-db.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentConsentPeriod, fromEndedPeriod } from "../src/lib/consentPeriod.js";
+import { lastNewStart, openedByBirthday } from "../src/lib/marketGate.js";
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, n));
 const NOW = day(20);
@@ -8,7 +9,7 @@ const rec = (id: string, granted: number, over: { expires?: number; revoked?: nu
   id, jurisdiction: over.region ?? "US", grantedAt: day(granted),
   expiresAt: over.expires ? day(over.expires) : null, revokedAt: over.revoked ? day(over.revoked) : null,
 });
-const at = (...records: ReturnType<typeof rec>[]) => currentConsentPeriod("child-1", records, NOW);
+const at = (...records: ReturnType<typeof rec>[]) => currentConsentPeriod("child-1", records, null, NOW);
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -90,7 +91,7 @@ describe("the current settings period", () => {
     vi.stubEnv("VAULT_KEY", "one");
     const mine = at(rec("record-a", 1))!.reference;
     expect(mine).toMatch(/^[\w-]{43}$/);
-    expect(currentConsentPeriod("child-2", [rec("record-a", 1)], NOW)!.reference).not.toBe(mine);
+    expect(currentConsentPeriod("child-2", [rec("record-a", 1)], null, NOW)!.reference).not.toBe(mine);
     vi.stubEnv("VAULT_KEY", "two");
     expect(at(rec("record-a", 1))!.reference).not.toBe(mine);
   });
@@ -128,5 +129,61 @@ describe("an item from an earlier period", () => {
 
   it("is refused when no period is open", () => {
     expect(fromEndedPeriod(null, {})).toBe(true);
+  });
+});
+
+describe("a pause while consent stays valid", () => {
+  const records = [rec("a", 1), rec("b", 6)];
+  const after = (newStart: Date | null) => currentConsentPeriod("child-1", records, newStart, NOW)!;
+
+  it("starts a new period at its end, and again after a second one", () => {
+    const before = after(null);
+    const first = after(day(8));
+    const second = after(day(12));
+    expect(first).toMatchObject({ startedAt: day(8), hasEarlier: true });
+    expect(second).toMatchObject({ startedAt: day(12), hasEarlier: true });
+    expect(new Set([before.reference, first.reference, second.reference]).size).toBe(3);
+    expect(fromEndedPeriod(second, { reference: first.reference, capturedAt: day(13) })).toBe(true);
+  });
+
+  it("changes nothing when it ended before this consent began", () => {
+    // Mutant: counting it anyway gives a family whose child turned 13 long ago a new reference with every change.
+    expect(after(new Date(day(1).getTime() - 1))).toEqual(after(null));
+    expect(after(day(1))).toEqual(after(null));
+  });
+});
+
+describe("a 13th birthday that opens a child", () => {
+  const PROD = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
+  const born = new Date(Date.UTC(2013, 11, 10));
+  const family = (timezone: string, region = "US") => ({ region, timezone, timezoneSource: "parent" });
+
+  it("counts from the start of the day in the family's zone, the same at every call", () => {
+    for (const [zone, utc] of [["America/New_York", "2026-12-10T05:00:00.000Z"], ["Pacific/Honolulu", "2026-12-10T10:00:00.000Z"], ["Pacific/Guam", "2026-12-09T14:00:00.000Z"]] as const) {
+      expect(openedByBirthday(born, family(zone), day(11), PROD)?.toISOString(), zone).toBe(utc);
+      expect(openedByBirthday(born, family(zone), new Date(utc), PROD)?.toISOString(), zone).toBe(utc);
+      expect(openedByBirthday(born, family(zone), day(400), PROD)?.toISOString(), zone).toBe(utc);
+      expect(openedByBirthday(born, family(zone), new Date(Date.parse(utc) - 1), PROD), zone).toBeNull();
+    }
+    const unset = { region: "US", timezone: "UTC", timezoneSource: "default" };
+    expect(openedByBirthday(born, unset, day(12), PROD)?.toISOString()).toBe("2026-12-10T12:00:00.000Z");
+    const leapDay = new Date(Date.UTC(2012, 1, 29));
+    expect(openedByBirthday(leapDay, family("America/New_York"), day(1), PROD)?.toISOString()).toBe("2025-03-01T05:00:00.000Z");
+  });
+
+  it("is no start for a child outside that rule, without a date, or where the rules don't apply", () => {
+    expect(openedByBirthday(born, family("Europe/Paris", "EU"), day(11), PROD)).toBeNull();
+    expect(openedByBirthday(null, family("America/New_York"), day(11), PROD)).toBeNull();
+    expect(openedByBirthday(born, family("America/New_York"), day(11), {} as NodeJS.ProcessEnv)).toBeNull();
+  });
+
+  it("gives way to a later stored start, and wins over an earlier one", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "");
+    const child = (protectionRestartedAt: Date | null) => ({ birthDate: born, protectionRestartedAt, family: family("America/New_York") });
+    expect(lastNewStart(child(null), day(20))?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(lastNewStart(child(day(9)), day(20))?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(lastNewStart(child(day(15)), day(20))).toEqual(day(15));
+    expect(lastNewStart({ ...child(day(15)), family: null }, day(20))).toEqual(day(15));
   });
 });
