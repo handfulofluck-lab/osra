@@ -1585,7 +1585,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log);
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
       return reply.code(202).send({ accepted: true });
