@@ -86,6 +86,8 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+        scrollable: true,
         key: const ValueKey('settingsSignOutAllDialog'),
         title: Text(l10n.settingsSignOutAllTitle),
         content: Text(l10n.settingsSignOutAllBody),

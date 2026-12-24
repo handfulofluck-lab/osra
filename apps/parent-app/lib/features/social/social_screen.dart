@@ -243,35 +243,18 @@ class _MonitoringTogglesSectionState
   bool _appValue(RuleSet ruleSet, String appKey) =>
       _edits[appKey] ?? socialMonitoringEnabled(ruleSet.socialMonitoring, appKey);
 
-  Widget _inAppSearchTile(RuleSet ruleSet) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final title = Text(l10n.socialInAppSearchTitle);
-    final description = Text(
-      l10n.socialInAppSearchDesc,
-      style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
-    );
-    // Beside the switch a long word such as the Turkish "uygulamalardaki" would break at large text.
-    final large = isLargeText(context);
-    final tile = SwitchListTile.adaptive(
-      key: const ValueKey('socialInAppSearchSwitch'),
-      contentPadding: EdgeInsets.zero,
-      title: large ? description : title,
-      subtitle: large ? null : description,
-      value: _inAppSearchValue(ruleSet),
-      onChanged: _saving ? null : (v) => setState(() => _edits[kInAppSearchKey] = v),
-    );
-    if (!large) return tile;
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DefaultTextStyle.merge(style: theme.textTheme.bodyLarge, child: title),
-          tile,
-        ],
-      ),
-    );
-  }
+  Widget _inAppSearchTile(RuleSet ruleSet) => FittingSwitchTile(
+        switchKey: const ValueKey('socialInAppSearchSwitch'),
+        adaptive: true,
+        contentPadding: EdgeInsets.zero,
+        title: context.l10n.socialInAppSearchTitle,
+        subtitle: Text(
+          context.l10n.socialInAppSearchDesc,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+        ),
+        value: _inAppSearchValue(ruleSet),
+        onChanged: _saving ? null : (v) => setState(() => _edits[kInAppSearchKey] = v),
+      );
 
   bool _inAppSearchValue(RuleSet ruleSet) =>
       _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);

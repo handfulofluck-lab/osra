@@ -334,4 +334,30 @@ void main() {
       expect(cut(tester), isEmpty, reason: 'width $width');
     }
   });
+
+  for (final (scale, above) in [(1.0, false), (2.0, true)]) {
+    testWidgets('FittingSwitchTile at $scale× text: one switch for a screen reader, that works', (tester) async {
+      var on = false;
+      await show(
+        tester,
+        (c) => Scaffold(
+          body: FittingSwitchTile(
+            title: 'Résumé hebdomadaire',
+            subtitle: const Text('Un résumé'),
+            value: false,
+            onChanged: (v) => on = v,
+          ),
+        ),
+        width: 320,
+        scale: scale,
+      );
+      // Breaks when the name stays beside the switch at large text, or leaves it at normal text.
+      expect(tester.getRect(find.text('Résumé hebdomadaire')).bottom <= tester.getRect(find.byType(Switch)).top, above);
+      // Breaks when the name that stands above is no longer read with its switch.
+      expect(tester.getSemantics(find.byType(Switch)).label, contains('Résumé hebdomadaire'));
+      expect(cut(tester), isEmpty);
+      await tester.tap(find.byType(Switch));
+      expect(on, isTrue);
+    });
+  }
 }
