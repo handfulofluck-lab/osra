@@ -48,9 +48,6 @@ vi.mock("../src/redis.js", () => ({
   publishJson: async () => {}, getJson: async () => null, setJsonNx: async () => true,
   setJson: async (_key: string, value: unknown) => { redis.kept.push(value); },
 }));
-vi.mock("../src/lib/consent.js", async (original) => ({
-  ...(await original<object>()), assertProcessingAllowed: async () => true, checkActiveConsent: async () => ({ active: true, jurisdiction: "EU" }),
-}));
 vi.mock("../src/lib/internalAuth.js", async (original) => ({
   ...(await original<object>()),
   authenticateInternalRequest: async (_body: unknown, _signature: unknown, headers: Record<string, string>) => {
@@ -90,6 +87,7 @@ const call = async (method: "GET" | "POST" | "PUT", url: string, payload?: objec
   const res = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${app.jwt.sign(claims)}`, "x-test-device": device } });
   return { status: res.statusCode, body: res.body ? res.json() : null };
 };
+const agree = (childId: string, parentId: string) => prisma.consentRecord.create({ data: { childId, parentId, method: "sms_plus", jurisdiction: "EU" } });
 const rules = async () => (await call("GET", `/v1/rules/${child}`)).body;
 const poll = async () => (await call("GET", `/v1/devices/${device}/commands?ack=1`)).body.map((c: { type: string }) => c.type) as string[];
 const ackAll = () => prisma.deviceCommand.updateMany({ where: { deviceId: device, status: "delivered" }, data: { status: "acked", ackedAt: new Date() } });
@@ -125,6 +123,7 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
     family = (await prisma.family.create({ data: { name: "Paused Test", region: "EU", timezone: "Asia/Dubai" } })).id;
     parent = (await prisma.parent.create({ data: { familyId: family, email: `paused-${n}@example.invalid`, passwordHash: "x", displayName: "P", role: "owner" } })).id;
     child = (await prisma.child.create({ data: { familyId: family, displayName: "C", birthYear: 2016 } })).id;
+    await agree(child, parent);
     device = (await prisma.device.create({
       data: { childId: child, platform: "android", model: "Tab A9", osVersion: "15", status: "online", pairedAt: ago(30 * DAY), setupCompletedAt: ago(29 * DAY), lastSeen: ago(20 * MIN) },
     })).id;
@@ -199,10 +198,23 @@ describeDatabase("a paused family's devices (real Postgres)", () => {
       expect(await rules()).toMatchObject({ service: "running", serviceVersion: version, screenTime: { dailyLimitMinutes: 60, bedtimeEnabled: true }, webFilter: { blockedDomains: ["blocked.example"] } });
     });
 
+    // Mutant: answer with the pause before asking whether OSRA has ended for this child.
+    it("is the end of OSRA, not the pause, once the owner has withdrawn consent", async () => {
+      await pause();
+      await prisma.consentRecord.updateMany({ where: { childId: child }, data: { revokedAt: new Date() } });
+      for (const url of [`/v1/rules/${child}`, `/v1/devices/${device}/commands?ack=1`]) {
+        const { status, body } = await call("GET", url);
+        expect(status).toBe(428);
+        expect(body).toMatchObject({ protectionEnded: true, endKind: "final" });
+        expect(body).not.toHaveProperty("service");
+      }
+    });
+
     it("does not reach another family", async () => {
       await pause();
       const other = (await prisma.family.create({ data: { name: "Other", region: "EU" } })).id;
       [family, child] = [other, (await prisma.child.create({ data: { familyId: other, displayName: "D", birthYear: 2016 } })).id];
+      await agree(child, parent);
       expect((await rules()).service).toBe("running");
     });
   });
