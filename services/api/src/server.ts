@@ -35,6 +35,7 @@ import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
+import { startCriticalRepushScheduler } from "./jobs/criticalRepush.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
@@ -227,6 +228,7 @@ startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps
 // receiving time-sensitive alerts until the app wakes or the command expires.
 startRingRepushScheduler();
+startCriticalRepushScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.

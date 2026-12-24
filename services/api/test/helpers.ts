@@ -59,6 +59,7 @@ export const MOCKED_MODELS = [
   "childInternetOperation",
   "deviceApp",
   "pairingDecision",
+  "childBirthYearChange",
   "installRequest",
   "appUsageDaily",
   "appUsageLocalDaily",
@@ -325,7 +326,8 @@ export function resetPrismaMock(): void {
     parentId: "parent-1",
     method: "sms_plus",
     jurisdiction: "US",
-    grantedAt: new Date(),
+    // Long ago, so protection has been running for longer than any silence window.
+    grantedAt: new Date("2026-01-01T00:00:00.000Z"),
     expiresAt: null,
     revokedAt: null,
     thirdPartySharing: false,

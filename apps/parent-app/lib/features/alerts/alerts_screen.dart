@@ -274,6 +274,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
               unackedTotalSnapshot: summary?.total,
               unackedItemsSnapshot: summary?.items,
             );
+      } else if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        // markFeedViewed does this for the first page.
+        noteAlertsSeen(pageData.items);
       }
     } on DioException catch (e) {
       if (!mounted) return;
@@ -449,6 +452,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
                       childName: childName,
+                      viewerIsOwner: dialogRef
+                              .watch(familyProvider)
+                              .valueOrNull
+                              ?.parent
+                              .role ==
+                          'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     return Text(localizedBody);
