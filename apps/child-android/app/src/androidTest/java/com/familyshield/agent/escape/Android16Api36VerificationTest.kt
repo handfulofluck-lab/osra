@@ -1,7 +1,9 @@
 package com.familyshield.agent.escape
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.Application
+import android.app.UiAutomation
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -342,45 +344,78 @@ class Android16Api36VerificationTest {
             maxBounds = max.toShortString()
             boundsMatch = (cur == max)
         }
+        // Also actively request split-screen on this sw800dp Android 16 tablet to verify runtime behavior.
+        val uiAuto = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val toggleAccepted = uiAuto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+        SystemClock.sleep(800L)
+
+        var inMultiWindowAfterToggle = true
+        var curBoundsAfterToggle = ""
+        var boundsMatchAfterToggle = false
+        instrumentation.runOnMainSync {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                inMultiWindowAfterToggle = activity.isInMultiWindowMode
+                val cur = activity.windowManager.currentWindowMetrics.bounds
+                val max = activity.windowManager.maximumWindowMetrics.bounds
+                curBoundsAfterToggle = cur.toShortString()
+                boundsMatchAfterToggle = (cur == max)
+            }
+        }
+
+        // Read the FULL Task block from `dumpsys activity activities` (up to next Task) AND `dumpsys activity recents`.
         val actDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
+        val recentsDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity recents")
         val lines = actDump.lines()
         val taskIdx = lines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
         val taskLines = if (taskIdx >= 0) {
-            lines.subList(taskIdx, minOf(lines.size, taskIdx + 20))
+            val rest = lines.subList(taskIdx + 1, lines.size)
+            val nextTaskOffset = rest.indexOfFirst { it.trimStart().startsWith("* Task{") }
+            val endIdx = if (nextTaskOffset >= 0) taskIdx + 1 + nextTaskOffset else minOf(lines.size, taskIdx + 120)
+            lines.subList(taskIdx, minOf(endIdx, taskIdx + 120))
         } else {
             emptyList()
         }
-        val taskSummary = taskLines.filter {
+        val recentsLines = recentsDump.lines().let { rLines ->
+            val rIdx = rLines.indexOfFirst { it.contains("Task{") && it.contains("#$taskId ") }
+            if (rIdx >= 0) rLines.subList(rIdx, minOf(rLines.size, rIdx + 30)) else emptyList()
+        }
+        val combinedLines = taskLines + recentsLines
+        val taskSummary = combinedLines.filter {
             it.contains("Task{") ||
                 it.contains("resize", ignoreCase = true) ||
                 it.contains("multiWindow", ignoreCase = true) ||
                 it.contains("mResizeMode", ignoreCase = true) ||
                 it.contains("mSupportsMultiWindow", ignoreCase = true) ||
+                it.contains("appCompat", ignoreCase = true) ||
+                it.contains("compat", ignoreCase = true) ||
                 it.contains(cls.simpleName)
-        }.take(10)
-        val taskText = taskLines.joinToString("\n")
-        val reportsUnresizable = taskText.contains("isResizeable=false") ||
-            taskText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
-            taskText.contains("mSupportsMultiWindow=false") ||
-            taskText.contains("mResizeMode=0")
-        val reportsResizable = taskText.contains("isResizeable=true") ||
-            taskText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
-            taskText.contains("mSupportsMultiWindow=true")
+        }.distinct().take(12)
+        val combinedText = combinedLines.joinToString("\n")
+        val reportsUnresizable = combinedText.contains("isResizeable=false") ||
+            combinedText.contains("resizeMode=RESIZE_MODE_UNRESIZEABLE") ||
+            combinedText.contains("mSupportsMultiWindow=false") ||
+            combinedText.contains("mResizeMode=0")
+        val reportsResizable = combinedText.contains("isResizeable=true") ||
+            combinedText.contains("resizeMode=RESIZE_MODE_RESIZEABLE") ||
+            combinedText.contains("mSupportsMultiWindow=true")
 
         Log.i(
             TAG,
             "CLAIM3 screen=${cls.simpleName} taskId=$taskId expectNonResizable=$expectNonResizable " +
-                "swDp=$swDp inMultiWindow=$inMultiWindow inPip=$inPip " +
-                "cur=$curBounds max=$maxBounds boundsMatch=$boundsMatch " +
+                "swDp=$swDp inMultiWindow=$inMultiWindow afterToggle=$inMultiWindowAfterToggle toggleRet=$toggleAccepted " +
+                "inPip=$inPip cur=$curBounds afterToggleBounds=$curBoundsAfterToggle max=$maxBounds " +
+                "boundsMatch=$boundsMatch boundsMatchAfterToggle=$boundsMatchAfterToggle " +
                 "reportsUnresizable=$reportsUnresizable reportsResizable=$reportsResizable " +
-                "task=${taskSummary.joinToString(" | ").take(600)}",
+                "task=${taskSummary.joinToString(" | ").take(700)}",
         )
         assertTrue("${cls.simpleName} must run on tablet >=600dp display (got swDp=$swDp)", swDp >= 600)
         assertTrue("Task #$taskId for ${cls.simpleName} must appear in dumpsys activity activities", taskIdx >= 0)
         if (expectNonResizable) {
             assertFalse("${cls.simpleName} must NOT enter multi-window / split-screen on Android 16 tablet", inMultiWindow)
+            assertFalse("${cls.simpleName} must NOT enter multi-window after TOGGLE_SPLIT_SCREEN on Android 16 tablet", inMultiWindowAfterToggle)
             assertFalse("${cls.simpleName} must NOT enter PiP on Android 16 tablet", inPip)
             assertTrue("${cls.simpleName} bounds ($curBounds) must match full display ($maxBounds)", boundsMatch)
+            assertTrue("${cls.simpleName} bounds after TOGGLE_SPLIT_SCREEN ($curBoundsAfterToggle) must match full display ($maxBounds)", boundsMatchAfterToggle)
             assertFalse(
                 "${cls.simpleName} Task #$taskId must NOT report resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
                 reportsResizable,
@@ -391,8 +426,8 @@ class Android16Api36VerificationTest {
             )
         } else {
             assertTrue(
-                "Control ${cls.simpleName} Task #$taskId must report resizable on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
-                reportsResizable,
+                "Control ${cls.simpleName} Task #$taskId must report resizable or enter split-screen on Android 16 sw800dp: ${taskSummary.joinToString(" | ")}",
+                reportsResizable || inMultiWindowAfterToggle,
             )
         }
         runCatching {

@@ -435,16 +435,7 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: apps/child-android
           script: |
-            set +e
-            echo "=== API36_DEVICE_PROPS ==="
-            adb shell getprop ro.build.version.sdk
-            adb shell getprop ro.build.version.release
-            adb logcat -c || true
-            ./gradlew connectedPlayDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.Android16Api36VerificationTest --console=plain
-            RC=$?
-            echo "=== OSRA_API36_PROOF_LOG ==="
-            adb logcat -d -s OSRA_API36_PROOF:* || true
-            exit $RC
+            bash -c 'echo "=== API36_DEVICE_PROPS ==="; adb shell getprop ro.build.version.sdk; adb shell getprop ro.build.version.release; adb logcat -c || true; ./gradlew connectedPlayDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.familyshield.agent.escape.Android16Api36VerificationTest --console=plain; RC=$?; echo "=== OSRA_API36_PROOF_LOG ==="; adb logcat -d -s OSRA_API36_PROOF:* || true; exit $RC'
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:
