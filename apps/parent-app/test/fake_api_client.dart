@@ -57,6 +57,9 @@ class FakeApiClient extends ApiClient {
   final Map<String, FakeRoute> _routes;
   final List<RecordedRequest> requests = [];
 
+  /// Whether somebody wrote an answer for this request; without one it fails as `no_fake_route`.
+  bool hasRoute(String method, String path) => _routes.containsKey('$method $path');
+
   late final Dio _dio = _buildDio();
 
   Dio _buildDio() {

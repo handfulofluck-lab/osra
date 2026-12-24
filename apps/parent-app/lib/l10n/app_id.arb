@@ -1822,8 +1822,8 @@
   "socialAlertLatestContentAt": "Terbaru {time}",
   "socialContextFlaggedContentLabel": "Konten ditandai",
   "alertCategoryHelplineVisit": "Layanan bantuan dan krisis",
-  "alertTitleHelplineVisit": "Layanan bantuan atau krisis dikunjungi",
-  "alertBodyHelplineVisit": "{service} dikunjungi. Layanan ini selalu dapat diakses.",
+  "alertTitleHelplineVisit": "Koneksi ke layanan bantuan atau krisis",
+  "alertBodyHelplineVisit": "Perangkat ini mencoba terhubung ke {service}. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1832,7 +1832,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.",
+  "alertBodyHelplineVisitNoName": "Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.",
   "usageArchiveTailLabel": "Sebelum pembaruan zona waktu",
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",

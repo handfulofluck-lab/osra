@@ -6836,16 +6836,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
 
   @override
-  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+  String get alertTitleHelplineVisit =>
+      'Connexion à un service d’aide ou d’urgence';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Consultation de $service. Ce service reste toujours accessible.';
+    return 'Cet appareil a essayé de se connecter à $service. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+      'Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';

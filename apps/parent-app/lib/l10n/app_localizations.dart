@@ -10709,19 +10709,19 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleHelplineVisit.
   ///
   /// In en, this message translates to:
-  /// **'Help or crisis service visited'**
+  /// **'Connection to a help or crisis service'**
   String get alertTitleHelplineVisit;
 
-  /// Alert body when a child visits a crisis or support helpline (#1811).
+  /// Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.
   ///
   /// In en, this message translates to:
-  /// **'{service} was visited. This service always stays open.'**
+  /// **'This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String alertBodyHelplineVisit(String service);
 
   /// No description provided for @alertBodyHelplineVisitNoName.
   ///
   /// In en, this message translates to:
-  /// **'A help or crisis service was visited. This service always stays open.'**
+  /// **'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
 
   /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
