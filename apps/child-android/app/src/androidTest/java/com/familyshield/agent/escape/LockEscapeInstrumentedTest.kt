@@ -1051,15 +1051,17 @@ class LockEscapeInstrumentedTest {
             android.media.AudioFormat.CHANNEL_OUT_MONO,
             android.media.AudioFormat.ENCODING_PCM_16BIT,
         ).coerceAtLeast(sampleRate * 2)
-        val frameCount = ((minBufBytes + 1) / 2).coerceAtLeast(sampleRate)
-        val silence = ShortArray(frameCount)
+        val chunkFrames = ((minBufBytes + 1) / 2).coerceAtLeast(sampleRate / 4)
+        val silence = ShortArray(chunkFrames)
+        val voiceAttrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val focusRequest = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(voiceAttrs)
+            .build()
         val voiceTrack = android.media.AudioTrack.Builder()
-            .setAudioAttributes(
-                android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
+            .setAudioAttributes(voiceAttrs)
             .setAudioFormat(
                 android.media.AudioFormat.Builder()
                     .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
@@ -1067,28 +1069,39 @@ class LockEscapeInstrumentedTest {
                     .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
                     .build(),
             )
-            .setBufferSizeInBytes(frameCount * 2)
-            .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes((chunkFrames * 2).coerceAtLeast(minBufBytes))
+            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
             .build()
+        val keepPlaying = java.util.concurrent.atomic.AtomicBoolean(true)
+        var writerThread: Thread? = null
         automation.adoptShellPermissionIdentity(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
         try {
-            val written = voiceTrack.write(silence, 0, silence.size)
-            assertEquals("Silent voice track write must fill full buffer", silence.size, written)
-            val loopStatus = voiceTrack.setLoopPoints(0, frameCount, -1)
-            assertEquals("Silent voice track setLoopPoints must succeed", android.media.AudioTrack.SUCCESS, loopStatus)
-            voiceTrack.setVolume(0f)
-            voiceTrack.play()
-            assertEquals(
-                "Silent voice track must be playing during call veto row",
-                android.media.AudioTrack.PLAYSTATE_PLAYING,
-                voiceTrack.playState,
-            )
+            audioManager.requestAudioFocus(focusRequest)
             audioManager.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
             assertEquals(
                 "AudioManager must enter non-normal call mode for call veto test",
                 android.media.AudioManager.MODE_IN_COMMUNICATION,
                 audioManager.mode,
             )
+            // Keep default volume (1.0f) while writing all-zero PCM samples: calling setVolume(0f)
+            // sets MUTED_BY_CLIENT_VOLUME on Android 14, which causes AudioService to treat the
+            // player as inactive and reset MODE_IN_COMMUNICATION after 5 s.
+            voiceTrack.play()
+            assertEquals(
+                "Silent voice track must be playing during call veto row",
+                android.media.AudioTrack.PLAYSTATE_PLAYING,
+                voiceTrack.playState,
+            )
+            writerThread = Thread({
+                while (keepPlaying.get()) {
+                    val n = runCatching { voiceTrack.write(silence, 0, silence.size) }.getOrDefault(-1)
+                    if (n < 0) break
+                }
+            }, "e06-silent-voice-track").apply {
+                isDaemon = true
+                start()
+            }
+            java.util.concurrent.CountDownLatch(1).await(250L, java.util.concurrent.TimeUnit.MILLISECONDS)
             for (r in 1..rounds) {
                 com.familyshield.agent.services.AccessibilityMonitorService.enableE06TraceForTest()
                 try {
@@ -1127,6 +1140,21 @@ class LockEscapeInstrumentedTest {
                         "OSRA_E06_VETO_CALL round=$r homes=$homes resyncs=$resyncs modeStart=$modeStart modeDuring=${duringModes.joinToString(",")} modeEnd=$modeEnd callStateLost=$callStateLost trackState=${voiceTrack.playState}",
                     )
                     if (callStateLost) {
+                        val audioDump = runCatching {
+                            EscapeTestSupport.runShell(instrumentation, "dumpsys audio")
+                                .lineSequence()
+                                .filter { l ->
+                                    l.contains("Audio mode", ignoreCase = true) ||
+                                        l.contains("SetModeDeathHandler", ignoreCase = true) ||
+                                        l.contains("mMode=", ignoreCase = true) ||
+                                        l.contains("AudioPlaybackConfiguration", ignoreCase = true) ||
+                                        l.contains("USAGE_VOICE_COMMUNICATION", ignoreCase = true) ||
+                                        l.contains("muted", ignoreCase = true)
+                                }
+                                .take(25)
+                                .joinToString(" | ")
+                        }.getOrDefault("unavailable")
+                        android.util.Log.i("OSRA_E06_ROWS", "OSRA_E06_VETO_CALL_AUDIO_DUMP $audioDump")
                         org.junit.Assert.fail(
                             "call state lost (round=$r phase=$lostPhase audioMode=$lostMode homes=$homes resyncs=$resyncs)",
                         )
@@ -1142,8 +1170,13 @@ class LockEscapeInstrumentedTest {
                 }
             }
         } finally {
+            keepPlaying.set(false)
+            runCatching { voiceTrack.pause() }
+            runCatching { voiceTrack.flush() }
             runCatching { voiceTrack.stop() }
+            runCatching { writerThread?.join(1_000L) }
             runCatching { voiceTrack.release() }
+            runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
             runCatching { audioManager.mode = prevMode }
             runCatching { automation.dropShellPermissionIdentity() }
         }
