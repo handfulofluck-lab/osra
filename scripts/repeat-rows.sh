@@ -26,6 +26,16 @@ if [ "${1:-fix}" = nolate ]; then
   grep -q 'it != ownPackage && it != "com.android.systemui"' app/src/main/java/com/familyshield/agent/enforcement/LockState.kt || exit 1
   sed -i 's/it != ownPackage \&\& it != "com.android.systemui"/it != "com.android.systemui"/' app/src/main/java/com/familyshield/agent/enforcement/LockState.kt
 fi
+if [ "${1:-fix}" = nosoon ]; then
+  python3 - <<'E'
+p='app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt'
+s=open(p).read()
+a='        main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AFTER_RAISE_MS)\n'
+assert s.count(a)==1
+open(p,'w').write(s.replace(a,''))
+E
+  [ $? = 0 ] || exit 1
+fi
 ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --console=plain -q || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
@@ -37,6 +47,7 @@ rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
+  soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain,$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce; max=12; [ $1 = nosoon ] && max=4 ;;
   again*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=12 ;;
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway; max=20 ;;
@@ -58,7 +69,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (openedInTheGap|gap|openedAgain|againCovered|lateCheck|forced|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (openedRightAfter|gap|openedInTheGap|gap|openedAgain|againCovered|lateCheck|forced|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
