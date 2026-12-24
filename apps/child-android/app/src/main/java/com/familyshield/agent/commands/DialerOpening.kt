@@ -8,16 +8,22 @@ package com.familyshield.agent.commands
 class DialerOpening {
     @Volatile private var tappedAtMs: Long? = null
     @Volatile private var openedAtMs: Long? = null
+    @Volatile private var seenAtMs: Long? = null
 
     fun tapped(nowElapsedMs: Long) {
         tappedAtMs = nowElapsedMs
         openedAtMs = nowElapsedMs
+        seenAtMs = null
     }
 
     /** The dialer is in front, so from here on the normal rule for the dialer applies. */
-    fun seen() {
+    fun seen(nowElapsedMs: Long) {
         tappedAtMs = null
+        seenAtMs = nowElapsedMs
     }
+
+    /** True when the dialer was seen in front after this moment. */
+    fun seenSince(elapsedMs: Long): Boolean = (seenAtMs ?: return false) >= elapsedMs
 
     /** The child went on from the dialer to something else. */
     fun left() {
