@@ -1144,12 +1144,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (blocked) blocker.showBlockScreen(pkg, window) else blocker.showTimeLimitScreen(pkg)
     }
 
-    /** SOS was tapped, but its screen is not up: it is opened once more, and never over a call, a ring or the dialer. */
+    /**
+     * SOS was tapped, but its screen is not up: it is opened once more, and never over a call, a ring or the dialer. Not
+     * on a dark or locked phone either: the child may have switched the screen off, and SOS would light it up again.
+     */
     private fun checkSosOpened() {
         val inCall = runCatching {
             getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
         }.getOrDefault(false)
-        val busy = Ringer.isRinging || calls.isRinging() || inCall || shadeAudioModeNormal() == false ||
+        val dark = getSystemService(android.os.PowerManager::class.java)?.isInteractive == false ||
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val busy = dark || Ringer.isRinging || calls.isRinging() || inCall || shadeAudioModeNormal() == false ||
             LockEnforcementPolicy.isDialerInFront(windowSnapshot(), packageFacts)
         when (SosActivity.nextOpening(busy)) {
             com.familyshield.agent.sos.SosOpening.Next.DONE -> Unit
