@@ -2,6 +2,7 @@ package com.familyshield.agent.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -195,8 +196,8 @@ internal class UpdateStageIOException(val failureCode: String) : IOException()
 
 internal enum class UpdateRecordResult { WRITTEN, SKIPPED, FAILED }
 
-internal class FullUpdateState(context: Context) {
-    private val prefs = context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)
+internal class FullUpdateState internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE))
 
     fun checkpoint(): UpdateCheckpoint? {
         val version = prefs.getLong("accepted_version", 0)
