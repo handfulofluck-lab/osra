@@ -1553,6 +1553,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).';
 
   @override
+  String get appInfoOffTitle => 'Applications et temps d’écran non reçus';
+
+  @override
+  String get appInfoOffBody =>
+      'Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Aucune app choisie pour le moment';
 
   @override
@@ -6873,4 +6884,38 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA n’est plus disponible pour cet enfant.';
+
+  @override
+  String get alertReviewPending => 'Marquage comme examinée…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Un autre message a été signalé. Examinez-le pour retirer cette alerte.';
+
+  @override
+  String get alertReviewSeeMessage => 'Voir le message';
+
+  @override
+  String get alertReviewUpdated =>
+      'Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.';
+
+  @override
+  String get alertReviewOffline =>
+      'Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Trop de demandes pour le moment. Attendez un instant et réessayez.';
+
+  @override
+  String get alertReviewFailed =>
+      'Impossible de marquer l’alerte comme examinée. Réessayez.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
 }
