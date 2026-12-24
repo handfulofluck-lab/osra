@@ -2644,6 +2644,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             return
         }
         lastReraiseMs = System.currentTimeMillis()
+        Log.i("OsraBlockTrace", "raise userPresent")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -2656,6 +2657,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * is from here on, and then there is none.
      */
     private fun lookAgain() {
+        Log.i("OsraBlockTrace", "lookAgain")
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         onUserPresentLockCheck()
@@ -2671,6 +2673,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val opening = com.familyshield.agent.commands.LockActivity.dialerOpening
         if (LockEnforcementPolicy.isDialerInFront(snapshot, packageFacts)) opening.seen()
         val remainingMs = opening.remainingMs(SystemClock.elapsedRealtime())
+        Log.i("OsraBlockTrace", "waits left=$remainingMs active=${snapshot.activePackage} windows=${snapshot.windows.map { it.packageName }} may=${LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)} own=${lastClassByPkg[packageName]}")
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) return false
         main.removeCallbacks(dialerCheck)
         main.postDelayed(dialerCheck, minOf(remainingMs, DIALER_CHECK_MS))
@@ -2722,6 +2725,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (now - lastReraiseMs < LockEnforcementPolicy.RERAISE_DEBOUNCE_MS) return
         val signature = snapshot.signature.ifEmpty { "fallback:${fallbackPackage.orEmpty()}" }
         val retryDecision = allowOverlay(lockRetryBudget, signature, snapshot.layout, "lock")
+        Log.i("OsraBlockTrace", "retry $retryDecision")
         val backstop = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.decide(
             enabled = com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled,
             manufacturer = android.os.Build.MANUFACTURER,
@@ -2737,6 +2741,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         lockBackstopCover.remove()
         lastReraiseMs = now
+        Log.i("OsraBlockTrace", "raise event")
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
