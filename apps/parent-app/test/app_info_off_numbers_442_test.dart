@@ -23,6 +23,7 @@ import 'test_app.dart';
 /// Mutants these tests were run against:
 /// - `noDeviceSendsMinutes` always false: "one phone, off".
 /// - `noDeviceSendsMinutes` with `any` instead of `every`: "two phones, one off".
+/// - `noDeviceSendsMinutes` true for a single device only: "two phones, both off".
 /// - an iPhone counted as a sender: "an iPhone beside it".
 /// - the "used before it was off" part of `nothingSent` dropped: "minutes sent before".
 /// - the missing-phone line dropped from Home, or the notice from Insights: "two phones, one off".
@@ -199,6 +200,19 @@ void main() {
 
   testWidgets('one phone, off: no page shows a zero', (tester) async {
     await expectUnknownEverywhere(tester, off);
+  });
+
+  testWidgets('two phones, both off: one general notice and no zero', (tester) async {
+    await expectUnknownEverywhere(tester, [
+      ...off,
+      device('dev-2', 'Galaxy Tab', sends: false),
+    ]);
+    // Nothing is missing from a total when there is no total, so Home adds no line per phone.
+    await pump(tester, home, minutes: 0, devices: [
+      ...off,
+      device('dev-2', 'Galaxy Tab', sends: false),
+    ]);
+    expect(find.textContaining('Galaxy Tab'), findsNothing);
   });
 
   testWidgets('an iPhone beside it sends no minutes either', (tester) async {
