@@ -112,9 +112,10 @@ internal sealed class DnsFilterTable
         if (name.Length == 0) return DnsDecision.Forward;
         if (name == FirefoxCanary) return new DnsDecision(DnsAction.NxDomain, Reason: "canary");
         if (name == _apiHost) return DnsDecision.Forward;
+        // Before the helplines: their websites close during a pause too (Karim, 14 Dec, #617). Phone calls stay open.
+        if (Paused) return new DnsDecision(DnsAction.NxDomain, Reason: "paused_internet");
         if (TryMatch(_helplines, name, out var service))
             return new DnsDecision(DnsAction.Forward, Reason: "helpline", HelplineId: service);
-        if (Paused) return new DnsDecision(DnsAction.NxDomain, Reason: "paused_internet");
         if (TryMatch(_allowed, name, out _)) return DnsDecision.Forward;
         if (TryMatch(_blocked, name, out var why)) return new DnsDecision(DnsAction.Sink, Reason: why);
         if (TryMatch(_categories, name, out var category))

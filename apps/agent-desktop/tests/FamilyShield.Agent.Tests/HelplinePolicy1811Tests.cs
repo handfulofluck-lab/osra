@@ -155,17 +155,16 @@ public sealed class HelplinePolicy1811Tests : IDisposable
     }
 
     // Mutants (Kimi Code #1825 review 7664778870 #2):
-    // - Ask the pause before the helplines → the helpline does not resolve.
+    // - Ask the pause after the helplines → a helpline opens, and alerts, during a pause (#617).
     // - Log helpline names via _store.LogUrl → unuploaded telemetry contains them.
     // - Include the host in helpline alert metadata → metadata privacy assertions fail.
     // - Omit per-service/UTC-day dedupe → duplicate visit posts 2 alerts instead of 1.
     [Fact]
-    public async Task WebFilterAllowsHelplinesUnderPauseWithoutUrlLogAndPostsDedupedPrivacySafeAlerts()
+    public async Task WebFilterClosesHelplinesUnderPauseAndOtherwisePostsDedupedPrivacySafeAlerts()
     {
         var dbPath = Path.Combine(_tempDir, "proxy-paused.db");
         var statusPath = Path.Combine(_tempDir, "proxy-status.json");
         using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
-        store.SetPaused(true);
         store.SyncBlocklists(new BlocklistPackDto
         {
             Version = 2,
@@ -202,7 +201,15 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         var day1 = new DateTime(2026, 12, 13, 14, 0, 0, DateTimeKind.Utc);
         var day2 = new DateTime(2026, 12, 14, 0, 5, 0, DateTimeKind.Utc);
 
-        // 1. Helpline under a pause: allowed, zero URL log, 1 alert with serviceId only.
+        // 0. Under a pause: closed, no alert.
+        store.SetPaused(true);
+        var (r0, t0) = Visit(filter, store, "988lifeline.org", day1);
+        await t0;
+        Assert.Equal(DnsAction.NxDomain, r0.Action);
+        Assert.Empty(fakeApi.PostedAlerts);
+        store.SetPaused(false);
+
+        // 1. Without a pause: allowed, zero URL log, 1 alert with serviceId only.
         var (r1, t1) = Visit(filter, store, "chat.988lifeline.org", day1);
         await t1;
         Assert.Equal(DnsAction.Forward, r1.Action);
@@ -244,7 +251,8 @@ public sealed class HelplinePolicy1811Tests : IDisposable
             Assert.DoesNotContain("counsellor", alert.Body, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Control: an ordinary site IS closed during the pause.
+        // Control: an ordinary site is closed during a pause.
+        store.SetPaused(true);
         var alertsBeforeOrdinary = fakeApi.PostedAlerts.Count;
         var (rBlocked, tBlocked) = Visit(filter, store, "example.com", day2);
         await tBlocked;
@@ -279,7 +287,6 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         var dbPath = Path.Combine(_tempDir, "proxy-hanging.db");
         var statusPath = Path.Combine(_tempDir, "proxy-hanging-status.json");
         using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, dbPath, statusPath);
-        store.SetPaused(true);
         store.SyncBlocklists(new BlocklistPackDto
         {
             Version = 2,

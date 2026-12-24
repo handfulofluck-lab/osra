@@ -20,8 +20,8 @@ A filter for the whole computer sits in the path of everything the family does o
 ## Decision
 
 1. **A resolver inside `OSRA Service`** answers on `127.0.0.1` and `::1`, port 53, and nowhere else. It uses the same
-   rules in the same order as Android: helplines and OSRA's own server always open; a pause closes the rest, allowed
-   sites included; then allowed, blocked and category sites; then SafeSearch and YouTube Restricted Mode.
+   rules in the same order as Android: OSRA's own server is always open; a pause closes everything else, helplines and
+   allowed sites included (#617); then helplines are open; then allowed, blocked and category sites; then SafeSearch and YouTube Restricted Mode.
 2. **Every connection's DNS list becomes** `127.0.0.1, up to three of the network's own servers, 1.1.1.1, 8.8.8.8`
    (and the same for IPv6). When the resolver is gone, Windows goes on to the next server by itself.
 3. **A Windows Filtering Platform rule closes ports 53 and 853** for every program but `OSRA.Service.exe`. The rule is in

@@ -68,7 +68,13 @@ function Resolve-Site([string]$Name) {
     try { return @([Net.Dns]::GetHostAddresses($Name) | ForEach-Object { [string]$_ }) } catch { return @() }
 }
 function Test-Open([string]$Name) { $found = @(Resolve-Site $Name); return $found.Count -gt 0 -and $found -notcontains '0.0.0.0' -and $found -notcontains '::' }
-function Test-Blocked([string]$Name) { $found = @(Resolve-Site $Name); return @($found | Where-Object { $_ -notin '0.0.0.0', '::' }).Count -eq 0 -and $found.Count -gt 0 }
+# The filter answers 0.0.0.0, which Windows passes on to a program as "no address". So the DNS answer itself is read too:
+# without it a dead network would count as a block.
+function Test-Blocked([string]$Name) {
+    if (Test-Open $Name) { return $false }
+    $answer = @(try { Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction Stop | ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value } catch { })
+    return ($answer -join ',') -eq '0.0.0.0'
+}
 
 # Every DNS list and browser policy, to compare before and after.
 function Get-Settings {
@@ -126,7 +132,7 @@ function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) 
 }
 function Open-Browser($Browser) {
     $created = Invoke-Driver $Browser 'Post' '/session' @{ capabilities = @{ alwaysMatch = $Browser.Capabilities } }
-    $Browser.Session = $created.sessionId
+    $Browser['Session'] = $created.sessionId
     Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/timeouts" @{ pageLoad = 15000 } | Out-Null
 }
 function Close-Browser($Browser) {
@@ -139,8 +145,17 @@ function Get-Page($Browser, [string]$Site) {
         return [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'var h = document.querySelector("h1"); return location.hostname + "|" + (h ? h.textContent : "");'; args = @() })
     } catch {
-        $message = 'error: ' + $(if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message })
-        return $message.Substring(0, [math]::Min(160, $message.Length))
+        return 'error: ' + (Get-Reason $_ 160)
+    }
+}
+function Get-Reason($Failure, [int]$Length) {
+    $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
+    return $message.Substring(0, [math]::Min($Length, $message.Length))
+}
+function Show-DriverLog($Browser) {
+    foreach ($stream in 'out', 'err') {
+        $file = "$LogDir\$($Browser.Name).$stream.txt"
+        if (Test-Path $file) { Write-Host "$($Browser.Name) driver, $stream`:"; Get-Content $file -Tail 25 | ForEach-Object { Write-Host "  $_" } }
     }
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|Example Domain" }
@@ -181,8 +196,13 @@ try {
     Assert-Ok 'the child starts with the old proxy setting' ((Wait-Until 30 { (Get-ChildProxy) -eq 1 }) -gt 0)
 
     foreach ($browser in $browsers) {
-        Start-AsChild $browser.Driver @("--port=$($browser.Port)") $browser.Name | Out-Null
-        Assert-Ok "$($browser.Name): its driver runs in the child's account" ((Wait-Until 20 { try { Invoke-Driver $browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -gt 0)
+        # The browser's profile goes into the child's own folder; the temporary folder it inherits is the runner's.
+        $temp = "$share\$($browser.Name)"
+        New-Item -ItemType Directory -Force -Path $temp | Out-Null
+        Start-AsChild "$env:SystemRoot\System32\cmd.exe" @("/c set TEMP=$temp&& set TMP=$temp&& `"$($browser.Driver)`" --port=$($browser.Port)") $browser.Name | Out-Null
+        $up = (Wait-Until 30 { try { Invoke-Driver $browser 'Get' '/status' | Out-Null; $true } catch { $false } }) -gt 0
+        Assert-Ok "$($browser.Name): its driver runs in the child's account" $up
+        if (-not $up) { Write-Host "$($browser.Driver) exists: $(Test-Path $browser.Driver)"; Show-DriverLog $browser }
     }
 
     # One connection with a fixed DNS list, so that putting it back can be checked.
@@ -207,7 +227,8 @@ try {
     Write-Host "Settings with the filter:`n$(Get-Settings)"
 
     # --- 2. The child's account ---------------------------------------------------------------
-    Assert-Ok 'child: Windows gives no address for the blocked site' ((Invoke-AsChild "'asked:' + ([Net.Dns]::GetHostAddresses('$blocked') -join ',')" 'child-blocked') -match '^asked:(0\.0\.0\.0|::)(,(0\.0\.0\.0|::))*\s*$')
+    Assert-Ok 'child: Windows gives no address for the blocked site' ((Invoke-AsChild "try { 'got:' + ([Net.Dns]::GetHostAddresses('$blocked') -join ',') } catch { 'none' }" 'child-blocked') -match '^(none|got:(0\.0\.0\.0|::)(,(0\.0\.0\.0|::))*)\s*$')
+    Assert-Ok 'child: the allowed site still has one' ((Invoke-AsChild "try { 'got:' + ([Net.Dns]::GetHostAddresses('$open') -join ',') } catch { 'none' }" 'child-open') -match '^got:.*[1-9]')
     Assert-Ok 'child: a program cannot ask an outside DNS server itself' ((Invoke-AsChild $direct 'direct-udp') -match 'refused')
     $tcp = "`$c = New-Object Net.Sockets.TcpClient; try { if (`$c.ConnectAsync('$outside', PORT).Wait(5000)) { 'connected' } else { 'refused' } } catch { 'refused' }"
     Assert-Ok 'child: port 53 over TCP is closed too' ((Invoke-AsChild $tcp.Replace('PORT', '53') 'direct-tcp') -match 'refused')
@@ -224,7 +245,7 @@ try {
             Assert-Ok "$($browser.Name): the allowed site opens" (Test-Page $browser $open)
             $page = Get-Page $browser $blocked
             Assert-Ok "$($browser.Name): the blocked site does not open, with the browser's own encrypted DNS chosen ($page)" ($page -notmatch 'Example Domain')
-        } catch { Assert-Ok "$($browser.Name): runs ($($_.Exception.Message))" $false }
+        } catch { Assert-Ok "$($browser.Name): runs ($(Get-Reason $_ 900))" $false; Show-DriverLog $browser }
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
@@ -244,6 +265,7 @@ try {
     Start-Service $serviceName
     Assert-Ok 'the filter is on again' ((Wait-Until 60 { Test-Blocked 'blocked.example' }) -gt 0)
     foreach ($browser in $browsers) {
+        if (-not $browser.ContainsKey('Session')) { continue } # already a failed row
         $took = Wait-Until 40 { Test-Page $browser $blocked }
         Assert-Ok "$($browser.Name): the same site opens once the parent allows it ($took s)" ($took -gt 0)
         Close-Browser $browser

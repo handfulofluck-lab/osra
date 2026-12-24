@@ -37,17 +37,20 @@ public sealed class WebFilterTableTests
         Assert.Equal((action, reason), (decision.Action.ToString(), decision.Reason));
     }
 
-    // Mutants: let the allowed list open during a pause; pause helplines; pause OSRA's own server, so "resume" never arrives.
+    // Mutants: let the allowed list or a helpline open during a pause (#617); pause OSRA's own server, so "resume" never arrives.
     [Fact]
-    public void APauseClosesAllButHelplinesAndOsrasOwnServer()
+    public void APauseClosesAllButOsrasOwnServer()
     {
         var table = Table(paused: true);
         Assert.Equal(DnsAction.NxDomain, table.Decide("other.example").Action);
         Assert.Equal(DnsAction.NxDomain, table.Decide("school.example").Action);
         Assert.Equal(DnsAction.NxDomain, table.Decide("www.osratech.com").Action);
         Assert.Equal(DnsAction.Forward, table.Decide("api.osratech.com").Action);
+        Assert.Equal(new DnsDecision(DnsAction.NxDomain, Reason: "paused_internet"), table.Decide("www.childline.example"));
         Assert.Equal(new DnsDecision(DnsAction.Forward, Reason: "helpline", HelplineId: "childline"),
-            table.Decide("www.childline.example"));
+            Table().Decide("www.childline.example"));
+        var allowedToo = new DnsFilterTable(paused: true, allowed: ["childline.example"], helplines: [new("childline.example", "childline")]);
+        Assert.Equal(DnsAction.NxDomain, allowedToo.Decide("childline.example").Action);
     }
 
     // Mutant: ask the block list before the helplines.
