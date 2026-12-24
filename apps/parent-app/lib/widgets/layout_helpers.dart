@@ -6,7 +6,8 @@ import 'package:flutter/scheduler.dart';
 import '../theme/app_tokens.dart';
 
 /// Formats a device's platform and optional OS version into a clean,
-/// human-readable label (for example `Android 14` or `iPhone 17.4`).
+/// human-readable label (for example `Android 14` or `iOS 17.4`).
+/// The version belongs to the system, so it is "iOS"; without one the device is an "iPhone".
 /// Returns the version alone or an empty string when [platform] is blank so no
 /// untranslated fallback word is introduced in code.
 String formatDevicePlatformLabel(String platform, String osVersion) {
@@ -16,7 +17,7 @@ String formatDevicePlatformLabel(String platform, String osVersion) {
   if (normalized == 'android') {
     base = 'Android';
   } else if (normalized == 'ios') {
-    base = 'iPhone';
+    base = osVersion.trim().isEmpty ? 'iPhone' : 'iOS';
   } else {
     base = trimmedPlatform;
   }

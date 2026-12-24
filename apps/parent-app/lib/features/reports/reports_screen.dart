@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../providers/world_class_provider.dart';
@@ -16,6 +19,8 @@ import '../../widgets/error_retry_view.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
 import '../social/social_screen.dart' show CallsSmsSection;
+import 'family_calendar.dart';
+import 'insights_sections.dart';
 import 'insights_v2_view.dart';
 
 /// Feature #4 + Insights v2 (#1305 item 14): per-child activity & insights
@@ -30,17 +35,104 @@ class ReportsScreen extends ConsumerStatefulWidget {
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+class _ReportsScreenState extends ConsumerState<ReportsScreen>
+    with WidgetsBindingObserver {
   int _days = 7;
   bool _insightsAvailable = false;
   final _scrollController = ScrollController();
-  final _callsAndTextsController = ExpansibleController();
+  final _sections = InsightsSectionControllers();
+  final _callsAndTextsRowKey = GlobalKey();
+  Timer? _midnightTimer;
+  Family? _family;
+  String? _lastSeenDayKey;
+  String? _scheduledKey;
+  bool _boundaryCheckScheduled = false;
+  DateTime? _initialRequestInstant;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialRequestInstant = ref.read(clockProvider)();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
-    _callsAndTextsController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    _sections.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _onFamilyDayBoundary();
+  }
+
+  void _ensureMidnightTimer(Family? family) {
+    _family = family;
+    if (family == null || !mounted) return;
+    final now = ref.read(clockProvider)();
+    final dayKey = FamilyCalendar.dayKeyAt(now, family);
+    final scheduleKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
+    _lastSeenDayKey ??= _initialRequestInstant == null
+        ? dayKey
+        : FamilyCalendar.dayKeyAt(_initialRequestInstant!, family);
+    if (_lastSeenDayKey != dayKey) _queueBoundaryCheck(family);
+    if (_scheduledKey == scheduleKey && _midnightTimer != null) return;
+    _scheduledKey = scheduleKey;
+    _scheduleNextMidnight(now, family);
+  }
+
+  void _queueBoundaryCheck(Family family) {
+    if (_boundaryCheckScheduled) return;
+    final familyKey = FamilyCalendar.calendarKey(family);
+    _boundaryCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _boundaryCheckScheduled = false;
+      if (!mounted) return;
+      final current = _family;
+      if (current == null || FamilyCalendar.calendarKey(current) != familyKey) {
+        return;
+      }
+      _onFamilyDayBoundary();
+    });
+  }
+
+  void _scheduleNextMidnight(DateTime now, Family? family) {
+    _midnightTimer?.cancel();
+    if (family == null || !mounted) {
+      _midnightTimer = null;
+      return;
+    }
+    var delay =
+        FamilyCalendar.nextMidnightAfter(now, family).difference(now.toUtc());
+    if (delay <= Duration.zero) delay = const Duration(milliseconds: 100);
+    _midnightTimer = Timer(delay, _onFamilyDayBoundary);
+  }
+
+  void _onFamilyDayBoundary() {
+    _midnightTimer?.cancel();
+    _midnightTimer = null;
+    if (!mounted) return;
+    final family = _family;
+    if (family == null) return;
+    final now = ref.read(clockProvider)();
+    final dayKey = FamilyCalendar.dayKeyAt(now, family);
+    _scheduledKey = '${FamilyCalendar.calendarKey(family)}|$dayKey';
+    if (_lastSeenDayKey != null && dayKey != _lastSeenDayKey) {
+      _lastSeenDayKey = dayKey;
+      ref.invalidate(
+        childInsightsProvider((childId: widget.childId, days: _days)),
+      );
+      ref.invalidate(
+        reportSummaryProvider((childId: widget.childId, days: _days)),
+      );
+    } else {
+      _lastSeenDayKey ??= dayKey;
+    }
+    _scheduleNextMidnight(now, family);
   }
 
   void _refresh() {
@@ -54,21 +146,71 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     ref.invalidate(activityProvider((childId: widget.childId, days: _days)));
   }
 
-  Widget _callsAndTexts(BuildContext context) => ExpansionTile(
+  /// [summary] is null where the counts would mislead: an iPhone cannot report calls
+  /// or texts, so "No calls" would not be true there.
+  Widget _callsAndTextsRow(BuildContext context, ReportSummary? summary) {
+    final l10n = context.l10n;
+    return KeyedSubtree(
+      key: _callsAndTextsRowKey,
+      child: InsightsSectionRow(
         key: const ValueKey('insightsCallsAndTexts'),
-        controller: _callsAndTextsController,
-        leading: const Icon(Icons.forum_outlined),
-        title: Text(context.l10n.callsAndTexts),
-        childrenPadding: const EdgeInsets.all(AppSpace.md),
-        children: [CallsSmsSection(childId: widget.childId, days: _days)],
+        icon: Icons.forum_outlined,
+        title: l10n.callsAndTexts,
+        summary: summary == null
+            ? null
+            : l10n.insightsCallsAndTextsCount(
+                l10n.callsCount(summary.calls),
+                l10n.smsCount(summary.sms),
+              ),
+        controller: _sections[InsightsSection.callsAndTexts],
+        child: CallsSmsSection(childId: widget.childId, days: _days),
+      ),
+    );
+  }
+
+  Widget _webRow(BuildContext context, ReportSummary summary) =>
+      InsightsSectionRow(
+        key: const ValueKey('insightsSection-web'),
+        icon: Icons.public,
+        title: context.l10n.webSection,
+        // #830: with site-name rows this counts sites, not addresses.
+        summary: context.l10n.webSitesSummary(summary.urlVisits),
+        controller: _sections[InsightsSection.web],
+        child: _WebSection(summary: summary),
+      );
+
+  Widget _socialRow(BuildContext context, ReportSummary summary) =>
+      InsightsSectionRow(
+        key: const ValueKey('insightsSection-social'),
+        icon: Icons.chat_outlined,
+        title: context.l10n.socialAndCommunication,
+        summary: context.l10n.socialConcerns(summary.socialConcerns),
+        controller: _sections[InsightsSection.social],
+        child: _SocialSection(summary: summary),
+      );
+
+  /// Roadmap 3.5: the durable per-day trend and full browsing history remain one
+  /// tap away on their own page.
+  Future<void> _openHistory() async {
+    await context.push('/child/${widget.childId}/history');
+    if (mounted) _refresh();
+  }
+
+  Widget _historyRow(BuildContext context) => InsightsSectionRow(
+        key: const ValueKey('usageHistoryButton'),
+        icon: Icons.show_chart,
+        title: context.l10n.screenTimeWebHistoryTooltip,
+        summary: context.l10n.insightsHistoryRowNote,
+        onOpenPage: _openHistory,
       );
 
   void _openTimelineItem(InsightsTimelineItem item) {
     if (item.kind == 'call' || item.kind == 'sms') {
-      _callsAndTextsController.expand();
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          0,
+      _sections[InsightsSection.callsAndTexts].expand();
+      final row = _callsAndTextsRowKey.currentContext;
+      if (row != null) {
+        Scrollable.ensureVisible(
+          row,
           duration: kThemeAnimationDuration,
           curve: Curves.easeOut,
         );
@@ -118,6 +260,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final l10n = context.l10n;
     final familyAsync = ref.watch(familyProvider);
     final overview = familyAsync.valueOrNull;
+    _ensureMidnightTimer(overview?.family);
     final deviceKnown = overview != null;
     final familyFailed = !deviceKnown && familyAsync.hasError;
     final familyPending = !deviceKnown && !familyFailed;
@@ -143,26 +286,32 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ? _pendingIndicator()
         : _familyErrorRetry(context, familyAsync.error);
 
-    Widget statusBody(Widget body) => insightsMode
-        ? _selectorList([const SizedBox(height: AppSpace.xl), body])
-        : body;
+    // The history page stays reachable when there is no report to show a row in.
+    var historyInBar = false;
+    Widget statusBody(Widget body) {
+      historyInBar = true;
+      return insightsMode
+          ? _selectorList([const SizedBox(height: AppSpace.xl), body])
+          : body;
+    }
 
     Widget buildInsightsBody() {
       if (iphoneOnly) {
         // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage chart
         // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
         return _selectorList([
-          _callsAndTexts(context),
-          const SizedBox(height: AppSpace.lg),
           IphoneAppDetailsCard(childName: childName),
-          if (insightsData!.summary.blockedDomainsVisible) ...[
-            const SizedBox(height: AppSpace.lg),
-            _WebSection(summary: insightsData.summary),
-          ],
-          if (!insightsData.summary.isEmpty) ...[
-            const SizedBox(height: AppSpace.lg),
-            _SocialSection(summary: insightsData.summary),
-          ],
+          const SizedBox(height: AppSpace.md),
+          InsightsSectionsCard(
+            rows: [
+              if (insightsData!.summary.blockedDomainsVisible)
+                _webRow(context, insightsData.summary),
+              _callsAndTextsRow(context, null),
+              if (!insightsData.summary.isEmpty)
+                _socialRow(context, insightsData.summary),
+              _historyRow(context),
+            ],
+          ),
         ]);
       }
       final placeholder = deviceKnown ? null : familyPlaceholder();
@@ -177,20 +326,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         insights: insightsData!,
         days: _days,
         onDaysChanged: (d) => setState(() => _days = d),
-        callsAndTexts: _callsAndTexts(context),
+        sectionControllers: _sections,
         scrollController: _scrollController,
         onTimelineItemTap: _openTimelineItem,
         usagePlaceholder: placeholder,
-        webAndSocialFooter: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (insightsData.summary.blockedDomainsVisible) ...[
-              _WebSection(summary: insightsData.summary),
-              const SizedBox(height: AppSpace.lg),
-            ],
-            _SocialSection(summary: insightsData.summary),
-          ],
+        webRow: insightsData.summary.blockedDomainsVisible
+            ? _webRow(context, insightsData.summary)
+            : null,
+        callsAndTextsRow: _callsAndTextsRow(
+          context,
+          deviceKnown ? insightsData.summary : null,
         ),
+        socialRow: _socialRow(context, insightsData.summary),
+        historyRow: _historyRow(context),
       );
     }
 
@@ -199,15 +347,16 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         // #1046 (UI/UX Bureau 7120870405): never show "0 min" or an empty app-usage list
         // for an iPhone-only child on Reports; show the neutral "stays on {child}'s iPhone" card.
         return _selectorList([
-          _callsAndTexts(context),
-          const SizedBox(height: AppSpace.lg),
           IphoneAppDetailsCard(childName: childName),
-          if (!data.isEmpty) ...[
-            const SizedBox(height: AppSpace.lg),
-            _WebSection(summary: data),
-            const SizedBox(height: AppSpace.lg),
-            _SocialSection(summary: data),
-          ],
+          const SizedBox(height: AppSpace.md),
+          InsightsSectionsCard(
+            rows: [
+              if (!data.isEmpty) _webRow(context, data),
+              _callsAndTextsRow(context, null),
+              if (!data.isEmpty) _socialRow(context, data),
+              _historyRow(context),
+            ],
+          ),
         ]);
       }
       if (!deviceKnown) {
@@ -219,27 +368,32 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           );
         }
         return _selectorList([
-          _callsAndTexts(context),
-          const SizedBox(height: AppSpace.lg),
           familyPlaceholder(),
-          const SizedBox(height: AppSpace.lg),
-          _WebSection(summary: data),
-          const SizedBox(height: AppSpace.lg),
-          _SocialSection(summary: data),
+          const SizedBox(height: AppSpace.md),
+          InsightsSectionsCard(
+            rows: [
+              _webRow(context, data),
+              _callsAndTextsRow(context, null),
+              _socialRow(context, data),
+              _historyRow(context),
+            ],
+          ),
         ]);
       }
       return _selectorList([
-        _callsAndTexts(context),
-        const SizedBox(height: AppSpace.lg),
         if (data.isEmpty)
           Center(child: Text(l10n.noActivityDays(_days)))
-        else ...[
+        else
           _UsageSection(summary: data, days: _days),
-          const SizedBox(height: AppSpace.lg),
-          _WebSection(summary: data),
-          const SizedBox(height: AppSpace.lg),
-          _SocialSection(summary: data),
-        ],
+        const SizedBox(height: AppSpace.lg),
+        InsightsSectionsCard(
+          rows: [
+            if (!data.isEmpty) _webRow(context, data),
+            _callsAndTextsRow(context, data),
+            if (!data.isEmpty) _socialRow(context, data),
+            _historyRow(context),
+          ],
+        ),
       ]);
     }
 
@@ -295,17 +449,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             tooltip: l10n.refresh,
             onPressed: _refresh,
           ),
-          // Roadmap 3.5: the durable per-day trend and full browsing history
-          // remain one tap away on their own screen.
-          IconButton(
-            key: const ValueKey('usageHistoryButton'),
-            tooltip: l10n.screenTimeWebHistoryTooltip,
-            icon: const Icon(Icons.show_chart),
-            onPressed: () async {
-              await context.push('/child/${widget.childId}/history');
-              if (mounted) _refresh();
-            },
-          ),
+          if (historyInBar)
+            IconButton(
+              key: const ValueKey('usageHistoryButton'),
+              tooltip: l10n.screenTimeWebHistoryTooltip,
+              icon: const Icon(Icons.show_chart),
+              onPressed: _openHistory,
+            ),
         ],
         bottom: showLegacyBar
             ? PreferredSize(
@@ -852,7 +1002,7 @@ class TopAppsChart extends StatelessWidget {
       AppSpace.xs;
 }
 
-/// Web activity: sites visited, top blocked domains and the YouTube
+/// Web activity, under its row: top blocked domains and the YouTube
 /// SafeSearch NOTE (#7 — pure copy, no behavior).
 class _WebSection extends StatelessWidget {
   final ReportSummary summary;
@@ -864,12 +1014,6 @@ class _WebSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.webSection, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: AppSpace.xs),
-        // #830: with site-name rows the card counts sites, not addresses; the Bureau issued this line for it
-        // and it had no caller until now.
-        Text(l10n.webSitesSummary(summary.urlVisits)),
-        const SizedBox(height: AppSpace.sm),
         if (summary.topBlockedDomains.isEmpty)
           Text(l10n.noBlockedDomains)
         else
@@ -930,36 +1074,57 @@ class _SocialSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Wrap(
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.xs,
       children: [
-        Text(
-          l10n.socialAndCommunication,
-          style: Theme.of(context).textTheme.titleMedium,
+        _CountPill(
+          icon: Icons.flag_outlined,
+          label: l10n.socialConcerns(summary.socialConcerns),
         ),
-        const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.xs,
-          children: [
-            Chip(
-              visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.flag_outlined, size: 14),
-              label: Text(l10n.socialConcerns(summary.socialConcerns)),
-            ),
-            Chip(
-              visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.call_outlined, size: 14),
-              label: Text(l10n.callsCount(summary.calls)),
-            ),
-            Chip(
-              visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.sms_outlined, size: 14),
-              label: Text(l10n.smsCount(summary.sms)),
-            ),
-          ],
+        _CountPill(
+          icon: Icons.call_outlined,
+          label: l10n.callsCount(summary.calls),
+        ),
+        _CountPill(
+          icon: Icons.sms_outlined,
+          label: l10n.smsCount(summary.sms),
         ),
       ],
+    );
+  }
+}
+
+/// A count with its icon. Unlike a `Chip` its text wraps, so a long language is not
+/// cut at large text sizes.
+class _CountPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _CountPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs,
+      ),
+      decoration: BoxDecoration(
+        border: Border.all(color: tokens.border),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: tokens.primary),
+          const SizedBox(width: AppSpace.sm),
+          Flexible(
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+          ),
+        ],
+      ),
     );
   }
 }

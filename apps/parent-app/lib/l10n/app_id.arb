@@ -1178,12 +1178,10 @@
   "p15AdjustLimits": "Sesuaikan durasi layar & waktu tidur",
   "p15ReviewAppRules": "Tinjau aturan aplikasi",
   "p15IphoneNotYet": "Belum tersedia di iPhone",
-  "p14SegmentRequests": "Permintaan",
   "p14LevelUrgent": "Mendesak",
   "p14LevelCheckSoon": "Periksa segera",
   "p14LevelInfo": "Info",
   "p14FilterAll": "Semua",
-  "p14NoRequestsYet": "Belum ada permintaan",
   "p14GroupedCount": "{count, plural, =1{1 kali · terakhir {time}} other{{count} kali · terakhir {time}}}",
   "p12NotBlockingYet": "Belum memblokir",
   "p12IphoneBlockedSitesOnly": "Di iPhone, situs yang Anda blokir akan diblokir di Safari dan browser lain. Kategori dan SafeSearch belum tersedia di iPhone.",
@@ -1300,8 +1298,6 @@
   "locationP13RingNotYetOnIphone": "Belum tersedia di iPhone",
   "locationP13RadiusMeters": "Radius {meters} m",
   "hoursMinutesShort": "{hours} jam {minutes} mnt",
-  "insightsLimitRingsTitle": "Batas hari ini",
-  "insightsDailyBudgetLabel": "Kuota harian",
   "insightsNoDailyLimit": "Tanpa batas harian",
   "insightsBonusIncluded": "+{minutes} bonus",
   "insightsRingUsedOfLimit": "{used} dari {limit}",
@@ -1838,6 +1834,80 @@
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
+  "setupStageLine": "Tahap {number} dari {total}: {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Akun",
+  "setupStageChild": "Anak",
+  "setupStagePhone": "Ponsel anak",
+  "setupStageFinish": "Selesai",
+  "setupPickUpPhone": "Sekarang ambil ponsel {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Sekarang ambil ponsel anak",
+  "setupPhoneStep1": "Pasang OSRA Kids.",
+  "setupPhoneStep2": "Ikuti langkah-langkahnya dan izinkan yang diminta.",
+  "setupPhoneStep3": "Saat diminta kode, pindai atau ketik kode ini.",
+  "setupCodeRenews": "Kode ini diperbarui otomatis selama halaman ini terbuka.",
+  "setupOpeningNext": "Membuka langkah berikutnya…",
+  "setupPhoneProtected": "Ponsel {child} terlindungi",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Ponsel anak terlindungi",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "rulesDaysValue": "{days}: {value}",
+  "rulesTimeRange": "{start} sampai {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Belum ada hari sekolah dipilih",
+  "rulesCategoriesBlocked": "{count, plural, =0{Tidak ada kategori diblokir} other{{count} kategori diblokir}}",
+  "rulesSafeSearchOn": "SafeSearch aktif",
+  "rulesSafeSearchOff": "SafeSearch nonaktif",
+  "rulesAppsBlocked": "{count, plural, other{{count} aplikasi diblokir}}",
+  "rulesAppsLimited": "{count, plural, other{{count} aplikasi dengan batas waktu}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, other{{count} aplikasi selalu diizinkan}}",
+  "rulesAppsNone": "Tidak ada aplikasi yang diblokir atau dibatasi",
+  "rulesRoutinesNone": "Belum ada rutinitas",
+  "rulesRoutinesMore": "{count, plural, other{{count} lainnya}}",
+  "alertsNeedsYou": "Perlu perhatian Anda",
+  "alertsNothingNeedsYou": "Saat ini tidak ada yang perlu perhatian Anda",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}, {time}",
+  "alertReviewPending": "Menandai sudah ditinjau…",
+  "alertReviewNewMessage": "Pesan lain ditandai. Tinjau pesan itu untuk menutup peringatan ini.",
+  "alertReviewSeeMessage": "Lihat pesan",
+  "alertReviewUpdated": "Peringatan ini diperbarui. Periksa lagi sebelum menandainya sebagai sudah ditinjau.",
+  "alertReviewNotAllowed": "Jawaban Anda telah disimpan. Minta pemilik keluarga mengizinkan Anda menandai peringatan sebagai sudah ditinjau.",
+  "alertReviewOffline": "Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.",
+  "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
+  "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
+  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
+  "insightsTimeByAppTitle": "Waktu menurut aplikasi dan kategori",
+  "insightsLatest": "Terbaru: {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "Paling lama digunakan: {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Hari demi hari, beserta situs yang dikunjungi",
+  "removeNamedItem": "Hapus {name}"
 }

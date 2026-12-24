@@ -4607,9 +4607,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get p15IphoneNotYet => 'Pas encore disponible sur iPhone';
 
   @override
-  String get p14SegmentRequests => 'Demandes';
-
-  @override
   String get p14LevelUrgent => 'Urgent';
 
   @override
@@ -4620,9 +4617,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Tous';
-
-  @override
-  String get p14NoRequestsYet => 'Aucune demande pour le moment';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5069,12 +5063,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours h $minutes min';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Les limites d’aujourd’hui';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Budget journalier';
 
   @override
   String get insightsNoDailyLimit => 'Pas de limite journalière';
@@ -6867,10 +6855,230 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger le réglage de recherche actuel.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Étape $number sur $total : $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Compte';
+
+  @override
+  String get setupStageChild => 'Enfant';
+
+  @override
+  String get setupStagePhone => 'Téléphone de l’enfant';
+
+  @override
+  String get setupStageFinish => 'Fin';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Prenez maintenant le téléphone de $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric =>
+      'Prenez maintenant le téléphone de l’enfant';
+
+  @override
+  String get setupPhoneStep1 => 'Installez OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Suivez ses étapes et autorisez ce qu’il demande.';
+
+  @override
+  String get setupPhoneStep3 =>
+      'Quand il demande le code, scannez ou saisissez celui-ci.';
+
+  @override
+  String get setupCodeRenews =>
+      'Ce code se renouvelle tant que cette page est ouverte.';
+
+  @override
+  String get setupOpeningNext => 'Ouverture de l’étape suivante…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'Le téléphone de $child est protégé';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric =>
+      'Le téléphone de l’enfant est protégé';
+
+  @override
   String get childNotAvailableYet =>
       'OSRA n’est pas encore disponible pour cet enfant.';
 
   @override
   String get childNoLongerAvailable =>
       'OSRA n’est plus disponible pour cet enfant.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days : $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Aucun jour d’école choisi';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count catégories bloquées',
+      one: '1 catégorie bloquée',
+      zero: 'Aucune catégorie bloquée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch activé';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch désactivé';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps bloquées',
+      one: '1 app bloquée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps avec limite de temps',
+      one: '1 app avec limite de temps',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps toujours autorisées',
+      one: '1 app toujours autorisée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Aucune app bloquée ni limitée';
+
+  @override
+  String get rulesRoutinesNone => 'Aucune routine pour l’instant';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count autres',
+      one: '1 autre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'À traiter';
+
+  @override
+  String get alertsNothingNeedsYou => 'Rien à traiter pour le moment';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get alertReviewPending => 'Marquage comme examinée…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Un autre message a été signalé. Examinez-le pour retirer cette alerte.';
+
+  @override
+  String get alertReviewSeeMessage => 'Voir le message';
+
+  @override
+  String get alertReviewUpdated =>
+      'Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.';
+
+  @override
+  String get alertReviewOffline =>
+      'Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Trop de demandes pour le moment. Attendez un instant et réessayez.';
+
+  @override
+  String get alertReviewFailed =>
+      'Impossible de marquer l’alerte comme examinée. Réessayez.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Temps par appli et catégorie';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Dernière activité : $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Le plus utilisé : $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Jour par jour, avec les sites visités';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Supprimer $name';
+  }
 }

@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import 'onboarding_messages.dart';
 import 'setup_routine_screen.dart';
 import '../children/birth_date_field.dart';
@@ -64,6 +65,22 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       await ref.read(onboardingProvider.notifier).existingChildChosen(childId);
       if (mounted) context.go('/setup/pair');
     }
+  }
+
+  /// #1290: a child just created on the P-04 form owes the daily routine step, exactly like one created
+  /// on the legacy form or from the dashboard. Without it the server's default daily limit would start
+  /// without the parent having seen it.
+  Future<void> _continueWithCreated(String childId) async {
+    final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
+    await setSetupRoutineOwed(
+      childId,
+      true,
+      tokenStore: tokenStore,
+      generation: tokenStore.generation,
+    );
+    if (!mounted) return;
+    await ref.read(onboardingProvider.notifier).childAdded(childId);
+    if (mounted) context.go('/setup/routine');
   }
 
   Future<void> _createChild() async {
@@ -187,6 +204,8 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // #1363: the hardware/gesture back must not leave a half-set-up account with nowhere to go.
         canPop: false,
         child: SafeArea(
+        child: SetupStages(
+        stage: SetupStage.child,
         child: family.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => _LoadFailed(
@@ -200,11 +219,12 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             if (ref.watch(p04AddChildEnabledProvider)) {
               return AddChildP04Form(
                 jurisdiction: overview.family.region,
-                onCreated: _continueWithExisting,
+                onCreated: _continueWithCreated,
               );
             }
             return _buildForm(context, l10n);
           },
+        ),
         ),
         ),
       ),

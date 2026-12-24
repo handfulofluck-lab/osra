@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -12,6 +13,8 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
+import 'spoken_controls.dart';
 
 /// U33 (#868): the Rules-editor app picker — one full-screen multi-select list of the child's own
 /// reported apps. Every test runs against the network-free fake, including the empty state, the
@@ -67,11 +70,7 @@ void main() {
   }
 
   Future<void> openAppsTab(WidgetTester tester) async {
-    // Switch by controller: at 320 px in RTL the third tab sits off-screen, and
-    // the test is about the picker, not the tab bar's scroll physics.
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(2);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.apps);
   }
 
   Future<void> openPicker(WidgetTester tester) async {
@@ -313,6 +312,22 @@ void main() {
     expect(find.text('com.example.browser'), findsNothing);
   });
 
+  testWidgets('each app is one check box with its name for a screen reader', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: [installedAppJson('com.example.browser', 'Browser')]),
+    });
+    await pumpRules(tester, api);
+    await openPicker(tester);
+    expect(unusableControls(tester, minSize: 48), isEmpty);
+    expect(
+      tester.getSemantics(tile('com.example.browser')),
+      isSemantics(label: 'Browser', hasCheckedState: true, isChecked: false, isButton: false, hasTapAction: true),
+    );
+    handle.dispose();
+  });
+
   /// U33: the icon arrives from the server as a URL. Until it does the row draws a letter avatar in the
   /// brand tint; an empty string is not a URL and must not be requested.
   testWidgets('a missing icon draws a letter avatar and an icon URL draws an image', (tester) async {
@@ -432,7 +447,7 @@ void main() {
       expect(find.text('WhatsApp'), findsOneWidget);
       expect(find.text('?'), findsNothing, reason: 'a saved name is a name');
       final remove = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.delete_outline));
-      expect(remove.tooltip, isNull);
+      expect(remove.tooltip, 'Remove WhatsApp', reason: 'the name, not the state');
     });
 
     testWidgets("one device answering 404 does not hide the other device's names", (tester) async {
@@ -597,9 +612,7 @@ void main() {
   /// shared helper. These two tests pin the chip's own branch: same routine, same missing id, opposite
   /// sentences depending on whether the child's phone has reported its app list at all.
   Future<void> openRoutinesTab(WidgetTester tester) async {
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(3);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.routines);
   }
 
   Future<void> openHomeworkRoutine(WidgetTester tester) async {

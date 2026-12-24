@@ -12,6 +12,7 @@ import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'spoken_controls.dart';
 
 /// P-10 Screen time. The ring has to show the limit the child's phone applies today (school days vs
 /// Saturday/Sunday, `RuleEngine.kt`), and the steppers have to write only the limit they change.
@@ -471,8 +472,24 @@ void main() {
           reason: '+$m means nothing on top of no limit');
     }
     expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsNothing);
+    expect(find.text(en.stAddTimeHeader), findsNothing, reason: 'no empty "Add time" card');
     expect(find.byKey(const ValueKey('screenTimePause')), findsOneWidget);
     expect(find.text(en.commandPauseInternet), findsOneWidget);
+  });
+
+  testWidgets('S29b Pause internet stands outside the "Add time" card', (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 120, weekend: 120)));
+    expect(find.text(en.stAddTimeHeader), findsOneWidget);
+    final pause = find.byKey(const ValueKey('screenTimePause'));
+    expect(pause, findsOneWidget);
+    expect(find.ancestor(of: pause, matching: find.byType(Card)), findsNothing);
+  });
+
+  testWidgets('S29c a screen reader can use every control', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, api(ruleSet: rules(daily: 120, weekend: 120)));
+    expect(unusableControls(tester), isEmpty);
+    handle.dispose();
   });
 
   testWidgets('S30 the ring is drawn only when today has a limit', (tester) async {
@@ -540,14 +557,18 @@ void main() {
         'ackedAt': ackedAt.toIso8601String(),
       };
 
-  testWidgets('S21 an acked 1440 grant today reads as No limit and removes the fifth button',
+  // #1960: the wording is the home card's and Insights' "No limit today". "No daily limit is set" was
+  // untrue here: 2 h is set and applies again tomorrow.
+  testWidgets('S21 an acked 1440 grant today reads as No limit today and removes the fifth button',
       (tester) async {
     await pump(tester, withGrants(
       daily: 120,
       grants: [grant(minutes: 1440, ackedAt: DateTime.utc(2026, 11, 26, 9))],
     ));
-    expect(find.text(en.stNoLimitSet), findsOneWidget,
-        reason: 'a 1440 grant today is No limit, not 24 h');
+    expect(find.text(en.homeNoLimitToday), findsOneWidget,
+        reason: 'a 1440 grant today is No limit today, not 24 h');
+    expect(find.text(en.stNoLimitSet), findsNothing,
+        reason: 'the 2 h limit is still set and is back tomorrow');
     expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsNothing,
         reason: 'nothing left to remove');
   });
@@ -567,8 +588,9 @@ void main() {
       daily: 120,
       grants: [grant(minutes: 1440, ackedAt: DateTime.utc(2026, 11, 25, 9))],
     ));
-    expect(find.text(en.stNoLimitSet), findsNothing,
+    expect(find.text(en.homeNoLimitToday), findsNothing,
         reason: 'yesterday\'s grant must not leak into today');
+    expect(find.text('45 min used of 2 h'), findsOneWidget);
     expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsOneWidget);
   });
 

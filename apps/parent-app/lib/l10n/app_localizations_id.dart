@@ -4566,9 +4566,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get p15IphoneNotYet => 'Belum tersedia di iPhone';
 
   @override
-  String get p14SegmentRequests => 'Permintaan';
-
-  @override
   String get p14LevelUrgent => 'Mendesak';
 
   @override
@@ -4579,9 +4576,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Semua';
-
-  @override
-  String get p14NoRequestsYet => 'Belum ada permintaan';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5024,12 +5018,6 @@ class AppLocalizationsId extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours jam $minutes mnt';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Batas hari ini';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Kuota harian';
 
   @override
   String get insightsNoDailyLimit => 'Tanpa batas harian';
@@ -6808,9 +6796,224 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat memuat pengaturan pencarian saat ini.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Tahap $number dari $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Akun';
+
+  @override
+  String get setupStageChild => 'Anak';
+
+  @override
+  String get setupStagePhone => 'Ponsel anak';
+
+  @override
+  String get setupStageFinish => 'Selesai';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Sekarang ambil ponsel $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Sekarang ambil ponsel anak';
+
+  @override
+  String get setupPhoneStep1 => 'Pasang OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Ikuti langkah-langkahnya dan izinkan yang diminta.';
+
+  @override
+  String get setupPhoneStep3 =>
+      'Saat diminta kode, pindai atau ketik kode ini.';
+
+  @override
+  String get setupCodeRenews =>
+      'Kode ini diperbarui otomatis selama halaman ini terbuka.';
+
+  @override
+  String get setupOpeningNext => 'Membuka langkah berikutnya…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'Ponsel $child terlindungi';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'Ponsel anak terlindungi';
+
+  @override
   String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
 
   @override
   String get childNoLongerAvailable =>
       'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start sampai $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Belum ada hari sekolah dipilih';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori diblokir',
+      zero: 'Tidak ada kategori diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch aktif';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch nonaktif';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi dengan batas waktu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi selalu diizinkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Tidak ada aplikasi yang diblokir atau dibatasi';
+
+  @override
+  String get rulesRoutinesNone => 'Belum ada rutinitas';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lainnya',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Perlu perhatian Anda';
+
+  @override
+  String get alertsNothingNeedsYou =>
+      'Saat ini tidak ada yang perlu perhatian Anda';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get alertReviewPending => 'Menandai sudah ditinjau…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Pesan lain ditandai. Tinjau pesan itu untuk menutup peringatan ini.';
+
+  @override
+  String get alertReviewSeeMessage => 'Lihat pesan';
+
+  @override
+  String get alertReviewUpdated =>
+      'Peringatan ini diperbarui. Periksa lagi sebelum menandainya sebagai sudah ditinjau.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Jawaban Anda telah disimpan. Minta pemilik keluarga mengizinkan Anda menandai peringatan sebagai sudah ditinjau.';
+
+  @override
+  String get alertReviewOffline =>
+      'Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.';
+
+  @override
+  String get alertReviewFailed =>
+      'Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Terbaru: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Paling lama digunakan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'Hari demi hari, beserta situs yang dikunjungi';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Hapus $name';
+  }
 }

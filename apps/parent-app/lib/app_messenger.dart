@@ -98,6 +98,17 @@ void closeUndoSnackBars() {
   }
 }
 
+/// Leaves nothing of the previous sign-in on screen: Undo snackbars close as "not undone", then every other notice
+/// in the app's messenger goes, shown or still waiting.
+void clearSessionSnackBars() {
+  closeUndoSnackBars();
+  final messenger = appMessengerKey.currentState;
+  if (messenger == null || !messenger.mounted) return;
+  messenger
+    ..clearSnackBars()
+    ..removeCurrentSnackBar();
+}
+
 /// Takes Undo snackbars off the screen when the parent moves to another page (#1714). Menus, dialogs and
 /// sheets are not pages and leave the snackbar alone.
 class UndoSnackBarRouteObserver extends NavigatorObserver {

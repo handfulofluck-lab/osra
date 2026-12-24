@@ -203,9 +203,9 @@ void main() {
       expect(find.text('Latest ${ltrIsolate('09:15')}'), findsOneWidget);
       expect(find.text('+2 new'), findsOneWidget);
 
-      // Title allows maxLines 3; contact line enforces maxLines 2 + ellipsis (UI/UX 7117829072); latest line is unconstrained.
+      // The title is never cut; contact line enforces maxLines 2 + ellipsis (UI/UX 7117829072); latest line is unconstrained.
       final titleText = tester.widget<Text>(find.textContaining('1 concerning message on'));
-      expect(titleText.maxLines, 3);
+      expect(titleText.maxLines, isNull);
       final contactText = tester.widget<Text>(find.byKey(const ValueKey('alert-contact-a1')));
       expect(contactText.maxLines, 2);
       expect(contactText.overflow, TextOverflow.ellipsis);

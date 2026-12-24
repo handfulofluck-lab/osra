@@ -7250,12 +7250,6 @@ abstract class AppLocalizations {
   /// **'Not yet available on iPhone'**
   String get p15IphoneNotYet;
 
-  /// No description provided for @p14SegmentRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'Requests'**
-  String get p14SegmentRequests;
-
   /// No description provided for @p14LevelUrgent.
   ///
   /// In en, this message translates to:
@@ -7279,12 +7273,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All'**
   String get p14FilterAll;
-
-  /// No description provided for @p14NoRequestsYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No requests yet'**
-  String get p14NoRequestsYet;
 
   /// No description provided for @p14GroupedCount.
   ///
@@ -7981,18 +7969,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{hours} h {minutes} min'**
   String hoursMinutesShort(int hours, int minutes);
-
-  /// No description provided for @insightsLimitRingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Today\'s limits'**
-  String get insightsLimitRingsTitle;
-
-  /// No description provided for @insightsDailyBudgetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily budget'**
-  String get insightsDailyBudgetLabel;
 
   /// No description provided for @insightsNoDailyLimit.
   ///
@@ -10754,6 +10730,90 @@ abstract class AppLocalizations {
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
 
+  /// Line above every page of setting up a child's phone. name is one of the four stage names. OSRA Kids shows the same line.
+  ///
+  /// In en, this message translates to:
+  /// **'Stage {number} of {total}: {name}'**
+  String setupStageLine(String number, String total, String name);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get setupStageAccount;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Child'**
+  String get setupStageChild;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Child\'s phone'**
+  String get setupStagePhone;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get setupStageFinish;
+
+  /// Heading on the pairing page during setup: the parent now works on the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Now pick up {child}\'s phone'**
+  String setupPickUpPhone(String child);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Now pick up the child\'s phone'**
+  String get setupPickUpPhoneGeneric;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Install OSRA Kids.'**
+  String get setupPhoneStep1;
+
+  /// Step 2 of 3 on the pairing page: the permissions in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow its steps and allow what it asks for.'**
+  String get setupPhoneStep2;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'When it asks for the code, scan or type this one.'**
+  String get setupPhoneStep3;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'This code renews itself while this page is open.'**
+  String get setupCodeRenews;
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the next step…'**
+  String get setupOpeningNext;
+
+  /// Heading once every required permission is confirmed by the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'{child}\'s phone is protected'**
+  String setupPhoneProtected(String child);
+
+  /// Setting up a child's phone, four stages (Karim, 24 Dec 2026).
+  ///
+  /// In en, this message translates to:
+  /// **'The child\'s phone is protected'**
+  String get setupPhoneProtectedGeneric;
+
   /// No description provided for @childNotAvailableYet.
   ///
   /// In en, this message translates to:
@@ -10765,6 +10825,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// Edit rules list: which days a limit covers and the limit, e.g. "Mon–Fri: 2 hours".
+  ///
+  /// In en, this message translates to:
+  /// **'{days}: {value}'**
+  String rulesDaysValue(String days, String value);
+
+  /// Edit rules list: a rule's start and end time, e.g. "9:00 PM to 7:00 AM".
+  ///
+  /// In en, this message translates to:
+  /// **'{start} to {end}'**
+  String rulesTimeRange(String start, String end);
+
+  /// Edit rules list: school days or a routine name, then its time range from rulesTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {time}'**
+  String rulesNameAndTime(String name, String time);
+
+  /// Edit rules list: school hours are on but no weekday is selected, so they never apply.
+  ///
+  /// In en, this message translates to:
+  /// **'No school days chosen'**
+  String get rulesNoSchoolDays;
+
+  /// Edit rules list: how many website categories the web filter blocks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}'**
+  String rulesCategoriesBlocked(int count);
+
+  /// Edit rules list: SafeSearch is enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch on'**
+  String get rulesSafeSearchOn;
+
+  /// Edit rules list: SafeSearch is not enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch off'**
+  String get rulesSafeSearchOff;
+
+  /// Edit rules list: how many apps are blocked. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app blocked} other{{count} apps blocked}}'**
+  String rulesAppsBlocked(int count);
+
+  /// Edit rules list: how many apps have their own time limit. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}'**
+  String rulesAppsLimited(int count);
+
+  /// Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}'**
+  String rulesAppsAlwaysAllowed(int count);
+
+  /// Edit rules list: no app is blocked, limited or always allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps blocked or limited'**
+  String get rulesAppsNone;
+
+  /// Edit rules list: the child has no routines.
+  ///
+  /// In en, this message translates to:
+  /// **'No routines yet'**
+  String get rulesRoutinesNone;
+
+  /// Edit rules list: routines beyond the two named above.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more} other{{count} more}}'**
+  String rulesRoutinesMore(int count);
+
+  /// Alerts page: heading of the group of alerts and requests that still wait for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get alertsNeedsYou;
+
+  /// Alerts page: shown above the history when no alert or request waits for the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now'**
+  String get alertsNothingNeedsYou;
+
+  /// Alerts page: count next to "Needs you" when more may wait than the app has loaded, e.g. "50+".
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+'**
+  String alertsCountAtLeast(String count);
+
+  /// Alerts page: an alert from an earlier day in the "Needs you" group, day then time, e.g. "Yesterday, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String alertsDayAndTime(String day, String time);
+
+  /// While the server is asked to mark an alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Marking as reviewed…'**
+  String get alertReviewPending;
+
+  /// The review was refused because one more message was flagged in the same alert (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Another message was flagged. Review it to clear this alert.'**
+  String get alertReviewNewMessage;
+
+  /// Button in the notice about another flagged message. Scrolls up to that message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'See message'**
+  String get alertReviewSeeMessage;
+
+  /// The review was refused because the alert changed, with no new message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'This alert was updated. Check it again before marking it as reviewed.'**
+  String get alertReviewUpdated;
+
+  /// This guardian may answer but may not mark alerts as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. Ask your family owner to let you mark alerts as reviewed.'**
+  String get alertReviewNotAllowed;
+
+  /// The review could not be sent: no connection (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Check your connection and try again.'**
+  String get alertReviewOffline;
+
+  /// The server refused the review because of too many requests (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests right now. Wait a little and try again.'**
+  String get alertReviewRateLimited;
+
+  /// The server failed to mark the alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Try again.'**
+  String get alertReviewFailed;
+
+  /// The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
+  String get alertReviewFailedAnswerSaved;
+
+  /// Insights: name of the row that opens the time per app and per category.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by app and category'**
+  String get insightsTimeByAppTitle;
+
+  /// Insights, under the Activity timeline row: the newest item, e.g. "Latest: YouTube".
+  ///
+  /// In en, this message translates to:
+  /// **'Latest: {item}'**
+  String insightsLatest(String item);
+
+  /// Insights: a timeline item and what it was, e.g. "example.com (Blocked site)".
+  ///
+  /// In en, this message translates to:
+  /// **'{item} ({kind})'**
+  String insightsItemWithKind(String item, String kind);
+
+  /// Insights, under the "Time by app and category" row: the app with the most time and that time.
+  ///
+  /// In en, this message translates to:
+  /// **'Most used: {app}, {time}'**
+  String insightsMostUsed(String app, String time);
+
+  /// Insights, under the "Phone calls & texts" row: number of calls, then number of texts, e.g. "2 calls, 4 SMS".
+  ///
+  /// In en, this message translates to:
+  /// **'{calls}, {texts}'**
+  String insightsCallsAndTextsCount(String calls, String texts);
+
+  /// Insights, under the "Screen time & web history" row, which opens a page with the time of each day and the visited sites.
+  ///
+  /// In en, this message translates to:
+  /// **'Day by day, with the sites visited'**
+  String get insightsHistoryRowNote;
+
+  /// Screen reader name of a delete button next to an app rule or a routine. {name} is the app or routine name.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeNamedItem(String name);
 }
 
 class _AppLocalizationsDelegate

@@ -4557,9 +4557,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get p15IphoneNotYet => 'iPhone\'da henüz kullanılamıyor';
 
   @override
-  String get p14SegmentRequests => 'İstekler';
-
-  @override
   String get p14LevelUrgent => 'Acil';
 
   @override
@@ -4570,9 +4567,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'Tümü';
-
-  @override
-  String get p14NoRequestsYet => 'Henüz istek yok';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5014,12 +5008,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String hoursMinutesShort(int hours, int minutes) {
     return '$hours sa $minutes dk';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'Bugünün sınırları';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Günlük sınır';
 
   @override
   String get insightsNoDailyLimit => 'Günlük sınır yok';
@@ -6790,9 +6778,220 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Aşama $number/$total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Hesap';
+
+  @override
+  String get setupStageChild => 'Çocuk';
+
+  @override
+  String get setupStagePhone => 'Çocuğun telefonu';
+
+  @override
+  String get setupStageFinish => 'Bitiş';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Şimdi $child için kurulacak telefonu elinize alın';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Şimdi çocuğun telefonunu elinize alın';
+
+  @override
+  String get setupPhoneStep1 => 'OSRA Kids uygulamasını yükleyin.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Adımlarını izleyin ve istediği izinleri verin.';
+
+  @override
+  String get setupPhoneStep3 => 'Kod istediğinde bu kodu tarayın veya girin.';
+
+  @override
+  String get setupCodeRenews => 'Bu sayfa açıkken kod kendiliğinden yenilenir.';
+
+  @override
+  String get setupOpeningNext => 'Sonraki adım açılıyor…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return '$child için telefon korunuyor';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'Çocuğun telefonu korunuyor';
+
+  @override
   String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
 
   @override
   String get childNoLongerAvailable =>
       'OSRA artık bu çocuk için kullanılamıyor.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Okul günü seçilmedi';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori engellendi',
+      zero: 'Engellenen kategori yok',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'Güvenli Arama açık';
+
+  @override
+  String get rulesSafeSearchOff => 'Güvenli Arama kapalı';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama engellendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulamada süre sınırı var',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama her zaman izinli',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Engellenen veya sınırlanan uygulama yok';
+
+  @override
+  String get rulesRoutinesNone => 'Henüz rutin yok';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tane daha',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'Seni bekleyenler';
+
+  @override
+  String get alertsNothingNeedsYou => 'Şu anda seni bekleyen bir şey yok';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day, $time';
+  }
+
+  @override
+  String get alertReviewPending => 'İncelendi olarak işaretleniyor…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Bir mesaj daha işaretlendi. Bu uyarıyı kaldırmak için mesajı inceleyin.';
+
+  @override
+  String get alertReviewSeeMessage => 'Mesajı göster';
+
+  @override
+  String get alertReviewUpdated =>
+      'Bu uyarı güncellendi. İncelendi olarak işaretlemeden önce tekrar kontrol edin.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Yanıtınız kaydedildi. Uyarıları incelendi olarak işaretleyebilmek için aile sahibinizden izin isteyin.';
+
+  @override
+  String get alertReviewOffline =>
+      'İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.';
+
+  @override
+  String get alertReviewFailed =>
+      'İncelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
+
+  @override
+  String insightsLatest(String item) {
+    return 'En son: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'En çok kullanılan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Gün gün, ziyaret edilen sitelerle';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'Kaldır: $name';
+  }
 }

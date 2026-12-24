@@ -17,6 +17,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
+import 'rules_overview_list.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
@@ -51,8 +52,6 @@ String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => normalizeDi
           .formatTimeOfDay(t, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
     );
 
-/// Rules editor for one child (spec §7.9): Screen time / Web filter /
-/// Apps / Routines. Save PUTs the full RuleSet to /v1/rules/:childId.
 /// Issue #172 / ADR-0035: the payment surfaces the decision names. The list is a *suggestion* for the
 /// shortcut, not a policy: nothing here is exempt from bedtime, and the parent confirms the package name
 /// in the dialog before it becomes an always-allowed app.
@@ -80,13 +79,16 @@ const int kDefaultLimitedMinutes = 120;
 /// parent moves the slider, so saving another rule never rewrites the limit.
 double limitSliderPosition(int minutes) => minutes.toDouble().clamp(kLimitSliderMin, kLimitSliderMax);
 
+/// Rules editor for one child (spec §7.9). It opens on a list of every rule with its current setting
+/// ([RulesOverviewList]); tapping one shows that rule's controls on the same screen. All of it edits one
+/// draft with one Save, which PATCHes the changed parts to /v1/rules/:childId.
 class RulesEditorScreen extends ConsumerStatefulWidget {
   final String childId;
-  final int initialTab;
-  const RulesEditorScreen({super.key, required this.childId, this.initialTab = 0});
 
-  /// Tab index of the Web filter tab, where P-12 dispatches when its switch is on.
-  static const int webFilterTab = 1;
+  /// The rule to open straight away, for a link that is about one rule (an app alert, the web filter).
+  /// Back then leaves the screen. Null starts on the list.
+  final RulesSection? initialSection;
+  const RulesEditorScreen({super.key, required this.childId, this.initialSection});
 
   @override
   ConsumerState<RulesEditorScreen> createState() => _RulesEditorScreenState();
@@ -95,6 +97,8 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
 class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   /// #1577: the last limited value per card, so the "No limit" switch round-trips (1440 ⇄ last).
   final Map<ScreenTimeLimitKind, int> _lastLimited = <ScreenTimeLimitKind, int>{};
+  /// The rule that is open, or null for the list.
+  late RulesSection? _section = widget.initialSection;
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
   RuleSet? _lastLoadedRuleSet;
@@ -286,6 +290,21 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showOsraTimeEntry(context, initial: initial);
 
+  String _title(AppLocalizations l10n) {
+    final section = _section;
+    return section == null ? l10n.editRules : rulesSectionTitle(l10n, section);
+  }
+
+  /// A rule opened from the list goes back to the list and keeps the draft. A rule the screen was opened
+  /// on goes back to wherever the parent came from.
+  bool get _backShowsList => _section != null && widget.initialSection == null;
+
+  void _open(RulesSection? section) {
+    // A field on the page being left must not keep the keyboard up over the next one.
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _section = section);
+  }
+
   ({bool fits, double toolbarHeight}) _measureAppBarTitle(
     BuildContext context,
     AppLocalizations l10n,
@@ -298,7 +317,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final availableTitleWidth = math.max(0.0, MediaQuery.sizeOf(context).width - leadingAllowance - AppSpace.lg);
     if (availableTitleWidth <= 0) return (fits: false, toolbarHeight: kToolbarHeight);
     final titlePainter = TextPainter(
-      text: TextSpan(text: l10n.editRules, style: titleStyle),
+      text: TextSpan(text: _title(l10n), style: titleStyle),
       textDirection: Directionality.of(context),
       textScaler: textScaler,
       maxLines: 2,
@@ -318,9 +337,14 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     // #1221: the system Back and the AppBar arrow both come through PopScope, so unsaved edits are never
     // dropped silently. A save in flight is left alone: `_save` finishes whether or not the screen stays.
     return PopScope(
-      canPop: !_dirty || _saving,
+      canPop: !_backShowsList && (!_dirty || _saving),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmDiscard();
+        if (didPop) return;
+        if (_backShowsList) {
+          _open(null);
+        } else {
+          _confirmDiscard();
+        }
       },
       child: _buildScaffold(context, l10n, rules, appBarMetrics),
     );
@@ -335,7 +359,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: appBarMetrics.toolbarHeight,
-        title: appBarMetrics.fits ? Text(l10n.editRules, maxLines: 2, overflow: TextOverflow.ellipsis) : null,
+        // Explicit inside a rule, so the way back to the list exists even when this screen is the first route.
+        leading: _backShowsList ? BackButton(onPressed: () => _open(null)) : null,
+        title: appBarMetrics.fits ? Text(_title(l10n), maxLines: 2, overflow: TextOverflow.ellipsis) : null,
       ),
       body: rules.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -345,7 +371,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         data: (ruleSet) {
           _applyLoaded(ruleSet);
-          return _buildTabs(context, showHeading: !appBarMetrics.fits);
+          return _buildBody(context, showHeading: !appBarMetrics.fits);
         },
       ),
       bottomNavigationBar: rules.valueOrNull != null ? _buildSaveFooter(context, l10n) : null,
@@ -358,12 +384,12 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           header: true,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text(l10n.editRules, style: Theme.of(context).textTheme.titleLarge),
+            child: Text(_title(l10n), style: Theme.of(context).textTheme.titleLarge),
           ),
         ),
       );
 
-  Widget _buildTabs(BuildContext context, {required bool showHeading}) {
+  Widget _buildBody(BuildContext context, {required bool showHeading}) {
     final l10n = context.l10n;
     // Issue #475: the child's phones report the rules version they have SAVED AND APPLIED, and this is the
     // screen where a parent changes the rules — so it is where "the phone hasn't picked this up yet" has to
@@ -373,7 +399,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       children: [
         if (showHeading) _pageHeading(context, l10n),
         RulesBehindBanner(childId: widget.childId),
-        Expanded(child: _editorBody(l10n)),
+        Expanded(child: _editorBody()),
       ],
     );
   }
@@ -437,78 +463,136 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     );
   }
 
-  Widget _editorBody(AppLocalizations l10n) {
-    // #1238 review (Codex, 11:25): the flag must follow the SELECTED tab, not the
-    // one the editor was constructed with. /child/:id/rules starts on Screen time,
-    // so gating on `initialTab` meant the Web filter tab never showed P-12 in real
-    // navigation — only in tests that passed `initialTab`.
-    final p12Enabled = ref.watch(p12WebFilterEnabledProvider);
-    return DefaultTabController(
-      length: 4,
-      initialIndex: widget.initialTab.clamp(0, 3),
-      child: Column(
-        children: [
-          FadingScrollableTabBar(
-            tabBar: TabBar(
-              isScrollable: true,
-              // U95 (#650): without this the strip centres itself when it fits and
-              // left-aligns when it overflows, so the first tab visibly shifts.
-              tabAlignment: TabAlignment.start,
-              tabs: FadingScrollableTabBar.scaledTabs(context, [
-                l10n.tabScreenTime,
-                l10n.tabWebFilter,
-                l10n.tabApps,
-                l10n.tabRoutines,
-              ]),
-            ),
+  Widget _editorBody() => switch (_section) {
+        null => RulesOverviewList(
+            draft: _draft,
+            displayTime: (stored) => displayTimeOnPhoneClock(context, parseTime(stored, _noon)),
+            onOpen: _open,
+            onBedtimeChanged: _setBedtimeEnabled,
+            onSchoolHoursChanged: _setSchoolHoursEnabled,
           ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                _buildScreenTime(),
-                // P-12 renders its controls over THIS screen's draft, so the footer
-                // Save below (the only Save on the screen) submits what the parent
-                // sees — #1238 review.
-                if (p12Enabled)
-                  WebFilterP12Screen(
-                    childId: widget.childId,
-                    webFilter: _draft.webFilter,
-                    onChanged: (webFilter) =>
-                        setState(() => _draft = _draft.copyWith(webFilter: webFilter)),
-                  )
-                else
-                  _buildWebFilter(),
-                _buildApps(),
-                _buildRoutines(),
-              ],
-            ),
+        RulesSection.limits => _buildLimits(),
+        RulesSection.bedtime => _buildBedtime(),
+        RulesSection.schoolHours => _buildSchoolHours(),
+        // P-12 renders its controls over THIS screen's draft, so the footer Save (the only Save on the
+        // screen) submits what the parent sees — #1238 review.
+        RulesSection.webFilter => ref.watch(p12WebFilterEnabledProvider)
+            ? WebFilterP12Screen(
+                childId: widget.childId,
+                webFilter: _draft.webFilter,
+                onChanged: (webFilter) => setState(() => _draft = _draft.copyWith(webFilter: webFilter)),
+              )
+            : _buildWebFilter(),
+        RulesSection.apps => _buildApps(),
+        RulesSection.routines => _buildRoutines(),
+      };
+
+  // ---- Daily limit, Bedtime and School hours ----
+
+  static const TimeOfDay _noon = TimeOfDay(hour: 12, minute: 0);
+
+  void _updateScreenTime(ScreenTimeRule screenTime) =>
+      setState(() => _draft = _draft.copyWith(screenTime: screenTime));
+
+  void _setBedtimeEnabled(bool on) => _updateScreenTime(_draft.screenTime.copyWith(bedtimeEnabled: on));
+
+  void _setSchoolHoursEnabled(bool on) => _updateScreenTime(_draft.screenTime.copyWith(schoolHoursEnabled: on));
+
+  Widget _timeTile(String label, String value, ValueChanged<String> onPicked) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+        child: LabelValueRow(
+          label: label,
+          // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
+          value: displayTimeOnPhoneClock(context, parseTime(value, _noon)),
+          labelStyle: Theme.of(context).textTheme.bodyLarge,
+          onValueTap: () async {
+            final t = await _pickTime(parseTime(value, _noon));
+            if (t != null && mounted) onPicked(formatTime(t));
+          },
+        ),
+      );
+
+  /// The family's school days. They set the days of the school-hours block and also say which limit
+  /// covers which day (#1552), so both pages offer them, even while the block itself is off (#1172).
+  Widget _schoolDayChips() {
+    final days = _draft.screenTime.schoolDays;
+    return Wrap(
+      spacing: AppSpace.sm,
+      children: [
+        for (var i = 1; i <= 7; i++)
+          FilterChip(
+            label: Text(context.l10n.weekdayShort(i)),
+            selected: days.contains(i),
+            onSelected: (sel) {
+              final next = {..._draft.screenTime.schoolDays};
+              sel ? next.add(i) : next.remove(i);
+              _updateScreenTime(_draft.screenTime.copyWith(schoolDays: next.toList()..sort()));
+            },
           ),
-        ],
-      ),
+      ],
     );
   }
 
-  // ---- Screen time tab ----
+  Widget _schoolDaysHeading() =>
+      Text(context.l10n.stSchoolDays, style: Theme.of(context).textTheme.titleSmall);
 
-  Widget _buildScreenTime() {
+  // #1172: Bedtime has an off switch, and a new child starts with it off. The times stay, so turning it
+  // back on restores them.
+  Widget _buildBedtime() {
     final l10n = context.l10n;
     final st = _draft.screenTime;
-    void update(ScreenTimeRule Function(ScreenTimeRule) f) =>
-        setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: f(st), webFilter: _draft.webFilter, appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
+    return ListView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      children: [
+        SwitchListTile(
+          key: const ValueKey('bedtimeEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
+          value: st.bedtimeEnabled,
+          onChanged: _setBedtimeEnabled,
+        ),
+        if (st.bedtimeEnabled) ...[
+          _timeTile(l10n.starts, st.bedtimeStart,
+              (v) => _updateScreenTime(_draft.screenTime.copyWith(bedtimeStart: v))),
+          _timeTile(
+              l10n.ends, st.bedtimeEnd, (v) => _updateScreenTime(_draft.screenTime.copyWith(bedtimeEnd: v))),
+        ],
+      ],
+    );
+  }
 
-    Widget timeTile(String label, String value, ValueChanged<TimeOfDay> onPicked) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
-          child: LabelValueRow(
-            label: label,
-            // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
-            value: displayTimeOnPhoneClock(context, parseTime(value, const TimeOfDay(hour: 12, minute: 0))),
-            labelStyle: Theme.of(context).textTheme.bodyLarge,
-            onValueTap: () async {
-              final t = await _pickTime(parseTime(value, const TimeOfDay(hour: 12, minute: 0)));
-              if (t != null) onPicked(t);
-            },
-          ),
-        );
+  // #1172: School-hours blocking has an off switch too, and a new child starts with it off. The times
+  // stay, so turning it back on restores them.
+  Widget _buildSchoolHours() {
+    final l10n = context.l10n;
+    final st = _draft.screenTime;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      children: [
+        SwitchListTile(
+          key: const ValueKey('schoolHoursEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
+          value: st.schoolHoursEnabled,
+          onChanged: _setSchoolHoursEnabled,
+        ),
+        if (st.schoolHoursEnabled) ...[
+          _timeTile(l10n.starts, st.schoolStart,
+              (v) => _updateScreenTime(_draft.screenTime.copyWith(schoolStart: v))),
+          _timeTile(
+              l10n.ends, st.schoolEnd, (v) => _updateScreenTime(_draft.screenTime.copyWith(schoolEnd: v))),
+        ],
+        const SizedBox(height: AppSpace.md),
+        _schoolDaysHeading(),
+        const SizedBox(height: AppSpace.sm),
+        _schoolDayChips(),
+      ],
+    );
+  }
+
+  Widget _buildLimits() {
+    final l10n = context.l10n;
+    final st = _draft.screenTime;
 
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -529,26 +613,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           final otherKind = active == ScreenTimeLimitKind.daily
               ? ScreenTimeLimitKind.weekend
               : ScreenTimeLimitKind.daily;
-          String dayName(int weekday) => switch (weekday) {
-                DateTime.monday => l10n.weekdayMon,
-                DateTime.tuesday => l10n.weekdayTue,
-                DateTime.wednesday => l10n.weekdayWed,
-                DateTime.thursday => l10n.weekdayThu,
-                DateTime.friday => l10n.weekdayFri,
-                DateTime.saturday => l10n.weekdaySat,
-                _ => l10n.weekdaySun,
-              };
-          String daysText(List<int> days) {
-            if (Localizations.localeOf(context).languageCode != 'ar') {
-              return dayRangeLabel(days, l10n.weekdayShort);
-            }
-            return arabicDayRangeLabel(
-              days,
-              (first, last) => l10n.screenTimeDaysRange(dayName(first), dayName(last)),
-              dayName,
-            );
-          }
-
           // #1552: the one-tap applies the edited value to today's limit; Undo restores what today's
           // limit was before the tap (the UI/UX Bureau's rule), so a mis-tap costs one action.
           void applyToToday() {
@@ -560,41 +624,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               // Undo can be tapped after the editor was popped; closing the snackbar on dispose is the
               // main guard, and this one covers a tap already in flight.
               if (!mounted) return;
-              setState(() => _draft = RuleSet(
-                    id: _draft.id,
-                    childId: _draft.childId,
-                    screenTime: active == ScreenTimeLimitKind.daily
-                        ? ScreenTimeRule(
-                            dailyLimitMinutes: value,
-                            weekendLimitMinutes: _draft.screenTime.weekendLimitMinutes,
-                            bedtimeStart: _draft.screenTime.bedtimeStart,
-                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
-                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
-                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
-                            schoolStart: _draft.screenTime.schoolStart,
-                            schoolEnd: _draft.screenTime.schoolEnd,
-                            schoolDays: _draft.screenTime.schoolDays,
-                          )
-                        : ScreenTimeRule(
-                            dailyLimitMinutes: _draft.screenTime.dailyLimitMinutes,
-                            weekendLimitMinutes: value,
-                            bedtimeStart: _draft.screenTime.bedtimeStart,
-                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
-                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
-                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
-                            schoolStart: _draft.screenTime.schoolStart,
-                            schoolEnd: _draft.screenTime.schoolEnd,
-                            schoolDays: _draft.screenTime.schoolDays,
-                          ),
-                    webFilter: _draft.webFilter,
-                    appRules: _draft.appRules,
-                    routines: _draft.routines,
-                    socialMonitoring: _draft.socialMonitoring,
-                    contactAllowlist: _draft.contactAllowlist,
-                    alwaysAllowedApps: _draft.alwaysAllowedApps,
-                    appGroupRules: _draft.appGroupRules,
-                    updatedAt: _draft.updatedAt,
-                  ));
+              _updateScreenTime(active == ScreenTimeLimitKind.daily
+                  ? _draft.screenTime.copyWith(dailyLimitMinutes: value)
+                  : _draft.screenTime.copyWith(weekendLimitMinutes: value));
             }
 
             writeToday(editedValue);
@@ -641,7 +673,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                                 : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
                         style: titles.titleSmall,
                       ),
-                      Text(daysText(days), style: titles.bodySmall),
+                      Text(ruleDaysText(context, days), style: titles.bodySmall),
                       if (isActive)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpace.xxs),
@@ -711,13 +743,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 kind: ScreenTimeLimitKind.daily,
                 minutes: st.dailyLimitMinutes,
                 days: st.schoolDays,
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => _updateScreenTime(_draft.screenTime.copyWith(dailyLimitMinutes: v)),
               );
               final weekendCard = limitColumn(
                 kind: ScreenTimeLimitKind.weekend,
                 minutes: st.weekendLimitMinutes,
                 days: otherLimitDays(st.schoolDays),
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => _updateScreenTime(_draft.screenTime.copyWith(weekendLimitMinutes: v)),
               );
               if (stack) {
                 return Column(
@@ -745,7 +777,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                l10n.screenTimeTodayBadge(dayName(now.weekday), activeName, formatLimitDuration(l10n, activeMinutes)),
+                l10n.screenTimeTodayBadge(l10n.weekdayShort(now.weekday), activeName, formatLimitDuration(l10n, activeMinutes)),
                 key: const ValueKey('screenTimeTodayBadgeText'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
@@ -755,7 +787,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 const SizedBox(height: AppSpace.sm),
                 Text(
                   l10n.screenTimeNotTodayNote(
-                    daysText(otherKind == ScreenTimeLimitKind.daily ? st.schoolDays : otherLimitDays(st.schoolDays)),
+                    ruleDaysText(context, otherKind == ScreenTimeLimitKind.daily ? st.schoolDays : otherLimitDays(st.schoolDays)),
                     // "Today uses the … limit" names the limit in force today, not the one just edited.
                     activeName,
                   ),
@@ -775,51 +807,14 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           );
         }),
         const Divider(height: AppSpace.xxl),
-        // #1172: Bedtime has an off switch, and a new child starts with it off. The times stay, so turning it
-        // back on restores them.
-        SwitchListTile(
-          key: const ValueKey('bedtimeEnabledSwitch'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
-          value: st.bedtimeEnabled,
-          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: on, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
-        ),
-        if (st.bedtimeEnabled) timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        if (st.bedtimeEnabled) timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        const Divider(height: AppSpace.xxl),
-        // #1172: School-hours blocking has an off switch too, and a new child starts with it off. The times
-        // stay, so turning it back on restores them. The day chips stay visible either way: they are the
-        // family's school days, which also say which daily limit covers which days (#1552, above).
-        SwitchListTile(
-          key: const ValueKey('schoolHoursEnabledSwitch'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
-          value: st.schoolHoursEnabled,
-          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
-        ),
-        if (st.schoolHoursEnabled) timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        if (st.schoolHoursEnabled) timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
+        _schoolDaysHeading(),
         const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: AppSpace.sm,
-          children: [
-            for (var i = 1; i <= 7; i++)
-              FilterChip(
-                label: Text(l10n.weekdayShort(i)),
-                selected: st.schoolDays.contains(i),
-                onSelected: (sel) => update((s) {
-                  final days = {...s.schoolDays};
-                  sel ? days.add(i) : days.remove(i);
-                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
-                }),
-              ),
-          ],
-        ),
+        _schoolDayChips(),
       ],
     );
   }
 
-  // ---- Web filter tab ----
+  // ---- Web filter ----
 
   /// Recommended-protection switch state: ON only when every recommended
   /// category is blocked; any partial selection renders OFF (tristate-off).
@@ -934,7 +929,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     );
   }
 
-  // ---- Apps tab ----
+  // ---- Apps ----
 
   Widget _buildApps() {
     final l10n = context.l10n;
@@ -979,6 +974,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   InputChip(
                     avatar: _chipIcon(names, pkg),
                     label: Text(_nameOf(names, pkg)),
+                    deleteButtonTooltipMessage: l10n.removeNamedItem(_nameOf(names, pkg)),
                     onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
                   )
                 else
@@ -1122,7 +1118,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     );
   }
 
-  // ---- Routines tab ----
+  // ---- Routines ----
 
   Widget _buildRoutines() {
     final l10n = context.l10n;
@@ -1151,7 +1147,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
               leading: const Icon(Icons.schedule),
               title: Text(r.name),
               subtitle: Text('${r.startTime}–${r.endTime} · ${r.days.map(l10n.weekdayShort).join(' ')}'),
-              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => update([..._draft.routines]..remove(r))),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: l10n.removeNamedItem(r.name),
+                onPressed: () => update([..._draft.routines]..remove(r)),
+              ),
               onTap: () => edit(r),
             ),
           ),
@@ -1356,7 +1356,13 @@ class _AppRuleTileState extends State<_AppRuleTile> {
                   // remove action must not announce "Name not available yet". Only a row without a name
                   // carries the state's label.
                   tooltip: widget.app != null || _hasRealName(r.appName, r.packageId)
-                      ? null
+                      ? l10n.removeNamedItem(appDisplayName(
+                          context,
+                          {if (widget.app != null) r.packageId: widget.app!},
+                          r.packageId,
+                          savedName: r.appName,
+                          reportKnown: widget.reportKnown,
+                        ))
                       : appRemoveLabel(context, reportKnown: widget.reportKnown),
                   onPressed: widget.onRemove,
                 ),
@@ -1569,6 +1575,8 @@ class _RoutineAppsField extends StatelessWidget {
                       key: ValueKey('$keyPrefix-$id'),
                       avatar: appDisplayAvatar(apps, id),
                       label: Text(appDisplayName(context, apps, id, reportKnown: reportKnown)),
+                      deleteButtonTooltipMessage:
+                          l10n.removeNamedItem(appDisplayName(context, apps, id, reportKnown: reportKnown)),
                       onDeleted: () => onRemove(id),
                     )
                   else
@@ -1646,7 +1654,6 @@ class _FallbackChip extends StatelessWidget {
               icon: const Icon(Icons.close, size: 18),
               tooltip: tooltip,
               onPressed: onDeleted,
-              visualDensity: VisualDensity.compact,
             ),
           ],
         ),

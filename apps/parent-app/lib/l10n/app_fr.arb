@@ -2780,12 +2780,10 @@
   "p15AdjustLimits": "Ajuster le temps d’écran et l’heure du coucher",
   "p15ReviewAppRules": "Revoir les règles des applications",
   "p15IphoneNotYet": "Pas encore disponible sur iPhone",
-  "p14SegmentRequests": "Demandes",
   "p14LevelUrgent": "Urgent",
   "p14LevelCheckSoon": "À vérifier rapidement",
   "p14LevelInfo": "Info",
   "p14FilterAll": "Tous",
-  "p14NoRequestsYet": "Aucune demande pour le moment",
   "p14GroupedCount": "{count, plural, =1{1 fois · la dernière à {time}} other{{count} fois · la dernière à {time}}}",
   "@p14GroupedCount": {
     "placeholders": {
@@ -3053,8 +3051,6 @@
       }
     }
   },
-  "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
   "insightsNoDailyLimit": "Pas de limite journalière",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
@@ -3962,6 +3958,80 @@
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "setupStageLine": "Étape {number} sur {total} : {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Compte",
+  "setupStageChild": "Enfant",
+  "setupStagePhone": "Téléphone de l’enfant",
+  "setupStageFinish": "Fin",
+  "setupPickUpPhone": "Prenez maintenant le téléphone de {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Prenez maintenant le téléphone de l’enfant",
+  "setupPhoneStep1": "Installez OSRA Kids.",
+  "setupPhoneStep2": "Suivez ses étapes et autorisez ce qu’il demande.",
+  "setupPhoneStep3": "Quand il demande le code, scannez ou saisissez celui-ci.",
+  "setupCodeRenews": "Ce code se renouvelle tant que cette page est ouverte.",
+  "setupOpeningNext": "Ouverture de l’étape suivante…",
+  "setupPhoneProtected": "Le téléphone de {child} est protégé",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Le téléphone de l’enfant est protégé",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "rulesDaysValue": "{days} : {value}",
+  "rulesTimeRange": "{start} – {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Aucun jour d’école choisi",
+  "rulesCategoriesBlocked": "{count, plural, =0{Aucune catégorie bloquée} =1{1 catégorie bloquée} other{{count} catégories bloquées}}",
+  "rulesSafeSearchOn": "SafeSearch activé",
+  "rulesSafeSearchOff": "SafeSearch désactivé",
+  "rulesAppsBlocked": "{count, plural, =1{1 app bloquée} other{{count} apps bloquées}}",
+  "rulesAppsLimited": "{count, plural, =1{1 app avec limite de temps} other{{count} apps avec limite de temps}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 app toujours autorisée} other{{count} apps toujours autorisées}}",
+  "rulesAppsNone": "Aucune app bloquée ni limitée",
+  "rulesRoutinesNone": "Aucune routine pour l’instant",
+  "rulesRoutinesMore": "{count, plural, =1{1 autre} other{{count} autres}}",
+  "alertsNeedsYou": "À traiter",
+  "alertsNothingNeedsYou": "Rien à traiter pour le moment",
+  "alertsCountAtLeast": "{count}+",
+  "alertsDayAndTime": "{day}, {time}",
+  "alertReviewPending": "Marquage comme examinée…",
+  "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
+  "alertReviewSeeMessage": "Voir le message",
+  "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",
+  "alertReviewNotAllowed": "Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.",
+  "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
+  "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
+  "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "insightsTimeByAppTitle": "Temps par appli et catégorie",
+  "insightsLatest": "Dernière activité : {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "Le plus utilisé : {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Jour par jour, avec les sites visités",
+  "removeNamedItem": "Supprimer {name}"
 }

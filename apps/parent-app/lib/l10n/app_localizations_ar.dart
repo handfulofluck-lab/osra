@@ -4841,9 +4841,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get p15IphoneNotYet => 'غير متاح بعد على آيفون';
 
   @override
-  String get p14SegmentRequests => 'الطلبات';
-
-  @override
   String get p14LevelUrgent => 'عاجل';
 
   @override
@@ -4854,9 +4851,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get p14FilterAll => 'الكل';
-
-  @override
-  String get p14NoRequestsYet => 'لا توجد طلبات بعد';
 
   @override
   String p14GroupedCount(int count, String time) {
@@ -5330,12 +5324,6 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0 و$_temp1';
   }
-
-  @override
-  String get insightsLimitRingsTitle => 'حدود اليوم';
-
-  @override
-  String get insightsDailyBudgetLabel => 'الحد اليومي';
 
   @override
   String get insightsNoDailyLimit => 'بلا حد يومي';
@@ -7089,8 +7077,239 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحميل إعداد البحث الحالي.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'المرحلة $number من $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'الحساب';
+
+  @override
+  String get setupStageChild => 'الطفل';
+
+  @override
+  String get setupStagePhone => 'هاتف الطفل';
+
+  @override
+  String get setupStageFinish => 'الإنهاء';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'الآن إلى هاتف $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'الآن إلى هاتف الطفل';
+
+  @override
+  String get setupPhoneStep1 => 'ثبّت تطبيق أسرة للأطفال.';
+
+  @override
+  String get setupPhoneStep2 => 'اتبع خطواته واسمح بما يطلبه.';
+
+  @override
+  String get setupPhoneStep3 => 'عندما يطلب الرمز، امسح هذا الرمز أو أدخله.';
+
+  @override
+  String get setupCodeRenews =>
+      'يتجدد هذا الرمز تلقائيًا ما دامت هذه الصفحة مفتوحة.';
+
+  @override
+  String get setupOpeningNext => 'جارٍ فتح الخطوة التالية…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'هاتف $child محمي';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'هاتف الطفل محمي';
+
+  @override
   String get childNotAvailableYet => 'تطبيق أسرة غير متاح لهذا الطفل بعد.';
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return 'من $start إلى $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name، $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'لم يتم اختيار أيام دراسية';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count فئة محظورة',
+      many: '$count فئة محظورة',
+      few: '$count فئات محظورة',
+      two: 'فئتان محظورتان',
+      one: 'فئة واحدة محظورة',
+      zero: 'لا فئات محظورة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'البحث الآمن مفعّل';
+
+  @override
+  String get rulesSafeSearchOff => 'البحث الآمن غير مفعّل';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق محظور',
+      many: '$count تطبيقًا محظورًا',
+      few: '$count تطبيقات محظورة',
+      two: 'تطبيقان محظوران',
+      one: 'تطبيق واحد محظور',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق بحد زمني',
+      many: '$count تطبيقًا بحد زمني',
+      few: '$count تطبيقات بحد زمني',
+      two: 'تطبيقان بحد زمني',
+      one: 'تطبيق واحد بحد زمني',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'لا تطبيقات محظورة أو محددة الوقت';
+
+  @override
+  String get rulesRoutinesNone => 'لا روتين بعد';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'و$count أخرى',
+      many: 'و$count أخرى',
+      few: 'و$count أخرى',
+      two: 'وروتينان آخران',
+      one: 'وروتين آخر',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertsNeedsYou => 'بانتظارك';
+
+  @override
+  String get alertsNothingNeedsYou => 'لا شيء بانتظارك الآن';
+
+  @override
+  String alertsCountAtLeast(String count) {
+    return '$count+';
+  }
+
+  @override
+  String alertsDayAndTime(String day, String time) {
+    return '$day، $time';
+  }
+
+  @override
+  String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.';
+
+  @override
+  String get alertReviewSeeMessage => 'عرض الرسالة';
+
+  @override
+  String get alertReviewUpdated =>
+      'تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.';
+
+  @override
+  String get alertReviewOffline =>
+      'تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailed => 'تعذّر تأكيد المراجعة. حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
+
+  @override
+  String insightsLatest(String item) {
+    return 'الأحدث: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'الأكثر استخدامًا: $app، $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls، $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'يومًا بيوم، مع المواقع التي تمت زيارتها';
+
+  @override
+  String removeNamedItem(String name) {
+    return 'إزالة $name';
+  }
 }
