@@ -30,7 +30,7 @@ vi.mock("../src/db.js", async () => {
 });
 
 const { prisma } = await import("../src/db.js");
-const { entitlement, grantEntitlement, hashStoreRef, openStoreRef, refundEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
+const { AnswerOvertaken, entitlement, grantEntitlement, hashStoreRef, openStoreRef, refundEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
 const { MAX_PER_RUN, runBillingRecheck, startBillingRecheckScheduler, stopBillingRecheckScheduler } = await import("../src/jobs/billingRecheck.js");
 const { reportUnansweredRefunds } = await import("../src/jobs/unansweredRefunds.js");
 const { keepUnansweredRefund } = await import("../src/lib/billing/googleRefund.js");
@@ -160,11 +160,25 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
   it("lets a refund that arrives during the question win, however old the store dates it", async () => {
     await stored("grace", at(-2 * HOUR));
     says["token-1"] = async () => {
-      await refundEntitlement({ ...purchase("token-1", at(-2 * HOUR), { effectiveAt: at(-200 * DAY).toISOString(), cause: "refund" }) });
+      await refundEntitlement(purchase("token-1", at(-2 * HOUR), { effectiveAt: at(-200 * DAY).toISOString(), cause: "refund" }));
       return { state: "expired", expiryTime: at(-2 * HOUR).toISOString() };
     };
     await run();
     expect(await row()).toMatchObject({ status: "refunded", cause: "refund" });
+    await prisma.refundedPurchase.deleteMany();
+  });
+
+  it("writes nothing of a refund read from an answer that the row has moved past", async () => {
+    await stored("active", at(DAY));
+    const seen = await row();
+    const refund = { ...purchase("token-1", at(DAY)), effectiveAt: now.toISOString(), cause: "refund" };
+    await stored("active", at(2 * DAY), { effectiveAt: at(-2000).toISOString() });
+    for (const ifStill of [seen, null]) await expect(refundEntitlement({ ...refund, ifStill })).rejects.toThrow(AnswerOvertaken);
+    expect(await prisma.refundedPurchase.count()).toBe(0);
+    expect(await plan()).toBe("family");
+    expect(await refundEntitlement({ ...refund, ifStill: await row() })).toBe(familyId);
+    expect(await plan()).toBeNull();
+    await prisma.refundedPurchase.deleteMany();
   });
 
   it("keeps counting the silence when Google repeats what we knew without a date", async () => {

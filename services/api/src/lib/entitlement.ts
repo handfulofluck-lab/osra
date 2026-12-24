@@ -99,7 +99,7 @@ export class PurchaseBoundElsewhere extends Error {
   }
 }
 
-/** A refund whose period was judged by an answer the row has moved past. Nothing was written: ask the store again. */
+/** A refund judged by the store's answer, but the row has moved on since. Nothing was written: ask the store again. */
 export class AnswerOvertaken extends Error {
   constructor() {
     super("answer_overtaken");
@@ -460,13 +460,13 @@ class PrismaEntitlementStore implements EntitlementStore {
     // refund or conflicts with it, so it cannot bind the purchase in between.
     return serializable(async (tx) => {
       const existing = await tx.familyPurchase.findUnique({ where });
+      if (overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
       // Without a named period it is a refund of the one the row stands for.
       if (!periodHash(change) && existing?.periodRefHash) change = { ...change, periodRefHash: existing.periodRefHash };
       const stands = await decideRefund(tx, change, false, effectiveAt);
       if (!existing) return null;
       if (change.rememberOnly) return existing.familyId;
       const order = periodOrder(change, existing);
-      if (order !== "same" && overtaken(change.ifStill, existing)) throw new AnswerOvertaken();
       // Reversed since, or an earlier month was refunded and a later one is paid: what the family paid for stays.
       if (!stands || order === "older") return existing.familyId;
       // A later period than the row knows was paid and refunded. The row moves to it, as if its renewal had come
