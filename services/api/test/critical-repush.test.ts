@@ -246,6 +246,33 @@ describe.sequential.each(redisUrl ? ["memory", "real Redis"] : ["memory"])("a cr
     expect(await run(6)).toBe(1);
   });
 
+  // Codex, osra-security#243, 24 Dec: both cases failed at 61ac46bb0a. Mutant: `takeDueRepeat` without the look at the time.
+  it("a job that reads the plan after another job took the repeat does not use up the next one", async () => {
+    await push();
+    const redis = getRedis() as unknown as MockRedis;
+    let winner = -1;
+    redis.hgetall.mockImplementationOnce(async (key: string) => {
+      winner = await run(3);
+      return backend.hgetall(key);
+    });
+    expect(await run(3)).toBe(0);
+    expect(winner).toBe(1);
+    expect(await run(10)).toBe(1);
+  });
+
+  it("a newer event between the due list and the plan gets its first repeat after three minutes, not at once", async () => {
+    await push();
+    const redis = getRedis() as unknown as MockRedis;
+    redis.hgetall.mockImplementationOnce(async (key: string) => {
+      vi.setSystemTime(at(3));
+      alert = { ...alert, lastActivityAt: at(3) };
+      await push();
+      return backend.hgetall(key);
+    });
+    expect(await run(3)).toBe(0);
+    expect(await run(6)).toBe(1);
+  });
+
   it("a parent who was left out of the push does not end the repeats by reading, the others do", async () => {
     prismaMock.parent.findUnique.mockImplementation((async ({ where }: { where: { id: string } }) => ({
       id: where.id, familyId: "fam-1", role: "owner", permissions: [], sessionVersion: 0, emailVerifiedAt: new Date(0),

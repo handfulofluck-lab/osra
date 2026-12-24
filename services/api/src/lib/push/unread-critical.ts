@@ -132,13 +132,14 @@ export async function readUnreadCritical(alertId: string): Promise<UnreadCritica
   };
 }
 
-/** Take the repeat that is due and plan the one after it. False when the plan ended, was replaced or was taken. */
+/** Take the repeat that is due and plan the one after it. False when it is not due, or when the plan ended, was replaced or was taken. */
 export async function takeDueRepeat(alertId: string, plan: UnreadCritical, now: number): Promise<boolean> {
   const first = Number(plan.firstPushedAt);
   // Repeats that came due while no instance was running are one push now, not several.
   const passed = CRITICAL_REPEAT_MINUTES.filter((minutes) => first + minutes * 60_000 <= now).length;
-  const sent = Math.max(Number(plan.sent) + 1, passed);
-  return (await run("advance", alertId, plan.version, plan.firstPushedAt, plan.sent, sent, dueAt(first, sent))) === 1;
+  // The due list was read before the plan: meanwhile another job may have taken this repeat, or a newer event started again.
+  if (passed <= Number(plan.sent)) return false;
+  return (await run("advance", alertId, plan.version, plan.firstPushedAt, plan.sent, passed, dueAt(first, passed))) === 1;
 }
 
 export async function endUnreadCritical(alertId: string, plan: UnreadCritical | null): Promise<void> {
