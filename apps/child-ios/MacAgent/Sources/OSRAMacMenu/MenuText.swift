@@ -76,11 +76,11 @@ public struct MenuText {
 
     func problem(_ problem: PairingState.Problem) -> String? {
         switch problem {
-        case .wrongCode: return line("pair_error_invalid")
-        case .codeInUse: return line("pair_error_claimed")
-        case .declined: return line("pair_error_denied")
-        case .expired: return line("pair_error_expired")
-        case .noConsent: return line("pair_error_consent")
+        case .wrongCode: return line("pair_parent_error_invalid")
+        case .codeInUse: return line("pair_parent_error_claimed")
+        case .declined: return line("pair_parent_error_denied")
+        case .expired: return line("pair_parent_error_expired")
+        case .noConsent: return line("pair_parent_error_consent")
         case .failed: return line("pair_error_failed")
         }
     }

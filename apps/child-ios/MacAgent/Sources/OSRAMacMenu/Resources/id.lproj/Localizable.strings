@@ -29,22 +29,22 @@
 /* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
 "bedtime_title" = "";
 "bedtime_body" = "";
-/* The pairing window (#628). These are the iPhone's lines, unchanged. */
+/* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
 "pair_title" = "Pasangkan perangkat";
 "pair_code_field" = "Kode pemasangan 6 digit";
 "pair_button" = "Pasangkan perangkat ini";
 "pair_button_busy" = "Memasangkan…";
-"pair_hint" = "Minta kode pemasangan yang tampil di aplikasi orang tua OSRA kepada orang tuamu.";
-"pair_waiting" = "Menunggu orang tuamu mengetuk Izinkan di ponsel mereka…";
-"pair_error_invalid" = "Kode tidak valid atau sudah kedaluwarsa. Minta kode baru kepada orang tuamu.";
 "status_paired" = "Terpasang";
-/* The Windows app's lines. */
-"pair_error_claimed" = "Kode ini sudah digunakan oleh perangkat lain. Minta kode baru kepada orang tua Anda.";
-"pair_error_denied" = "Orang tua Anda menolak PC ini. Jika itu kesalahan, minta kode baru kepada mereka.";
-"pair_error_expired" = "Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.";
-"pair_error_consent" = "Orang tua Anda perlu memberikan persetujuan di aplikasi OSRA sebelum PC ini dapat dipasangkan.";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Akun %@ di komputer ini adalah administrator, sehingga dapat menonaktifkan OSRA. Gunakan akun standar untuk perlindungan penuh.";
-/* Waiting for the Bureau, 25 December 2026: left out until then. */
+/* The Mac's own. Waiting for the Bureau, 25 December 2026: left out until then. */
 "pair_account_question" = "";
 "pair_error_failed" = "";
+/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
+"pair_parent_hint" = "Minta kode pemasangan yang tampil di aplikasi orang tua OSRA kepada orang tuamu.";
+"pair_parent_waiting" = "Menunggu orang tuamu mengetuk Izinkan di ponsel mereka…";
+"pair_parent_error_invalid" = "Kode tidak valid atau sudah kedaluwarsa. Minta kode baru kepada orang tuamu.";
+"pair_parent_error_claimed" = "Kode ini sudah digunakan oleh perangkat lain. Minta kode baru kepada orang tua Anda.";
+"pair_parent_error_denied" = "Orang tua Anda menolak PC ini. Jika itu kesalahan, minta kode baru kepada mereka.";
+"pair_parent_error_expired" = "Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.";
+"pair_parent_error_consent" = "Orang tua Anda perlu memberikan persetujuan di aplikasi OSRA sebelum PC ini dapat dipasangkan.";

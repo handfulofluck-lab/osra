@@ -29,22 +29,22 @@
 /* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
 "bedtime_title" = "";
 "bedtime_body" = "";
-/* The pairing window (#628). These are the iPhone's lines, unchanged. */
+/* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
 "pair_title" = "Gandingkan peranti";
 "pair_code_field" = "Kod gandingan 6 digit";
 "pair_button" = "Gandingkan peranti ini";
 "pair_button_busy" = "Menggandingkan…";
-"pair_hint" = "Minta kod gandingan yang dipaparkan dalam apl ibu bapa OSRA daripada ibu bapa anda.";
-"pair_waiting" = "Menunggu ibu bapa anda mengetik Benarkan pada telefon mereka…";
-"pair_error_invalid" = "Kod tidak sah atau telah tamat tempoh. Minta kod baharu daripada ibu bapa anda.";
 "status_paired" = "Digandingkan";
-/* The Windows app's lines. */
-"pair_error_claimed" = "Kod ini sedang digunakan oleh peranti lain. Minta kod baharu daripada ibu bapa anda.";
-"pair_error_denied" = "Ibu bapa anda menolak PC ini. Jika itu satu kesilapan, minta kod baharu daripada mereka.";
-"pair_error_expired" = "Kod tamat tempoh sebelum ibu bapa anda membenarkan PC ini. Minta kod baharu daripada mereka.";
-"pair_error_consent" = "Ibu bapa anda perlu memberikan persetujuan dalam apl OSRA sebelum PC ini boleh digandingkan.";
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Akaun %@ pada komputer ini ialah pentadbir, jadi ia boleh mematikan OSRA. Gunakan akaun standard untuk perlindungan penuh.";
-/* Waiting for the Bureau, 25 December 2026: left out until then. */
+/* The Mac's own. Waiting for the Bureau, 25 December 2026: left out until then. */
 "pair_account_question" = "";
 "pair_error_failed" = "";
+/* Waiting for the Bureau, 25 December 2026: these still speak to a child, like the iPhone's. */
+"pair_parent_hint" = "Minta kod gandingan yang dipaparkan dalam apl ibu bapa OSRA daripada ibu bapa anda.";
+"pair_parent_waiting" = "Menunggu ibu bapa anda mengetik Benarkan pada telefon mereka…";
+"pair_parent_error_invalid" = "Kod tidak sah atau telah tamat tempoh. Minta kod baharu daripada ibu bapa anda.";
+"pair_parent_error_claimed" = "Kod ini sedang digunakan oleh peranti lain. Minta kod baharu daripada ibu bapa anda.";
+"pair_parent_error_denied" = "Ibu bapa anda menolak PC ini. Jika itu satu kesilapan, minta kod baharu daripada mereka.";
+"pair_parent_error_expired" = "Kod tamat tempoh sebelum ibu bapa anda membenarkan PC ini. Minta kod baharu daripada mereka.";
+"pair_parent_error_consent" = "Ibu bapa anda perlu memberikan persetujuan dalam apl OSRA sebelum PC ini boleh digandingkan.";

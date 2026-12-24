@@ -53,7 +53,8 @@ final class PairingModel: ObservableObject {
     }
 }
 
-/// One ordinary window. It opens by itself on a Mac that belongs to no family, and from the menu.
+/// One ordinary window. It opens by itself on a Mac that belongs to no family, and from the menu. A Mac with a family
+/// never opens it, so it can't come up during a Lock or bedtime either.
 @MainActor
 final class PairingWindow {
     static let shared = PairingWindow()
@@ -62,6 +63,7 @@ final class PairingWindow {
     var isOpen: Bool { window?.isVisible ?? false }
 
     func open(_ model: PairingModel, text: MenuText) {
+        guard model.isNeeded || isOpen else { return }
         if !isOpen {
             let next = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             next.isReleasedWhenClosed = false
@@ -82,6 +84,8 @@ final class PairingWindow {
 struct PairingPanel: View {
     @ObservedObject var model: PairingModel
     let text: MenuText
+    /// 1 in the window; 2 for the Bureaus' picture with large text.
+    var textScale: CGFloat = 1
     let close: () -> Void
 
     var body: some View {
@@ -92,6 +96,7 @@ struct PairingPanel: View {
             case .notPaired, nil: form
             }
         }
+        .font(.system(size: 13 * textScale))
         .padding(24)
         .frame(width: 420, alignment: .leading)
         .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
@@ -100,10 +105,10 @@ struct PairingPanel: View {
 
     @ViewBuilder private var form: some View {
         title("pair_title")
-        words(text.line("pair_hint"))
+        words(text.line("pair_parent_hint"))
         TextField(text.line("pair_code_field") ?? "", text: $model.code)
             .textFieldStyle(.roundedBorder)
-            .font(.title3.monospacedDigit())
+            .font(.system(size: 15 * textScale).monospacedDigit())
             .onSubmit(start)
         if let accounts = model.state?.accounts, !accounts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -132,12 +137,12 @@ struct PairingPanel: View {
         ProgressView()
             .controlSize(.small)
             .accessibilityHidden(true) // the text says it
-        words(text.line("pair_waiting"))
+        words(text.line("pair_parent_waiting"))
     }
 
     @ViewBuilder private var paired: some View {
         Label(text.line("status_paired") ?? "", systemImage: "checkmark.circle.fill")
-            .font(.title2.bold())
+            .font(.system(size: 17 * textScale, weight: .bold))
         Button(text.line("sos_close") ?? "", action: close)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
@@ -147,7 +152,7 @@ struct PairingPanel: View {
 
     private func title(_ key: String) -> some View {
         Text(text.line(key) ?? "")
-            .font(.title2.bold())
+            .font(.system(size: 17 * textScale, weight: .bold))
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -165,7 +170,7 @@ struct PairingPanel: View {
         guard let new, new.phase != old?.phase || new.problem != old?.problem else { return }
         let line: String?
         switch new.phase {
-        case .waiting: line = text.line("pair_waiting")
+        case .waiting: line = text.line("pair_parent_waiting")
         case .paired: line = text.line("status_paired")
         case .notPaired: line = new.problem.flatMap(text.problem)
         }

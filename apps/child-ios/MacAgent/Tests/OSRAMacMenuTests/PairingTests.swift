@@ -86,7 +86,7 @@ final class PairingTests: XCTestCase {
         let waiting = ["ar", "id", "ms"]
         for language in MenuText.languages {
             let text = MenuText(language: language)
-            for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_hint", "pair_waiting", "status_paired"] {
+            for key in ["pair_title", "pair_code_field", "pair_button", "pair_button_busy", "pair_parent_hint", "pair_parent_waiting", "status_paired"] {
                 XCTAssertNotNil(text.line(key), "\(language) \(key)")
             }
             XCTAssertTrue(text.line("pair_account_admin")?.contains("%@") ?? false, language)
@@ -94,6 +94,16 @@ final class PairingTests: XCTestCase {
                 XCTAssertEqual(text.problem(problem) == nil, problem == .failed && waiting.contains(language), "\(language) \(problem)")
             }
             XCTAssertEqual(text.line("pair_account_question") == nil, waiting.contains(language), language)
+        }
+    }
+
+    // Mutant: the window on a Mac that belongs to a family, where a Lock or a bedtime may be on.
+    func testAPairedMacNeverOpensTheWindow() async {
+        for answer in [PairingState(.paired), PairingState(.waiting), nil] {
+            let model = PairingModel(ask: { answer }, pair: { _, _ in nil })
+            await model.refresh()
+            PairingWindow.shared.open(model, text: MenuText(language: "en"))
+            XCTAssertFalse(PairingWindow.shared.isOpen)
         }
     }
 
@@ -108,23 +118,32 @@ final class PairingTests: XCTestCase {
             states.append(("problem-\(problem.rawValue)", PairingState(.notPaired, problem: problem, accounts: [Self.mona, Self.sara], likelyChild: "sara")))
         }
         for language in MenuText.languages {
-            for (name, state) in states {
-                let model = PairingModel(ask: { state }, pair: { _, _ in nil })
-                await model.refresh()
-                let view = NSHostingView(rootView: PairingPanel(model: model, text: MenuText(language: language)) {}
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled],
-                                      backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.contentView = view
-                view.layoutSubtreeIfNeeded()
-                XCTAssertEqual(view.fittingSize.width, 420, "\(language) \(name)")
-                let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds), "\(language) \(name)")
-                view.cacheDisplay(in: view.bounds, to: picture)
-                guard let folder else { continue }
-                let png = try XCTUnwrap(picture.representation(using: .png, properties: [:]))
-                try png.write(to: folder.appendingPathComponent("pairing-\(name)-\(language).png"))
+            let sizes: [CGFloat] = ["en", "fr", "ar"].contains(language) ? [1, 2] : [1]
+            for size in sizes {
+                for (name, state) in states {
+                    let picture = try await drawn(state, language: language, textScale: size)
+                    guard let folder else { continue }
+                    let png = try XCTUnwrap(picture.representation(using: .png, properties: [:]))
+                    let file = "pairing-\(name)-\(language)\(size == 1 ? "" : "-large-text").png"
+                    try png.write(to: folder.appendingPathComponent(file))
+                }
             }
         }
+    }
+
+    private func drawn(_ state: PairingState, language: String, textScale: CGFloat) async throws -> NSBitmapImageRep {
+        let model = PairingModel(ask: { state }, pair: { _, _ in nil })
+        await model.refresh()
+        let panel = PairingPanel(model: model, text: MenuText(language: language), textScale: textScale) {}
+        let view = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.fittingSize.width, 420, language)
+        let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds), language)
+        view.cacheDisplay(in: view.bounds, to: picture)
+        return picture
     }
 }
