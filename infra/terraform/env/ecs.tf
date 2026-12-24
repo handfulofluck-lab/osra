@@ -85,6 +85,7 @@ resource "aws_ecs_task_definition" "api" {
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        local.ai_engine_api_env,
         local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
@@ -382,6 +383,7 @@ resource "aws_ecs_service" "api" {
     aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
+    aws_ecs_service.ai_engine,
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,
