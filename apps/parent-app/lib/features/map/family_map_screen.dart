@@ -18,6 +18,7 @@ import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
@@ -158,8 +159,9 @@ class FamilyMapScreen extends ConsumerWidget {
     final family = ref.watch(familyProvider);
     final overview = family.valueOrNull;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.familyMapTitle),
+      appBar: fittingAppBar(
+        context,
+        title: context.l10n.familyMapTitle,
         actions: [
           IconButton(
             tooltip: context.l10n.familyMapAddGeofence,
@@ -822,17 +824,21 @@ class _GeofenceCreateDialogState extends ConsumerState<GeofenceCreateDialog> {
           if (widget.children.length > 1)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.md),
-              child: DropdownButtonFormField<String>(
-                initialValue: _childId,
-                decoration: InputDecoration(labelText: context.l10n.familyMapChild, border: const OutlineInputBorder()),
+              child: FittingDropdown<String>(
+                label: context.l10n.familyMapChild,
+                value: _childId,
                 items: [for (final c in widget.children) DropdownMenuItem(value: c.id, child: Text(c.displayName))],
                 onChanged: (v) => setState(() => _childId = v ?? widget.children.first.id),
               ),
             ),
-          TextField(
-            controller: _label,
-            decoration:
-                InputDecoration(labelText: context.l10n.familyMapLabelField, border: const OutlineInputBorder()),
+          FittingLabel(
+            label: context.l10n.familyMapLabelField,
+            width: FittingLabel.dialogFieldWidth(context),
+            builder: (context, label) => TextField(
+              controller: _label,
+              decoration:
+                  InputDecoration(labelText: label, border: const OutlineInputBorder()),
+            ),
           ),
           const SizedBox(height: AppSpace.md),
           Align(

@@ -1538,6 +1538,17 @@ class AppLocalizationsId extends AppLocalizations {
       'Daftar akan muncul setelah perangkat anak melapor berikutnya (hingga 15 menit).';
 
   @override
+  String get appInfoOffTitle => 'Tidak menerima aplikasi dan durasi layar';
+
+  @override
+  String get appInfoOffBody =>
+      'Ponsel anak Anda tidak mengirimkannya. Untuk mengaktifkannya, buka OSRA Kids di ponsel tersebut dan selesaikan penyiapan. Anda memerlukan PIN orang tua. Aturan yang Anda tetapkan tetap berfungsi.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Aplikasi yang ditampilkan di sini berasal dari saat daftar terakhir dikirim, jadi mungkin sudah tidak terbaru.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Belum ada aplikasi yang dipilih';
 
   @override
