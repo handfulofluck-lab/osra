@@ -65,7 +65,10 @@ String? planWarningText(BuildContext context, FamilyPlan plan, PlanStore fallbac
     PlanStatus.ended => l10n.planEnded,
     // Announced as soon as renewal is off, also when that is long before the end (#2024).
     PlanStatus.active when plan.until != null && !plan.autoRenews && (plan.pausesAt != null || plan.endsSoon(DateTime.now())) =>
-      _withPauseDate(context, plan, l10n.planEnding(_planDate(context, plan.until!))),
+      // With a time announced, that is the one end of protection: planEnding would name the plan's end as another.
+      plan.pausesAt == null
+          ? l10n.planEnding(_planDate(context, plan.until!))
+          : _withPauseDate(context, plan, l10n.planEndingDated(_planDate(context, plan.until!))),
     _ => null,
   };
 }

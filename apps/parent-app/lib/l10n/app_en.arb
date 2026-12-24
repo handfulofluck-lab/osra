@@ -4700,6 +4700,15 @@
   "@planEndedSoonCoParent": {
     "description": "The plan ran out, and OSRA still protects the devices for now (#2024). For a parent who is not the family owner."
   },
+  "planEndingDated": "Your family plan ends on {date}.",
+  "@planEndingDated": {
+    "description": "First paragraph when a plan ends and planStopsOn follows with the end of protection (#2024).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "planStopsOn": "Protection stops on {date} at {time}.",
   "@planStopsOn": {
     "description": "Second paragraph when a plan ends or has ended: the announced end of protection (#2024).",

@@ -6803,6 +6803,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کے خاندان کا پلان ختم ہو گیا ہے۔ تحفظ فی الحال جاری ہے۔ اسے جاری رکھنے کے لیے خاندان کے مالک سے دوبارہ سبسکرائب کرنے کو کہیں۔';
 
   @override
+  String planEndingDated(String date) {
+    return 'آپ کا فیملی پلان $date کو ختم ہو رہا ہے۔';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'تحفظ اس وقت بند ہو جائے گا: $date، $time بجے۔';
   }

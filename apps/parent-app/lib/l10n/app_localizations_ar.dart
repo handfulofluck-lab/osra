@@ -7082,6 +7082,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'انتهت باقة عائلتك. ما زالت الحماية مفعّلة في الوقت الحالي. اطلب من مدير العائلة الاشتراك من جديد لإبقائها مفعّلة.';
 
   @override
+  String planEndingDated(String date) {
+    return 'تنتهي باقة عائلتك في $date.';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'تتوقف الحماية في $date الساعة $time.';
   }

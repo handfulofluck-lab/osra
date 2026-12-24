@@ -10736,6 +10736,12 @@ abstract class AppLocalizations {
   /// **'Your family’s plan has ended. Protection is still on for now. Ask the family owner to resubscribe to keep it on.'**
   String get planEndedSoonCoParent;
 
+  /// First paragraph when a plan ends and planStopsOn follows with the end of protection (#2024).
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan ends on {date}.'**
+  String planEndingDated(String date);
+
   /// Second paragraph when a plan ends or has ended: the announced end of protection (#2024).
   ///
   /// In en, this message translates to:

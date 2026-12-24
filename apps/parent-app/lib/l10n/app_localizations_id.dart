@@ -6804,6 +6804,11 @@ class AppLocalizationsId extends AppLocalizations {
       'Paket keluarga Anda telah berakhir. Perlindungan masih aktif untuk saat ini. Minta pemilik keluarga berlangganan lagi agar tetap aktif.';
 
   @override
+  String planEndingDated(String date) {
+    return 'Paket keluarga Anda berakhir pada $date.';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'Perlindungan berhenti pada $date pukul $time.';
   }

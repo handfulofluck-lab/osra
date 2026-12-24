@@ -6862,6 +6862,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le forfait de votre famille est terminé. La protection reste active pour le moment. Demandez au propriétaire de la famille de se réabonner pour la garder active.';
 
   @override
+  String planEndingDated(String date) {
+    return 'Votre forfait famille se termine le $date.';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'La protection s’arrête le $date à $time.';
   }

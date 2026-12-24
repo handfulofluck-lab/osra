@@ -466,6 +466,7 @@ void main() {
         await _Rig(plan: _plan('active', on: 'google_play', renews: renews, pausesAt: at)).pump(tester, home: banner);
         expect(find.textContaining('Your family plan ends on January 12, 2099'), shown ? findsOneWidget : findsNothing);
         expect(find.textContaining('Protection stops on January 13, 2099'), shown ? findsOneWidget : findsNothing);
+        expect(find.textContaining('After that, OSRA stops protecting'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
     });

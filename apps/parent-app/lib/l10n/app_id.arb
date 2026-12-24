@@ -1835,6 +1835,7 @@
   "alertBodyServicePause": "Buka paket keluarga untuk melihat kapan perlindungan dijeda dan cara menjaganya tetap aktif.",
   "planEndedSoon": "Paket Anda telah berakhir. Perlindungan masih aktif untuk saat ini. Berlangganan lagi agar tetap aktif.",
   "planEndedSoonCoParent": "Paket keluarga Anda telah berakhir. Perlindungan masih aktif untuk saat ini. Minta pemilik keluarga berlangganan lagi agar tetap aktif.",
+  "planEndingDated": "Paket keluarga Anda berakhir pada {date}.",
   "planStopsOn": "Perlindungan berhenti pada {date} pukul {time}.",
   "alertTitlePlanEnding": "Paket keluarga Anda akan berakhir",
   "alertTitleProtectionStops": "Perlindungan akan segera berhenti",

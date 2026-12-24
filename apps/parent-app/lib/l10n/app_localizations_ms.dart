@@ -6803,6 +6803,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'Pelan keluarga anda telah tamat. Perlindungan masih aktif buat masa ini. Minta pemilik keluarga melanggan semula untuk mengekalkannya aktif.';
 
   @override
+  String planEndingDated(String date) {
+    return 'Pelan keluarga anda tamat pada $date.';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'Perlindungan berhenti pada $date pukul $time.';
   }

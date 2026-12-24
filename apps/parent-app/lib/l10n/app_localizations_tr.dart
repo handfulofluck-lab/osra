@@ -6786,6 +6786,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Ailenizin planı sona erdi. Koruma şimdilik açık. Açık kalması için aile sahibinden yeniden abone olmasını isteyin.';
 
   @override
+  String planEndingDated(String date) {
+    return 'Aile planınızın bitiş tarihi: $date.';
+  }
+
+  @override
   String planStopsOn(String date, String time) {
     return 'Koruma şu tarihte sona erer: $date, saat $time.';
   }
