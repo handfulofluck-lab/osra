@@ -26,6 +26,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'social_app_fixtures.dart';
 import 'test_app.dart';
@@ -53,7 +54,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': name,
-        'birthYear': 2014,
+        'birthDate': '2014-06-15',
         'screenTimeTodayMinutes': 0,
       };
 
@@ -616,8 +617,7 @@ void main() {
 
     await tester.enterText(
         find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-    await tester.enterText(
-        find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+    await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
     // F2 (#1305): the guardian checkbox is the attestation; the wizard cannot post without it.
     await tester.ensureVisible(find.byType(CheckboxListTile).first);
     await tester.tap(find.byType(CheckboxListTile).first);
@@ -996,8 +996,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       await tester.ensureVisible(find.byType(CheckboxListTile).first);
       await tester.tap(find.byType(CheckboxListTile).first);
       await tester.pumpAndSettle();
@@ -1055,8 +1054,7 @@ void main() {
 
       await tester.enterText(
           find.byKey(const ValueKey('onboardingChildName')), 'Alex');
-      await tester.enterText(
-          find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await pickBirthDate(tester, const ValueKey('onboardingBirthDate'), DateTime(2014, 6, 15));
       final add = find.byKey(const ValueKey('onboardingAddChild'));
       // The body got shorter when the Sign out bar arrived (#1365), so the lazy ListView no longer
       // builds this button before it is scrolled to: drag it into the viewport first.
