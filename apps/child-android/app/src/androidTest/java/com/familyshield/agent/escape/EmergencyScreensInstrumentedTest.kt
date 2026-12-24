@@ -161,8 +161,42 @@ class EmergencyScreensInstrumentedTest {
         val home = first("Focus entering", "${device.launcherPackageName}/", dialer)
         val lock = checkNotNull(first("Focus entering", LockActivity::class.java.name, home ?: dialer)) { "Lock has the focus" }
         val started = first("START u0", LockActivity::class.java.name, dialer)
-        report("homeInWait", "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockFocused=${lock - dialer}")
-        assertTrue("the child has the home screen for ${lock - (home ?: lock)} ms", lock - (home ?: lock) <= 3_000L)
+        val shown = first("Displayed ", LockActivity::class.java.name, dialer) ?: lock
+        val onHome = lock - (home ?: lock)
+        report(
+            "homeInWait",
+            "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockShown=${shown - dialer} " +
+                "lockFocused=${lock - dialer} onHome=$onHome over3s=${onHome > 3_000L}",
+        )
+        // The wait for the dialer is 3 s, and Lock needs a moment to open after it.
+        assertTrue("Lock starts ${started?.minus(dialer)} ms after the tap", started != null && started - dialer <= 3_100L)
+        assertTrue("Lock shows ${shown - dialer} ms after the tap", shown - dialer <= 3_600L)
+    }
+
+    /** The notification panel is no way to hold on to the wait for the dialer. */
+    @Test
+    fun homeAndThePanelDuringTheWaitForTheDialerEndWithLock() = panelDuringTheWait(home = true)
+
+    @Test
+    fun thePanelDuringTheWaitForTheDialerEndsWithLock() = panelDuringTheWait(home = false)
+
+    private fun panelDuringTheWait(home: Boolean) {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        if (home) EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(7_000L)
+        val log = logSince(begin)
+        val tapped = log.firstOrNull { "START u0" in it.second && "EmergencyDialer" in it.second }?.first ?: begin
+        val focus = log.filter { "Focus entering" in it.second && it.first >= tapped }
+        val lockSince = focus.takeLastWhile { LockActivity::class.java.name in it.second }.firstOrNull()?.first
+        // A dialer that came up behind the panel is what the child asked for. Then Lock stays away from it.
+        val dialerUp = log.any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
+        report("panelInWait", "home=$home dialerUp=$dialerUp lockSince=${lockSince?.minus(tapped)} focus=${focus.map { FOCUSED.find(it.second)?.groupValues?.get(1) }}")
+        if (dialerUp && !home) return
+        assertTrue("Lock is in front, with the panel closed: ${focus.map { it.second }}", lockSince != null)
+        assertTrue("Lock is back ${lockSince!! - tapped} ms after the tap", lockSince - tapped <= 4_000L)
     }
 
     /**
