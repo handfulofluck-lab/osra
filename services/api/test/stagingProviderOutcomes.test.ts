@@ -100,6 +100,46 @@ describe("private provider receipts", () => {
     expect(result.verdict).toBeNull();
   });
 
+  describe("an OSRA checkpoint with gambling as its eighth class (#1637)", () => {
+    const quiet = { ...scores, self_harm: 0 };
+    const gambling = { ...own, model: "v11", categories: { ...quiet, gambling: 0.75 }, flagged_categories: ["gambling"] };
+    const read = (outcome: object) =>
+      readProviderAnalysis({ ...both, region: "eu-north-1", mode: "own", outcomes: { own: outcome } }, "own", trace);
+
+    it("reads the gambling flag and still reads a seven-class checkpoint", () => {
+      // Mutant: requiring exactly seven, or exactly eight, classes turns the other format into an outage.
+      expect(read(gambling).verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["gambling"] });
+      expect(read(own).verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["self_harm"] });
+    });
+
+    it("records a quiet gambling score as the top score", () => {
+      // Mutant: walking only the seven classes hides a gambling score just under the cut-off.
+      const outcome = { ...gambling, flagged: false, severity: "info", flagged_categories: [] };
+      const data = { ...both, region: "eu-north-1", mode: "own", outcomes: { own: outcome } };
+      expect(readOwnScanScoreReceipt(data, readProviderAnalysis(data, "own", trace).providers.own)).toEqual({
+        modelVersion: "v11", lang: "en", topCategory: "gambling", topScore: 0.75,
+      });
+    });
+
+    const withoutHate: Record<string, number> = { ...quiet, gambling: 0.75 };
+    delete withoutHate.hate_speech;
+    it.each([
+      { ...own, flagged_categories: ["gambling"] },
+      { ...gambling, categories: withoutHate },
+      { ...gambling, categories: { ...gambling.categories, scam: 0.1 } },
+      { ...gambling, categories: { ...gambling.categories, gambling: 1.1 } },
+    ])("refuses a reply that is neither format %#", (outcome) => {
+      // Mutant: treating gambling as optional without counting the classes accepts a missing or extra one.
+      expect(read(outcome)).toEqual({ providers: { own: unavailable }, verdict: null });
+    });
+
+    it("does not accept gambling from the hosted model, whose approved prompt has seven classes", () => {
+      // Mutant: widening the shared label list for both providers.
+      const hosted = { ...bedrock, categories: { ...bedrock.categories, gambling: 0.9 }, flagged_categories: ["gambling"] };
+      expect(readProviderAnalysis({ ...both, mode: "bedrock", outcomes: { bedrock: hosted } }, "bedrock", trace).verdict).toBeNull();
+    });
+  });
+
   it("accepts a French hybrid second-look bedrock receipt only when the caller window allows it, with honest regions and explicit attribution", () => {
     // Mutants: accepting outcomes.bedrock without allowHybridSecondLook, mis-stamping Frankfurt Bedrock
     // as eu-north-1, or attributing a Bedrock-only flag to own modelVersion breaks this.

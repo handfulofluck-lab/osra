@@ -31,7 +31,7 @@ import tarfile
 import tempfile
 import threading
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import monotonic
@@ -51,6 +51,14 @@ LABELS: tuple[str, ...] = (
     "substance_use",
     "hate_speech",
 )
+
+# #1637: the eight-class checkpoints keep the seven heads in place and add `gambling` last. A serving
+# config names the tags that carry it in `labels_by_tag`; every other tag stays on the seven above, so
+# old and new checkpoints can serve different languages side by side. No other label set is accepted.
+LABELS_WITH_GAMBLING: tuple[str, ...] = (*LABELS, "gambling")
+SUPPORTED_LABEL_SETS: tuple[tuple[str, ...], ...] = (LABELS, LABELS_WITH_GAMBLING)
+# Gambling alone is never `critical`, the same as the search rule in `gamblingSearchBridge.ts`.
+WARNING_ONLY_LABELS: frozenset[str] = frozenset({"gambling"})
 
 MANIFEST_FILES: tuple[str, ...] = (
     "model.safetensors",
@@ -208,6 +216,7 @@ class ServingConfig:
     activation: str
     sha256: str
     hybrid_second_look_langs: frozenset[str] = frozenset()
+    labels_by_tag: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def active_tags(self) -> tuple[str, ...]:
@@ -215,6 +224,9 @@ class ServingConfig:
 
     def languages_for_tag(self, tag: str) -> frozenset[str]:
         return frozenset(lang for lang, mapped in self.model_by_lang.items() if mapped == tag)
+
+    def labels_for_tag(self, tag: str) -> tuple[str, ...]:
+        return self.labels_by_tag.get(tag, self.labels)
 
 
 @dataclass(frozen=True)
@@ -233,14 +245,14 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_labels(id2label: Mapping[str | int, str]) -> None:
+def verify_labels(id2label: Mapping[str | int, str], labels: tuple[str, ...] = LABELS) -> None:
     try:
         ordered = [id2label[key] for key in sorted(id2label, key=lambda k: int(k))]
     except (TypeError, ValueError) as exc:
         raise AdapterUnavailable("checkpoint id2label keys must be integers") from exc
-    if tuple(ordered) != LABELS:
+    if tuple(ordered) != labels:
         raise AdapterUnavailable(
-            f"checkpoint labels do not match the verified seven: expected {list(LABELS)}, found {ordered}"
+            f"checkpoint labels do not match the serving config: expected {list(labels)}, found {ordered}"
         )
 
 
@@ -309,14 +321,26 @@ def load_serving_config(
             raise AdapterUnavailable(f"unsupported model tag for language {lang!r}")
         model_by_lang[lang] = tag
 
+    labels_by_tag_raw = raw.get("labels_by_tag", {})
+    if not isinstance(labels_by_tag_raw, dict):
+        raise AdapterUnavailable("serving config labels_by_tag must be a map")
+    labels_by_tag: dict[str, tuple[str, ...]] = {}
+    for tag, tag_labels in labels_by_tag_raw.items():
+        if tag not in model_by_lang.values():
+            raise AdapterUnavailable(f"serving config labels_by_tag names unused model tag {tag!r}")
+        if not isinstance(tag_labels, list) or tuple(tag_labels) not in SUPPORTED_LABEL_SETS:
+            raise AdapterUnavailable(f"serving config labels_by_tag for {tag!r} is not a supported label set")
+        labels_by_tag[tag] = tuple(tag_labels)
+
     thresholds: dict[str, dict[str, float]] = {}
     for lang, mapping in thresholds_raw.items():
         if not isinstance(mapping, dict):
             raise AdapterUnavailable(f"thresholds for {lang!r} must be a map")
-        if set(mapping) != set(LABELS):
-            raise AdapterUnavailable(f"thresholds for {lang!r} must name exactly {list(LABELS)}")
+        lang_labels = labels_by_tag.get(model_by_lang.get(lang, ""), LABELS)
+        if set(mapping) != set(lang_labels):
+            raise AdapterUnavailable(f"thresholds for {lang!r} must name exactly {list(lang_labels)}")
         resolved: dict[str, float] = {}
-        for label in LABELS:
+        for label in lang_labels:
             value = mapping[label]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise AdapterUnavailable(f"threshold for {lang}/{label} is not numeric")
@@ -349,6 +373,7 @@ def load_serving_config(
         activation=activation,
         sha256=actual_sha,
         hybrid_second_look_langs=hybrid_second_look_langs,
+        labels_by_tag=labels_by_tag,
     )
 
 
@@ -411,17 +436,18 @@ def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
     tag = cfg.model_by_lang["en"]
     langs = [lang for lang in LATIN_FALLBACK_LANGS
              if cfg.model_by_lang.get(lang) == tag and lang in cfg.thresholds]
-    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in LABELS}
+    # Same tag, same label set, so `en` names every class the others have.
+    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in cfg.thresholds["en"]}
 
 
-def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
-    """Validate that scorer output covers exactly LABELS with finite probabilities in [0, 1]."""
+def validate_probs(raw_probs: Mapping[str, float], labels: tuple[str, ...] = LABELS) -> dict[str, float]:
+    """Validate that scorer output covers exactly `labels` with finite probabilities in [0, 1]."""
     if not isinstance(raw_probs, Mapping):
         raise AdapterUnavailable(f"scorer returned {type(raw_probs).__name__}, expected mapping")
-    if set(raw_probs) != set(LABELS):
-        raise AdapterUnavailable("scorer probabilities do not cover the verified seven labels")
+    if set(raw_probs) != set(labels):
+        raise AdapterUnavailable("scorer probabilities do not cover the model's labels")
     cleaned: dict[str, float] = {}
-    for label in LABELS:
+    for label in labels:
         value = raw_probs[label]
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise AdapterUnavailable(f"score for {label} is not numeric")
@@ -432,18 +458,21 @@ def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
     return cleaned
 
 
-def apply_thresholds(probs: Mapping[str, float], thresholds: Mapping[str, float]) -> tuple[str, ...]:
-    cleaned = validate_probs(probs)
-    if set(thresholds) != set(LABELS):
-        raise AdapterUnavailable("thresholds do not cover the verified seven labels")
-    return tuple(label for label in LABELS if cleaned[label] >= float(thresholds[label]))
+def apply_thresholds(
+    probs: Mapping[str, float], thresholds: Mapping[str, float], labels: tuple[str, ...] = LABELS
+) -> tuple[str, ...]:
+    cleaned = validate_probs(probs, labels)
+    if set(thresholds) != set(labels):
+        raise AdapterUnavailable("thresholds do not cover the model's labels")
+    return tuple(label for label in labels if cleaned[label] >= float(thresholds[label]))
 
 
 def severity_for_flagged(probs: Mapping[str, float], flagged: Sequence[str]) -> Literal["info", "warning", "critical"]:
     if not flagged:
         return "info"
-    top_flagged = max(float(probs[label]) for label in flagged)
-    if top_flagged >= CRITICAL_SEVERITY_THRESHOLD:
+    if any(
+        float(probs[label]) >= CRITICAL_SEVERITY_THRESHOLD for label in flagged if label not in WARNING_ONLY_LABELS
+    ):
         return "critical"
     return "warning"
 
@@ -558,6 +587,7 @@ def load_hf_cpu_model(
     model_dir: Path,
     *,
     max_len: int = 128,
+    labels: tuple[str, ...] = LABELS,
     expected_manifest: Mapping[str, str] | None = None,
     cpu_threads: int = 2,
 ) -> LoadedModel:
@@ -576,7 +606,7 @@ def load_hf_cpu_model(
     id2label = config.get("id2label")
     if not isinstance(id2label, dict) or not id2label:
         raise AdapterUnavailable("config.json carries no id2label map")
-    verify_labels(id2label)
+    verify_labels(id2label, labels)
 
     try:
         import torch
@@ -605,9 +635,9 @@ def load_hf_cpu_model(
             )
             logits = model(**encoded).logits[0]
             probs = torch.sigmoid(logits).cpu().tolist()
-        if not isinstance(probs, list) or len(probs) != len(LABELS):
+        if not isinstance(probs, list) or len(probs) != len(labels):
             raise AdapterUnavailable("model returned unexpected logit shape")
-        return {label: float(probs[idx]) for idx, label in enumerate(LABELS)}
+        return {label: float(probs[idx]) for idx, label in enumerate(labels)}
 
     return LoadedModel(
         tag=tag,
@@ -686,6 +716,7 @@ class OwnModelRegistry:
             tag,
             model_dir,
             max_len=cfg.max_len,
+            labels=cfg.labels_for_tag(tag),
             expected_manifest=expected_manifest,
             cpu_threads=cpu_threads,
         )
@@ -720,8 +751,9 @@ class OwnModelRegistry:
             raise
         except Exception as exc:
             raise AdapterUnavailable(f"scoring failed: {type(exc).__name__}") from exc
-        probs = validate_probs(raw_probs)
-        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang])
+        labels = cfg.labels_for_tag(tag)
+        probs = validate_probs(raw_probs, labels)
+        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang], labels)
         return resolved_lang, loaded, probs, flagged, cfg.sha256
 
     def loaded_summary(self) -> dict[str, str]:
@@ -923,8 +955,8 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         )
         raise HTTPException(status_code=502, detail="model_unavailable") from None
 
-    top_harmful = max(probs[label] for label in LABELS)
-    categories = {label: round(probs[label], 6) for label in LABELS}
+    top_harmful = max(probs.values())
+    categories = {label: round(score, 6) for label, score in probs.items()}
     categories["safe"] = round(max(0.0, 1.0 - top_harmful), 6)
     severity = severity_for_flagged(probs, flagged)
     logger.info(

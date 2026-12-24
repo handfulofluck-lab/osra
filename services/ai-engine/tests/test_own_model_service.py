@@ -785,3 +785,129 @@ def test_1437_short_abuse_is_scored_and_alerts_through_request(armed_env, monkey
     assert body["model"] == "osra-own-v9b"
     assert body["flagged"] is True
     assert calls == [("v9", "stfu bitch"), ("v9b", "ya kalb ya 7aqeer")]
+
+
+# --- #1637: a serving config may mix seven-class checkpoints with eight-class ones (gambling last) ---
+
+
+def _write_mixed_config(tmp_path, *, en_gambling=0.7, labels_by_tag=None, drop=(), extra=None):
+    """The merged v11 routing config with v11 (en/id/ms) declared as an eight-class checkpoint."""
+    raw = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+    raw["labels_by_tag"] = {"v11": list(svc.LABELS_WITH_GAMBLING)} if labels_by_tag is None else labels_by_tag
+    for lang, cut in (("en", en_gambling), ("id", 0.8), ("ms", 0.6)):
+        if lang not in drop:
+            raw["thresholds"][lang]["gambling"] = cut
+    for lang, cut in (extra or {}).items():
+        raw["thresholds"][lang]["gambling"] = cut
+    path = tmp_path / "mixed.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    return path
+
+
+def _mixed_registry(tmp_path, *, v11_scores, v9_scores=None):
+    cfg = svc.load_serving_config(_write_mixed_config(tmp_path), expected_sha256=None)
+    return svc.OwnModelRegistry(config=cfg, models={
+        "v11": svc.LoadedModel("v11", "osra-own-v11", "c" * 64, lambda _t: dict(v11_scores)),
+        "v9": svc.LoadedModel("v9", "osra-own-v9", "a" * 64, lambda _t: dict(v9_scores or _zero_probs())),
+    })
+
+
+def test_merged_configs_stay_seven_class():
+    # Mutant: defaulting a tag without labels_by_tag to eight classes refuses every checkpoint in use today.
+    for path in (svc.DEFAULT_SERVING_CONFIG_PATH, svc.SWAP_PREP_V11_CONFIG_PATH):
+        cfg = svc.load_serving_config(path, expected_sha256=None)
+        assert all(cfg.labels_for_tag(tag) == svc.LABELS for tag in cfg.active_tags)
+
+
+def test_mixed_config_scores_both_formats(tmp_path):
+    # Mutant: one label set for all tags makes either the seven-class or the eight-class language fail.
+    registry = _mixed_registry(tmp_path, v11_scores=_zero_probs(gambling=0.75))
+    lang, _, probs, flagged, _ = registry.score("anything", "en")
+    assert (lang, flagged) == ("en", ("gambling",))
+    assert tuple(probs) == svc.LABELS_WITH_GAMBLING
+    _, _, probs, flagged, _ = registry.score("anything", "tr")
+    assert flagged == () and tuple(probs) == svc.LABELS
+
+
+def test_each_language_uses_its_own_gambling_cutoff(tmp_path):
+    # Mutant: borrowing the English cut-off would flag Indonesian here (0.75 is above 0.7 and below 0.8).
+    registry = _mixed_registry(tmp_path, v11_scores=_zero_probs(gambling=0.75))
+    assert registry.score("anything", "en")[3] == ("gambling",)
+    assert registry.score("anything", "id")[3] == ()
+    assert registry.score("anything", "ms")[3] == ("gambling",)
+
+
+def test_undetermined_latin_text_takes_the_strictest_gambling_cutoff(tmp_path):
+    # Mutant: building the fallback from the seven labels drops gambling and the eight-class model answers 502.
+    cfg = svc.load_serving_config(_write_mixed_config(tmp_path), expected_sha256=None)
+    lang, cuts = svc.strict_latin_fallback(cfg)
+    assert lang == "en" and cuts["gambling"] == 0.8
+    registry = _mixed_registry(tmp_path, v11_scores=_zero_probs(gambling=0.75))
+    assert registry.score(AMBIGUOUS_SHORT_TEXT)[3] == ()
+
+
+def test_a_checkpoint_that_differs_from_its_declared_format_is_refused(tmp_path):
+    # Mutant: accepting either format regardless of the config hides a wrong archive in a slot.
+    seven = {str(i): label for i, label in enumerate(svc.LABELS)}
+    eight = {str(i): label for i, label in enumerate(svc.LABELS_WITH_GAMBLING)}
+    svc.verify_labels(seven)
+    svc.verify_labels(eight, svc.LABELS_WITH_GAMBLING)
+    for id2label, labels in ((eight, svc.LABELS), (seven, svc.LABELS_WITH_GAMBLING)):
+        with pytest.raises(svc.AdapterUnavailable):
+            svc.verify_labels(id2label, labels)
+    moved = {str(i): label for i, label in enumerate(("gambling", *svc.LABELS))}
+    with pytest.raises(svc.AdapterUnavailable):
+        svc.verify_labels(moved, svc.LABELS_WITH_GAMBLING)
+    for scores in (_zero_probs(), _zero_probs(gambling=float("nan"))):
+        with pytest.raises(svc.AdapterUnavailable):
+            _mixed_registry(tmp_path, v11_scores=scores).score("anything", "en")
+
+
+@pytest.mark.parametrize("change", [
+    {"labels_by_tag": {}},  # gambling cut-offs for a seven-class tag
+    {"drop": ("ms",)},  # one language of the eight-class tag has no gambling cut-off
+    {"extra": {"tr": 0.5}},  # tr runs on a seven-class tag
+    {"labels_by_tag": {"v11": [*svc.LABELS, "scam"]}},
+    {"labels_by_tag": {"v11": ["gambling", *svc.LABELS]}},
+    {"labels_by_tag": {"v11": list(svc.LABELS_WITH_GAMBLING), "v11b": list(svc.LABELS)}},  # unused tag
+    {"labels_by_tag": ["v11"]},
+    {"labels_by_tag": {"v11": "gambling"}},
+])
+def test_a_config_whose_cutoffs_and_format_disagree_is_refused(tmp_path, change):
+    # Mutant: skipping the per-tag comparison serves a class without a cut-off or a cut-off without a class.
+    with pytest.raises(svc.AdapterUnavailable):
+        svc.load_serving_config(_write_mixed_config(tmp_path, **change), expected_sha256=None)
+
+
+def test_gambling_alone_is_never_critical():
+    # Mutant: dropping WARNING_ONLY_LABELS turns a confident gambling score into a critical alert.
+    probs = {**_zero_probs(), "gambling": 0.99, "self_harm": 0.9, "violence": 0.6}
+    assert svc.severity_for_flagged(probs, ("gambling",)) == "warning"
+    assert svc.severity_for_flagged(probs, ("violence", "gambling")) == "warning"
+    assert svc.severity_for_flagged(probs, ("self_harm", "gambling")) == "critical"
+
+
+@pytest.mark.parametrize("score,flagged", [(0.75, True), (0.65, False)])
+def test_eight_class_reply_passes_the_receipt_check_end_to_end(armed_env, monkeypatch, tmp_path, score, flagged):
+    # Mutant: leaving the seven labels in `staging_own_model.score_cpu` drops every eight-class reply.
+    import asyncio
+    from time import monotonic
+
+    import staging_own_model as own
+
+    registry = _mixed_registry(tmp_path, v11_scores=_zero_probs(gambling=score))
+    monkeypatch.setattr(svc, "_registry", registry)
+    monkeypatch.setenv("OSRA_OWN_MODEL_REGION", "eu-north-1")
+    for tag, digest in (("V9", "a"), ("V9B", "b"), ("V11", "c")):
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag}_MODEL_SHA256", digest * 64)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag}_THRESHOLDS_SHA256", registry.get_config().sha256)
+
+    def run(text):
+        return asyncio.run(own.score_cpu(
+            text, str(uuid4()), datetime.now(timezone.utc) + timedelta(minutes=2), monotonic() + 5, "eu-north-1"))
+
+    english = run(APPROVED_TEXT)
+    assert set(english["categories"]) == set(svc.LABELS_WITH_GAMBLING)
+    assert english["flagged_categories"] == (["gambling"] if flagged else [])
+    turkish = run(TURKISH_TEXT)
+    assert turkish["model"] == "v9" and set(turkish["categories"]) == set(svc.LABELS)
