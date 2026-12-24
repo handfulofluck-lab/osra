@@ -221,12 +221,13 @@ class EmergencyScreensInstrumentedTest {
         )
     }
 
-    private fun panelOverTheDialer(before: () -> Unit = {}, meanwhile: () -> Unit = {}) {
+    private fun panelOverTheDialer(before: () -> Unit = {}, panelOpen: () -> Unit = {}, meanwhile: () -> Unit = {}) {
         lock()
         before()
         val begin = System.currentTimeMillis()
         tap(R.string.lock_emergency_call)
         EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        panelOpen()
         SystemClock.sleep(4_000L)
         meanwhile()
         SystemClock.sleep(6_000L)
@@ -287,8 +288,8 @@ class EmergencyScreensInstrumentedTest {
     }
 
     /**
-     * A running call keeps Lock away behind the panel, although Android opened the home screen last. When it ends, Lock is
-     * back, with the panel still open: so it was the call that kept it away.
+     * A running call keeps Lock away behind the panel, also when its app was not opened from our screen. When it ends, Lock
+     * is back, with the panel still open: so it was the call that kept it away.
      */
     @Test
     fun aRunningCallBehindThePanelKeepsLockAway() {
@@ -301,8 +302,8 @@ class EmergencyScreensInstrumentedTest {
             assertTrue(inFront("the dialer opens"), eventually { "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation) })
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
             assertTrue(inFront("the panel is open"), eventually { panelInFront() })
-            // The key would close the panel, this start does not.
-            EscapeTestSupport.runShell(instrumentation, "am start -a android.intent.action.MAIN -c android.intent.category.HOME")
+            // As if the call had not started from Lock: from here on only the call itself can hold Lock back.
+            LockActivity.dialerOpening.left()
             repeat(60) {
                 SystemClock.sleep(100L)
                 assertEquals("the call is running", android.media.AudioManager.MODE_IN_COMMUNICATION, audio.mode)
@@ -310,10 +311,9 @@ class EmergencyScreensInstrumentedTest {
             val panelStayed = panelInFront()
             val ended = System.currentTimeMillis()
             val during = logSince(begin)
-            val home = during.any { "wm_on_resume_called" in it.second && checkNotNull(device.launcherPackageName) in it.second }
-            report("callBehindPanel", "panelStayed=$panelStayed home=$home by=${lockStartsIn(during, begin)} ${drawing(during, begin)}")
+            report("callBehindPanel", "panelStayed=$panelStayed by=${lockStartsIn(during, begin)} ${drawing(during, begin)}")
             assertTrue("Lock over a running call", during.none { "START u0" in it.second && LockActivity::class.java.name in it.second })
-            assertTrue(inFront("the panel was open and home behind it, or this proves nothing"), panelStayed && home)
+            assertTrue(inFront("the panel was open, or this proves nothing"), panelStayed)
             callMode(audio, false)
             assertTrue(inFront("Lock is back after the call"), eventually { LockActivity.isShowing && lockStarted(ended) })
             report("callEnded", drawing(logSince(ended), ended))
@@ -348,6 +348,10 @@ class EmergencyScreensInstrumentedTest {
                             .apply { isAccessible = true }.get(service()) as MutableMap<String, Long>
                         reports[checkNotNull(device.launcherPackageName)] = SystemClock.uptimeMillis()
                     }
+                },
+                panelOpen = {
+                    // One look with only the panel in sight. The service then looks again by itself.
+                    instrumentation.runOnMainSync { deliver("android", "com.android.systemui", "android.widget.FrameLayout") }
                 },
                 meanwhile = { listen(events) },
             )
