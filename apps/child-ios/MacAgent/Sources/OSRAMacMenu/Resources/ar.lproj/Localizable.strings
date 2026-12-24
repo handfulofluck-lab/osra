@@ -16,12 +16,12 @@
 "sos_refused_body" = "قد لا يعلم والداك أنك بحاجة إلى المساعدة. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.";
 "sos_expired_body" = "";
 "sos_close" = "إغلاق";
+"block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "قفل أهلك هذا الجهاز";
 "lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
-"block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
 /* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
 "bedtime_title" = "";
 "bedtime_body" = "";

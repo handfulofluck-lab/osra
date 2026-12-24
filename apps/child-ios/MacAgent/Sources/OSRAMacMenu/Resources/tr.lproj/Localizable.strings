@@ -16,6 +16,7 @@
 "sos_refused_body" = "Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.";
 "sos_expired_body" = "Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.";
 "sos_close" = "Kapat";
+"block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
 "lock_locked_title" = "Bu cihaz ebeveynin tarafından kilitlendi";
 "lock_locked_body" = "Ebeveynin izin verdiğinde kilidi açılacak.";
@@ -24,4 +25,3 @@
 /* For the whole computer (Neon, 25 December 2026). */
 "bedtime_title" = "Uyku vakti";
 "bedtime_body" = "Bu bilgisayar saat %@ olunca tekrar açılır.";
-"block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
