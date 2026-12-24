@@ -307,6 +307,7 @@ void main() {
         (409, {'error': 'device_not_paired'}, en.resetPinNotPaired),
         (409, {'error': 'recent_account_change', 'retryAt': '2026-12-24T08:00:00Z'}, 'sign-in codes changed recently'),
         (429, {'error': 'pin_reset_limit', 'retryAfterSeconds': 1200}, 'Too many PIN resets'),
+        (428, {'error': 'not_yet_available'}, "OSRA isn't available for this child yet."),
         (429, {'error': 'Too Many Requests'}, 'too many requests right now'),
         (400, {'error': 'pin_weak'}, en.resetPinWeak),
       ]) {

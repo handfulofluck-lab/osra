@@ -519,6 +519,13 @@ export async function expireEndedCommands(childId: string): Promise<void> {
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
+  // #1108: a PIN reset ends too, and its hash goes. The status stays, only the time runs out: one the phone already
+  // took must read "unconfirmed", because the PIN may have changed.
+  const now = new Date();
+  await prisma.deviceCommand.updateMany({
+    where: { device: { childId }, type: "reset_pin", status: { in: ["pending", "delivered"] }, expiresAt: { gt: now } },
+    data: { expiresAt: now, payload: {} },
+  });
 }
 
 /**

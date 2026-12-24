@@ -24,7 +24,8 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
    two different reasons (`capability_unknown`, `command_not_supported`), because the parent does different things about
    them. iPhone, Windows and Mac are refused in this phase.
 3. **The hash lives in one short-lived row and nowhere else.** It is cleared on the phone's answer, on replacement, on
-   unpairing and on expiry whatever the row's status. It never appears in a response, the history, pub/sub, a push or a
+   unpairing, when the child's protection ends (a waiting reset ends with it and does not come back after a new start),
+   and on expiry whatever the row's status. It never appears in a response, the history, pub/sub, a push or a
    log. No route, support tool or admin tool reads a PIN or its hash back.
 4. **Three limits.** A request lives 15 minutes. A device takes at most 5 resets an hour, besides the ordinary limit on
    password checks. An account whose password or second factor changed in the last 24 hours is refused. Karim agreed
