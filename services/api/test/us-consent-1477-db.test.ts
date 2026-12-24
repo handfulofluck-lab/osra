@@ -34,7 +34,10 @@ vi.mock("../src/redis.js", () => ({
 
 const { prisma } = await import("../src/db.js");
 const { setEmailSender } = await import("../src/lib/email/index.js");
-const { checkActiveConsent } = await import("../src/lib/consent.js");
+const { checkActiveConsent, protectionRunningSince } = await import("../src/lib/consent.js");
+const { updateChildProfile } = await import("../src/lib/childProfile.js");
+const { awaitingTimeZoneAnswer } = await import("../src/lib/familyTimeZone.js");
+const { gateEndKind } = await import("../src/lib/marketGate.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
 const { grantEntitlement, refundEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
 const { agreeToUsConsentNotice, completeUsConsents, exportCharges, openUsConsentNotice, usConsentStatus, withdrawUsConsent } = await import("../src/lib/usChildConsent.js");
@@ -372,6 +375,41 @@ describeDatabase("the parent's consent for a US child under 13 (real Postgres)",
     expect(await prisma.child.findUniqueOrThrow({ where: { id: childId } }))
       .toMatchObject({ consentDueAt: null, protectionEndConfirmedAt: null, protectionEndConfirmedBy: null });
     expect((await prisma.ruleSet.findUniqueOrThrow({ where: { childId } })).rulesVersion).toBe(before.rulesVersion + 1);
+  });
+
+  // #2047's rules for a new start. Mutants: the start is not stored; waiting commands are left; the watch ignores the consent.
+  it("completing it is a new start: a Lock from before never comes back, and silence counts from now", async () => {
+    await prisma.consentRecord.updateMany({ where: { childId }, data: { grantedAt: new Date(Date.now() - 5 * 86_400_000) } });
+    const device = await prisma.device.create({ data: { childId, platform: "android", model: "Test phone", osVersion: "16" } });
+    const lock = await prisma.deviceCommand.create({
+      data: { deviceId: device.id, type: "lock", status: "pending", payload: {}, expiresAt: new Date(inAMonth) },
+    });
+    expect((await protectionRunningSince([childId])).has(childId)).toBe(false);
+    await agree();
+    await paidPeriod(order("1"));
+    const from = Date.now();
+    await run();
+    expect((await prisma.deviceCommand.findUniqueOrThrow({ where: { id: lock.id } })).status).toBe("expired");
+    expect((await protectionRunningSince([childId])).get(childId)!.getTime()).toBeGreaterThanOrEqual(from);
+  });
+
+  // Mutants: the time zone rule, the end kind or the profile edit forgets the consent.
+  it("a filled US time zone doesn't close or pause a child whose parent consented, and a corrected date is no new start", async () => {
+    await prisma.family.update({ where: { id: familyId }, data: { region: "OTHER" } });
+    await prisma.consentRecord.updateMany({ where: { childId }, data: { jurisdiction: "OTHER" } });
+    const waiting = async () => {
+      const family = await prisma.family.findUniqueOrThrow({ where: { id: familyId }, include: { children: { include: { consents: true } } } });
+      return awaitingTimeZoneAnswer(family.children, family).length;
+    };
+    expect([await waiting(), await gateEndKind(childId, "not_yet_available")]).toEqual([1, "pause"]);
+    await agree();
+    await paidPeriod(order("1"));
+    await run();
+    expect([await waiting(), await gateEndKind(childId, "not_yet_available")]).toEqual([0, null]);
+    const { protectionRestartedAt } = await prisma.child.findUniqueOrThrow({ where: { id: childId } });
+    const older = new Date(Date.UTC(underTen.getUTCFullYear() - 5, 0, 1));
+    expect(await updateChildProfile({ childId, parentId: ownerId, data: { birthDate: older } })).toMatchObject({ ok: true });
+    expect((await prisma.child.findUniqueOrThrow({ where: { id: childId } })).protectionRestartedAt).toEqual(protectionRestartedAt);
   });
 
   // The rule from #2102. Mutants: no lock on the child; the date emptied outside the transaction.

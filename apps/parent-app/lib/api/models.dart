@@ -310,6 +310,9 @@ class Device {
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
+  /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
+  final bool awaitingRestart;
+
   const Device({
     required this.id,
     required this.childId,
@@ -331,6 +334,7 @@ class Device {
     this.clientBuild,
     this.clientFlavour,
     this.clientChangedAt,
+    this.awaitingRestart = false,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -356,6 +360,7 @@ class Device {
             : null,
         clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
+        awaitingRestart: json['awaitingRestart'] == true,
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))

@@ -893,6 +893,22 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleTimeZoneCheck => 'Periksa zona waktu keluarga';
 
   @override
+  String get alertTitleProtectionOnAgain => 'Perlindungan OSRA aktif kembali';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'Zona waktu keluarga telah diubah, dan OSRA berfungsi lagi untuk $child. Periksa apakah setiap perangkat terlindungi.';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA belum melindungi iPhone ini. Buka OSRA Kids di iPhone itu dan izinkan Durasi Layar lagi.';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA belum melindungi perangkat ini. Buka OSRA Kids di perangkat itu dan periksa apakah terhubung ke internet.';
+
+  @override
   String alertBodyTimeZoneCheckOwner(String zone, String child) {
     return 'Dengan zona waktu $zone, OSRA telah berhenti untuk $child. Apakah zona waktu ini benar? Buka aplikasi OSRA untuk menjawab.';
   }
@@ -3462,6 +3478,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleGeneric => 'Peringatan';
+
+  @override
+  String get alertPushTitleGeneric => 'Peringatan OSRA';
 
   @override
   String get alertPushBodyGeneric =>

@@ -206,6 +206,7 @@ extension AppLocalizationsLabels on AppLocalizations {
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,
             'time_zone_check' => alertTitleTimeZoneCheck,
+            'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,

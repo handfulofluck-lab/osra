@@ -48,6 +48,7 @@ import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
+import 'awaiting_restart_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -370,6 +371,11 @@ class _OverviewTab extends ConsumerWidget {
                                 },
                               ),
                       ),
+                      if (d.awaitingRestart)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                          child: AwaitingRestartNotice(device: d),
+                        ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
@@ -610,7 +616,7 @@ class _OverviewTab extends ConsumerWidget {
 
   /// The server's judgement (`Device.status`), never a clock rule on this phone (#601).
   static String _statusLabel(BuildContext context, Device d) =>
-      d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline;
+      d.awaitingRestart ? '' : (d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline);
 }
 
 /// `#1305` work item 2: one handset's internet pause state, read from the same durable queue.
