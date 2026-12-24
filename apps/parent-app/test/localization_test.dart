@@ -848,6 +848,7 @@ void main() {
         'block_bypass',
         'agent_data_cleared',
         'app_uninstalled',
+        'lock_screen_missing',
         'protection_removed_for_uninstall',
         'protection_ended',
         'setup_complete',

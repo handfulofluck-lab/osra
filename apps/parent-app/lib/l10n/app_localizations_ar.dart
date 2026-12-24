@@ -3640,6 +3640,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'أُزيل تطبيق أسرة';
 
   @override
+  String get alertTitleLockScreenMissing => 'The lock screen isn\'t showing';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'أُوقفت حماية تطبيق أسرة';
 
@@ -4508,6 +4511,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'أُزيل تطبيق أسرة من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA can\'t show the lock screen on $model right now and keeps trying. An error can cause this too. Please check the computer yourself.';
   }
 
   @override

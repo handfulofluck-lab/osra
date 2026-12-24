@@ -3479,6 +3479,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids کو اَن انسٹال کر دیا گیا';
 
   @override
+  String get alertTitleLockScreenMissing => 'لاک اسکرین نظر نہیں آ رہی';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA تحفظ بند کر دیا گیا';
 
@@ -4302,6 +4305,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName کے $model سے OSRA Kids اَن انسٹال کر دیا گیا۔';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA اس وقت $model پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم خود کمپیوٹر دیکھ لیں۔';
   }
 
   @override

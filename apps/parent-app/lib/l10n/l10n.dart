@@ -201,6 +201,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
             'app_uninstalled' => alertTitleAppUninstalled,
+            // A computer could not put up the lock screen for a Lock or a bedtime (#628).
+            'lock_screen_missing' => alertTitleLockScreenMissing,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
             'protection_ended' => alertTitleProtectionEnded,

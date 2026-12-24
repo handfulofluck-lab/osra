@@ -1948,6 +1948,7 @@
   },
   "alertTitleDataCleared": "OSRA Kids' data was cleared on a phone",
   "alertTitleAppUninstalled": "OSRA Kids was uninstalled",
+  "alertTitleLockScreenMissing": "The lock screen isn't showing",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
@@ -2594,6 +2595,14 @@
     }
   },
   "alertBodyAppUninstalled": "OSRA Kids was uninstalled from {childName}'s {model}.",
+  "alertBodyLockScreenMissing": "OSRA can't show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.",
+  "@alertBodyLockScreenMissing": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
