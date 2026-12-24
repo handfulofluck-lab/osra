@@ -3391,6 +3391,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleGeneric => 'Peringatan';
 
   @override
+  String get alertPushTitleGeneric => 'Peringatan OSRA';
+
+  @override
   String get alertPushBodyGeneric =>
       'Buka OSRA untuk melihat detailnya.\nMelindungi keluarga Anda setiap saat.';
 

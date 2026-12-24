@@ -3420,6 +3420,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleGeneric => 'Alerte';
 
   @override
+  String get alertPushTitleGeneric => 'Alerte OSRA';
+
+  @override
   String get alertPushBodyGeneric =>
       'Ouvrez OSRA pour voir les détails.\nVotre famille protégée à tout moment.';
 
