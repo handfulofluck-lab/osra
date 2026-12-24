@@ -1,3 +1,4 @@
 ### Parent app: pages stay readable at large text (3.1)
 - With large text, windows that ask a question use the full width of the phone.
 - The privacy, family members and web filter pages put things below each other instead of squeezing words to one letter a line.
+- Rows, cards and map pins that open something are announced as buttons by screen readers.

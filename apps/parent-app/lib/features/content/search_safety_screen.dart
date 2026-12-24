@@ -154,86 +154,89 @@ class _SearchEventCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpace.md),
       color: sevColor.withValues(alpha: 0.05),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => SnippetVaultModal.show(
-          context,
-          title: l10n.searchSafetyVaultTitle(item.query),
-          snippet: item.query,
-          severity: item.severity,
-          concernTypes: item.concernTypes,
-          sourceLabel: engineLabel,
-          timestamp: item.createdAt,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpace.xs,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(searchEngineIcon(item.engine), color: sevColor, size: 20),
-                      const SizedBox(width: AppSpace.sm),
-                      Flexible(
-                        child: Text(
-                          '$engineLabel · ${formatRelativeTime(item.createdAt, l10n)}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => SnippetVaultModal.show(
+            context,
+            title: l10n.searchSafetyVaultTitle(item.query),
+            snippet: item.query,
+            severity: item.severity,
+            concernTypes: item.concernTypes,
+            sourceLabel: engineLabel,
+            timestamp: item.createdAt,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.xs,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(searchEngineIcon(item.engine), color: sevColor, size: 20),
+                        const SizedBox(width: AppSpace.sm),
+                        Flexible(
+                          child: Text(
+                            '$engineLabel · ${formatRelativeTime(item.createdAt, l10n)}',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
+                          ),
                         ),
+                      ],
+                    ),
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: sevColor.withValues(alpha: 0.15),
+                      side: BorderSide(color: sevColor.withValues(alpha: 0.3)),
+                      label: Text(
+                        _severityLabel(context, item.severity),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: sevText, fontWeight: FontWeight.bold),
                       ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  item.query.isEmpty ? l10n.searchSafetyEmptyQuery : item.query,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (item.concernTypes.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: AppSpace.xs,
+                    children: [
+                      for (final t in item.concernTypes)
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(l10n.searchRiskCategory(t), style: Theme.of(context).textTheme.bodySmall),
+                        ),
                     ],
                   ),
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: sevColor.withValues(alpha: 0.15),
-                    side: BorderSide(color: sevColor.withValues(alpha: 0.3)),
-                    label: Text(
-                      _severityLabel(context, item.severity),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: sevText, fontWeight: FontWeight.bold),
-                    ),
-                  ),
                 ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                item.query.isEmpty ? l10n.searchSafetyEmptyQuery : item.query,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              if (item.concernTypes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: AppSpace.xs,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    for (final t in item.concernTypes)
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(l10n.searchRiskCategory(t), style: Theme.of(context).textTheme.bodySmall),
+                    Flexible(
+                      child: Text(
+                        l10n.searchSafetyViewVault,
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
                       ),
+                    ),
+                    const SizedBox(width: AppSpace.xs),
+                    Icon(Icons.chevron_right, size: 16, color: Theme.of(context).colorScheme.primary),
                   ],
                 ),
               ],
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.searchSafetyViewVault,
-                      textAlign: TextAlign.end,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.xs),
-                  Icon(Icons.chevron_right, size: 16, color: Theme.of(context).colorScheme.primary),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),

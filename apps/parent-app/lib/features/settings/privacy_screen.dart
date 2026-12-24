@@ -396,22 +396,25 @@ class _ActionRow extends StatelessWidget {
     );
     final actionText = Text(action, style: text.labelLarge?.copyWith(color: tokens.primary));
     final arrow = Icon(Icons.chevron_right, color: tokens.primary, size: 18);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        // Beside a large action the words had one letter a line, so there the action stands below them.
-        child: isLargeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  words,
-                  const SizedBox(height: AppSpace.sm),
-                  Row(children: [Flexible(child: actionText), arrow]),
-                ],
-              )
-            : Row(children: [Expanded(child: words), const SizedBox(width: AppSpace.md), actionText, arrow]),
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          // Beside a large action the words had one letter a line, so there the action stands below them.
+          child: isLargeText(context)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    words,
+                    const SizedBox(height: AppSpace.sm),
+                    Row(children: [Flexible(child: actionText), arrow]),
+                  ],
+                )
+              : Row(children: [Expanded(child: words), const SizedBox(width: AppSpace.md), actionText, arrow]),
+        ),
       ),
     );
   }

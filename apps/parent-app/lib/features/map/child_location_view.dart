@@ -187,11 +187,14 @@ class PlaceSummaryLine extends StatelessWidget {
       ],
     );
     if (onTap == null) return body;
-    return InkWell(
-      key: const ValueKey('placeLine'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body),
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: const ValueKey('placeLine'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body),
+      ),
     );
   }
 }

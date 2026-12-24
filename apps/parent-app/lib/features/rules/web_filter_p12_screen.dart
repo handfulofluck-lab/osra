@@ -376,24 +376,27 @@ class WebFilterP12Screen extends ConsumerWidget {
     );
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        key: ValueKey('p12-category-$category'),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => _setCategoryBlocked(category, !blocked),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-          decoration: BoxDecoration(
-            color: blocked ? tokens.ok.withValues(alpha: 0.10) : tokens.surfaceContainer,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: blocked ? tokens.ok : tokens.border),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          key: ValueKey('p12-category-$category'),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => _setCategoryBlocked(category, !blocked),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+            decoration: BoxDecoration(
+              color: blocked ? tokens.ok.withValues(alpha: 0.10) : tokens.surfaceContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: blocked ? tokens.ok : tokens.border),
+            ),
+            child: isLargeText(context)
+                ? Wrap(spacing: AppSpace.sm, crossAxisAlignment: WrapCrossAlignment.center, children: [name, state])
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [Flexible(child: name), const SizedBox(width: AppSpace.sm), state],
+                  ),
           ),
-          child: isLargeText(context)
-              ? Wrap(spacing: AppSpace.sm, crossAxisAlignment: WrapCrossAlignment.center, children: [name, state])
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [Flexible(child: name), const SizedBox(width: AppSpace.sm), state],
-                ),
         ),
       ),
     );

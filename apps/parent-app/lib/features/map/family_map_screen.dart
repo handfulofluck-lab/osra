@@ -621,22 +621,25 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                     width: (140 * textScale).clamp(140.0, 220.0),
                     height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
-                    child: GestureDetector(
-                      key: ValueKey('osmPin-${pin.child.id}'),
-                      onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Material(
-                            elevation: 1,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              child: Text(pin.child.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Semantics(
+                      button: true,
+                      child: GestureDetector(
+                        key: ValueKey('osmPin-${pin.child.id}'),
+                        onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Material(
+                              elevation: 1,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Text(pin.child.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
                             ),
-                          ),
-                          OutlinedPin(color: context.tokens.primary),
-                        ],
+                            OutlinedPin(color: context.tokens.primary),
+                          ],
+                        ),
                       ),
                     ),
                   ),
