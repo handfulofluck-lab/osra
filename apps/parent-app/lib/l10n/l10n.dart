@@ -184,7 +184,8 @@ extension AppLocalizationsLabels on AppLocalizations {
     required bool isEnglish,
     String? tamperType,
     String? childName,
-  }) => switch (category) {
+  }) =>
+      switch (category) {
         'web_threat' => alertTitleBlockedSite,
         'suggestive_site' => alertTitleSuggestiveSite,
         'app_blocked' => alertTitleAppBlocked,
@@ -220,8 +221,12 @@ extension AppLocalizationsLabels on AppLocalizations {
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
-            'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
-            'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
+            'content_filter_disconnected' ||
+            'proxy_failed' =>
+              alertTitleFilterOff,
+            'private_dns_bypass' ||
+            'proxy_disabled' =>
+              alertTitleFilterBypassed,
             'overlay_revoked' => alertTitleOverlayRevoked,
             _ => alertTitleTamper,
           },
@@ -230,7 +235,8 @@ extension AppLocalizationsLabels on AppLocalizations {
         'app_first_used' => alertTitleAppFirstUsed,
         'update_declined' => switch (tamperType) {
             'update_overdue' => alertTitleUpdateOverdue,
-            'update_blocked' => (childName != null && childName.trim().isNotEmpty)
+            'update_blocked' => (childName != null &&
+                    childName.trim().isNotEmpty)
                 ? alertTitleUpdateBlocked(firstStrongIsolate(childName.trim()))
                 : alertTitleUpdateBlockedGeneric,
             _ => alertTitleUpdateDeclined,
@@ -299,7 +305,6 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => statusPending,
       };
 }
-
 
 String alertBodyFor(Alert alert, AppLocalizations l10n) {
   if (alert.category != 'ring') return alert.body;

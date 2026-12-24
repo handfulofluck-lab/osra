@@ -10724,6 +10724,240 @@ abstract class AppLocalizations {
   /// **'Could not load the current search setting.'**
   String get setupMonitoringInAppSearchLoadFailed;
 
+  /// Settings row and title of the family plan screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Family plan'**
+  String get planTitle;
+
+  /// What the plan covers.
+  ///
+  /// In en, this message translates to:
+  /// **'One plan covers every child and device in your family.'**
+  String get planIntro;
+
+  /// The plan is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan is active.'**
+  String get planActive;
+
+  /// Next automatic payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Renews on {date}'**
+  String planRenewsOn(String date);
+
+  /// The plan will not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends on {date}'**
+  String planEndsOn(String date);
+
+  /// Apple’s store as it reads inside a sentence ("in the App Store"). It fills {store} in the other plan strings. Keep the brand App Store in Latin letters.
+  ///
+  /// In en, this message translates to:
+  /// **'the App Store'**
+  String get planAppStoreName;
+
+  /// Renewal payment failed; service still runs for a short time. Warning before a pause.
+  ///
+  /// In en, this message translates to:
+  /// **'Your last payment didn’t go through. Update your payment method in {store} soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String planGrace(String store);
+
+  /// Same moment as planGrace, for a parent who is not the family owner and cannot change the payment.
+  ///
+  /// In en, this message translates to:
+  /// **'The last payment for your family plan didn’t go through. Ask the family owner to update the payment method soon, or OSRA will pause and stop protecting your children’s devices.'**
+  String get planGraceCoParent;
+
+  /// Service is paused because the renewal payment failed. Nothing is unpaired.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because your payment didn’t go through. Your children’s devices are not protected. Update your payment method in {store} to start again. The devices stay paired.'**
+  String planOnHold(String store);
+
+  /// Same moment as planOnHold, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because a payment didn’t go through. Your children’s devices are not protected. Ask the family owner to update the payment method. The devices stay paired.'**
+  String get planOnHoldCoParent;
+
+  /// The parent paused the subscription in the store.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because the subscription is paused in {store}. Your children’s devices are not protected. Resume the subscription there to start again.'**
+  String planPaused(String store);
+
+  /// Same moment as planPaused, for a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is paused because the subscription is paused. Your children’s devices are not protected. Ask the family owner to resume it.'**
+  String get planPausedCoParent;
+
+  /// First payment has not cleared yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment is still being processed by {store}. The plan starts when it goes through.'**
+  String planPending(String store);
+
+  /// Warning in the last 7 days of a plan that will not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan ends on {date}. After that, OSRA stops protecting your children’s devices.'**
+  String planEnding(String date);
+
+  /// The family had a plan and it ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family plan has ended. Your children’s devices are not protected.'**
+  String get planEnded;
+
+  /// The family never had a plan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your family does not have a plan yet.'**
+  String get planNone;
+
+  /// The app cannot read the plan status, usually because it is out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app can’t show your plan. Update the OSRA app.'**
+  String get planUnknown;
+
+  /// Name of the monthly choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get planMonthly;
+
+  /// Name of the yearly choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Yearly'**
+  String get planYearly;
+
+  /// Price as the store formats it, per month.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per month'**
+  String planPricePerMonth(String price);
+
+  /// Price as the store formats it, per year.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per year'**
+  String planPricePerYear(String price);
+
+  /// Button that opens the store purchase sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe'**
+  String get planSubscribe;
+
+  /// Same button for a family whose plan ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe again'**
+  String get planResubscribe;
+
+  /// Renewal terms next to the price. Both stores require this.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription renews automatically until you cancel. You can cancel at any time in {store}.'**
+  String planAutoRenewNote(String store);
+
+  /// Link to the terms of use.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get planTermsLink;
+
+  /// Link to the privacy policy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get planPrivacyLink;
+
+  /// Button that looks for a purchase already made. Never charges.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get planRestore;
+
+  /// Restore found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No purchase was found for this store account.'**
+  String get planRestoreNone;
+
+  /// Button that opens the subscription page of the store.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage in {store}'**
+  String planManage(String store);
+
+  /// Button on the warning that a payment failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update payment'**
+  String get planUpdatePayment;
+
+  /// Bought on the other kind of phone. No link to a payment page.
+  ///
+  /// In en, this message translates to:
+  /// **'This plan was bought in {store} and is managed there.'**
+  String planOtherStore(String store);
+
+  /// Shown to a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the family owner can subscribe or change the plan.'**
+  String get planOwnerOnly;
+
+  /// Asked before any money is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email address first, then subscribe. You have not been charged.'**
+  String get planConfirmEmail;
+
+  /// The store cannot sell right now.
+  ///
+  /// In en, this message translates to:
+  /// **'We can’t reach {store} right now. Try again later.'**
+  String planStoreUnavailable(String store);
+
+  /// The store reported a failed purchase or restore.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn’t work. If you see a payment in {store}, tap Restore purchases.'**
+  String planPurchaseFailed(String store);
+
+  /// Paid in the store, not yet confirmed by our server.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment went through and we are still confirming it. Do not pay again.'**
+  String get planConfirming;
+
+  /// Button beside planConfirming.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get planCheckAgain;
+
+  /// The store account already pays for a different family.
+  ///
+  /// In en, this message translates to:
+  /// **'This purchase belongs to another family account.'**
+  String get planOtherFamily;
+
+  /// The plan could not be read from the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load your plan.'**
+  String get planLoadFailed;
+
   /// No description provided for @childNotAvailableYet.
   ///
   /// In en, this message translates to:

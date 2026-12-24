@@ -6847,6 +6847,161 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de charger le réglage de recherche actuel.';
 
   @override
+  String get planTitle => 'Forfait famille';
+
+  @override
+  String get planIntro =>
+      'Un seul forfait couvre tous les enfants et appareils de votre famille.';
+
+  @override
+  String get planActive => 'Votre forfait famille est actif.';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renouvellement le $date';
+  }
+
+  @override
+  String planEndsOn(String date) {
+    return 'Se termine le $date';
+  }
+
+  @override
+  String get planAppStoreName => 'l’App Store';
+
+  @override
+  String planGrace(String store) {
+    return 'Votre dernier paiement n’a pas abouti. Mettez rapidement à jour votre moyen de paiement dans $store, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planGraceCoParent =>
+      'Le dernier paiement de votre forfait famille n’a pas abouti. Demandez au propriétaire de la famille de mettre rapidement à jour le moyen de paiement, sinon OSRA sera suspendu et ne protégera plus les appareils de vos enfants.';
+
+  @override
+  String planOnHold(String store) {
+    return 'OSRA est suspendu, car votre paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Mettez à jour votre moyen de paiement dans $store pour reprendre. Les appareils restent associés.';
+  }
+
+  @override
+  String get planOnHoldCoParent =>
+      'OSRA est suspendu, car un paiement n’a pas abouti. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de mettre à jour le moyen de paiement. Les appareils restent associés.';
+
+  @override
+  String planPaused(String store) {
+    return 'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Réactivez l’abonnement dans $store pour reprendre.';
+  }
+
+  @override
+  String get planPausedCoParent =>
+      'OSRA est suspendu, car l’abonnement est en pause. Les appareils de vos enfants ne sont pas protégés. Demandez au propriétaire de la famille de le réactiver.';
+
+  @override
+  String planPending(String store) {
+    return 'Votre paiement est toujours en cours de traitement par $store. Le forfait commencera dès qu’il sera validé.';
+  }
+
+  @override
+  String planEnding(String date) {
+    return 'Votre forfait famille se termine le $date. Ensuite, OSRA ne protégera plus les appareils de vos enfants.';
+  }
+
+  @override
+  String get planEnded =>
+      'Votre forfait famille est terminé. Les appareils de vos enfants ne sont pas protégés.';
+
+  @override
+  String get planNone => 'Votre famille n’a pas encore de forfait.';
+
+  @override
+  String get planUnknown =>
+      'Cette version de l’application ne peut pas afficher votre forfait. Mettez à jour l’application OSRA.';
+
+  @override
+  String get planMonthly => 'Mensuel';
+
+  @override
+  String get planYearly => 'Annuel';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price par mois';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price par an';
+  }
+
+  @override
+  String get planSubscribe => 'S’abonner';
+
+  @override
+  String get planResubscribe => 'Se réabonner';
+
+  @override
+  String planAutoRenewNote(String store) {
+    return 'L’abonnement se renouvelle automatiquement jusqu’à son annulation. Vous pouvez l’annuler à tout moment dans $store.';
+  }
+
+  @override
+  String get planTermsLink => 'Conditions d’utilisation';
+
+  @override
+  String get planPrivacyLink => 'Politique de confidentialité';
+
+  @override
+  String get planRestore => 'Restaurer les achats';
+
+  @override
+  String get planRestoreNone =>
+      'Aucun achat trouvé pour ce compte sur la boutique.';
+
+  @override
+  String planManage(String store) {
+    return 'Gérer dans $store';
+  }
+
+  @override
+  String get planUpdatePayment => 'Mettre à jour le paiement';
+
+  @override
+  String planOtherStore(String store) {
+    return 'Ce forfait a été acheté sur $store et y est géré.';
+  }
+
+  @override
+  String get planOwnerOnly =>
+      'Seul le propriétaire de la famille peut s’abonner ou modifier le forfait.';
+
+  @override
+  String get planConfirmEmail =>
+      'Confirmez d’abord votre adresse e-mail, puis abonnez-vous. Aucun montant n’a été débité.';
+
+  @override
+  String planStoreUnavailable(String store) {
+    return 'Impossible de joindre $store pour le moment. Réessayez plus tard.';
+  }
+
+  @override
+  String planPurchaseFailed(String store) {
+    return 'L’opération a échoué. Si un paiement apparaît dans $store, appuyez sur « Restaurer les achats ».';
+  }
+
+  @override
+  String get planConfirming =>
+      'Votre paiement a été accepté et sa confirmation est toujours en cours. Ne payez pas une deuxième fois.';
+
+  @override
+  String get planCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get planOtherFamily => 'Cet achat est lié à un autre compte famille.';
+
+  @override
+  String get planLoadFailed => 'Impossible de charger votre forfait.';
+
+  @override
   String get childNotAvailableYet =>
       'OSRA n’est pas encore disponible pour cet enfant.';
 
