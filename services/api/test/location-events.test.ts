@@ -77,13 +77,59 @@ describe("POST /v1/location/ping — realtime fan-out (issue #253)", () => {
       method: "POST",
       url: "/v1/location/ping",
       headers: pingHeader(app),
-      payload: { childId: CHILD_ID, deviceId: DEVICE_ID, pings: [PING, PING, PING] },
+      payload: { childId: CHILD_ID, deviceId: DEVICE_ID, pings: [PING, { ...PING, timestamp: "2026-10-21T09:16:00Z" }, { ...PING, timestamp: "2026-10-21T09:17:00Z" }] },
     });
 
     expect(res.statusCode).toBe(201);
     expect(prismaMock.locationPing.createManyAndReturn).toHaveBeenCalledTimes(1);
     expect(prismaMock.locationPing.createManyAndReturn.mock.calls[0][0].data).toHaveLength(3);
     expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("stores one row for ten copies of a timed fix and preserves the original arrival on retry (#1867)", async () => {
+    const app = await buildApp(locationRoutes, "/v1/location");
+    // Mutant: write every input or replace the original stored arrival when a fix is retried.
+    const rows: Array<Record<string, unknown>> = [];
+    prismaMock.locationPing.findMany.mockImplementation(async () => rows.slice());
+    prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: Array<Record<string, unknown>> }) => {
+      rows.push(...data);
+      return data;
+    });
+    const upload = (pings: unknown[]) => app.inject({
+      method: "POST",
+      url: "/v1/location/ping",
+      headers: pingHeader(app),
+      payload: { pings },
+    });
+    const copies = Array.from({ length: 10 }, () => PING);
+    const start = Date.now();
+    const first = await upload(copies);
+    const retry = await upload([{ ...PING, timestamp: "2026-10-21T09:15:00Z" }]);
+
+    expect(first.statusCode).toBe(201);
+    expect(retry.statusCode).toBe(201);
+    expect(rows).toHaveLength(1);
+    expect(first.json().pings.map((row: { id: string }) => row.id)).toEqual(Array(10).fill(rows[0].id));
+    expect(retry.json().ping).toEqual(first.json().ping);
+    expect(rows[0].receivedAt).toBeInstanceOf(Date);
+    expect(Number(rows[0].receivedAt)).toBeGreaterThanOrEqual(start);
+    expect(rows[0].timestamp).toEqual(new Date(PING_TS));
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("marks the authorized latest response non-cacheable (#1867)", async () => {
+    const app = await buildApp(locationRoutes, "/v1/location");
+    // Mutant: a transport cache can reuse a stale position if no-store is omitted.
+    prismaMock.locationPing.findFirst.mockResolvedValue({ id: "latest-ping" });
+    const res = await app.inject({
+      method: "GET",
+      url: `/v1/location/${CHILD_ID}/latest`,
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["cache-control"]).toBe("private, no-store");
     await app.close();
   });
 

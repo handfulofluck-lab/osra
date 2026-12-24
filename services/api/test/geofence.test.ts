@@ -580,7 +580,7 @@ describe("location ping validation & auth", () => {
       payload: raw,
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json().ping.id).toBe("ping-1");
+    expect(res.json().ping.id).toBe(prismaMock.locationPing.createManyAndReturn.mock.calls[0][0].data[0].id);
     await app.close();
   });
 

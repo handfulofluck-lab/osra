@@ -869,7 +869,7 @@ describe("device JWT compatibility (spec §14.1)", () => {
       payload: { childId: "child-1", deviceId: "dev-1", lat: 40.7128, lng: -74.006, accuracyM: 5 },
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json().ping.id).toBe("ping-1");
+    expect(res.json().ping.id).toBe(prismaMock.locationPing.createManyAndReturn.mock.calls[0][0].data[0].id);
     await app.close();
   });
 });

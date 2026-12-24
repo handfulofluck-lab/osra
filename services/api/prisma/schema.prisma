@@ -887,9 +887,12 @@ model LocationPing {
   lng       Float
   accuracyM Float
   timestamp DateTime @default(now())
+  /// When the server first got this position (#1867). NULL on rows stored before the column existed.
+  receivedAt DateTime?
   child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   @@index([childId, timestamp])
+  @@index([deviceId, timestamp])
 }
 
 model Geofence {

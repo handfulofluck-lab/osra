@@ -26,14 +26,16 @@ function sourceFiles(directory: string): string[] {
 describe("alert body keys (#711)", () => {
   beforeEach(() => resetPrismaMock());
 
-  it("requires every raiseAlert producer to supply a bodyKey", () => {
+  it("requires the direct alert producers, including geofence, to supply a bodyKey", () => {
     const missing: string[] = [];
     const producers: string[] = [];
     for (const path of sourceFiles(srcRoot)) {
       const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true);
+      const name = relative(srcRoot, path).replaceAll("\\", "/");
       const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "raiseAlert") {
-          const name = relative(srcRoot, path).replaceAll("\\", "/");
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+            (node.expression.text === "raiseAlert" ||
+             (name === "routes/location.ts" && node.expression.text === "storeAlertOnce"))) {
           producers.push(name);
           const input = node.arguments[0];
           const keyed = input && ts.isObjectLiteralExpression(input) && input.properties.some((property) =>
@@ -48,7 +50,9 @@ describe("alert body keys (#711)", () => {
     }
     // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
     // asserted in search-alert-words-1517.test.ts.
+    // Mutant: remove bodyKey from the geofence call or stop recognizing its transactional writer.
     expect(producers).toHaveLength(4);
+    expect(producers).toContain("routes/location.ts");
     expect(missing).toEqual([]);
   });
 
