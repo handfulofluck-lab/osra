@@ -438,6 +438,63 @@ void main() {
   });
 
   group('Home "Mark all as reviewed"', () {
+    Future<void> openHomeAndReview(WidgetTester tester, FakeApiClient api) async {
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => const DashboardScreen()),
+      ]);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p07HomeEnabledProvider.overrideWithValue(true),
+          clockProvider.overrideWithValue(() => _now),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ));
+      await _settle(tester);
+      final button = find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
+      await tester.scrollUntilVisible(button, 120,
+          scrollable: find.descendant(
+              of: find.byKey(const ValueKey('p07HomeList')), matching: find.byType(Scrollable)));
+      await _settle(tester);
+      await tester.tap(button);
+      await _settle(tester);
+    }
+
+    testWidgets('a group that grows during Undo comes back at once and is not reviewed', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var count = 2;
+      final api = FakeApiClient({
+        ...standardRoutes(unacked: 1),
+        'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+        'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+        'GET /v1/alerts': (_) => {
+              'items': [_alertJson(count: count)], 'total': 1, 'page': 1, 'limit': 50, 'meta': {'total': 1}},
+        'POST $_ack': (_) => {'ok': true},
+      });
+      await openHomeAndReview(tester, api);
+      final card = find.byKey(const ValueKey('homeSafetyAlertsCard'));
+      expect(card, findsNothing);
+      count = 3;
+      final scope = ProviderScope.containerOf(tester.element(find.byType(DashboardScreen)));
+      scope.invalidate(unacknowledgedAlertsProvider);
+      scope.invalidate(alertsProvider);
+      await _settle(tester);
+      // Mutant: hiding by id alone hides a message nobody has seen.
+      expect(card, findsOneWidget);
+      await _undoEnds(tester);
+      expect(api.calls('POST', _ack), isEmpty);
+      expect(card, findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await _settle(tester);
+    });
+
     testWidgets('sends the counts on the card and keeps the group that grew', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -472,30 +529,7 @@ void main() {
           return {'ok': true};
         },
       });
-      final router = GoRouter(routes: [
-        GoRoute(path: '/', builder: (_, __) => const DashboardScreen()),
-      ]);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          p07HomeEnabledProvider.overrideWithValue(true),
-          clockProvider.overrideWithValue(() => _now),
-        ],
-        child: MaterialApp.router(
-          theme: AppTheme.light,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          routerConfig: router,
-        ),
-      ));
-      await _settle(tester);
-      final button = find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
-      await tester.scrollUntilVisible(button, 120,
-          scrollable: find.descendant(
-              of: find.byKey(const ValueKey('p07HomeList')), matching: find.byType(Scrollable)));
-      await _settle(tester);
-      await tester.tap(button);
-      await _settle(tester);
+      await openHomeAndReview(tester, api);
       expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
       await _undoEnds(tester);
       // Mutant: no count closes the group with a message nobody has seen.
