@@ -1,0 +1,152 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * #2024: what a parent PIN on a locked phone does to the commands that wait on the server, on a real Postgres. Runs on
+ * the loopback, trust-only osra_test_* database CI provides (OSRA_TEST_DATABASE_URL), in its own schema. Synthetic rows.
+ */
+const execFileAsync = promisify(execFile);
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "pin_unlock_2024";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The device command tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+const schemaUrl = target ? (() => { const u = new URL(target.toString()); u.searchParams.set("schema", SCHEMA); return u.toString(); })() : "";
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const raw = process.env.OSRA_TEST_DATABASE_URL;
+  let url = "postgresql://postgres@127.0.0.1:5432/osra_test_unused";
+  if (raw) {
+    const u = new URL(raw);
+    u.searchParams.set("schema", "pin_unlock_2024");
+    url = u.toString();
+  }
+  return { prisma: new PrismaClient({ datasources: { db: { url } } }) };
+});
+vi.mock("../src/redis.js", () => ({ publishJson: vi.fn(async () => undefined) }));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
+
+const { prisma } = await import("../src/db.js");
+const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
+const { claimPendingCommands } = await import("../src/lib/deviceCommands.js");
+const { recordPinUnlock } = await import("../src/lib/pinUnlock.js");
+
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const apiRoot = fileURLToPath(new URL("..", import.meta.url));
+const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+
+const NOW = Date.now();
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000);
+
+/** A paired phone the server last heard from `silent` minutes ago. */
+async function device(silent: number) {
+  const family = await prisma.family.create({ data: { name: "Pin Unlock Test", region: "EU" } });
+  const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Test Child", birthYear: 2015 } });
+  return prisma.device.create({
+    data: { childId: child.id, platform: "ios", model: "Test Phone", osVersion: "26", pairedAt: ago(9999), lastSeen: ago(silent) },
+    include: { child: true },
+  });
+}
+const command = (deviceId: string, type: string, minutesAgo: number, status = "pending") =>
+  prisma.deviceCommand.create({
+    data: { deviceId, type, status, createdAt: ago(minutesAgo), expiresAt: new Date(ago(minutesAgo).getTime() + 24 * 3600_000) },
+  });
+const status = async (id: string) => (await prisma.deviceCommand.findUniqueOrThrow({ where: { id } })).status;
+const newest = (deviceId: string, types: string[]) =>
+  prisma.deviceCommand.findFirstOrThrow({ where: { deviceId, type: { in: types } }, orderBy: { createdAt: "desc" } });
+const unlock = (d: Awaited<ReturnType<typeof device>>, waited: number | undefined, id: string = randomUUID()) =>
+  recordPinUnlock(d, { id, ...(waited === undefined ? {} : { waitedMs: waited * 60_000 }) }, new Date(NOW));
+
+describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () => {
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const throughCmd = process.platform === "win32";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    await execFileAsync(
+      throughCmd ? process.env.ComSpec ?? "cmd.exe" : pnpm,
+      throughCmd ? ["/d", "/s", "/c", pnpm, ...args] : args,
+      { cwd: apiRoot, env: { ...process.env, DATABASE_URL: schemaUrl }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  /** Mutants: end every waiting Lock; end none. */
+  it("ends the Lock, Pause and paused internet from before the PIN, and leaves a newer one", async () => {
+    const d = await device(120);
+    const old = [await command(d.id, "lock", 60), await command(d.id, "pause", 60), await command(d.id, "pause_internet", 60, "delivered")];
+    const other = await command(d.id, "ring", 5);
+    const newer = await command(d.id, "lock", 10);
+    await unlock(d, 30);
+    for (const c of old) expect(await status(c.id)).toBe("expired");
+    expect((await claimPendingCommands(d.id, { ackCapable: true })).map((c) => c.id)).toEqual([newer.id, other.id]);
+    expect((await newest(d.id, ["lock", "unlock"])).type).toBe("lock");
+    expect(await newest(d.id, ["pause", "resume"])).toMatchObject({ type: "resume", status: "acked" });
+    expect(await newest(d.id, ["pause_internet", "resume_internet"])).toMatchObject({ type: "resume_internet", status: "acked" });
+  });
+
+  it("a Lock the phone already ran reads as ended, and nothing is written where nothing was on", async () => {
+    const d = await device(60);
+    const lock = await command(d.id, "lock", 70, "acked");
+    await unlock(d, 30);
+    expect(await status(lock.id)).toBe("acked");
+    expect(await newest(d.id, ["lock", "unlock"])).toMatchObject({ type: "unlock", status: "acked", result: { reason: "parent_pin" } });
+    expect(await prisma.deviceCommand.count({ where: { deviceId: d.id } })).toBe(2);
+    expect(await claimPendingCommands(d.id, { ackCapable: true })).toEqual([]);
+  });
+
+  /** Mutant: run the ending again for a known id -> the parent's new Lock is lost. */
+  it("a repeated report changes nothing and pushes once, also when both arrive together", async () => {
+    const d = await device(60);
+    const id = randomUUID();
+    const both = await Promise.all([unlock(d, 30, id), unlock(d, 30, id)]);
+    expect(both.map((r) => r.deduplicated).sort()).toEqual([false, true]);
+    const lock = await command(d.id, "lock", 5);
+    await unlock(d, 0, id);
+    expect(await status(lock.id)).toBe("pending");
+    expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(1);
+    // Pushes leave after the answer, so one of an earlier test may still arrive: count this phone's.
+    const pushes = () => vi.mocked(notifyParentsOfAlert).mock.calls.filter(([, alert]) => alert.deviceId === d.id);
+    await vi.waitFor(() => expect(pushes()).toHaveLength(1));
+    // The family can switch pushes off; this one still arrives, like the disconnect with the PIN.
+    expect(pushes()[0][3]).toEqual({ bypassPrefs: true });
+  });
+
+  it("after a restart it counts from the last contact, so a Lock sent since then stays", async () => {
+    const d = await device(60);
+    const before = await command(d.id, "lock", 70, "delivered");
+    const since = await command(d.id, "lock", 50);
+    await unlock(d, undefined);
+    expect(await status(before.id)).toBe("expired");
+    expect(await status(since.id)).toBe("pending");
+  });
+
+  /** Mutant: compare the commands with the shown time -> an SOS sent just before this report ends the newer Lock. */
+  it("shows parents no time before the last contact, and a contact just before does not end a newer Lock", async () => {
+    const d = await device(1);
+    const newer = await command(d.id, "lock", 10);
+    await unlock(d, 30);
+    expect(await status(newer.id)).toBe("pending");
+    const alert = await prisma.alert.findFirstOrThrow({ where: { deviceId: d.id } });
+    expect(alert).toMatchObject({ category: "tamper", severity: "warning" });
+    expect(alert.metadata).toMatchObject({
+      type: "unlocked_by_parent_pin",
+      unlockedAt: ago(1).toISOString(),
+      bodyKey: "alertBodyUnlockedByParentPin",
+      bodyParams: { model: "Test Phone" },
+    });
+  });
+});
