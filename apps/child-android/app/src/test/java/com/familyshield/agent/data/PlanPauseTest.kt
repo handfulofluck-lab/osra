@@ -19,7 +19,7 @@ import org.mockito.Mockito
  * #2024: the phone stops and starts with the family's plan. What a green run does not mean: that a real phone released
  * a lock or sent an SOS during a pause. Those are phone rows.
  *
- * Mutants: accept "paused" without a higher version; keep the empty rules of a late "paused"; treat a missing field as
+ * Mutants: accept "paused" without a higher version; let an old "running" lower the version, or "paused" raise it; keep the empty rules of a late "paused"; treat a missing field as
  * "running"; let a 2xx poll end a plan pause; let a plan pause count as withdrawn consent; keep the pause for a new
  * pairing; apply an answer from an earlier pairing; leave a countdown running.
  */
@@ -38,14 +38,17 @@ class PlanPauseTest {
     @Test
     fun `a pause needs a higher version and running always counts`() {
         val paused = PlanPause().after("paused", 3)
-        assertEquals(PlanPause(true, 3), paused)
+        assertEquals(PlanPause(true, 0), paused)
         assertEquals("the same answer again changes nothing", paused, paused.after("paused", 3))
         val running = paused.after("running", 4)
         assertEquals(PlanPause(false, 4), running)
         assertEquals("a late answer cannot pause again", running, running.after("paused", 3))
         assertEquals("a late running answer does not hide the pause for good", paused, paused.after("running", 2).after("paused", 3))
-        assertEquals("running without a version keeps the known one", PlanPause(false, 3), paused.after("running", null))
-        assertEquals(PlanPause(true, 5), running.after("paused", 5))
+        assertEquals("running without a version keeps the known one", running, running.after("paused", 5).after("running", null))
+        assertEquals(PlanPause(true, 4), running.after("paused", 5))
+        val paid = running.after("running", 8)
+        assertEquals("an old running answer does not lower the version", paid, paid.after("running", 4))
+        assertEquals("so an old pause stays out", paid, paid.after("running", 4).after("paused", 7))
     }
 
     @Test
@@ -82,7 +85,7 @@ class PlanPauseTest {
         val old = rules.fromJson("""{"childId":"c","rulesVersion":4}""")!!
         assertEquals(PlanPause(true, 3), PlanPause(true, 3).after(old.service, old.serviceVersion))
         val new = rules.fromJson("""{"childId":"c","service":"paused","serviceVersion":4}""")!!
-        assertEquals(PlanPause(true, 4), PlanPause().after(new.service, new.serviceVersion))
+        assertEquals(PlanPause(true, 3), PlanPause(false, 3).after(new.service, new.serviceVersion))
     }
 
     @Test

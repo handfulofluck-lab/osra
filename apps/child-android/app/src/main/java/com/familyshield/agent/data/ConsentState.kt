@@ -48,8 +48,9 @@ object ConsentPolicy {
 }
 
 /**
- * #2024: whether the family's plan pauses the service, and the version of the last answer that counted. "running"
- * always counts; "paused" only with a higher version, so an old answer that arrives late cannot switch protection off.
+ * #2024: whether the family's plan pauses the service, and the highest version that came with "running", which
+ * always counts. "paused" needs a higher one, so an old answer that arrives late cannot switch protection off. An old
+ * "running" does not lower it.
  * A server that does not send the field changes nothing.
  */
 data class PlanPause(val paused: Boolean = false, val version: Int = 0) {
@@ -59,7 +60,8 @@ data class PlanPause(val paused: Boolean = false, val version: Int = 0) {
 
     fun after(service: String?, serviceVersion: Int?): PlanPause = when {
         isLate(service, serviceVersion) -> this
-        service == "running" || service == "paused" -> PlanPause(service == "paused", serviceVersion ?: version)
+        service == "running" -> PlanPause(false, maxOf(version, serviceVersion ?: 0))
+        service == "paused" -> PlanPause(true, version)
         else -> this
     }
 }
