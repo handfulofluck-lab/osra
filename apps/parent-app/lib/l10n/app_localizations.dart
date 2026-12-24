@@ -930,11 +930,29 @@ abstract class AppLocalizations {
   /// **'Child name'**
   String get childNameLabel;
 
-  /// No description provided for @birthYearLabel.
+  /// No description provided for @birthDateLabel.
   ///
   /// In en, this message translates to:
-  /// **'Birth year'**
-  String get birthYearLabel;
+  /// **'Date of birth'**
+  String get birthDateLabel;
+
+  /// No description provided for @birthDateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s age rules use this date.'**
+  String get birthDateHelp;
+
+  /// No description provided for @birthDateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your child\'s date of birth. OSRA is for children under 18.'**
+  String get birthDateRequired;
+
+  /// No description provided for @birthDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth missing'**
+  String get birthDateMissing;
 
   /// No description provided for @childFallback.
   ///
@@ -990,11 +1008,11 @@ abstract class AppLocalizations {
   /// **'Edit rules'**
   String get editRules;
 
-  /// No description provided for @bornYear.
+  /// No description provided for @bornOn.
   ///
   /// In en, this message translates to:
-  /// **'Born {year}'**
-  String bornYear(int year);
+  /// **'Born {date}'**
+  String bornOn(String date);
 
   /// No description provided for @socialMonitoringTitle.
   ///
@@ -1482,17 +1500,143 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
-  /// No description provided for @p04AgeLabel.
+  /// No description provided for @editBirthDateTitle.
   ///
   /// In en, this message translates to:
-  /// **'Age'**
-  String get p04AgeLabel;
+  /// **'Correct date of birth'**
+  String get editBirthDateTitle;
 
-  /// No description provided for @p04AgeRange.
+  /// No description provided for @editBirthDateNote.
   ///
   /// In en, this message translates to:
-  /// **'Enter an age from {min} to {max}.'**
-  String p04AgeRange(String min, String max);
+  /// **'OSRA\'s age rules use this date, so a change can turn features on or off. OSRA keeps a record of the change.'**
+  String get editBirthDateNote;
+
+  /// No description provided for @editBirthDateLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This date of birth can\'t be changed here. Write to {email} for help.'**
+  String editBirthDateLocked(String email);
+
+  /// No description provided for @editBirthDateWouldEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'This date would end OSRA for this child, so it wasn\'t saved. Check the date. Only the family owner can confirm it.'**
+  String get editBirthDateWouldEnd;
+
+  /// No description provided for @endOsraTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this date right?'**
+  String get endOsraTitle;
+
+  /// No description provided for @endOsraBody.
+  ///
+  /// In en, this message translates to:
+  /// **'With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.'**
+  String endOsraBody(String date, String child);
+
+  /// No description provided for @endOsraZoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this time zone right?'**
+  String get endOsraZoneTitle;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA ends for {children}. Rules, Lock, location, alerts and SOS all stop.'**
+  String endOsraZoneBody(String zone, String children);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for {child}'**
+  String endOsraConfirmChild(String child);
+
+  /// No description provided for @endOsraConfirmChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for these children'**
+  String get endOsraConfirmChildren;
+
+  /// No description provided for @alertTitleTimeZoneCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the family\'s time zone'**
+  String get alertTitleTimeZoneCheck;
+
+  /// #1372: the owner put the time zone right and protection started again
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection is on again'**
+  String get alertTitleProtectionOnAgain;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'The family\'s time zone was changed, and OSRA works for {child} again. Check that each device is protected.'**
+  String alertBodyProtectionOnAgain(String child);
+
+  /// #1372: protection is on again, but this iPhone has not come back. Screen Time is Apple's name.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.'**
+  String get awaitingRestartIphone;
+
+  /// #1372: the same for an Android phone or a Windows computer
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.'**
+  String get awaitingRestartDevice;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.'**
+  String alertBodyTimeZoneCheckOwner(String zone, String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA has stopped for {child}. The family owner is asked to check it.'**
+  String alertBodyTimeZoneCheck(String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyTimeZoneEnded(String child);
+
+  /// No description provided for @endOsraOthersTold.
+  ///
+  /// In en, this message translates to:
+  /// **'The other parents are told.'**
+  String get endOsraOthersTold;
+
+  /// No description provided for @endOsraConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for this child'**
+  String get endOsraConfirm;
+
+  /// No description provided for @goBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Go back'**
+  String get goBack;
+
+  /// No description provided for @alertTitleProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection has ended'**
+  String get alertTitleProtectionEnded;
+
+  /// No description provided for @alertBodyProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyProtectionEnded(String who, String child);
 
   /// No description provided for @p04AddTitle.
   ///
@@ -3969,7 +4113,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildIntro.
   ///
   /// In en, this message translates to:
-  /// **'Enter your child\'s name and birth year. Choose how you gave parental consent — the server requires consent before a child can be added.'**
+  /// **'Enter your child\'s name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.'**
   String get onboardingChildIntro;
 
   /// No description provided for @onboardingChildNameRequired.
@@ -3977,12 +4121,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your child\'s name.'**
   String get onboardingChildNameRequired;
-
-  /// No description provided for @onboardingBirthYearInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a birth year between 1900 and this year.'**
-  String get onboardingBirthYearInvalid;
 
   /// No description provided for @onboardingAddChildContinue.
   ///
@@ -3993,7 +4131,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Your child\'s name and birth year are stored on your family\'s server. They are used only for protection and reports.'**
+  /// **'Your child\'s name and date of birth are stored on your family\'s server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.'**
   String get onboardingChildPrivacy;
 
   /// No description provided for @onboardingExistingChildren.
@@ -4017,7 +4155,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The server could not add this child. Check the name and birth year, then try again.'**
+  /// **'The server could not add this child. Check the name and date of birth, then try again.'**
   String get onboardingChildInvalid;
 
   /// No description provided for @onboardingChildFailed.
@@ -5603,6 +5741,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Alert'**
   String get alertTitleGeneric;
+
+  /// No description provided for @alertPushTitleGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA alert'**
+  String get alertPushTitleGeneric;
 
   /// No description provided for @alertPushBodyGeneric.
   ///
@@ -10813,6 +10957,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{who} tried to reset the PIN on {device}. OSRA refused because the password or sign-in codes on that account changed in the last 24 hours.'**
   String alertBodyDevicePinResetRefused(String who, String device);
+
+  /// No description provided for @childNotAvailableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA isn\'t available for this child yet.'**
+  String get childNotAvailableYet;
+
+  /// No description provided for @childNoLongerAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is no longer available for this child.'**
+  String get childNoLongerAvailable;
 }
 
 class _AppLocalizationsDelegate

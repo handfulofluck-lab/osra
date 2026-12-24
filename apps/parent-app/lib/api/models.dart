@@ -6,7 +6,7 @@ import 'package:flutter/material.dart' show Color, Colors;
 import '../core/social_sender.dart';
 
 /// Plain Dart models mirroring `packages/shared-types/src/index.ts` field
-/// names (displayName, birthYear, batteryPct, lastSeen, blockedCategories,
+/// names (displayName, birthDate, batteryPct, lastSeen, blockedCategories,
 /// dailyLimitMinutes, bedtimeStart, ...). All `fromJson` factories tolerate
 /// missing/extra keys and never throw on absent optional fields.
 
@@ -76,6 +76,9 @@ class Family {
   final String? timezone;
   final String? timezoneSource;
 
+  /// #1372: set for the owner while a filled zone has stopped OSRA for children and the owner has not answered.
+  final TimeZoneQuestion? timezoneQuestion;
+
   const Family(
       {required this.id,
       required this.name,
@@ -83,7 +86,8 @@ class Family {
       this.createdAt,
       this.utcOffsetMinutes,
       this.timezone,
-      this.timezoneSource});
+      this.timezoneSource,
+      this.timezoneQuestion});
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
         id: _str(json['id']),
@@ -93,7 +97,29 @@ class Family {
         utcOffsetMinutes: _intOrNull(json['utcOffsetMinutes']),
         timezone: _strOrNull(json['timezone']),
         timezoneSource: _strOrNull(json['timezoneSource']),
+        timezoneQuestion: TimeZoneQuestion.fromJson(json['timezoneQuestion']),
       );
+}
+
+/// #1372: the children for whom a time zone ends OSRA, by name, and whether another parent is told.
+@immutable
+class TimeZoneQuestion {
+  final List<String> children;
+  final bool otherParents;
+
+  const TimeZoneQuestion({required this.children, required this.otherParents});
+
+  /// Null when the server names no child: then there is nothing to ask.
+  static TimeZoneQuestion? fromJson(Object? json) {
+    final rows = json is Map ? json['children'] : null;
+    if (rows is! List) return null;
+    final names = [
+      for (final row in rows)
+        if (row is Map) _str(row['displayName']),
+    ].where((name) => name.isNotEmpty).toList();
+    if (names.isEmpty) return null;
+    return TimeZoneQuestion(children: names, otherParents: (json as Map)['otherParents'] == true);
+  }
 }
 
 /// A parent/guardian account. `role` is owner/co-parent/guardian.
@@ -144,6 +170,10 @@ class Parent {
       );
 }
 
+/// A calendar day from the server. It arrives as midnight UTC, and reading that as a moment would show the day
+/// before in every country west of Greenwich, so only the first ten characters count.
+DateTime? _calendarDay(dynamic v) => v is String && v.length >= 10 ? DateTime.tryParse(v.substring(0, 10)) : null;
+
 /// A child profile. `screenTimeTodayMinutes` is a server-side aggregation
 /// convenience used by the dashboard progress bar (not in shared-types).
 @immutable
@@ -151,7 +181,9 @@ class Child {
   final String id;
   final String familyId;
   final String displayName;
-  final int birthYear;
+
+  /// The calendar day the child was born (#1372). Null only for a child added before OSRA asked for the date.
+  final DateTime? birthDate;
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
@@ -175,7 +207,7 @@ class Child {
     required this.id,
     required this.familyId,
     required this.displayName,
-    required this.birthYear,
+    this.birthDate,
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
@@ -197,7 +229,7 @@ class Child {
         id: _str(json['id']),
         familyId: _str(json['familyId']),
         displayName: _str(json['displayName']),
-        birthYear: _int(json['birthYear']),
+        birthDate: _calendarDay(json['birthDate']),
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(rawMinutes),
@@ -278,6 +310,9 @@ class Device {
   /// When the server last saw the reported app change (an update). Null on servers before #1683.
   final DateTime? clientChangedAt;
 
+  /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
+  final bool awaitingRestart;
+
   const Device({
     required this.id,
     required this.childId,
@@ -299,6 +334,7 @@ class Device {
     this.clientBuild,
     this.clientFlavour,
     this.clientChangedAt,
+    this.awaitingRestart = false,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -324,6 +360,7 @@ class Device {
             : null,
         clientFlavour: _blankToNull(_strOrNull(json['clientFlavour'])),
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
+        awaitingRestart: json['awaitingRestart'] == true,
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))

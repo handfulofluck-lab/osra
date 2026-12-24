@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { fillFamilyTimeZone } from "../lib/familyTimeZone.js";
 import { appPublicUrl, emailConfigured, getEmailSender } from "../lib/email/index.js";
 import {
   emailVerificationEmail,
@@ -565,10 +566,7 @@ export async function authRoutes(app: FastifyInstance) {
     // there is no read-then-write race with a parent saving an explicit choice at the same moment.
     const zone = parsed.data.timezone;
     if (zone && isValidTimeZone(zone)) {
-      await prisma.family.updateMany({
-        where: { id: parent.familyId, timezoneSource: "default" },
-        data: { timezone: zone, timezoneSource: "device" },
-      }).catch((err) => req.log.warn({ err }, "timezone fill failed"));
+      await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
     // ADR-0031 decision 3: a successful sign-in by the parent is the main defence of a pending MFA
     // reset — whoever can sign in is not locked out, so the request was not theirs. It is cancelled
@@ -2495,12 +2493,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const zone = parsed.data.timezone;
     if (zone && isValidTimeZone(zone)) {
-      await prisma.family
-        .updateMany({
-          where: { id: parent.familyId, timezoneSource: "default" },
-          data: { timezone: zone, timezoneSource: "device" },
-        })
-        .catch((err) => req.log.warn({ err }, "timezone fill failed"));
+      await fillFamilyTimeZone(parent.familyId, zone).catch((err) => req.log.warn({ err }, "timezone fill failed"));
     }
 
     const openBeforeSignIn =

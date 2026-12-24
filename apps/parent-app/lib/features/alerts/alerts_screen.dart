@@ -32,13 +32,14 @@ import 'sos_alert_actions.dart';
 import 'suggestive_site_action.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
+import '../../push/app_read_alerts.dart';
 import '../../push/sos_fix_text.dart';
 import '../social/social_direction.dart';
 
 /// U45: formats the alert detail dialog timestamp using the #889 time keys
 /// (`alertAtTime`, `alertYesterdayAtTime`, `alertOnDateAtTime`), 24-hour
-/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation.
-@visibleForTesting
+/// `HH:mm` without seconds, Western `0-9` digits, and LRI/PDI isolation. A late notification
+/// uses it too (osra#2088), so both say the same time.
 String formatAlertDetailTime(
   DateTime createdAt, {
   required AppLocalizations l10n,
@@ -226,6 +227,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           .get('/v1/alerts', queryParameters: {'page': 1, 'limit': 20});
       if (!mounted) return;
       final pageData = AlertsPage.fromJson(res.data);
+      if (ModalRoute.of(context)?.isCurrent ?? true) noteAlertsSeen(pageData.items);
       setState(() {
         final merged = mergeAlertsInPlace(_items, pageData.items);
         _items
@@ -447,6 +449,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
                       childName: childName,
+                      viewerIsOwner: dialogRef
+                              .watch(familyProvider)
+                              .valueOrNull
+                              ?.parent
+                              .role ==
+                          'owner',
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     return Text(localizedBody);

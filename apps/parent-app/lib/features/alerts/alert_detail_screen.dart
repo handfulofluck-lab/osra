@@ -14,6 +14,7 @@ import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
+import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
@@ -24,6 +25,7 @@ import '../coach/coach_content.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapAvailableProvider;
 import '../rules/app_picker.dart' show AppIconBadge;
+import '../settings/timezone_catalog.dart' show formatTimezoneLabel;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
@@ -115,6 +117,7 @@ String formatGeneralAlertBody(
   required String localeName,
   DateTime? now,
   String? childName,
+  bool viewerIsOwner = false,
 }) {
   final isEnglish = localeName.startsWith('en');
   if (alert.category == 'ring') {
@@ -169,6 +172,10 @@ String formatGeneralAlertBody(
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
+    'alertBodyProtectionEnded',
+    'alertBodyTimeZoneEnded',
+    'alertBodyTimeZoneCheck',
+    'alertBodyProtectionOnAgain',
     'alertBodyDeviceReplaced',
     'alertBodyDeviceSilent',
     'alertBodyGeofenceEnter',
@@ -255,6 +262,29 @@ String formatGeneralAlertBody(
           firstStrongIsolate(who),
           firstStrongIsolate(child),
         );
+      }
+    case 'alertBodyProtectionEnded':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyProtectionEnded(firstStrongIsolate(who), firstStrongIsolate(child));
+      }
+    case 'alertBodyTimeZoneEnded':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyTimeZoneEnded(firstStrongIsolate(child));
+    case 'alertBodyProtectionOnAgain':
+      final child = stringParam('child');
+      if (child.isNotEmpty) return l10n.alertBodyProtectionOnAgain(firstStrongIsolate(child));
+    case 'alertBodyTimeZoneCheck':
+      final child = stringParam('child');
+      final zone = stringParam('zone');
+      if (child.isNotEmpty) {
+        // Only the owner can answer, so only the owner reads the question.
+        return viewerIsOwner && zone.isNotEmpty
+            ? l10n.alertBodyTimeZoneCheckOwner(
+                firstStrongIsolate(formatTimezoneLabel(zone, languageCode: localeName.split('_').first)),
+                firstStrongIsolate(child))
+            : l10n.alertBodyTimeZoneCheck(firstStrongIsolate(child));
       }
     case 'alertBodySearchFlagged':
       final engine = stringParam('engine');
@@ -605,6 +635,13 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// detail screen stays mounted so a subsequent loading/error/stale reload never
   /// regresses back to an older `initialAlert` snapshot.
   Alert? _retainedSocialAlert;
+
+  @override
+  void initState() {
+    super.initState();
+    final opened = widget.initialAlert;
+    if (opened != null) noteAlertsSeen([opened]);
+  }
 
   @override
   void didUpdateWidget(covariant AlertDetailScreen oldWidget) {
@@ -1392,6 +1429,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             // #1066: the real name only — an unknown child must take the Bureau's NoName line
             // rather than read "on Your child's phone" inside the named sentence.
             childName: child?.displayName,
+            viewerIsOwner: overview?.parent.role == 'owner',
           );
     final voteEventId = socialVoteEventId(alert);
     final voteEventsAsync = voteEventId == null

@@ -30,6 +30,7 @@ export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/location/ping",
   "POST /v1/social/scan",
   "POST /v1/social/context",
+  "POST /v1/social/preview-permission",
   "POST /v1/content/search-event",
   "POST /v1/content/youtube-watch",
   "GET /v1/rules/:childId",

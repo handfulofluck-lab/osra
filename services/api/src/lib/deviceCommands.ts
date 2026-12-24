@@ -82,6 +82,27 @@ const DEVICE_ONLY_PAYLOAD_TYPES = new Set(["show_reset_code", "reset_pin"]);
 /** Commands for which a second pending copy adds nothing; the existing pending row is returned instead. */
 const COALESCED_TYPES = new Set(["rules_updated"]);
 
+/** The command that ends a held state, and the one it ends. */
+export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
+
+/** `result.reason` of a command that a later one ended before the phone confirmed it. */
+const SUPERSEDED = "superseded";
+
+/**
+ * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
+ * confirmation got lost is offered again after `REDELIVER_AFTER_SECONDS` and undoes what the parent sent last. It says
+ * nothing about the phone: that counts as open when it confirms the Unlock. Call it before the new command is created,
+ * under the lock that serializes this type.
+ */
+export async function endUnconfirmed(tx: Prisma.TransactionClient, deviceIds: string[], type: string): Promise<void> {
+  const ended = ENDS[type] ?? Object.keys(ENDS).find((ending) => ENDS[ending] === type);
+  if (!ended || deviceIds.length === 0) return;
+  await tx.deviceCommand.updateMany({
+    where: { deviceId: { in: deviceIds }, type: ended, status: { in: ["pending", "delivered"] } },
+    data: { status: "expired", result: { reason: SUPERSEDED } },
+  });
+}
+
 export function ttlFor(type: string): number {
   return COMMAND_TTL_SECONDS[type] ?? DEFAULT_COMMAND_TTL_SECONDS;
 }
@@ -302,6 +323,7 @@ export async function enqueueDeviceCommand(
         data: { status: "expired" },
       });
     }
+    await endUnconfirmed(tx, [deviceId], type);
     return tx.deviceCommand.create({
       data: {
         deviceId,
@@ -453,6 +475,66 @@ export async function peekPendingCommands(deviceId: string): Promise<DeviceComma
 }
 
 /**
+ * Commands a parent may issue that reduce restriction on the child, so they never require active consent. They also
+ * reach the phone while protection is off.
+ *
+ * `show_reset_code` is not in this set because it is not parent-issueable. It is safe-direction by ADR-0031 decision
+ * 2.3 (it restricts nothing), but that classification belongs to the internal producer, not to a set that answers
+ * "may this parent send it".
+ */
+export const SAFE_DIRECTION_COMMANDS: ReadonlySet<string> = new Set(["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]);
+
+/** What a parent sent for a protection that has ended. None of it may act later, also not after a new start. */
+const ENDED_COMMANDS = ["lock", "pause", "pause_internet", "ring", "locate_now", "bonus_time", "wind_down"];
+
+/**
+ * The safe commands that wait for a phone whose protection is off, claimed as usual. Each is handed out once and not
+ * offered again: an old Unlock must not open a phone that was locked again after a new start.
+ */
+export async function claimReleaseCommands(deviceId: string): Promise<DeviceCommandMessage[]> {
+  const now = new Date();
+  const rows = await prisma.$queryRaw<Row[]>`
+    UPDATE "DeviceCommand"
+    SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
+    WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
+      AND "type" = ANY(${[...SAFE_DIRECTION_COMMANDS]})
+    RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
+  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toMessage);
+}
+
+/** [claimReleaseCommands] for `?peek=1`: shown, not claimed. */
+export async function peekReleaseCommands(deviceId: string): Promise<DeviceCommandMessage[]> {
+  return (await peekPendingCommands(deviceId)).filter((command) => SAFE_DIRECTION_COMMANDS.has(command.type));
+}
+
+/** Whether this row is a safe command of this device, which may be claimed while protection is off. */
+export async function isReleaseCommand(deviceId: string, commandId: string): Promise<boolean> {
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId }, select: { deviceId: true, type: true } });
+  return row?.deviceId === deviceId && SAFE_DIRECTION_COMMANDS.has(row.type);
+}
+
+/** Expire every waiting command of an ended protection, delivered but unconfirmed ones too. */
+export async function expireEndedCommands(childId: string): Promise<void> {
+  await prisma.deviceCommand.updateMany({
+    where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
+    data: { status: "expired" },
+  });
+}
+
+/**
+ * Before protection starts again: [expireEndedCommands] once more, because a Lock sent in the same moment as the end
+ * can be stored after it. A safe command that was already handed out is closed as well, so it is not offered a second
+ * time after a new Lock. One that still waits stays: the parent wants that phone open.
+ */
+export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
+  await expireEndedCommands(childId);
+  await prisma.deviceCommand.updateMany({
+    where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
+    data: { status: "expired" },
+  });
+}
+
+/**
  * Atomically claim one specific pending row for a device. Returns the row when the UPDATE matched,
  * or `null` when the row is missing, expired, already claimed, or belongs to another device.
  */
@@ -521,14 +603,19 @@ export async function ackDeviceCommand(
   outcome: "ok" | "failed",
   detail?: Record<string, unknown>,
 ) {
-  const result = await prisma.deviceCommand.updateMany({
-    where: { id: commandId, deviceId, status: "delivered" },
-    data: {
-      status: outcome === "ok" ? "acked" : "failed",
-      ackedAt: new Date(),
-      result: (detail ?? {}) as Prisma.InputJsonValue,
-    },
-  });
+  const data = {
+    status: outcome === "ok" ? "acked" : "failed",
+    ackedAt: new Date(),
+    result: (detail ?? {}) as Prisma.InputJsonValue,
+  };
+  let result = await prisma.deviceCommand.updateMany({ where: { id: commandId, deviceId, status: "delivered" }, data });
+  if (result.count === 0) {
+    // The phone ran a Lock while the parent already sent the Unlock: until it runs that one too, it is locked.
+    result = await prisma.deviceCommand.updateMany({
+      where: { id: commandId, deviceId, status: "expired", result: { path: ["reason"], equals: SUPERSEDED } },
+      data,
+    });
+  }
   if (result.count === 0) {
     // #760 review: a ring report may mark the command acked before the agent's own /ack arrives.
     // The agent's ack must be idempotent so the route does not return `no_delivered_command`.
