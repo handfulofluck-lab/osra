@@ -714,6 +714,11 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_USAGE_STATS_SNAPSHOT] = "$bucketBegin|$encoded" }
     }
 
+    /** #442: back to "never backfilled", so the next upload records a baseline and adds nothing. */
+    suspend fun clearUsageStatsSnapshot() {
+        store.edit { it.remove(KEY_USAGE_STATS_SNAPSHOT) }
+    }
+
     /**
      * Issue #264 (F1): the future-dated texts already imported, so a row the clock ran ahead on is
      * uploaded once instead of on every harvest until its date arrives.

@@ -390,7 +390,10 @@ class UsageReporter @Inject constructor(
         db.agentStateDao().set(AgentStateEntity(KEY_WATERMARK, startMs))
         db.usageEventDao().deleteOlderThan(startMs)
         unlockCounter.set(0)
-        usageStatsTotals()?.let { (bucketBegin, totals) -> settings.setUsageStatsSnapshot(bucketBegin, totals) }
+        // Android gave no answer: without a snapshot the next upload only records one and adds nothing. The old one
+        // would credit the minutes since the last check-in, which are from before [startMs].
+        val totals = usageStatsTotals()
+        if (totals == null) settings.clearUsageStatsSnapshot() else settings.setUsageStatsSnapshot(totals.first, totals.second)
         settings.setUsageRemainderMs(emptyMap(), null)
         settings.setPendingUsageBatchJson(null)
     }

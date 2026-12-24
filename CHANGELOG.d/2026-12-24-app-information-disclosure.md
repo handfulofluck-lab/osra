@@ -7,4 +7,4 @@
   answer it. Until then it sends neither.
 - Nothing counted before "Agree" is sent later.
 - The privacy policy link is on every explanation screen and in parent settings.
-- Not yet run on a physical phone. The Arabic words are still to come.
+- Not yet run on a physical phone.

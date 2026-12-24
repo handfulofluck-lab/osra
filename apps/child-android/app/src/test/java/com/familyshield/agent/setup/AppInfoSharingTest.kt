@@ -1,6 +1,7 @@
 package com.familyshield.agent.setup
 
 import java.io.File
+import com.familyshield.agent.telemetry.UsageStatsDelta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,6 +83,21 @@ class AppInfoSharingTest {
         for (carry in listOf("KEY_WATERMARK, startMs", "deleteOlderThan(startMs)", "unlockCounter.set(0)", "setUsageStatsSnapshot(", "setUsageRemainderMs(emptyMap(), null)", "setPendingUsageBatchJson(null)")) {
             assertTrue(carry, drop.contains(carry))
         }
+    }
+
+    /**
+     * Kimi-Mac on #2142: usage counted since the last check-in, and Android answers nothing at Agree. Mutant: keep the
+     * old snapshot (`usageStatsTotals()?.let { ... }`) -> the wiring row fails, and the third line shows what would leave.
+     */
+    @Test
+    fun `an empty usage query at Agree cannot send minutes from before it`() {
+        val drop = body(usage, "private suspend fun dropUsageBefore(")
+        inOrder(drop, "val totals = usageStatsTotals()", "if (totals == null) settings.clearUsageStatsSnapshot()")
+        assertEquals("first upload after Agree", 0, UsageStatsDelta.deltaForUpload(40, null, rollover = false, hasSnapshot = false))
+        assertEquals("with the old snapshot", 15, UsageStatsDelta.deltaForUpload(40, 25, rollover = false, hasSnapshot = true))
+        assertTrue(
+            body(source("data/AgentSettings.kt"), "suspend fun clearUsageStatsSnapshot(").contains("it.remove(KEY_USAGE_STATS_SNAPSHOT)"),
+        )
     }
 
     @Test
