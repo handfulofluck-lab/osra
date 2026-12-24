@@ -429,6 +429,8 @@ class AgentSettings @Inject constructor(
         // enrolment. Left behind, the next child's first lock reports the previous child's period and the
         // next blocked app reports their count — across enrolments, possibly across families.
         com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
+        // An SOS that still waits, or counts down, belongs to the family it was pressed in.
+        runCatching { com.familyshield.agent.sos.SosCountdown.unpaired(context) }
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
         com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
         com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)

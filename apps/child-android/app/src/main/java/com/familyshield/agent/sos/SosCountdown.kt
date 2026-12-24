@@ -34,6 +34,23 @@ internal object SosCountdown {
         var dedupeKey: String? = null
 
         var retry: (() -> Unit)? = null
+
+        private var left = false
+        private var cancelled = false
+
+        /** The alert is about to leave the phone. False when it was cancelled first; from then on it can't be. */
+        @Synchronized
+        fun leave(): Boolean {
+            if (!cancelled) left = true
+            return left
+        }
+
+        /** False when the alert has left already. */
+        @Synchronized
+        fun cancel(): Boolean {
+            if (!left) cancelled = true
+            return cancelled
+        }
     }
 
     private const val TAG = "SosCountdown"
@@ -80,20 +97,39 @@ internal object SosCountdown {
         return started
     }
 
-    /** The child, or a parent's clear, ends the countdown. Nothing is sent, and the saved press is deleted. */
-    fun cancel(context: Context) {
-        if (!isCounting) return
+    /**
+     * The child, or a parent's clear, ends the countdown. Nothing is sent, and the saved press is deleted.
+     *
+     * With [untilItLeaves] (the "Cancel" buttons) that also works in the moment after the countdown, while the alert is
+     * still on the phone. Closing the screen in that moment doesn't stop it. False when there was nothing to cancel.
+     */
+    fun cancel(context: Context, untilItLeaves: Boolean = false, done: () -> Unit = {}): Boolean {
+        val ending = press
+        val open = isCounting || (untilItLeaves && current.value == SosStateMachine.State.Fired)
+        if (ending == null || !open || !ending.cancel()) {
+            done()
+            return false
+        }
         val app = context.applicationContext
         ticker?.cancel()
-        current.value = machine.cancel()
+        machine.reset()
+        current.value = SosStateMachine.State.Cancelled
         SosActivity.noteCancelled()
         SosCountdownNotice.remove(app)
-        val cancelled = press
         val save = saving
         io.launch {
             save?.cancelAndJoin()
-            SosRetryWorker.forget(app, cancelled?.dedupeKey)
+            SosRetryWorker.forget(app, ending.dedupeKey)
+            done()
         }
+        return true
+    }
+
+    /** The phone is unpaired: a running countdown ends, and no press of the old pairing is left. */
+    fun unpaired(context: Context) {
+        val app = context.applicationContext
+        main.launch { cancel(app, untilItLeaves = true) }
+        for (waiting in SosPendingStore.pending(app)) SosRetryWorker.giveUp(app, waiting.alert.dedupeKey)
     }
 
     /** For a screen that is opened anew: it doesn't show how the last SOS ended. */
@@ -104,11 +140,15 @@ internal object SosCountdown {
     }
 
     /** "Cancel" in the notification. After the app was ended and started again only the saved press is left. */
-    fun cancelFromNotice(context: Context, dedupeKey: String?) {
+    fun cancelFromNotice(context: Context, dedupeKey: String?, done: () -> Unit) {
         val running = press
         when {
-            running == null -> io.launch { SosRetryWorker.forget(context.applicationContext, dedupeKey) }
-            running.dedupeKey == dedupeKey -> cancel(context)
+            running == null -> io.launch {
+                SosRetryWorker.forget(context.applicationContext, dedupeKey)
+                done()
+            }
+            running.dedupeKey == dedupeKey -> cancel(context, untilItLeaves = true, done)
+            else -> done()
         }
     }
 }
