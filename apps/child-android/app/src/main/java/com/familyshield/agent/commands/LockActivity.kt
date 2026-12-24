@@ -236,6 +236,7 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = java.lang.ref.WeakReference(this)
         // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
         // mode the parent already cleared or a bedtime window that ended. The effective lock mode
         // (manual LockState or active scheduled bedtime) is the truth.
@@ -251,6 +252,7 @@ class LockActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (resumed?.get() === this) resumed = null
         // The overlay is re-raised by AccessibilityMonitorService for every NON-EXEMPT foreground
         // window (LockEnforcementPolicy.shouldReraise, debounced), not by this activity. That split
         // matters: an unconditional self-re-raise here runs on the way out — before the next window
@@ -474,6 +476,10 @@ class LockActivity : ComponentActivity() {
          * is on screen until a command or the accessibility service raises it again.
          */
         private val visible = VisibleScreens()
+
+        /** The instance in front, for a service that starts while Lock is already up. Main thread only. */
+        internal var resumed: java.lang.ref.WeakReference<LockActivity>? = null
+            private set
 
         /** True while at least one instance of this activity is visible. */
         val isShowing: Boolean

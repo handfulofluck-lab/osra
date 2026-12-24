@@ -419,6 +419,17 @@ class ShadePolicyTest {
         assertTrue(source.contains("shadeResyncDismiss?.let { ringRecheckHandler.removeCallbacks(it) }\n        shadeResyncDismiss = null"))
     }
 
+    /** Mutants: printing another app's package, or acting on the Xiaomi package. */
+    @Test
+    fun `the panel log uses four fixed words and the Xiaomi package is never acted on`() {
+        assertEquals("systemui", ShadePolicy.panelOwner("com.android.systemui"))
+        assertEquals("xiaomi", ShadePolicy.panelOwner("miui.systemui.plugin"))
+        assertEquals("other", ShadePolicy.panelOwner("com.example.private"))
+        assertEquals("unreadable", ShadePolicy.panelOwner(null))
+        assertFalse(ShadePolicy.isFocusedShadeWindow(true, "miui.systemui.plugin"))
+        assertFalse(ShadePolicy.shouldCollapse(true, "miui.systemui.plugin", null, 33))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {

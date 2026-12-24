@@ -69,6 +69,7 @@ import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.security.TamperGuardTaskActivity
 import com.familyshield.agent.security.TamperScreen
 import com.familyshield.agent.security.ShadePolicy
+import com.familyshield.agent.security.StatusBarStripState
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.social.SocialCapture
@@ -274,6 +275,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Volatile private var shadeTraceSnapshot = ""
     /** #741 AL01 E06: LockActivity's focus loss starts the follow-up chain; see [startShadeFollowUpOnLockFocusLoss]. */
     private val lockFocus = LockFocusWatcher(onFocusLost = { startShadeFollowUpOnLockFocusLoss() })
+    /** osra-security#161: Xiaomi only and off by default; see [com.familyshield.agent.security.StatusBarStripPolicy]. */
+    private val statusBarStrip by lazy { StatusBarStrip(this, ::statusBarStripState) }
     private var ringWindowExpiry: Runnable? = null
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
@@ -683,6 +686,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         rules.addRulesChangedListener(rulesChanged)
         runCatching { application.registerActivityLifecycleCallbacks(lockFocus) }
+        runCatching { application.registerActivityLifecycleCallbacks(statusBarStrip) }
+        statusBarStrip.start()
         activeInstance = this
         // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
         onUserPresentLockCheck()
@@ -762,6 +767,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        runCatching { application.unregisterActivityLifecycleCallbacks(statusBarStrip) }
+        statusBarStrip.close()
         runCatching { application.unregisterActivityLifecycleCallbacks(lockFocus) }
         lockFocus.close()
         if (activeInstance === this) {
@@ -818,6 +825,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // RuleRepository.evaluate already answers ALLOW for everything while consent is paused.
         if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             calls.onNotification(event)
+            statusBarStrip.refresh() // osra-security#161: a call shown as a banner does not pause LockActivity
             media.onNotification(event)
             return
         }
@@ -1729,6 +1737,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             val focusedIsSystemType = runCatching { focused?.let { it.type == AccessibilityWindowInfo.TYPE_SYSTEM } }.getOrNull()
             val focusedRootPackage = runCatching { focused?.root?.packageName?.toString() }.getOrNull()
             val focusedShadeWindow = ShadePolicy.isFocusedShadeWindow(focusedIsSystemType, focusedRootPackage)
+            // osra-security#161: fixed words only, so a phone's log can say which kind of window had the focus.
+            Log.i(PANEL_TRACE_TAG, "try=$shadeFollowUps focus=${ShadePolicy.panelOwner(focusedRootPackage)} accepted=$dismissed")
             val audioModeNormal = shadeAudioModeNormal()
             val inCall = ShadePolicy.callBlocksShadeResync(audioModeNormal = audioModeNormal, ringing = ringing)
             val resync = ShadePolicy.shouldResyncShade(
@@ -1876,6 +1886,22 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         "heightPct=${bounds.height() * 100 / screen} kids=$kids"
     }.getOrDefault("facts=unreadable")
+
+    /** osra-security#161: fresh reads for the strip; a failed read is null, and null means no strip. */
+    private fun statusBarStripState(manufacturer: String?, lockResumed: Boolean) = StatusBarStripState(
+        enabled = com.familyshield.agent.ui.theme.ChildUxFlags.xiaomiStatusBarStripEnabled,
+        manufacturer = manufacturer,
+        lockActive = isEffectiveLockActive(),
+        lockResumed = lockResumed,
+        keyguardLocked = runCatching {
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked
+        }.getOrNull(),
+        sosShowing = runCatching { SosActivity.isShowing }.getOrNull(),
+        pinGateShowing = GuardGateState.showing,
+        alarmRinging = Ringer.isRinging,
+        callRinging = runCatching { calls.isRinging() }.getOrNull(),
+        audioModeNormal = shadeAudioModeNormal(),
+    )
 
     /** osra-security#160: true for the normal audio mode, false for any call or ringtone mode, null when unreadable. */
     private fun shadeAudioModeNormal(): Boolean? = runCatching {
@@ -2780,6 +2806,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         internal const val SHADE_FINAL_RECHECK_MS = 2_000L
         internal const val SHADE_FOLLOWUP_MS = 1_000L
         private const val SHADE_TRACE_MAX = 24
+        private const val PANEL_TRACE_TAG = "OsraLockPanel"
         internal const val SHADE_CONTENT_RECHECK_MS = 300L
 
         internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =
@@ -2844,6 +2871,9 @@ class AccessibilityMonitorService : AccessibilityService() {
         /** #741 AL01 E06: the last shade decisions, for the emulator test's failure message only. */
         internal fun shadeTraceForTest(): String =
             activeInstance?.shadeTraceSnapshot ?: "service not bound"
+
+        /** osra-security#161: the bound service's own strip, for the emulator tests only. */
+        internal fun statusBarStripForTest(): StatusBarStrip? = activeInstance?.statusBarStrip
 
         internal fun onLockActivated() {
             if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return
