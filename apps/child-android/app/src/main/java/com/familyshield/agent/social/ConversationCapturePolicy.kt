@@ -440,28 +440,20 @@ internal object ConversationCapturePolicy {
                     if (winKey != null && link != null) activeNamedByWindow.remove(winKey)
                     // #1721 viewport continuity (shared by WhatsApp and GenericWindowContinuity):
                     // when transient window-state events bump windowGeneration and drop the header on
-                    // the same OS window, an unnamed read within the 10 s monotonic gap continues the
-                    // prior bucket without inventing a contact name:
-                    // - Unchanged viewports (exact same ordered lines) stay linked as long as reads
-                    //   arrive within the 10 s gap (an open idle chat does not re-emit after 30 s).
-                    // - Changed/extended viewports remain capped at 30 s total monotonic age.
-                    // - Known limits:
-                    //   (1) Both named->unnamed and unnamed->unnamed continuations across window-state
-                    //       changes require >= 2 ordered lines so 1-line chats always fail closed
-                    //       (1-line repeats are left for server-side dedupe).
-                    //   (2) Two distinct headerless chats on the same OS window within 10 s whose
-                    //       entire visible >= 2-line viewports are identical in exact order cannot be
-                    //       distinguished from a redraw without a header (explicit documented trade-off).
+                    // the same OS window, an unnamed read within the 10 s monotonic gap and 30 s
+                    // monotonic max-age continues the prior bucket ONLY when >= 2 lines overlap AND
+                    // the new viewport adds lines or scrolls forward (not an identical screen):
+                    // - Single-line viewports never continue across a window-state change.
+                    // - An identical screen (current == previous) across a window-state change counts
+                    //   as new (fail-open on the phone; identical repeats are handled server-side).
                     val priorViewport = winKey?.let { activeViewportByWindow[it] }
                     val gapMs = if (priorViewport != null) nowMonoMs - priorViewport.lastSeenAtMonoMs else Long.MAX_VALUE
                     val ageMs = if (priorViewport != null) nowMonoMs - priorViewport.startedAtMonoMs else Long.MAX_VALUE
-                    val exactSameViewport = priorViewport != null && messageSignatures == priorViewport.lastVisibleSignatures
-                    val ageWithinLimit = exactSameViewport || ageMs in 0..unnamedContinuityMaxAgeMs
                     val continuesPriorViewport = allowWindowLink &&
                         priorViewport != null &&
                         priorViewport.bucketKey in seen &&
                         gapMs in 0..unnamedContinuityGapMs &&
-                        ageWithinLimit &&
+                        ageMs in 0..unnamedContinuityMaxAgeMs &&
                         continuesViewport(priorViewport.lastVisibleSignatures, messageSignatures)
                     if (continuesPriorViewport) {
                         val continuedKey = priorViewport!!.bucketKey
@@ -724,7 +716,7 @@ internal object ConversationCapturePolicy {
             current: List<String>,
         ): Boolean {
             if (previous.size < 2 || current.size < 2) return false
-            if (current == previous) return true
+            if (current == previous) return false
             if (current.size > previous.size && current.subList(0, previous.size) == previous) return true
             return longestSuffixPrefixOverlap(previous, current) >= 2
         }
@@ -821,7 +813,10 @@ internal object ConversationCapturePolicy {
             }
             activeViewportByWindow.entries.removeAll { (_, viewport) ->
                 val gap = nowMonoMs - viewport.lastSeenAtMonoMs
-                viewport.bucketKey !in seen || gap !in 0..unnamedContinuityGapMs
+                val age = nowMonoMs - viewport.startedAtMonoMs
+                viewport.bucketKey !in seen ||
+                    gap !in 0..unnamedContinuityGapMs ||
+                    age !in 0..unnamedContinuityMaxAgeMs
             }
         }
 
