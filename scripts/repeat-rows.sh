@@ -49,7 +49,7 @@ case "${1:-fix}" in
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
   norepair) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=12 ;;
   nolook) rows=$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer; max=12 ;;
-  ab*) rows=$E#homeFromASentSosGetsLockAtOnce,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#homeDuringTheWaitForTheDialerEndsWithLock,$E#anSosDuringTheWaitWithThePanelOpenGetsNoHome,$E#aCallDuringTheWaitWithThePanelOpenGetsNoHome,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer; max=30 ;;
+  ab*) rows=$E#homeFromASentSosGetsLockAtOnce,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#homeDuringTheWaitForTheDialerEndsWithLock,$E#anSosDuringTheWaitWithThePanelOpenGetsNoHome,$E#aCallDuringTheWaitWithThePanelOpenGetsNoHome,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer; max=30 ;;
   panel*) rows=$E#homeDuringTheWaitForTheDialerEndsWithLock,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=40 ;;
   home*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aSentSosIsBackAfterTheScreenWasOff; max=40 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
@@ -70,7 +70,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (panelOverDialer|leftOut|homeFromSos|vetoed|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (doubtEnds|panelOverDialer|leftOut|homeFromSos|vetoed|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
   while IFS=$'\t' read -r t s; do
