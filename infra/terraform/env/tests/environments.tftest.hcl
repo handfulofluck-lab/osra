@@ -90,6 +90,11 @@ mock_provider "aws" {
       public_ip = "198.51.100.10"
     }
   }
+  mock_resource "aws_service_discovery_service" {
+    defaults = {
+      arn = "arn:aws:servicediscovery:eu-central-1:000000000000:service/srv-test"
+    }
+  }
   mock_resource "aws_ecs_task_definition" {
     defaults = {
       arn = "arn:aws:ecs:eu-central-1:000000000000:task-definition/test:1"
@@ -126,6 +131,8 @@ override_data {
       execution_role_name            = "test-execution"
       api_db_password_secret_arn     = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:apidb"
       redis_url_secret_arn           = "arn:aws:secretsmanager:eu-central-1:000000000000:secret:redisurl"
+      ai_engine_repository_url       = "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine"
+      ai_release_bucket              = "osra-production-ai-releases-000000000000"
     }
   }
 }
@@ -165,6 +172,16 @@ run "staging_defaults_are_unchanged" {
   assert {
     condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 0 && length(aws_cloudwatch_metric_alarm.family_plan) == 0
     error_message = "with alarms_enabled false there are no family plan filters or alarms (#816)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.retention) == 0 && length(aws_cloudwatch_metric_alarm.retention_failed) == 0 && length(aws_cloudwatch_metric_alarm.retention_missing) == 0
+    error_message = "with alarms_enabled false there are no deletion-job filters or alarms (#1377)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.help_request_purge) == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_failed) == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing) == 0
+    error_message = "with alarms_enabled false there are no Ask for help clean-up filters or alarms (#2031)"
   }
 
   assert {
@@ -1107,6 +1124,13 @@ run "production_settings" {
 
   assert {
     condition = (
+      length(aws_ecs_service.ai_engine) == 0 && length(aws_vpc_endpoint.ai_engine) == 0 && length(aws_subnet.ai_engine) == 0 &&
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "AI_ENGINE_URL")
+    )
+    error_message = "without ai_engine, no AI service and no address for one"
+  }
+  assert {
+    condition = (
       aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task" &&
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_REGION"]) == "eu-central-1" &&
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "EMAIL_PROVIDER"]) == "ses"
@@ -1276,6 +1300,24 @@ run "production_settings" {
   assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.family_plan : length(a.alarm_actions) == 1 && length(coalesce(a.ok_actions, [])) == 0])
     error_message = "family plan alarms mail on ALARM only, not on every return to OK (#816 R3)"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.retention["retention-run-failed"].pattern == "{ $.event = \"retention_run_failed\" }" && aws_cloudwatch_log_metric_filter.retention["retention-run-completed"].pattern == "{ $.event = \"retention_run_completed\" }"
+    error_message = "production must count failed and completed deletion runs (#1377)"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.retention_failed[0].alarm_actions) == 1 && length(aws_cloudwatch_metric_alarm.retention_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.retention_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.retention_missing[0].comparison_operator == "LessThanThreshold"
+    error_message = "a failed deletion run, and a day without a completed one, must both mail the alarm topic (#1377)"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.help_request_purge["help-request-purge-failed"].pattern == "{ $.event = \"help_request_purge_failed\" }" && aws_cloudwatch_log_metric_filter.help_request_purge["help-request-purge-completed"].pattern == "{ $.event = \"help_request_purge_completed\" }"
+    error_message = "production must count failed and completed clean-ups of Ask for help messages (#2031)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.help_request_purge_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_failed[0].threshold == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].period == 3600 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].evaluation_periods == 1
+    error_message = "one failed clean-up, and an hour without a completed one, must both mail the alarm topic (#2031)"
   }
 }
 
@@ -1535,6 +1577,48 @@ run "production_requires_db_backup_retention_days" {
     db_allocated_storage     = 50
     db_max_allocated_storage = 200
     db_backup_retention_days = 0
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+# #1377: 7 days used to pass. The published period is 14, so any other value fails the plan.
+run "production_requires_exactly_14_backup_days" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 7
     db_deletion_protection   = true
     db_skip_final_snapshot   = false
     db_performance_insights  = true
@@ -2660,4 +2744,223 @@ run "staging_sms_refuses_other_sms_region" {
   }
 
   expect_failures = [var.staging_sms]
+}
+
+run "production_ai_engine_is_private_and_pinned" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      approval_sha256        = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = (
+      length(aws_route_table.ai_engine[0].route) == 0 &&
+      aws_ecs_service.ai_engine[0].network_configuration[0].assign_public_ip == false &&
+      toset(aws_ecs_service.ai_engine[0].network_configuration[0].subnets) == toset(aws_subnet.ai_engine[*].id)
+    )
+    error_message = "the AI service must run in subnets with no route out of the VPC"
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.ai_engine_from_api[0].referenced_security_group_id == aws_security_group.api.id &&
+      aws_vpc_security_group_egress_rule.ai_engine_to_endpoints[0].cidr_ipv4 == null &&
+      aws_vpc_security_group_egress_rule.ai_engine_to_s3[0].cidr_ipv4 == null
+    )
+    error_message = "only the API may call the AI service, and it may call only the private AWS endpoints"
+  }
+  assert {
+    condition = jsondecode(aws_iam_role_policy.ai_engine_task[0].policy).Statement == [{
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = ["arn:aws:s3:::osra-production-ai-releases-000000000000/own-model/*"]
+    }]
+    error_message = "the AI service may read released models and nothing else (no Bedrock, ADR-0077 D1)"
+  }
+  assert {
+    condition = (
+      toset(keys(aws_vpc_endpoint.ai_engine)) == toset(["ecr.api", "ecr.dkr", "logs"]) &&
+      length(aws_vpc_endpoint.staging_qa_bedrock) == 0
+    )
+    error_message = "production must have no Bedrock endpoint"
+  }
+  assert {
+    condition = (
+      jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].image == "000000000000.dkr.ecr.eu-central-1.amazonaws.com/osra-production/ai-engine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" &&
+      strcontains(jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].healthCheck.command[3], "/health/ready") &&
+      { for x in jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].environment : x.name => x.value } == {
+        OSRA_DEPLOYMENT_SCOPE   = "production"
+        OSRA_AI_RELEASE         = "release-test.json"
+        OSRA_AI_RELEASE_SHA256  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        OSRA_AI_APPROVAL_SHA256 = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        OSRA_AI_RELEASE_BUCKET  = "osra-production-ai-releases-000000000000"
+      }
+    )
+    error_message = "the AI task must run a pinned image and release, and count as healthy only when its models have proved themselves"
+  }
+  assert {
+    condition = (
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AI_ENGINE_URL"]) == "http://ai.osra-production.internal:8000" &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_AI_ACCEPTED_CONFIG_SHA256"]) == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    )
+    error_message = "the API must get the private address and the serving configurations it accepts"
+  }
+}
+
+run "production_ai_engine_must_be_accepted_by_the_api" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"]
+    }
+  }
+
+  expect_failures = [var.ai_engine]
+}
+
+run "production_ai_engine_without_an_approval_serves_nothing" {
+  command = apply
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.ai_engine[0].desired_count == 0 &&
+      !contains([for x in jsondecode(aws_ecs_task_definition.ai_engine[0].container_definitions)[0].environment : x.name], "OSRA_AI_APPROVAL_SHA256")
+    )
+    error_message = "an unapproved release may only be proved in a one-off task, never served"
+  }
+}
+
+run "staging_refuses_the_production_ai_engine" {
+  command = plan
+
+  variables {
+    api_image = "example/api:test"
+    ai_engine = {
+      image_digest           = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      release                = "release-test.json"
+      release_sha256         = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      serving_config_sha256  = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      accepted_config_sha256 = ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+    }
+  }
+
+  expect_failures = [var.ai_engine]
 }
