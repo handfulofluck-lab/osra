@@ -327,6 +327,21 @@ jobs:
           git diff --exit-code -- Host FilterExtension
           ./scripts/check-filter-bundle.sh .build/hostDerivedData/Build/Products/Release/OSRAMacHost.app
 
+      # #628: the installer for families, unsigned, around the app from the step before. Built for the live server,
+      # because that is the switch no other step tries; the unit tests hold a plain build to staging. Nothing is
+      # installed or uploaded.
+      - name: Build and check the Mac installer (unsigned)
+        working-directory: apps/child-ios/MacAgent
+        run: |
+          SERVER=production \
+          UNSIGNED_APP=.build/hostDerivedData/Build/Products/Release/OSRAMacHost.app \
+            ./scripts/build-installer.sh
+          # The check itself must be able to fail.
+          if ./scripts/check-installer.sh .build/installer/OSRA-*-unsigned.pkg staging; then
+            echo "the check accepted a package for the wrong server" >&2
+            exit 1
+          fi
+
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
     # #1620: only when something the agent builds has changed (see `scope`).

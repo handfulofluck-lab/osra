@@ -91,6 +91,7 @@ public enum AgentCLI {
         }
         if command == .version {
             say(MacCapabilityReport().clientHeader)
+            say("server: \(MacAgentServer.host)")
             if SecretProof.plantedWrongKey { say("PLANTED FAULT: wrong_hmac_key (test build, never pairs)") }
             return Exit.ok
         }
