@@ -205,8 +205,9 @@ export function createPlayClient(options: PlayClientOptions): PlayClient {
         ...init,
         headers: { authorization: `Bearer ${accessToken}`, ...(init.headers as Record<string, string> | undefined) },
       });
-    } catch (err) {
-      throw new PlayUnavailable(`transport:${(err as Error).message}`);
+    } catch {
+      // Not the error's own text: the address asked carries the purchase token, and the reason is logged.
+      throw new PlayUnavailable("transport");
     }
   }
 
