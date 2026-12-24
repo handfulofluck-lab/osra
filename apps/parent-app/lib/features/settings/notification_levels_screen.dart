@@ -174,6 +174,8 @@ class _CategoryRow extends ConsumerWidget {
         context: context,
         builder: (ctx) => AlertDialog(
           key: ValueKey(off ? 'notifyLevelsOffDialog-$category' : 'notifyLevelsQuietDialog-$category'),
+          // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+          scrollable: true,
           title: Text(off ? l10n.notifyLevelsOffConfirmTitle(name) : l10n.notifyLevelsQuietConfirmTitle(name)),
           content: Text(off ? l10n.notifyLevelsOffConfirmBody : l10n.notifyLevelsQuietConfirmBody),
           actions: [
