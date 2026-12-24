@@ -190,6 +190,8 @@ class PhoneReportInstrumentedTest {
         val PLAY_GRANTS = setOf(
             "accessibility", "usage_access", "overlay", "device_admin", "web_filter", "location", "private_dns", "battery",
             "usb_debugging",
+            // #1374: the child's notice, so that the parent sees what still waits for it.
+            "child_notice",
         )
     }
 }
