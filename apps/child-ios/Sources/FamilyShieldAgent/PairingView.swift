@@ -63,7 +63,8 @@ public struct PairingView: View {
                     .foregroundStyle(.red)
                     .accessibilityIdentifier(A11yID.pairError)
             }
-            TextField(L10n.tr("pair_name_field"), text: $deviceName)
+            TextField(L10n.tr("pair_name_field"), text: $deviceName,
+                      prompt: Text(L10n.tr("pair_name_field")).foregroundColor(BrandColors.muted))
                 .textInputAutocapitalization(.words)
                 .accessibilityIdentifier(A11yID.pairName)
                 .setupField()

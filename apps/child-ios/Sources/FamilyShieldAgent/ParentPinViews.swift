@@ -22,10 +22,12 @@ public struct PinSetupView: View {
             Text(L10n.tr("pin_set_reason"))
                 .foregroundStyle(BrandColors.muted)
                 .accessibilityIdentifier(A11yID.pinSetReason)
-            SecureField(L10n.tr("pin_new_field"), text: $pin).keyboardType(.numberPad)
+            SecureField(L10n.tr("pin_new_field"), text: $pin,
+                        prompt: Text(L10n.tr("pin_new_field")).foregroundColor(BrandColors.muted)).keyboardType(.numberPad)
                 .accessibilityIdentifier(A11yID.pinNew)
                 .setupField()
-            SecureField(L10n.tr("pin_repeat_field"), text: $confirm).keyboardType(.numberPad)
+            SecureField(L10n.tr("pin_repeat_field"), text: $confirm,
+                        prompt: Text(L10n.tr("pin_repeat_field")).foregroundColor(BrandColors.muted)).keyboardType(.numberPad)
                 .accessibilityIdentifier(A11yID.pinRepeat)
                 .setupField()
             if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier(A11yID.pinSetError) }
