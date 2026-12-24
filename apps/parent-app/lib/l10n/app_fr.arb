@@ -3946,8 +3946,8 @@
   "socialAlertLatestContentAt": "Dernier à {time}",
   "socialContextFlaggedContentLabel": "Contenu signalé",
   "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
-  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
-  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "alertTitleHelplineVisit": "Tentative d’accès à un service d’aide ou d’urgence",
+  "alertBodyHelplineVisit": "Cet appareil a tenté d’accéder à {service}. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -3956,7 +3956,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "alertBodyHelplineVisitNoName": "Cet appareil a tenté d’accéder à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",

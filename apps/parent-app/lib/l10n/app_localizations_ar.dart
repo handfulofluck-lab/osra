@@ -7058,16 +7058,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
 
   @override
-  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+  String get alertTitleHelplineVisit =>
+      'محاولة الوصول إلى خدمة مساعدة أو طوارئ';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
+    return 'حاول هذا الجهاز الوصول إلى $service. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
+      'حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
 
   @override
   String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';

@@ -271,8 +271,10 @@ public sealed class WebFilterProxy : BackgroundService
                 DeviceId = _config.DeviceId,
                 Severity = "warning",
                 Category = "helpline_visit",
-                Title = "Help or crisis service visited",
-                Body = "A help or crisis service was visited. This service always stays open.",
+                Title = "Connection to a help or crisis service",
+                // Not "visited": an app can connect in the background.
+                Body = "This device tried to connect to a help or crisis service. This can happen in "
+                    + "the background, even if nobody opened the page. This service always stays open.",
                 Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
                 DedupeKey = key,
             }));
