@@ -805,6 +805,9 @@
   "essentialAppRow": "Toujours autorisé (nécessaire pour les appels et la sécurité)",
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
+  "appInfoOffTitle": "Applications et temps d’écran non reçus",
+  "appInfoOffBody": "Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.",
+  "appInfoOffOlderList": "Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
   "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
@@ -3956,5 +3959,14 @@
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "alertReviewPending": "Marquage comme examinée…",
+  "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
+  "alertReviewSeeMessage": "Voir le message",
+  "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",
+  "alertReviewNotAllowed": "Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.",
+  "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
+  "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
+  "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
 }

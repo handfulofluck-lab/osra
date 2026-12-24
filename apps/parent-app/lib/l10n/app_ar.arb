@@ -435,6 +435,9 @@
   "essentialAppRow": "مسموح دائمًا (ضروري للمكالمات والسلامة)",
   "installedAppsEmpty": "لم يُرسل جهاز الطفل قائمة تطبيقاته بعد",
   "installedAppsEmptyHint": "تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).",
+  "appInfoOffTitle": "لا تصل قائمة التطبيقات ولا وقت الشاشة",
+  "appInfoOffBody": "لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.",
+  "appInfoOffOlderList": "التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.",
   "appPickerIosEmptyTitle": "لم تُختر أي تطبيقات بعد",
   "appPickerIosEmptyBody": "افتح تطبيق أسرة للأطفال على آيفون {child} واختر التطبيقات التي تريد إدارتها، وستظهر هنا.",
   "installedAppsNoMatch": "لا توجد تطبيقات تطابق بحثك.",
@@ -2449,5 +2452,14 @@
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
   "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
   "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
-  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل."
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
+  "alertReviewPending": "جارٍ تأكيد المراجعة…",
+  "alertReviewNewMessage": "تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.",
+  "alertReviewSeeMessage": "عرض الرسالة",
+  "alertReviewUpdated": "تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.",
+  "alertReviewNotAllowed": "حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.",
+  "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
+  "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى."
 }

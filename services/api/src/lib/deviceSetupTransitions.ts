@@ -372,6 +372,9 @@ export async function raisePhoneSetupNotice(
             acknowledged: false,
             heldDuringSetup: false,
             createdAt: now,
+            // The list and the bell go by this time. Left at the first notice, a problem that came back stayed
+            // down the list under its old date and the bell did not ring for it (#1973).
+            lastActivityAt: now,
           },
         });
         return { alert: reraised, deduplicated: false, dispatch: newAlertDispatch(localizedInput, reraised), upgrade: true };

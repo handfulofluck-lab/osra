@@ -1540,6 +1540,17 @@ class AppLocalizationsMs extends AppLocalizations {
       'Senarai akan muncul selepas semakan masuk seterusnya daripada peranti anak (sehingga 15 minit).';
 
   @override
+  String get appInfoOffTitle => 'Tidak menerima apl dan masa skrin';
+
+  @override
+  String get appInfoOffBody =>
+      'Telefon anak anda tidak menghantarnya. Untuk menghidupkannya, buka OSRA Kids pada telefon itu dan selesaikan persediaan. Anda memerlukan PIN ibu bapa. Peraturan yang anda tetapkan masih berfungsi.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Apl yang dipaparkan di sini adalah daripada kali terakhir senarai dihantar, jadi mungkin sudah tidak terkini.';
+
+  @override
   String get appPickerIosEmptyTitle => 'Tiada apl dipilih lagi';
 
   @override
@@ -6811,4 +6822,38 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
+  String get alertReviewPending => 'Menanda sebagai disemak…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Satu lagi mesej telah ditandai. Semak mesej itu untuk menyelesaikan amaran ini.';
+
+  @override
+  String get alertReviewSeeMessage => 'Lihat mesej';
+
+  @override
+  String get alertReviewUpdated =>
+      'Amaran ini telah dikemas kini. Semak semula sebelum menandakannya sebagai disemak.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Jawapan anda telah disimpan. Minta pemilik keluarga membenarkan anda menanda amaran sebagai disemak.';
+
+  @override
+  String get alertReviewOffline =>
+      'Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.';
+
+  @override
+  String get alertReviewFailed =>
+      'Tidak dapat menanda sebagai disemak. Cuba lagi.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
 }
