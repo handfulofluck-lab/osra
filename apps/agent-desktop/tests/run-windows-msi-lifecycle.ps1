@@ -280,18 +280,30 @@ Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Pa
 # A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
 # the stored FailureActions value and sc qfailure stay exactly as installed.
 $probeUser = 'OsraMsiProbe'
-& net.exe user $probeUser /delete 2>$null | Out-Null
-$plainProbePassword = 'Osra!' + [Guid]::NewGuid().ToString('N').Substring(0, 10) + 'aA1!'
-& net.exe user $probeUser $plainProbePassword /add /expires:never /passwordchg:no | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'FAILED: could not create the temporary standard account for the repair row' }
+$plainProbePassword = 'Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + 'A1!'
+$secureProbePassword = ConvertTo-SecureString -String $plainProbePassword -AsPlainText -Force
+$probeCreated = $false
+$createDetails = ''
+try {
+    $existingProbe = Get-LocalUser -Name $probeUser -ErrorAction SilentlyContinue
+    if ($null -ne $existingProbe) { Remove-LocalUser -Name $probeUser -ErrorAction Stop }
+    New-LocalUser -Name $probeUser -Password $secureProbePassword -PasswordNeverExpires -AccountNeverExpires -ErrorAction Stop | Out-Null
+    $probeCreated = $true
+} catch {
+    $createDetails = "New-LocalUser: $($_.Exception.Message)"
+    $netOut = & net.exe user $probeUser $plainProbePassword /add /expires:never /passwordchg:no 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) { $probeCreated = $true } else { $createDetails = "$createDetails; net user exit $LASTEXITCODE : $netOut" }
+}
+if (-not $probeCreated) {
+    throw "FAILED: could not create the temporary standard account for the repair row ($createDetails)"
+}
 try {
     $repairLog = Join-Path $LogDir 'repair-standard-account.log'
-    $secureProbePassword = ConvertTo-SecureString -String $plainProbePassword -AsPlainText -Force
     $probeCred = New-Object System.Management.Automation.PSCredential($probeUser, $secureProbePassword)
     $repairProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/fa', $msi, '/qn', '/norestart', '/l*v', $repairLog) -Credential $probeCred -LoadUserProfile -Wait -PassThru -NoNewWindow
     Assert-Ok "a standard account repair (msiexec /fa) is refused (exit $($repairProc.ExitCode))" ($repairProc.ExitCode -ne 0)
 } finally {
-    & net.exe user $probeUser /delete | Out-Null
+    try { Remove-LocalUser -Name $probeUser -ErrorAction Stop } catch { & net.exe user $probeUser /delete 2>&1 | Out-Null }
 }
 Assert-ServiceRecovery
 
