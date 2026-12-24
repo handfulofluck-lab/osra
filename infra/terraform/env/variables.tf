@@ -541,3 +541,38 @@ variable "staging_whatsapp" {
     error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
   }
 }
+
+variable "ai_engine" {
+  description = "Production's private AI service (ai_engine.tf, ADR-0077): the image digest, the release record it serves, and the serving configurations the API accepts. Null = no service, and the API scores with its local rules."
+  type = object({
+    image_digest           = string
+    release                = string
+    release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
+    serving_config_sha256  = string
+    accepted_config_sha256 = list(string)
+    tasks                  = optional(number, 1)
+  })
+  default = null
+
+  validation {
+    condition = var.ai_engine == null ? true : (
+      var.environment == "production" &&
+      can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
+      can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
+      can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
+      contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
+      alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
+      contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
+      contains([1, 2], var.ai_engine.tasks)
+    )
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
+}

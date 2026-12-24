@@ -487,7 +487,17 @@ class AppLocalizationsUr extends AppLocalizations {
   String get childNameLabel => 'بچے کا نام';
 
   @override
-  String get birthYearLabel => 'پیدائش کا سال';
+  String get birthDateLabel => 'تاریخِ پیدائش';
+
+  @override
+  String get birthDateHelp => 'OSRA کے عمر کے اصول یہی تاریخ استعمال کرتے ہیں۔';
+
+  @override
+  String get birthDateRequired =>
+      'اپنے بچے کی تاریخِ پیدائش منتخب کریں۔ OSRA 18 سال سے کم عمر بچوں کے لیے ہے۔';
+
+  @override
+  String get birthDateMissing => 'تاریخِ پیدائش درج نہیں';
 
   @override
   String get childFallback => 'بچہ';
@@ -517,8 +527,8 @@ class AppLocalizationsUr extends AppLocalizations {
   String get editRules => 'قواعد ترمیم کریں';
 
   @override
-  String bornYear(int year) {
-    return 'پیدائش $year';
+  String bornOn(String date) {
+    return 'تاریخِ پیدائش: $date';
   }
 
   @override
@@ -840,11 +850,94 @@ class AppLocalizationsUr extends AppLocalizations {
       'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
-  String get p04AgeLabel => 'عمر';
+  String get editBirthDateTitle => 'تاریخِ پیدائش درست کریں';
 
   @override
-  String p04AgeRange(String min, String max) {
-    return '$min سے $max تک کی عمر درج کریں۔';
+  String get editBirthDateNote =>
+      'OSRA کے عمر کے اصول یہی تاریخ استعمال کرتے ہیں، اس لیے تبدیلی سے کچھ فیچرز آن یا آف ہو سکتے ہیں۔ OSRA اس تبدیلی کا ریکارڈ رکھتا ہے۔';
+
+  @override
+  String editBirthDateLocked(String email) {
+    return 'یہ تاریخِ پیدائش یہاں تبدیل نہیں ہو سکتی۔ مدد کے لیے $email پر لکھیں۔';
+  }
+
+  @override
+  String get editBirthDateWouldEnd =>
+      'اس تاریخ سے اس بچے کے لیے OSRA ختم ہو جاتا، اس لیے اسے محفوظ نہیں کیا گیا۔ تاریخ چیک کریں۔ صرف خاندان کا مالک ہی اس کی تصدیق کر سکتا ہے۔';
+
+  @override
+  String get endOsraTitle => 'کیا یہ تاریخ درست ہے؟';
+
+  @override
+  String endOsraBody(String date, String child) {
+    return '$date کی تاریخِ پیدائش کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں۔ آپ ایپ میں پرانی تاریخ واپس نہیں لا سکتے۔';
+  }
+
+  @override
+  String get endOsraZoneTitle => 'کیا یہ ٹائم زون درست ہے؟';
+
+  @override
+  String endOsraZoneBody(String zone, String children) {
+    return 'ٹائم زون $zone کے ساتھ $children کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS سب بند ہو جاتے ہیں۔';
+  }
+
+  @override
+  String endOsraConfirmChild(String child) {
+    return '$child کے لیے OSRA ختم کریں';
+  }
+
+  @override
+  String get endOsraConfirmChildren => 'ان بچوں کے لیے OSRA ختم کریں';
+
+  @override
+  String get alertTitleTimeZoneCheck => 'خاندان کا ٹائم زون چیک کریں';
+
+  @override
+  String get alertTitleProtectionOnAgain => 'OSRA کا تحفظ دوبارہ چالو ہے';
+
+  @override
+  String alertBodyProtectionOnAgain(String child) {
+    return 'خاندان کا ٹائم زون تبدیل کر دیا گیا ہے، اور OSRA $child کے لیے دوبارہ کام کر رہا ہے۔ چیک کریں کہ ہر ڈیوائس محفوظ ہے۔';
+  }
+
+  @override
+  String get awaitingRestartIphone =>
+      'OSRA ابھی اس iPhone کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور اسکرین ٹائم تک رسائی کی دوبارہ اجازت دیں۔';
+
+  @override
+  String get awaitingRestartDevice =>
+      'OSRA ابھی اس ڈیوائس کی حفاظت نہیں کر رہا۔ اس پر OSRA Kids کھولیں اور چیک کریں کہ یہ انٹرنیٹ سے منسلک ہے۔';
+
+  @override
+  String alertBodyTimeZoneCheckOwner(String zone, String child) {
+    return 'ٹائم زون $zone کے ساتھ $child کے لیے OSRA رک گیا ہے۔ کیا یہ ٹائم زون درست ہے؟ جواب دینے کے لیے OSRA ایپ کھولیں۔';
+  }
+
+  @override
+  String alertBodyTimeZoneCheck(String child) {
+    return 'خاندان کے ٹائم زون کے ساتھ $child کے لیے OSRA رک گیا ہے۔ خاندان کے مالک سے اسے چیک کرنے کو کہا گیا ہے۔';
+  }
+
+  @override
+  String alertBodyTimeZoneEnded(String child) {
+    return 'خاندان کے ٹائم زون کے ساتھ $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے آلات پر کام نہیں کرتے۔';
+  }
+
+  @override
+  String get endOsraOthersTold => 'دوسرے والدین کو بتایا جاتا ہے۔';
+
+  @override
+  String get endOsraConfirm => 'اس بچے کے لیے OSRA ختم کریں';
+
+  @override
+  String get goBack => 'واپس جائیں';
+
+  @override
+  String get alertTitleProtectionEnded => 'OSRA کا تحفظ ختم ہو گیا';
+
+  @override
+  String alertBodyProtectionEnded(String who, String child) {
+    return '$who نے ایسی تاریخِ پیدائش کی تصدیق کی ہے جس سے $child کے لیے OSRA ختم ہو جاتا ہے۔ اصول، لاک، مقام، الرٹس اور SOS اب $child کے آلات پر کام نہیں کرتے۔';
   }
 
   @override
@@ -2399,21 +2492,17 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildIntro =>
-      'اپنے بچے کا نام اور پیدائش کا سال درج کریں۔ منتخب کریں کہ آپ نے والدین کی رضامندی کیسے دی — بچہ شامل کرنے سے پہلے سرور کو رضامندی درکار ہے۔';
+      'اپنے بچے کا نام اور تاریخِ پیدائش درج کریں۔ منتخب کریں کہ آپ نے والدین کی رضامندی کیسے دی — بچہ شامل کرنے سے پہلے سرور کو رضامندی درکار ہے۔';
 
   @override
   String get onboardingChildNameRequired => 'اپنے بچے کا نام درج کریں۔';
-
-  @override
-  String get onboardingBirthYearInvalid =>
-      '1900 اور اس سال کے درمیان پیدائش کا سال درج کریں۔';
 
   @override
   String get onboardingAddChildContinue => 'بچہ شامل کریں اور جاری رکھیں';
 
   @override
   String get onboardingChildPrivacy =>
-      'آپ کے بچے کا نام اور پیدائش کا سال آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ یہ صرف تحفظ اور رپورٹس کے لیے استعمال ہوتے ہیں۔';
+      'آپ کے بچے کا نام اور تاریخِ پیدائش آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ نام صرف تحفظ اور رپورٹس کے لیے استعمال ہوتا ہے۔ تاریخِ پیدائش صرف عمر کے اصول لاگو کرنے اور بچے کے بالغ ہونے پر تحفظ ختم کرنے کے لیے استعمال ہوتی ہے۔';
 
   @override
   String get onboardingExistingChildren =>
@@ -2429,7 +2518,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get onboardingChildInvalid =>
-      'سرور اس بچے کو شامل نہیں کر سکا۔ نام اور پیدائش کا سال چیک کریں، پھر دوبارہ کوشش کریں۔';
+      'سرور اس بچے کو شامل نہیں کر سکا۔ نام اور تاریخِ پیدائش چیک کریں، پھر دوبارہ کوشش کریں۔';
 
   @override
   String get onboardingChildFailed =>
@@ -6716,4 +6805,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get setupMonitoringInAppSearchLoadFailed =>
       'موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔';
+
+  @override
+  String get childNotAvailableYet =>
+      'OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔';
+
+  @override
+  String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
 }

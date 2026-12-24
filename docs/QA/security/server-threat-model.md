@@ -164,6 +164,7 @@ What the child can do on the device itself belongs to the client gates and the c
 | Threat | Control | Check |
 |---|---|---|
 | A real child's text sent to a model provider outside the EU, or outside our account | At launch no scorer is deployed: `AI_ENGINE_URL` is unset in production and the API scores with its own rules, so **no child's text leaves the API**. When the ADR-0033 service exists it is private to the VPC and calls Bedrock in the EU only | `src/routes/content.ts` (`analyzeContentWithAi` returns `null` without the variable); `check-production-taskdef.mjs` refuses a public `AI_ENGINE_URL` (#778) |
+| The AI service itself leaks a child's text (a bad dependency, a tampered model or image) | Its subnets have no internet route. It reaches only ECR, logs and S3 through VPC endpoints, and its role only reads released archives. Image, release record and every model file are pinned by digest | `env/ai_engine.tf`; `production_ai_engine_is_private_and_pinned`; `check-production-taskdef.mjs --file` on its task definition |
 | Model measurement run against production data | The evaluation role exists in staging only | `base/production_guard.tf` (`bedrock_eval_role_enabled` must be false) |
 
 ### 4.7 Build and supply chain (T6)
