@@ -101,12 +101,12 @@ void main() {
     return lookupAppLocalizations(locale);
   }
 
-  LimitRingPainter ringPainterIn(WidgetTester tester, Finder box) {
+  LimitBarPainter ringPainterIn(WidgetTester tester, Finder box) {
     expect(box, findsOneWidget);
     final customPaint = tester.widget<CustomPaint>(
       find.descendant(of: box, matching: find.byType(CustomPaint)),
     );
-    return customPaint.painter! as LimitRingPainter;
+    return customPaint.painter! as LimitBarPainter;
   }
 
   LineChartData trendChartData(WidgetTester tester) {
@@ -214,11 +214,11 @@ void main() {
 
               final titleFinder = find.descendant(
                 of: card,
-                matching: find.text(l10n.insightsLimitRingsTitle),
+                matching: find.text(l10n.p14DayToday),
               );
               final budgetFinder = find.descendant(
                 of: card,
-                matching: find.text(l10n.insightsDailyBudgetLabel),
+                matching: find.byKey(const ValueKey('insightsRingRecordedOnly')),
               );
               expect(titleFinder, findsOneWidget);
               expect(budgetFinder, findsOneWidget);
@@ -286,81 +286,51 @@ void main() {
     }
 
     testWidgets(
-      'no-target card eliminates ring space vs finite card at both 390/100% and 320/200%',
+      'no-target card has no bar and leaves no gap for one at both 390/100% and 320/200%',
       (tester) async {
-        // 320/200%: vertical ring + spacer (84 + 8 = 92 px) is eliminated above Daily budget.
-        final l10n = await pumpInsightsView(
-          tester,
-          surfaceSize: const Size(320, 900),
-          textScale: 2.0,
-          dailyRing: const InsightsDailyLimitRing(
-            usedMinutes: 45,
-            limitMinutes: 120,
-            bonusMinutes: 0,
-            effectiveLimitMinutes: 120,
-          ),
-        );
-        expect(find.byKey(const ValueKey('dailyLimitRing')), findsOneWidget);
         final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
-        final finiteHeight = tester.getSize(card).height;
-        final finiteGap =
-            tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsDailyBudgetLabel))).top -
-                tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsLimitRingsTitle))).bottom;
+        final bar = find.byKey(const ValueKey('dailyLimitRing'));
+        Finder inCard(String text) => find.descendant(of: card, matching: find.text(text));
 
-        await pumpInsightsView(
-          tester,
-          surfaceSize: const Size(320, 900),
-          textScale: 2.0,
-          dailyRing: const InsightsDailyLimitRing(
-            usedMinutes: 45,
-            limitMinutes: 1440,
-            bonusMinutes: 0,
-            effectiveLimitMinutes: 1440,
-          ),
-        );
-        expect(find.byKey(const ValueKey('dailyLimitRing')), findsNothing);
-        final noLimitHeight = tester.getSize(card).height;
-        final noLimitGap =
-            tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsDailyBudgetLabel))).top -
-                tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsLimitRingsTitle))).bottom;
+        for (final (size, scale) in const [(Size(390, 900), 1.0), (Size(320, 900), 2.0)]) {
+          var l10n = await pumpInsightsView(
+            tester,
+            surfaceSize: size,
+            textScale: scale,
+            dailyRing: const InsightsDailyLimitRing(
+              usedMinutes: 45,
+              limitMinutes: 120,
+              bonusMinutes: 0,
+              effectiveLimitMinutes: 120,
+            ),
+          );
+          expect(bar, findsOneWidget);
+          final limitLine = find.byKey(const ValueKey('insightsRingLimitOnly'));
+          // The finite card really has a bar under its limit line.
+          expect(tester.getRect(bar).top, greaterThan(tester.getRect(limitLine).bottom));
+          expect(tester.getSize(bar).width, greaterThan(200));
 
-        expect(noLimitHeight, lessThan(finiteHeight));
-        expect(finiteGap - noLimitGap, greaterThanOrEqualTo(84.0));
-        expect(find.text(l10n.insightsNoDailyLimit), findsOneWidget);
-
-        // 390/100%: horizontal ring + spacer (84 + 16 = 100 px) is eliminated beside Daily budget.
-        await pumpInsightsView(
-          tester,
-          surfaceSize: const Size(390, 900),
-          textScale: 1.0,
-          dailyRing: const InsightsDailyLimitRing(
-            usedMinutes: 45,
-            limitMinutes: 120,
-            bonusMinutes: 0,
-            effectiveLimitMinutes: 120,
-          ),
-        );
-        final finiteIndent =
-            tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsDailyBudgetLabel))).left -
-                tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsLimitRingsTitle))).left;
-
-        await pumpInsightsView(
-          tester,
-          surfaceSize: const Size(390, 900),
-          textScale: 1.0,
-          dailyRing: const InsightsDailyLimitRing(
-            usedMinutes: 45,
-            limitMinutes: 1440,
-            bonusMinutes: 0,
-            effectiveLimitMinutes: 1440,
-          ),
-        );
-        final noLimitIndent =
-            tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsDailyBudgetLabel))).left -
-                tester.getRect(find.descendant(of: card, matching: find.text(l10n.insightsLimitRingsTitle))).left;
-
-        expect(finiteIndent, greaterThanOrEqualTo(84.0));
-        expect(noLimitIndent, closeTo(0.0, 1.0));
+          l10n = await pumpInsightsView(
+            tester,
+            surfaceSize: size,
+            textScale: scale,
+            dailyRing: const InsightsDailyLimitRing(
+              usedMinutes: 45,
+              limitMinutes: 1440,
+              bonusMinutes: 0,
+              effectiveLimitMinutes: 1440,
+            ),
+          );
+          expect(bar, findsNothing);
+          final noLimit = inCard(l10n.insightsNoDailyLimit);
+          expect(noLimit, findsOneWidget);
+          expect(
+            tester.getRect(card).bottom - tester.getRect(noLimit).bottom,
+            lessThanOrEqualTo(AppSpace.lg + 2.0),
+            reason: 'only the card padding is left under the line',
+          );
+          expect(tester.getRect(noLimit).left, closeTo(tester.getRect(inCard(l10n.p14DayToday)).left, 1.0));
+        }
       },
     );
 
@@ -391,10 +361,10 @@ void main() {
 
         final card = find.byKey(const ValueKey('insightsLimitRingsSection'));
         final titleRect = tester.getRect(
-          find.descendant(of: card, matching: find.text(l10n.insightsLimitRingsTitle)),
+          find.descendant(of: card, matching: find.text(l10n.p14DayToday)),
         );
         final budgetRect = tester.getRect(
-          find.descendant(of: card, matching: find.text(l10n.insightsDailyBudgetLabel)),
+          find.descendant(of: card, matching: find.byKey(const ValueKey('insightsRingRecordedOnly'))),
         );
         final appRingRect = tester.getRect(appRing);
 
@@ -490,7 +460,7 @@ void main() {
             );
             expect(find.text(l10n.insightsSharePercent(0)), findsOneWidget);
             final labels = collectSemanticsLabels(tester.getSemantics(cardFinder));
-            expect(labels.any((s) => s.contains(l10n.insightsDailyBudgetLabel)), isTrue);
+            expect(labels.any((s) => s.contains(l10n.insightsRingRecordedOnly(formatInsightsDuration(l10n, 0)))), isTrue);
           } finally {
             handle.dispose();
           }

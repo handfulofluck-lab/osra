@@ -5020,12 +5020,6 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get insightsLimitRingsTitle => 'Batas hari ini';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Kuota harian';
-
-  @override
   String get insightsNoDailyLimit => 'Tanpa batas harian';
 
   @override
@@ -6936,4 +6930,31 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Waktu menurut aplikasi dan kategori';
+
+  @override
+  String insightsLatest(String item) {
+    return 'Terbaru: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'Paling lama digunakan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'Hari demi hari, beserta situs yang dikunjungi';
 }

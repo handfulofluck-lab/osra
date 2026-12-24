@@ -1298,8 +1298,6 @@
   "locationP13RingNotYetOnIphone": "Belum tersedia pada iPhone",
   "locationP13RadiusMeters": "Radius {meters} m",
   "hoursMinutesShort": "{hours} jam {minutes} min",
-  "insightsLimitRingsTitle": "Had hari ini",
-  "insightsDailyBudgetLabel": "Peruntukan harian",
   "insightsNoDailyLimit": "Tiada had harian",
   "insightsBonusIncluded": "+{minutes} bonus",
   "insightsRingUsedOfLimit": "{used} daripada {limit}",
@@ -1862,5 +1860,11 @@
   "alertReviewOffline": "Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.",
   "alertReviewRateLimited": "Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.",
   "alertReviewFailed": "Tidak dapat menanda sebagai disemak. Cuba lagi.",
-  "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi."
+  "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.",
+  "insightsTimeByAppTitle": "Masa mengikut aplikasi dan kategori",
+  "insightsLatest": "Terkini: {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "Paling lama digunakan: {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Hari demi hari, serta laman yang dilawati"
 }

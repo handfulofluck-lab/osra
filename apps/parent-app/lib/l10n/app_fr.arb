@@ -3051,8 +3051,6 @@
       }
     }
   },
-  "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
   "insightsNoDailyLimit": "Pas de limite journalière",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
@@ -3986,5 +3984,11 @@
   "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
-  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "insightsTimeByAppTitle": "Temps par appli et catégorie",
+  "insightsLatest": "Dernière activité : {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "Le plus utilisé : {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Jour par jour, avec les sites visités"
 }

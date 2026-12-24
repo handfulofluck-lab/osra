@@ -5325,12 +5325,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get insightsLimitRingsTitle => 'حدود اليوم';
-
-  @override
-  String get insightsDailyBudgetLabel => 'الحد اليومي';
-
-  @override
   String get insightsNoDailyLimit => 'بلا حد يومي';
 
   @override
@@ -7233,4 +7227,31 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get insightsTimeByAppTitle => 'الوقت حسب التطبيق والفئة';
+
+  @override
+  String insightsLatest(String item) {
+    return 'الأحدث: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'الأكثر استخدامًا: $app، $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls، $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote =>
+      'يومًا بيوم، مع المواقع التي تمت زيارتها';
 }

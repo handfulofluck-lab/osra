@@ -5010,12 +5010,6 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get insightsLimitRingsTitle => 'Bugünün sınırları';
-
-  @override
-  String get insightsDailyBudgetLabel => 'Günlük sınır';
-
-  @override
   String get insightsNoDailyLimit => 'Günlük sınır yok';
 
   @override
@@ -6917,4 +6911,30 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get insightsTimeByAppTitle => 'Uygulama ve kategoriye göre süre';
+
+  @override
+  String insightsLatest(String item) {
+    return 'En son: $item';
+  }
+
+  @override
+  String insightsItemWithKind(String item, String kind) {
+    return '$item ($kind)';
+  }
+
+  @override
+  String insightsMostUsed(String app, String time) {
+    return 'En çok kullanılan: $app, $time';
+  }
+
+  @override
+  String insightsCallsAndTextsCount(String calls, String texts) {
+    return '$calls, $texts';
+  }
+
+  @override
+  String get insightsHistoryRowNote => 'Gün gün, ziyaret edilen sitelerle';
 }

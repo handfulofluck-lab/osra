@@ -7970,18 +7970,6 @@ abstract class AppLocalizations {
   /// **'{hours} h {minutes} min'**
   String hoursMinutesShort(int hours, int minutes);
 
-  /// No description provided for @insightsLimitRingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Today\'s limits'**
-  String get insightsLimitRingsTitle;
-
-  /// No description provided for @insightsDailyBudgetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily budget'**
-  String get insightsDailyBudgetLabel;
-
   /// No description provided for @insightsNoDailyLimit.
   ///
   /// In en, this message translates to:
@@ -10903,6 +10891,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Insights: name of the row that opens the time per app and per category.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by app and category'**
+  String get insightsTimeByAppTitle;
+
+  /// Insights, under the Activity timeline row: the newest item, e.g. "Latest: YouTube".
+  ///
+  /// In en, this message translates to:
+  /// **'Latest: {item}'**
+  String insightsLatest(String item);
+
+  /// Insights: a timeline item and what it was, e.g. "example.com (Blocked site)".
+  ///
+  /// In en, this message translates to:
+  /// **'{item} ({kind})'**
+  String insightsItemWithKind(String item, String kind);
+
+  /// Insights, under the "Time by app and category" row: the app with the most time and that time.
+  ///
+  /// In en, this message translates to:
+  /// **'Most used: {app}, {time}'**
+  String insightsMostUsed(String app, String time);
+
+  /// Insights, under the "Phone calls & texts" row: number of calls, then number of texts, e.g. "2 calls, 4 SMS".
+  ///
+  /// In en, this message translates to:
+  /// **'{calls}, {texts}'**
+  String insightsCallsAndTextsCount(String calls, String texts);
+
+  /// Insights, under the "Screen time & web history" row, which opens a page with the time of each day and the visited sites.
+  ///
+  /// In en, this message translates to:
+  /// **'Day by day, with the sites visited'**
+  String get insightsHistoryRowNote;
 }
 
 class _AppLocalizationsDelegate

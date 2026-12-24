@@ -1803,8 +1803,6 @@
       }
     }
   },
-  "insightsLimitRingsTitle": "حدود اليوم",
-  "insightsDailyBudgetLabel": "الحد اليومي",
   "insightsNoDailyLimit": "بلا حد يومي",
   "insightsBonusIncluded": "يشمل وقتًا إضافيًا: {minutes}",
   "@insightsBonusIncluded": {
@@ -2472,5 +2470,11 @@
   "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
   "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
-  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى."
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
+  "insightsTimeByAppTitle": "الوقت حسب التطبيق والفئة",
+  "insightsLatest": "الأحدث: {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "الأكثر استخدامًا: {app}، {time}",
+  "insightsCallsAndTextsCount": "{calls}، {texts}",
+  "insightsHistoryRowNote": "يومًا بيوم، مع المواقع التي تمت زيارتها"
 }

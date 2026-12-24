@@ -17,6 +17,7 @@ import 'package:familyshield_parent/providers/world_class_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'insights_rows.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,6 +84,7 @@ void main() {
 
       // Web section: visits, blocked domains and the #7 YouTube NOTE.
       final scrollable = find.byType(Scrollable).first;
+      await tapInsightsRow(tester, insightsWebRow);
       await tester.scrollUntilVisible(
           find.text(ltrIsolateHost('tiktok.com')), 200,
           scrollable: scrollable);
@@ -97,13 +99,14 @@ void main() {
           findsOneWidget);
 
       // Social section chips.
-      await tester.scrollUntilVisible(
-          find.textContaining('social concerns'), 200,
-          scrollable: scrollable);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2 social concerns'), findsOneWidget);
-      expect(find.textContaining('7 calls'), findsOneWidget);
-      expect(find.textContaining('15 SMS'), findsOneWidget);
+      await tapInsightsRow(tester, insightsSocialRow);
+      Finder chip(String text) => find.widgetWithText(Chip, text);
+      expect(chip('2 social concerns'), findsOneWidget);
+      expect(chip('7 calls'), findsOneWidget);
+      expect(chip('15 SMS'), findsOneWidget);
+      // The rows give the same numbers before they are opened.
+      expect(find.text('2 social concerns'), findsNWidgets(2));
+      expect(find.text('7 calls, 15 SMS'), findsOneWidget);
     });
 
     testWidgets('switching to 30 days refetches with days=30', (tester) async {

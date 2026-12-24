@@ -1298,8 +1298,6 @@
   "locationP13RingNotYetOnIphone": "ابھی iPhone پر دستیاب نہیں",
   "locationP13RadiusMeters": "{meters} میٹر دائرہ",
   "hoursMinutesShort": "{hours, plural, =1{1 گھنٹہ} other{{hours} گھنٹے}} {minutes} منٹ",
-  "insightsLimitRingsTitle": "آج کی حدود",
-  "insightsDailyBudgetLabel": "روزانہ حد",
   "insightsNoDailyLimit": "کوئی روزانہ حد نہیں",
   "insightsBonusIncluded": "+{minutes} اضافی",
   "insightsRingUsedOfLimit": "{limit} میں سے {used}",
@@ -1911,5 +1909,11 @@
   "alertReviewOffline": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "alertReviewRateLimited": "اس وقت بہت زیادہ درخواستیں ہیں۔ تھوڑی دیر انتظار کریں اور دوبارہ کوشش کریں۔",
   "alertReviewFailed": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
-  "alertReviewFailedAnswerSaved": "آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔"
+  "alertReviewFailedAnswerSaved": "آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
+  "insightsTimeByAppTitle": "ایپ اور زمرے کے لحاظ سے وقت",
+  "insightsLatest": "تازہ ترین: {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "سب سے زیادہ استعمال: {app}، {time}",
+  "insightsCallsAndTextsCount": "{calls}، {texts}",
+  "insightsHistoryRowNote": "دن بہ دن، دیکھی گئی سائٹس کے ساتھ"
 }

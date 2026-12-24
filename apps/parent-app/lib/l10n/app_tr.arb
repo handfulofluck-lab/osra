@@ -1298,8 +1298,6 @@
   "locationP13RingNotYetOnIphone": "iPhone'da henüz kullanılamıyor",
   "locationP13RadiusMeters": "{meters} m yarıçap",
   "hoursMinutesShort": "{hours} sa {minutes} dk",
-  "insightsLimitRingsTitle": "Bugünün sınırları",
-  "insightsDailyBudgetLabel": "Günlük sınır",
   "insightsNoDailyLimit": "Günlük sınır yok",
   "insightsBonusIncluded": "+{minutes} ek süre",
   "insightsRingUsedOfLimit": "{used} / {limit}",
@@ -1911,5 +1909,11 @@
   "alertReviewOffline": "İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "alertReviewRateLimited": "Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.",
   "alertReviewFailed": "İncelendi olarak işaretlenemedi. Tekrar deneyin.",
-  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin."
+  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.",
+  "insightsTimeByAppTitle": "Uygulama ve kategoriye göre süre",
+  "insightsLatest": "En son: {item}",
+  "insightsItemWithKind": "{item} ({kind})",
+  "insightsMostUsed": "En çok kullanılan: {app}, {time}",
+  "insightsCallsAndTextsCount": "{calls}, {texts}",
+  "insightsHistoryRowNote": "Gün gün, ziyaret edilen sitelerle"
 }
