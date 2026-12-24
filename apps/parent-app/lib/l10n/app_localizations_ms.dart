@@ -1540,15 +1540,15 @@ class AppLocalizationsMs extends AppLocalizations {
       'Senarai akan muncul selepas semakan masuk seterusnya daripada peranti anak (sehingga 15 minit).';
 
   @override
-  String get appInfoOffTitle => 'Not receiving apps and screen time';
+  String get appInfoOffTitle => 'Tidak menerima apl dan masa skrin';
 
   @override
   String get appInfoOffBody =>
-      'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.';
+      'Telefon anak anda tidak menghantarnya. Untuk menghidupkannya, buka OSRA Kids pada telefon itu dan selesaikan persediaan. Anda memerlukan PIN ibu bapa. Peraturan yang anda tetapkan masih berfungsi.';
 
   @override
   String get appInfoOffOlderList =>
-      'The apps shown here are from the last time the list was sent, so it may be out of date.';
+      'Apl yang dipaparkan di sini adalah daripada kali terakhir senarai dihantar, jadi mungkin sudah tidak terkini.';
 
   @override
   String get appPickerIosEmptyTitle => 'Tiada apl dipilih lagi';

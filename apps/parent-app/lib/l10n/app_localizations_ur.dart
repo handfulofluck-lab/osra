@@ -1535,15 +1535,15 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ فہرست بچے کی ڈیوائس کے اگلے چیک ان کے بعد ظاہر ہوگی (زیادہ سے زیادہ 15 منٹ میں)۔';
 
   @override
-  String get appInfoOffTitle => 'Not receiving apps and screen time';
+  String get appInfoOffTitle => 'ایپس اور اسکرین ٹائم موصول نہیں ہو رہے';
 
   @override
   String get appInfoOffBody =>
-      'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.';
+      'آپ کے بچے کا فون یہ معلومات نہیں بھیج رہا۔ انہیں آن کرنے کے لیے، اس فون پر OSRA Kids کھولیں اور سیٹ اپ مکمل کریں۔ اس کے لیے والدین کا PIN ضروری ہے۔ آپ کے مقرر کردہ قواعد اب بھی کام کر رہے ہیں۔';
 
   @override
   String get appInfoOffOlderList =>
-      'The apps shown here are from the last time the list was sent, so it may be out of date.';
+      'یہاں دکھائی گئی ایپس اس وقت کی ہیں جب فہرست آخری بار بھیجی گئی تھی، اس لیے ممکن ہے کہ یہ پرانی ہوں۔';
 
   @override
   String get appPickerIosEmptyTitle => 'ابھی کوئی ایپ منتخب نہیں کی گئی';
