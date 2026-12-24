@@ -358,7 +358,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
 
     return [
       // #442: with one phone switched off, today's minutes are not the whole story.
-      if (stDevices.any((d) => d.appInfoOff)) const AppInfoOffNotice(),
+      if (AppInfoOffNotice.forDevices(stDevices) case final notice?) notice,
       _TodayRing(used: timeSummary.usedMinutes, limit: limit),
       const SizedBox(height: AppSpace.sm),
       Card(

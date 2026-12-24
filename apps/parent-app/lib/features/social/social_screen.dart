@@ -467,8 +467,8 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
-          if (devices.any((d) => d.appInfoOff))
-            AppInfoOffNotice(olderListShown: report.apps.isNotEmpty)
+          if (AppInfoOffNotice.forDevices(devices, olderListShown: report.apps.isNotEmpty) case final notice?)
+            notice
           else if (inventoryPending)
             Padding(
               key: const ValueKey('socialInventoryPending'),

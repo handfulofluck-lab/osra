@@ -335,7 +335,18 @@ model Child {
   id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -346,6 +357,7 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
@@ -361,6 +373,23 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -983,6 +1012,9 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 

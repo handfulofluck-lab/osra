@@ -99,6 +99,17 @@ void main() {
     expect(find.byKey(const ValueKey('appInfoOff')), findsNothing);
   });
 
+  // #442. Mutant: leave the names out of `forDevices` -> the first expectation fails.
+  testWidgets('with two devices the notice names the one that is off', (tester) async {
+    final me = familyMeMixedDevices();
+    final devices = (me['devices'] as List).cast<Map<String, dynamic>>();
+    devices.firstWhere((d) => d['id'] == 'dev-3')['appInfoShared'] = false;
+    await pump(tester, api(me: me));
+    final notice = find.byKey(const ValueKey('appInfoOff'));
+    expect(find.descendant(of: notice, matching: find.textContaining('Galaxy Tab')), findsOneWidget);
+    expect(find.descendant(of: notice, matching: find.textContaining('iPhone 13')), findsNothing);
+  });
+
   testWidgets('S1 a school day uses the school-day limit', (tester) async {
     await pump(tester, api());
 

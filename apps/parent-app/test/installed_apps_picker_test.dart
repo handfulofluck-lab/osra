@@ -237,8 +237,8 @@ void main() {
     await pumpRules(tester, api);
     await openPicker(tester);
 
-    expect(find.text('App list and screen time are off'), findsOneWidget);
-    expect(find.textContaining('Protection checklist'), findsOneWidget);
+    expect(find.text('Not receiving apps and screen time'), findsOneWidget);
+    expect(find.textContaining('finish the setup'), findsOneWidget);
     expect(find.text('No apps reported yet'), findsNothing);
     expect(find.textContaining('out of date'), findsNothing);
   });

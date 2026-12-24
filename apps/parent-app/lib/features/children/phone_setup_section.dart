@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
+import 'awaiting_restart_notice.dart';
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
 ///
@@ -62,6 +63,13 @@ class PhoneSetupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // The last report is from before protection stopped, so "This phone is protected" would not be true.
+    if (device.awaitingRestart) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+        child: AwaitingRestartNotice(device: device),
+      );
+    }
     // `setup` is never null from a current server: it answers with the projection and puts
     // `reportedAt: null` inside it when the phone has never reported (issue #601). Reading only the
     // object made every device look reported; reading only the timestamp is the one honest test.

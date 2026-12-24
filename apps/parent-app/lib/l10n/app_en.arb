@@ -220,7 +220,10 @@
   "consentMethodLabel": "Consent method",
   "jurisdictionLabel": "Where does your family live?",
   "childNameLabel": "Child name",
-  "birthYearLabel": "Birth year",
+  "birthDateLabel": "Date of birth",
+  "birthDateHelp": "OSRA's age rules use this date.",
+  "birthDateRequired": "Choose your child's date of birth. OSRA is for children under 18.",
+  "birthDateMissing": "Date of birth missing",
   "childFallback": "Child",
   "tabOverview": "Overview",
   "tabApps": "Apps",
@@ -230,14 +233,8 @@
   "reportsTooltip": "Reports",
   "searchSafetyTooltip": "Search & web safety",
   "editRules": "Edit rules",
-  "bornYear": "Born {year}",
-  "@bornYear": {
-    "placeholders": {
-      "year": {
-        "type": "int"
-      }
-    }
-  },
+  "bornOn": "Born {date}",
+  "@bornOn": {"placeholders": {"date": {"type": "String"}}},
   "socialMonitoringTitle": "Social monitoring",
   "devices": "Devices",
   "pairADevice": "Pair a device",
@@ -497,18 +494,41 @@
   "p04WhatWeCollect": "What we collect",
   "p04GuardianConfirm": "I'm this child's parent or legal guardian.",
   "p04GuardianRequired": "Tick the box to confirm you're this child's parent or guardian.",
-  "p04AgeLabel": "Age",
-  "p04AgeRange": "Enter an age from {min} to {max}.",
-  "@p04AgeRange": {
-    "placeholders": {
-      "min": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      }
-    }
-  },
+  "editBirthDateTitle": "Correct date of birth",
+  "editBirthDateNote": "OSRA's age rules use this date, so a change can turn features on or off. OSRA keeps a record of the change.",
+  "editBirthDateLocked": "This date of birth can't be changed here. Write to {email} for help.",
+  "editBirthDateWouldEnd": "This date would end OSRA for this child, so it wasn't saved. Check the date. Only the family owner can confirm it.",
+  "endOsraTitle": "Is this date right?",
+  "endOsraBody": "With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can't change the date back in the app.",
+  "@endOsraBody": {"placeholders": {"date": {"type": "String"}, "child": {"type": "String"}}},
+  "endOsraZoneTitle": "Is this time zone right?",
+  "endOsraZoneBody": "With the time zone {zone}, OSRA ends for {children}. Rules, Lock, location, alerts and SOS all stop.",
+  "@endOsraZoneBody": {"description": "#1372", "placeholders": {"zone": {"type": "String"}, "children": {"type": "String"}}},
+  "endOsraConfirmChild": "End OSRA for {child}",
+  "@endOsraConfirmChild": {"description": "#1372", "placeholders": {"child": {"type": "String"}}},
+  "endOsraConfirmChildren": "End OSRA for these children",
+  "alertTitleTimeZoneCheck": "Check the family's time zone",
+  "alertTitleProtectionOnAgain": "OSRA protection is on again",
+  "@alertTitleProtectionOnAgain": {"description": "#1372: the owner put the time zone right and protection started again"},
+  "alertBodyProtectionOnAgain": "The family's time zone was changed, and OSRA works for {child} again. Check that each device is protected.",
+  "@alertBodyProtectionOnAgain": {"description": "#1372", "placeholders": {"child": {"type": "String"}}},
+  "awaitingRestartIphone": "OSRA doesn't protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.",
+  "@awaitingRestartIphone": {"description": "#1372: protection is on again, but this iPhone has not come back. Screen Time is Apple's name."},
+  "awaitingRestartDevice": "OSRA doesn't protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.",
+  "@awaitingRestartDevice": {"description": "#1372: the same for an Android phone or a Windows computer"},
+  "alertBodyTimeZoneCheckOwner": "With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.",
+  "@alertBodyTimeZoneCheckOwner": {"description": "#1372", "placeholders": {"zone": {"type": "String"}, "child": {"type": "String"}}},
+  "alertBodyTimeZoneCheck": "With the family's time zone, OSRA has stopped for {child}. The family owner is asked to check it.",
+  "@alertBodyTimeZoneCheck": {"description": "#1372", "placeholders": {"child": {"type": "String"}}},
+  "alertBodyTimeZoneEnded": "With the family's time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
+  "@alertBodyTimeZoneEnded": {"description": "#1372", "placeholders": {"child": {"type": "String"}}},
+  "endOsraOthersTold": "The other parents are told.",
+  "endOsraConfirm": "End OSRA for this child",
+  "goBack": "Go back",
+  "alertTitleProtectionEnded": "OSRA protection has ended",
+  "alertBodyProtectionEnded": "{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}'s devices.",
+  "@alertBodyProtectionEnded": {"placeholders": {"who": {"type": "String"}, "child": {"type": "String"}}},
+  "@editBirthDateLocked": {"placeholders": {"email": {"type": "String"}}},
   "p04AddTitle": "Add a child",
   "familyDone": "Done",
   "familyMembersTitle": "Family members",
@@ -834,13 +854,13 @@
   "essentialAppRow": "Always allowed (needed for calls and safety)",
   "installedAppsEmpty": "No apps reported yet",
   "installedAppsEmptyHint": "The list appears after the child device's next check-in (up to 15 minutes).",
-  "appInfoOffTitle": "App list and screen time are off",
+  "appInfoOffTitle": "Not receiving apps and screen time",
   "@appInfoOffTitle": {
     "description": "#442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone."
   },
-  "appInfoOffBody": "Your child's phone isn't sending them. To turn them on, open OSRA Kids on that phone, go to Parent settings, then Protection checklist, and agree under Usage access. The rules you set still work.",
+  "appInfoOffBody": "Your child's phone isn't sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.",
   "@appInfoOffBody": {
-    "description": "#442: Parent settings, Protection checklist and Usage access are the names OSRA Kids uses in the same language."
+    "description": "#442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language."
   },
   "appInfoOffOlderList": "The apps shown here are from the last time the list was sent, so it may be out of date.",
   "@appInfoOffOlderList": {
@@ -1377,15 +1397,14 @@
   "onboardingInvalidMfaCode": "That authentication code was not accepted. Check the code and try again.",
   "onboardingNoNetwork": "Can't reach OSRA. Check your internet connection and try again.",
   "onboardingChildTitle": "Add your child",
-  "onboardingChildIntro": "Enter your child's name and birth year. Choose how you gave parental consent — the server requires consent before a child can be added.",
+  "onboardingChildIntro": "Enter your child's name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.",
   "onboardingChildNameRequired": "Enter your child's name.",
-  "onboardingBirthYearInvalid": "Enter a birth year between 1900 and this year.",
   "onboardingAddChildContinue": "Add child and continue",
-  "onboardingChildPrivacy": "Your child's name and birth year are stored on your family's server. They are used only for protection and reports.",
+  "onboardingChildPrivacy": "Your child's name and date of birth are stored on your family's server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.",
   "onboardingExistingChildren": "Your account already has children. Continue to pair a device.",
   "onboardingConsentRequired": "The server needs parental consent for this child. Check the consent details and try again.",
   "onboardingOwnerOnly": "Only the family owner can add a child. Sign in with the owner account or ask the owner to add this child.",
-  "onboardingChildInvalid": "The server could not add this child. Check the name and birth year, then try again.",
+  "onboardingChildInvalid": "The server could not add this child. Check the name and date of birth, then try again.",
   "onboardingChildFailed": "Could not add your child. Check your connection and try again.",
   "onboardingLeaveTitle": "Go back to sign in?",
   "onboardingLeaveBody": "You will be signed out. Anything you have already added stays on your account.",
