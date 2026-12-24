@@ -5,9 +5,11 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import java.util.concurrent.atomic.AtomicReference
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -310,123 +312,186 @@ class Android16Api36VerificationTest {
             },
         )
 
-        for ((name, runCheck) in checks) {
-            // 1. REAL SPLIT-SCREEN CONTROL: put PairingActivity + Settings side-by-side in multi-window!
-            enterRealSplitScreen(screenLabel = name)
-            // 2. Launch the protected screen while real split-screen is active; it MUST refuse split-screen.
-            runCheck()
-            Log.i(TAG, "CLAIM3_SCREEN_PASS screen=$name")
+        // Disable AppTamperService during claim3 so tablet 2-pane Settings does not trip the
+        // accessibility guard while we set up the real two-app split-screen control.
+        EscapeTestSupport.runShell(instrumentation, "settings put secure enabled_accessibility_services ''")
+        SystemClock.sleep(400L)
+
+        try {
+            for ((name, runCheck) in checks) {
+                // 1. REAL SPLIT-SCREEN CONTROL: put PairingActivity + Settings side-by-side in multi-window!
+                enterRealSplitScreen(screenLabel = name)
+                // 2. Launch the protected screen while real split-screen is active; it MUST refuse split-screen.
+                runCheck()
+                Log.i(TAG, "CLAIM3_SCREEN_PASS screen=$name")
+            }
+        } finally {
+            runCatching { EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext) }
         }
     }
 
     /**
      * Puts two ordinary resizable apps (`PairingActivity` and Android `Settings`) into REAL
      * Android 16 split-screen via Launcher Overview ("Split") and verifies `inMultiWindow=true`
-     * with genuinely reduced (half-display) bounds.
+     * with genuinely reduced (half-display) bounds on the LIVE (recreated) `PairingActivity`.
      */
     private fun enterRealSplitScreen(screenLabel: String) {
-        EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
-        device.pressHome()
-        SystemClock.sleep(400L)
+        val livePairingRef = AtomicReference<PairingActivity?>(null)
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, s: Bundle?) {
+                if (a is PairingActivity) livePairingRef.set(a)
+            }
+            override fun onActivityStarted(a: Activity) {
+                if (a is PairingActivity) livePairingRef.set(a)
+            }
+            override fun onActivityResumed(a: Activity) {
+                if (a is PairingActivity) livePairingRef.set(a)
+            }
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {
+                if (a is PairingActivity) livePairingRef.compareAndSet(a, null)
+            }
+        }
+        app.registerActivityLifecycleCallbacks(callbacks)
+        try {
+            EscapeTestSupport.runShell(instrumentation, "am force-stop com.android.settings")
+            device.pressHome()
+            SystemClock.sleep(400L)
 
-        // Open Settings (app 1)
-        app.startActivity(
-            Intent(Settings.ACTION_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
-        assertTrue(
-            "Settings must open before entering split-screen",
-            device.wait(Until.hasObject(By.pkg("com.android.settings")), 8_000L),
-        )
-        SystemClock.sleep(600L)
-
-        // Open PairingActivity (app 2 — resizable positive control)
-        val pairing = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+            // Open Settings (app 1)
             app.startActivity(
-                Intent(app, PairingActivity::class.java)
+                Intent(Settings.ACTION_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
-        }
-        SystemClock.sleep(600L)
+            assertTrue(
+                "Settings must open before entering split-screen",
+                device.wait(Until.hasObject(By.pkg("com.android.settings")), 8_000L),
+            )
+            SystemClock.sleep(600L)
 
-        // Open Recents / Overview
-        device.pressRecentApps()
-        SystemClock.sleep(1_400L)
-
-        val splitPattern = Pattern.compile("Split.*", Pattern.CASE_INSENSITIVE)
-        var splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
-            ?: device.findObject(By.desc(splitPattern))
-
-        if (splitBtn == null) {
-            // Try opening the top-of-card app-icon menu in Overview
-            val iconBtn = device.findObject(By.res(Pattern.compile(".*:id/(icon|task_icon|menu_option|snapshot_header).*")))
-                ?: device.findObject(By.desc(Pattern.compile("OSRA.*", Pattern.CASE_INSENSITIVE)))
-            if (iconBtn != null) {
-                iconBtn.click()
-                SystemClock.sleep(1_000L)
-                splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
-                    ?: device.findObject(By.desc(splitPattern))
+            // Open PairingActivity (app 2 — resizable positive control)
+            val initialPairing = EscapeTestSupport.awaitActivityResumed(app, PairingActivity::class.java, timeoutMs = 12_000L) {
+                app.startActivity(
+                    Intent(app, PairingActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
             }
-        }
+            livePairingRef.set(initialPairing)
+            SystemClock.sleep(600L)
 
-        if (splitBtn == null) {
-            val overviewDump = dumpVisibleUiNodes()
-            Log.i(TAG, "OVERVIEW_NODES_NO_SPLIT before=$screenLabel nodes=$overviewDump")
-            throw AssertionError("Could not find Split button in Android 16 Overview before $screenLabel. Nodes: $overviewDump")
-        }
+            // Open Recents / Overview
+            device.pressRecentApps()
+            SystemClock.sleep(1_400L)
 
-        splitBtn.click()
-        SystemClock.sleep(1_200L)
+            val splitPattern = Pattern.compile("Split.*", Pattern.CASE_INSENSITIVE)
+            var splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
+                ?: device.findObject(By.desc(splitPattern))
 
-        // Select Settings as the second split-screen pane
-        val settingsCard = device.wait(Until.findObject(By.desc(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE))), 4_000L)
-            ?: device.findObject(By.text(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE)))
-            ?: device.findObject(By.res(Pattern.compile(".*:id/snapshot.*")))
-        if (settingsCard == null) {
-            val selectDump = dumpVisibleUiNodes()
-            Log.i(TAG, "SPLIT_SELECT_NO_SETTINGS before=$screenLabel nodes=$selectDump")
-            throw AssertionError("Could not find Settings card in split-select mode before $screenLabel. Nodes: $selectDump")
-        }
-        settingsCard.click()
-
-        // Wait up to 6s for PairingActivity to genuinely enter multi-window with reduced bounds
-        val deadline = SystemClock.uptimeMillis() + 6_000L
-        var inMw = false
-        var curStr = ""
-        var maxStr = ""
-        var reduced = false
-        var swDp = 0
-        while (SystemClock.uptimeMillis() < deadline) {
-            instrumentation.runOnMainSync {
-                if (!pairing.isFinishing && !pairing.isDestroyed) {
-                    inMw = pairing.isInMultiWindowMode
-                    swDp = pairing.resources.configuration.smallestScreenWidthDp
-                    val cur = pairing.windowManager.currentWindowMetrics.bounds
-                    val max = pairing.windowManager.maximumWindowMetrics.bounds
-                    curStr = cur.toShortString()
-                    maxStr = max.toShortString()
-                    reduced = (cur.width() < max.width() || cur.height() < max.height())
+            if (splitBtn == null) {
+                val iconBtn = device.findObject(By.res(Pattern.compile(".*:id/(icon|task_icon|menu_option|snapshot_header).*")))
+                    ?: device.findObject(By.desc(Pattern.compile("OSRA.*", Pattern.CASE_INSENSITIVE)))
+                if (iconBtn != null) {
+                    iconBtn.click()
+                    SystemClock.sleep(1_000L)
+                    splitBtn = device.wait(Until.findObject(By.text(splitPattern)), 2_500L)
+                        ?: device.findObject(By.desc(splitPattern))
                 }
             }
-            if (inMw && reduced) break
-            SystemClock.sleep(250L)
+
+            if (splitBtn == null) {
+                val overviewDump = dumpVisibleUiNodes()
+                Log.i(TAG, "OVERVIEW_NODES_NO_SPLIT before=$screenLabel nodes=$overviewDump")
+                throw AssertionError("Could not find Split button in Android 16 Overview before $screenLabel. Nodes: $overviewDump")
+            }
+
+            splitBtn.click()
+            SystemClock.sleep(1_400L)
+
+            // Select Settings as the second split-screen pane
+            val settingsCard = device.wait(Until.findObject(By.desc(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE))), 4_000L)
+                ?: device.findObject(By.text(Pattern.compile(".*Settings.*", Pattern.CASE_INSENSITIVE)))
+                ?: device.findObject(By.res(Pattern.compile(".*:id/snapshot.*")))
+            if (settingsCard == null) {
+                val selectDump = dumpVisibleUiNodes()
+                Log.i(TAG, "SPLIT_SELECT_NO_SETTINGS before=$screenLabel nodes=$selectDump")
+                throw AssertionError("Could not find Settings card in split-select mode before $screenLabel. Nodes: $selectDump")
+            }
+            Log.i(
+                TAG,
+                "CLAIM3_CLICK_SECOND before=$screenLabel res=${settingsCard.resourceName} " +
+                    "txt=${settingsCard.text} desc=${settingsCard.contentDescription} b=${settingsCard.visibleBounds.toShortString()}",
+            )
+            settingsCard.click()
+
+            // Wait up to 8s for the LIVE (recreated) PairingActivity to report inMultiWindow=true + reduced bounds
+            val deadline = SystemClock.uptimeMillis() + 8_000L
+            var inMw = false
+            var curStr = ""
+            var maxStr = ""
+            var reduced = false
+            var swDp = 0
+            var recreated = false
+            var nudged = false
+            while (SystemClock.uptimeMillis() < deadline) {
+                val live = livePairingRef.get()
+                if (live != null) {
+                    instrumentation.runOnMainSync {
+                        if (!live.isFinishing && !live.isDestroyed) {
+                            inMw = live.isInMultiWindowMode
+                            swDp = live.resources.configuration.smallestScreenWidthDp
+                            val cur = live.windowManager.currentWindowMetrics.bounds
+                            val max = live.windowManager.maximumWindowMetrics.bounds
+                            curStr = cur.toShortString()
+                            maxStr = max.toShortString()
+                            reduced = (cur.width() < max.width() || cur.height() < max.height())
+                            recreated = (live !== initialPairing)
+                        }
+                    }
+                }
+                if (inMw && reduced) break
+                if (!nudged && SystemClock.uptimeMillis() > deadline - 4_000L) {
+                    // If split-select settled back on Launcher while rootTaskId=3 holds both tasks,
+                    // bringing PairingActivity forward without CLEAR_TASK surfaces the active split pair.
+                    val focusNow = EscapeTestSupport.focusSummary(instrumentation)
+                    if (focusNow.contains("Launcher", ignoreCase = true)) {
+                        nudged = true
+                        Log.i(TAG, "CLAIM3_NUDGE_FROM_LAUNCHER before=$screenLabel focus=$focusNow")
+                        app.startActivity(
+                            Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+                SystemClock.sleep(250L)
+            }
+
+            val fullActDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
+            val multiWindowTasks = fullActDump.lines()
+                .filter { it.contains("mode=multi-window") }
+                .take(6)
+                .joinToString(" | ")
+            val visibleTasks = fullActDump.lines()
+                .filter { it.contains("visible=true") && it.contains("* Task{") }
+                .take(6)
+                .joinToString(" | ")
+            val focus = EscapeTestSupport.focusSummary(instrumentation)
+
+            Log.i(
+                TAG,
+                "CLAIM3_SPLIT_CONTROL before=$screenLabel pairingInMultiWindow=$inMw reduced=$reduced " +
+                    "recreated=$recreated swDp=$swDp cur=$curStr max=$maxStr focus=$focus " +
+                    "visibleTasks=$visibleTasks multiWindowTasks=$multiWindowTasks",
+            )
+            assertTrue(
+                "Control PairingActivity MUST actually be in split-screen " +
+                    "(inMultiWindow=$inMw reduced=$reduced recreated=$recreated cur=$curStr max=$maxStr focus=$focus " +
+                    "visibleTasks=$visibleTasks tasks=$multiWindowTasks)",
+                inMw && reduced,
+            )
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(callbacks)
         }
-
-        val multiWindowDump = EscapeTestSupport.runShell(instrumentation, "dumpsys activity activities")
-            .lines()
-            .filter { it.contains("mode=multi-window") }
-            .take(4)
-            .joinToString(" | ")
-
-        Log.i(
-            TAG,
-            "CLAIM3_SPLIT_CONTROL before=$screenLabel pairingInMultiWindow=$inMw reduced=$reduced " +
-                "swDp=$swDp cur=$curStr max=$maxStr multiWindowTasks=$multiWindowDump",
-        )
-        assertTrue(
-            "Control PairingActivity MUST actually be in split-screen (inMultiWindow=$inMw reduced=$reduced cur=$curStr max=$maxStr tasks=$multiWindowDump)",
-            inMw && reduced,
-        )
     }
 
     private fun dumpVisibleUiNodes(): String = runCatching {
