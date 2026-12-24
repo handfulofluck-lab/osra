@@ -236,6 +236,16 @@ no child's account was named, or the daemon doesn't answer, it is shown.
 | End the app `OSRAMacHost` | the menu is back within 10 seconds |
 | Close the lid for ten minutes, open it | the same menu, not a new one; no `event=menu_started` in the log |
 
+## When the lock screen can't be shown (#628)
+
+During a Lock or a bedtime the daemon adds up the time in which the child's screen isn't covered. At two minutes the
+parent gets one alert for that Lock or bedtime ("The lock screen isn't showing"), and the report to the parent says so
+until it ends. An alert without internet waits and is sent once.
+
+| Test-Mac row | Expect |
+|---|---|
+| Lock for five minutes on a Mac that works | no alert, no `event=screen_not_covered` in the log |
+
 ## Usage and daily limits per app (#628)
 
 The menu tells the daemon every five seconds the number of the program in front. The daemon looks up itself what it is,

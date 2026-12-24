@@ -79,6 +79,39 @@ public actor ScreenDesk: DeviceShielding {
         return answer
     }
 
+    /// The Lock or bedtime that is on. `episode` names it, the same after a restart of the daemon.
+    public struct Cover: Equatable, Sendable {
+        var episode: String
+        /// The menu said within the last ten seconds that the screen is covered.
+        var isShown: Bool
+    }
+
+    public func cover() -> Cover? {
+        let now = environment.now()
+        let reason = wanted().reason
+        let episode: String
+        switch reason {
+        case .open: return nil
+        case .locked:
+            guard let lock = environment.store.read() else { return nil }
+            episode = "lock:\(Int64((lock.lockedAt.timeIntervalSince1970 * 1000).rounded()))"
+        case .bedtime: episode = "bedtime:\(bedtimeDay(now))"
+        }
+        let isShown = reports.values.contains { $0.showing == reason && now.timeIntervalSince($0.at) < Self.fresh }
+        return Cover(episode: episode, isShown: isShown)
+    }
+
+    /// The day the bedtime began: after midnight that is yesterday.
+    private func bedtimeDay(_ now: Date) -> String {
+        let calendar = environment.calendar()
+        let time = calendar.dateComponents([.hour, .minute], from: now)
+        let start = environment.bedtime().start.flatMap(parseHHMM)
+        let isAfterMidnight = start.map { ($0.hour, $0.minute) > (time.hour ?? 0, time.minute ?? 0) } ?? false
+        let day = isAfterMidnight ? calendar.date(byAdding: .day, value: -1, to: now) ?? now : now
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
+    }
+
     private func wanted() -> ScreenNotice {
         let now = environment.now()
         if let lock = environment.store.read() {

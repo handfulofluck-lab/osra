@@ -87,6 +87,27 @@ final class ScreenDeskTests: XCTestCase {
         XCTAssertEqual(notice, .open)
     }
 
+    // Mutant: a missing cover taken for one that is there; or a bedtime that becomes another one at midnight.
+    func testTheCoverIsWhatTheMenuLastSaid() async {
+        let desk = makeDesk()
+        var cover = await desk.cover()
+        XCTAssertNil(cover)
+        bedtime = ("21:00", "07:00")
+        clock += 10 * 3600
+        cover = await desk.cover()
+        XCTAssertEqual(cover, ScreenDesk.Cover(episode: "bedtime:2027-1-1", isShown: false))
+        _ = await desk.screen(of: Self.child, showing: .bedtime)
+        clock += 5
+        cover = await desk.cover()
+        XCTAssertEqual(cover?.isShown, true)
+        clock += 4 * 3600
+        cover = await desk.cover()
+        XCTAssertEqual(cover, ScreenDesk.Cover(episode: "bedtime:2027-1-1", isShown: false), "02:00, and no word since")
+        _ = await desk.shield(.lock)
+        cover = await desk.cover()
+        XCTAssertEqual(cover?.episode.hasPrefix("lock:"), true)
+    }
+
     // Mutant: a Lock without an end.
     func testALockEndsByItselfAfterADay() async {
         let desk = makeDesk()

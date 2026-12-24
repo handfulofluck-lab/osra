@@ -26,7 +26,8 @@ public struct MacCapabilityReport: Equatable {
     public var filterStatus: FilterStatus
     /// The macOS account the parent named at pairing; nil when they named none, and then nothing is said about it.
     public var childAccount: ChildAccount.Kind?
-    /// The OSRA menu in the child's session does not answer. It covers the screen and names the program in front.
+    /// The OSRA menu in the child's session does not answer or could not cover the screen. It also names the program in
+    /// front.
     public var isMenuSilent: Bool
     /// Whether the signed rows for Lock and for usage have passed. None has, so every build says `unavailable`.
     var isMenuProven = false
