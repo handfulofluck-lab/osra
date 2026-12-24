@@ -65,6 +65,22 @@ class NoticeShotsTest {
                 sh("screencap -p $DIR/$tag-off-${if (night == "no") "light" else "dark"}.png")
             }
         }
+        // What a tap on the notice opens. It needs a paired phone; the address answers nothing.
+        val settings = dagger.hilt.android.EntryPointAccessors
+            .fromApplication(app, com.familyshield.agent.di.WorkerEntryPoint::class.java).agentSettings()
+        kotlinx.coroutines.runBlocking { settings.savePairing("http://127.0.0.1:9", "shots", "shots", "shots") }
+        try {
+            for (tag in listOf("en", "ar")) {
+                locale(tag)
+                for (night in listOf("no", "yes")) {
+                    sh("cmd uimode night $night"); Thread.sleep(2_000)
+                    repeat(2) { open(WhatOsraChecksActivity::class.java) }
+                    sh("screencap -p $DIR/$tag-tap-${if (night == "no") "light" else "dark"}.png")
+                }
+            }
+        } finally {
+            kotlinx.coroutines.runBlocking { settings.clearPairing() }
+        }
     }
 
     private companion object { const val DIR = "/sdcard/Download/shots" }
