@@ -202,7 +202,7 @@
     <string name="c05_grant_battery_button">Allow background use</string>
     <string name="c05_grant_usb_title">USB debugging</string>
     <string name="c05_grant_usb_button">Open Developer options</string>
-    <!-- osra-security#219: OSRA Kids' own notices. c05_grant_notification_* (no s) reads other apps' notifications. -->
+    <!-- #442: OSRA Kids' own notices. c05_grant_notification_* (no s) reads other apps' notifications. -->
     <string name="c05_grant_notifications_title">Notifications</string>
     <string name="c05_grant_notifications_why">Lets this phone show a notice while OSRA Kids is working.</string>
     <string name="c05_grant_notifications_button">Allow notifications</string>
