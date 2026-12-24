@@ -6746,7 +6746,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get resetPinWeak =>
-      'یہ PIN آسانی سے بوجھا جا سکتا ہے۔ کوئی اور منتخب کریں۔';
+      'اس PIN کا اندازہ لگانا بہت آسان ہے۔ کوئی اور منتخب کریں۔';
 
   @override
   String get resetPinMismatch => 'دونوں PIN ایک جیسے نہیں ہیں۔';

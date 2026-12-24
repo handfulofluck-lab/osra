@@ -6840,7 +6840,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinUnconfirmedDetail =>
-      'Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez d’abord le nouveau code dessus. S’il ne fonctionne pas, utilisez l’ancien.';
+      'Le téléphone de votre enfant a reçu la demande mais n’a pas répondu. Essayez d’abord le nouveau code sur ce téléphone. S’il ne fonctionne pas, utilisez l’ancien.';
 
   @override
   String get resetPinReplaced => 'Remplacé par une demande plus récente';
@@ -6857,7 +6857,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get resetPinCannotCheck =>
-      'Impossible de vérifier le téléphone de votre enfant. Ouvrez OSRA Kids dessus et réessayez.';
+      'Impossible de vérifier le téléphone de votre enfant. Ouvrez OSRA Kids sur ce téléphone et réessayez.';
 
   @override
   String get resetPinNotPaired =>

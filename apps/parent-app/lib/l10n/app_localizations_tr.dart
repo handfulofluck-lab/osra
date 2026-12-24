@@ -6786,12 +6786,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String resetPinRecentChange(String time) {
-    return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu tarihten sonra sıfırlayabilirsiniz: $time.';
+    return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu zamandan sonra sıfırlayabilirsiniz: $time.';
   }
 
   @override
   String resetPinLimit(String time) {
-    return 'Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu tarihten sonra tekrar deneyin: $time.';
+    return 'Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu zamandan sonra tekrar deneyin: $time.';
   }
 
   @override

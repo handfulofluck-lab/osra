@@ -1872,7 +1872,7 @@
   "hidePin": "PIN چھپائیں",
   "resetPinRepeat": "نیا PIN دوبارہ درج کریں",
   "resetPinRule": "4 سے 8 ہندسے استعمال کریں۔",
-  "resetPinWeak": "یہ PIN آسانی سے بوجھا جا سکتا ہے۔ کوئی اور منتخب کریں۔",
+  "resetPinWeak": "اس PIN کا اندازہ لگانا بہت آسان ہے۔ کوئی اور منتخب کریں۔",
   "resetPinMismatch": "دونوں PIN ایک جیسے نہیں ہیں۔",
   "resetPinProof": "تصدیق کریں کہ یہ آپ ہیں",
   "resetPinWrongProof": "پاس ورڈ یا کوڈ درست نہیں ہے۔ PIN تبدیل نہیں ہوا۔",
