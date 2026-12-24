@@ -41,6 +41,7 @@ import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
 import 'child_platform.dart';
+import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
@@ -50,8 +51,22 @@ import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 
-/// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
-const double _kTopBarIconSize = 30;
+/// Whether the top bar shows the whole name on one line. When it can't, Overview keeps its name card, which has
+/// no line limit.
+bool _nameFitsTopBar(BuildContext context, String name) {
+  final painter = TextPainter(
+    text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(Theme.of(context).textTheme.titleLarge)),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final media = MediaQuery.of(context);
+  // Back button, avatar, its gap and the end margin.
+  final room = media.size.width - media.padding.horizontal - kToolbarHeight - 40 - AppSpace.md - AppSpace.lg;
+  final fits = painter.width <= room;
+  painter.dispose();
+  return fits;
+}
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -81,6 +96,8 @@ class ChildDetailScreen extends ConsumerWidget {
         child.appliedRulesVersion != null &&
         child.appliedRulesVersion! < child.rulesVersion!;
     final l10n = context.l10n;
+    final shortcuts = ChildShortcutsLayout.of(context);
+    final compact = shortcuts.shape == ChildShortcutsShape.compact;
     return PendingCommandWatcher(
       deviceIds: [for (final d in devices) d.id],
       rulesBehind: rulesBehind,
@@ -91,97 +108,36 @@ class ChildDetailScreen extends ConsumerWidget {
         appBar: AppBar(
           toolbarHeight: MediaQuery.textScalerOf(context)
               .scale(kToolbarHeight + AppSpace.lg),
-          // NOTE: ellipsis at 1.35/2.0 text scale is accepted here because the full name stands in Overview directly below.
-          title: Text(
-            child?.displayName ?? l10n.childFallback,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: compact || child == null
+              // NOTE: ellipsis at 1.35/2.0 text scale is accepted here because the full name stands in Overview directly below.
+              ? Text(
+                  child?.displayName ?? l10n.childFallback,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : _ChildTitle(child: child),
+          titleSpacing: compact || child == null ? null : 0,
+          actions: compact ? [ChildShortcutsMenu(childId: childId)] : null,
           // NOTE: scrollable — five labels no longer fit at 320px width; height scales with text (B4).
-          bottom: FadingScrollableTabBar(
-            tabBar: TabBar(
-              isScrollable: true,
-              tabs: FadingScrollableTabBar.scaledTabs(context, [
-                l10n.tabOverview,
-                l10n.tabApps,
-                l10n.tabSocial,
-                l10n.tabLocation,
-                l10n.tabAlerts,
-              ]),
+          bottom: ChildShortcutsBar(
+            childId: childId,
+            layout: shortcuts,
+            tabs: FadingScrollableTabBar(
+              tabBar: TabBar(
+                isScrollable: true,
+                // Start-aligned and a little closer together, so that Alerts is on screen on a 390 px phone.
+                tabAlignment: TabAlignment.start,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 13),
+                tabs: FadingScrollableTabBar.scaledTabs(context, [
+                  l10n.tabOverview,
+                  l10n.tabApps,
+                  l10n.tabSocial,
+                  l10n.tabLocation,
+                  l10n.tabAlerts,
+                ]),
+              ),
             ),
           ),
-          actions: [
-            // NOTE: below 360px fold the three actions into one overflow menu so scale 1.0 fits the child name without truncation.
-            if (MediaQuery.sizeOf(context).width < 360)
-              PopupMenuButton<String>(
-                key: const ValueKey('childActionsMenu'),
-                onSelected: (v) => context.push('/child/$childId/$v'),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'reports',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.insights),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.reportsTooltip)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'searches',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.saved_search_outlined),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.searchSafetyTooltip)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'rules',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.rule),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.editRules)),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            else ...[
-              // Karim 5 Dec (build 1881): the three top-bar icons were too small. 30 dp glyphs (from 24) inside the
-              // same 48 dp target; IconButton's padding keeps 3 x 48 dp, so the title width is unchanged.
-              IconButton(
-                key: const ValueKey('reportsButton'),
-                tooltip: l10n.reportsTooltip,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.insights),
-                onPressed: () => context.push('/child/$childId/reports'),
-              ),
-              IconButton(
-                key: const ValueKey('searchSafetyButton'),
-                tooltip: l10n.searchSafetyTooltip,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.saved_search_outlined),
-                onPressed: () => context.push('/child/$childId/searches'),
-              ),
-              IconButton(
-                key: const ValueKey('editRulesButton'),
-                tooltip: l10n.editRules,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.rule),
-                constraints: const BoxConstraints(
-                  minWidth: kMinInteractiveDimension,
-                  minHeight: kMinInteractiveDimension,
-                ),
-                onPressed: () => context.push('/child/$childId/rules'),
-              ),
-            ],
-          ],
         ),
         body: TabBarView(
           children: [
@@ -207,6 +163,35 @@ class ChildDetailScreen extends ConsumerWidget {
   }
 }
 
+/// Who the page is about: avatar, name and birth year in the top bar.
+class _ChildTitle extends StatelessWidget {
+  final Child child;
+  const _ChildTitle({required this.child});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          ExcludeSemantics(child: CircleAvatar(child: Text(child.initials))),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(child.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (_nameFitsTopBar(context, child.displayName))
+                  Text(
+                    context.l10n.bornYear(child.birthYear),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
 class _OverviewTab extends ConsumerWidget {
   final String childId;
   const _OverviewTab({required this.childId});
@@ -226,6 +211,7 @@ class _OverviewTab extends ConsumerWidget {
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
+    final compact = ChildShortcutsLayout.of(context).shape == ChildShortcutsShape.compact;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -462,7 +448,9 @@ class _OverviewTab extends ConsumerWidget {
             ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
-              Card(
+              // The top bar carries the name and birth year; this card stays only where the bar can't show them whole.
+              if (compact || !_nameFitsTopBar(context, child.displayName)) Card(
+                key: const ValueKey('overviewNameCard'),
                 child: ListTile(
                   leading: CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
@@ -514,12 +502,11 @@ class _OverviewTab extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpace.sm),
-              FilledButton.tonal(
-                key: const ValueKey('overviewEditRulesButton'),
-                onPressed: () => context.push('/child/$childId/rules'),
-                child: Text(l10n.editRules),
-              ),
+              if (compact) ...[
+                const SizedBox(height: AppSpace.sm),
+                ChildShortcutsList(childId: childId),
+                const SizedBox(height: AppSpace.sm),
+              ],
             ],
             // NOTE: simplest entry — the chevron jumps to the Social tab instead
             // of pushing the standalone /child/:id/social route.
@@ -549,18 +536,6 @@ class _OverviewTab extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpace.sm),
-            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
-            // above moves and main's owner-only remove-child block stays last.
-            Card(
-              child: ListTile(
-                key: const ValueKey('screenTimeScreenTile'),
-                leading: const Icon(Icons.hourglass_bottom),
-                title: Text(l10n.screenTime),
-                subtitle: Text(l10n.screenTimeOpenDesc),
-                trailing: const Icon(Icons.arrow_forward, size: 18),
-                onTap: () => context.push('/child/$childId/screen-time'),
-              ),
-            ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
             // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
             if (overview.parent.role == 'owner' && child != null) ...[
