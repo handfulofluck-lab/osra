@@ -195,12 +195,28 @@ public sealed class WebFilterTableTests
         Assert.Equal(["blocked_domain", "helpline"], seen.Select(d => d.Reason));
     }
 
+    /// <summary>Windows picks a port that is free for UDP. The same number can be taken for TCP; then the next one is tried.</summary>
+    private static DnsResolver StartOnAFreePort()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var resolver = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, port: 0);
+            try
+            {
+                resolver.Start(); // closes its sockets itself when it cannot start
+                return resolver;
+            }
+            catch (SocketException) when (attempt < 10)
+            {
+            }
+        }
+    }
+
     // The real sockets on a free port. Mutants: listen on every network; answer only one of UDP and TCP.
     [Fact]
     public async Task TheResolverAnswersOnThisComputerOverUdpAndTcp()
     {
-        using var resolver = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, port: 0);
-        resolver.Start();
+        using var resolver = StartOnAFreePort();
         Assert.True(resolver.Probe(TimeSpan.FromSeconds(5)));
 
         using var tcp = new TcpClient();
