@@ -6873,4 +6873,90 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA n’est plus disponible pour cet enfant.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days : $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return 'De $start à $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Aucun jour d’école choisi';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count catégories bloquées',
+      one: '1 catégorie bloquée',
+      zero: 'Aucune catégorie bloquée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch activé';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch désactivé';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps bloquées',
+      one: '1 app bloquée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps avec limite de temps',
+      one: '1 app avec limite de temps',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps toujours autorisées',
+      one: '1 app toujours autorisée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Aucune app bloquée ni limitée';
+
+  @override
+  String get rulesRoutinesNone => 'Aucune routine pour l’instant';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count autres',
+      one: '1 autre',
+    );
+    return '$_temp0';
+  }
 }

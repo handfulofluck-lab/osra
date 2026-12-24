@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -12,6 +13,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 /// U33 (#868): the Rules-editor app picker — one full-screen multi-select list of the child's own
 /// reported apps. Every test runs against the network-free fake, including the empty state, the
@@ -67,11 +69,7 @@ void main() {
   }
 
   Future<void> openAppsTab(WidgetTester tester) async {
-    // Switch by controller: at 320 px in RTL the third tab sits off-screen, and
-    // the test is about the picker, not the tab bar's scroll physics.
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(2);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.apps);
   }
 
   Future<void> openPicker(WidgetTester tester) async {
@@ -597,9 +595,7 @@ void main() {
   /// shared helper. These two tests pin the chip's own branch: same routine, same missing id, opposite
   /// sentences depending on whether the child's phone has reported its app list at all.
   Future<void> openRoutinesTab(WidgetTester tester) async {
-    final controller = DefaultTabController.of(tester.element(find.byType(TabBar)));
-    controller.animateTo(3);
-    await tester.pumpAndSettle();
+    await openRule(tester, RulesSection.routines);
   }
 
   Future<void> openHomeworkRoutine(WidgetTester tester) async {

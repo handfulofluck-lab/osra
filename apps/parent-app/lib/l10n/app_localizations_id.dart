@@ -6813,4 +6813,85 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA tidak lagi tersedia untuk anak ini.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start sampai $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'Belum ada hari sekolah dipilih';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kategori diblokir',
+      zero: 'Tidak ada kategori diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch aktif';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch nonaktif';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi diblokir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi dengan batas waktu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi selalu diizinkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'Tidak ada aplikasi yang diblokir atau dibatasi';
+
+  @override
+  String get rulesRoutinesNone => 'Belum ada rutinitas';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lainnya',
+    );
+    return '$_temp0';
+  }
 }

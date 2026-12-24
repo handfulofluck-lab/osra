@@ -6749,4 +6749,90 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA is no longer available for this child.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start to $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name, $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'No school days chosen';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count categories blocked',
+      one: '1 category blocked',
+      zero: 'No categories blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'SafeSearch on';
+
+  @override
+  String get rulesSafeSearchOff => 'SafeSearch off';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps blocked',
+      one: '1 app blocked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps with a time limit',
+      one: '1 app with a time limit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps always allowed',
+      one: '1 app always allowed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'No apps blocked or limited';
+
+  @override
+  String get rulesRoutinesNone => 'No routines yet';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more',
+      one: '1 more',
+    );
+    return '$_temp0';
+  }
 }

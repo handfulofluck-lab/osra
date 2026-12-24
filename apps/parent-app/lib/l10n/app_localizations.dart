@@ -10765,6 +10765,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// Edit rules list: which days a limit covers and the limit, e.g. "Mon–Fri: 2 hours".
+  ///
+  /// In en, this message translates to:
+  /// **'{days}: {value}'**
+  String rulesDaysValue(String days, String value);
+
+  /// Edit rules list: a rule's start and end time, e.g. "9:00 PM to 7:00 AM".
+  ///
+  /// In en, this message translates to:
+  /// **'{start} to {end}'**
+  String rulesTimeRange(String start, String end);
+
+  /// Edit rules list: school days or a routine name, then its time range from rulesTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {time}'**
+  String rulesNameAndTime(String name, String time);
+
+  /// Edit rules list: school hours are on but no weekday is selected, so they never apply.
+  ///
+  /// In en, this message translates to:
+  /// **'No school days chosen'**
+  String get rulesNoSchoolDays;
+
+  /// Edit rules list: how many website categories the web filter blocks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}'**
+  String rulesCategoriesBlocked(int count);
+
+  /// Edit rules list: SafeSearch is enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch on'**
+  String get rulesSafeSearchOn;
+
+  /// Edit rules list: SafeSearch is not enforced.
+  ///
+  /// In en, this message translates to:
+  /// **'SafeSearch off'**
+  String get rulesSafeSearchOff;
+
+  /// Edit rules list: how many apps are blocked. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app blocked} other{{count} apps blocked}}'**
+  String rulesAppsBlocked(int count);
+
+  /// Edit rules list: how many apps have their own time limit. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}'**
+  String rulesAppsLimited(int count);
+
+  /// Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}'**
+  String rulesAppsAlwaysAllowed(int count);
+
+  /// Edit rules list: no app is blocked, limited or always allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps blocked or limited'**
+  String get rulesAppsNone;
+
+  /// Edit rules list: the child has no routines.
+  ///
+  /// In en, this message translates to:
+  /// **'No routines yet'**
+  String get rulesRoutinesNone;
+
+  /// Edit rules list: routines beyond the two named above.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more} other{{count} more}}'**
+  String rulesRoutinesMore(int count);
 }
 
 class _AppLocalizationsDelegate

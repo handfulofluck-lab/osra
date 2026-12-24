@@ -1888,5 +1888,18 @@
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
   "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
-  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔"
+  "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔",
+  "rulesDaysValue": "{days}: {value}",
+  "rulesTimeRange": "{start} سے {end} تک",
+  "rulesNameAndTime": "{name}، {time}",
+  "rulesNoSchoolDays": "اسکول کا کوئی دن منتخب نہیں",
+  "rulesCategoriesBlocked": "{count, plural, =0{کوئی زمرہ بلاک نہیں} =1{1 زمرہ بلاک ہے} other{{count} زمرے بلاک ہیں}}",
+  "rulesSafeSearchOn": "محفوظ تلاش آن ہے",
+  "rulesSafeSearchOff": "محفوظ تلاش بند ہے",
+  "rulesAppsBlocked": "{count, plural, =1{1 ایپ بلاک ہے} other{{count} ایپس بلاک ہیں}}",
+  "rulesAppsLimited": "{count, plural, =1{1 ایپ پر وقت کی حد} other{{count} ایپس پر وقت کی حد}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 ایپ کی ہمیشہ اجازت ہے} other{{count} ایپس کی ہمیشہ اجازت ہے}}",
+  "rulesAppsNone": "کوئی ایپ بلاک یا محدود نہیں",
+  "rulesRoutinesNone": "ابھی کوئی روٹین نہیں",
+  "rulesRoutinesMore": "{count, plural, =1{1 اور} other{{count} مزید}}"
 }

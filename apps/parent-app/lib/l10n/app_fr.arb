@@ -3963,5 +3963,18 @@
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "rulesDaysValue": "{days} : {value}",
+  "rulesTimeRange": "De {start} à {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Aucun jour d’école choisi",
+  "rulesCategoriesBlocked": "{count, plural, =0{Aucune catégorie bloquée} =1{1 catégorie bloquée} other{{count} catégories bloquées}}",
+  "rulesSafeSearchOn": "SafeSearch activé",
+  "rulesSafeSearchOff": "SafeSearch désactivé",
+  "rulesAppsBlocked": "{count, plural, =1{1 app bloquée} other{{count} apps bloquées}}",
+  "rulesAppsLimited": "{count, plural, =1{1 app avec limite de temps} other{{count} apps avec limite de temps}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 app toujours autorisée} other{{count} apps toujours autorisées}}",
+  "rulesAppsNone": "Aucune app bloquée ni limitée",
+  "rulesRoutinesNone": "Aucune routine pour l’instant",
+  "rulesRoutinesMore": "{count, plural, =1{1 autre} other{{count} autres}}"
 }

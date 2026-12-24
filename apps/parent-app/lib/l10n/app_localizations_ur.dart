@@ -6812,4 +6812,90 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return '$start سے $end تک';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name، $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'اسکول کا کوئی دن منتخب نہیں';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count زمرے بلاک ہیں',
+      one: '1 زمرہ بلاک ہے',
+      zero: 'کوئی زمرہ بلاک نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'محفوظ تلاش آن ہے';
+
+  @override
+  String get rulesSafeSearchOff => 'محفوظ تلاش بند ہے';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس بلاک ہیں',
+      one: '1 ایپ بلاک ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس پر وقت کی حد',
+      one: '1 ایپ پر وقت کی حد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ایپس کی ہمیشہ اجازت ہے',
+      one: '1 ایپ کی ہمیشہ اجازت ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'کوئی ایپ بلاک یا محدود نہیں';
+
+  @override
+  String get rulesRoutinesNone => 'ابھی کوئی روٹین نہیں';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مزید',
+      one: '1 اور',
+    );
+    return '$_temp0';
+  }
 }

@@ -7092,4 +7092,105 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String rulesDaysValue(String days, String value) {
+    return '$days: $value';
+  }
+
+  @override
+  String rulesTimeRange(String start, String end) {
+    return 'من $start إلى $end';
+  }
+
+  @override
+  String rulesNameAndTime(String name, String time) {
+    return '$name، $time';
+  }
+
+  @override
+  String get rulesNoSchoolDays => 'لم يتم اختيار أيام دراسية';
+
+  @override
+  String rulesCategoriesBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count فئة محظورة',
+      many: '$count فئة محظورة',
+      few: '$count فئات محظورة',
+      two: 'فئتان محظورتان',
+      one: 'فئة واحدة محظورة',
+      zero: 'لا فئات محظورة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesSafeSearchOn => 'البحث الآمن مفعّل';
+
+  @override
+  String get rulesSafeSearchOff => 'البحث الآمن غير مفعّل';
+
+  @override
+  String rulesAppsBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق محظور',
+      many: '$count تطبيقًا محظورًا',
+      few: '$count تطبيقات محظورة',
+      two: 'تطبيقان محظوران',
+      one: 'تطبيق واحد محظور',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsLimited(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق بحد زمني',
+      many: '$count تطبيقًا بحد زمني',
+      few: '$count تطبيقات بحد زمني',
+      two: 'تطبيقان بحد زمني',
+      one: 'تطبيق واحد بحد زمني',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rulesAppsAlwaysAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rulesAppsNone => 'لا تطبيقات محظورة أو محددة الوقت';
+
+  @override
+  String get rulesRoutinesNone => 'لا روتين بعد';
+
+  @override
+  String rulesRoutinesMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'و$count أخرى',
+      many: 'و$count أخرى',
+      few: 'و$count أخرى',
+      two: 'وروتينان آخران',
+      one: 'وروتين آخر',
+    );
+    return '$_temp0';
+  }
 }

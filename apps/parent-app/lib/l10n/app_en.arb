@@ -4527,5 +4527,106 @@
     "description": "Recoverable error line on the setup search disclosure when the child's ruleset fails to load (#1856 / #1882)."
   },
   "childNotAvailableYet": "OSRA isn't available for this child yet.",
-  "childNoLongerAvailable": "OSRA is no longer available for this child."
+  "childNoLongerAvailable": "OSRA is no longer available for this child.",
+  "rulesDaysValue": "{days}: {value}",
+  "@rulesDaysValue": {
+    "description": "Edit rules list: which days a limit covers and the limit, e.g. \"Mon–Fri: 2 hours\".",
+    "placeholders": {
+      "days": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesTimeRange": "{start} to {end}",
+  "@rulesTimeRange": {
+    "description": "Edit rules list: a rule's start and end time, e.g. \"9:00 PM to 7:00 AM\".",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesNameAndTime": "{name}, {time}",
+  "@rulesNameAndTime": {
+    "description": "Edit rules list: school days or a routine name, then its time range from rulesTimeRange.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesNoSchoolDays": "No school days chosen",
+  "@rulesNoSchoolDays": {
+    "description": "Edit rules list: school hours are on but no weekday is selected, so they never apply."
+  },
+  "rulesCategoriesBlocked": "{count, plural, =0{No categories blocked} =1{1 category blocked} other{{count} categories blocked}}",
+  "@rulesCategoriesBlocked": {
+    "description": "Edit rules list: how many website categories the web filter blocks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesSafeSearchOn": "SafeSearch on",
+  "@rulesSafeSearchOn": {
+    "description": "Edit rules list: SafeSearch is enforced."
+  },
+  "rulesSafeSearchOff": "SafeSearch off",
+  "@rulesSafeSearchOff": {
+    "description": "Edit rules list: SafeSearch is not enforced."
+  },
+  "rulesAppsBlocked": "{count, plural, =1{1 app blocked} other{{count} apps blocked}}",
+  "@rulesAppsBlocked": {
+    "description": "Edit rules list: how many apps are blocked. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsLimited": "{count, plural, =1{1 app with a time limit} other{{count} apps with a time limit}}",
+  "@rulesAppsLimited": {
+    "description": "Edit rules list: how many apps have their own time limit. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{1 app always allowed} other{{count} apps always allowed}}",
+  "@rulesAppsAlwaysAllowed": {
+    "description": "Edit rules list: how many apps stay open at bedtime and in school hours. Shown only when above zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesAppsNone": "No apps blocked or limited",
+  "@rulesAppsNone": {
+    "description": "Edit rules list: no app is blocked, limited or always allowed."
+  },
+  "rulesRoutinesNone": "No routines yet",
+  "@rulesRoutinesNone": {
+    "description": "Edit rules list: the child has no routines."
+  },
+  "rulesRoutinesMore": "{count, plural, =1{1 more} other{{count} more}}",
+  "@rulesRoutinesMore": {
+    "description": "Edit rules list: routines beyond the two named above.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

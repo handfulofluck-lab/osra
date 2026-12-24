@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +28,7 @@ import 'package:familyshield_parent/providers/locale_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 import 'package:familyshield_parent/features/family/family_screen.dart';
 
 void main() {
@@ -179,7 +181,9 @@ void main() {
 
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
-      expect(find.text('وقت الشاشة'), findsWidgets);
+      expect(find.text('الحد اليومي'), findsOneWidget);
+      expectRtlAndNoOverflow(tester);
+      await openRule(tester, RulesSection.limits);
       expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });

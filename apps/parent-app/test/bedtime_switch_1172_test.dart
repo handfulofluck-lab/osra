@@ -1,3 +1,4 @@
+import 'package:familyshield_parent/features/rules/rules_overview_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,6 +16,7 @@ import 'package:familyshield_parent/providers/clock_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+import 'rules_sections.dart';
 
 /// #1172: Bedtime and School hours have off switches, a new child starts with both off, and turning one on
 /// saves only that. UI/UX Bureau (8 Dec): a new child keeps Mon–Fri as its school days, so the limits editor
@@ -67,12 +69,12 @@ void main() {
 
     final sw = find.byKey(const ValueKey('bedtimeEnabledSwitch'));
     expect(sw, findsOneWidget);
-    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(tester.widget<Switch>(sw).value, isFalse);
     expect(find.textContaining('21:00'), findsNothing);
 
     await tester.tap(sw);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(tester.widget<Switch>(sw).value, isTrue);
     expect(find.textContaining('21:00'), findsOneWidget);
 
     await tester.tap(find.text('Save').first);
@@ -87,7 +89,7 @@ void main() {
   testWidgets('B3 an existing child with Bedtime on keeps its times visible', (tester) async {
     await pump(tester, bedtimeOn: true);
 
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isTrue);
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isTrue);
     expect(find.textContaining('21:00'), findsOneWidget);
   });
 
@@ -149,6 +151,7 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     // Monday 8 Dec 2025.
     await pumpNewChild(tester, DateTime(2025, 12, 8, 9));
+    await openRule(tester, RulesSection.limits);
 
     expect(
       find.text(l10n.screenTimeTodayBadge(l10n.weekdayMon, l10n.screenTimeLimitDaily, formatLimitDuration(l10n, 180))),
@@ -162,8 +165,10 @@ void main() {
     final chips = tester.widgetList<FilterChip>(find.byType(FilterChip)).toList();
     expect([for (var i = 0; i < 7; i++) chips[i].selected], [true, true, true, true, true, false, false]);
 
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isFalse);
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('schoolHoursEnabledSwitch'))).value, isFalse);
+    await backToRules(tester);
+
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isFalse);
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('schoolHoursEnabledSwitch'))).value, isFalse);
     // Neither routine's times are offered while it is off.
     expect(find.textContaining('21:00'), findsNothing);
     expect(find.textContaining('08:00'), findsNothing);
@@ -172,6 +177,7 @@ void main() {
   testWidgets('S3 a new child on a Saturday: the Weekend limit is today\'s', (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
     await pumpNewChild(tester, DateTime(2025, 12, 6, 9));
+    await openRule(tester, RulesSection.limits);
     expect(
       find.text(l10n.screenTimeTodayBadge(l10n.weekdaySat, l10n.screenTimeLimitWeekend, formatLimitDuration(l10n, 300))),
       findsOneWidget,
@@ -184,11 +190,11 @@ void main() {
     final sw = find.byKey(const ValueKey('schoolHoursEnabledSwitch'));
     await tester.tap(sw);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(tester.widget<Switch>(sw).value, isTrue);
     expect(find.textContaining('08:00'), findsOneWidget);
     expect(find.textContaining('15:00'), findsOneWidget);
     // Bedtime is left as it was.
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isFalse);
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('bedtimeEnabledSwitch'))).value, isFalse);
 
     await tester.tap(find.text('Save').first);
     await tester.pumpAndSettle();
@@ -201,6 +207,7 @@ void main() {
 
   testWidgets('S5 editing a limit keeps both switches off in the draft', (tester) async {
     final api = await pumpNewChild(tester, DateTime(2025, 12, 8, 9));
+    await openRule(tester, RulesSection.limits);
     tester.widget<Slider>(find.byType(Slider).first).onChanged!(120);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save').first);

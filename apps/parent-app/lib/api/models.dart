@@ -692,6 +692,30 @@ class ScreenTimeRule {
     );
   }
 
+  /// A copy with only the fields given changed.
+  ScreenTimeRule copyWith({
+    int? dailyLimitMinutes,
+    int? weekendLimitMinutes,
+    String? bedtimeStart,
+    String? bedtimeEnd,
+    bool? bedtimeEnabled,
+    bool? schoolHoursEnabled,
+    String? schoolStart,
+    String? schoolEnd,
+    List<int>? schoolDays,
+  }) =>
+      ScreenTimeRule(
+        dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,
+        weekendLimitMinutes: weekendLimitMinutes ?? this.weekendLimitMinutes,
+        bedtimeStart: bedtimeStart ?? this.bedtimeStart,
+        bedtimeEnd: bedtimeEnd ?? this.bedtimeEnd,
+        bedtimeEnabled: bedtimeEnabled ?? this.bedtimeEnabled,
+        schoolHoursEnabled: schoolHoursEnabled ?? this.schoolHoursEnabled,
+        schoolStart: schoolStart ?? this.schoolStart,
+        schoolEnd: schoolEnd ?? this.schoolEnd,
+        schoolDays: schoolDays ?? this.schoolDays,
+      );
+
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyLimitMinutes,
         'weekendLimitMinutes': weekendLimitMinutes,

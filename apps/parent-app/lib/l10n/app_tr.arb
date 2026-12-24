@@ -1888,5 +1888,18 @@
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
   "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
   "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
-  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor.",
+  "rulesDaysValue": "{days}: {value}",
+  "rulesTimeRange": "{start} – {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Okul günü seçilmedi",
+  "rulesCategoriesBlocked": "{count, plural, =0{Engellenen kategori yok} other{{count} kategori engellendi}}",
+  "rulesSafeSearchOn": "Güvenli Arama açık",
+  "rulesSafeSearchOff": "Güvenli Arama kapalı",
+  "rulesAppsBlocked": "{count, plural, other{{count} uygulama engellendi}}",
+  "rulesAppsLimited": "{count, plural, other{{count} uygulamada süre sınırı var}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, other{{count} uygulama her zaman izinli}}",
+  "rulesAppsNone": "Engellenen veya sınırlanan uygulama yok",
+  "rulesRoutinesNone": "Henüz rutin yok",
+  "rulesRoutinesMore": "{count, plural, other{{count} tane daha}}"
 }

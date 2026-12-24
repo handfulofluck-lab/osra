@@ -1839,5 +1839,18 @@
   "setupMonitoringInAppSearchLoading": "Memeriksa pengaturan saat ini…",
   "setupMonitoringInAppSearchLoadFailed": "Tidak dapat memuat pengaturan pencarian saat ini.",
   "childNotAvailableYet": "OSRA belum tersedia untuk anak ini.",
-  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini."
+  "childNoLongerAvailable": "OSRA tidak lagi tersedia untuk anak ini.",
+  "rulesDaysValue": "{days}: {value}",
+  "rulesTimeRange": "{start} sampai {end}",
+  "rulesNameAndTime": "{name}, {time}",
+  "rulesNoSchoolDays": "Belum ada hari sekolah dipilih",
+  "rulesCategoriesBlocked": "{count, plural, =0{Tidak ada kategori diblokir} other{{count} kategori diblokir}}",
+  "rulesSafeSearchOn": "SafeSearch aktif",
+  "rulesSafeSearchOff": "SafeSearch nonaktif",
+  "rulesAppsBlocked": "{count, plural, other{{count} aplikasi diblokir}}",
+  "rulesAppsLimited": "{count, plural, other{{count} aplikasi dengan batas waktu}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, other{{count} aplikasi selalu diizinkan}}",
+  "rulesAppsNone": "Tidak ada aplikasi yang diblokir atau dibatasi",
+  "rulesRoutinesNone": "Belum ada rutinitas",
+  "rulesRoutinesMore": "{count, plural, other{{count} lainnya}}"
 }

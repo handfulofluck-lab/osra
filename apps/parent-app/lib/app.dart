@@ -29,6 +29,7 @@ import 'features/pairing/pair_qr_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
+import 'features/rules/rules_overview_list.dart' show RulesSection;
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
 import 'features/rules/screen_time_screen.dart';
@@ -142,10 +143,7 @@ final List<RouteBase> appRoutes = [
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
       childId: s.pathParameters['id']!,
-      initialTab: switch (s.uri.queryParameters['tab']) {
-        'apps' => 2,
-        _ => 0,
-      },
+      initialSection: s.uri.queryParameters['tab'] == 'apps' ? RulesSection.apps : null,
     ),
   ),
   GoRoute(

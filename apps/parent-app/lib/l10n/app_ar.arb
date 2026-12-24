@@ -2449,5 +2449,18 @@
   "setupMonitoringInAppSearchLoading": "جارٍ التحقق من الإعداد الحالي…",
   "setupMonitoringInAppSearchLoadFailed": "تعذّر تحميل إعداد البحث الحالي.",
   "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
-  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل."
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
+  "rulesDaysValue": "{days}: {value}",
+  "rulesTimeRange": "من {start} إلى {end}",
+  "rulesNameAndTime": "{name}، {time}",
+  "rulesNoSchoolDays": "لم يتم اختيار أيام دراسية",
+  "rulesCategoriesBlocked": "{count, plural, =0{لا فئات محظورة} =1{فئة واحدة محظورة} =2{فئتان محظورتان} few{{count} فئات محظورة} many{{count} فئة محظورة} other{{count} فئة محظورة}}",
+  "rulesSafeSearchOn": "البحث الآمن مفعّل",
+  "rulesSafeSearchOff": "البحث الآمن غير مفعّل",
+  "rulesAppsBlocked": "{count, plural, =1{تطبيق واحد محظور} =2{تطبيقان محظوران} few{{count} تطبيقات محظورة} many{{count} تطبيقًا محظورًا} other{{count} تطبيق محظور}}",
+  "rulesAppsLimited": "{count, plural, =1{تطبيق واحد بحد زمني} =2{تطبيقان بحد زمني} few{{count} تطبيقات بحد زمني} many{{count} تطبيقًا بحد زمني} other{{count} تطبيق بحد زمني}}",
+  "rulesAppsAlwaysAllowed": "{count, plural, =1{تطبيق واحد مسموح دائمًا} =2{تطبيقان مسموحان دائمًا} few{{count} تطبيقات مسموحة دائمًا} many{{count} تطبيقًا مسموحًا دائمًا} other{{count} تطبيق مسموح دائمًا}}",
+  "rulesAppsNone": "لا تطبيقات محظورة أو محددة الوقت",
+  "rulesRoutinesNone": "لا روتين بعد",
+  "rulesRoutinesMore": "{count, plural, =1{وروتين آخر} =2{وروتينان آخران} few{و{count} أخرى} many{و{count} أخرى} other{و{count} أخرى}}"
 }
