@@ -22,6 +22,9 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.RingActivity
+import com.familyshield.agent.commands.RingPolicy
+import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.LockState
@@ -29,9 +32,6 @@ import com.familyshield.agent.enforcement.VisibleWindow
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.location.LocationOffBlockActivity
 import com.familyshield.agent.network.dto.AlertDto
-import com.familyshield.agent.ring.RingActivity
-import com.familyshield.agent.ring.RingPolicy
-import com.familyshield.agent.ring.Ringer
 import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.PairingActivity
