@@ -18,6 +18,8 @@ public struct PairingView: View {
     @State private var errorMessage: String?
     @State private var pairing = false
     @State private var identity: AgentIdentity?
+    /// A store build has its own server, so a parent never needs this; a test build has to be told one.
+    @State private var showServer: Bool
     /// Called after a successful save so the host app can refresh its root state.
     var onPaired: (AgentIdentity) -> Void = { _ in }
 
@@ -26,66 +28,67 @@ public struct PairingView: View {
         // Pre-fill with the previously used server (if any) so re-pairing is fast; a store build shows its own.
         self.builtInServer = builtInServer
         _serverInput = State(initialValue: PairingServerField.field(builtIn: builtInServer, previous: defaultServer).value)
+        _showServer = State(initialValue: builtInServer == nil)
         self.onPaired = onPaired
     }
 
     public var body: some View {
-        Form {
-            Section(header: Text(L10n.tr("pair_section_title"))) {
-                TextField(L10n.tr("pair_server_field"), text: $serverInput)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                    .disabled(builtInServer != nil)
-                    .accessibilityIdentifier(A11yID.pairServer)
-                // Placeholder follows the layout direction (right in Arabic); typed digits stay
-                // visibly LTR ASCII inside the UIKit field.
-                ZStack(alignment: .leading) {
-                    if code.isEmpty {
-                        Text(L10n.tr("pair_code_field"))
-                            .foregroundStyle(.secondary)
-                            .allowsHitTesting(false)
+        SetupPage(stage: .childPhone, title: L10n.tr("setup_connect_title")) {
+            // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
+            Text(pairing ? L10n.tr("pair_waiting") : L10n.tr("pair_hint"))
+                .foregroundStyle(.secondary)
+            // Placeholder follows the layout direction (right in Arabic); typed digits stay
+            // visibly LTR ASCII inside the UIKit field.
+            ZStack(alignment: .leading) {
+                if code.isEmpty {
+                    Text(L10n.tr("pair_code_field"))
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
+                PairingCodeField(
+                    text: code,
+                    onAccept: { value in
+                        code = value
+                        errorMessage = nil
+                    },
+                    onReject: {
+                        errorMessage = PairingClient.message(for: PairingError.invalidCode)
                     }
-                    PairingCodeField(
-                        text: code,
-                        onAccept: { value in
-                            code = value
-                            errorMessage = nil
-                        },
-                        onReject: {
-                            errorMessage = PairingClient.message(for: PairingError.invalidCode)
-                        }
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                TextField(L10n.tr("pair_name_field"), text: $deviceName)
-                    .textInputAutocapitalization(.words)
-                    .accessibilityIdentifier(A11yID.pairName)
+                )
+                .fixedSize(horizontal: false, vertical: true)
             }
-
+            .setupField()
             if let errorMessage {
-                Section {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                        .font(.footnote)
-                        .accessibilityIdentifier(A11yID.pairError)
-                }
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier(A11yID.pairError)
             }
-
-            Section {
-                Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("pair_button")) {
-                    Task { await pair() }
-                }
-                .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
-                .accessibilityIdentifier(A11yID.pairButton)
-            } footer: {
-                // Plan 2.7: after the claim, nothing is paired until the parent taps Allow on their phone.
-                Text(pairing
-                    ? L10n.tr("pair_waiting")
-                    : L10n.tr("pair_hint"))
+            TextField(L10n.tr("pair_name_field"), text: $deviceName)
+                .textInputAutocapitalization(.words)
+                .accessibilityIdentifier(A11yID.pairName)
+                .setupField()
+            DisclosureGroup(L10n.tr("status_technical_details"), isExpanded: $showServer) {
+                serverField
             }
+            .accessibilityIdentifier(A11yID.pairTechnicalDetails)
+        } actions: {
+            Button(pairing ? L10n.tr("pair_button_busy") : L10n.tr("setup_connect_button")) {
+                Task { await pair() }
+            }
+            .buttonStyle(SetupPrimaryButtonStyle())
+            .disabled(pairing || !PairingCodeInput.isValidForSubmit(code))
+            .accessibilityIdentifier(A11yID.pairButton)
         }
-        .navigationTitle(L10n.tr("pair_title"))
+    }
+
+    private var serverField: some View {
+        TextField(L10n.tr("pair_server_field"), text: $serverInput)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
+            .disabled(builtInServer != nil)
+            .accessibilityIdentifier(A11yID.pairServer)
+            .setupField()
     }
 
     /// Validates input, claims the code, persists the identity and reports success.
@@ -126,6 +129,8 @@ public struct AgentRootView: View {
     @State private var showRepair = false
     @State private var pinConfigured = ParentPinStore.isConfigured
     @State private var askingRepairPin = false
+    /// Between pairing and the last setup page: the permissions are asked one at a time.
+    @State private var settingUp = false
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
@@ -156,6 +161,11 @@ public struct AgentRootView: View {
                     if identity != nil, !showRepair, !pinConfigured {
                         // ADR-0037: a parent PIN is set right after pairing, and once on a phone paired before this build.
                         PinSetupView { pinConfigured = true }
+                    } else if identity != nil, !showRepair, settingUp {
+                        SetupStepsView(state: setupState, copy: setupCopy, onAction: allow) {
+                            SetupProgress.finish()
+                            settingUp = false
+                        }
                     } else if let identity, !showRepair {
                         Form {
                             Section(header: Text(L10n.tr("pair_section_title"))) {
@@ -282,6 +292,8 @@ public struct AgentRootView: View {
                             onPaired: { newIdentity in
                                 identity = newIdentity
                                 showRepair = false
+                                SetupProgress.begin(deviceId: newIdentity.deviceId)
+                                settingUp = true
                                 pinConfigured = ParentPinStore.isConfigured
                                 Task {
                                     // Ask for notification authorization at pairing. Without this, a background
@@ -303,6 +315,7 @@ public struct AgentRootView: View {
         .onAppear {
             identity = AgentIdentityStore.load()
             pinConfigured = ParentPinStore.isConfigured
+            settingUp = SetupProgress.isPending(deviceId: identity?.deviceId)
             locationGrant = LocationController.shared.grant
             locationAction = LocationController.shared.permissionAction
             #if canImport(UIKit)
@@ -368,6 +381,62 @@ public struct AgentRootView: View {
         identity = nil
         syncFailed = false
         pinConfigured = ParentPinStore.isConfigured
+        SetupProgress.finish()
+        settingUp = false
+    }
+
+    private var setupState: SetupState {
+        var screenTimeOn = false
+        #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+        screenTimeOn = screenTime.status == .approved
+        #endif
+        return SetupState(screenTimeOn: screenTimeOn,
+                          locationAlways: locationAction == .hidden,
+                          ringingOn: alarmPermission.available ? alarmPermission.status == .approved : nil)
+    }
+
+    /// The words are those of the status page, so each permission is explained in one way only.
+    private func setupCopy(_ step: SetupStep) -> SetupStepCopy {
+        switch step {
+        case .screenTime:
+            var row = ScreenTimeRow.of(.notDetermined)
+            var error: String?
+            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+            row = screenTime.row
+            error = screenTime.errorMessage
+            #endif
+            return SetupStepCopy(title: ScreenTimeRow.buttonTitle, body: row.footer,
+                                 button: ScreenTimeRow.buttonTitle, error: error)
+        case .location:
+            return SetupStepCopy(title: L10n.tr("location_allow"), body: L10n.tr("location_footer"),
+                                 button: locationAction.buttonTitle ?? L10n.tr("location_allow"))
+        case .ringing:
+            let row = alarmPermission.row
+            return SetupStepCopy(title: L10n.tr("alarm_setup_button"), body: row?.body ?? L10n.tr("alarm_setup_body"),
+                                 button: row?.buttonTitle ?? L10n.tr("alarm_setup_button"))
+        }
+    }
+
+    private func allow(_ step: SetupStep) {
+        switch step {
+        case .screenTime:
+            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+            Task {
+                // Approved: fetch and apply the parent's rules now, not at the next open.
+                if await screenTime.request() { _ = await RuleSyncer.syncNow() }
+                await LocationController.shared.reportGrant()
+            }
+            #endif
+        case .location:
+            LocationController.shared.requestPermission()
+            locationAction = LocationController.shared.permissionAction
+        case .ringing:
+            if alarmPermission.row?.action == .openSettings {
+                Self.openSettings()
+            } else {
+                Task { await alarmPermission.request() }
+            }
+        }
     }
 
     private func stale(_ state: SyncStatus.State) -> Bool {

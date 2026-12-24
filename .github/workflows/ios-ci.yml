@@ -695,7 +695,7 @@ jobs:
     needs: test-ios
     if: inputs.ring_screenshots
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -734,6 +734,22 @@ jobs:
                 -only-testing:OSRAAgentHostedTests/RingScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
+      - name: Capture the setup pages in all seven languages
+        working-directory: apps/child-ios
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")))')"
+          for LANGUAGE in en ar tr id ms fr ur; do
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_DIR="$RUNNER_TEMP/ring-screenshots" \
+            TEST_RUNNER_OSRA_SETUP_SCREENSHOT_LANGUAGE="$LANGUAGE" \
+              xcodebuild test \
+                -project OSRAAgent.xcodeproj \
+                -scheme OSRAAgent \
+                -destination "id=$DEVICE_ID" \
+                -derivedDataPath .build/ringScreenshotData \
+                -testLanguage "$LANGUAGE" \
+                -only-testing:OSRAAgentHostedTests/SetupScreenshotsTests
+          done
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'setup-*.png' | wc -l)" -eq 84
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

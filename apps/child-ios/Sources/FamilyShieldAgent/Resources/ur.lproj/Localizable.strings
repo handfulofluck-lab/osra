@@ -116,3 +116,15 @@
 "ring_pin_title" = "والدین کا PIN";
 "ring_notification_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
 "ring_notification_body" = "OSRA Kids کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "مرحلہ %1$@ از %2$@: %3$@";
+"setup_stage_child_phone" = "بچے کا فون";
+"setup_stage_finish" = "اختتام";
+"setup_connect_title" = "اپنے والدین سے منسلک ہوں";
+"setup_connect_button" = "منسلک کریں";
+"setup_skip" = "ابھی چھوڑ دیں";
+"setup_ringing" = "گھنٹی";
+"setup_done_title" = "یہ ڈیوائس محفوظ ہے";
+"setup_done_missing" = "کچھ اجازتیں ابھی بند ہیں";
+"setup_finish" = "ہو گیا";

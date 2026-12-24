@@ -117,3 +117,15 @@
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
 "ring_dismiss" = "فتح تطبيق أسرة للأطفال";
 "ring_alert_ok" = "حسنًا";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "المرحلة %1$@ من %2$@: %3$@";
+"setup_stage_child_phone" = "هاتف الطفل";
+"setup_stage_finish" = "الإنهاء";
+"setup_connect_title" = "الربط بهاتف أهلك";
+"setup_connect_button" = "ربط";
+"setup_skip" = "التخطي الآن";
+"setup_ringing" = "الرنين";
+"setup_done_title" = "هذا الجهاز محمي الآن";
+"setup_done_missing" = "ما زالت بعض الأذونات متوقفة";
+"setup_finish" = "تم";

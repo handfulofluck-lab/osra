@@ -106,3 +106,15 @@
 "ring_pin_title" = "Code parental";
 "ring_notification_title" = "Votre parent fait sonner ce téléphone";
 "ring_notification_body" = "Ouvrez OSRA Kids pour que votre parent puisse saisir le code parental.";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Étape %1$@ sur %2$@ : %3$@";
+"setup_stage_child_phone" = "Téléphone de l’enfant";
+"setup_stage_finish" = "Fin";
+"setup_connect_title" = "Connectez-vous à votre parent";
+"setup_connect_button" = "Connecter";
+"setup_skip" = "Ignorer pour l’instant";
+"setup_ringing" = "Sonnerie";
+"setup_done_title" = "Cet appareil est protégé";
+"setup_done_missing" = "Certaines autorisations manquent encore";
+"setup_finish" = "Terminé";
