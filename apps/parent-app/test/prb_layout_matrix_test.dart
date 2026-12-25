@@ -372,7 +372,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -479,7 +479,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: 'Alex',
-          birthYear: 2013,
           screenTimeTodayMinutes: 45,
         );
         await pumpMatrix(
@@ -1091,7 +1090,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -1195,7 +1194,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('iPhone 18'), findsOneWidget);
 
-        // Switch to Alerts tab and verify AlertTile allows maxLines == 2.
+        // Switch to Alerts tab: the title of an ordinary alert wraps and is never cut.
+        // Mutant: `maxLines: 2` for every title again fails here.
         final alertsTabFinder = find.text(l10n.tabAlerts);
         await tester.ensureVisible(alertsTabFinder);
         await tester.pumpAndSettle();
@@ -1208,7 +1208,7 @@ void main() {
           find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
         );
         final titleText = listTile.title! as Text;
-        expect(titleText.maxLines, 2);
+        expect(titleText.maxLines, isNull);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
       });
@@ -1258,7 +1258,7 @@ void main() {
             familyMe: {
               'parent': {'id': 'p-1', 'email': 'parent@example.com', 'role': 'owner', 'mfaEnabled': false},
               'children': [
-                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
               ],
               'devices': [
                 {
@@ -1321,7 +1321,7 @@ void main() {
             'id': 'child-${i + 1}',
             'familyId': 'fam-1',
             'displayName': i == 0 ? longName : 'Nadia $i',
-            'birthYear': 2013,
+            'birthDate': '2013-06-15',
             'screenTimeTodayMinutes': 45,
           },
       ];
@@ -1615,7 +1615,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: matrix.locale.languageCode == 'ar' ? 'ليلى' : 'Layla',
-          birthYear: 2014,
           screenTimeTodayMinutes: 30,
         );
         final device = Device(
