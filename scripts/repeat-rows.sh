@@ -46,6 +46,7 @@ case "${1:-fix}" in
   near*) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=60 ;;
   call*) rows=$E#aRunningCallBehindThePanelKeepsLockAway,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=60 ;;
   noanswer*) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=6 ;;
+  pair*) rows=$E#aRunningCallBehindThePanelKeepsLockAway,$E#aSilentDialerBehindThePanelKeepsLockAway; max=15 ;;
   nocall) rows=$E#aRunningCallBehindThePanelKeepsLockAway; max=6 ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
   old*|new*) rows=$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=200 ;;

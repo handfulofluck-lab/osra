@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [near1, near2, noanswer1, noanswer2]
+        code: [pair1, pair2, pair3, pair4, noanswer1, nocall]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
