@@ -394,6 +394,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // A new pairing starts protected: the end belonged to the old one.
+            it.remove(KEY_PROTECTION_END)
             // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
@@ -472,6 +474,8 @@ class AgentSettings @Inject constructor(
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
             // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
             it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
+            // A new pairing starts protected: the end belonged to the old one.
+            it.remove(KEY_PROTECTION_END)
             // #1729: sealed usage batches and sub-minute remainders belong to the enrolment.
             it.remove(KEY_PENDING_USAGE_BATCH)
             it.remove(KEY_USAGE_REMAINDER_MS)
@@ -849,6 +853,21 @@ class AgentSettings @Inject constructor(
     /** Synchronous cold-start read of the consent-pause flag (once per process). */
     fun consentPausedSync(): Boolean = runBlocking { read(KEY_CONSENT_PAUSED) } == "1"
 
+    /** How protection ended, or null while it runs or is only paused. Read once per process by [ConsentState]. */
+    fun protectionEndSync(): String? = runBlocking { read(KEY_PROTECTION_END) }
+
+    /** Stores the end together with the pause, so a restart can never find one without the other. */
+    suspend fun saveProtectionEnd(kind: String) {
+        store.edit {
+            it[KEY_PROTECTION_END] = kind
+            it[KEY_CONSENT_PAUSED] = "1"
+        }
+    }
+
+    suspend fun clearProtectionEnd() {
+        store.edit { it.remove(KEY_PROTECTION_END) }
+    }
+
     /**
      * #1289: true when device admin was granted by the setup flow of *this* install and pairing has not
      * completed yet. `WipeDetector` reads it so a first install at the pairing screen is not mistaken for a
@@ -976,6 +995,7 @@ class AgentSettings @Inject constructor(
         // #1729: persisted outgoing sealed telemetry batch replayed verbatim until 2xx.
         private val KEY_PENDING_USAGE_BATCH = stringPreferencesKey("pending_usage_batch")
         private val KEY_CONSENT_PAUSED = stringPreferencesKey("consent_paused")
+        private val KEY_PROTECTION_END = stringPreferencesKey("protection_end")
         // Issue #257 review: observed-withdrawal counter and the re-grant time, so the comms
         // watermark restart does not depend on a harvest happening to run at the right moment.
         private val KEY_CONSENT_PAUSE_EPOCH = stringPreferencesKey("consent_pause_epoch")
