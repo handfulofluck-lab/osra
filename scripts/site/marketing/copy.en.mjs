@@ -7,17 +7,17 @@ export default {
   dir: "ltr",
   root: "/",
   other: { href: "/ar/", label: "العربية", lang: "ar" },
-  beta: "mailto:support@osratech.com?subject=OSRA%20December%20beta",
+  beta: "mailto:support@osratech.com?subject=OSRA%20beta",
   nav: { features: "Features", how: "How it works", guide: "Guide", download: "Download", join: "Join the beta", skip: "Skip to content", site: "Site" },
 
   title: "OSRA: family safety in Arabic and English",
   description: "Screen time, app limits, a web filter, location and chat safety alerts for your child, in Arabic and English. Visible to your child, stored in the EU, no ads.",
 
   hero: {
-    kicker: "Closed beta · December 2026",
+    kicker: "Closed beta · Coming soon",
     h1: "Safer screens. Calmer homes.",
     lede: "OSRA brings screen time, app limits, a web filter, location and chat safety alerts together in one family app, in Arabic and English. It never hides from your child, and your family's data is stored in the EU.",
-    primary: "Join the December beta",
+    primary: "Join the beta",
     secondary: "See how it works",
     fine: "Android, iPhone and Windows in the closed beta. Mac in 2027.",
     mockLabel: "The OSRA parent app: each child on one card, with their phone's status, battery, internet switch, location and screen time today.",
@@ -48,7 +48,7 @@ export default {
     items: [
       { icon: "clock", title: "Screen time", text: "Daily and weekend limits, bedtime and school hours, and routines that allow or block apps at set times." },
       { icon: "apps", title: "App limits", text: "Block an app or give it its own daily limit. Your child can ask for access from the block screen." },
-      { icon: "globe", title: "Web filter", text: "Block site categories and single sites, with SafeSearch and YouTube Restricted Mode. It runs on your child's phone." },
+      { icon: "globe", title: "Web filter", text: "Block site categories and single sites, with SafeSearch and YouTube Restricted Mode. It runs on your child's phone. On an iPhone, only single sites can be blocked for now." },
       { icon: "bolt", title: "Act right now", text: "Pause the internet or the phone, lock it, make it ring, or give bonus time, and see when the phone confirms it." },
       { icon: "pin", title: "Location and places", text: "See your child's phone on a map, ask for a fresh location, and get an alert when they arrive at or leave a place you saved." },
       { icon: "chat", title: "Chat safety alerts", text: "In the chat apps you choose, OSRA checks the text on screen for signs of self-harm, bullying or grooming, and alerts you.", note: "Checks use English phrases today. Arabic detection is in development." },
@@ -88,9 +88,9 @@ export default {
     h2: "Rules for every screen at home",
     lede: "Your child's phone, tablet and computer, managed from one parent app. What OSRA can do differs by device. At launch, one family plan is planned to cover them all.",
     items: [
-      { icon: "android", title: "Android", status: "In beta December", cls: "", lines: ["Parent app and OSRA Kids on Google Play", "Android 8.0 or later"] },
-      { icon: "phone", title: "iPhone and iPad", status: "In beta December", cls: "", lines: ["Parent app and OSRA Kids on the App Store", "Built on Apple's Screen Time"] },
-      { icon: "windows", title: "Windows", status: "In beta December", cls: "", lines: ["OSRA Kids for your child's PC", "Download from osratech.com"] },
+      { icon: "android", title: "Android", status: "Coming soon", cls: "", lines: ["Parent app and OSRA Kids on Google Play", "Android 8.0 or later"] },
+      { icon: "phone", title: "iPhone and iPad", status: "Coming soon", cls: "", lines: ["Parent app and OSRA Kids on the App Store", "Built on Apple's Screen Time"] },
+      { icon: "windows", title: "Windows", status: "Coming soon", cls: "", lines: ["OSRA Kids for your child's PC", "Download from osratech.com"] },
       { icon: "laptop", title: "Mac", status: "2027", cls: "later", lines: ["OSRA Kids for your child's Mac", "Download from osratech.com"] },
     ],
     link: "See all downloads",
@@ -111,7 +111,7 @@ export default {
   faq: {
     h2: "Questions parents ask",
     items: [
-      { q: "When can I get OSRA?", a: "A closed beta starts in December 2026 on Android, iPhone and Windows. Email us to join it. Public release follows, and Mac comes in 2027." },
+      { q: "When can I get OSRA?", a: "A closed beta is coming soon on Android, iPhone and Windows. Email us to join it. Public release follows, and Mac comes in 2027." },
       { q: "How much does it cost?", a: "Plans are announced at launch. You buy inside the app, through Google Play or the App Store, and one family plan is planned to cover your family on Android, iPhone, Windows and, when it arrives, Mac." },
       { q: "Will my child know OSRA is installed?", a: "Yes. OSRA shows its icon and a notification on your child's phone at all times. It is made for parents and legal guardians supervising their own children, and must not be installed on anyone else's phone." },
       { q: "Does OSRA read my child's messages?", a: "Only on-screen text in the chat apps you choose is checked for warning signs. Phone numbers and email addresses are masked on the phone before sending, and only flagged excerpts are kept, encrypted. The Google Play version does not read SMS, call logs or notifications." },
@@ -120,7 +120,7 @@ export default {
     ],
   },
 
-  closing: { h2: "Be first to try OSRA", lede: "Join the closed beta in December. Tell us which phones your family uses, and we will send you an invitation.", primary: "Join the December beta", secondary: "Read the guide" },
+  closing: { h2: "Be first to try OSRA", lede: "Join the closed beta. Tell us which phones your family uses, and we will send you an invitation.", primary: "Join the beta", secondary: "Read the guide" },
 
   foot: {
     tagline: "Family safety in Arabic and English.",
@@ -136,7 +136,7 @@ export default {
   download: {
     title: "Download OSRA",
     description: "Get the OSRA parent app and OSRA Kids for Android, iPhone, Windows and Mac.",
-    kicker: "Closed beta · December 2026",
+    kicker: "Closed beta · Coming soon",
     h1: "Download OSRA",
     lede: "Two apps work together: OSRA on your phone, and OSRA Kids on each device your child uses. You pay inside the app, and at launch one family plan is planned to cover every device.",
     soon: "Coming with the beta",
@@ -144,14 +144,14 @@ export default {
     kids: { title: "OSRA Kids", sub: "For each phone or tablet your child uses", text: "Applies your rules on the device, always visibly." },
     play: "Google Play", appstore: "App Store", getOn: "Get it on", downloadOn: "Download on the",
     computers: { h2: "Computers", lede: "OSRA Kids for your child's computer, downloaded from this site." },
-    windows: { title: "OSRA Kids for Windows", status: "In beta December", text: "Your rules on your child's PC." },
+    windows: { title: "OSRA Kids for Windows", status: "Coming soon", text: "Your rules on your child's PC." },
     mac: { title: "OSRA Kids for Mac", status: "2027", text: "OSRA Kids on your child's Mac, when it arrives." },
     full: {
       h2: "OSRA Kids Full for Android",
       status: "With the first release",
       text: "Google Play does not let any store app read SMS, the call log or other apps' notifications. OSRA Kids Full is the same child app with these extra protections, for parents who choose them. It will only ever come from osratech.com, with a step-by-step video and pictures for installing it, and its own privacy notice that says what it collects.",
     },
-    beta: { h2: "Want to be first?", lede: "Email us to join the December beta. Tell us which phones and computers your family uses.", button: "Join the December beta" },
+    beta: { h2: "Want to be first?", lede: "Email us to join the beta. Tell us which phones and computers your family uses.", button: "Join the beta" },
     safe: { h2: "Only download OSRA from here", text: "Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you." },
   },
 
@@ -173,7 +173,7 @@ export default {
     description: "How to set up OSRA: install the apps, pair your child's devices, set rules, and use location, alerts and SOS.",
     kicker: "Guide",
     h1: "The OSRA guide",
-    lede: "Everything you need to set up OSRA and use it every day. Written for the December beta; some screens may still change a little.",
+    lede: "Everything you need to set up OSRA and use it every day. Written for the beta; some screens may still change a little.",
     contents: "Contents",
   },
 };
