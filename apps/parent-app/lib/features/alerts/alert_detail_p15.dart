@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -21,6 +24,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import 'alert_acknowledge_button.dart';
 import 'alert_review.dart';
+import 'seen_lines.dart';
 import 'alert_detail_screen.dart'
     show
         PreviewRetryCard,
@@ -77,6 +81,17 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ref.read(alertsSeenProvider.notifier).markAlertOpened(widget.alert);
       }
     });
+  }
+
+  /// ADR-0088 (#1139): the ten-minute summary skips these lines for this parent. It is not a review, and nothing is
+  /// shown or tried again when it fails: then the summary simply comes.
+  Future<void> _reportSeen(String alertId, List<String> eventIds) async {
+    try {
+      await ref.read(apiClientProvider).raw.post(
+        '/v1/alerts/${Uri.encodeComponent(alertId)}/seen-lines',
+        data: {'eventIds': eventIds},
+      );
+    } catch (_) {}
   }
 
   List<String> _concernTypesOf(Alert a) {
@@ -240,7 +255,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         alertReviewProvider(alert.id).select((review) => review.outcome != null));
     final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
 
-    return ListView(
+    return SeenLinesScope(
+      key: ValueKey('p15SeenLines-${alert.id}'),
+      onSeen: (ids) => unawaited(_reportSeen(alert.id, ids)),
+      child: ListView(
       key: const ValueKey('p15AlertDetailScroll'),
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
@@ -363,7 +381,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                     child: eventsAsync.isLoading && !eventsAsync.hasValue
                         ? const Center(child: CircularProgressIndicator())
                         : exactEvent != null
-                        ? SocialContextThread(
+                        ? SeenLine(
+                          eventId: exactEvent.id,
+                          child: SocialContextThread(
                           flaggedText: exactEvent.preview,
                           severity: exactEvent.severity,
                           flaggedDirection: exactEvent.flaggedDirection,
@@ -374,6 +394,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                           // too left every closed-chat alert without its context.
                           before: exactEvent.contextBefore.take(3).toList(),
                           after: exactEvent.contextAfter.take(3).toList(),
+                        ),
                         )
                         : eventsProvider != null &&
                           availability == SocialPreviewAvailability.transientError
@@ -451,7 +472,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                   ),
                                 ),
                               ),
-                            SocialContextThread(
+                            SeenLine(
+                              key: ValueKey('p15Line-${sub.id}'),
+                              eventId: sub.id,
+                              child: SocialContextThread(
                               flaggedText: sub.preview,
                               severity: sub.severity,
                               flaggedDirection: sub.flaggedDirection,
@@ -462,6 +486,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                               // too left every closed-chat alert without its context.
                               before: sub.contextBefore.take(3).toList(),
                               after: sub.contextAfter.take(3).toList(),
+                            ),
                             ),
                           ],
                         ],
@@ -569,6 +594,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ],
       ],
+      ),
     );
   }
 }
