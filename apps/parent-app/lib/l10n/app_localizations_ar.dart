@@ -1543,14 +1543,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alwaysAllowedNotOnIphone =>
-      'لا يمكن تحديد تطبيقات مسموح بها دائمًا على آيفون بعد.';
+      'لا يمكن حاليًا تحديد تطبيقات مسموح بها دائمًا على آيفون.';
 
   @override
   String get alwaysAllowedAndroidOnly => 'ينطبق هذا على أجهزة أندرويد فقط.';
 
   @override
   String get routineAllowedBlocksIphone =>
-      'على آيفون، يؤدي اختيار أي تطبيق هنا إلى حجب جميع التطبيقات والمواقع أثناء هذا الروتين.';
+      'على آيفون، يؤدي اختيار أي تطبيق هنا إلى حظر جميع التطبيقات والمواقع أثناء هذا الروتين.';
 
   @override
   String get addPaymentApp => 'إضافة تطبيق دفع';
