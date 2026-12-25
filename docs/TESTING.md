@@ -1766,11 +1766,16 @@ delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
-app to one child within two minutes. Count three immediate Parent notifications and one summary
-after the configured window. Repeat with a critical fourth event and record its immediate
+app to one child within two minutes, with different words. Count three immediate Parent notifications and
+one summary after the configured window, also when all five come from one person (ADR-0091). Repeat with a critical fourth event and record its immediate
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**Three per person, each message once (ADR-0091).** On the server run `test/three-per-person-1430-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/social-alert-window.test.ts`. On phones: five different messages of one person within
+two minutes give three notifications and, after ten minutes, one summary. The same message twice, or read from the
+notification and then in the open chat, gives one. In the ten minutes after the summary two more messages notify.
 
 **The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
 `OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while

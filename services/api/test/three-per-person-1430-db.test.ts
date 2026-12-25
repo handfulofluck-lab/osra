@@ -1,0 +1,323 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * ADR-0091 (#1430) on a real Postgres: up to three different messages of one person notify at once in ten minutes, the
+ * rest come in one summary, and the same message notifies once. Runs on the loopback, trust-only osra_test_* database
+ * CI provides, in its own schema. Redis is a small stand-in that knows expiry, NX and XX. Made-up words only.
+ */
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "three_person_1430";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The three-per-person tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+target?.searchParams.set("schema", SCHEMA);
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const url = new URL(process.env.OSRA_TEST_DATABASE_URL ?? "postgresql://postgres@127.0.0.1:5432/osra_test_unused");
+  url.searchParams.set("schema", "three_person_1430");
+  return { prisma: new PrismaClient({ datasources: { db: { url: url.toString() } } }) };
+});
+const clock = vi.hoisted(() => ({ now: Date.parse("2026-12-26T10:00:00.000Z"), down: false }));
+const store = vi.hoisted(() => new Map<string, { value: string; until: number }>());
+vi.mock("../src/redis.js", () => {
+  const read = (key: string) => {
+    const entry = store.get(key);
+    return entry && entry.until > clock.now ? entry.value : null;
+  };
+  const write = (key: string, value: string, seconds: number) => {
+    store.set(key, { value, until: clock.now + seconds * 1000 });
+  };
+  return {
+    getRedis: () => ({
+      get: async (key: string) => {
+        if (clock.down && key.startsWith("social:told:")) throw new Error("redis down");
+        return read(key);
+      },
+      set: async (key: string, value: string, _ex: string, seconds: number, mode?: string) => {
+        if ((mode === "NX" && read(key) !== null) || (mode === "XX" && read(key) === null)) return null;
+        write(key, value, seconds);
+        return "OK";
+      },
+      del: async (key: string) => (store.delete(key) ? 1 : 0),
+      eval: async (script: string, _keys: number, key: string, ...args: string[]) => {
+        if (script.includes("LRANGE")) { write(key, args[1]!, Number(args[2])); return []; }
+        if (script.includes("'DEL'")) return read(key) === args[0] && store.delete(key) ? 1 : 0;
+        // The rollover after a summary.
+        const now = read(key);
+        if (now !== null && !now.includes(args[0]!)) return 0;
+        write(key, args[1]!, Number(args[2]));
+        return 1;
+      },
+      lrange: async () => [],
+    }),
+    publishJson: vi.fn(async () => undefined), getJson: vi.fn(async () => null),
+    setJson: vi.fn(async () => undefined), setJsonNx: vi.fn(async () => undefined),
+  };
+});
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+
+const { prisma } = await import("../src/db.js");
+const { recordFlaggedSocialAlert } = await import("../src/lib/socialAlertWindow.js");
+const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
+const { setPushProviders } = await import("../src/lib/push/notify.js");
+
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+type Severity = "info" | "warning" | "critical";
+
+describeDatabase("up to three per person, each message once (ADR-0091)", () => {
+  let pushes = 0;
+  let line = 0;
+
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const windows = process.platform === "win32";
+    const args = ["exec", "prisma", "migrate", "deploy"];
+    await promisify(execFile)(
+      windows ? process.env.ComSpec ?? "cmd.exe" : "pnpm",
+      windows ? ["/d", "/s", "/c", "pnpm.cmd", ...args] : args,
+      { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, DATABASE_URL: target!.toString() }, maxBuffer: 4 * 1024 * 1024 },
+    );
+  }, 120_000);
+  afterAll(async () => {
+    setPushProviders(null);
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    await prisma.$disconnect();
+  });
+  beforeEach(async () => {
+    store.clear();
+    clock.now = Date.parse("2026-12-26T10:00:00.000Z");
+    clock.down = false;
+    pushes = 0;
+    line = 0;
+    await prisma.alert.deleteMany();
+    await prisma.child.deleteMany();
+    await prisma.parent.deleteMany();
+    await prisma.family.deleteMany();
+    await prisma.family.create({ data: { id: "fam", name: "Test", region: "EU" } });
+    await prisma.child.create({ data: { id: "kid", familyId: "fam", displayName: "Kid", birthYear: 2015 } });
+    await prisma.parent.create({
+      data: { id: "p", familyId: "fam", email: "p@example.com", displayName: "p", passwordHash: "x", role: "owner" },
+    });
+    await prisma.parentPushToken.create({ data: { parentId: "p", token: "p", platform: "android" } });
+    setPushProviders([{ platform: "android", send: async () => { pushes += 1; return { ok: true }; } }]);
+  });
+
+  /** One flagged message, [seconds] after the one before. Returns how many notifications it caused. */
+  async function message(contact: string, text: string, over: {
+    severity?: Severity; seconds?: number; uncertain?: boolean; secondCopy?: boolean; app?: string;
+  } = {}) {
+    clock.now += (over.seconds ?? 10) * 1000;
+    const before = pushes;
+    line += 1;
+    const result = await recordFlaggedSocialAlert({
+      childId: "kid", familyId: "fam", sourceEventId: `e${line}`, childName: "Kid", appName: over.app ?? "whatsapp", contact, text,
+      contactUncertain: over.uncertain ?? false, secondCopy: over.secondCopy ?? false,
+      category: "social_concern", severity: over.severity ?? "warning", concernTypes: ["cyberbullying"], now: new Date(clock.now),
+    });
+    expect(result.throttled).toBe(pushes === before);
+    return pushes - before;
+  }
+  const sweep = async (minutes: number) => {
+    clock.now += minutes * 60_000;
+    const run = await runSocialAlertSummarySweep(new Date(clock.now), {} as NodeJS.ProcessEnv);
+    return run.pushed.map(({ delta }) => delta);
+  };
+  const cards = async () => (await prisma.alert.findMany({ orderBy: { createdAt: "asc" } }))
+    .map((a) => ({ id: a.id, count: a.attemptCount, meta: a.metadata as Record<string, any> }));
+
+  // Mutants: another number of places; the summary counts the first three too; a summary although nothing waits.
+  it("rules 1 and 2: three at once, the rest in one summary, and none when nothing waits", async () => {
+    const told = [];
+    for (const text of ["one", "two", "three", "four", "five"]) told.push(await message("Ali", text));
+    expect(told).toEqual([1, 1, 1, 0, 0]);
+    expect((await cards()).map((c) => [c.count, c.meta.waitingSourceEventIds])).toEqual([[5, ["e4", "e5"]]]);
+    expect(await sweep(8)).toEqual([]);
+    expect(await sweep(2)).toEqual([2]);
+    expect(pushes).toBe(4);
+
+    await message("Sara", "one", { app: "telegram" });
+    await message("Sara", "two", { app: "telegram" });
+    expect(pushes).toBe(6);
+    expect(await sweep(11)).toEqual([]);
+    expect(pushes).toBe(6);
+  });
+
+  // Mutants: three new places after a summary; none.
+  it("rule 3: the summary is the first of the next three", async () => {
+    for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+    expect(await sweep(10)).toEqual([1]);
+    expect([await message("Ali", "5"), await message("Ali", "6"), await message("Ali", "7")]).toEqual([1, 1, 0]);
+    expect(await sweep(10)).toEqual([1]);
+  });
+
+  // Mutants: the serious message waits; it covers the waiting ones, which are then never told.
+  it("rule 4: a more serious message notifies after the third, and the waiting one still gets its summary", async () => {
+    for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+    expect(await message("Ali", "5", { severity: "critical" })).toBe(1);
+    expect(await message("Ali", "6", { severity: "critical" })).toBe(0);
+    expect((await cards())[0]!.meta.waitingSourceEventIds).toEqual(["e4", "e6"]);
+    expect(await sweep(10)).toEqual([2]);
+  });
+
+  // Mutants: a repeat notifies, takes a place, or waits for the summary; the ten minutes never end.
+  it("rule 5: the same message notifies once in ten minutes and takes no place", async () => {
+    expect(await message("Ali", "same  words")).toBe(1);
+    expect(await message("Ali", " same words ")).toBe(0);
+    expect(await message("Ali", "same words")).toBe(0);
+    expect([await message("Ali", "2"), await message("Ali", "3"), await message("Ali", "4")]).toEqual([1, 1, 0]);
+    expect((await cards()).map((c) => c.count)).toEqual([6]);
+    expect(await sweep(10)).toEqual([1]);
+    expect(await message("Ali", "same words")).toBe(1);
+  });
+
+  // Mutant: the same words from somebody else keep the first person's ten minutes open.
+  it("each person's ten minutes end on their own", async () => {
+    expect(await message("Ali", "x")).toBe(1);
+    expect(await message("Sara", "x", { seconds: 360 })).toBe(1);
+    expect(await message("Ali", "x", { seconds: 300 })).toBe(1);
+    expect(await message("Sara", "x")).toBe(0);
+  });
+
+  // Mutant: digits are left out of the comparison, as in the mute template.
+  it("other words, another app or the second copy of the app is another message", async () => {
+    expect(await message("Ali", "meet me at 5")).toBe(1);
+    expect(await message("Ali", "meet me at 6")).toBe(1);
+    expect(await message("Ali", "meet me at 5", { app: "telegram" })).toBe(1);
+    expect(await message("Ali", "meet me at 5", { secondCopy: true })).toBe(1);
+  });
+
+  // Mutants: a person past the places gets three of their own; second messages take places of new people.
+  it("rule 6: three new people, whatever each writes; the fourth only comes in the summary", async () => {
+    for (const who of ["A", "B", "C"]) {
+      expect(await message(who, `hello ${who}`)).toBe(1);
+      expect(await message(who, `again ${who}`)).toBe(1);
+    }
+    expect([await message("D", "d1"), await message("D", "d2"), await message("D", "d3")]).toEqual([0, 0, 0]);
+    expect(await sweep(10)).toEqual([3]);
+    expect([await message("D", "d4"), await message("D", "d5"), await message("D", "d6")]).toEqual([1, 1, 0]);
+  });
+
+  // Mutants: the review is ignored; the reviewed message counts as waiting again.
+  it("after a review only later messages wait", async () => {
+    for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+    const [card] = await cards();
+    await prisma.alert.update({
+      where: { id: card!.id },
+      data: { acknowledged: true, metadata: { ...card!.meta, reviewedFlaggedCount: 4 } },
+    });
+    expect(await message("Ali", "5", { severity: "critical" })).toBe(1);
+    expect(await message("Ali", "6")).toBe(0);
+    expect((await cards())[0]!.meta.waitingSourceEventIds).toEqual(["e6"]);
+    expect(await sweep(10)).toEqual([1]);
+  });
+
+  // Ahmed, row 1 (24 Dec, 14:39): six reads of two messages, some without the name of the chat.
+  // Mutant: only the same name is a repeat, which gives a third card, a third notification and a follow-up.
+  it("six reads of two messages give two notifications and no follow-up", async () => {
+    const told = [
+      await message("Ali", "A", { uncertain: true }),
+      await message("Ali", "B"),
+      await message("", "B", { uncertain: true }),
+      await message("", "A", { uncertain: true }),
+      await message("", "B", { uncertain: true }),
+      await message("", "A", { uncertain: true }),
+    ];
+    expect(told).toEqual([1, 1, 0, 0, 0, 0]);
+    expect((await cards()).map((c) => c.count)).toEqual([3, 3]);
+    expect(await sweep(11)).toEqual([]);
+  });
+
+  // Ahmed, row 2. Mutants: the words alone decide; a read without a name covers every name.
+  it("the same words from two people are two messages, also when one read had no name", async () => {
+    expect([await message("Ali", "x"), await message("Sara", "x")]).toEqual([1, 1]);
+    expect(await message("", "y")).toBe(1);
+    expect(await message("Ali", "y")).toBe(0);
+    expect(await message("Sara", "y")).toBe(1);
+    expect((await cards()).map((c) => [c.meta.contact, c.count])).toEqual([["Ali", 2], ["Sara", 2], ["", 1]]);
+  });
+
+  // Ahmed, row 3. Mutants: a repeat never notifies; every repeat of the serious message does.
+  it("a more serious repeat notifies at once, and once", async () => {
+    expect(await message("Ali", "x")).toBe(1);
+    expect(await message("", "x", { severity: "critical" })).toBe(1);
+    expect(await message("", "x", { severity: "critical" })).toBe(0);
+    expect(await message("Ali", "x")).toBe(0);
+    const all = await prisma.alert.findMany();
+    expect(all.map((a) => [a.severity, a.attemptCount])).toEqual([["critical", 4]]);
+  });
+
+  // Mutants: the silent card uses up places, or its first real message skips the places for new people.
+  it("a card that began with a repeat still has all its places, from its first notification on", async () => {
+    await message("", "x");
+    expect(await message("Ali", "x")).toBe(0);
+    clock.now += 5 * 60_000;
+    const told = [];
+    for (const text of ["1", "2", "3", "4"]) told.push(await message("Ali", text));
+    expect(told).toEqual([1, 1, 1, 0]);
+    expect(await sweep(6)).toEqual([]);
+    // Mutant: the ten minutes on the card move, but not those in Redis: this message opens a second card.
+    expect(await message("Ali", "5")).toBe(0);
+    expect(await sweep(4)).toEqual([2]);
+
+    await prisma.alert.deleteMany();
+    store.clear();
+    for (const who of ["", "B", "C"]) await message(who, `new ${who}`);
+    expect(await message("Ali", "new ")).toBe(0);
+    expect(await message("Ali", "other")).toBe(0);
+    expect(await sweep(11)).toEqual([1]);
+  });
+
+  // Mutants: the words are noted before the alert is stored; two reads in one upload don't wait for each other.
+  it("a try that broke off does not silence the next one, and two reads at once notify once", async () => {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "${SCHEMA}"."Alert" RENAME TO "AlertGone"`);
+    try {
+      await expect(message("Ali", "x")).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${SCHEMA}"."AlertGone" RENAME TO "Alert"`);
+    }
+    expect(await message("Ali", "x")).toBe(1);
+
+    const input = (contact: string, id: string) => recordFlaggedSocialAlert({
+      childId: "kid", familyId: "fam", sourceEventId: id, appName: "whatsapp", contact, text: "at once", category: "social_concern",
+      severity: "warning", concernTypes: ["cyberbullying"], now: new Date(clock.now),
+    });
+    pushes = 0;
+    await Promise.all([input("Sara", "s1"), input("", "s2"), input("Sara", "s3")]);
+    expect(pushes).toBe(1);
+  });
+
+  // Rule 8. Mutant: an unreadable note counts as a repeat, or stops the alert.
+  it("when Redis can't say whether the words were told, the parent is notified", async () => {
+    expect(await message("Ali", "x")).toBe(1);
+    clock.down = true;
+    expect(await message("Ali", "x")).toBe(1);
+  });
+
+  it("a row from before this change: the first was told, the rest was waiting", async () => {
+    for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+    const [card] = await cards();
+    const { noticesLeft: _left, waitingSourceEventIds: _ids, ...old } = card!.meta;
+    await prisma.alert.update({ where: { id: card!.id }, data: { metadata: { ...old, pushedCount: 1 } } });
+    expect(await message("Ali", "5")).toBe(1);
+    expect((await cards())[0]!.meta).toMatchObject({ waitingSourceEventIds: ["e2", "e3", "e4"], noticesLeft: 1, pushedCount: 2 });
+    expect(await sweep(10)).toEqual([3]);
+  });
+
+  // Mutant: the key or the note holds the words or the name.
+  it("the note holds no words and no name", async () => {
+    await message("Alibaba", "secretwords");
+    const told = [...store].filter(([key]) => key.startsWith("social:told:"));
+    expect(told).toHaveLength(1);
+    expect(JSON.stringify(told).toLowerCase()).not.toMatch(/alibaba|secretwords/);
+    expect(told[0]![1].until - clock.now).toBe(600_000);
+  });
+});
