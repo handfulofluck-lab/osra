@@ -54,17 +54,27 @@ final class PinRulesSeededTests: XCTestCase {
         return element.exists && element.isHittable
     }
 
-    /// Taps `field` and waits for the software keyboard to settle before typing or opening a Paste callout.
+    /// Taps `field`, waits until it has the focus itself, then for the software keyboard to settle. The keyboard alone
+    /// says nothing for a second field: it is still up from the first one, so a lost tap went unnoticed.
     private func focus(_ field: XCUIElement, in app: XCUIApplication) {
+        func hasFocus(within seconds: TimeInterval) -> Bool {
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline {
+                if (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return false
+        }
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field never appeared")
         XCTAssertTrue(waitForHittable(field, timeout: 5), "the field never became hittable")
         field.tap()
-        if !app.keyboards.element.waitForExistence(timeout: 3) {
+        if !hasFocus(within: 3) {
             // Without the focus animation the first tap can land before the field is ready to take it. One more tap
             // is the smallest remedy, and it cannot hide a wrong value — only a tap that never registered.
             field.tap()
-            _ = app.keyboards.element.waitForExistence(timeout: 3)
+            _ = hasFocus(within: 3)
         }
+        _ = app.keyboards.element.waitForExistence(timeout: 3)
     }
 
     private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
