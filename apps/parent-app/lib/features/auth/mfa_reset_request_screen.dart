@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_reset_messages.dart';
 import 'mfa_reset_waiting_screen.dart';
 
@@ -108,40 +109,48 @@ class _MfaResetRequestScreenState extends ConsumerState<MfaResetRequestScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaResetTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaResetTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
             Text(l10n.mfaResetIntro, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppSpace.lg),
-            TextField(
-              key: const ValueKey('mfaResetEmail'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: InputDecoration(
-                labelText: l10n.emailLabel,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            FittingLabel(
+              label: l10n.emailLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaResetEmail'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
               ),
             ),
             const SizedBox(height: AppSpace.md),
-            TextField(
-              key: const ValueKey('mfaResetPassword'),
-              controller: _password,
-              obscureText: _obscured,
-              autofillHints: const [AutofillHints.password],
-              decoration: InputDecoration(
-                labelText: l10n.passwordLabel,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                suffixIcon: IconButton(
-                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _obscured = !_obscured),
+            FittingLabel(
+              label: l10n.passwordLabel,
+              iconsInField: 1,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaResetPassword'),
+                controller: _password,
+                obscureText: _obscured,
+                autofillHints: const [AutofillHints.password],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  suffixIcon: IconButton(
+                    tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                    icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscured = !_obscured),
+                  ),
                 ),
+                onSubmitted: (_) {
+                  if (!_submitting) _submit();
+                },
               ),
-              onSubmitted: (_) {
-                if (!_submitting) _submit();
-              },
             ),
             if (_error != null) ...[
               const SizedBox(height: AppSpace.md),

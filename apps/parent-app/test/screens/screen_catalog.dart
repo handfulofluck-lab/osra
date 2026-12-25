@@ -1,0 +1,536 @@
+import 'package:familyshield_parent/api/models.dart' as models;
+import 'package:familyshield_parent/api/phone_mfa_api.dart';
+import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
+import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/auth/mfa_recovery_screen.dart';
+import 'package:familyshield_parent/features/auth/mfa_reset_approval_screen.dart';
+import 'package:familyshield_parent/features/auth/mfa_reset_request_screen.dart';
+import 'package:familyshield_parent/features/auth/mfa_reset_waiting_screen.dart';
+import 'package:familyshield_parent/features/auth/mfa_reset_witness_screen.dart';
+import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/features/children/birth_date_field.dart';
+import 'package:familyshield_parent/features/coach/coach_card_section.dart';
+import 'package:familyshield_parent/features/coach/coach_content.dart';
+import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
+import 'package:familyshield_parent/features/family/family_screen.dart';
+import 'package:familyshield_parent/features/map/family_map_screen.dart';
+import 'package:familyshield_parent/features/rules/app_picker.dart';
+import 'package:familyshield_parent/features/settings/mfa_enroll_screen.dart';
+import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
+import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
+import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
+import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
+import 'package:familyshield_parent/features/social/chat_identity_uncertainty.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+
+import '../fake_api_client.dart';
+import 'screen_gallery_data.dart';
+import 'screen_harness.dart';
+
+/// Every picture. A new screen, sheet or dialog in `lib/` needs a line here (or a reason in
+/// `complete.dart`), otherwise the picture job fails.
+final List<ScreenCase> screenCatalog = [
+  ..._signIn,
+  ..._setup,
+  ..._home,
+  ..._alerts,
+  ..._child,
+  ..._rules,
+  ..._places,
+  ..._settings,
+  ..._twoStep,
+];
+
+AuthState _signedOut(GalleryFamily _) => const AuthState();
+
+AuthState _unverified(GalleryFamily f) => AuthState(
+      isAuthenticated: true,
+      parent: models.Parent.fromJson(f.parent(verified: false)),
+      family: models.Family.fromJson(f.family),
+    );
+
+Widget _login(BuildContext _) => const LoginScreen(debug: false);
+
+Future<void> _submitLogin(ScreenDriver d) async {
+  final fields = find.byType(TextField);
+  await d.tester.enterText(fields.at(fields.evaluate().length - 2), 'parent@example.com');
+  await d.tester.enterText(fields.last, 'a-made-up-password');
+  await d.settle();
+  await d.tapOn(find.widgetWithText(FilledButton, d.l10n.signIn));
+}
+
+final _signIn = [
+  const ScreenCase('starting', route: '/starting', auth: _signedOut),
+  const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
+  const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
+  // A debug build also shows the server address; parents get the store build, which does not.
+  ScreenCase('sign-in', screen: (_) => const LoginScreen(onboarding: true, debug: false), auth: _signedOut),
+  const ScreenCase('create-account', route: '/create-account', auth: _signedOut),
+  ScreenCase('create-account.empty-form',
+      route: '/create-account', auth: _signedOut, open: (d) => d.tap('createAccountButton')),
+  ScreenCase('login', screen: _login, auth: _signedOut),
+  ScreenCase('login.wrong-password',
+      screen: _login,
+      auth: _signedOut,
+      routes: (_) => {'POST /v1/auth/login': (_) => const FakeHttpError(401, {'error': 'invalid_credentials'})},
+      open: _submitLogin),
+  ScreenCase('login.offline',
+      screen: _login,
+      auth: _signedOut,
+      routes: (_) => {'POST /v1/auth/login': (_) => const FakeNetworkError()},
+      open: _submitLogin),
+  ScreenCase('login.authenticator-code',
+      screen: _login,
+      auth: _signedOut,
+      routes: (_) => {'POST /v1/auth/login': (_) => const FakeHttpError(401, {'error': 'mfa_required'})},
+      open: _submitLogin),
+  ScreenCase('login.text-message-code',
+      screen: _login,
+      auth: (f) => AuthState(
+              smsChallenge: PhoneChallenge(
+            challengeId: 'challenge-1',
+            maskedPhone: '+971 •• ••• ••12',
+            expiresAt: f.now.add(const Duration(minutes: 9)),
+          ))),
+  ScreenCase('forgot-password',
+      screen: (_) => const ForgotPasswordScreen(initialEmail: 'parent@example.com'), auth: _signedOut),
+  ScreenCase('forgot-password.sent',
+      screen: (_) => const ForgotPasswordScreen(initialEmail: 'parent@example.com'),
+      auth: _signedOut,
+      routes: (_) => {'POST /v1/auth/reset/request': (_) => {'ok': true}},
+      open: (d) => d.tap('forgotPasswordSubmit')),
+];
+
+Map<String, dynamic> _noDevices(GalleryFamily f) => f.me(devices: []);
+
+final _setup = [
+  ScreenCase('setup-child',
+      route: '/setup/child', routes: (f) => f.routes(me: f.me(children: [], devices: []))),
+  const ScreenCase('setup-child.already-has-children', route: '/setup/child'),
+  ScreenCase('setup-child.leave-dialog', route: '/setup/child', open: (d) => d.tap('onboardingSignOut')),
+  const ScreenCase('setup-routine', route: '/setup/routine', prefs: {'onboarding_child_id': 'child-1'}),
+  ScreenCase('setup-routine.limit-sheet',
+      route: '/setup/routine',
+      prefs: const {'onboarding_child_id': 'child-1'},
+      open: (d) => d.tap('setupRoutineLimitSummary')),
+  const ScreenCase('setup-pair', route: '/setup/pair', prefs: {'onboarding_child_id': 'child-1'}),
+  for (final (state, code) in [('not-yet-available', 'not_yet_available'), ('no-longer-available', 'monitoring_ended')])
+    ScreenCase('setup-pair.$state',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        routes: (_) => {'POST /v1/devices/pair': (_) => FakeHttpError(428, {'error': code})}),
+  for (final status in ['pending', 'paired'])
+    ScreenCase('setup-pair.$status',
+        route: '/setup/pair',
+        prefs: const {'onboarding_child_id': 'child-1'},
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  const ScreenCase('setup-monitoring',
+      route: '/setup/monitoring?childId=child-1', prefs: {'onboarding_child_id': 'child-1'}),
+  const ScreenCase('setup-done', route: '/setup/done', prefs: {'onboarding_child_id': 'child-1'}),
+  ScreenCase('setup-done.steps-left',
+      route: '/setup/done',
+      prefs: const {'onboarding_child_id': 'child-2'},
+      routes: (f) => f.routes(me: f.me(devices: [f.omarTablet]))),
+  ScreenCase('setup-done.how-dialog',
+      route: '/setup/done',
+      prefs: const {'onboarding_child_id': 'child-1'},
+      open: (d) => d.tapText(d.l10n.p06ShowMeHow)),
+  ScreenCase('setup-done.not-paired',
+      route: '/setup/done',
+      prefs: const {'onboarding_child_id': 'child-1', 'pairing_pending': true},
+      routes: (f) => f.routes(me: _noDevices(f))),
+  ScreenCase('add-child', screen: (_) => const AddChildP04Screen(jurisdiction: 'AE')),
+  ScreenCase('add-child.birth-date-years',
+      screen: (_) => const AddChildP04Screen(jurisdiction: 'AE'), open: (d) => d.tapOn(find.byType(BirthDateField))),
+  ScreenCase('add-child.what-is-collected',
+      screen: (_) => const AddChildP04Screen(jurisdiction: 'AE'), open: (d) => d.tap('p04CollectedLink')),
+];
+
+final _home = [
+  const ScreenCase('home', route: '/'),
+  ScreenCase('home.no-children', route: '/', routes: (f) => f.routes(me: f.me(children: [], devices: []), alerts: [])),
+  ScreenCase('home.phone-not-paired',
+      route: '/', prefs: const {'pairing_pending': true}, routes: (f) => f.routes(me: _noDevices(f), alerts: [])),
+  ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
+  ScreenCase('home.reset-request',
+      route: '/',
+      routes: (f) => {
+            'GET /v1/auth/mfa/reset/pending': (_) => {
+                  'requests': [f.resetRequest('mailbox_confirmed')],
+                },
+          }),
+  ScreenCase('home.time-zone-question',
+      route: '/',
+      routes: (f) => f.routes(me: {
+            ...f.me(),
+            'family': {...f.family, 'timezoneQuestion': _endsForMaya},
+          })),
+  for (final tab in ['alerts', 'family', 'settings'])
+    ScreenCase('home.$tab-tab', route: '/', open: (d) => d.tap('p07Tab-$tab')),
+  const ScreenCase('family', route: '/family'),
+  ScreenCase('family.invite-dialog',
+      route: '/family', open: (d) => d.show((c) => showDialog(context: c, builder: (_) => const InviteMemberDialog()))),
+];
+
+final _alerts = [
+  const ScreenCase('alerts', route: '/alerts'),
+  const ScreenCase('alerts-requests', route: '/alerts?segment=requests'),
+  ScreenCase('alerts.none', route: '/alerts', routes: (f) => f.routes(alerts: [])),
+  ScreenCase('alerts.menu', route: '/alerts', open: (d) => d.tap('alerts-overflow-menu')),
+  for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
+    ScreenCase('alert-$id', route: '/alerts/al-$id'),
+  ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
+  ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
+  // The answer is saved, but marking the alert as reviewed failed.
+  ScreenCase('alert-social.review-not-saved',
+      route: '/alerts/al-social',
+      routes: (_) => {
+            'POST /v1/social/events/soc-1/feedback': (_) => {
+                  'feedback': {'verdict': 'concerning', 'parentDisplayName': 'Nadia Rahman'},
+                },
+            'POST /v1/alerts/al-social/ack': (_) => const FakeHttpError(503),
+          },
+      open: (d) async {
+        await d.tapText(d.l10n.flagVoteConcerning);
+        // The review is sent when the time for Undo is over.
+        await d.tester.pump(const Duration(seconds: 15));
+        await d.settle();
+      }),
+  const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
+  // The advice for parents, one card after another as they look once opened.
+  for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
+    ScreenCase('advice-cards-${part + 1}',
+        screen: (_) => Scaffold(
+              body: ListView(children: [
+                for (final id in cards) CoachCardSection(card: CoachCard(id: id), region: 'AE'),
+              ]),
+            ),
+        open: (d) async {
+          for (var i = cards.length - 1; i >= 0; i--) {
+            await d.tapOn(find.descendant(of: find.byType(CoachCardSection).at(i), matching: find.byType(ListTile)));
+          }
+        }),
+];
+
+Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
+
+Future<void> _deviceMenu(ScreenDriver d, String item) async {
+  await d.tap('deviceActionsMenu-dev-1');
+  await d.tap('${item}DeviceMenuItem-dev-1');
+}
+
+final _child = [
+  const ScreenCase('child', route: '/child/child-1'),
+  const ScreenCase('child.needs-attention', route: '/child/child-2'),
+  ScreenCase('child.birth-date-missing',
+      route: '/child/child-1',
+      routes: (f) => f.routes(me: f.me(children: [for (final c in f.children) {...c, 'birthDate': null}]))),
+  ScreenCase('child.birth-date-sheet', route: '/child/child-1', open: (d) => d.tap('editBirthDate')),
+  ScreenCase('child.birth-date-calendar', route: '/child/child-1', open: (d) async {
+    await d.tap('editBirthDate');
+    await d.tap('editBirthDateField');
+  }),
+  // The new date would end OSRA for the child, so the server asks first.
+  ScreenCase('child.birth-date-ends-osra',
+      route: '/child/child-1',
+      routes: (_) => {
+            'PATCH /v1/family/children/child-1': (_) =>
+                const FakeHttpError(409, {'error': 'birth_date_closes_child', 'otherParents': true}),
+          },
+      open: (d) async {
+        await d.tap('editBirthDate');
+        await d.tap('editBirthDateField');
+        await d.tapOn(find.descendant(of: find.byType(CalendarDatePicker), matching: find.text('10')));
+        await d.tapText(MaterialLocalizations.of(d.tester.element(find.byType(CalendarDatePicker))).okButtonLabel);
+        await d.tap('editBirthDateSave');
+      }),
+  ScreenCase('child.device-menu', route: '/child/child-1', open: (d) => d.tap('deviceActionsMenu-dev-1')),
+  ScreenCase('child.about-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'about')),
+  ScreenCase('child.rename-device-sheet', route: '/child/child-1', open: (d) => _deviceMenu(d, 'rename')),
+  ScreenCase('child.remove-device-dialog', route: '/child/child-1', open: (d) => _deviceMenu(d, 'remove')),
+  ScreenCase('child.wind-down-dialog',
+      route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
+  ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
+  ScreenCase('child.apps-tab-iphone', route: '/child/child-2', open: (d) => d.tapText(d.l10n.tabApps)),
+  const ScreenCase('child.iphone-only', route: '/child/child-2', routes: _iphoneOnly),
+  ScreenCase('child.iphone-how-it-works-sheet', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
+    await d.tapText(d.l10n.tabApps);
+    await d.tap('iphoneHowItWorksButton');
+  }),
+  ScreenCase('child.app-limit-sheet', route: '/child/child-1', open: (d) async {
+    await d.tapText(d.l10n.tabApps);
+    await d.tap('appAction-time_limit-com.whatsapp');
+  }),
+  ScreenCase('child.app-about-sheet', route: '/child/child-1', open: (d) async {
+    await d.tapText(d.l10n.tabApps);
+    await d.tap('appAction-time_limit-com.whatsapp');
+    await d.tap('appSheetInsight');
+  }),
+  ScreenCase('child.social-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabSocial)),
+  const ScreenCase('child.location-tab', route: '/child/child-1?tab=location'),
+  ScreenCase('child.alerts-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabAlerts)),
+  const ScreenCase('child-pair', route: '/child/child-1/pair'),
+  const ScreenCase('child-pair.routine-first',
+      route: '/child/child-1/pair', prefs: {'setup_routine_owed:child-1': true}),
+  ScreenCase('child-pair.expired',
+      route: '/child/child-1/pair',
+      routes: (f) => {
+            'GET /v1/devices/pair/482916/claim': (_) => const FakeHttpError(410, {'error': 'expired'}),
+          }),
+  for (final status in ['pending', 'approved', 'denied', 'paired'])
+    ScreenCase('child-pair.$status',
+        route: '/child/child-1/pair',
+        routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => f.claim(status)}),
+  const ScreenCase('child-commands', route: '/child/child-1/commands'),
+  const ScreenCase('child-consent', route: '/child/child-1/consent'),
+  for (final reason in ['revoked', 'expired'])
+    ScreenCase('child-consent.$reason', route: '/child/child-1/consent', routes: (f) => _noConsent(f, reason)),
+  ScreenCase('child-consent.give-dialog',
+      route: '/child/child-1/consent',
+      routes: (f) => _noConsent(f, 'revoked'),
+      open: (d) => d.tap('consentGrantButton')),
+  const ScreenCase('child-consent-revoke', route: '/child/child-1/consent/revoke', extra: 'Maya'),
+  const ScreenCase('child-remove', route: '/child/child-1/remove', extra: 'Maya'),
+  const ScreenCase('child-reports', route: '/child/child-1/reports'),
+  const ScreenCase('child-reports.iphone', route: '/child/child-2/reports', routes: _iphoneOnly),
+  const ScreenCase('child-history', route: '/child/child-1/history'),
+  const ScreenCase('child-social', route: '/child/child-1/social'),
+  ScreenCase('child-social.app-sheet', route: '/child/child-1/social', open: (d) => d.tapText('WhatsApp')),
+  const ScreenCase('child-searches', route: '/child/child-1/searches'),
+  ScreenCase('child-searches.details-sheet',
+      route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),
+  ScreenCase('child-social.message-sheet',
+      route: '/child/child-1/social',
+      open: (d) => d.show((c) => SnippetVaultModal.show(
+            c,
+            title: 'Unknown number',
+            snippet: 'nobody likes you, do not come to school tomorrow',
+            severity: 'critical',
+            concernTypes: const ['bullying', 'grooming'],
+            sourceLabel: 'WhatsApp',
+            timestamp: DateTime.now().subtract(const Duration(minutes: 20)),
+            flaggedDirection: 'inbound',
+            contextBefore: const [models.SocialContextLine(text: 'yes, after class', direction: 'outbound')],
+            contextAfter: const [models.SocialContextLine(text: 'why are you saying that', direction: 'outbound')],
+          ))),
+  ScreenCase('child-social.uncertain-name-sheet',
+      route: '/child/child-1/social',
+      open: (d) => d.show(
+          (c) => showModalBottomSheet<void>(context: c, builder: (_) => const ChatIdentityUncertaintySheet()))),
+];
+
+Map<String, FakeRoute> _noConsent(GalleryFamily f, String reason) => {
+      'GET /v1/family/children/child-1/consent': (_) => consentStatusPayload(
+            active: false,
+            reason: reason,
+            records: [
+              consentRecordJson(
+                revokedAt: reason == 'revoked' ? f.now.subtract(const Duration(days: 2)) : null,
+                expiresAt: reason == 'expired' ? f.now.subtract(const Duration(days: 2)) : null,
+              ),
+            ],
+          ),
+    };
+
+Map<String, FakeRoute> _appListOff(GalleryFamily f) => {
+      ...f.routes(
+          me: f.me(devices: [
+        {...f.mayaPhone, 'appInfoShared': false},
+      ])),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+      'GET /v1/social/events': (_) => {'items': <Object>[], 'total': 0},
+    };
+
+final _rules = [
+  const ScreenCase('child-screen-time', route: '/child/child-1/screen-time'),
+  // The phone does not send its app list and screen time, because nobody chose "Agree" there.
+  for (final (id, route) in [('child-screen-time', 'screen-time'), ('child-social', 'social')])
+    ScreenCase('$id.app-list-off', route: '/child/child-1/$route', routes: _appListOff),
+  ScreenCase('child-rules.app-picker-app-list-off',
+      screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'), routes: _appListOff),
+  const ScreenCase('child-rules', route: '/child/child-1/rules'),
+  ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) => d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')))),
+  ScreenCase('child-rules.leave-dialog', route: '/child/child-1/rules', open: (d) async {
+    await d.tap('bedtimeEnabledSwitch');
+    await d.back();
+  }),
+  const ScreenCase('child-rules.apps-tab', route: '/child/child-1/rules?tab=apps'),
+  ScreenCase('child-rules.app-picker', screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya')),
+  ScreenCase('child-rules.routines-tab',
+      route: '/child/child-1/rules', open: (d) => d.tapText(d.l10n.tabRoutines)),
+  ScreenCase('child-rules.routine-dialog', route: '/child/child-1/rules', open: (d) async {
+    await d.tapText(d.l10n.tabRoutines);
+    await d.tapText('Homework');
+  }),
+  const ScreenCase('child-web-filter', route: '/child/child-1/web-filter'),
+  const ScreenCase('child-web-filter.iphone', route: '/child/child-2/web-filter'),
+  ScreenCase('child-web-filter.site-dialog',
+      route: '/child/child-1/web-filter', open: (d) => d.tapText(d.l10n.p12AllowSite)),
+  ScreenCase('child-web-filter.turn-off-dialog', route: '/child/child-1/web-filter', open: (d) async {
+    await d.tap('p12-recommended-switch');
+    await d.tap('p12-recommended-switch');
+  }),
+];
+
+final _places = [
+  const ScreenCase('map', route: '/map'),
+  ScreenCase('map.earlier-today-sheet', route: '/map', open: (d) => d.tap('p13EarlierTodayRow')),
+  ScreenCase('map.add-place-dialog', route: '/map', open: (d) => d.tap('p13AddPlaceButton')),
+  ScreenCase('map.focus',
+      screen: (_) => FamilyMapScreen(
+          focus: MapFocus.fromPing(
+              models.LocationPing(
+                  deviceId: 'dev-1', lat: 25.2048, lng: 55.2708, accuracyM: 18, timestamp: DateTime.now()),
+              childId: 'child-1',
+              label: 'Maya'))),
+  ScreenCase('map.child-sheet',
+      route: '/map',
+      open: (d) => d.show((c) {
+            final f = GalleryFamily(DateTime.now());
+            return showChildMapSheet(
+              c,
+              child: models.Child.fromJson(f.children.first),
+              ping: models.LocationPing.fromJson(f.ping('dev-1', 25.2048, 55.2708, const Duration(minutes: 4))),
+              device: models.Device.fromJson(f.mayaPhone),
+            );
+          })),
+  ScreenCase('map.new-place-dialog',
+      route: '/map',
+      open: (d) => d.show((c) => showGeofenceCreateDialog(c,
+          children: [for (final child in GalleryFamily(DateTime.now()).children) models.Child.fromJson(child)],
+          initialCenter: const LatLng(25.2048, 55.2708)))),
+];
+
+const _endsForMaya = {
+  'children': [
+    {'displayName': 'Maya'},
+  ],
+  'otherParents': true,
+};
+
+final _settings = [
+  const ScreenCase('settings', route: '/settings'),
+  ScreenCase('settings.sign-out-everywhere-dialog',
+      route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
+  ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
+  // The chosen zone would end OSRA for a child, so the server asks first.
+  ScreenCase('settings.time-zone-ends-osra',
+      route: '/settings',
+      routes: (_) => {'PATCH /v1/family/me': (_) => const FakeHttpError(409, {'error': 'timezone_closes_child', ..._endsForMaya})},
+      open: (d) async {
+        await d.tap('settingsRow-timeZone');
+        await d.tapOn(find.descendant(of: find.byType(TimezonePickerSheet), matching: find.byType(ListTile)).at(1));
+      }),
+  const ScreenCase('settings-about', route: '/settings/about'),
+  const ScreenCase('settings-digests', route: '/settings/digests'),
+  ScreenCase('settings-digests.test-dialog',
+      route: '/settings/digests',
+      routes: (_) => {
+            'POST /v1/digests/send-now': (_) => {'markdown': '# Made-up digest\n\nMaya used YouTube for 35 minutes.'},
+          },
+      open: (d) => d.tapText(d.l10n.digestPrefsSendNow)),
+  const ScreenCase('settings-notifications', route: '/settings/notifications'),
+  ScreenCase('settings-notifications.turn-off-dialog',
+      route: '/settings/notifications', open: (d) => d.tapOn(find.byType(Switch))),
+  const ScreenCase('settings-appearance', route: '/settings/appearance'),
+  ScreenCase('settings-appearance.language-list',
+      route: '/settings/appearance', open: (d) => d.tap('localeSelector')),
+  const ScreenCase('settings-password', route: '/settings/password'),
+  const ScreenCase('settings-permissions', route: '/settings/permissions'),
+  const ScreenCase('settings-privacy', route: '/settings/privacy'),
+  ScreenCase('settings-privacy.choose-child-sheet',
+      route: '/settings/privacy', open: (d) => d.tap('privacyConsent')),
+  const ScreenCase('settings-delete-account', route: '/settings/delete-account'),
+];
+
+Map<String, FakeRoute> _twoStepOn(GalleryFamily f) => {
+      ...f.routes(me: f.me(parent: f.parent(mfa: true))),
+      'GET /v1/auth/mfa/status': (_) => {
+            'mfaEnabled': true,
+            'totpEnabled': true,
+            'mfaSmsEnabled': true,
+            'phoneVerified': true,
+            'maskedPhone': '+971 •• ••• ••12',
+            'otpChannel': 'whatsapp',
+          },
+    };
+
+final _twoStep = [
+  const ScreenCase('settings-mfa', route: '/settings/mfa'),
+  const ScreenCase('settings-mfa.on', route: '/settings/mfa', routes: _twoStepOn),
+  for (final passwordOnly in [false, true])
+    ScreenCase('settings-mfa.confirm-dialog${passwordOnly ? '-password-only' : ''}',
+        route: '/settings/mfa', open: (d) => d.show((c) => showReauthDialog(c, passwordOnly: passwordOnly))),
+  ScreenCase('mfa-set-up', screen: (_) => const MfaEnrollScreen()),
+  ScreenCase('mfa-recovery-codes',
+      screen: (_) => const RecoveryCodesScreen(
+          batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes, sessionKept: true))),
+  ScreenCase('mfa-recovery-codes.leave-dialog',
+      screen: (_) => const RecoveryCodesScreen(batch: models.RecoveryCodeBatch(codes: GalleryFamily.recoveryCodes)),
+      open: (d) => d.back()),
+  ScreenCase('phone-number', screen: (_) => const PhoneVerifyScreen()),
+  ScreenCase('phone-number.change', screen: (_) => const PhoneVerifyScreen(isChange: true)),
+  ScreenCase('phone-number.code',
+      screen: (_) => const PhoneVerifyScreen(),
+      routes: (f) => {
+            'POST /v1/auth/phone/start': (_) => {
+                  'challengeId': 'challenge-1',
+                  'maskedPhone': '+971 •• ••• ••12',
+                  'expiresAt': f.ahead(const Duration(minutes: 9)),
+                  'channel': 'whatsapp',
+                  'resendAfterSeconds': 60,
+                },
+          },
+      open: (d) async {
+        await d.type('phoneNumberField', '+971500000012');
+        await d.tap('phoneSendCode');
+        // The first code asks who is asking.
+        if (find.byType(ReauthDialog).evaluate().isNotEmpty) {
+          await d.type('reauthPassword', 'a-made-up-password');
+          await d.tap('reauthConfirm');
+        }
+      }),
+  ScreenCase('mfa-recovery', screen: (_) => const MfaRecoveryScreen(), auth: _signedOut),
+  ScreenCase('mfa-reset-request', screen: (_) => const MfaResetRequestScreen(), auth: _signedOut),
+  for (final stage in MfaResetStage.values)
+    ScreenCase('mfa-reset-waiting.${stage.name}', auth: _signedOut, screen: (_) {
+      final now = DateTime.now();
+      return MfaResetWaitingScreen(
+        progress: MfaResetProgress(
+          requestId: 'reset-1',
+          stage: stage,
+          email: 'parent@example.com',
+          mailboxExpiresAt: now.add(const Duration(minutes: 50)),
+          codeExpiresAt: now.add(const Duration(minutes: 20)),
+          witnessDeadline: now.add(const Duration(hours: 22)),
+          windowEndsAt: now.add(const Duration(hours: 70)),
+        ),
+      );
+    }),
+  ScreenCase('mfa-reset-waiting.finish-dialog',
+      auth: _signedOut,
+      screen: (_) => MfaResetWaitingScreen(
+            progress: MfaResetProgress(
+              requestId: 'reset-1',
+              stage: MfaResetStage.window,
+              email: 'parent@example.com',
+              windowEndsAt: DateTime.now().subtract(const Duration(hours: 1)),
+            ),
+          ),
+      open: (d) => d.tap('mfaResetFinish')),
+  ScreenCase('mfa-reset-code', screen: (_) => const MfaResetWitnessScreen(requestId: 'reset-1'), auth: _signedOut),
+  ScreenCase('mfa-reset-approve',
+      route: '/mfa/reset/approve?requestId=reset-1',
+      routes: (f) => {
+            'GET /v1/auth/mfa/reset/pending': (_) => {
+                  'requests': [f.resetRequest('mailbox_confirmed')],
+                },
+          }),
+  ScreenCase('mfa-reset-approve.decline-dialog',
+      screen: (_) => const MfaResetApprovalScreen(
+          requestId: 'reset-1', requesterName: 'Sami Rahman', requesterRole: 'co-parent'),
+      open: (d) => d.tap('mfaResetDecline')),
+];
