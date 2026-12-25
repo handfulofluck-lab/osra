@@ -208,6 +208,46 @@ class EmergencyScreensInstrumentedTest {
         panelOverTheDialer()
     }
 
+    /**
+     * Nobody is on the phone and the panel stays open over the dialer: ten seconds after the service first saw that, Lock
+     * comes up. "Emergency call" on it opens the dialer again.
+     */
+    @Test
+    fun thePanelOverTheDialerHasAnEnd() = panelOverTheDialerEnds()
+
+    @Test
+    fun thePanelOverTheDialerHasAnEndWithoutUsageAccess() {
+        usageAccess(false)
+        panelOverTheDialerEnds()
+    }
+
+    private fun panelOverTheDialerEnds() {
+        repeat(3) { round ->
+            if (round > 0) closeOurScreens()
+            lock()
+            val begin = System.currentTimeMillis()
+            tap(R.string.lock_emergency_call)
+            steadyPanelOverTheDialer(begin)
+            val open = SystemClock.elapsedRealtime()
+            assertFalse(inFront("Lock waits first"), LockActivity.isShowing)
+            while (!lockStarted(begin) && SystemClock.elapsedRealtime() - open < 20_000L) SystemClock.sleep(100L)
+            assertTrue(inFront("Lock is in front"), eventually { lockVisible() })
+            val since = checkNotNull(LockActivity.dialerOpening.panelSinceMs) { "the service saw the panel" }
+            val sinceWall = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - since)
+            val log = logSince(begin)
+            val started = log.first { it.first >= sinceWall && "START u0" in it.second && LockActivity::class.java.name in it.second }.first - sinceWall
+            val shown = log.first { it.first >= sinceWall && "Focus entering" in it.second && LockActivity::class.java.name in it.second }.first - sinceWall
+            report("panelEnds", "started=$started shown=$shown by=${lockStartsIn(log, sinceWall)}")
+            assertTrue("not before the ten seconds: $started ms", started >= DialerOpening.PANEL_LIMIT_MS)
+            assertTrue("Lock is in front a second after them: $shown ms", shown <= DialerOpening.PANEL_LIMIT_MS + 1_000L)
+            val again = System.currentTimeMillis()
+            tap(R.string.lock_emergency_call)
+            assertTrue(inFront("the dialer opens again"), eventually { "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation) && dialerResumed(again) })
+            SystemClock.sleep(4_000L)
+            assertFalse(inFront("Lock over the dialer"), lockVisible())
+        }
+    }
+
     /** The same, and the Lock that makes room for the dialer reports late. */
     @Test
     fun aLateReportOfLockDoesNotBringItOverTheDialer() {
@@ -230,7 +270,7 @@ class EmergencyScreensInstrumentedTest {
         panelOpen()
         SystemClock.sleep(4_000L)
         meanwhile()
-        SystemClock.sleep(6_000L)
+        SystemClock.sleep(PANEL_ROW_MS) // the open panel has an end, see [thePanelOverTheDialerHasAnEnd]
         val log = logSince(begin)
         val dialerAt = checkNotNull(log.firstOrNull { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }) { "the dialer opened" }.first
         val locks = log.filter { it.first >= dialerAt && "START u0" in it.second && LockActivity::class.java.name in it.second }
@@ -292,7 +332,13 @@ class EmergencyScreensInstrumentedTest {
      * is back, with the panel still open: so it was the call that kept it away.
      */
     @Test
-    fun aRunningCallBehindThePanelKeepsLockAway() {
+    fun aRunningCallBehindThePanelKeepsLockAway() = runningCallBehindThePanel(fromLock = false, seconds = 6)
+
+    /** The end that the open panel has over a dialer does not count while somebody is on the phone. */
+    @Test
+    fun aRunningCallBehindThePanelHasNoEnd() = runningCallBehindThePanel(fromLock = true, seconds = 14)
+
+    private fun runningCallBehindThePanel(fromLock: Boolean, seconds: Int) {
         val audio = app.getSystemService(android.media.AudioManager::class.java)
         lock()
         try {
@@ -301,8 +347,8 @@ class EmergencyScreensInstrumentedTest {
             tap(R.string.lock_emergency_call)
             steadyPanelOverTheDialer(begin)
             // As if the call had not started from Lock: from here on only the call itself can hold Lock back.
-            LockActivity.dialerOpening.left()
-            repeat(60) {
+            if (!fromLock) LockActivity.dialerOpening.left()
+            repeat(seconds * 10) {
                 SystemClock.sleep(100L)
                 assertEquals("the call is running", android.media.AudioManager.MODE_IN_COMMUNICATION, audio.mode)
             }
@@ -1245,6 +1291,7 @@ class EmergencyScreensInstrumentedTest {
         /** A simulated phone on a shared computer is slower than a real one. In doubt it is a real one. */
         val simulatedPhone = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         const val WAIT_MS = 10_000L
+        const val PANEL_ROW_MS = 4_000L
         const val DEVICE_ID = "test-device-emergency"
         const val CHILD_ID = "test-child-emergency"
         const val NOTICE = "Test notice"
