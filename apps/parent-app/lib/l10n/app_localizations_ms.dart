@@ -3405,7 +3405,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleSos => 'SOS ditekan';
 
   @override
-  String get alertTitleBlockedSite => 'Cubaan mengakses laman disekat';
+  String get alertTitleBlockedSite => 'Laman disekat';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3427,11 +3427,6 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Tidak dapat menyekat laman ini. Cuba lagi.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Laman: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5761,7 +5756,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Anak anda cuba membuka laman web yang disekat.';
+      'Peranti ini cuba menyambung ke laman yang disekat, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Peranti ini cuba menyambung ke $site, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6011,6 +6011,14 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Dikemas kini';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
+  }
 
   @override
   String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
@@ -6849,4 +6857,16 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
+
+  @override
+  String get quotedMaskDate => '[tarikh]';
+
+  @override
+  String get quotedMaskNumber => '[nombor]';
+
+  @override
+  String get quotedMaskPhone => '[nombor telefon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat e-mel]';
 }

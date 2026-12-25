@@ -3,7 +3,7 @@
 # This list may only get shorter. Remove a line when its text is fixed; the report names the fixed ones.
 ar | 320-200 | alerts | shortened | تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.
 ar | 320-200 | alerts | shortened | حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.
-ar | 320-200 | alerts | shortened | لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.
+ar | 320-200 | alerts | shortened | حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.
 ar | 320-200 | alerts | shortened | مرّت # دقيقة، وتبقى خطوتان في إعداد هاتف Omar: خدمة إمكانية الوصول (تسهيل الاستخدام)، البطارية: بدون قيود
 ar | 320-200 | alerts | shortened | هاتف Omar يعمل بإصدار قديم من تطبيق أسرة للأطفال، ويظل يحميه إلى حين التحديث.
 ar | 320-200 | alerts-requests | shortened | طلب من Maya لاستخدام roblox
@@ -40,13 +40,14 @@ ar | 320-200 | setup-monitoring | shortened | Messenger
 ar | 320-200 | setup-monitoring | wordBroken | البحث في التطبيقات الأخرى
 ar | 320-200 | sign-in | boxTooSmall | سجّل الدخول أو أنشئ حسابًا
 ar | 390-100 | alerts | shortened | حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.
+ar | 390-100 | alerts | shortened | حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.
 ar | 390-100 | settings-delete-account | shortened | اكتب بريدك الإلكتروني للتأكيد: parent@example.com
 en | 320-200 | alerts | shortened | A VPN that may bypass OSRA's protection was detected.
-en | 320-200 | alerts | shortened | A blocked site was opened. Site names aren't collected yet, so only the block is shown.
 en | 320-200 | alerts | shortened | A concerning search was made on Google.
 en | 320-200 | alerts | shortened | Discord was opened for the first time on Maya's phone.
 en | 320-200 | alerts | shortened | Omar's phone is on an old OSRA Kids version. The old version keeps protecting meanwhile.
 en | 320-200 | alerts | shortened | Omar's phone still has # setup steps left after # minutes: Accessibility service, Battery: unrestricted.
+en | 320-200 | alerts | shortened | This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page. Site names aren't collected yet, so only the block is shown.
 en | 320-200 | alerts | shortened | This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.
 en | 320-200 | alerts | shortened | Your child reached their screen-time limit.
 en | 320-200 | alerts | shortened | Your child's location changed around a saved place.
@@ -97,16 +98,16 @@ en | 320-200 | setup-pair.no-longer-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
-en | 390-100 | alerts | shortened | A blocked site was opened. Site names aren't collected yet, so only the block is shown.
+en | 390-100 | alerts | shortened | This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page. Site names aren't collected yet, so only the block is shown.
 en | 390-100 | alerts | shortened | This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.
 en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
 fr | 320-200 | alert-search | wordBroken | Risque possible d’automutilation
 fr | 320-200 | alert-social | wordBroken | # messages préoccupants sur WhatsApp
 fr | 320-200 | alerts | shortened | Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.
+fr | 320-200 | alerts | shortened | Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.
 fr | 320-200 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
 fr | 320-200 | alerts | shortened | La position de votre enfant a changé près d’un lieu enregistré.
 fr | 320-200 | alerts | shortened | Le téléphone de Omar utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.
-fr | 320-200 | alerts | shortened | Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.
 fr | 320-200 | alerts | shortened | L’application Discord a été ouverte pour la première fois sur le téléphone de Maya.
 fr | 320-200 | alerts | shortened | Un VPN susceptible de contourner la protection OSRA a été détecté.
 fr | 320-200 | alerts | shortened | Une recherche inquiétante a été faite sur Google.
@@ -235,6 +236,7 @@ fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
 fr | 320-200 | verify-email | shortened | Confirmez votre e-mail
 fr | 390-100 | alerts | shortened | Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.
+fr | 390-100 | alerts | shortened | Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.
 fr | 390-100 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
 fr | 390-100 | alerts | shortened | Le téléphone de Omar utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.
 fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
@@ -251,9 +253,9 @@ id | 320-200 | alert-social.block-dialog | wordBroken | Bantu Maya memblokir Unk
 id | 320-200 | alerts | shortened | Anak Anda telah mencapai batas waktu layar.
 id | 320-200 | alerts | shortened | Discord dibuka untuk pertama kali di ponsel Maya.
 id | 320-200 | alerts | shortened | Lokasi anak Anda berubah di sekitar tempat tersimpan.
-id | 320-200 | alerts | shortened | Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.
 id | 320-200 | alerts | shortened | Pencarian yang mengkhawatirkan dilakukan di Google.
 id | 320-200 | alerts | shortened | Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.
+id | 320-200 | alerts | shortened | Perangkat ini mencoba terhubung ke situs yang diblokir, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.
 id | 320-200 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
 id | 320-200 | alerts | shortened | Ponsel Omar menggunakan OSRA Kids versi lama. Versi lama tetap melindungi sementara ini.
 id | 320-200 | alerts | shortened | VPN yang dapat melewati perlindungan OSRA terdeteksi.
@@ -346,6 +348,7 @@ id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
 id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
 id | 320-200 | verify-email | shortened | Konfirmasi email Anda
 id | 390-100 | alerts | shortened | Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.
+id | 390-100 | alerts | shortened | Perangkat ini mencoba terhubung ke situs yang diblokir, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.
 id | 390-100 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
@@ -357,7 +360,7 @@ ms | 320-200 | alerts | shortened | Anak anda telah mencapai had masa skrin.
 ms | 320-200 | alerts | shortened | Carian yang membimbangkan telah dibuat pada Google.
 ms | 320-200 | alerts | shortened | Discord telah dibuka buat kali pertama pada telefon Maya.
 ms | 320-200 | alerts | shortened | Lokasi anak anda berubah di sekitar tempat disimpan.
-ms | 320-200 | alerts | shortened | Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.
+ms | 320-200 | alerts | shortened | Peranti ini cuba menyambung ke laman yang disekat, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.
 ms | 320-200 | alerts | shortened | Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.
 ms | 320-200 | alerts | shortened | Telefon Omar masih mempunyai # langkah persediaan lagi selepas # minit: Perkhidmatan kebolehcapaian, Bateri: tidak terhad.
 ms | 320-200 | alerts | shortened | Telefon Omar menggunakan OSRA Kids versi lama. Versi lama terus melindungi buat masa ini.
@@ -467,6 +470,7 @@ ms | 320-200 | setup-pair.not-yet-available | shortened | Sambungkan telefon May
 ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
+ms | 390-100 | alerts | shortened | Peranti ini cuba menyambung ke laman yang disekat, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.
 ms | 390-100 | alerts | shortened | Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.
 ms | 390-100 | alerts | shortened | Telefon Omar masih mempunyai # langkah persediaan lagi selepas # minit: Perkhidmatan kebolehcapaian, Bateri: tidak terhad.
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
@@ -476,11 +480,11 @@ tr | 320-200 | alert-social | wordBroken | WhatsApp uygulamasında # endişe ver
 tr | 320-200 | alert-update | wordBroken | OSRA Kids güncellemesi yüklenmedi
 tr | 320-200 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
 tr | 320-200 | alerts | shortened | Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.
+tr | 320-200 | alerts | shortened | Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.
 tr | 320-200 | alerts | shortened | Discord, Maya adlı çocuğunuzun telefonunda ilk kez açıldı.
 tr | 320-200 | alerts | shortened | Google üzerinde endişe verici bir arama yapıldı.
 tr | 320-200 | alerts | shortened | OSRA korumasını atlatabilecek bir VPN algılandı.
 tr | 320-200 | alerts | shortened | Omar telefonu eski bir OSRA Kids sürümünde. Mevcut sürüm bu sırada korumaya devam eder.
-tr | 320-200 | alerts | shortened | Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.
 tr | 320-200 | alerts | shortened | Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.
 tr | 320-200 | alerts-requests | shortened | Maya, roblox uygulamasını kullanmak istiyor
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
@@ -563,14 +567,15 @@ tr | 320-200 | setup-pair.paired | shortened | Maya için telefonu bağlayın
 tr | 320-200 | setup-pair.pending | shortened | Maya için telefonu bağlayın
 tr | 390-100 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
 tr | 390-100 | alerts | shortened | Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.
+tr | 390-100 | alerts | shortened | Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.
 tr | 390-100 | settings-delete-account | shortened | Onaylamak için e-postanızı yazın: parent@example.com
 ur | 320-200 | alerts | shortened | # منٹ بعد بھی Omar کے فون کے سیٹ اپ کے # مراحل باقی ہیں: رسائی کی سہولت، بیٹری: بغیر پابندی۔
 ur | 320-200 | alerts | shortened | Maya کے فون پر Discord پہلی بار کھولی گئی۔
 ur | 320-200 | alerts | shortened | Omar کا فون OSRA Kids کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔
 ur | 320-200 | alerts | shortened | آپ کے بچے نے اسکرین ٹائم کی حد پوری کر لی ہے۔
+ur | 320-200 | alerts | shortened | اس ڈیوائس نے ایک بلاک شدہ سائٹ سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔
 ur | 320-200 | alerts | shortened | اس ڈیوائس نے کسی مدد یا ہنگامی خدمت سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔
 ur | 320-200 | alerts | shortened | ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔
-ur | 320-200 | alerts | shortened | سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔
 ur | 320-200 | alerts | shortened | محفوظ شدہ مقام کے قریب آپ کے بچے کی لوکیشن تبدیل ہوئی۔
 ur | 320-200 | alerts-requests | shortened | Maya نے roblox استعمال کرنے کی اجازت مانگی ہے
 ur | 320-200 | child-consent-revoke | shortened | تصدیق کے لیے Maya ٹائپ کریں
@@ -608,6 +613,7 @@ ur | 320-200 | setup-monitoring | shortened | Facebook Lite
 ur | 320-200 | setup-monitoring | shortened | Messenger
 ur | 320-200 | sign-in | boxTooSmall | سائن ان کریں یا اکاؤنٹ بنائیں
 ur | 320-200 | verify-email | shortened | اپنے ای میل کی تصدیق کریں
+ur | 390-100 | alerts | shortened | اس ڈیوائس نے ایک بلاک شدہ سائٹ سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔
 ur | 390-100 | alerts | shortened | اس ڈیوائس نے کسی مدد یا ہنگامی خدمت سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔
 ur | 390-100 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
 ur | 390-100 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com

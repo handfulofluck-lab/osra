@@ -3570,7 +3570,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleSos => 'تم الضغط على زر الاستغاثة';
 
   @override
-  String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
+  String get alertTitleBlockedSite => 'موقع محظور';
 
   @override
   String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
@@ -3591,11 +3591,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'الموقع: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -6054,7 +6049,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
 
   @override
-  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+  String get alertTitlePinLocked =>
+      'محاولات خاطئة كثيرة لإدخال رمز PIN للوالدين';
 
   @override
   String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
@@ -6071,7 +6067,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+  String get alertBodyWebThreat =>
+      'حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'حاول هذا الجهاز الوصول إلى $site، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+  }
 
   @override
   String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';
@@ -6317,6 +6319,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'تم التحديث';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'فُتح القفل برمز PIN للوالدين';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return 'فُتح قفل $device برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
 
   @override
   String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
@@ -7131,4 +7141,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get quotedMaskDate => '[تاريخ]';
+
+  @override
+  String get quotedMaskNumber => '[رقم]';
+
+  @override
+  String get quotedMaskPhone => '[رقم هاتف]';
+
+  @override
+  String get quotedMaskEmail => '[بريد إلكتروني]';
 }
