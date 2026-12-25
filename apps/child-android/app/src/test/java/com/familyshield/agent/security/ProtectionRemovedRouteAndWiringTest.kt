@@ -72,15 +72,14 @@ class ProtectionRemovedRouteAndWiringTest {
             .substringAfter("AdminDisabledOutcome.TAMPER_ALERT ->", missingDelimiterValue = "")
 
         assertTrue(
-            "SANCTIONED_PARENT_REMOVAL must gate enqueue on both pinConfigured and pinVerified",
-            sanctionedBranch.contains("parentPinStore().isConfigured()") &&
+            "SANCTIONED_PARENT_REMOVAL must gate enqueue via single-snapshot 3-way PIN status and pinVerified",
+            sanctionedBranch.contains("parentPinStore().resolveStatus(") &&
                 sanctionedBranch.contains("isSanctionedRemovalPinVerified(context)") &&
-                sanctionedBranch.contains("ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured, pinVerified)"),
+                sanctionedBranch.contains("GuardianAdminOnDisabledCoordinator.handleSanctionedRemoval("),
         )
         assertTrue(
             "SANCTIONED_PARENT_REMOVAL must bind PendingProtectionRemoved to deviceId and enrollmentKey",
             sanctionedBranch.contains("enrollmentKeySync()") &&
-                sanctionedBranch.contains("PendingProtectionRemoved(") &&
                 sanctionedBranch.contains("ProtectionRemovedWorker.enqueue("),
         )
         assertFalse(
@@ -139,9 +138,19 @@ class ProtectionRemovedRouteAndWiringTest {
             workerSource.contains("inputData") || workerSource.contains("workDataOf"),
         )
         assertTrue(
-            "ProtectionRemovedWorker must wire serialized compare-and-update clear/record methods",
+            "ProtectionRemovedWorker must wire serialized compare-and-update clear/record/observe methods",
             workerSource.contains("clearPendingProtectionRemovedIfMatches") &&
-                workerSource.contains("recordProtectionRemovedSentIfMatches"),
+                workerSource.contains("recordProtectionRemovedSentIfMatches") &&
+                workerSource.contains("recordProtectionRemovedRejectedIfMatches") &&
+                workerSource.contains("markPendingProtectionRemovedObservedInactiveIfMatches") &&
+                workerSource.contains("isProtectionRemovedEventDelivered") &&
+                workerSource.contains("isProtectionRemovedEventRejected") &&
+                workerSource.contains("fromOnDisabled = fromOnDisabled") &&
+                workerSource.contains("settings.confirmProtectionRemovedPreSend("),
+        )
+        assertTrue(
+            "savePairing must record the active enrolment key under PROTECTION_REMOVED_LOCK",
+            savePairingBody.contains("TamperState.setActiveProtectionRemovedEnrollmentKey(context, enrollmentKey)"),
         )
     }
 
