@@ -189,6 +189,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyUnlockedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -270,6 +271,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyUnlockedByParentPin':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':

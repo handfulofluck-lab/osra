@@ -6013,6 +6013,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get playProtectAnimDone => 'Dikemas kini';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
 
   @override
