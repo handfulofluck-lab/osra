@@ -252,4 +252,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.canPop(), isFalse);
   });
+
+  group('Rest of today, held for Undo', () {
+    int sent() => api.calls('POST', '/v1/controls/children/$first/bonus').length;
+    final holdLine = find.text(en.stRestOfTodayHold);
+
+    Future<void> holdThenLeave(WidgetTester tester) async {
+      await pump(tester, 'screen-time');
+      await tap(tester, key('screenTimeRestOfToday'));
+      await frames(tester, 5);
+      router.go('/child/$first/reports');
+      await frames(tester, 5);
+      expect(sent(), 0);
+    }
+
+    testWidgets('is sent when the parent leaves the page', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester, 40);
+      expect(sent(), 1);
+      expect(api.calls('POST', '/v1/controls/children/$first/bonus').single.body, {'minutes': 1440});
+      expect(holdLine, findsNothing, reason: 'Undo goes once it can no longer undo');
+      answer.complete({'ok': true});
+      await frames(tester);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('names the child when that send fails', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester, 40);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+    });
+
+    testWidgets('Undo still works after leaving', (tester) async {
+      await holdThenLeave(tester);
+      await frames(tester); // the page change has to end before a tap reaches the bar
+      await tester.tap(find.text(en.undo));
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+
+    testWidgets('is not sent after a sign-out', (tester) async {
+      await holdThenLeave(tester);
+      container.read(sessionScopeControllerProvider).advance();
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+
+    testWidgets('a second tap after coming back leaves one hold, and Undo stops it', (tester) async {
+      await holdThenLeave(tester);
+      router.go('/child/$first/screen-time');
+      await frames(tester, 5);
+      await tap(tester, key('screenTimeRestOfToday'));
+      await frames(tester, 5);
+      await tester.tap(find.text(en.undo));
+      await frames(tester, 60);
+      expect(sent(), 0);
+    });
+  });
 }
