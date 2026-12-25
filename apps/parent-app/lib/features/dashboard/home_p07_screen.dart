@@ -2089,6 +2089,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               fix: location,
               places: places,
               refused: locationRefused,
+              devices: devices,
             ),
             const SizedBox(height: AppSpace.md),
             if (iosOnly && timeSummary.usedMinutes == 0)
