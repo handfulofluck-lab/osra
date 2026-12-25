@@ -136,6 +136,13 @@ void main() {
   });
 
   for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('frame: always-allowed-iphone-${locale.languageCode}-screentime at 320 px and 200 % text', (tester) async {
+      await pump(tester, 'iphone',
+          screen: const ScreenTimeScreen(childId: 'child-1'), locale: locale, size: const Size(320, 3200), textScale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.text(lookupAppLocalizations(locale).alwaysAllowedNotOnIphone), findsOneWidget);
+      await maybeCaptureFrame(tester, 'aa-iphone-${locale.languageCode}-screentime.png');
+    });
     for (final family in const ['iphone', 'both']) {
       testWidgets('frame: always-allowed-$family-${locale.languageCode} at 320 px and 200 % text', (tester) async {
         final l10n = lookupAppLocalizations(locale);

@@ -1495,7 +1495,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alwaysAllowedAndroidOnly =>
-      'This applies to the Android device only.';
+      'This applies to Android devices only.';
 
   @override
   String get addPaymentApp => 'Add a payment app';

@@ -1501,7 +1501,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alwaysAllowedAndroidOnly =>
-      'Bu yalnızca Android cihaz için geçerlidir.';
+      'Bu yalnızca Android cihazlar için geçerlidir.';
 
   @override
   String get addPaymentApp => 'Ödeme uygulaması ekle';

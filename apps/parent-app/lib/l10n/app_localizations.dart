@@ -2625,7 +2625,7 @@ abstract class AppLocalizations {
   /// No description provided for @alwaysAllowedAndroidOnly.
   ///
   /// In en, this message translates to:
-  /// **'This applies to the Android device only.'**
+  /// **'This applies to Android devices only.'**
   String get alwaysAllowedAndroidOnly;
 
   /// No description provided for @addPaymentApp.

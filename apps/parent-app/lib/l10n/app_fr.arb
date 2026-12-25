@@ -791,7 +791,7 @@
   "alwaysAllowed": "Toujours autorisé",
   "alwaysAllowedDesc": "Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.",
   "alwaysAllowedNotOnIphone": "Il n’est pas encore possible de définir des applications toujours autorisées sur un iPhone.",
-  "alwaysAllowedAndroidOnly": "Cela s’applique uniquement à l’appareil Android.",
+  "alwaysAllowedAndroidOnly": "Cela s’applique uniquement aux appareils Android.",
   "addPaymentApp": "Ajouter une application de paiement",
   "bedtimeBlocksPayments": "L’heure du coucher bloque aussi les applications de paiement comme Samsung Pay ou Google Wallet. Si votre famille en a besoin la nuit, ajoutez-la à « Toujours autorisé » ci-dessous.",
   "@bedtimeBlocksPayments": {

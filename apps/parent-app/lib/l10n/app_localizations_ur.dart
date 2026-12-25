@@ -1501,7 +1501,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alwaysAllowedAndroidOnly =>
-      'یہ صرف Android ڈیوائس پر لاگو ہوتا ہے۔';
+      'یہ صرف Android ڈیوائسز پر لاگو ہوتا ہے۔';
 
   @override
   String get addPaymentApp => 'ادائیگی کی ایپ شامل کریں';
