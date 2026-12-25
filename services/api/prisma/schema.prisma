@@ -145,6 +145,10 @@ model ServicePause {
   /// The purchase whose hold is the reason: the store and the SHA-256 of its reference.
   source       String?
   storeRefHash String?   @map("store_ref") @db.Char(64)
+  /// payment | store_paused | ended
+  reason       String?
+  /// The last of the warnings has begun: 48 hours count from it. An ended plan known long before gets one more.
+  reminded     Boolean   @default(false)
   /// The announced moment of a pause that has not begun.
   pausesAt     DateTime? @map("pauses_at") @db.Timestamptz(3)
   /// When the last parent had the dated warning.

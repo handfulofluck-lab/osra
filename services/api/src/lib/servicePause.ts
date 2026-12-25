@@ -1,12 +1,20 @@
 /**
- * #2024: the server's word on whether a family's protection is paused because a payment failed. This module alone
- * changes it. A pause needs the store's own statement that a subscription is on hold or paused. A date that passed, an
- * answer that is missing or a store that is down never leads to one.
+ * #2024: the server's word on whether a family's protection is paused because a payment failed or its plan ended. This
+ * module alone changes it. A pause needs the store's own statement that a subscription is on hold, paused or over. A
+ * date that passed, an answer that is missing or a store that is down never leads to one.
  */
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
 import { prisma } from "../db.js";
 
-type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVerifiedAt" | "storeRefHash">;
+type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "endedAt" | "autoRenews" | "lastVerifiedAt" | "storeRefHash">;
+
+export type PauseReason = "payment" | "store_paused" | "ended";
+export interface Hold<T extends Purchase = Purchase> {
+  row: T;
+  reason: PauseReason;
+  /** When the plan ends or ended. Only for `ended`. */
+  endsAt: Date | null;
+}
 
 /**
  * Whether this purchase keeps the family protected. The store said "paid" or "grace" last, so it does, also past its
@@ -44,14 +52,36 @@ export async function serviceForParents(familyId: string) {
   };
 }
 
+const latest = <T>(rows: T[], at: (row: T) => Date): T | undefined => [...rows].sort((a, b) => at(b).getTime() - at(a).getTime())[0];
+/** The store said that the plan is over. A plan that was replaced, or never began, is not. */
+export const OVER = ["expired", "revoked", "refunded"];
+const endOf = (row: Purchase): Date => row.endedAt ?? row.lastVerifiedAt;
+
 /** The purchase that a pause would rest on, or null when the family stays protected. */
-export function holdOf<T extends Purchase>(rows: T[], now: Date): T | null {
+export function holdOf<T extends Purchase>(rows: T[], now: Date): Hold<T> | null {
   if (rows.some((row) => keepsRunning(row, now))) return null;
-  const held = rows.filter((row) => row.source !== "grant" && (row.status === "on_hold" || row.status === "paused"));
-  return held.sort((a, b) => b.lastVerifiedAt.getTime() - a.lastVerifiedAt.getTime())[0] ?? null;
+  const bought = rows.filter((row) => row.source !== "grant");
+  // One that a payment can still save comes first: the parent has to repair it, not buy a second one.
+  const held = latest(bought.filter((row) => row.status === "on_hold" || row.status === "paused"), (row) => row.lastVerifiedAt);
+  if (held) return { row: held, reason: held.status === "paused" ? "store_paused" : "payment", endsAt: null };
+  const over = latest(bought.filter((row) => OVER.includes(row.status)), endOf);
+  return over ? { row: over, reason: "ended", endsAt: endOf(over) } : null;
 }
 
-const NO_PLAN = { pausesAt: null, warnedAt: null, source: null, storeRefHash: null };
+/** A plan that is still on and that the store will not renew, when nothing else keeps the family protected after it. */
+export function endingOf<T extends Purchase>(rows: T[], now: Date): Hold<T> | null {
+  const keepers = rows.filter((row) => keepsRunning(row, now));
+  if (keepers.some((row) => row.source === "grant" || row.status !== "active" || row.autoRenews || !row.expiresAt)) return null;
+  const last = latest(keepers, (row) => row.expiresAt!);
+  return last ? { row: last, reason: "ended", endsAt: last.expiresAt } : null;
+}
+
+const NO_PLAN = { pausesAt: null, warnedAt: null, source: null, storeRefHash: null, reason: null, reminded: false };
+
+/** The store only repeats that this plan ends: what was announced for its end stands. */
+export async function endStillAnnounced(tx: Prisma.TransactionClient, familyId: string, storeRefHash: string): Promise<boolean> {
+  return (await tx.servicePause.count({ where: { familyId, state: "running", reason: "ended", storeRefHash, pausesAt: { not: null } } })) === 1;
+}
 
 /** Protection starts again, or an announced pause is off. `false` when there was nothing to end. */
 export async function resumeService(tx: Prisma.TransactionClient, familyId: string, now: Date, excusedRef: string | null = null): Promise<boolean> {
@@ -66,9 +96,9 @@ export async function resumeService(tx: Prisma.TransactionClient, familyId: stri
   return paused || row.pausesAt !== null;
 }
 
-/** Announce a pause, or move it to a later time. Every parent is warned anew. */
-export async function planPause(tx: Prisma.TransactionClient, familyId: string, hold: Purchase, pausesAt: Date, now: Date): Promise<ServicePause> {
-  const plan = { pausesAt, warnedAt: null, source: hold.source, storeRefHash: hold.storeRefHash };
+/** Announce a pause, or move it. Every parent is warned anew. `reminded: false` means that one more warning follows. */
+export async function planPause(tx: Prisma.TransactionClient, familyId: string, { row, reason }: Hold, pausesAt: Date, reminded: boolean, now: Date): Promise<ServicePause> {
+  const plan = { pausesAt, warnedAt: null, source: row.source, storeRefHash: row.storeRefHash, reason, reminded };
   await tx.pauseWarning.deleteMany({ where: { familyId } });
   return tx.servicePause.upsert({ where: { familyId }, create: { familyId, since: now, ...plan }, update: plan });
 }
@@ -76,7 +106,9 @@ export async function planPause(tx: Prisma.TransactionClient, familyId: string, 
 /** Begin the announced pause, unless a payment, a new announcement or another server got there first. */
 export async function beginPause(tx: Prisma.TransactionClient, announced: ServicePause, now: Date): Promise<boolean> {
   const rows = await tx.familyPurchase.findMany({ where: { familyId: announced.familyId } });
-  if (holdOf(rows, now)?.storeRefHash !== announced.storeRefHash) return false;
+  const hold = holdOf(rows, now);
+  // Another reason needs its own words first.
+  if (!hold || hold.row.storeRefHash !== announced.storeRefHash || hold.reason !== announced.reason) return false;
   const { count } = await tx.servicePause.updateMany({
     where: { familyId: announced.familyId, state: "running", version: announced.version, pausesAt: announced.pausesAt, warnedAt: { not: null } },
     data: { state: "paused", version: { increment: 1 }, since: now, lastPausedAt: now, pausesAt: null },

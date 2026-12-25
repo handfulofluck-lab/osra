@@ -88,6 +88,7 @@ const bought = (familyId: string, state: "active" | "grace" | "on_hold" | "pause
   });
 const paid = (familyId: string) => bought(familyId, "active", { expiresAt: new Date(now.getTime() + 30 * DAY).toISOString(), effectiveAt: now.toISOString() });
 const heldFamily = async (parents?: string[], timezone?: string) => { const id = await family(parents, timezone); await bought(id, "on_hold"); return id; };
+const plain = (i: number) => mails[i].text.replace(/[\u2066-\u2069]/g, "");
 const pauseOf = (familyId: string) => prisma.servicePause.findUnique({ where: { familyId } });
 const stateOf = async (familyId: string) => (await pauseOf(familyId))?.state ?? "running";
 /** Warned on Monday, paused on Thursday. */
@@ -157,7 +158,7 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
     expect(mails).toHaveLength(2);
   });
 
-  it("calls an announced pause off when the payment works or the plan ends before it", async () => {
+  it("calls an announced pause off when the payment works, and starts again with the right words when the plan ends before it", async () => {
     const [payer, leaver] = [await heldFamily(), await heldFamily()];
     await run();
     now = new Date(MONDAY + DAY);
@@ -167,9 +168,12 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       storeRef: `token-${leaver}`, effectiveAt: now.toISOString(), cause: "test", state: "expired",
     });
     expect(await pauseOf(payer)).toMatchObject({ pausesAt: null, version: 0 });
+    mails = [];
+    await runAt(MONDAY + DAY);
+    expect(await pauseOf(leaver)).toMatchObject({ reason: "ended", reminded: true, pausesAt: new Date(THURSDAY_TEN + DAY) });
+    expect(plain(0)).toContain("Your family plan has ended. Protection stops on 8 Jan 2027, 10:00 (Asia/Dubai).");
     await runAt(THURSDAY_TEN);
-    expect([await stateOf(payer), await stateOf(leaver), asked]).toEqual(["running", "running", []]);
-    expect((await pauseOf(leaver))?.pausesAt).toBeNull();
+    expect([await stateOf(payer), await stateOf(leaver), asked, mails.length]).toEqual(["running", "running", [], 1]);
   });
 
   describe("a fault never pauses a family", () => {
@@ -227,12 +231,14 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       expect([await stateOf(id), names().at(-1)]).toEqual(["running", "service_pause.not_confirmed"]);
     });
 
-    it("when the store says at the moment itself that the plan has ended: that is not a failed payment", async () => {
+    it("when the store says at the moment itself that the plan has ended: that needs its own warning first", async () => {
       const id = await heldFamily();
       await run();
       says = { state: "expired" };
       await runAt(THURSDAY_TEN);
       expect([asked.length, await stateOf(id)]).toEqual([1, "running"]);
+      await runAt(THURSDAY_TEN + 10 * MIN);
+      expect([mails.length, (await pauseOf(id))!.reason, (await pauseOf(id))!.pausesAt]).toEqual([2, "ended", new Date(THURSDAY_TEN + 3 * DAY)]);
     });
 
     it("when a payment arrives together with the pause: the payment wins", async () => {
@@ -321,8 +327,164 @@ describeDatabase("pausing protection when a payment failed (real Postgres)", () 
       await prisma.device.create({ data: { childId: child.id, platform, model: `The ${platform}`, status: "online", osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
     }
     await run();
-    const said = mails[0].text.replace(/[\u2066-\u2069]/g, "").match(/SOS still works on .+? when it's online\./g);
-    expect([...new Set(said)].sort()).toEqual(["SOS still works on The android when it's online.", "SOS still works on The windows when it's online."]);
+    // One line for all, in both languages, each name isolated on its own.
+    expect(mails[0].text.match(/SOS still works.*/g)).toEqual([expect.stringMatching(/when these devices are online: \u2068The (android|windows)\u2069, \u2068The (android|windows)\u2069\.$/)]);
+    expect(mails[0].text).toMatch(/\u2068The (android|windows)\u2069، \u2068The (android|windows)\u2069/);
+    expect(mails[0].text).not.toMatch(/The ios/);
+  });
+
+  describe("a plan that ends (#2024)", () => {
+    const FRIDAY_WEEK = Date.parse("2027-01-15T09:00:00Z");
+    const SATURDAY_TEN = Date.parse("2027-01-16T06:00:00Z");
+    const ends = (id: string, at: number, extra: object = {}) =>
+      bought(id, "active", { autoRenews: false, expiresAt: new Date(at).toISOString(), effectiveAt: now.toISOString(), ...extra });
+    const over = (id: string, state: "expired" | "refunded" | "superseded" | "abandoned" = "expired", extra: object = {}) => revokeEntitlement({
+      familyId: id, source: "google_play", productId: "family.monthly", expiresAt: new Date(now.getTime() - MIN).toISOString(), autoRenews: false,
+      storeRef: `token-${id}`, effectiveAt: now.toISOString(), cause: "test", state, ...extra,
+    });
+
+    it("warns when renewal is switched off and once more 48 hours before, and pauses on the store's word", async () => {
+      const id = await family(["owner", "co-parent"]);
+      await ends(id, FRIDAY_WEEK);
+      await run();
+      expect([mails.length, plain(0)]).toEqual([2, expect.stringContaining("Your family plan ends on 15 Jan 2027, 13:00 (Asia/Dubai). Protection stops on 16 Jan 2027, 10:00 (Asia/Dubai).")]);
+      expect(mails[0].subject).toContain("Your family plan is ending");
+      expect([plain(0), plain(1)]).toEqual([expect.stringContaining("Resubscribe in the OSRA app"), expect.stringContaining("Ask the family owner to resubscribe")]);
+      expect(await pauseOf(id)).toMatchObject({ reason: "ended", reminded: false, pausesAt: new Date(SATURDAY_TEN), warnedAt: now });
+
+      await runAt(SATURDAY_TEN - 55 * HOUR);
+      expect(mails).toHaveLength(2);
+      await runAt(SATURDAY_TEN - 54 * HOUR);
+      expect([mails.length, pushed.mock.calls.length]).toEqual([4, 2]);
+      expect(mails[2].subject).toContain("Protection will stop soon");
+      expect(pushed.mock.calls.map(([, alert]: unknown[]) => (alert as { title: string }).title)).toEqual(["Your family plan is ending", "Protection will stop soon"]);
+      expect(pushed.mock.calls.map(([, alert]: unknown[]) => (alert as { metadata: object }).metadata)).toMatchObject([{ type: "plan_ending" }, { type: "stop_announced" }]);
+      expect(new Set(mails.map((mail) => mail.idempotencyKey)).size).toBe(4);
+      expect(await pauseOf(id)).toMatchObject({ reminded: true, pausesAt: new Date(SATURDAY_TEN), warnedAt: now });
+      await runAt(SATURDAY_TEN - 54 * HOUR + 10 * MIN);
+      expect(mails).toHaveLength(4);
+
+      now = new Date(FRIDAY_WEEK + MIN);
+      await over(id);
+      says = { state: "expired", autoRenews: false, expiryTime: new Date(FRIDAY_WEEK).toISOString() };
+      await runAt(SATURDAY_TEN - 10 * MIN);
+      expect(await stateOf(id)).toBe("running");
+      await runAt(SATURDAY_TEN);
+      expect([await stateOf(id), mails.length, asked.length]).toEqual(["paused", 4, 1]);
+      now = new Date(SATURDAY_TEN + HOUR);
+      await paid(id);
+      expect(await pauseOf(id)).toMatchObject({ state: "running", reason: null, reminded: false });
+    });
+
+    it("never takes our own clock for the end: a store that still says active pauses nobody", async () => {
+      const id = await family();
+      await ends(id, FRIDAY_WEEK);
+      await run();
+      await runAt(SATURDAY_TEN - 54 * HOUR);
+      says = { state: "active", autoRenews: false, expiryTime: new Date(FRIDAY_WEEK).toISOString() };
+      await runAt(SATURDAY_TEN);
+      expect([await stateOf(id), asked.length]).toEqual(["running", 1]);
+      says = new PlayUnavailable("verify_status_503");
+      await runAt(SATURDAY_TEN + 10 * MIN);
+      expect([await stateOf(id), names().at(-1)]).toEqual(["running", "service_pause.not_confirmed"]);
+    });
+
+    it("sends one message, not two on one day, when the end is near or already past", async () => {
+      const [near, past] = [await family(), await family()];
+      await ends(near, MONDAY + DAY);
+      await over(past);
+      await run();
+      for (const id of [near, past]) expect(await pauseOf(id)).toMatchObject({ reminded: true, pausesAt: new Date(THURSDAY_TEN) });
+      now = new Date(MONDAY + DAY + MIN);
+      await over(near);
+      says = { state: "expired", autoRenews: false };
+      await runAt(THURSDAY_TEN);
+      expect([await stateOf(near), await stateOf(past), mails.length]).toEqual(["paused", "paused", 2]);
+    });
+
+    it("does not warn again when the store only repeats the end, and calls it off when renewal is back on", async () => {
+      const id = await family();
+      await ends(id, FRIDAY_WEEK);
+      await run();
+      now = new Date(MONDAY + DAY);
+      await ends(id, FRIDAY_WEEK);
+      await run();
+      expect(mails).toHaveLength(1);
+      now = new Date(MONDAY + 2 * DAY);
+      await ends(id, FRIDAY_WEEK, { autoRenews: true });
+      await run();
+      expect([mails.length, (await pauseOf(id))!.pausesAt]).toEqual([1, null]);
+    });
+
+    it("warns anew when a refund ends the plan long before its date", async () => {
+      const id = await family();
+      await ends(id, MONDAY + 300 * DAY);
+      await run();
+      now = new Date(MONDAY + DAY);
+      await over(id, "refunded");
+      await run();
+      expect([mails.length, (await pauseOf(id))!.pausesAt]).toEqual([2, new Date(THURSDAY_TEN + DAY)]);
+    });
+
+    it.each([
+      ["another plan that renews", (id: string) => bought(id, "active", { source: "app_store", storeRef: `a-${id}` })],
+      ["a grant that still runs", (id: string) => bought(id, "active", { source: "grant", autoRenews: false, storeRef: `g-${id}`, expiresAt: new Date(MONDAY + 60 * DAY).toISOString() })],
+      ["another plan in the store's grace period", (id: string) => bought(id, "grace", { source: "app_store", autoRenews: false, storeRef: `a-${id}` })],
+    ])("leaves a family alone that has %s, before and after the end", async (_name, setUp) => {
+      const [before, after] = [await family(), await family()];
+      await ends(before, FRIDAY_WEEK);
+      await over(after);
+      for (const id of [before, after]) await setUp(id);
+      await run();
+      expect([mails, await stateOf(before), await stateOf(after)]).toEqual([[], "running", "running"]);
+    });
+
+    it("takes no pause from a plan that was only a grant, was replaced, or never began", async () => {
+      const [granted, replaced, unpaid] = [await family(), await family(), await family()];
+      await bought(granted, "active", { source: "grant", storeRef: `g-${granted}` });
+      await over(replaced, "superseded");
+      await over(unpaid, "abandoned");
+      await run();
+      expect(mails).toEqual([]);
+    });
+
+    it("lists the steps to remove OSRA Kids only for the kinds of device the family has", async () => {
+      const id = await family();
+      await over(id);
+      const child = await prisma.child.create({ data: { familyId: id, displayName: "C", birthYear: 2016 } });
+      for (const platform of ["android", "ios"]) {
+        await prisma.device.create({ data: { childId: child.id, platform, model: "M", status: "online", osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
+      }
+      await run();
+      expect(["Android: ", "iPhone: ", "Windows: ", "you never have to pay to remove it"].map((words) => plain(0).includes(words))).toEqual([true, true, false, true]);
+    });
+
+    it("names the parent PIN only for an offline device whose lock takes it", async () => {
+      const id = await family();
+      await over(id);
+      const child = await prisma.child.create({ data: { familyId: id, displayName: "C", birthYear: 2016 } });
+      for (const [platform, status] of [["android", "offline"], ["ios", "offline"], ["windows", "offline"], ["windows", "online"]]) {
+        await prisma.device.create({ data: { childId: child.id, platform, model: `The ${status} ${platform}`, status, osVersion: "1", pairedAt: new Date(MONDAY - DAY), lastSeen: new Date(MONDAY) } });
+      }
+      await run();
+      expect([...new Set(plain(0).match(/The \w+ \w+ has been offline since .+?\. If it's locked, .+?\./g))].map((line) => line.replace(/ has been .+? If/, " … If")).sort()).toEqual([
+        "The offline android … If it's locked, it stays locked until it's online again.",
+        "The offline ios … If it's locked, it stays locked until it's online again.",
+        "The offline windows … If it's locked, unlock it with your parent PIN on the device.",
+      ]);
+    });
+
+    it("the team can end it, and the same ended plan does not bring it back", async () => {
+      const id = await family();
+      await ends(id, FRIDAY_WEEK);
+      await run();
+      await servicePauseCommand(["--resume", id], now);
+      await runAt(MONDAY + 10 * MIN);
+      now = new Date(FRIDAY_WEEK + MIN);
+      await over(id);
+      await run();
+      expect([mails.length, (await pauseOf(id))!.pausesAt]).toEqual([1, null]);
+    });
   });
 
   describe("many families at once", () => {
