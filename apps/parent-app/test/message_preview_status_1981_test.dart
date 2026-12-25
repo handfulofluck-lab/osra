@@ -105,7 +105,9 @@ void main() {
     expect(state(phone('running', features: none)), 'degraded');
     expect(state(phone('running', features: screen, awaitingRestart: true)), 'degraded');
     for (final word in words.skip(1)) {
-      expect(state(phone(word, features: screen)), 'degraded', reason: word);
+      // Mutant: "Limited" for a family whose country closes every chat check.
+      final onScreen = word == 'not_available' ? 'unavailable' : 'degraded';
+      expect(state(phone(word, features: screen)), onScreen, reason: word);
       expect(state(phone(word, features: none)), 'unavailable', reason: word);
     }
     expect(state(phone(null, features: screen)), isNull);

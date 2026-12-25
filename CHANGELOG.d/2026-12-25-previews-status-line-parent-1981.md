@@ -4,5 +4,6 @@
 - The line about the family's country stands once, not for every phone.
 - For the same phones the apps no longer say "Not in this version" or "Ready" against that line. An app is "Ready"
   when OSRA Kids can read it on the screen and in notifications, and "Limited" with only one of the two.
+  Where the country closes the chat checks, every app is "Not available".
 - Nothing is shown while the server sends no word for a phone, which is the case until previews are released.
 - A renamed phone no longer loses its "protection is starting again" state until the next refresh.

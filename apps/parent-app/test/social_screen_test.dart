@@ -455,7 +455,7 @@ void main() {
     // ADR-0090 (#1981): the server says `not_supported` for `notification_scan` on every phone with the Google Play
     // edition. Mutant: go by that word, and each app reads "Not in this version" under "OSRA checks".
     testWidgets('an app row never contradicts the line about message previews', (tester) async {
-      for (final (word, state) in [('running', 'Ready'), ('needs_notice', 'Limited')]) {
+      for (final (word, state) in [('running', 'Ready'), ('needs_notice', 'Limited'), ('not_available', 'Not available')]) {
         final family = {
           ...familyMeTwoChildren(),
           'devices': [

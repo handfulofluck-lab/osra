@@ -35,6 +35,8 @@ class MessagePreviewStatusLine extends StatelessWidget {
   /// (which `app_blocking` stands for), and in the notification. Only both together are "ready".
   static String? chatCheckState(Device device) {
     if (device.messagePreviews == null) return null;
+    // Without a known country, and in the United States, the server closes every chat check, not only previews.
+    if (isAboutFamily(device)) return 'unavailable';
     final screen = device.setup?.feature('app_blocking') == 'ready';
     final previews = device.messagePreviews == 'running' && !device.awaitingRestart;
     if (screen && previews) return 'ready';

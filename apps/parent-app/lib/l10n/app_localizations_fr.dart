@@ -6923,7 +6923,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get messagePreviewsNeedsNotice =>
-      'La vérification ne fonctionne pas sur cet appareil. Dans OSRA Kids sur cet appareil, ouvrez les paramètres parent et appuyez sur « Aperçus des messages entrants ».';
+      'La vérification ne fonctionne pas sur cet appareil. Dans OSRA Kids sur cet appareil, ouvrez les paramètres parentaux et appuyez sur « Aperçus des messages entrants ».';
 
   @override
   String get messagePreviewsNeedsAccess =>
