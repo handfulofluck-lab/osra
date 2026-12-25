@@ -31,6 +31,7 @@ import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
+import { serviceForParents } from "../lib/servicePause.js";
 import { helpRequestCutoff } from "../lib/helpRequests.js";
 import { decryptSnippet } from "../lib/snippetVault.js";
 
@@ -98,7 +99,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true, role: true } });
     if (!parent) return reply.code(404).send({ error: "parent_not_found" });
     if (parent.familyId !== user.familyId) return reply.code(403).send({ error: "forbidden" });
-    const plan = await entitlement(parent.familyId);
+    const plan = { ...(await entitlement(parent.familyId)), ...(await serviceForParents(parent.familyId)) };
     if (parent.role !== "owner") return plan;
     return { ...plan, store_account_id: await storeAccountIdFor(parent.familyId) };
   });

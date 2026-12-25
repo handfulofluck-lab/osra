@@ -796,7 +796,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       plan: "family", status: "active", auto_renews: true, until: "2027-01-01T00:00:00.000Z", source: "google_play", manage_on: "google_play",
-      store_account_id: "b".repeat(32),
+      service: "running", pauses_at: null, resumed_at: null, store_account_id: "b".repeat(32),
     });
     await app.close();
   });
@@ -809,7 +809,7 @@ describe("GET /v1/family/entitlement (ADR-0041 D1)", () => {
     prismaMock.familyPurchase.findMany.mockResolvedValue([]);
     const res = await app.inject({ method: "GET", url: "/v1/family/entitlement", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null });
+    expect(res.json()).toEqual({ plan: null, status: "none", until: null, auto_renews: false, source: null, manage_on: null, service: "running", pauses_at: null, resumed_at: null });
     expect(prismaMock.family.updateMany).not.toHaveBeenCalled();
     await app.close();
   });

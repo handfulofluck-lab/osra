@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
+import { serviceOf } from "./servicePause.js";
 import { SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js";
 
 /**
@@ -234,6 +235,17 @@ function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> 
   };
 }
 
+/** Alerts about the state of a device's protection. While it is paused they would report what the parents were told. */
+const HELD_WHILE_PAUSED = new Set(["tamper", "device_restarted", "update_declined"]);
+
+/** #2024: such an alert is kept, not shown, during a pause. Its own key leaves room for a real one afterwards. */
+async function heldWhilePaused<T extends RaiseAlertInput>(input: T): Promise<T> {
+  if (input.heldDuringSetup || !HELD_WHILE_PAUSED.has(input.category) || input.metadata?.type === "unpaired_by_parent_pin") return input;
+  const service = await serviceOf({ familyId: input.familyId });
+  if (service?.state !== "paused") return input;
+  return { ...input, heldDuringSetup: true, ...(input.dedupeKey ? { dedupeKey: `paused|${service.version}|${input.dedupeKey}` } : {}) };
+}
+
 /** A unique-constraint violation from Prisma (`P2002`), without importing the client's error class. */
 function isUniqueViolation(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
@@ -290,8 +302,9 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
  * refresh.
  */
 export async function raiseAlertOnce(
-  input: RaiseAlertInput,
+  raised: RaiseAlertInput,
 ): Promise<{ alert: Alert; deduplicated: boolean }> {
+  const input = await heldWhilePaused(raised);
   const baseMetadata = metadataWithAlertBody(input);
   const metadata =
     input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
@@ -403,7 +416,8 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
  * it aborts the transaction); callers that hold the row lock never race on their own key. Aggregate counts
  * (#227) are not supported here.
  */
-export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+export async function storeAlertOnce(raised: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+  const input = await heldWhilePaused(raised);
   if (input.attemptCount != null) throw new Error("storeAlertOnce does not apply aggregate counts");
   const baseMetadata = metadataWithAlertBody(input);
   const metadata =

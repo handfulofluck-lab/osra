@@ -4,6 +4,7 @@
  * answer that is missing or a store that is down never leads to one.
  */
 import type { FamilyPurchase, Prisma, ServicePause } from "@prisma/client";
+import { prisma } from "../db.js";
 
 type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVerifiedAt" | "storeRefHash">;
 
@@ -14,6 +15,33 @@ type Purchase = Pick<FamilyPurchase, "source" | "status" | "expiresAt" | "lastVe
 function keepsRunning(row: Purchase, now: Date): boolean {
   if (row.status !== "active" && row.status !== "grace") return false;
   return row.source !== "grant" || (row.expiresAt !== null && now < row.expiresAt);
+}
+
+/** Karim's switch. With it off every family is running, whatever a row says. */
+export const servicePauseEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env.PLAN_PAUSE_ENABLED === "true";
+
+type Of = { familyId: string } | { childId: string };
+
+export async function serviceOf(of: Of): Promise<ServicePause | null> {
+  if (!servicePauseEnabled()) return null;
+  const where = "familyId" in of ? of : { family: { children: { some: { id: of.childId } } } };
+  return (await prisma.servicePause.findFirst({ where })) ?? null;
+}
+
+export const isPaused = async (of: Of): Promise<boolean> => (await serviceOf(of))?.state === "paused";
+
+/**
+ * What the parents' app says about protection. The plan's status is not enough: after a failed payment the devices stay
+ * protected until the announced time. A device not seen since `resumed_at` may not be protected again yet.
+ */
+export async function serviceForParents(familyId: string) {
+  const service = await serviceOf({ familyId });
+  const paused = service?.state === "paused";
+  return {
+    service: paused ? ("paused" as const) : ("running" as const),
+    pauses_at: (!paused && service?.warnedAt && service.pausesAt?.toISOString()) || null,
+    resumed_at: (!paused && service?.lastPausedAt && service.since.toISOString()) || null,
+  };
 }
 
 /** The purchase that a pause would rest on, or null when the family stays protected. */

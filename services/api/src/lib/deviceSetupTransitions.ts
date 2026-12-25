@@ -24,6 +24,7 @@ import {
   withoutParentRemovedAdmin,
   type SetupDevice,
 } from "./deviceSetup.js";
+import { isPaused } from "./servicePause.js";
 
 export interface SetupTransitionDevice extends SetupDevice {
   id: string;
@@ -272,6 +273,8 @@ export async function alertMissingPermissionsFromReport(
   // missing grant, there is nothing to tell a parent who asked for protection to be off.
   const missing = withoutParentRemovedAdmin(reportedMissingAndroidGrants(capabilities), device.protectionRemovedAt);
   if (!device.setupCompletedAt || !device.child?.familyId || !missing.length) return;
+  // #2024: said again by the first report after the pause.
+  if (await isPaused({ familyId: device.child.familyId })) return;
   await raisePhoneSetupNotice(device.id, device.pairedAt, {
     childId: device.childId,
     familyId: device.child.familyId,

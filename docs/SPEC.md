@@ -867,13 +867,15 @@ on first use, stable, and removed with the family and its purchase rows on erasu
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, status, until, auto_renews, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on, service, pauses_at, resumed_at }
   owner only: also { store_account_id }
 
 status: active | grace | pending | on_hold | paused | ended | none.
 No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
 Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
+service: running | paused: whether the children's devices are protected (#2024). A failed payment alone does not pause.
+pauses_at: the announced start of a pause, once every parent was warned. resumed_at: the end of the last pause.
 ```
 
 Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
@@ -954,7 +956,15 @@ was warned by e-mail, and the store's confirmation at that moment. It begins at 
 with the payment. A renewal date that passed without news never leads to one. More than 2% of paying families, or more
 than 5 if that is higher, within 24 hours stops the job until the team runs `dist/ops/service-pause-cli.js --release`;
 `--resume <familyId>` ends one wrong pause and `--status` lists them. The state and its version are in `service_pauses`.
-No device reads them yet.
+The device's rules answer carries them as `service` (`running` or `paused`) and `serviceVersion`.
+
+During a pause that answer also has nothing switched on, for apps that do not know the field; the parents' own rules stay
+as they are. At each check-in a paused device gets `unlock`, and `resume_internet` if its internet was paused, until a
+release stands after its last lock. `lock`, `pause`, `wind_down`, `pause_internet`, `locate_now` and `bonus_time` are
+refused with 409 `service_paused` and expire if they were waiting. Messages, searches, videos, places, activity, app
+lists, usage and alerts from the device are answered with success and dropped. **SOS never asks about the plan.** Ringing,
+check-in, battery, permission reports and removal with the parent PIN go on. Alerts about the protection itself are kept
+hidden. A fault while reading the pause changes nothing on the device.
 
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;

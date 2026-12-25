@@ -19,6 +19,7 @@ import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { isPaused } from "../lib/servicePause.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
@@ -383,6 +384,8 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!chatCheckAvailability(child.family).available) {
     return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
+  // #2024: during a pause nothing is analysed or kept, and the success keeps the app from sending it again.
+  if (await isPaused({ familyId: child.familyId })) return { ok: true, flagged: false, severity: "info", concernTypes: [] };
   // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
   if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
@@ -716,6 +719,8 @@ export async function socialRoutes(app: FastifyInstance) {
     if (receiptDeviceId !== auth.device.id || childId !== auth.device.childId) {
       return reply.code(403).send({ error: "context_receipt_device_mismatch" });
     }
+
+    if (await isPaused({ childId })) return { ok: true, alertUpdated: false, beforeCount: 0, afterCount: 0 };
 
     type LockedChildRow = {
       id: string;

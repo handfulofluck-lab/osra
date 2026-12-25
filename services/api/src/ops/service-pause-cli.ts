@@ -10,6 +10,7 @@
  */
 import { prisma } from "../db.js";
 import { serializable } from "../lib/entitlement.js";
+import { announceService } from "../lib/pausedDevices.js";
 import { holdOf, resumeService } from "../lib/servicePause.js";
 
 export async function servicePauseCommand(argv: string[], now = new Date()): Promise<Record<string, unknown>> {
@@ -32,6 +33,7 @@ export async function servicePauseCommand(argv: string[], now = new Date()): Pro
       // The same hold does not pause the family again. The next payment clears this.
       return resumeService(tx, familyId, now, hold?.storeRefHash ?? null);
     });
+    if (resumed) await announceService(familyId);
     return { event: "service_pause.ended", familyId, reason: "team", resumed };
   }
   throw new Error("usage: --status | --release | --resume <familyId>");

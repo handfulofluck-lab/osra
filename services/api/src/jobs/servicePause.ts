@@ -8,7 +8,8 @@ import { pauseWarningEmail } from "../lib/email/templates.js";
 import { serializable } from "../lib/entitlement.js";
 import { nextEnforcementAt } from "../lib/planGate.js";
 import { notifyParentsOfAlert } from "../lib/push/notify.js";
-import { beginPause, holdOf, planPause, resumeService } from "../lib/servicePause.js";
+import { announceService } from "../lib/pausedDevices.js";
+import { beginPause, holdOf, planPause, resumeService, servicePauseEnabled } from "../lib/servicePause.js";
 import { askAgain, recheckStoresFromEnv, type RecheckStores } from "./billingRecheck.js";
 
 /**
@@ -66,7 +67,9 @@ export async function runServicePause(deps: PauseDeps): Promise<void> {
 async function endAll(run: Run): Promise<void> {
   const rows = await prisma.servicePause.findMany({ where: { OR: [{ state: "paused" }, { pausesAt: { not: null } }] } });
   for (const { familyId } of rows) {
-    if (await serializable((tx) => resumeService(tx, familyId, run.clock()))) run.log("service_pause.ended", { familyId, reason: "switched_off" });
+    if (!(await serializable((tx) => resumeService(tx, familyId, run.clock())))) continue;
+    run.log("service_pause.ended", { familyId, reason: "switched_off" });
+    await announceService(familyId);
   }
 }
 
@@ -111,7 +114,9 @@ async function pauseFamilies(run: Run): Promise<void> {
     const { familyId } = pause;
     try {
       await askAgain(run.stores, hold, run.clock(), run.log);
-      if (await serializable((tx) => beginPause(tx, pause, run.clock()))) run.log("service_pause.began", { familyId, version: pause.version + 1 });
+      if (!(await serializable((tx) => beginPause(tx, pause, run.clock())))) continue;
+      run.log("service_pause.began", { familyId, version: pause.version + 1 });
+      await announceService(familyId);
     } catch (err) {
       // Not the error's text: it can carry what was sent.
       run.log("service_pause.not_confirmed", { familyId, error: (err as Error).name });
@@ -213,7 +218,7 @@ let timer: NodeJS.Timeout | null = null;
 
 export function startServicePauseScheduler(env: NodeJS.ProcessEnv = process.env): void {
   if (env.JOBS_ENABLED === "0" || env.NODE_ENV === "test" || timer) return;
-  const enabled = env.PLAN_PAUSE_ENABLED === "true";
+  const enabled = servicePauseEnabled(env);
   const tick = async () => {
     try {
       await runServicePause({ enabled, stores: enabled ? await recheckStoresFromEnv(env) : {} });
