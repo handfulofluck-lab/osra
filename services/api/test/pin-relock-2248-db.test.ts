@@ -158,6 +158,56 @@ describeDatabase("a phone opened with the parent PIN for a chosen time, on real 
     expect(await runPinReturnWake(at(0))).not.toContain(d.id);
   });
 
+  /** Codex on #2268. Mutant: forget the earlier opening -> the phone is locked, and the Parent app reads "open". */
+  it("a second choice while the time runs moves the end, and what the first PIN ended still comes back", async () => {
+    const d = await phone(["lock"]);
+    const first = await open(d, 0);
+    const second = await open(d, 5, 5, 60);
+    expect(await opening(d)).toMatchObject({ reportId: second, openUntil: at(65), ended: ["lock"] });
+    await relock(d, first, 15);
+    expect((await opening(d))!.lockedAgainAt).toBeNull();
+    await relock(d, second, 65);
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(65));
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(65) });
+    // The second choice can also be "until a parent locks it again".
+    const until = await phone(["lock"]);
+    await open(until, 0);
+    await open(until, 5, 5, 0);
+    expect(await opening(until)).toMatchObject({ openUntil: null, ended: ["lock"] });
+  });
+
+  /** Mutants: carry over whatever the row names; carry over from one that was closed or had no time. */
+  it("a second choice brings back nothing the parent ended since, and nothing of an opening that is over", async () => {
+    const d = await phone(["lock", "pause_internet"], 60);
+    await open(d, -30, -30, 60);
+    const message = await enqueueDeviceCommand(d.id, "resume_internet", {}, { now: () => NOW - 20 * 60_000 });
+    await claimPendingCommands(d.id, { ackCapable: true });
+    await ackDeviceCommand(d.id, message.id, "ok");
+    const second = await open(d, -10);
+    expect(await opening(d)).toMatchObject({ ended: ["lock"] });
+    await relock(d, second, 5);
+    expect(await state(d, INTERNET)).toMatchObject({ type: "resume_internet" });
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock" });
+
+    const unlocked = await phone(["lock"], 60);
+    await open(unlocked, -30, -30, 60);
+    const unlock = await enqueueDeviceCommand(unlocked.id, "unlock", {}, { now: () => NOW - 20 * 60_000 });
+    await claimPendingCommands(unlocked.id, { ackCapable: true });
+    await ackDeviceCommand(unlocked.id, unlock.id, "ok");
+    await open(unlocked, -10);
+    expect(await opening(unlocked)).toMatchObject({ ended: [] });
+
+    const nothingLeft = await phone(["lock"]);
+    await relock(nothingLeft, await open(nothingLeft, 0), 15, 15, false);
+    await open(nothingLeft, 20);
+    expect(await opening(nothingLeft)).toMatchObject({ ended: [] });
+
+    const untimed = await phone(["lock"]);
+    await open(untimed, 0, 0, 0);
+    await open(untimed, 20);
+    expect(await opening(untimed)).toMatchObject({ ended: [] });
+  });
+
   it("everything the PIN ended is on again, once, and open Parent apps hear it", async () => {
     const d = await phone(["lock", "pause", "pause_internet"]);
     const id = await open(d, 0);

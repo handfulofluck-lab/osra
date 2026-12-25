@@ -81,6 +81,22 @@ export async function recordPinUnlock(
       });
       if (latest?.type === type) ended.push(type);
     }
+    const current = await tx.pinOpening.findUnique({ where: { deviceId: device.id } });
+    // A new choice while an earlier time still runs replaces only its end: what that PIN ended is still to come back.
+    // An earlier opening without a time brings nothing back, so a time chosen after it doesn't either.
+    const runs = current && !current.closedAt && !current.lockedAgainAt && current.openedAt <= opened &&
+      (current.openUntil !== null || openUntil === null);
+    if (runs) {
+      for (const [ending, type] of Object.entries(ENDS)) {
+        if (ended.includes(type) || !current.ended.includes(type)) continue;
+        // The parent's own later word, such as "internet on", that the phone confirmed.
+        const later = await tx.deviceCommand.findFirst({
+          where: { deviceId: device.id, type: { in: [type, ending] }, status: "acked", createdAt: { gt: current.openedAt } },
+          select: { id: true },
+        });
+        if (!later) ended.push(type);
+      }
+    }
     // Without a time, a bedtime alone or nothing leaves nothing for a parent to lock again.
     const counts = openUntil !== null || ended.length > 0;
     const alert = await storeAlertOnce(
@@ -135,7 +151,6 @@ export async function recordPinUnlock(
       endings.push(await writeDone(tx, device.id, ending, opened, now, "parent_pin"));
     }
     // The report of an older opening can arrive after that of a newer one, which stays the current one.
-    const current = await tx.pinOpening.findUnique({ where: { deviceId: device.id }, select: { openedAt: true } });
     if (current && current.openedAt > opened) return alert;
     // A phone that reports after its time was up is awake already: it needs no push.
     const opening = {
