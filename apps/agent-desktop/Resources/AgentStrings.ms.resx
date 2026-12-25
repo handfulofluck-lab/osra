@@ -67,7 +67,7 @@
     <value>Kod tamat tempoh sebelum ibu bapa anda membenarkan PC ini. Minta kod baharu daripada mereka.</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika tidak membantu, mulakan semula komputer.</value>
+    <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika masih tidak berjaya, mulakan semula komputer.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
