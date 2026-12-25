@@ -51,7 +51,7 @@ try {
     Start-SecondTray 'before the update'
     $before = @(Get-Trays | ForEach-Object ProcessId)
 
-    # Mutant: leave CloseOldTray out, and the old program runs on beside the new files.
+    # The update removes the old version first, so the old installer closes its own tray.
     Invoke-WithWindow @('/i', $msi) 'update'
     Assert-Ok 'after the update the old tray programs are gone' (@(Get-Trays | Where-Object ProcessId -in $before).Count -eq 0)
     Assert-Ok 'after the update the service starts the new tray' (Wait-Until 60 { (Get-Trays).Count -ge 1 })

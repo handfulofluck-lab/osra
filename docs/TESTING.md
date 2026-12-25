@@ -1028,6 +1028,11 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 
 ##### A Windows that is too old (#2287)
 
+`tests/run-windows-tray.ps1` runs after the web filter test, on the same machine. Two accounts run the tray program while
+OSRA is updated and then removed, each with Windows Installer's own small window. It fails when Windows stops to ask
+which applications to close, when a tray program or a file is left, or when the tray does not come back after the update.
+The two accounts share one desktop there; two people signed in at once are part of the check by hand.
+
 The installer accepts Windows 11, and Windows 10 22H2 with KB5066791 (build 19045.6456) or later. `run-windows-msi-lifecycle.ps1`
 changes the two version numbers in the runner's registry while the installer runs: seven versions below the limit are refused and
 leave nothing behind, and the limit itself, a five-digit update number and Windows 11 install. A refused update leaves the older

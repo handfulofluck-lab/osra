@@ -113,16 +113,14 @@ public sealed class Installer625Tests
     }
 
     // #624. Whether the tray ends and comes back is tried on a real installation. Mutants: close it only for the person who
-    // removes OSRA; close it after the files; let a failure block the removal; leave the old tray open after an update.
-    [Theory]
-    [InlineData("CloseTray", "Before=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\"")]
-    [InlineData("CloseOldTray", "After=\"InstallFiles\" Condition=\"NOT REMOVE=&quot;ALL&quot;\"")]
-    public void RemovalAndUpdateCloseTheTrayForEverybody(string id, string when)
+    // removes OSRA; close it after the files; let a failure block the removal; let Windows Installer ask about it.
+    [Fact]
+    public void RemovalAndUpdateCloseTheTrayForEverybody()
     {
         var wxs = ReadWxs();
-        Assert.Contains($"<Custom Action=\"{id}\" {when} />", wxs);
+        Assert.Contains("<Custom Action=\"CloseTray\" After=\"WebFilterCleanup\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
         Assert.Contains("<Property Id=\"MSIRESTARTMANAGERCONTROL\" Value=\"Disable\" />", wxs);
-        var action = wxs[wxs.IndexOf($"<CustomAction Id=\"{id}\"", StringComparison.Ordinal)..];
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"CloseTray\"", StringComparison.Ordinal)..];
         action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
         Assert.Contains("Execute=\"deferred\"", action);
         Assert.Contains("Impersonate=\"no\"", action);
