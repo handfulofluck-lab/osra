@@ -1362,7 +1362,9 @@ class EmergencyScreensInstrumentedTest {
         val notices = app.getSystemService(NotificationManager::class.java)
         var cancelled = 0
         var tooLate = 0
-        lockIsBackOverAnotherApp(
+        // Rounds in which the countdown was over first say nothing about cancelling, so there can be a second and a third set.
+        var sets = 0
+        while (cancelled < 3 && sets++ < 3) lockIsBackOverAnotherApp(
             "cancelAgain", limitMs = 1_000L,
             whileOpen = {
                 // Lock closes the panel, so the button is pressed for the child, as soon as the other app is up.
