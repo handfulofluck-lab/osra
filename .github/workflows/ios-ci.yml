@@ -232,6 +232,10 @@ jobs:
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testPairingSubmitRequiresSixNormalizedAsciiDigits",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapDigitEmojiIsRefusedAsNotAnAsciiDigit",
               "FamilyShieldAgentTests.DigitsNormalization771Tests/testKeycapPinIsRefusedAsNotDigitsInThePinRule",
+              "FamilyShieldAgentTests.SosTests/testOnlyTheServersStoredAlertCountsAsDelivered",
+              "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
+              "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
+              "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
           }
           missing = sorted(required - tests)
           if missing:
@@ -247,11 +251,12 @@ jobs:
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
           # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
-          # #990 adds one case for a shield nobody confirmed (502 -> 503).
+          # #2030 adds 23 SOS cases (502 -> 525).
+          # #990 adds one case for a shield nobody confirmed (525 -> 526).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 503:
-              print(f"macOS test count changed: expected 503, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 503:
+          if len(tests) != 526:
+              print(f"macOS test count changed: expected 526, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 526:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -619,7 +624,7 @@ jobs:
       - uses: pnpm/action-setup@v4   # version from package.json "packageManager", as in api.yml
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Install the API
@@ -769,9 +774,11 @@ jobs:
                 -destination "id=$DEVICE_ID" \
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
-                -only-testing:OSRAAgentHostedTests/RingScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:
