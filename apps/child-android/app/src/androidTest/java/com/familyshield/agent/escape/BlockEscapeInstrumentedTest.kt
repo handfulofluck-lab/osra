@@ -318,6 +318,57 @@ class BlockEscapeInstrumentedTest {
     }
 
     /**
+     * The service left the app, and the block screen is not there yet. The child opens the app again in that gap: it is
+     * gone within a second again, and the block screen comes. Ten rounds. A round in which the block screen was faster than
+     * the second opening is done again and counted.
+     */
+    @Test
+    fun ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce() {
+        val target = EscapeTestSupport.findNonEssentialLaunchableApp(targetContext)
+        touchedTargetPackages += target.packageName
+        forceStopTarget(target.packageName)
+        syncBlockedPackages(listOf(target.packageName))
+        val app = "${target.packageName}/"
+        val times = mutableListOf<List<Long?>>()
+        var leftOut = 0
+        while (times.size < 10) {
+            device.pressHome()
+            val rest = SystemClock.elapsedRealtime() + 2_500L
+            while (SystemClock.elapsedRealtime() < rest) device.waitForIdle(250L)
+            val from = System.currentTimeMillis()
+            awaitBlockOverlay {
+                openFromHome(target)
+                val limit = SystemClock.elapsedRealtime() + 5_000L
+                while (SystemClock.elapsedRealtime() < limit &&
+                    logSince(from).none { "wm_pause_activity" in it.second && app in it.second }
+                ) Unit
+                openFromHome(target)
+            }
+            assertTrue(
+                "The block screen must be in front (currentPkg=${device.currentPackageName})",
+                device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 5_000L),
+            )
+            device.waitForIdle()
+            val log = logSince(from)
+            val block = log.firstOrNull { "Focus entering" in it.second && BlockActivity::class.java.name in it.second }?.first
+            val opened = log.filter { "START u0" in it.second && app in it.second }.map { it.first }
+            val inFront = timesInFront(log, app)
+            val inTheGap = opened.size == 2 && inFront.size >= 2 && (block == null || opened[1] < block)
+            instrumentation.sendStatus(
+                2, Bundle().apply { putString("gap", "inFront=$inFront second=${opened.getOrNull(1)?.minus(from)} blockScreen=${block?.minus(from)} counts=$inTheGap") },
+            )
+            assertTrue("the app was in front for $inFront ms", inFront.all { it != null && it <= 1_000L })
+            if (inTheGap) {
+                times += inFront
+            } else {
+                leftOut += 1
+                assertTrue("$leftOut rounds left out, only ${times.size} were measured", leftOut <= 10)
+            }
+        }
+        instrumentation.sendStatus(2, Bundle().apply { putString("openedInTheGap", "times=$times leftOut=$leftOut") })
+    }
+
+    /**
      * The app is opened again right after its block screen started, at about 0.2, 0.6, 0.95 and 1.04 seconds, three times
      * each. The service looks once the spacing between two block screens is over, and again while the block screen is on its way out: a
      * second after that the app is gone, and the block screen is in front and stays there. The app is a quiet one: it opens

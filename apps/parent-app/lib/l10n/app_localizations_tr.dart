@@ -802,6 +802,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mapPreview => 'Harita önizlemesi';
 
   @override
+  String get mapLoadFailed => 'Harita yüklenemedi.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Konum geçmişi yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 
@@ -3701,6 +3704,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
 
   @override
   String get grantNotificationListener => 'Bildirim erişimi';
