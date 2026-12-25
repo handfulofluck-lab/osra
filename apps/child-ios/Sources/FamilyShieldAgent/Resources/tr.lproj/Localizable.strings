@@ -117,6 +117,18 @@
 "ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
 "ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";
 
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Aşama %1$@/%2$@: %3$@";
+"setup_stage_child_phone" = "Çocuğun telefonu";
+"setup_stage_finish" = "Bitiş";
+"setup_connect_title" = "Ebeveynine bağlan";
+"setup_connect_button" = "Bağlan";
+"setup_skip" = "Şimdilik atla";
+"setup_ringing" = "Çaldırma";
+"setup_done_title" = "Bu cihaz korunuyor";
+"setup_done_missing" = "Bazı izinler hâlâ kapalı";
+"setup_finish" = "Bitti";
+
 /* #2030 SOS: the Android child app's approved lines, word for word (values-tr/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
 "sos_button" = "SOS";

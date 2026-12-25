@@ -40,8 +40,8 @@
 "status_technical_details" = "التفاصيل التقنية";
 "status_device" = "الجهاز";
 "screen_time" = "مدة استخدام الجهاز";
-"screen_time_on" = "مفعّلة";
-"screen_time_off" = "غير مفعّلة";
+"screen_time_on" = "تم السماح";
+"screen_time_off" = "لم يتم السماح";
 "screen_time_not_allowed" = "غير مسموح بها";
 "screen_time_button" = "تشغيل مدة استخدام الجهاز";
 "screen_time_footer_off" = "يحتاج تطبيق أسرة للأطفال إلى «مدة استخدام الجهاز» لتطبيق حدود التطبيقات وقواعد الحظر التي يضعها والدك أو والدتك. اضغط «تشغيل مدة استخدام الجهاز» ثم اسمح بذلك.";
@@ -117,6 +117,18 @@
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
 "ring_dismiss" = "فتح تطبيق أسرة للأطفال";
 "ring_alert_ok" = "حسنًا";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "المرحلة %1$@ من %2$@: %3$@";
+"setup_stage_child_phone" = "هاتف الطفل";
+"setup_stage_finish" = "الإنهاء";
+"setup_connect_title" = "الربط بهاتف أهلك";
+"setup_connect_button" = "ربط";
+"setup_skip" = "التخطي الآن";
+"setup_ringing" = "الرنين";
+"setup_done_title" = "هذا الجهاز محمي الآن";
+"setup_done_missing" = "ما زالت بعض الأذونات متوقفة";
+"setup_finish" = "تم";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ar/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "هل تحتاج إلى مساعدة الآن؟";

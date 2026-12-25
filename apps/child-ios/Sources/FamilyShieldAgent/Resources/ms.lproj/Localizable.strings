@@ -63,7 +63,7 @@
 "pin_new_field" = "PIN baharu (4-8 digit)";
 "pin_repeat_field" = "Ulang PIN";
 "pin_save" = "Simpan PIN";
-"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau menggandingkan telefon ini semula.";
+"pin_set_reason" = "Tetapkan PIN ibu bapa supaya hanya ibu bapa boleh menukar OSRA Kids atau memautkan telefon ini semula.";
 "pin_set_footer" = "Untuk ibu bapa sahaja. PIN melindungi kumpulan apl dan penggandingan semula pada telefon ini. Ia kekal pada telefon ini dan tidak pernah dihantar ke mana-mana.";
 "pin_mismatch" = "Kedua-dua PIN tidak sama.";
 "pin_save_failed" = "PIN tidak dapat disimpan. Cuba lagi.";
@@ -115,6 +115,18 @@
 "ring_pin_title" = "PIN ibu bapa";
 "ring_notification_title" = "Ibu bapa anda sedang membunyikan telefon ini";
 "ring_notification_body" = "Buka OSRA Kids supaya ibu bapa anda boleh memasukkan PIN ibu bapa.";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "Peringkat %1$@ daripada %2$@: %3$@";
+"setup_stage_child_phone" = "Telefon anak";
+"setup_stage_finish" = "Selesai";
+"setup_connect_title" = "Sambungkan kepada ibu bapa anda";
+"setup_connect_button" = "Sambungkan";
+"setup_skip" = "Langkau buat masa ini";
+"setup_ringing" = "Deringan";
+"setup_done_title" = "Peranti ini dilindungi";
+"setup_done_missing" = "Beberapa kebenaran masih dimatikan";
+"setup_finish" = "Selesai";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ms/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Perlukan bantuan sekarang?";

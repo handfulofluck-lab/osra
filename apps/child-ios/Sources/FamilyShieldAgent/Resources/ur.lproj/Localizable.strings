@@ -1,7 +1,7 @@
 /* #511: iPhone block screen (Urdu Language Bureau, #1148). */
 "block_title_blocked" = "یہ ایپ آپ کے والدین نے بلاک کی ہے";
 "block_request_access" = "رسائی کی درخواست کریں";
-"block_open_osra" = "OSRA Kids کھولیں";
+"block_open_osra" = "⁨OSRA Kids⁩ کھولیں";
 "block_exit_home" = "ایپ بند کریں";
 /* %1$@ is the window (سونے کا وقت, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
@@ -61,17 +61,17 @@
 "pin_set_title" = "والدین کا PIN سیٹ کریں";
 "pin_parent" = "والدین کا PIN";
 "pin_new_field" = "نیا ⁨PIN⁩ (⁨4-8⁩ ہندسے)";
-"pin_repeat_field" = "PIN دوبارہ درج کریں";
-"pin_save" = "PIN محفوظ کریں";
+"pin_repeat_field" = "⁨PIN⁩ دوبارہ درج کریں";
+"pin_save" = "⁨PIN⁩ محفوظ کریں";
 "pin_set_reason" = "والدین کا PIN سیٹ کریں تاکہ صرف والدین ہی OSRA Kids میں تبدیلی کر سکیں یا اس فون کو دوبارہ جوڑ سکیں۔";
 "pin_set_footer" = "صرف والدین کے لیے۔ یہ PIN اس فون پر ایپ گروپس اور دوبارہ جوڑنے کے عمل کی حفاظت کرتا ہے۔ یہ صرف اسی فون پر محفوظ رہتا ہے اور کہیں نہیں بھیجا جاتا۔";
 "pin_mismatch" = "دونوں PIN آپس میں مختلف ہیں۔";
-"pin_save_failed" = "PIN محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔";
+"pin_save_failed" = "⁨PIN⁩ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔";
 "pin_continue" = "جاری رکھیں";
 "pin_parents_only" = "صرف والدین کے لیے۔";
 "pin_too_short" = "⁨PIN⁩ کم از کم ⁨4⁩ ہندسوں کا ہونا چاہیے۔";
 "pin_too_long" = "⁨PIN⁩ زیادہ سے زیادہ ⁨8⁩ ہندسوں کا ہونا چاہیے۔";
-"pin_not_digits" = "PIN صرف ہندسوں پر مشتمل ہونا چاہیے۔";
+"pin_not_digits" = "⁨PIN⁩ صرف ہندسوں پر مشتمل ہونا چاہیے۔";
 "pin_same_digit" = "ایسا PIN منتخب کریں جس کے تمام ہندسے ایک جیسے نہ ہوں۔";
 "pin_weak" = "ایسا PIN منتخب کریں جس کا اندازہ لگانا آسان نہ ہو۔";
 "groups_empty" = "ابھی تک کوئی گروپ نہیں ہے۔";
@@ -104,7 +104,7 @@
 
 
 "ring_alarm_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
-"ring_dismiss" = "OSRA Kids کھولیں";
+"ring_dismiss" = "⁨OSRA Kids⁩ کھولیں";
 "ring_alert_ok" = "ٹھیک ہے";
 "ring_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
 "ring_explanation" = "آپ کے والدین اس فون کو تلاش کرنے یا آپ سے رابطہ کرنے کی کوشش کر رہے ہیں۔ جب وہ اپنی ایپ سے اسے بند کریں گے یا یہاں والدین کا ⁨PIN⁩ درج کریں گے تو گھنٹی رک جائے گی۔ یہ ⁨5⁩ منٹ بعد خود بخود بند ہو جاتی ہے۔";
@@ -115,7 +115,19 @@
 "alarm_denied_button" = "ترتیبات میں آن کریں";
 "ring_pin_title" = "والدین کا PIN";
 "ring_notification_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
-"ring_notification_body" = "OSRA Kids کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+"ring_notification_body" = "⁨OSRA Kids⁩ کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+
+/* Setup, one permission at a time: the same four stages as the Parent app and Android. */
+"setup_stage_line" = "مرحلہ %1$@ از %2$@: %3$@";
+"setup_stage_child_phone" = "بچے کا فون";
+"setup_stage_finish" = "اختتام";
+"setup_connect_title" = "اپنے والدین سے منسلک ہوں";
+"setup_connect_button" = "منسلک کریں";
+"setup_skip" = "ابھی چھوڑ دیں";
+"setup_ringing" = "گھنٹی";
+"setup_done_title" = "یہ ڈیوائس محفوظ ہے";
+"setup_done_missing" = "کچھ اجازتیں ابھی بند ہیں";
+"setup_finish" = "ہو گیا";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ur/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "کیا آپ کو ابھی مدد کی ضرورت ہے؟";
