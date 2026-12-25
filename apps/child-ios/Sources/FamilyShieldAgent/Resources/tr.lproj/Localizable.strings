@@ -94,10 +94,10 @@
 "groups_error_max" = "En fazla 20 grup olabilir.";
 "always_open" = "Her zaman açık uygulamalar";
 "always_open_status_footer" = "Yalnızca ebeveynler: bu iPhone'da açık kalacak uygulamaları seçin.";
-"always_open_count" = "%1$d / en fazla %2$d";
+"always_open_count" = "%1$d / %2$d";
 "always_open_footer" = "Bu uygulamalar kilit, uyku vakti, okul saatleri ve rutinler sırasında ve günlük sınırdan sonra açık kalır. Engellenen bir gruptaki uygulama engelli kalır. İnterneti duraklatmak onları da kapatır.";
 "always_open_remove" = "Tümünü kaldır";
-"always_open_error_single" = "Yalnızca tek tek uygulama seçin. Kategoriler ve web siteleri her zaman açık olamaz.";
+"always_open_error_single" = "Kategori veya web sitesi değil, tek tek uygulama seçin.";
 "always_open_error_max" = "En fazla %d uygulama seçin.";
 "always_open_error_save" = "Uygulamalar kaydedilemedi. Tekrar deneyin.";
 

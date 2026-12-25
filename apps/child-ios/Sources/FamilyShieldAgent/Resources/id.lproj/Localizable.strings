@@ -94,10 +94,10 @@
 "groups_error_max" = "Maksimal hanya boleh ada 20 grup.";
 "always_open" = "Aplikasi selalu terbuka";
 "always_open_status_footer" = "Khusus orang tua: pilih aplikasi yang tetap terbuka di iPhone ini.";
-"always_open_count" = "%1$d dari maksimal %2$d";
+"always_open_count" = "%1$d dari %2$d";
 "always_open_footer" = "Aplikasi ini tetap terbuka saat ponsel dikunci, waktu tidur, jam sekolah, dan rutinitas, serta setelah batas harian habis. Aplikasi dalam grup yang diblokir tetap diblokir. Menjeda internet juga menutupnya.";
 "always_open_remove" = "Hapus semua";
-"always_open_error_single" = "Pilih aplikasi satu per satu. Kategori dan situs web tidak dapat selalu terbuka.";
+"always_open_error_single" = "Pilih aplikasi satu per satu, bukan kategori atau situs web.";
 "always_open_error_max" = "Pilih maksimal %d aplikasi.";
 "always_open_error_save" = "Aplikasi tidak dapat disimpan. Coba lagi.";
 

@@ -29,8 +29,11 @@ final class SosScreenshotsTests: XCTestCase {
         try await capture(NavigationStack { Form { SosHomeSection(sos: waiting) {} }.navigationTitle(L10n.tr("status_title")) },
                           to: "\(directory)/sos-\(language)-home.png")
     }
+}
 
-    private func capture<Content: View>(_ view: Content, to path: String) async throws {
+@MainActor
+extension XCTestCase {
+    func capture<Content: View>(_ view: Content, to path: String) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds

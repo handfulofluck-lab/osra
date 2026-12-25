@@ -778,10 +778,12 @@ jobs:
                 -derivedDataPath .build/ringScreenshotData \
                 -testLanguage "$LANGUAGE" \
                 -only-testing:OSRAAgentHostedTests/RingScreenshotsTests \
-                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
+                -only-testing:OSRAAgentHostedTests/SosScreenshotsTests \
+                -only-testing:OSRAAgentHostedTests/AlwaysOpenScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'apps-*.png' | wc -l)" -eq 12
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:

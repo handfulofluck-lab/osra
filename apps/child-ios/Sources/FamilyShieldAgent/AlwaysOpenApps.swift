@@ -82,12 +82,22 @@ enum AlwaysOpenApps {
 
 /// The page behind the parent PIN.
 public struct AlwaysOpenView: View {
-    @State private var saved = AlwaysOpenApps.tokens()
-    @State private var selection = AlwaysOpenView.selection(of: AlwaysOpenApps.tokens())
+    @State private var saved: Set<ApplicationToken>
+    /// What Apple's list shows as ticked. A refused choice stays here, so the parent only unticks what was refused.
+    @State private var selection: FamilyActivitySelection
     @State private var picking = false
     @State private var error: String?
 
-    public init() {}
+    public init() {
+        self.init(saved: AlwaysOpenApps.tokens())
+    }
+
+    /// Also for the pictures of the page.
+    init(saved: Set<ApplicationToken>, error: String? = nil) {
+        _saved = State(initialValue: saved)
+        _selection = State(initialValue: Self.selection(of: saved))
+        _error = State(initialValue: error)
+    }
 
     public var body: some View {
         Form {
@@ -124,9 +134,8 @@ public struct AlwaysOpenView: View {
         return selection
     }
 
-    /// Saves for the extensions, then updates the shields at once. A refused selection changes nothing.
+    /// Saves for the extensions, then updates the shields at once. After a refused selection the saved one stays in force.
     private func save(_ picked: FamilyActivitySelection) {
-        defer { selection = Self.selection(of: saved) }
         let previous = saved
         guard picked.applicationTokens != previous || !picked.categoryTokens.isEmpty || !picked.webDomainTokens.isEmpty
         else {
@@ -146,6 +155,7 @@ public struct AlwaysOpenView: View {
             }
             error = nil
             saved = choice.apps
+            selection = Self.selection(of: saved)
             AlwaysOpenApps.updateRunningShields(previous: previous)
             // The parent sees the new number without waiting for the next open.
             Task { await LocationController.shared.reportGrant() }
