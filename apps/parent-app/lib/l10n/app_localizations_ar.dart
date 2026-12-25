@@ -7174,4 +7174,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get quotedMaskDate => '[تاريخ]';
+
+  @override
+  String get quotedMaskNumber => '[رقم]';
+
+  @override
+  String get quotedMaskPhone => '[رقم هاتف]';
+
+  @override
+  String get quotedMaskEmail => '[بريد إلكتروني]';
 }

@@ -10891,6 +10891,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[date]'**
+  String get quotedMaskDate;
+
+  /// Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[number]'**
+  String get quotedMaskNumber;
+
+  /// Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[phone number]'**
+  String get quotedMaskPhone;
+
+  /// Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[email address]'**
+  String get quotedMaskEmail;
 }
 
 class _AppLocalizationsDelegate
