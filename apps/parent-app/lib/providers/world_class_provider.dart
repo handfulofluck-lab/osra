@@ -129,7 +129,7 @@ final locationHistoryProvider = FutureProvider.family<List<LocationPing>, String
   final pings = <LocationPing>[
     for (final p in (data['pings'] as List? ?? const []))
       LocationPing(
-        deviceId: '',
+        deviceId: p['deviceId']?.toString() ?? '',
         lat: (p['lat'] as num?)?.toDouble() ?? 0,
         lng: (p['lng'] as num?)?.toDouble() ?? 0,
         accuracyM: (p['accuracyM'] as num?)?.toDouble() ?? 0,

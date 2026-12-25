@@ -2075,6 +2075,8 @@
   "alertBodyDeviceSilent": "لم يُرسِل {model} أي تحديث منذ {minutes} دقيقة.",
   "alertBodyGeofenceEnter": "دخل طفلك {label}.",
   "alertBodyGeofenceExit": "غادر طفلك {label}.",
+  "alertBodyGeofenceEnterDevice": "وصل {device} إلى {label}.",
+  "alertBodyGeofenceExitDevice": "غادر {device} {label}.",
   "alertBodySocialConcern": "تم رصد تنبيه أمان في {app}.",
   "alertBodyYouTubeFlagged": "تمت مشاهدة فيديو مقلق على يوتيوب.",
   "phoneWhatsAppIntro": "سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.",

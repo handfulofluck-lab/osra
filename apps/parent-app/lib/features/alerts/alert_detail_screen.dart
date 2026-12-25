@@ -395,11 +395,21 @@ String formatGeneralAlertBody(
     case 'alertBodyGeofenceEnter':
       final label = stringParam('label');
       if (label.isNotEmpty) {
+        // #2230: sent only when the child has more than one device.
+        final device = stringParam('device');
+        if (device.isNotEmpty) {
+          return l10n.alertBodyGeofenceEnterDevice(isolateDeviceLabel(device), firstStrongIsolate(label));
+        }
         return l10n.alertBodyGeofenceEnter(firstStrongIsolate(label));
       }
     case 'alertBodyGeofenceExit':
       final label = stringParam('label');
       if (label.isNotEmpty) {
+        // #2230: sent only when the child has more than one device.
+        final device = stringParam('device');
+        if (device.isNotEmpty) {
+          return l10n.alertBodyGeofenceExitDevice(isolateDeviceLabel(device), firstStrongIsolate(label));
+        }
         return l10n.alertBodyGeofenceExit(firstStrongIsolate(label));
       }
     case 'alertBodySocialConcern':

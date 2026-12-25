@@ -5824,6 +5824,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyGeofenceEnterDevice(String device, String label) {
+    return '$device entered $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExitDevice(String device, String label) {
+    return '$device left $label.';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'A safety concern was detected in $app.';
   }

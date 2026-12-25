@@ -1574,6 +1574,8 @@
   "alertBodyDeviceSilent": "{model}, {minutes} dakikadır bildirim göndermedi.",
   "alertBodyGeofenceEnter": "Çocuğunuz {label} konumuna girdi.",
   "alertBodyGeofenceExit": "Çocuğunuz {label} konumundan ayrıldı.",
+  "alertBodyGeofenceEnterDevice": "{device}, {label} konumuna girdi.",
+  "alertBodyGeofenceExitDevice": "{device}, {label} konumundan ayrıldı.",
   "alertBodySocialConcern": "{app} içinde bir güvenlik endişesi algılandı.",
   "alertBodyYouTubeFlagged": "İşaretlenmiş bir YouTube videosu izlendi.",
   "phoneWhatsAppIntro": "Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.",

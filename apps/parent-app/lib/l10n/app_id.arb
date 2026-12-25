@@ -1525,6 +1525,8 @@
   "alertBodyDeviceSilent": "{model} belum melapor selama {minutes} menit.",
   "alertBodyGeofenceEnter": "Anak Anda memasuki {label}.",
   "alertBodyGeofenceExit": "Anak Anda meninggalkan {label}.",
+  "alertBodyGeofenceEnterDevice": "{device} memasuki {label}.",
+  "alertBodyGeofenceExitDevice": "{device} meninggalkan {label}.",
   "alertBodySocialConcern": "Masalah keamanan terdeteksi di {app}.",
   "alertBodyYouTubeFlagged": "Video YouTube yang ditandai telah ditonton.",
   "phoneWhatsAppIntro": "Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.",

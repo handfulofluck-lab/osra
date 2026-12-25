@@ -19,6 +19,7 @@ import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
+import 'device_pins_map.dart';
 import 'family_map_screen.dart' show fitCameraToChildren, showGeofenceCreateDialog;
 import 'map_engine.dart';
 
@@ -60,9 +61,16 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   /// Null means "All" children mode when >1 child; otherwise the selected childId.
   String? _selectedChildId;
   bool _refreshing = false;
-  /// The device we asked to ring. Kept by id: a position of another device can arrive meanwhile, and "Stop
+  /// The devices we asked to ring. Kept by id: a position of another device can arrive meanwhile, and "Stop
   /// ringing" must still reach the one that rings (#2230).
-  String? _ringingDeviceId;
+  final _ringingDeviceIds = <String>{};
+
+  /// The device whose Refresh was pressed; null when the parent pulled the page down.
+  String? _refreshingDeviceId;
+
+  /// The blocks of a child with several devices, as last put in order ([_inOrder]), and whose they are.
+  List<String> _order = const [];
+  String? _orderOf;
   bool _sendingCommand = false;
   int _followRequest = 0;
 
@@ -82,15 +90,19 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   }
 
   /// [sayWhich]: the child has more than one device, so the answer to the button names the one that was asked (#2230).
-  Future<void> _refreshLocation(Child child, Device? device, {required bool sayWhich}) async {
+  Future<void> _refreshLocation(Child child, Device? device, {required bool sayWhich}) =>
+      _refreshDevices(child, [if (device != null) device], sayWhich: sayWhich);
+
+  Future<void> _refreshDevices(Child child, List<Device> devices, {required bool sayWhich}) async {
     if (_refreshing) return;
     final l10n = context.l10n;
     setState(() {
       _refreshing = true;
+      _refreshingDeviceId = devices.length == 1 ? devices.single.id : null;
       _followRequest++;
     });
     try {
-      if (device != null) {
+      for (final device in devices) {
         try {
           final response = await ref.read(apiClientProvider).raw.post(
             '/v1/devices/${device.id}/command',
@@ -134,15 +146,26 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         ref.refresh(familyProvider.future).then<void>((_) {}).catchError((_) {}),
       ]);
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          _orderOf = null;
+        });
+      }
     }
+  }
+
+  /// Another child is shown: its page starts without what the parent did on the last one's.
+  void _forgetChild() {
+    _ringingDeviceIds.clear();
+    _orderOf = null;
   }
 
   Future<void> _toggleRing(Device device) async {
     if (_sendingCommand) return;
     if (device.platform.toLowerCase() == 'ios') return;
     final l10n = context.l10n;
-    final cmd = _ringingDeviceId == device.id ? 'stop_ring' : 'ring';
+    final cmd = _ringingDeviceIds.contains(device.id) ? 'stop_ring' : 'ring';
     setState(() => _sendingCommand = true);
     try {
       final response = await ref.read(apiClientProvider).raw.post(
@@ -164,7 +187,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         );
         return;
       }
-      setState(() => _ringingDeviceId = cmd == 'ring' ? device.id : null);
+      setState(() => cmd == 'ring' ? _ringingDeviceIds.add(device.id) : _ringingDeviceIds.remove(device.id));
       // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
       showCommandQueuedSnackBar(
         context,
@@ -188,14 +211,151 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
     }
   }
 
-  Future<void> _openEarlierTodaySheet(Child child) async {
+  Future<void> _openEarlierTodaySheet(Child child, List<Device> devices) async {
     final l10n = context.l10n;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => _EarlierTodaySheet(child: child, title: l10n.locationP13EarlierToday),
+      builder: (ctx) => _EarlierTodaySheet(
+        child: child,
+        title: l10n.locationP13EarlierToday,
+        devices: devices,
+      ),
     );
+  }
+
+  /// Age, accuracy and battery of one device, and its three buttons. [keySuffix] tells the blocks of several devices
+  /// apart; [ringDevice] is another one only while an earlier ring of the single card still goes on.
+  List<Widget> _deviceDetails(
+    Child child,
+    Device? device,
+    LocationPing? ping, {
+    String? name,
+    required Device? ringDevice,
+    required bool sayWhich,
+    String keySuffix = '',
+  }) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final accuracy = ping != null && ping.accuracyM > 0 ? ping.accuracyM.round() : null;
+    final ringing = _ringingDeviceIds.contains(ringDevice?.id);
+    final isIosDevice = ringDevice?.platform.toLowerCase() == 'ios';
+    // Only the button that was pressed says "Checking…".
+    final refreshing = _refreshing && (_refreshingDeviceId == null || _refreshingDeviceId == device?.id);
+    return [
+      if (ping != null || (device != null && device.batteryPct > 0)) ...[
+        const SizedBox(height: AppSpace.sm),
+        Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (ping != null)
+              FreshnessLine(
+                timestamp: ping.timestamp,
+                style: Theme.of(context).textTheme.bodySmall,
+                device: name,
+                suffix: accuracy != null ? l10n.accuracyShort(accuracy) : null,
+              ),
+            if (device != null && device.batteryPct > 0)
+              Row(
+                key: ValueKey('p13BatteryLabel$keySuffix'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    device.batteryPct <= 20
+                        ? Icons.battery_alert_outlined
+                        : Icons.battery_std_outlined,
+                    size: 16,
+                    color: device.batteryPct <= 20
+                        ? tokens.warn
+                        : tokens.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppSpace.xxs),
+                  Text(
+                    ltrIsolate('${device.batteryPct}%'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: device.batteryPct <= 20
+                              ? tokens.warn
+                              : tokens.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: AppSpace.md),
+      // Actions: Refresh, Directions, Ring / Stop ringing (A2) or iOS unavailable (G6)
+      Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.sm,
+        children: [
+          FilledButton.tonalIcon(
+            key: ValueKey('p13RefreshButton$keySuffix'),
+            onPressed: _refreshing
+                ? null
+                : () => _refreshLocation(child, device, sayWhich: sayWhich),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            icon: refreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh, size: 18),
+            label: Text(
+              refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh,
+            ),
+          ),
+          FilledButton.tonalIcon(
+            key: ValueKey('p13DirectionsButton$keySuffix'),
+            onPressed: ping == null
+                ? null
+                : () => openInMaps(ping, Theme.of(context).platform),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            icon: const Icon(Icons.directions_outlined, size: 18),
+            label: Text(l10n.locationP13Directions),
+          ),
+          FilledButton.tonalIcon(
+            key: ValueKey('p13RingButton$keySuffix'),
+            onPressed: (ringDevice == null || isIosDevice || _sendingCommand)
+                ? null
+                : () => _toggleRing(ringDevice),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            icon: Icon(
+              isIosDevice
+                  ? Icons.phone_iphone_outlined
+                  : ringing
+                      ? Icons.notifications_off_outlined
+                      : Icons.notifications_active_outlined,
+              size: 18,
+            ),
+            label: Text(
+              isIosDevice
+                  ? l10n.locationP13RingNotYetOnIphone
+                  : (ringing ? l10n.commandStopRing : l10n.ring),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// The device with the newest position first, those without one last. Fixed until the page opens again or the parent
+  /// refreshes: a block that jumps away under a finger is a ring on the wrong device.
+  List<Device> _inOrder(Child child, List<Device> devices, Map<String, LocationPing> byDevice) {
+    if (_orderOf != child.id) {
+      final never = DateTime.fromMillisecondsSinceEpoch(0);
+      DateTime taken(Device d) => byDevice[d.id]?.timestamp ?? never;
+      _order = [for (final d in [...devices]..sort((a, b) => taken(b).compareTo(taken(a)))) d.id];
+      _orderOf = child.id;
+    }
+    return [
+      for (final id in _order) ...devices.where((d) => d.id == id),
+      ...devices.where((d) => !_order.contains(d.id)),
+    ];
   }
 
   @override
@@ -242,11 +402,18 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           final ping = locationAsync.valueOrNull;
           // #2230: place, age, battery and buttons of the card belong to one device, the one that sent the place.
           final cardDevice = deviceOfFix(ping, devices) ?? devices.firstOrNull;
-          final ringDevice = devices.where((d) => d.id == _ringingDeviceId).firstOrNull ?? cardDevice;
-          final ringing = _ringingDeviceId != null && ringDevice?.id == _ringingDeviceId;
-          final isIosDevice = ringDevice?.platform.toLowerCase() == 'ios';
+          final ringDevice = devices.where((d) => _ringingDeviceIds.contains(d.id)).firstOrNull ?? cardDevice;
+          // #2230 part 2: one block per device, once the server says where each one is. A child without any position
+          // needs no server for that.
+          final sideBySide = devices.length > 1 &&
+              (ping == null ? locationAsync.hasValue && !locationAsync.hasError : ping.byDevice != null);
+          final byDevice = {for (final p in ping?.byDevice ?? const <LocationPing>[]) p.deviceId: p};
+          final blocks = sideBySide ? _inOrder(focusedChild, devices, byDevice) : const <Device>[];
+          final devicePins = <DevicePin>[
+            for (final d in blocks)
+              if (byDevice[d.id] case final at?) (name: isolateDeviceLabel(d.effectiveName), ping: at),
+          ];
           final geofences = geofencesAsync.valueOrNull ?? const <Geofence>[];
-          final accuracy = ping != null && ping.accuracyM > 0 ? ping.accuracyM.round() : null;
 
           final allPins = <({Child child, LocationPing ping, Device? device})>[];
           if (showAllMode) {
@@ -259,7 +426,9 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () => _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
+            onRefresh: () => sideBySide
+                ? _refreshDevices(focusedChild, blocks, sayWhich: false)
+                : _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
             child: SingleChildScrollView(
               key: const ValueKey('p13ScrollView'),
               physics: const AlwaysScrollableScrollPhysics(),
@@ -283,7 +452,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                             selected: showAllMode,
                             onSelected: (_) => setState(() {
                               _selectedChildId = null;
-                              _ringingDeviceId = null;
+                              _forgetChild();
                             }),
                           ),
                           for (final c in children) ...[
@@ -294,7 +463,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                               selected: _selectedChildId == c.id,
                               onSelected: (_) => setState(() {
                                 _selectedChildId = c.id;
-                                _ringingDeviceId = null;
+                                _forgetChild();
                               }),
                             ),
                           ],
@@ -321,6 +490,16 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                               geofences: geofences,
                             ),
                           )
+                        : devicePins.isNotEmpty
+                            ? MapCardFrame(
+                                aspectRatio: 16 / 10,
+                                child: DevicePinsMap(
+                                  key: ValueKey('p13Devices-${focusedChild.id}'),
+                                  pins: devicePins,
+                                  childName: focusedChild.displayName,
+                                  followRequest: _followRequest,
+                                ),
+                              )
                         : ping != null
                             ? MapCardFrame(
                                 aspectRatio: 16 / 10,
@@ -398,7 +577,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                                             fontWeight: FontWeight.w600,
                                           ),
                                     ),
-                                    if (ping != null) ...[
+                                    if (ping != null && !sideBySide) ...[
                                       const SizedBox(height: AppSpace.xxs),
                                       PlaceNameText(
                                         ping: ping,
@@ -412,106 +591,63 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                               ),
                             ],
                           ),
-                          if (ping != null || (cardDevice != null && cardDevice.batteryPct > 0)) ...[
-                            const SizedBox(height: AppSpace.sm),
-                            Wrap(
-                              spacing: AppSpace.md,
-                              runSpacing: AppSpace.xs,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                if (ping != null)
-                                  FreshnessLine(
-                                    timestamp: ping.timestamp,
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                    device: fixDeviceLabel(ping, devices),
-                                    suffix: accuracy != null ? l10n.accuracyShort(accuracy) : null,
-                                  ),
-                                if (cardDevice != null && cardDevice.batteryPct > 0)
-                                  Row(
-                                    key: const ValueKey('p13BatteryLabel'),
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        cardDevice.batteryPct <= 20
-                                            ? Icons.battery_alert_outlined
-                                            : Icons.battery_std_outlined,
-                                        size: 16,
-                                        color: cardDevice.batteryPct <= 20
-                                            ? tokens.warn
-                                            : tokens.onSurfaceVariant,
-                                      ),
-                                      const SizedBox(width: AppSpace.xxs),
-                                      Text(
-                                        ltrIsolate('${cardDevice.batteryPct}%'),
-                                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                              color: cardDevice.batteryPct <= 20
-                                                  ? tokens.warn
-                                                  : tokens.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: AppSpace.md),
-                          // Actions: Refresh, Directions, Ring / Stop ringing (A2) or iOS unavailable (G6)
-                          Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: AppSpace.sm,
-                            children: [
-                              FilledButton.tonalIcon(
-                                key: const ValueKey('p13RefreshButton'),
-                                onPressed: _refreshing
-                                    ? null
-                                    : () => _refreshLocation(focusedChild, cardDevice, sayWhich: devices.length > 1),
-                                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                icon: _refreshing
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.refresh, size: 18),
-                                label: Text(
-                                  _refreshing ? l10n.locationP13Refreshing : l10n.locationP13Refresh,
-                                ),
-                              ),
-                              FilledButton.tonalIcon(
-                                key: const ValueKey('p13DirectionsButton'),
-                                onPressed: ping == null
-                                    ? null
-                                    : () => openInMaps(ping, Theme.of(context).platform),
-                                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                icon: const Icon(Icons.directions_outlined, size: 18),
-                                label: Text(l10n.locationP13Directions),
-                              ),
-                              FilledButton.tonalIcon(
-                                key: const ValueKey('p13RingButton'),
-                                onPressed: (ringDevice == null || isIosDevice || _sendingCommand)
-                                    ? null
-                                    : () => _toggleRing(ringDevice),
-                                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                                icon: Icon(
-                                  isIosDevice
-                                      ? Icons.phone_iphone_outlined
-                                      : ringing
-                                          ? Icons.notifications_off_outlined
-                                          : Icons.notifications_active_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  isIosDevice
-                                      ? l10n.locationP13RingNotYetOnIphone
-                                      : (ringing ? l10n.commandStopRing : l10n.ring),
-                                ),
-                              ),
-                            ],
+                          if (!sideBySide) ..._deviceDetails(
+                            focusedChild,
+                            cardDevice,
+                            ping,
+                            name: fixDeviceLabel(ping, devices),
+                            ringDevice: ringDevice,
+                            sayWhich: devices.length > 1,
                           ),
                         ],
                       ),
                     ),
                   ),
+                  for (final d in blocks) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    Card(
+                      key: ValueKey('p13Device-${d.id}'),
+                      color: tokens.surfaceContainer,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        side: BorderSide(color: tokens.border),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              isolateDeviceLabel(d.effectiveName),
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: tokens.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const SizedBox(height: AppSpace.xxs),
+                            if (byDevice[d.id] case final at?)
+                              PlaceNameText(
+                                ping: at,
+                                style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: tokens.onSurface),
+                              )
+                            else
+                              Text(
+                                l10n.locationP13NoLocationYet,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                              ),
+                            ..._deviceDetails(
+                              focusedChild,
+                              d,
+                              byDevice[d.id],
+                              ringDevice: d,
+                              sayWhich: true,
+                              keySuffix: '-${d.id}',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpace.sm),
                   // A7: "Earlier today" row under the place card (opens day's places sheet)
                   Card(
@@ -526,7 +662,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                       leading: Icon(Icons.history, color: tokens.primary),
                       title: Text(l10n.locationP13EarlierToday),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _openEarlierTodaySheet(focusedChild),
+                      onTap: () => _openEarlierTodaySheet(focusedChild, devices),
                     ),
                   ),
                   if (showAllMode) ...[
@@ -537,7 +673,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                         devices: devicesOf(c),
                         onTap: () => setState(() {
                           _selectedChildId = c.id;
-                          _ringingDeviceId = null;
+                          _forgetChild();
                         }),
                       ),
                   ],
@@ -864,7 +1000,10 @@ class _OtherChildLocationTile extends ConsumerWidget {
 class _EarlierTodaySheet extends ConsumerWidget {
   final Child child;
   final String title;
-  const _EarlierTodaySheet({required this.child, required this.title});
+
+  /// Named on each line when there is more than one ([fixDeviceLabel]).
+  final List<Device> devices;
+  const _EarlierTodaySheet({required this.child, required this.title, required this.devices});
 
   String _hhmm(DateTime? ts) {
     if (ts == null) return '';
@@ -918,6 +1057,7 @@ class _EarlierTodaySheet extends ConsumerWidget {
                         dense: true,
                         leading: const Icon(Icons.place_outlined, size: 18),
                         title: PlaceNameText(ping: p, maxLines: 1),
+                        subtitle: switch (fixDeviceLabel(p, devices)) { null => null, final name => Text(name) },
                         trailing: Text(_hhmm(p.timestamp)),
                       );
                     },
