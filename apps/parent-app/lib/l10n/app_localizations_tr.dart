@@ -6844,15 +6844,15 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bir ebeveyn yeniden kilitleyene kadar açık';
 
   @override
-  String get pinOpenedWithPin => 'Ebeveyn PIN\'iyle açıldı';
+  String get pinOpenedWithPin => 'Ebeveyn PIN\'i ile açıldı';
 
   @override
   String pinLockedAgainAt(String time) {
-    return 'Yeniden kilitlendi: $time';
+    return '$time saatinde yeniden kilitlendi';
   }
 
   @override
   String pinLockNotConfirmed(String time) {
-    return '$time itibarıyla yeniden kilitlenmiş olmalı. Henüz onaylanmadı.';
+    return '$time saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı.';
   }
 }

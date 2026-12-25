@@ -6853,23 +6853,22 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String pinOpenUntil(String time) {
-    return '$time تک کھلا ہے';
+    return '⁨$time⁩ تک کھلا ہے';
   }
 
   @override
-  String get pinOpenUntilParentLocks =>
-      'جب تک والدین دوبارہ لاک نہ کریں، کھلا رہے گا';
+  String get pinOpenUntilParentLocks => 'والدین کے دوبارہ لاک کرنے تک کھلا ہے';
 
   @override
-  String get pinOpenedWithPin => 'والدین کے PIN سے کھولا گیا';
+  String get pinOpenedWithPin => 'والدین کے ⁨PIN⁩ سے کھولا گیا';
 
   @override
   String pinLockedAgainAt(String time) {
-    return '$time پر دوبارہ لاک ہو گیا';
+    return '⁨$time⁩ پر دوبارہ لاک ہو گیا';
   }
 
   @override
   String pinLockNotConfirmed(String time) {
-    return '$time سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
+    return '⁨$time⁩ سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
   }
 }

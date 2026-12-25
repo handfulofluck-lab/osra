@@ -6915,23 +6915,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pinOpenUntil(String time) {
-    return 'Déverrouillé jusqu’à $time';
+    return 'Ouvert jusqu’à $time';
   }
 
   @override
   String get pinOpenUntilParentLocks =>
-      'Déverrouillé jusqu’à ce qu’un parent le verrouille à nouveau';
+      'Ouvert jusqu’à ce qu’un parent le reverrouille';
 
   @override
-  String get pinOpenedWithPin => 'Déverrouillé avec le code parental';
+  String get pinOpenedWithPin => 'Ouvert avec le code PIN parental';
 
   @override
   String pinLockedAgainAt(String time) {
-    return 'Verrouillé à nouveau à $time';
+    return 'Verrouillé de nouveau à $time';
   }
 
   @override
   String pinLockNotConfirmed(String time) {
-    return 'Devrait être verrouillé à nouveau depuis $time. Pas encore confirmé.';
+    return 'Devrait être verrouillé de nouveau depuis $time. Pas encore confirmé.';
   }
 }
