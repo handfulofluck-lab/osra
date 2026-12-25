@@ -115,6 +115,7 @@
 "ring_pin_title" = "PIN orang tua";
 "ring_notification_title" = "Orang tuamu sedang membunyikan ponsel ini";
 "ring_notification_body" = "Buka OSRA Kids agar orang tuamu dapat memasukkan PIN orang tua.";
+"pin_reset_notice" = "Orang tuamu telah mengatur ulang PIN";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-in/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Butuh bantuan sekarang?";

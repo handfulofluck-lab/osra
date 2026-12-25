@@ -10,15 +10,20 @@ public struct DeviceCommand: Decodable, Equatable {
     public var payload: [String: String]?
     /// The grant in a well-formed `bonus_time` command. A malformed grant leaves the command poll usable.
     let bonusGrant: DailyScreenTimeGrant?
+    /// The server's times for this command; nil when missing or unreadable. `reset_pin` refuses without them.
+    let issuedAt: Date?
+    let expiresAt: Date?
 
-    public init(id: String, type: String, payload: [String: String]? = nil) {
+    public init(id: String, type: String, payload: [String: String]? = nil, issuedAt: Date? = nil, expiresAt: Date? = nil) {
         self.id = id
         self.type = type
         self.payload = payload
+        self.issuedAt = issuedAt
+        self.expiresAt = expiresAt
         self.bonusGrant = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, type, payload, ts }
+    private enum CodingKeys: String, CodingKey { case id, type, payload, ts, expiresAt }
 
     private struct BonusPayload: Decodable {
         let minutes: Int
@@ -28,6 +33,8 @@ public struct DeviceCommand: Decodable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         type = try container.decode(String.self, forKey: .type)
+        issuedAt = (try? container.decode(String.self, forKey: .ts)).flatMap(Self.serverDate)
+        expiresAt = (try? container.decode(String.self, forKey: .expiresAt)).flatMap(Self.serverDate)
         if container.contains(.payload) {
             // A malformed payload is not an absent ring target.
             payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
@@ -36,15 +43,14 @@ public struct DeviceCommand: Decodable, Equatable {
         }
         guard type == "bonus_time",
               let bonus = try? container.decode(BonusPayload.self, forKey: .payload), bonus.minutes > 0,
-              let timestamp = try? container.decode(String.self, forKey: .ts),
-              let issuedAt = Self.bonusIssuedAt(timestamp) else {
+              let issuedAt else {
             bonusGrant = nil
             return
         }
         bonusGrant = DailyScreenTimeGrant(id: id, minutes: bonus.minutes, issuedAt: issuedAt)
     }
 
-    private static func bonusIssuedAt(_ timestamp: String) -> Date? {
+    private static func serverDate(_ timestamp: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = formatter.date(from: timestamp) { return date }
@@ -64,6 +70,8 @@ public enum CommandAction: Equatable {
     case consentRevoked
     /// A fresh point for the parent's map, uploaded before the ack (5.5 PR E).
     case locateNow
+    /// #1108: a new parent PIN from the Parent app.
+    case resetPin
     case ring
     case stopRing
     /// #1089: shield (or clear) a Screen Time store — a device lock, or the apps-and-websites pause.
@@ -78,6 +86,7 @@ public enum CommandAction: Equatable {
         case "consent_revoked": return .consentRevoked
         case "bonus_time": return .bonusTime
         case "locate_now": return .locateNow
+        case "reset_pin": return .resetPin
         case "ring": return .ring
         case "stop_ring": return .stopRing
         // #1089: `pause` is the device pause and shares the lock store, so one Unlock clears either. The
@@ -347,6 +356,17 @@ public enum CommandDrainer {
                     break // the point was not stored: no ack, so the server offers the command again in 120 s
                 }
                 result.handled.append(command.type)
+            case .resetPin:
+                let outcome = ParentPinReset.apply(command)
+                switch outcome {
+                case .refused(let reason):
+                    try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": reason.rawValue])
+                    result.refused.append(command.type)
+                case .stored, .alreadyApplied:
+                    try? await client.ack(identity, commandId: command.id, ok: true)
+                    result.handled.append(command.type)
+                }
+                if outcome == .stored { await ParentPinReset.notifyChild() }
             case .ring:
                 if let error = await ring.startRing(id: command.id) {
                     try? await client.ack(identity, commandId: command.id, ok: false,

@@ -106,6 +106,7 @@
 "ring_pin_title" = "Code parental";
 "ring_notification_title" = "Votre parent fait sonner ce téléphone";
 "ring_notification_body" = "Ouvrez OSRA Kids pour que votre parent puisse saisir le code parental.";
+"pin_reset_notice" = "Votre parent a réinitialisé le code parental";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-fr/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Besoin d’aide maintenant ?";

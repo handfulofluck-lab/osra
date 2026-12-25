@@ -162,6 +162,7 @@ public enum AgentIdentityStore {
             secrets.delete(Keys.deviceToken)
             secrets.delete(Keys.hmacSecret)
             secrets.delete(ParentPinStore.account)
+            secrets.delete(ParentPinReset.account)
         }
         return orphaned
     }

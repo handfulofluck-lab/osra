@@ -208,7 +208,42 @@ describe("the device must be known to support it, before anything is queued", ()
     expect(resetPinRefusal({ ...base, capabilitiesReportedAt: new Date(now - CAPABILITIES_MAX_AGE_MS + 1) }, now)).toBeNull();
   });
 
-  it.each(["ios", "windows", "macos"])("%s is not supported even with no fresh report", (platform) => {
+  describe("an iPhone, which reports only when its app is opened", () => {
+    const iosReport = (features: Record<string, string>) => ({
+      client: { app: "child-ios", version: "0.2.0", build: 200, flavour: "appstore" }, grants: {}, features,
+    });
+    const old = new Date(now - 30 * 60 * MINUTE);
+    const ios = {
+      platform: "ios", pairedAt: new Date(now - 60 * 60 * MINUTE),
+      capabilities: iosReport({ reset_pin: "ready" }) as unknown, capabilitiesReportedAt: old as Date | null,
+    };
+
+    it("is allowed by its own ready report, fresh or old", () => {
+      expect(parseCapabilities(ios.capabilities, "ios").ok).toBe(true);
+      expect(resetPinRefusal(ios, now)).toBeNull();
+      expect(resetPinRefusal({ ...ios, capabilitiesReportedAt: new Date(now - MINUTE) }, now)).toBeNull();
+    });
+
+    it("is unknown without a report, or with one from before this pairing", () => {
+      expect(resetPinRefusal({ ...ios, capabilitiesReportedAt: null }, now)).toBe("capability_unknown");
+      expect(resetPinRefusal({ ...ios, pairedAt: null }, now)).toBe("capability_unknown");
+      expect(resetPinRefusal({ ...ios, pairedAt: old }, now)).toBe("capability_unknown");
+      expect(resetPinRefusal({ ...ios, pairedAt: new Date(old.getTime() - 1) }, now)).toBeNull();
+    });
+
+    it("an older build is not supported while its report is fresh, and unknown after that", () => {
+      const older = { ...ios, capabilities: iosReport({ lock_screen: "ready" }) };
+      expect(resetPinRefusal({ ...older, capabilitiesReportedAt: new Date(now - MINUTE) }, now)).toBe("command_not_supported");
+      expect(resetPinRefusal(older, now)).toBe("capability_unknown");
+    });
+
+    it("needs the iPhone app's report, and an Android phone needs its own", () => {
+      expect(resetPinRefusal({ ...ios, capabilities: report() }, now)).toBe("command_not_supported");
+      expect(resetPinRefusal({ ...base, capabilities: iosReport({ reset_pin: "ready" }) }, now)).toBe("command_not_supported");
+    });
+  });
+
+  it.each(["windows", "macos"])("%s is not supported even with no fresh report", (platform) => {
     expect(resetPinRefusal({ ...base, platform, capabilitiesReportedAt: null }, now)).toBe("command_not_supported");
   });
 
@@ -224,7 +259,8 @@ describe("the device must be known to support it, before anything is queued", ()
   });
 
   it.each([
-    ["an iPhone", { platform: "ios" }, "command_not_supported"],
+    ["a Windows computer", { platform: "windows" }, "command_not_supported"],
+    ["an iPhone that has not reported yet", { platform: "ios", capabilitiesReportedAt: null }, "capability_unknown"],
     ["an older Android build", { capabilities: report({ lock_screen: "ready" }) }, "command_not_supported"],
     ["a stale report", { capabilitiesReportedAt: new Date(Date.now() - 21 * MINUTE) }, "capability_unknown"],
   ])("the route refuses %s with 409: no hash, no row, no alert, no password check", async (_name, over, error) => {

@@ -16,8 +16,8 @@ import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
 
-/// #1108: only the Android child can take a reset for now; the server refuses the others the same way.
-bool canResetPin(Device device) => device.platform == 'android';
+/// #1108: a child's phone can take a reset, a computer can't yet; the server refuses the others the same way.
+bool canResetPin(Device device) => const {'android', 'ios'}.contains(device.platform);
 
 const _weakPins = {'1234', '0000', '1111', '1212', '12345', '123456', '111111', '654321'};
 

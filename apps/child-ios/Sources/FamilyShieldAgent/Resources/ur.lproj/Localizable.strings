@@ -116,6 +116,7 @@
 "ring_pin_title" = "والدین کا PIN";
 "ring_notification_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
 "ring_notification_body" = "OSRA Kids کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+"pin_reset_notice" = "آپ کے والدین نے پِن ری سیٹ کر دیا";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ur/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "کیا آپ کو ابھی مدد کی ضرورت ہے؟";

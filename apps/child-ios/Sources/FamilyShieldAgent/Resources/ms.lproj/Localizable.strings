@@ -115,6 +115,7 @@
 "ring_pin_title" = "PIN ibu bapa";
 "ring_notification_title" = "Ibu bapa anda sedang membunyikan telefon ini";
 "ring_notification_body" = "Buka OSRA Kids supaya ibu bapa anda boleh memasukkan PIN ibu bapa.";
+"pin_reset_notice" = "Ibu bapa anda telah menetapkan semula PIN";
 
 /* #2030 SOS: the Android child app's approved lines, word for word (values-ms/strings.xml). %@ is the seconds left, digits 0-9. */
 "sos_need_help" = "Perlukan bantuan sekarang?";

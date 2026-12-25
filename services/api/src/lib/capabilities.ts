@@ -587,11 +587,15 @@ export type ResetPinRefusal = "command_not_supported" | "capability_unknown";
  * #1108: why a new PIN cannot be sent to this device now; null means it can.
  *
  * The opposite default to [commandRefusal]. That one queues when it does not know, because a queued lock the
- * phone answers beats a guess. A reset row carries the new PIN's hash, so it is queued only on **positive,
- * fresh** evidence: an Android phone whose own regular report, younger than [CAPABILITIES_MAX_AGE_MS], says
- * `reset_pin: ready`.
+ * phone answers beats a guess. A reset row carries the new PIN's hash, so it is queued only on **positive**
+ * evidence, the phone's own regular report that says `reset_pin: ready`:
  *
- *  * `command_not_supported`: another platform (whatever its report's age), or a fresh report without `ready`,
+ *  * Android: younger than [CAPABILITIES_MAX_AGE_MS]. These phones report all the time.
+ *  * iPhone: of any age, but sent after this pairing. An iPhone reports only when its app is opened, so a fresh
+ *    report would need the child's phone in the parent's hand. `ready` is a fact about the build there, and iOS does
+ *    not install an older build over a newer one.
+ *
+ *  * `command_not_supported`: a computer (whatever its report's age), or a fresh report without `ready`,
  *    such as an older build;
  *  * `capability_unknown`: no report, a stale or unreadable one, or only the report that came with pairing.
  *    That one leaves the key out on purpose, so its silence is not an answer.
@@ -600,15 +604,20 @@ export function resetPinRefusal(
   device: CapabilityReport & { platform: string; pairedAt: Date | string | null },
   nowMs: number = Date.now(),
 ): ResetPinRefusal | null {
-  if (device.platform !== "android") return "command_not_supported";
+  const ios = device.platform === "ios";
+  if (!ios && device.platform !== "android") return "command_not_supported";
   const parsed = CapabilitiesSchema.safeParse(device.capabilities);
   const at = reportedAtMs(device.capabilitiesReportedAt);
-  if (!parsed.success || at == null || nowMs - at >= CAPABILITIES_MAX_AGE_MS) return "capability_unknown";
+  if (!parsed.success || at == null) return "capability_unknown";
+  const stale = nowMs - at >= CAPABILITIES_MAX_AGE_MS;
+  if (stale && !ios) return "capability_unknown";
   const { client, features } = parsed.data;
-  if (client.app !== "child-android") return "command_not_supported";
+  if (client.app !== (ios ? "child-ios" : "child-android")) return "command_not_supported";
   const state = shownFeatureState(client.app, client.flavour, "reset_pin", features.reset_pin ?? null);
-  if (state === "ready") return null;
   const paired = reportedAtMs(device.pairedAt);
+  // A report from before this pairing may be another phone's, and an old "no" may be from before an update.
+  if (ios && (paired == null || at <= paired || (stale && state !== "ready"))) return "capability_unknown";
+  if (state === "ready") return null;
   if (state === null && (paired == null || at <= paired)) return "capability_unknown";
   return "command_not_supported";
 }

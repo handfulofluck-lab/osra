@@ -42,6 +42,23 @@ holding a parent's unlocked phone, or a parent's stolen password, would use.
    old PIN may or may not still work. A request replaced by a newer one is marked with `supersededAt`, so its late
    confirmation is never read as the newer one's.
 
+## Amendment, 2026-12-25: iPhone (proposed, waits for Ahmed's R3 signature)
+
+The iPhone stores the same hash format, so the route, the limits, the alerts and the Parent app's screen stay as they are.
+Windows and Mac are still refused.
+
+- **The phone's rules are decision 6, unchanged.** The iPhone writes the hash to the Keychain, reads it back, notes the
+  command's id and time, and only then clears the wrong-try count and answers `ok`. If any step fails, the old PIN is put
+  back. A reset doesn't change a Lock, a pause or a running open time.
+- **One difference in decision 2: the iPhone's report may be old.** An iPhone reports only when its app is opened, so
+  the 20-minute rule would refuse nearly every reset unless the child's phone is at hand. `reset_pin: ready` from a report
+  sent **after this pairing** is enough. It is a fact about the build, and iOS does not install an older build over a newer
+  one. A report without it that is no longer fresh reads `capability_unknown`: the app may have been updated since.
+- **The child's notice** has the Android words. It shows only if notifications are allowed; the reset never asks for them.
+- **Delivery.** iOS may hold back a push to an app in the background. The request then ends after 15 minutes as "Not
+  delivered", and the old PIN still works.
+- **Rollout.** API first, as for Android: before any iPhone build that reports `reset_pin`.
+
 ## Rollout and rollback
 
 - **API first.** The strict report parser rejects a report with an unknown feature, and with it every other capability of
