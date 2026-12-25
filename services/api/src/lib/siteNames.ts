@@ -178,6 +178,7 @@ export interface StrippedBlockedSiteAlert {
 /**
  * Strips every copy of a blocked site's domain from a `web_threat` alert once it passes the 90-day
  * site-name retention window, while keeping the hostless alert record for the 12-month alert window.
+ * Sets `metadata.siteNameDeleted = true` only when a stored site name was actually removed (#2258).
  * Returns `null` when the row already carries no site name (idempotent).
  */
 export function stripBlockedSiteAlert(alert: {
@@ -188,11 +189,14 @@ export function stripBlockedSiteAlert(alert: {
 }): StrippedBlockedSiteAlert | null {
   let changed = false;
   const update: StrippedBlockedSiteAlert = {};
+  const existingMeta =
+    alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)
+      ? (alert.metadata as Record<string, unknown>)
+      : null;
 
-  if (alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)) {
-    const meta = alert.metadata as Record<string, unknown>;
+  if (existingMeta) {
     let metaChanged = false;
-    const nextMeta: Record<string, unknown> = { ...meta };
+    const nextMeta: Record<string, unknown> = { ...existingMeta };
 
     for (const key of SITE_METADATA_KEYS) {
       if (key in nextMeta) {
@@ -261,7 +265,10 @@ export function stripBlockedSiteAlert(alert: {
     changed = true;
   }
 
-  return changed ? update : null;
+  if (!changed) return null;
+
+  update.metadata = { ...(update.metadata ?? existingMeta ?? {}), siteNameDeleted: true };
+  return update;
 }
 
 /**

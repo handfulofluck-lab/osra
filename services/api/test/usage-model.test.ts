@@ -318,6 +318,7 @@ describe("usage model — reads and rollup", () => {
       body: "Your child tried to open a blocked site.",
       metadata: {
         reason: "blocked_domain",
+        siteNameDeleted: true,
         bodyKey: "alertBodyWebThreat",
         bodyParams: {},
         blockGroup: expect.objectContaining({

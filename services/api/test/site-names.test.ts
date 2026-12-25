@@ -462,6 +462,7 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
       dedupeKey: null,
       metadata: {
         reason: "blocked_domain",
+        siteNameDeleted: true,
         bodyKey: "alertBodyWebThreat",
         bodyParams: {},
         blockGroup: expect.objectContaining({
@@ -471,6 +472,29 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
     });
     // Idempotent: a second pass sees nothing left to strip.
     expect(stripBlockedSiteAlert({ ...alert, ...stripped })).toBeNull();
+
+    // Mutant: setting siteNameDeleted on an alert that never stored a site name claims a deletion that never happened (#2258).
+    expect(
+      stripBlockedSiteAlert({
+        title: "Blocked site opened",
+        body: "Your child tried to open a blocked site.",
+        dedupeKey: "web:2026-08-01",
+        metadata: { reason: "blocked_domain" },
+      }),
+    ).toBeNull();
+
+    // Also marks siteNameDeleted when the domain lived only in title/body/dedupeKey (not metadata).
+    expect(
+      stripBlockedSiteAlert({
+        title: "Blocked website: bad.example",
+        body: "Your child tried to open a blocked site.",
+        dedupeKey: null,
+        metadata: { reason: "category" },
+      }),
+    ).toEqual({
+      title: "Blocked site opened",
+      metadata: { reason: "category", siteNameDeleted: true },
+    });
   });
 
   // Mutant: v2 judgeActivityEvent checks only siteNamesEnabled() and ignores blockedSiteNames, dropping blocked
