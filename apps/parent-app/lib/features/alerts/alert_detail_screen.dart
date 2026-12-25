@@ -132,14 +132,15 @@ String formatGeneralAlertBody(
     return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
-    final domain = alert.metadata['domain']?.toString().trim() ?? '';
-    final base = isEnglish && alert.body.trim().isNotEmpty
-        ? alert.body.trim()
-        : '';
-    final detail = domain.isNotEmpty
-        ? l10n.blockedSiteDomainLine(ltrIsolate(domain))
-        : l10n.blockedSiteNamesNotCollected;
-    return base.isEmpty ? detail : '$base\n$detail';
+    // The filter sees that the device asked for the address, not that a person opened the page. The words are
+    // the app's own in every language, so a stored alert and an older child app read the same.
+    // OSRA for Windows sends the site as `host`, the phones as `domain`.
+    final site = [alert.metadata['domain'], alert.metadata['host']]
+        .map((value) => value?.toString().trim() ?? '')
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return site.isNotEmpty
+        ? l10n.alertBodyWebThreatNamed(ltrIsolate(site))
+        : '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(

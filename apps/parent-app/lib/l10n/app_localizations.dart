@@ -3159,7 +3159,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimBody.
   ///
   /// In en, this message translates to:
-  /// **'{device} wants to be paired. Allow it only if it is the phone in front of you.'**
+  /// **'{device} wants to be paired. Allow it only if it is the device in front of you.'**
   String pairClaimBody(String device);
 
   /// No description provided for @pairClaimDeny.
@@ -5607,7 +5607,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleBlockedSite.
   ///
   /// In en, this message translates to:
-  /// **'Blocked site attempted'**
+  /// **'Blocked site'**
   String get alertTitleBlockedSite;
 
   /// No description provided for @alertTitleSuggestiveSite.
@@ -5639,12 +5639,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t block this site. Try again.'**
   String get alertActionBlockSiteFailed;
-
-  /// No description provided for @blockedSiteDomainLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Site: {domain}'**
-  String blockedSiteDomainLine(String domain);
 
   /// No description provided for @blockedSiteNamesNotCollected.
   ///
@@ -7069,30 +7063,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for the child\'s phone…'**
   String get pairP05WaitingGeneric;
-
-  /// No description provided for @pairP05ConfirmDeviceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm this device?'**
-  String get pairP05ConfirmDeviceTitle;
-
-  /// No description provided for @pairP05ConfirmDeviceBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} wants to connect. Confirm to link it.'**
-  String pairP05ConfirmDeviceBody(String model);
-
-  /// No description provided for @pairP05ConfirmLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm and link'**
-  String get pairP05ConfirmLink;
-
-  /// No description provided for @pairP05Decline.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get pairP05Decline;
 
   /// No description provided for @pairP05Connected.
   ///
@@ -9137,8 +9107,14 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyWebThreat.
   ///
   /// In en, this message translates to:
-  /// **'Your child tried to open a blocked site.'**
+  /// **'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
   String get alertBodyWebThreat;
+
+  /// Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.
+  ///
+  /// In en, this message translates to:
+  /// **'This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
+  String alertBodyWebThreatNamed(String site);
 
   /// No description provided for @alertBodyAppBlocked.
   ///
@@ -10739,19 +10715,19 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleHelplineVisit.
   ///
   /// In en, this message translates to:
-  /// **'Help or crisis service visited'**
+  /// **'Connection to a help or crisis service'**
   String get alertTitleHelplineVisit;
 
-  /// Alert body when a child visits a crisis or support helpline (#1811).
+  /// Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.
   ///
   /// In en, this message translates to:
-  /// **'{service} was visited. This service always stays open.'**
+  /// **'This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String alertBodyHelplineVisit(String service);
 
   /// No description provided for @alertBodyHelplineVisitNoName.
   ///
   /// In en, this message translates to:
-  /// **'A help or crisis service was visited. This service always stays open.'**
+  /// **'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
 
   /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
@@ -10849,6 +10825,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[date]'**
+  String get quotedMaskDate;
+
+  /// Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[number]'**
+  String get quotedMaskNumber;
+
+  /// Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[phone number]'**
+  String get quotedMaskPhone;
+
+  /// Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[email address]'**
+  String get quotedMaskEmail;
 }
 
 class _AppLocalizationsDelegate
