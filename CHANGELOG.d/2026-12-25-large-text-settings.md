@@ -4,3 +4,4 @@
 - "Sound" and "Silent" have room above and below their words, also in Urdu.
 - Windows use the whole width of a phone at large text, so the names of their fields stay whole.
 - On "Screen time and web", the choice of 7, 14 or 30 days stands on the page at large text and is no longer cut off.
+- "Blocked only" on the same page becomes a switch where its name does not fit, for example in Turkish; it was cut off before.

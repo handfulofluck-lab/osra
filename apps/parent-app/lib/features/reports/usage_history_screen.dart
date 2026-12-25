@@ -47,9 +47,9 @@ class _UsageHistoryScreenState extends ConsumerState<UsageHistoryScreen> {
       key: const ValueKey('usageWindowSelector'),
       showSelectedIcon: false,
       segments: [
-        ButtonSegment(value: 7, label: Text(l10n.daysShort(7))),
-        ButtonSegment(value: 14, label: Text(l10n.daysShort(14))),
-        ButtonSegment(value: 30, label: Text(l10n.daysShort(30))),
+        ButtonSegment(value: 7, label: Text(l10n.daysShort(7), textAlign: TextAlign.center)),
+        ButtonSegment(value: 14, label: Text(l10n.daysShort(14), textAlign: TextAlign.center)),
+        ButtonSegment(value: 30, label: Text(l10n.daysShort(30), textAlign: TextAlign.center)),
       ],
       selected: {_days},
       onSelectionChanged: (s) => setState(() => _days = s.first),
@@ -428,12 +428,27 @@ class _BrowsingSection extends ConsumerWidget {
           runSpacing: AppSpace.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilterChip(
-              key: const ValueKey('blockedOnlyFilter'),
-              label: Text(l10n.blockedOnly),
-              selected: blockedOnly,
-              onSelected: onBlockedChanged,
-            ),
+            LayoutBuilder(builder: (context, constraints) {
+              // What a chip needs beside its words: its own padding and its check mark.
+              final room = constraints.maxWidth - 2 * AppSpace.lg - AppSpace.xl;
+              // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch,
+              // as in the list of apps.
+              if (!fitsOnOneLine(context, l10n.blockedOnly, Theme.of(context).textTheme.labelLarge, room)) {
+                return SwitchListTile(
+                  key: const ValueKey('blockedOnlyFilter'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.blockedOnly),
+                  value: blockedOnly,
+                  onChanged: onBlockedChanged,
+                );
+              }
+              return FilterChip(
+                key: const ValueKey('blockedOnlyFilter'),
+                label: Text(l10n.blockedOnly),
+                selected: blockedOnly,
+                onSelected: onBlockedChanged,
+              );
+            }),
             Text(l10n.showLabel),
             SegmentedButton<int>(
               key: const ValueKey('webLimitSelector'),

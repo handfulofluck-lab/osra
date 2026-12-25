@@ -211,7 +211,7 @@ class LargeTextTheme extends StatelessWidget {
               segmentedButtonTheme: SegmentedButtonThemeData(
                 style: ButtonStyle(
                   padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: urdu ? AppSpace.lg : AppSpace.sm),
+                    EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: urdu ? AppSpace.lg : AppSpace.sm),
                   ),
                 ).merge(theme.segmentedButtonTheme.style),
               ),

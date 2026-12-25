@@ -234,7 +234,6 @@ tr | 320-200 | alerts | shortened | Omar telefonu eski bir OSRA Kids sürümünd
 tr | 320-200 | alerts | shortened | Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.
 tr | 320-200 | alerts-requests | shortened | Maya, roblox uygulamasını kullanmak istiyor
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
-tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.approved | shortened | Maya için telefonu bağlayın
 tr | 320-200 | child-pair.denied | shortened | Maya için telefonu bağlayın
