@@ -47,19 +47,19 @@ try {
     $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
 
     Invoke-WithWindow @('/i', $oldMsi) 'first installation'
-    Assert-Ok 'the service starts the tray' (Wait-Until 60 { (Get-Trays).Count -eq 1 })
+    Assert-Ok 'the service starts the tray' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
     Start-SecondTray 'before the update'
     $before = @(Get-Trays | ForEach-Object ProcessId)
 
     # The update removes the old version first, so the old installer closes its own tray.
     Invoke-WithWindow @('/i', $msi) 'update'
     Assert-Ok 'after the update the old tray programs are gone' (@(Get-Trays | Where-Object ProcessId -in $before).Count -eq 0)
-    Assert-Ok 'after the update the service starts the new tray' (Wait-Until 60 { (Get-Trays).Count -ge 1 })
+    Assert-Ok 'after the update the service starts the new tray' (Wait-Until 60 { @(Get-Trays).Count -ge 1 })
     Start-SecondTray 'before the removal'
 
     # Mutants: leave CloseTray out; close it only for the person who removes OSRA; let Windows look for open files.
     Invoke-WithWindow @('/x', $msi) 'removal'
-    Assert-Ok 'after the removal no tray runs for anybody' ((Get-Trays).Count -eq 0)
+    Assert-Ok 'after the removal no tray runs for anybody' (@(Get-Trays).Count -eq 0)
     $left = @(Get-ChildItem $installDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object Name)
     Assert-Ok "after the removal only the pairing is left in the folder ($($left -join ', '))" (($left -join ',') -eq 'agent.config.json')
     Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
