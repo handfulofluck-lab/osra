@@ -1523,7 +1523,8 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
             note: !iphone
                 ? null
                 : android
-                    ? l10n.alwaysAllowedAndroidOnly
+                    // iOS gets no token for the chosen apps, so its "all except these" blocks everything.
+                    ? l10n.routineAllowedBlocksIphone
                     : l10n.alwaysAllowedNotOnIphone,
             packageIds: iphoneOnly ? const {} : _allowed,
             reportKnown: _reportKnown,

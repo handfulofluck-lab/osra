@@ -111,7 +111,7 @@ void main() {
 
     await openRoutine(tester, en);
     final note = find.byKey(const ValueKey('routineAllowed-note'));
-    expect(tester.widget<Text>(note).data, en.alwaysAllowedAndroidOnly);
+    expect(tester.widget<Text>(note).data, en.routineAllowedBlocksIphone);
     expect(find.byKey(const ValueKey('routineAllowed-pick')), findsOneWidget);
   });
 

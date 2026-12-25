@@ -1504,6 +1504,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ صرف Android ڈیوائسز پر لاگو ہوتا ہے۔';
 
   @override
+  String get routineAllowedBlocksIphone =>
+      'iPhone پر یہاں کوئی ایپ منتخب کرنے سے اس روٹین کے دوران تمام ایپس اور ویب سائٹس بلاک ہو جاتی ہیں۔';
+
+  @override
   String get addPaymentApp => 'ادائیگی کی ایپ شامل کریں';
 
   @override

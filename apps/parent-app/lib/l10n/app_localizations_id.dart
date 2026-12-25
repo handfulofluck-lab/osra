@@ -1507,6 +1507,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Ini hanya berlaku untuk perangkat Android.';
 
   @override
+  String get routineAllowedBlocksIphone =>
+      'Di iPhone, memilih aplikasi di sini akan memblokir semua aplikasi dan situs web selama rutinitas ini.';
+
+  @override
   String get addPaymentApp => 'Tambah aplikasi pembayaran';
 
   @override

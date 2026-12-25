@@ -2628,6 +2628,12 @@ abstract class AppLocalizations {
   /// **'This applies to Android devices only.'**
   String get alwaysAllowedAndroidOnly;
 
+  /// No description provided for @routineAllowedBlocksIphone.
+  ///
+  /// In en, this message translates to:
+  /// **'On an iPhone, choosing an app here blocks all apps and websites during this routine.'**
+  String get routineAllowedBlocksIphone;
+
   /// No description provided for @addPaymentApp.
   ///
   /// In en, this message translates to:

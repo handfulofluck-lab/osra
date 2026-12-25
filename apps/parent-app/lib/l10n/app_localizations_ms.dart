@@ -1509,6 +1509,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Ini hanya terpakai untuk peranti Android.';
 
   @override
+  String get routineAllowedBlocksIphone =>
+      'Pada iPhone, memilih apl di sini akan menyekat semua apl dan laman web semasa rutin ini.';
+
+  @override
   String get addPaymentApp => 'Tambah apl pembayaran';
 
   @override

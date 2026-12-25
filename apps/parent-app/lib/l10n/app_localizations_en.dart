@@ -1498,6 +1498,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This applies to Android devices only.';
 
   @override
+  String get routineAllowedBlocksIphone =>
+      'On an iPhone, choosing an app here blocks all apps and websites during this routine.';
+
+  @override
   String get addPaymentApp => 'Add a payment app';
 
   @override

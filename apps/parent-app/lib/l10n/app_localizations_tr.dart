@@ -1504,6 +1504,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu yalnızca Android cihazlar için geçerlidir.';
 
   @override
+  String get routineAllowedBlocksIphone =>
+      'iPhone\'da burada bir uygulama seçmek, bu rutin sırasında tüm uygulamaları ve web sitelerini engeller.';
+
+  @override
   String get addPaymentApp => 'Ödeme uygulaması ekle';
 
   @override
