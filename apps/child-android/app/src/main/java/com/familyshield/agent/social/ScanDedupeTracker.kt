@@ -60,6 +60,9 @@ class ScanDedupeTracker {
         }
     }
 
+    /** Forgets every receipt (consent withdrawn or pairing changed). */
+    fun clear() = recent.clear()
+
     fun prune(nowMs: Long) {
         recent.values.forEach { receipts -> receipts.removeAll { nowMs - it.atMs > DEDUPE_WINDOW_MS } }
         recent.entries.removeAll { it.value.isEmpty() }

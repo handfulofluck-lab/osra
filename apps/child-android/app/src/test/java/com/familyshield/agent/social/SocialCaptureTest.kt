@@ -1976,6 +1976,7 @@ class SocialCaptureTest {
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun deleteAll(): Int = rows.size.also { rows.clear() }
             override suspend fun count(): Int = rows.size
         }
         val rules = Mockito.mock(RuleRepository::class.java)

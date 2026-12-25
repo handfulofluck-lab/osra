@@ -461,6 +461,8 @@ class SocialScanQueueFlushTest {
 
         override suspend fun count(): Int = synchronized(data) { data.size }
 
+        override suspend fun deleteAll(): Int = synchronized(data) { data.size.also { data.clear() } }
+
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
             return synchronized(data) {

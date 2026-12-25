@@ -50,7 +50,7 @@ class SocialScanQueue @Inject constructor(
     private val rules: RuleRepository,
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-    consent: com.familyshield.agent.data.ConsentState,
+    private val consent: com.familyshield.agent.data.ConsentState,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -60,6 +60,16 @@ class SocialScanQueue @Inject constructor(
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
+    private val retry = ScanRetryState()
+    private val reconnect = ScanReconnect(context)
+
+    /** #1900: set the moment consent or the pairing ends; every waiting row is deleted before anything else happens. */
+    @Volatile
+    private var deleteWaiting = false
+
+    /** Test seams: the WorkManager retry and the "online again" watch need a real Android context. */
+    internal var retryScheduler: () -> Unit = { ScanFlushWorker.scheduleRetry(context) }
+    internal var reconnectWatcher: (onReconnect: () -> Unit) -> Unit = reconnect::watch
 
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
@@ -111,9 +121,13 @@ class SocialScanQueue @Inject constructor(
     init {
         settings.addPairingListener { _, _ ->
             onAllContextInvalidated()
+            deleteWaitingRows()
         }
         consent.addListener { paused ->
-            if (paused) onAllContextInvalidated()
+            if (paused) {
+                onAllContextInvalidated()
+                deleteWaitingRows()
+            }
         }
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
@@ -131,6 +145,35 @@ class SocialScanQueue @Inject constructor(
         synchronized(contextLock) {
             clearContextStateLocked()
         }
+    }
+
+    /**
+     * #1900: lines from before consent was withdrawn, or from another pairing, are never sent. An outage no longer
+     * uses rows up, so they have to go here. The flag is set first: a flush or a new line that takes the lock
+     * before the launched job does the deleting itself, and a flush under way stops before its next request.
+     */
+    private fun deleteWaitingRows() {
+        deleteWaiting = true
+        scope.launch { mutex.withLock { deleteWaitingLocked() } }
+    }
+
+    /** Returns false while old rows may still be there (the delete failed); nothing is sent or stored until it works. */
+    private suspend fun deleteWaitingLocked(): Boolean {
+        if (!deleteWaiting && !consent.isPaused()) return true
+        val callerJob = currentCoroutineContext()[Job]
+        if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
+        flushJob = null
+        flushDelayMs = Long.MAX_VALUE
+        deleteWaiting = false // before the delete: an event during it sets the flag again
+        val deleted = runCatching { dao.deleteAll() }
+        if (deleted.isFailure) {
+            deleteWaiting = true
+            deleted.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            return false
+        }
+        dedupe.clear()
+        retry.reset()
+        return true
     }
 
     private val contextPseudonymKey = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -250,6 +293,7 @@ class SocialScanQueue @Inject constructor(
         if (text.isBlank()) return true
         return mutex.withLock {
             if (!isValid()) return@withLock false
+            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock false
             if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
@@ -285,25 +329,32 @@ class SocialScanQueue @Inject constructor(
                         rememberOccurrenceLocked(insertedRowId, occurrenceId)
                     }
                 }
-                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
+                val normalDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
                     OPEN_CHAT_FLUSH_DELAY_MS
                 } else {
                     FLUSH_DELAY_MS
                 }
+                val targetDelayMs = retry.delayMs(normalDelayMs, elapsedClock())
                 if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
-                    flushJob?.cancel()
-                    flushDelayMs = targetDelayMs
-                    flushJob = scope.launch { delay(targetDelayMs); flush() }
+                    armFlushLocked(targetDelayMs)
                 }
             }
             true
         }
     }
 
+    private fun armFlushLocked(delayMs: Long) {
+        flushJob?.cancel()
+        flushDelayMs = delayMs
+        flushJob = scope.launch { delay(delayMs); flush() }
+    }
+
     /**
      * Sends the oldest queued rows (serialized), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
-     * A row is deleted when the server answers `ok` for it, kept with `attempts + 1` otherwise, and purged by [ScanQueuePolicy.shouldKeep]'s limits; when a network failure leaves
-     * rows behind, [ScanFlushWorker] is scheduled to retry under a network constraint.
+     * A row is deleted when the server answers `ok` for it and kept with `attempts + 1` when the server refuses it;
+     * [ScanQueuePolicy.shouldKeep]'s limits purge the rest. A try that fails on the way (#1900) counts against
+     * nobody: the flush stops there, the rows stay as they are, and the retry is [ScanFlushWorker] with a longer
+     * wait each time, or the moment the phone is online again ([ScanReconnect]).
      */
     suspend fun flush() {
         val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
@@ -312,12 +363,14 @@ class SocialScanQueue @Inject constructor(
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
+            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
-            val batch = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE) }
+            val oldest = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE + retry.asideCount) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
+            val batch = retry.order(oldest, ScanQueuePolicy.BATCH_SIZE) { it.id }
             if (batch.isEmpty()) return@withLock
             val childId = settings.childId()
             val deviceId = settings.deviceId()
@@ -342,12 +395,16 @@ class SocialScanQueue @Inject constructor(
                     )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
-                isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
+                isPermanentRejection = { e -> e is retrofit2.HttpException && ScanQueuePolicy.isRefusal(e.code()) },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
-            ).send(batch)
+                isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
+                mayContinue = { !deleteWaiting && !consent.isPaused() },
+            ).send(batch, alone = { row -> retry.isAside(row.id) })
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
-                sendTimestamps.addLast(System.currentTimeMillis())
+                // #1900: the cap is for the pace of new lines. A backlog sent after an outage must not use it up,
+                // or the lines that arrive in the next minute would be turned away.
+                if (now - row.createdAt <= RATE_WINDOW_MS) sendTimestamps.addLast(System.currentTimeMillis())
                 val occurrenceId = synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
@@ -384,18 +441,32 @@ class SocialScanQueue @Inject constructor(
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
-            for (row in outcome.failed) runCatching { dao.bumpAttempts(row.id) }
+            val settled = outcome.sent + outcome.dropped
+            retry.answered((settled + outcome.rejected).map { it.id })
+            val networkFailure = outcome.failed.isNotEmpty()
+            if (networkFailure) retry.failed(outcome.failed.map { it.id }, outcome.serverFault, nowElapsed)
             if (contextEnabled) {
                 synchronized(contextLock) {
                     rescheduleContextExpiryLocked(nowElapsed)
                 }
             }
-            val networkFailure = outcome.failed.isNotEmpty()
             val remaining = runCatching { dao.count() }.getOrDefault(0)
-            if (ScanQueuePolicy.retryLater(networkFailure, remaining)) ScanFlushWorker.scheduleRetry(context)
+            if (ScanQueuePolicy.retryLater(networkFailure, remaining)) {
+                retryScheduler()
+                reconnectWatcher(::onReconnect)
+            } else if (ScanQueuePolicy.continueBacklog(batch.size, settled.size, networkFailure, remaining)) {
+                armFlushLocked(FLUSH_DELAY_MS)
+            }
         }
         for (upload in contextUploads) {
             sendContextUpload(upload)
+        }
+    }
+
+    private fun onReconnect() {
+        scope.launch {
+            mutex.withLock { retry.reconnected() }
+            flush()
         }
     }
 

@@ -196,6 +196,9 @@ interface PendingScanDao {
     @Query("SELECT COUNT(*) FROM pending_scans")
     suspend fun count(): Int
 
+    @Query("DELETE FROM pending_scans")
+    suspend fun deleteAll(): Int
+
     @Query("DELETE FROM pending_scans WHERE createdAt < :olderThanMs OR attempts >= :maxAttempts")
     suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int
 }

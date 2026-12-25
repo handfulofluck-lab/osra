@@ -10,10 +10,13 @@ import kotlinx.coroutines.CancellationException
  * the calls.
  *
  * - **sent**: the server answered `ok` for the row; the queue deletes it.
- * - **rejected**: the server answered for the row and will not take it (`ok: false`, or a 4xx other than
- *   429 for the whole request); the queue counts it down towards the drop.
+ * - **rejected**: the server answered for the row and will not take it (`ok: false`, or a 4xx for the
+ *   whole request that is about its content, see [ScanQueuePolicy.isRefusal]); the queue counts it down towards the drop.
  * - **failed**: no usable answer (network, 5xx, 429, or a reply whose length does not match the
- *   request); the queue keeps it and schedules a retry.
+ *   request); the queue keeps it, uncounted, and schedules a retry.
+ *
+ * #1900: the first request without a usable answer ends the flush. The rows after it are not tried and are in
+ * none of the lists: they simply stay queued.
  */
 class ScanBatchSender<R>(
     private val toDto: (R) -> SocialScanDto,
@@ -21,6 +24,10 @@ class ScanBatchSender<R>(
     private val isPermanentRejection: (Throwable) -> Boolean,
     private val isImmediateDropReason: (String?) -> Boolean = { false },
     private val isImmediateDropException: (Throwable) -> Boolean = { false },
+    /** Whether the server was reached and could not answer (5xx), as opposed to not being reached. */
+    private val isServerFault: (Throwable) -> Boolean = { false },
+    /** Asked before each request: false ends the flush (consent withdrawn or pairing changed meanwhile). */
+    private val mayContinue: () -> Boolean = { true },
 ) {
     data class Outcome<R>(
         val sent: List<R>,
@@ -29,15 +36,21 @@ class ScanBatchSender<R>(
         val sentResults: List<Pair<R, SocialScanItemResultDto>> = emptyList(),
         /** osra-security#113 (#1435): rows refused for good (e.g. `social_monitoring_disabled`); delete at once. */
         val dropped: List<R> = emptyList(),
+        /** #1900: [failed] because of the server (5xx or a reply that does not line up), not the connection. */
+        val serverFault: Boolean = false,
     )
 
-    suspend fun send(rows: List<R>): Outcome<R> {
+    /** [alone] marks rows that go out one per request (#1900: rows set aside after repeated server faults). */
+    suspend fun send(rows: List<R>, alone: (R) -> Boolean = { false }): Outcome<R> {
         val sent = mutableListOf<R>()
         val sentResults = mutableListOf<Pair<R, SocialScanItemResultDto>>()
         val dropped = mutableListOf<R>()
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
-        for (chunk in rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)) {
+        var serverFault = false
+        val (single, grouped) = rows.partition(alone)
+        for (chunk in grouped.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST) + single.map(::listOf)) {
+            if (failed.isNotEmpty() || !mayContinue()) break
             val answer = try {
                 Result.success(post(chunk.map(toDto)))
             } catch (e: CancellationException) {
@@ -58,12 +71,18 @@ class ScanBatchSender<R>(
                             rejected += row
                         }
                     }
-                results != null -> failed += chunk // a reply that does not line up with the request
+                results != null -> { // a reply that does not line up with the request
+                    failed += chunk
+                    serverFault = true
+                }
                 isImmediateDropException(answer.exceptionOrNull()!!) -> dropped += chunk
                 isPermanentRejection(answer.exceptionOrNull()!!) -> rejected += chunk
-                else -> failed += chunk
+                else -> {
+                    failed += chunk
+                    serverFault = isServerFault(answer.exceptionOrNull()!!)
+                }
             }
         }
-        return Outcome(sent, rejected, failed, sentResults, dropped)
+        return Outcome(sent, rejected, failed, sentResults, dropped, serverFault)
     }
 }

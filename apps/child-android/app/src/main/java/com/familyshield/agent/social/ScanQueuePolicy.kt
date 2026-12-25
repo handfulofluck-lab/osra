@@ -16,18 +16,34 @@ object ScanQueuePolicy {
      */
     const val ITEMS_PER_REQUEST: Int = 6
 
-    /** A row that failed this many POSTs is poison (a 4xx that will never succeed) and is dropped. */
+    /**
+     * A row the server itself refused this many times is poison and is dropped. A try that failed on the way
+     * (no connection, 5xx, 429, a reply that does not line up) never counts (#1900).
+     */
     const val MAX_ATTEMPTS: Int = 8
 
     /** A capture older than this is no longer worth a scan: the parent would get a stale alert. */
     const val MAX_AGE_MS: Long = 48 * 60 * 60 * 1000
 
-    /** Whether a row with [attempts] failed tries created at [createdAtMs] should still be sent at [nowMs]. */
+    /** Whether a row with [attempts] refusals created at [createdAtMs] should still be sent at [nowMs]. */
     fun shouldKeep(attempts: Int, createdAtMs: Long, nowMs: Long): Boolean =
         attempts < MAX_ATTEMPTS && nowMs - createdAtMs <= MAX_AGE_MS
 
     /** Flush is retried later when any row failed for a reason that can heal (network); 4xx counts against the row. */
     fun retryLater(anyNetworkFailure: Boolean, remaining: Int): Boolean = anyNetworkFailure && remaining > 0
+
+    /** #1900: a full flush that got rows settled and left more behind goes on, so a backlog does not wait for the next line. */
+    fun continueBacklog(taken: Int, settled: Int, anyNetworkFailure: Boolean, remaining: Int): Boolean =
+        !anyNetworkFailure && taken >= BATCH_SIZE && settled > 0 && remaining > 0
+
+    /**
+     * Whether an HTTP status means the server refused what the request carries. 408 and 429 only ask to come back
+     * later, and 401 is about the phone's signature (a clock that is more than five minutes off is enough), never
+     * about the lines, so none of these may use a line up.
+     */
+    fun isRefusal(httpStatus: Int): Boolean = httpStatus in 400..499 && httpStatus !in NOT_ABOUT_THE_LINES
+
+    private val NOT_ABOUT_THE_LINES = setOf(401, 408, 429)
 
     const val SOURCE_SCREEN = "screen"
     const val SOURCE_NOTIFICATION = "notification"
