@@ -2797,6 +2797,35 @@ run "device_hostname_serves_only_device_routes_without_waf" {
   }
 }
 
+# A deployment may start fewer extra tasks, so that the database's connections suffice (production.tfvars.example).
+run "api_deployment_ceiling" {
+  command = apply
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 150
+  }
+
+  assert {
+    condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
+    error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
+  }
+}
+
+# With two tasks and 100% kept healthy, anything below 150% rounds down to no new task: the deployment would hang.
+run "api_deployment_ceiling_leaves_room_for_one_task" {
+  command = plan
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 140
+  }
+
+  expect_failures = [var.api_deployment_maximum_percent]
+}
+
 # 10 Dec: real sandbox SMS from Frankfurt to verified destination numbers, no simulator or mirror.
 run "staging_sms_real_frankfurt_sandbox" {
   command = apply
