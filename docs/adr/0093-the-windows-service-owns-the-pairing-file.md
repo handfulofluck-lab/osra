@@ -24,7 +24,7 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 3. **The tray program asks.** `pin_check` gets a yes or a no. `pair` hands the code and the chosen PIN to the service, which
    talks to the server, writes the file and starts the protection. These are the only two messages that carry a PIN; they go to
    the service only, over the pipe whose two ends have already checked each other.
-4. **No answer opens nothing.** After ten seconds, or at once without a connection, the page says that OSRA is not answering. An
+4. **No answer opens nothing.** After ten seconds, or at once without a connection, the page says that OSRA Kids isn't answering. An
    answer that comes later counts for nothing.
 5. **A computer that is paired is not paired again from the window.** To connect it to another family, an administrator removes OSRA Kids first.
 6. **A stored PIN hash with fewer than 120,000 rounds counts as no PIN.** OSRA has never written one.

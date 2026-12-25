@@ -74,7 +74,7 @@ internal static class LockOverlay
                     foreach (var screen in screens)
                     {
                         var isPrimary = screen.Primary;
-                        var form = new OverlayForm(this, check, title, message, screen, showPinInput: isPrimary || screens.Length == 1);
+                        var form = new OverlayForm(CloseAll, check, title, message, screen, showPinInput: isPrimary || screens.Length == 1);
                         _forms.Add(form);
                         form.Show();
                     }
@@ -132,17 +132,15 @@ internal static class LockOverlay
         }
     }
 
-    private sealed class OverlayForm : Form
+    internal sealed class OverlayForm : Form
     {
         private const int WM_SYSCOMMAND = 0x0112;
         private const int SC_CLOSE = 0xF060;
 
-        private readonly OverlayController _controller;
         private bool _allowClose;
 
-        public OverlayForm(OverlayController controller, Func<string, Task<PinAnswer>> check, string title, string message, Screen screen, bool showPinInput)
+        public OverlayForm(Action closeAll, Func<string, Task<PinAnswer>> check, string title, string message, Screen screen, bool showPinInput)
         {
-            _controller = controller;
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -194,7 +192,7 @@ internal static class LockOverlay
                     switch (answer)
                     {
                         case PinAnswer.Right:
-                            _controller.CloseAll();
+                            closeAll();
                             break;
                         case PinAnswer.Wrong:
                             pinBox.Clear();

@@ -63,7 +63,7 @@ public sealed class ServiceLinkTests
         Assert.False(pairing.IsCompleted);
         link.Disconnected();
         Assert.Equal(PairingStatus.no_answer, (await pairing).Status);
-        Assert.Contains("is not answering", PairingDialog.TextFor(await pairing));
+        Assert.Contains("isn't answering", PairingDialog.TextFor(await pairing));
 
         link.Send = _ => false;
         Assert.Equal(PairingStatus.no_answer, (await link.PairAsync("123456", Pin, false, () => { })).Status);

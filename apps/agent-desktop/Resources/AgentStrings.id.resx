@@ -67,7 +67,7 @@
     <value>Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA tidak merespons. Tunggu satu menit, lalu coba lagi. Jika masih tidak merespons, mulai ulang komputer.</value>
+    <value>OSRA Kids tidak merespons. Tunggu satu menit, lalu coba lagi. Jika tidak membantu, mulai ulang komputer.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>

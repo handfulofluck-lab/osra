@@ -67,7 +67,7 @@
     <value>Ebeveyniniz bu bilgisayara izin vermeden kodun süresi doldu. Yeni bir kod isteyin.</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA yanıt vermiyor. Bir dakika bekleyip yeniden deneyin. Hâlâ yanıt vermezse bilgisayarı yeniden başlatın.</value>
+    <value>OSRA Kids yanıt vermiyor. Bir dakika bekleyip tekrar deneyin. Bu işe yaramazsa bilgisayarı yeniden başlatın.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Kilidi aç</value>

@@ -6,7 +6,7 @@ public sealed class TrayPairing : BackgroundService
     /// <summary>What the tray returns when the window was closed without pairing.</summary>
     public const int CancelledExitCode = 2;
 
-    // Without a pairing file the window comes even if the service says nothing; it then says that OSRA is not answering.
+    // Without a pairing file the window comes even if the service says nothing; it then says that OSRA Kids isn't answering.
     internal TimeSpan WaitForService = TimeSpan.FromSeconds(3);
     internal Func<ServiceLink, Task<bool>> ShowDialog = PairingDialog.ShowAsync;
 

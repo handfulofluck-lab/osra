@@ -67,7 +67,7 @@
     <value>The code expired before your parent allowed this PC. Ask them for a new code.</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA is not answering. Wait a minute and try again. If it still does not answer, restart the computer.</value>
+    <value>OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Unlock</value>

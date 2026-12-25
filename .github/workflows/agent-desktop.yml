@@ -39,6 +39,15 @@ jobs:
           dotnet-version: "10.0.x"
       - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
       - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
+        env:
+          OSRA_PICTURES: ${{ github.workspace }}/apps/agent-desktop/artifacts/pictures
+      # #1133: for the people who review the words.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OSRA.Windows-lock-page-pictures
+          path: apps/agent-desktop/artifacts/pictures
+          if-no-files-found: ignore
       - run: dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
       - run: dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
       - name: Verify the real Windows service boundary

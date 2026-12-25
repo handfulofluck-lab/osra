@@ -67,7 +67,7 @@
     <value>آپ کے والدین کے اس PC کو اجازت دینے سے پہلے کوڈ کی میعاد ختم ہو گئی۔ ان سے نیا کوڈ مانگیں۔</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA جواب نہیں دے رہا۔ ایک منٹ انتظار کریں اور دوبارہ کوشش کریں۔ اگر پھر بھی جواب نہ دے تو کمپیوٹر دوبارہ شروع کریں۔</value>
+    <value>OSRA Kids جواب نہیں دے رہی۔ ایک منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔ اگر اس سے مدد نہ ملے تو کمپیوٹر دوبارہ شروع کریں۔</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>ان لاک کریں</value>

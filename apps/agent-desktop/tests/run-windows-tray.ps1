@@ -92,7 +92,7 @@ function Assert-OnlyTheService([string]$When) {
     Assert-Ok "${When}: only SYSTEM and administrators are on its list ($who)" ($who -eq 'S-1-5-18, S-1-5-32-544' -and $acl.AreAccessRulesProtected)
     Assert-Ok "${When}: an administrator can read it, and it is unchanged" ((Get-FileHash $pairing).Hash -eq $pairingHash)
 }
-$silence = 'OSRA is not answering. Wait a minute and try again. If it still does not answer, restart the computer.'
+$silence = "OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer."
 $pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsBefore = [IO.File]::ReadAllBytes($hosts)
 

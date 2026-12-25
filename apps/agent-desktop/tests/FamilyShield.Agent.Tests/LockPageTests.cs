@@ -1,0 +1,86 @@
+using System.Drawing;
+using System.Globalization;
+using System.Windows.Forms;
+using FamilyShield.Agent.Services;
+using Xunit;
+
+namespace FamilyShield.Agent.Tests;
+
+/// <summary>#1133: the lock page when the service gives no answer.</summary>
+public sealed class LockPageTests
+{
+    // Mutants: open the page without an answer; hide or switch off the field or the button; empty the field; keep the
+    // sentence after a wrong PIN. The workflow sets OSRA_PICTURES and keeps the two pictures for the people who review the words.
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void WithoutAnAnswerThePageSaysSoAndTakesASecondTry(string language)
+    {
+        Exception? failed = null;
+        var thread = new Thread(() =>
+        {
+            try { Try(language); }
+            catch (Exception ex) { failed = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
+        Assert.True(failed is null, failed?.ToString());
+    }
+
+    private static void Try(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var closed = 0;
+        var asked = new List<string>();
+        var answers = new Queue<PinAnswer>([PinAnswer.NoAnswer, PinAnswer.Wrong, PinAnswer.Right]);
+        using var page = new LockOverlay.OverlayForm(() => closed++, entered =>
+        {
+            asked.Add(entered);
+            return Task.FromResult(answers.Dequeue());
+        }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!, showPinInput: true);
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            var button = Assert.Single(All(page).OfType<Button>());
+            box.Text = "4821";
+            button.PerformClick();
+
+            Assert.Equal(0, closed);
+            Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.ServiceNotAnswering());
+            Assert.True(box.Visible && box.Enabled && button.Visible && button.Enabled);
+            Assert.Equal("4821", box.Text);
+            Picture(page, language);
+
+            button.PerformClick();
+            Assert.Equal(0, closed);
+            Assert.Equal("", box.Text);
+            Assert.DoesNotContain(All(page).OfType<Label>(), label => label.Text == AgentStrings.ServiceNotAnswering());
+            box.Text = "4821";
+            button.PerformClick();
+            Assert.Equal(1, closed);
+            Assert.Equal(["4821", "4821", "4821"], asked);
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    }
+
+    private static IEnumerable<Control> All(Control parent) =>
+        parent.Controls.Cast<Control>().SelectMany(child => All(child).Prepend(child));
+
+    private static void Picture(Form page, string language)
+    {
+        if (Environment.GetEnvironmentVariable("OSRA_PICTURES") is not { Length: > 0 } folder) return;
+        Directory.CreateDirectory(folder);
+        page.Refresh();
+        Application.DoEvents();
+        Thread.Sleep(500);
+        // From the screen: DrawToBitmap turns the letters round on a right-to-left page.
+        using var picture = new Bitmap(page.Width, page.Height);
+        using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(page.Location, Point.Empty, page.Size);
+        picture.Save(Path.Combine(folder, $"lock-page-no-answer-{language}.png"));
+    }
+}
