@@ -196,4 +196,75 @@ describe.skipIf(!schemaUrl)("location fix freshness on PostgreSQL (#1867)", () =
       await app.close();
     }
   }, 20_000);
+
+  /** #2230. A phone, a tablet the parent named, and a pairing that was never finished. */
+  async function familyWithDevices(tag: string) {
+    const family = await prisma.family.create({ data: { name: `Synthetic ${tag}`, region: "EU" } });
+    const child = await prisma.child.create({ data: { familyId: family.id, displayName: "Synthetic Child", birthYear: 2015 } });
+    const parent = await prisma.parent.create({
+      data: { familyId: family.id, email: `${tag}@example.test`, passwordHash: "fixture", displayName: "Synthetic Parent" },
+    });
+    await prisma.consentRecord.create({ data: { childId: child.id, parentId: parent.id, method: "fixture", jurisdiction: "EU" } });
+    const device = (data: { model: string; displayName?: string; pairedAt: Date | null }) =>
+      prisma.device.create({ data: { childId: child.id, platform: "android", osVersion: "14", ...data } });
+    const phone = await device({ model: "Phone model", pairedAt: new Date() });
+    const pending = await device({ model: "Never finished", pairedAt: null });
+    const app = await buildApp(locationRoutes, "/v1/location");
+    const upload = (deviceId: string, lat: number, timestamp: string) => app.inject({
+      method: "POST",
+      url: "/v1/location/ping",
+      headers: deviceHeader(app, { deviceId, childId: child.id, familyId: family.id }),
+      payload: { lat, lng: 2, accuracyM: 5, timestamp },
+    });
+    return { family, child, parent, device, phone, pending, app, upload };
+  }
+
+  // Mutants: one row for the child, not per device; order by arrival; list the unfinished pairing; give a child's phone the list too.
+  it("gives a parent the newest position of each device, and a child's phone the answer it always had", async () => {
+    const { family, child, parent, device, phone, pending, app, upload } = await familyWithDevices("per-device");
+    try {
+      const tablet = await device({ model: "Tablet model", pairedAt: new Date() });
+      await device({ model: "Silent model", pairedAt: new Date() });
+      await upload(tablet.id, 1.3, "2026-12-01T10:20:00.000Z");
+      await upload(phone.id, 1.2, "2026-12-01T10:10:00.000Z");
+      await upload(phone.id, 1.1, "2026-12-01T10:00:00.000Z");
+      await prisma.locationPing.create({
+        data: { childId: child.id, deviceId: pending.id, lat: 1, lng: 2, accuracyM: 5, timestamp: new Date("2026-12-01T09:00:00Z") },
+      });
+      const ask = (headers: Record<string, string>) => app.inject({ method: "GET", url: `/v1/location/${child.id}/latest`, headers });
+      const forParent = await ask(authHeader(app, family.id, parent.id));
+      expect(forParent.json().latest.deviceId).toBe(tablet.id);
+      const byDevice = forParent.json().latestByDevice as { deviceId: string; lat: number }[];
+      expect(new Map(byDevice.map((ping) => [ping.deviceId, ping.lat]))).toEqual(new Map([[phone.id, 1.2], [tablet.id, 1.3]]));
+      const forPhone = await ask(deviceHeader(app, { deviceId: phone.id, childId: child.id, familyId: family.id }));
+      expect(forPhone.statusCode).toBe(200);
+      expect(Object.keys(forPhone.json())).toEqual(["latest"]);
+    } finally {
+      await app.close();
+    }
+  }, 20_000);
+
+  // Mutants: always name it; never name it; count the unfinished pairing as a second device; the model although the parent gave a name.
+  it("names the device in a notice about a place only when the child has more than one", async () => {
+    const { child, device, phone, app, upload } = await familyWithDevices("notice");
+    try {
+      await prisma.geofence.create({ data: { childId: child.id, label: "School", lat: 1, lng: 2, radiusM: 200 } });
+      const notices = async () => (await prisma.alert.findMany({ where: { childId: child.id }, orderBy: { createdAt: "asc" } }))
+        .map((alert) => [alert.title, (alert.metadata as { bodyParams: { device?: string } }).bodyParams.device]);
+      await upload(phone.id, 1.5, "2026-12-01T10:00:00.000Z");
+      await upload(phone.id, 1, "2026-12-01T10:05:00.000Z");
+      expect(await notices()).toEqual([["Entered School", undefined]]);
+
+      const tablet = await device({ model: "Tablet model", displayName: "Kitchen tablet", pairedAt: new Date() });
+      await upload(tablet.id, 1, "2026-12-01T10:10:00.000Z");
+      await upload(tablet.id, 1.5, "2026-12-01T10:15:00.000Z");
+      await upload(phone.id, 1.5, "2026-12-01T10:20:00.000Z");
+      expect((await notices()).slice(1)).toEqual([
+        ["Left School · Kitchen tablet", "Kitchen tablet"],
+        ["Left School · Phone model", "Phone model"],
+      ]);
+    } finally {
+      await app.close();
+    }
+  }, 20_000);
 });
