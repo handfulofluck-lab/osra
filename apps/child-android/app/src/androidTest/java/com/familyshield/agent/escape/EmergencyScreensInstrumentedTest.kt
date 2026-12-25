@@ -370,19 +370,20 @@ class EmergencyScreensInstrumentedTest {
                     // The dialer closes the panel while it is still opening, so the child pulls it down again.
                     assertTrue(inFront("the dialer opens"), eventually { dialerResumed(begun) })
                     assertTrue(inFront("only the panel is in sight"), eventually {
-                        panelInFront() || run {
-                            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-                            SystemClock.sleep(500L)
-                            panelInFront()
-                        }
+                        if (!panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                        SystemClock.sleep(500L)
+                        panelInFront()
                     })
                     val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
                     instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
                 meanwhile = {
                     // The panel really was open over the dialer all this time, so what the service was told is what there is.
-                    assertTrue(inFront("the panel is still open over the dialer"), panelInFront())
-                    assertTrue(inFront("the dialer is behind the panel"), "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation))
+                    // With Lock over it the row fails below, with its times.
+                    if (!LockActivity.isShowing) {
+                        assertTrue(inFront("the panel is still open over the dialer"), panelInFront())
+                        assertTrue(inFront("the dialer is behind the panel"), "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation))
+                    }
                     instrumentation.runOnMainSync { hook().set(service(), null) }
                     listen(events)
                 },
