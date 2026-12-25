@@ -295,6 +295,30 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
     expect(pushes).toBe(1);
   });
 
+  // Codex on #2232. Mutants: the seen lines are counted by position instead of by the waiting ids; or all lines of the
+  // alert must be seen. The serious third message stands behind the waiting ones, so positions would name the wrong lines.
+  it("with seen lines on, only having seen the waiting message spares the summary", async () => {
+    const on = { SUMMARY_SKIPS_SEEN_LINES_ENABLED: "true" } as NodeJS.ProcessEnv;
+    for (const [saw, rounds] of [[["e1", "e2", "e3"], 1], [["e1", "e2", "e3", "e5"], 1], [["e4"], 0]] as const) {
+      store.clear();
+      line = 0;
+      await prisma.alert.deleteMany();
+      await prisma.socialEvent.deleteMany();
+      for (const id of ["e1", "e2", "e3", "e4", "e5"]) {
+        await prisma.socialEvent.create({ data: { id, childId: "kid", app: "whatsapp" } });
+      }
+      for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+      expect(await message("Ali", "5", { severity: "critical" })).toBe(1);
+      // An urgent alert is never skipped, whoever saw what. Take the level back to test the lines alone.
+      await prisma.alert.updateMany({ data: { severity: "warning" } });
+      await prisma.socialLineSeen.createMany({ data: saw.map((socialEventId) => ({ parentId: "p", socialEventId })) });
+      pushes = 0;
+      clock.now += 10 * 60_000;
+      await runSocialAlertSummarySweep(new Date(clock.now), on);
+      expect(pushes).toBe(rounds);
+    }
+  });
+
   // Rule 8. Mutant: an unreadable note counts as a repeat, or stops the alert.
   it("when Redis can't say whether the words were told, the parent is notified", async () => {
     expect(await message("Ali", "x")).toBe(1);
