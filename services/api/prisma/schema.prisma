@@ -511,6 +511,7 @@ model Device {
   apps       DeviceApp[]
   activityReceipts   ActivityEventReceipt[]
   activityGapCounter ActivityGapCounter?
+  pinOpening PinOpening?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -540,6 +541,29 @@ model DeviceApp {
 
   @@unique([deviceId, packageId])
   @@index([deviceId])
+}
+
+/// #2248: the newest time this phone was opened with the parent PIN. The row goes when protection ends and with the
+/// device. Once the opening is over it stays, closed, so that a late report of an older one can't take its place.
+model PinOpening {
+  deviceId String @id
+  /// The phone's own id of this opening; its `pin-relock` carries the same one.
+  reportId String
+  openedAt DateTime @db.Timestamptz(3)
+  /// The end of the chosen time by the server's clock. Null: until a parent locks it again.
+  openUntil DateTime? @db.Timestamptz(3)
+  /// What the PIN ended on the server: `lock`, `pause`, `pause_internet`. Empty for a bedtime alone.
+  ended String[]
+  /// When the push at the end of the time was sent (`jobs/pinReturnWake.ts`).
+  wokenAt DateTime? @db.Timestamptz(3)
+  /// When the phone locked again by itself, as it reported.
+  lockedAgainAt DateTime? @db.Timestamptz(3)
+  /// When it stopped counting: a parent's later Lock, Unlock, Pause or Resume was confirmed, or nothing was left to
+  /// lock again. The Parent app shows nothing for it.
+  closedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([openUntil])
 }
 
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the

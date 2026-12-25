@@ -1866,5 +1866,10 @@
   "quotedMaskDate": "[tanggal]",
   "quotedMaskNumber": "[nomor]",
   "quotedMaskPhone": "[nomor telepon]",
-  "quotedMaskEmail": "[alamat email]"
+  "quotedMaskEmail": "[alamat email]",
+  "pinOpenUntil": "Terbuka sampai {time}",
+  "pinOpenUntilParentLocks": "Terbuka sampai orang tua menguncinya lagi",
+  "pinOpenedWithPin": "Dibuka dengan PIN orang tua",
+  "pinLockedAgainAt": "Terkunci lagi pukul {time}",
+  "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi."
 }
