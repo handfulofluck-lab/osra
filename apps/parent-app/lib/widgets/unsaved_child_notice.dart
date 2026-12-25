@@ -7,6 +7,10 @@ import '../core/session_scope.dart';
 import '../l10n/l10n.dart';
 import '../providers/family_provider.dart';
 
+/// Whether the parent still sees the page [state] is on. A page that is opened on top of Home leaves Home mounted, but
+/// a failure without a name would then appear on another page.
+bool pageIsShown(State state) => state.mounted && (ModalRoute.of(state.context)?.isCurrent ?? true);
+
 /// Tells the parent that a change was not saved after they left the page they made it on (#1899).
 ///
 /// On the page itself a failed save has its own words and a Retry. Once the parent has moved on, to another child

@@ -1763,7 +1763,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           );
       }
     } catch (e) {
-      if (mounted) {
+      if (pageIsShown(this)) {
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, e, () => l10n.bonusFailed),

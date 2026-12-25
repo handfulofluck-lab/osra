@@ -371,6 +371,26 @@ void main() {
       expect(find.text(words), findsOneWidget);
     });
 
+    testWidgets('a failure under a page opened on top of Home names the child', (tester) async {
+      await tapOnHome(tester);
+      router.push('/child/$second/reports');
+      await frames(tester, 55);
+      expect(sent(), [15]);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(words), findsOneWidget);
+      expect(find.textContaining(en.bonusFailed), findsNothing);
+    });
+
+    testWidgets('a failure on Home itself keeps its own words', (tester) async {
+      await tapOnHome(tester);
+      await frames(tester, 50);
+      answer.complete(failure);
+      await frames(tester);
+      expect(notice, findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
     testWidgets('another amount on Screen time sends the first at once and frees the Home card', (tester) async {
       await tapOnHome(tester);
       router.push('/child/$first/screen-time');
