@@ -120,7 +120,7 @@ class ApiClient {
       return stored ? token : null;
     } catch (e) {
       // osra#2243: a token that was surely not used can be sent again, so the parent stays signed in.
-      if (e is! DioException || !_leftTokenUnused(e)) {
+      if (e is! DioException || !leftTokenUnused(e)) {
         await this.sessionTokenStore.failRefresh(generation, refresh);
       }
       rethrow;
@@ -186,7 +186,7 @@ class ApiClient {
       final error = body is Map ? body['error'] : null;
       if (error == 'refresh_token_reused' || error == 'session_revoked') {
         await store.endSpentSession(generation);
-      } else if (_leftTokenUnused(e)) {
+      } else if (leftTokenUnused(e)) {
         await store.settleTakenRefresh(generation, access, refresh);
       }
       // Anything else may have used the token up. It stays out of storage, and the sign-in in use goes on to its
@@ -209,7 +209,7 @@ class ApiClient {
   /// is one that is given before the server looks at the token: too many requests, `overloaded`, or a 503 of the
   /// balancer, which has no body of ours. The server uses the token before it reads the parent, so every other
   /// answer, `temporarily_unavailable` and `invalid_input` included, may come after it was used.
-  static bool _leftTokenUnused(DioException e) {
+  static bool leftTokenUnused(DioException e) {
     final status = e.response?.statusCode;
     if (status != null) {
       final body = e.response?.data;
@@ -337,7 +337,7 @@ class ApiClient {
         } on DioException catch (renewal) {
           // osra#2243: the sign-in was not refused, it could not be renewed now. Passing the 401 on would read as
           // "signed out", so the request fails for the reason the renewal did.
-          return handler.next(_leftTokenUnused(renewal)
+          return handler.next(leftTokenUnused(renewal)
               ? renewal.copyWith(requestOptions: e.requestOptions)
               : e);
         } catch (_) {

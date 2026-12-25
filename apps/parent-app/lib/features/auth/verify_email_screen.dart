@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import 'sign_out.dart';
 
 /// #1305 item 12 (ADR-0051): a new parent confirms their email before OSRA shows the family or pairs a phone.
 ///
@@ -116,7 +117,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const SizedBox(height: AppSpace.xl),
             TextButton(
               key: const ValueKey('verifyEmailSignOut'),
-              onPressed: () => ref.read(authProvider.notifier).logout(),
+              onPressed: () => signOutOrExplain(context, ref),
               child: Text(l10n.settingsSignOut),
             ),
           ],

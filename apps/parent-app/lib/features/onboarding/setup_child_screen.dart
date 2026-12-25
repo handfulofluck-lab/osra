@@ -7,6 +7,7 @@ import '../../core/session_scope.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/field_question.dart';
+import '../auth/sign_out.dart';
 import '../children/add_child_p04_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -157,7 +158,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       ),
     );
     if (leave != true || !mounted) return;
-    await ref.read(authProvider.notifier).logout();
+    setState(() => _busy = true);
+    final signedOut = await signOutOrExplain(context, ref);
+    if (mounted) setState(() => _busy = false);
+    if (!signedOut) return;
     await ref.read(onboardingProvider.notifier).backToSignIn();
     if (mounted) context.go('/sign-in');
   }

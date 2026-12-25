@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_tokens.dart';
+import 'sign_out.dart';
 
 /// osra#2243: the app was opened with a saved sign-in, but the family could not be read: no internet, or OSRA is
 /// not answering. The parent is still signed in, so this page takes the place of the sign-in page.
@@ -88,7 +89,7 @@ class _NoConnectionScreenState extends ConsumerState<NoConnectionScreen> with Wi
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
     _next?.cancel();
-    await ref.read(authProvider.notifier).logout();
+    await signOutOrExplain(context, ref);
     if (!mounted) return;
     setState(() => _signingOut = false);
     _plan();

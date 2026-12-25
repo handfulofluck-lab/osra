@@ -6867,4 +6867,8 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat log keluar. Semak sambungan anda dan cuba lagi.';
 }

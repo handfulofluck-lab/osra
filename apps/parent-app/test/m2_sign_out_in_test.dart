@@ -10,6 +10,7 @@ import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
+import 'package:familyshield_parent/push/push_registration.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -58,6 +59,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        pushTokenSourceProvider.overrideWithValue(const UnavailablePushTokenSource()),
         // The Wednesday build is UX-final: drive the P-07 dashboard and the P-22 Settings body,
         // which is where the Parent app's Sign out row lives.
         p07HomeEnabledProvider.overrideWithValue(true),

@@ -10855,6 +10855,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone stays signed in. OSRA keeps trying to connect.'**
   String get noConnectionStaysSignedIn;
+
+  /// Shown for a moment when the parent taps Sign out and the server cannot be reached. The parent is still signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign out. Check your connection and try again.'**
+  String get signOutFailed;
 }
 
 class _AppLocalizationsDelegate

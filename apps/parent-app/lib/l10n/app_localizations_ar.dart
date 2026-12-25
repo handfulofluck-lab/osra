@@ -7148,4 +7148,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'لن يُسجَّل خروجك من هذا الهاتف. يواصل تطبيق أسرة محاولة الاتصال.';
+
+  @override
+  String get signOutFailed =>
+      'تعذّر تسجيل الخروج. تحقّق من اتصالك وحاول مرة أخرى.';
 }

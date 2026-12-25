@@ -196,7 +196,27 @@ class PushRegistration {
 
   /// Removes every token owned by this session. Call it **before** the session is
   /// cleared: the route authenticates as the parent it is removing the token for.
-  Future<bool> unregister() async {
+  Future<bool> unregister() async => (await _removeTokens()).removedAny;
+
+  /// How long [removeFromServer] waits for the push SDK to name this phone's token.
+  static const Duration tokenLookupTimeout = Duration(seconds: 10);
+
+  /// Takes this phone off the parent's push list and says whether that is certain. Unlike [unregister] it also
+  /// asks the SDK for the phone's token: a parent can sign out before this run of the app has registered, while
+  /// the row of an earlier run is still on the server. Tokens whose removal failed are kept for the next try.
+  Future<bool> removeFromServer() async {
+    String? current;
+    try {
+      current = await _source.token().timeout(tokenLookupTimeout);
+    } catch (_) {
+      // No token can be named, so there is none to take off either.
+    }
+    final result = await _removeTokens(current: current);
+    _ownedTokens.addAll(result.unconfirmed);
+    return result.unconfirmed.isEmpty;
+  }
+
+  Future<({bool removedAny, Set<String> unconfirmed})> _removeTokens({String? current}) async {
     final cleanupEpoch = ++_sessionEpoch;
 
     // Snapshot already-owned tokens BEFORE awaiting any in-flight request so an
@@ -205,6 +225,7 @@ class PushRegistration {
       ..._ownedTokens,
       if (_registeredToken != null && _registeredToken!.isNotEmpty)
         _registeredToken!,
+      if (current != null && current.isNotEmpty) current,
     };
 
     while (_inFlight.isNotEmpty) {
@@ -229,18 +250,22 @@ class PushRegistration {
       if (_sessionEpoch == cleanupEpoch) {
         _registeredToken = null;
       }
-      return false;
+      return (removedAny: false, unconfirmed: const <String>{});
     }
 
     var removedAny = false;
+    final unconfirmed = <String>{};
     try {
       for (final token in cleanupTokens) {
         try {
           final removed = await _api.remove(token);
           if (removed > 0) removedAny = true;
-        } catch (_) {}
+        } catch (e) {
+          // A session the server has ended can't ask for anything any more, so there is nothing left to try.
+          if (!_isAuthoritativeServerRefusal(e)) unconfirmed.add(token);
+        }
       }
-      return removedAny;
+      return (removedAny: removedAny, unconfirmed: unconfirmed);
     } finally {
       // Clear local session state so a subsequent sign-in on the same app run
       // re-registers cleanly even if the sign-out happened offline.

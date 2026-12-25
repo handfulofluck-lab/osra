@@ -629,7 +629,59 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Deletes the stored tokens and resets to the logged-out state.
+  Future<bool>? _signOut;
+
+  /// The parent's own "Sign out" (osra-security#110). False when the server could not be reached for it: the
+  /// parent then stays signed in, because a phone that only looks signed out would go on showing the family's
+  /// alerts. One sign-out at a time.
+  Future<bool> signOut() => _signOut ??= _finishSignOut().whenComplete(() => _signOut = null);
+
+  Future<bool> _finishSignOut() async {
+    final generation = _api.sessionTokenStore.generation;
+    bool sessionEnded() => _disposed || !_api.sessionTokenStore.isCurrent(generation);
+    _loggingOut = true;
+    _restoreAttempt++;
+    final push = _pushRegistration;
+    final wasRegistered = push.registeredToken != null;
+    var stays = false;
+    try {
+      // First the push list, which needs the session, then the session itself (see [logout]).
+      stays = !await push.removeFromServer();
+      if (sessionEnded()) return true;
+      if (!stays) stays = !await _endSession(generation);
+      if (sessionEnded()) return true;
+      if (stays) return false;
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
+        await clearCachedNotificationLevels();
+        _setState(const AuthState());
+      }
+      return true;
+    } finally {
+      _loggingOut = false;
+      // Still signed in, so the alerts must go on. Only where a token was registered before: no prompt can appear.
+      if (stays && wasRegistered && !sessionEnded()) unawaited(push.ensureRegistered());
+    }
+  }
+
+  /// Ends the session on the server. False only when the request surely never got there. After any other failure
+  /// the server may have used the renewal token up, and sending it once more would sign out every phone of this
+  /// parent, so the session counts as ended.
+  Future<bool> _endSession(int generation) async {
+    try {
+      final refresh = await _api.sessionTokenStore.readRefresh(generation);
+      if (refresh != null) await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+    } on DioException catch (e) {
+      return !ApiClient.leftTokenUnused(e);
+    } catch (e) {
+      logParentError(e);
+    }
+    return true;
+  }
+
+  /// Deletes the stored tokens and resets to the logged-out state, whatever the server says. For a session that
+  /// the server has already ended (account deleted, two-step sign-in changed); a parent who taps "Sign out"
+  /// gets [signOut].
   Future<void> logout() async {
     final generation = _api.sessionTokenStore.generation;
     _loggingOut = true;

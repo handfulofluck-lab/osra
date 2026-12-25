@@ -6869,4 +6869,8 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.';
 }
