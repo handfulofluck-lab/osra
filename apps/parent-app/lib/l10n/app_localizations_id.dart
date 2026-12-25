@@ -803,6 +803,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get mapPreview => 'Pratinjau peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuat peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuat riwayat lokasi. Periksa koneksi Anda dan coba lagi.';
 
@@ -1908,7 +1911,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device ingin dipasangkan. Izinkan hanya jika itu ponsel yang ada di depan Anda.';
+    return '$device ingin dipasangkan. Izinkan hanya jika itu perangkat yang ada di depan Anda.';
   }
 
   @override
@@ -3398,7 +3401,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleSos => 'SOS ditekan';
 
   @override
-  String get alertTitleBlockedSite => 'Percobaan buka situs diblokir';
+  String get alertTitleBlockedSite => 'Situs diblokir';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3420,11 +3423,6 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Tidak dapat memblokir situs ini. Coba lagi.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Situs: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -3711,6 +3709,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
   @override
   String get grantNotificationListener => 'Akses notifikasi';
@@ -4431,20 +4433,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Menunggu ponsel anak…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Konfirmasi perangkat ini?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model ingin terhubung. Konfirmasi untuk menautkannya.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Konfirmasi dan tautkan';
-
-  @override
-  String get pairP05Decline => 'Tolak';
 
   @override
   String get pairP05Connected => 'Ponsel terhubung.';
@@ -5769,7 +5757,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Anak Anda mencoba membuka situs yang diblokir.';
+      'Perangkat ini mencoba terhubung ke situs yang diblokir, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Perangkat ini mencoba terhubung ke $site, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6017,6 +6010,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Diperbarui';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN orang tua';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device dibuka dengan PIN orang tua. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
+  }
 
   @override
   String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
@@ -6788,16 +6789,16 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Layanan bantuan atau krisis dikunjungi';
+      'Koneksi ke layanan bantuan atau krisis';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service dikunjungi. Layanan ini selalu dapat diakses.';
+    return 'Perangkat ini mencoba terhubung ke $service. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.';
+      'Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.';
 
   @override
   String get usageArchiveTailLabel => 'Sebelum pembaruan zona waktu';
@@ -6858,4 +6859,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get quotedMaskDate => '[tanggal]';
+
+  @override
+  String get quotedMaskNumber => '[nomor]';
+
+  @override
+  String get quotedMaskPhone => '[nomor telepon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat email]';
 }

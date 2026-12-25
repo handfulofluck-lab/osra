@@ -803,6 +803,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mapPreview => 'نقشے کا پیش منظر';
 
   @override
+  String get mapLoadFailed => 'نقشہ لوڈ نہیں ہو سکا۔';
+
+  @override
   String get locationHistoryLoadFailed =>
       'مقام کی تاریخ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
@@ -1912,7 +1915,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ فون آپ کے سامنے موجود ہو۔';
+    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ ڈیوائس آپ کے سامنے موجود ہو۔';
   }
 
   @override
@@ -3405,7 +3408,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleSos => 'SOS دبایا گیا';
 
   @override
-  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ کھولنے کی کوشش';
+  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3427,11 +3430,6 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'سائٹ: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -3717,6 +3715,10 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
 
   @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
@@ -4441,20 +4443,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'بچے کے فون کا انتظار ہے…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'اس ڈیوائس کی تصدیق کریں؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model جڑنا چاہتا ہے۔ اسے لنک کرنے کے لیے تصدیق کریں۔';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'تصدیق کریں اور لنک کریں';
-
-  @override
-  String get pairP05Decline => 'انکار کریں';
 
   @override
   String get pairP05Connected => 'فون جڑ گیا۔';
@@ -5779,7 +5767,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'آپ کے بچے نے ایک بلاک شدہ سائٹ کھولنے کی کوشش کی۔';
+      'اس ڈیوائس نے ایک بلاک شدہ سائٹ سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'اس ڈیوائس نے $site سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6026,6 +6019,14 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'والدین کے PIN سے کھولا گیا';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device والدین کے PIN سے کھولا گیا۔ اگر یہ والدین میں سے کسی نے نہیں کیا تو PIN تبدیل کریں۔';
+  }
 
   @override
   String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
@@ -6787,16 +6788,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
 
   @override
-  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کھولی گئی';
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت سے کنکشن';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+    return 'اس ڈیوائس نے $service سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+      'اس ڈیوائس نے کسی مدد یا ہنگامی خدمت سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
 
   @override
   String get usageArchiveTailLabel => 'ٹائم زون اپ ڈیٹ سے پہلے';
@@ -6857,4 +6858,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get quotedMaskDate => '[تاریخ]';
+
+  @override
+  String get quotedMaskNumber => '[نمبر]';
+
+  @override
+  String get quotedMaskPhone => '[فون نمبر]';
+
+  @override
+  String get quotedMaskEmail => '[ای میل ایڈریس]';
 }

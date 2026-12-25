@@ -207,7 +207,10 @@ extension AppLocalizationsLabels on AppLocalizations {
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
-            'setup_incomplete' => alertTitleSetupIncomplete,
+            // The server's 30-minute check sends the first; the phone, and the server after setup, the second (#2167).
+            'setup_incomplete' ||
+            'setup_incomplete_permissions' =>
+              alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
@@ -219,6 +222,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            // #2024: a locked child phone was opened with the parent PIN.
+            'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,

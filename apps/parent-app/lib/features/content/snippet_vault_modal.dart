@@ -8,6 +8,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../social/quoted_message_text.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_vote_controls.dart';
 
@@ -217,7 +218,7 @@ class SnippetVaultModal extends StatelessWidget {
                       button: true,
                       child: InkWell(
                         onTap: () {
-                          Clipboard.setData(ClipboardData(text: snippet));
+                          Clipboard.setData(ClipboardData(text: quotedMessageForCopy(l10n, snippet)));
                           ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(l10n.contentCopied)));
                         },
@@ -249,8 +250,9 @@ class SnippetVaultModal extends StatelessWidget {
                     selectable: true,
                   )
                 else
-                  SelectableText(
+                  QuotedMessageText(
                     snippet.isEmpty ? l10n.noPreviewContent : snippet,
+                    selectable: true,
                     style: theme.textTheme.bodyLarge
                         ?.copyWith(fontWeight: FontWeight.w500),
                   ),
