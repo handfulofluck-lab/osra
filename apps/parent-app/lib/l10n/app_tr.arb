@@ -1872,8 +1872,8 @@
   "socialAlertLatestContentAt": "Son: {time}",
   "socialContextFlaggedContentLabel": "İşaretlenen içerik",
   "alertCategoryHelplineVisit": "Yardım ve kriz hizmetleri",
-  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmeti ziyaret edildi",
-  "alertBodyHelplineVisit": "{service} ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmetine bağlantı",
+  "alertBodyHelplineVisit": "Bu cihaz {service} hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1882,7 +1882,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "alertBodyHelplineVisitNoName": "Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.",
   "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce",
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",

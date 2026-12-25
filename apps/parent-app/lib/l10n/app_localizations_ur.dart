@@ -6780,16 +6780,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'مدد اور ہنگامی خدمات';
 
   @override
-  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت کھولی گئی';
+  String get alertTitleHelplineVisit => 'مدد یا ہنگامی خدمت سے کنکشن';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+    return 'اس ڈیوائس نے $service سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
+      'اس ڈیوائس نے کسی مدد یا ہنگامی خدمت سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔';
 
   @override
   String get usageArchiveTailLabel => 'ٹائم زون اپ ڈیٹ سے پہلے';

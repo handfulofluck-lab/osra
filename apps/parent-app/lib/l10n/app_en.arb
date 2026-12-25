@@ -4498,17 +4498,17 @@
     "description": "Header label inside the alert detail preview box for flagged video/watch content (#1798)."
   },
   "alertCategoryHelplineVisit": "Help and crisis services",
-  "alertTitleHelplineVisit": "Help or crisis service visited",
-  "alertBodyHelplineVisit": "{service} was visited. This service always stays open.",
+  "alertTitleHelplineVisit": "Connection to a help or crisis service",
+  "alertBodyHelplineVisit": "This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "@alertBodyHelplineVisit": {
-    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "description": "Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.",
     "placeholders": {
       "service": {
         "type": "String"
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open.",
+  "alertBodyHelplineVisitNoName": "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "usageArchiveTailLabel": "Before time zone update",
   "@usageArchiveTailLabel": {
     "description": "Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842)."

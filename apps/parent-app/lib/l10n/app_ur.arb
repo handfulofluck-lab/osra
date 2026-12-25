@@ -1872,8 +1872,8 @@
   "socialAlertLatestContentAt": "تازہ ترین {time}",
   "socialContextFlaggedContentLabel": "نشان زدہ مواد",
   "alertCategoryHelplineVisit": "مدد اور ہنگامی خدمات",
-  "alertTitleHelplineVisit": "مدد یا ہنگامی خدمت کھولی گئی",
-  "alertBodyHelplineVisit": "{service} کو کھولا گیا۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
+  "alertTitleHelplineVisit": "مدد یا ہنگامی خدمت سے کنکشن",
+  "alertBodyHelplineVisit": "اس ڈیوائس نے {service} سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1882,7 +1882,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "کوئی مدد یا ہنگامی خدمت کھولی گئی۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
+  "alertBodyHelplineVisitNoName": "اس ڈیوائس نے کسی مدد یا ہنگامی خدمت سے منسلک ہونے کی کوشش کی۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔ یہ خدمت ہمیشہ کھلی رہتی ہے۔",
   "usageArchiveTailLabel": "ٹائم زون اپ ڈیٹ سے پہلے",
   "setupMonitoringInAppSearchOnNote": "اس پروفائل کے لیے آن ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchOffNote": "اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
