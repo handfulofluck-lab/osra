@@ -10,6 +10,10 @@ class DialerOpening {
     @Volatile private var openedAtMs: Long? = null
     @Volatile private var seenAtMs: Long? = null
 
+    /** When the notification panel was first seen over this dialer. Closing it and pulling it down again starts nothing new. */
+    @Volatile var panelSinceMs: Long? = null
+        private set
+
     /** The tap on the clock of Android's events, which stands still while the phone sleeps. */
     @Volatile var tappedUptimeMs: Long = 0L
         private set
@@ -19,6 +23,7 @@ class DialerOpening {
         tappedAtMs = nowElapsedMs
         openedAtMs = nowElapsedMs
         seenAtMs = null
+        panelSinceMs = null
     }
 
     /** The dialer is in front, so from here on the normal rule for the dialer applies. True the first time after a tap. */
@@ -31,6 +36,12 @@ class DialerOpening {
 
     /** True when the dialer was seen in front after this moment. */
     fun seenSince(elapsedMs: Long): Boolean = seenAtMs.let { it != null && it >= elapsedMs }
+
+    /** The panel is over the dialer and nobody is on the phone. True while Lock still waits for the child to close it. */
+    fun mayStayUnderPanel(nowElapsedMs: Long): Boolean {
+        val since = panelSinceMs ?: nowElapsedMs.also { panelSinceMs = it }
+        return nowElapsedMs - since in 0 until PANEL_LIMIT_MS
+    }
 
     /** The child went on from the dialer to something else. */
     fun left() {
@@ -48,5 +59,6 @@ class DialerOpening {
 
     companion object {
         const val LIMIT_MS: Long = 3_000L
+        const val PANEL_LIMIT_MS: Long = 10_000L
     }
 }
