@@ -242,7 +242,7 @@ class GalleryFamily {
       alert('al-social', 'critical', 'social_concern', const Duration(minutes: 20), metadata: {
         'app': 'whatsapp',
         'contact': 'Unknown number',
-        'concernTypes': ['bullying', 'grooming'],
+        'concernTypes': ['cyberbullying', 'grooming'],
         'primarySocialEventId': 'soc-1',
         'latestSourceEventId': 'soc-1',
         'socialMessageCount': 7,
@@ -420,7 +420,7 @@ class GalleryFamily {
         'contextAfter': [
           {'text': 'why are you saying that', 'direction': 'outbound'},
         ],
-        'concernTypes': ['bullying'],
+        'concernTypes': ['cyberbullying'],
         'createdAt': at(ago),
       };
 

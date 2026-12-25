@@ -19,6 +19,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import 'app_display.dart';
 import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
@@ -800,24 +801,23 @@ class _WhereTimeWent extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              firstStrongIsolate(appDisplayName(
-                                context,
-                                names,
-                                a.app,
-                                savedName: a.app.contains('.') ? null : a.app,
-                                reportKnown: names.isNotEmpty,
-                              )),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium),
-                        ],
-                      ),
+                      () {
+                        final name = Text(
+                          firstStrongIsolate(appDisplayName(
+                            context,
+                            names,
+                            a.app,
+                            savedName: a.app.contains('.') ? null : a.app,
+                            reportKnown: names.isNotEmpty,
+                          )),
+                          style: theme.textTheme.bodyLarge,
+                        );
+                        final time = Text(formatScreenMinutes(l10n, a.minutes), style: theme.textTheme.bodyMedium);
+                        // Beside its time a long word would break at large text.
+                        return isLargeText(context)
+                            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, time])
+                            : Row(children: [Expanded(child: name), const SizedBox(width: AppSpace.sm), time]);
+                      }(),
                       const SizedBox(height: AppSpace.xxs),
                       ExcludeSemantics(
                         child: LinearProgressIndicator(value: a.minutes / most, minHeight: 6),

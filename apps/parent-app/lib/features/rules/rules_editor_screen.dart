@@ -200,7 +200,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       builder: (ctx) => AlertDialog(
         key: const ValueKey('rules-discard-dialog'),
         scrollable: true,
-        insetPadding: tightDialogInset(ctx),
         title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
         // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
         // leaving is the deliberate, quieter choice.
@@ -1474,7 +1473,6 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     };
     return AlertDialog(
       scrollable: true,
-      insetPadding: tightDialogInset(context),
       title: FittingDialogTitle(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
       content: Column(
         mainAxisSize: MainAxisSize.min,

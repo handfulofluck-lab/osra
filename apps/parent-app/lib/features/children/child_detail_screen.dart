@@ -553,8 +553,10 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.socialMonitoringTitle),
-                trailing: isLargeText(context) ? null : const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
               ),
             ),
@@ -569,9 +571,11 @@ class _OverviewTab extends ConsumerWidget {
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
                 leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
+                contentPadding: isLargeText(context) ? const EdgeInsets.symmetric(horizontal: AppSpace.md) : null,
+                horizontalTitleGap: isLargeText(context) ? AppSpace.sm : null,
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
-                trailing: isLargeText(context) ? null : const Icon(Icons.arrow_forward, size: 18),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),

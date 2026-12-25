@@ -238,7 +238,7 @@ void main() {
       expect(subWrap.midWordBreak, isFalse);
       expect(subWrap.longestTokenWidth, lessThan(subWrap.boxMaxWidth));
       if (narrow) {
-        // Four lines at 320 px and 200%: the row gives its text more room at very large text (it was five).
+        // Documented 4-line wrap at 320 px / 200% inside the 200 px subtitle box.
         expect(subWrap.lines.length, 4);
       }
     });
