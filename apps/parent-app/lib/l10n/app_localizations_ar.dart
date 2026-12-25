@@ -824,6 +824,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mapPreview => 'معاينة الخريطة';
 
   @override
+  String get mapLoadFailed => 'تعذّر تحميل الخريطة.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 
@@ -3888,6 +3891,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
 
   @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
