@@ -63,7 +63,7 @@ vi.mock("../src/lib/push/notify.js", () => ({
 const { prisma } = await import("../src/db.js");
 const { incompleteDedupeKey, legacyIncompleteDedupeKey } = await import("../src/lib/deviceSetup.js");
 const { storeAlertOnce } = await import("../src/lib/alerts.js");
-const { AWAIT_REPORT, completeDeviceSetupIfReady, raisePhoneSetupNotice, withSetupOpen } = await import("../src/lib/deviceSetupTransitions.js");
+const { AWAIT_REPORT, completeDeviceSetupIfReady, raisePhoneSetupNotice, runDeviceSetupCheck, SETUP_WINDOW_OPEN, withSetupOpen } = await import("../src/lib/deviceSetupTransitions.js");
 // A completed pairing's late notice is either dropped or kept queued on the phone (osra-security#82); never an alert.
 const NOT_AN_ALERT = [null, "await_report"];
 
@@ -141,6 +141,21 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
   afterAll(async () => {
     await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
     await prisma.$disconnect();
+  });
+
+  it("#2167: a notice in the second of the pairing writes nothing; the check stores one row after 30 minutes", async () => {
+    const { device, notice } = await pairing(null, "missing");
+    const pairedAt = new Date();
+    await prisma.device.update({ where: { id: device.id }, data: { pairedAt } });
+    // The caller's older pairing time does not count, only the locked row's.
+    expect(await raisePhoneSetupNotice(device.id, new Date(0), notice)).toBe(SETUP_WINDOW_OPEN);
+    expect(await noticeRows(device.id)).toHaveLength(0);
+    expect(sent.events).toEqual([]);
+    const { alerted } = await runDeviceSetupCheck(new Date(pairedAt.getTime() + 30 * 60_000));
+    expect(alerted).toContain(device.id);
+    const rows = await noticeRows(device.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata).toMatchObject({ type: "setup_incomplete", missing: ["notification_listener"] });
   });
 
   it("completion committed first: a later phone notice writes nothing", async () => {
@@ -232,8 +247,22 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
         metadata: { type: "setup_incomplete", missing: ["location"] },
       },
     });
+    // #1973: another alert came in between. The problem that is back must list above it.
+    const between = await prisma.alert.create({
+      data: {
+        childId: notice.childId, deviceId: device.id, severity: "info", category: "app_installed", title: "App", body: "",
+        metadata: {}, lastActivityAt: new Date(Date.now() - 60_000), createdAt: new Date(Date.now() - 60_000),
+      },
+    });
+    const newestFirst = async () => (await prisma.alert.findMany({
+      where: { deviceId: device.id }, orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }], select: { id: true },
+    })).map((row) => row.id);
+    await prisma.alert.update({ where: { id: legacy.id }, data: { lastActivityAt: legacy.createdAt } });
+    expect(await newestFirst()).toEqual([between.id, legacy.id]);
     const first = await raisePhoneSetupNotice(device.id, pairedAt, notice);
     expect(first && first !== AWAIT_REPORT ? first.alert.id : null).toBe(legacy.id);
+    expect(await newestFirst()).toEqual([legacy.id, between.id]);
+    const raisedAt = (await prisma.alert.findUniqueOrThrow({ where: { id: legacy.id } })).lastActivityAt;
     expect(first && first !== AWAIT_REPORT ? first.deduplicated : null).toBe(false);
     expect(sent.events).toEqual(["publish", "push"]);
     const again = await raisePhoneSetupNotice(device.id, pairedAt, notice);
@@ -241,6 +270,8 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     expect(sent.events).toEqual(["publish", "push"]);
     const rows = await prisma.alert.findMany({ where: { deviceId: device.id, category: "tamper" } });
     expect(rows).toHaveLength(1);
+    // The quiet retry is the same incident: it does not move.
+    expect(rows[0].lastActivityAt).toEqual(raisedAt);
     expect(rows[0]).toMatchObject({ id: legacy.id, dedupeKey: legacyIncompleteDedupeKey(device.id, pairedAt), acknowledged: false });
     expect((await deviceNow(device.id)).setupCompletedAt?.getTime()).toBe(completedAt.getTime());
   });
