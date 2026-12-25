@@ -63,6 +63,7 @@ internal object EscapeTestSupport {
      * (default UiAutomation flags suppress third-party accessibility services on Android 11+).
      */
     fun configureUiDevice(instrumentation: Instrumentation): UiDevice {
+        MainThreadWatch.start()
         Configurator.getInstance().uiAutomationFlags =
             UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
