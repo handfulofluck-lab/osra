@@ -11006,6 +11006,96 @@ abstract class AppLocalizations {
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
 
+  /// Shown when a phone can't be paired yet because the parent has to read a legal notice and agree first.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you pair a device for this child, read our notice and give your consent.'**
+  String get usConsentAsk;
+
+  /// Button that opens the legal notice.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the notice'**
+  String get usConsentStart;
+
+  /// Shown to a parent who is not the family owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the family owner can give consent for this child.'**
+  String get usConsentOwnerOnly;
+
+  /// Screen title: the parent reads a legal notice and agrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consent'**
+  String get usConsentTitle;
+
+  /// The notice could not be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the notice.'**
+  String get usConsentLoadFailed;
+
+  /// The legal text changed while the parent was reading, so they have to agree to the new one.
+  ///
+  /// In en, this message translates to:
+  /// **'The notice has changed. Please read the new version.'**
+  String get usConsentChanged;
+
+  /// The notice has to reach the parent by email before they can agree, and that failed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t email you the notice. Try again in a few minutes.'**
+  String get usConsentEmailFailed;
+
+  /// The parent's email address is not confirmed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email address first, then come back here.'**
+  String get usConsentConfirmEmail;
+
+  /// After the parent agreed: a payment in the store is the last step.
+  ///
+  /// In en, this message translates to:
+  /// **'You agreed to the notice. The last step is to pay for the family plan. Your consent is complete after the payment.'**
+  String get usConsentPay;
+
+  /// Button that opens the plan screen, where the store takes the payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to payment'**
+  String get usConsentPayButton;
+
+  /// The family already pays. The store can't charge again before the renewal date. {date} is a full date.
+  ///
+  /// In en, this message translates to:
+  /// **'You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment on {date}.'**
+  String usConsentNextPayment(String date);
+
+  /// Like usConsentNextPayment, when the date is not known because the plan does not renew.
+  ///
+  /// In en, this message translates to:
+  /// **'You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment.'**
+  String get usConsentNextPaymentNoDate;
+
+  /// Paid; the server is checking the payment with the store and emailing the parent.
+  ///
+  /// In en, this message translates to:
+  /// **'We’re confirming your payment and sending you an email about it. This can take a few minutes. Do not pay again.'**
+  String get usConsentConfirming;
+
+  /// Everything is complete and the child's phone can be paired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consent is complete. You can now pair this child’s device.'**
+  String get usConsentDone;
+
+  /// Button after the consent is complete; goes back to pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair the device'**
+  String get usConsentPair;
+
   /// While the server is asked to mark an alert as reviewed (#1908).
   ///
   /// In en, this message translates to:

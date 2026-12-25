@@ -6972,6 +6972,61 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA tidak lagi tersedia untuk anak ini.';
 
   @override
+  String get usConsentAsk =>
+      'Baca notis kami dan beri persetujuan anda sebelum menyambung peranti untuk anak ini.';
+
+  @override
+  String get usConsentStart => 'Baca notis';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'Hanya pemilik keluarga boleh memberikan persetujuan untuk anak ini.';
+
+  @override
+  String get usConsentTitle => 'Persetujuan anda';
+
+  @override
+  String get usConsentLoadFailed => 'Notis tidak dapat dimuatkan.';
+
+  @override
+  String get usConsentChanged => 'Notis telah berubah. Sila baca versi baharu.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'Kami tidak dapat menghantar notis ke e-mel anda. Cuba lagi dalam beberapa minit.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'Sahkan alamat e-mel anda dahulu, kemudian kembali ke sini.';
+
+  @override
+  String get usConsentPay =>
+      'Anda telah bersetuju dengan notis. Langkah terakhir ialah membayar pelan keluarga. Persetujuan anda lengkap selepas pembayaran.';
+
+  @override
+  String get usConsentPayButton => 'Teruskan ke pembayaran';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'Anda telah bersetuju dengan notis. Keluarga anda sudah mempunyai pelan, jadi persetujuan anda lengkap selepas pembayaran seterusnya pada $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'Anda telah bersetuju dengan notis. Keluarga anda sudah mempunyai pelan, jadi persetujuan anda lengkap selepas pembayaran seterusnya.';
+
+  @override
+  String get usConsentConfirming =>
+      'Kami sedang mengesahkan pembayaran anda dan menghantar e-mel mengenainya. Ini mungkin mengambil masa beberapa minit. Jangan bayar sekali lagi.';
+
+  @override
+  String get usConsentDone =>
+      'Persetujuan anda sudah lengkap. Anda kini boleh menyambungkan peranti anak ini.';
+
+  @override
+  String get usConsentPair => 'Sambungkan peranti';
+
+  @override
   String get alertReviewPending => 'Menanda sebagai disemak…';
 
   @override

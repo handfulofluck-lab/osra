@@ -6912,6 +6912,62 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA is no longer available for this child.';
 
   @override
+  String get usConsentAsk =>
+      'Before you pair a device for this child, read our notice and give your consent.';
+
+  @override
+  String get usConsentStart => 'Read the notice';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'Only the family owner can give consent for this child.';
+
+  @override
+  String get usConsentTitle => 'Your consent';
+
+  @override
+  String get usConsentLoadFailed => 'Couldn’t load the notice.';
+
+  @override
+  String get usConsentChanged =>
+      'The notice has changed. Please read the new version.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'We couldn’t email you the notice. Try again in a few minutes.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'Confirm your email address first, then come back here.';
+
+  @override
+  String get usConsentPay =>
+      'You agreed to the notice. The last step is to pay for the family plan. Your consent is complete after the payment.';
+
+  @override
+  String get usConsentPayButton => 'Continue to payment';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment on $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'You agreed to the notice. Your family already has a plan, so your consent is complete after the next payment.';
+
+  @override
+  String get usConsentConfirming =>
+      'We’re confirming your payment and sending you an email about it. This can take a few minutes. Do not pay again.';
+
+  @override
+  String get usConsentDone =>
+      'Your consent is complete. You can now pair this child’s device.';
+
+  @override
+  String get usConsentPair => 'Pair the device';
+
+  @override
   String get alertReviewPending => 'Marking as reviewed…';
 
   @override

@@ -7036,6 +7036,62 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA n’est plus disponible pour cet enfant.';
 
   @override
+  String get usConsentAsk =>
+      'Avant de connecter un appareil pour cet enfant, lisez notre avis et donnez votre consentement.';
+
+  @override
+  String get usConsentStart => 'Lire l’avis';
+
+  @override
+  String get usConsentOwnerOnly =>
+      'Seul le propriétaire de la famille peut donner son consentement pour cet enfant.';
+
+  @override
+  String get usConsentTitle => 'Votre consentement';
+
+  @override
+  String get usConsentLoadFailed => 'Impossible de charger l’avis.';
+
+  @override
+  String get usConsentChanged =>
+      'L’avis a changé. Veuillez lire la nouvelle version.';
+
+  @override
+  String get usConsentEmailFailed =>
+      'Nous n’avons pas pu vous envoyer l’avis par e-mail. Réessayez dans quelques minutes.';
+
+  @override
+  String get usConsentConfirmEmail =>
+      'Confirmez d’abord votre adresse e-mail, puis revenez ici.';
+
+  @override
+  String get usConsentPay =>
+      'Vous avez accepté l’avis. La dernière étape est le paiement du forfait famille. Votre consentement sera complet après le paiement.';
+
+  @override
+  String get usConsentPayButton => 'Continuer vers le paiement';
+
+  @override
+  String usConsentNextPayment(String date) {
+    return 'Vous avez accepté l’avis. Votre famille a déjà un forfait. Votre consentement sera donc complet après le prochain paiement, le $date.';
+  }
+
+  @override
+  String get usConsentNextPaymentNoDate =>
+      'Vous avez accepté l’avis. Votre famille a déjà un forfait. Votre consentement sera donc complet après le prochain paiement.';
+
+  @override
+  String get usConsentConfirming =>
+      'Nous confirmons votre paiement et vous envoyons un e-mail à ce sujet. Cela peut prendre quelques minutes. Ne payez pas une deuxième fois.';
+
+  @override
+  String get usConsentDone =>
+      'Votre consentement est complet. Vous pouvez maintenant connecter l’appareil de cet enfant.';
+
+  @override
+  String get usConsentPair => 'Connecter l’appareil';
+
+  @override
   String get alertReviewPending => 'Marquage comme examinée…';
 
   @override
