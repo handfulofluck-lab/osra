@@ -61,6 +61,28 @@ class DialerOpeningTest {
         assertFalse("a new tap forgets the old sighting", opening.seenSince(1_400L))
     }
 
+    @Test
+    fun `the panel over the dialer has an end, and only a new tap starts it again`() {
+        val opening = DialerOpening()
+        opening.tapped(1_000L, 1_000L)
+        assertEquals(null, opening.panelRemainingMs(4_000L))
+        assertTrue(opening.mayStayUnderPanel(5_000L))
+        assertEquals(1L, opening.panelRemainingMs(14_999L))
+        assertEquals(0L, opening.panelRemainingMs(20_000L))
+        assertTrue(opening.mayStayUnderPanel(14_999L))
+        assertFalse("ten seconds after it was first seen", opening.mayStayUnderPanel(15_000L))
+        opening.seen(15_100L)
+        assertFalse("closed and pulled down again", opening.mayStayUnderPanel(15_200L))
+        opening.tapped(20_000L, 20_000L)
+        assertTrue("a new tap", opening.mayStayUnderPanel(21_000L))
+        // Mutant: ask for the end before the call, and Lock comes over a running call.
+        val service = listOf("src/main", "app/src/main").map(::File).first { it.isDirectory }
+            .resolve("java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
+        val behind = service.substringAfter("private fun dialerBehindPanel(").substringBefore("\n    }")
+        assertTrue(behind.indexOf("isInCall == true") in 0 until behind.indexOf("mayStayUnderPanel("))
+        assertTrue(behind.indexOf("calls.isRinging()") in 0 until behind.indexOf("mayStayUnderPanel("))
+    }
+
     private fun behindPanel(active: String?, vararg windows: String, resumed: String? = null, reported: String? = null) =
         LockEnforcementPolicy.isDialerBehindPanel(
             WindowSnapshot(active, windows.map { VisibleWindow(it, inPictureInPicture = false) }), OWN, facts, resumed, reported,

@@ -3348,7 +3348,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) {
             if (!dialerBehindPanel(snapshot)) return false
             main.removeCallbacks(dialerCheck)
-            main.postDelayed(dialerCheck, DIALER_CHECK_MS)
+            val panelMs = opening.panelRemainingMs(SystemClock.elapsedRealtime())?.takeIf { it > 0L } ?: DIALER_CHECK_MS
+            main.postDelayed(dialerCheck, minOf(panelMs, DIALER_CHECK_MS))
             return true
         }
         main.removeCallbacks(dialerCheck)
@@ -3372,6 +3373,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         val lastReported = LockEnforcementPolicy.lastReportedApp(lastSeenMsByPkg, packageName, opening.tappedUptimeMs)
         val behind = LockEnforcementPolicy.isDialerBehindPanel(snapshot, packageName, packageFacts, lastResumed, lastReported)
         if (!behind && lastResumed != null) opening.left()
+        // A call was asked about first. Without one the open panel is no place to stay: Lock comes up, with its emergency call.
+        if (behind && snapshot.activePackage == "com.android.systemui") {
+            return opening.mayStayUnderPanel(SystemClock.elapsedRealtime())
+        }
         return behind
     }
 
