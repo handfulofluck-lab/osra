@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Device-admin policies the agent uses (ADR-0010): force-lock for remote lock, and watch for
-     the admin being disabled so we can alert the parent. Kept minimal — no password policy is
-     imposed, so activating admin never changes the child's own unlock method. -->
+<!-- Device-admin policies the agent uses (ADR-0010): force-lock for remote lock, nothing else.
+     Hearing that the admin was disabled needs no policy: GuardianAdminReceiver gets that broadcast for
+     every admin. `watch-login` stood here until 24 Dec 2026 and made Android tell the family that OSRA
+     monitors unlock attempts, which it does not. No password policy is imposed, so activating admin
+     never changes the child's own unlock method. -->
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-policies>
         <force-lock />
-        <watch-login />
     </uses-policies>
 </device-admin>

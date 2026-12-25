@@ -32,6 +32,8 @@ public final class SosBackgroundUploader: NSObject, URLSessionDataDelegate {
         controller.environment.beginBackground = Self.beginBackground
         controller.environment.scheduleBackground = { SosBackgroundUploader.shared.schedule($0, after: $1) }
         controller.environment.cancelBackground = { SosBackgroundUploader.shared.cancel($0) }
+        controller.environment.sweepBackground = { SosBackgroundUploader.shared.sweep() }
+        SosPendingStore.onCleared = { Task { @MainActor in SosController.shared.pairingCleared() } }
         _ = shared.session // recreated at launch, or iOS cannot hand over the answers it holds
         controller.resume()
     }
@@ -44,8 +46,8 @@ public final class SosBackgroundUploader: NSObject, URLSessionDataDelegate {
         _ = session
     }
 
-    private func schedule(_ record: SosRecord, after delay: TimeInterval) {
-        guard var request = record.request(), let body = request.httpBody, let file = Self.file(record.dedupeKey) else { return }
+    func schedule(_ record: SosRecord, after delay: TimeInterval) {
+        guard var request = record.request(), let body = request.httpBody, let file = SosUploadFiles.app.url(record.dedupeKey) else { return }
         do {
             // Readable while the phone is locked, after its first unlock: iOS reads it when it sends.
             try body.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -67,16 +69,29 @@ public final class SosBackgroundUploader: NSObject, URLSessionDataDelegate {
     }
 
     private func cancel(_ key: String) {
-        if let file = Self.file(key) { try? FileManager.default.removeItem(at: file) }
+        SosUploadFiles.app.remove(key)
         session.getAllTasks { tasks in
             for task in tasks where task.taskDescription == key { task.cancel() }
         }
     }
 
-    private static func file(_ key: String) -> URL? {
-        guard let folder = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                        appropriateFor: nil, create: true) else { return nil }
-        return folder.appendingPathComponent(key.replacingOccurrences(of: ":", with: "-") + ".json")
+    /// Cancels every upload and deletes every file whose SOS is no longer saved: unpaired or paired anew, also when
+    /// the app was closed in between.
+    @MainActor
+    func sweep() {
+        if !UIApplication.shared.isProtectedDataAvailable, SosUploadFiles.app.areLocked { return }
+        SosUploadFiles.app.removeAll(except: Set(SosPendingStore.load().map(\.dedupeKey)))
+        session.getAllTasks { tasks in
+            // Read again here: an SOS pressed in the meantime is saved before iOS gets it.
+            let saved = Set(SosPendingStore.load().map(\.dedupeKey))
+            for task in tasks where !saved.contains(task.taskDescription ?? "") { task.cancel() }
+        }
+    }
+
+    /// The SOS keys iOS still holds. For the tests.
+    @MainActor
+    func waitingKeys() async -> [String] {
+        await session.allTasks.filter { $0.state == .running || $0.state == .suspended }.compactMap(\.taskDescription)
     }
 
     // MARK: - URLSession

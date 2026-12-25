@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
-import { raiseAlert } from "../lib/alerts.js";
+import { storeAlertOnce, type KeyedRaiseAlertInput } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
 import { lockDeviceWithOwner } from "../lib/deviceOwnerLock.js";
@@ -336,6 +336,44 @@ async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boole
   }
 }
 
+interface SilentDevice {
+  id: string;
+  childId: string;
+  platform: string;
+  model: string;
+  displayName: string | null;
+  lastSeen: Date;
+  child: { familyId: string; displayName: string };
+}
+
+function deviceSilentAlert(d: SilentDevice, elapsedMinutes: number, windowMinutes: number): KeyedRaiseAlertInput {
+  const isApple = isApplePlatform(d.platform);
+  return {
+    childId: d.childId,
+    familyId: d.child.familyId,
+    deviceId: d.id,
+    // A phone that is off for six hours is not an emergency; a critical alarm there teaches parents to
+    // ignore the one that matters, the Android `pm clear` silence (#705 review).
+    severity: isApple ? "warning" : "critical",
+    category: "tamper",
+    title: "Device stopped reporting",
+    // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
+    // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
+    // number they will act on. The window goes in the metadata, where the test and the audit read it.
+    body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
+    bodyKey: "alertBodyDeviceSilent",
+    params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
+    metadata: {
+      type: "device_silent",
+      // The app and the reports can tell the two apart without a schema change (#705 review).
+      window: isApple ? "apple" : "android",
+      lastSeen: d.lastSeen.toISOString(),
+      silentMinutes: windowMinutes,
+    },
+    childName: d.child.displayName,
+  };
+}
+
 export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.ProcessEnv = process.env): Promise<SilenceRun> {
   // #1305 Item 23: fast silent wake probe runs first when push providers are active, so an
   // uninstalled app with a registered push token alerts explicitly within minutes.
@@ -359,7 +397,6 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
   // separate and still reports a removed app.
   const runningSince = await protectionRunningSince(devices.map((d) => d.childId), now);
   for (const d of devices) {
-    const isApple = isApplePlatform(d.platform);
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     const since = runningSince.get(d.childId);
     if (!since) continue;
@@ -371,78 +408,45 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       .set(claimKey, now.toISOString(), "EX", 7 * 24 * 3600, "NX")
       .catch(() => null);
     if (claim !== "OK") continue;
-    if (await hadRecentAdminRemoval(d.id, now)) {
-      // #1305 Item 23 (Codex 7318677781): keep the offline transition and critical alert insert in
-      // ONE atomic transaction, and release the Redis claim if the transaction fails so the next
-      // tick retries cleanly instead of consuming its only attempt.
-      let txResult: { marked: boolean; dispatch: null | (() => Promise<void>) };
-      try {
-        txResult = await prisma.$transaction(async (tx) => {
-          // The device's family and child first, as every writer does. Gone meanwhile: nothing to mark or tell.
-          if (!(await lockDeviceWithOwner(tx, { deviceId: d.id, childId: d.childId, familyId: d.child.familyId }))) {
-            return { marked: false, dispatch: null };
-          }
-          const marked = await tx.device.updateMany({
-            // A heartbeat can refresh lastSeen without changing the online status.
-            where: { id: d.id, status: "online", lastSeen: d.lastSeen },
-            data: { status: "offline" },
-          });
-          if (marked.count === 0) {
-            return { marked: false, dispatch: null as null | (() => Promise<void>) };
-          }
-          const stored = await storeAppUninstalledAlert(
-            {
-              deviceId: d.id,
-              childId: d.childId,
-              familyId: d.child.familyId,
-              childName: d.child.displayName,
-              model: deviceDisplayName(d, d.model),
-              signal: "admin_removed_then_silent",
-              discriminator: d.lastSeen.toISOString(),
-            },
-            tx,
-          );
-          return { marked: true, dispatch: stored.dispatch };
+    const adminRemoved = await hadRecentAdminRemoval(d.id, now);
+    const elapsedMinutes = Math.round((now.getTime() - quietSince.getTime()) / 60_000);
+    // #1305 Item 23 (Codex 7318677781): the offline transition and the alert are ONE transaction, and the Redis
+    // claim is released if it fails, so the next tick retries instead of having used up its only attempt. A failure
+    // stays with its device: the round goes on.
+    let dispatch: null | (() => Promise<void>);
+    try {
+      dispatch = await prisma.$transaction(async (tx) => {
+        // The device's family and child first, as every writer does. Gone meanwhile: nothing to mark or tell.
+        if (!(await lockDeviceWithOwner(tx, { deviceId: d.id, childId: d.childId, familyId: d.child.familyId }))) return null;
+        const marked = await tx.device.updateMany({
+          // A heartbeat can refresh lastSeen without changing the online status.
+          where: { id: d.id, status: "online", lastSeen: d.lastSeen },
+          data: { status: "offline" },
         });
-      } catch (err) {
-        await getRedis().del(claimKey).catch(() => undefined);
-        console.error("[device-silent] admin-removed escalation failed; claim released for retry", err);
-        continue;
-      }
-      if (txResult.marked) {
-        if (txResult.dispatch) {
-          await txResult.dispatch().catch(() => undefined);
-        }
-        alerted.push(d.id);
-      }
+        if (marked.count === 0) return null;
+        const stored = adminRemoved
+          ? await storeAppUninstalledAlert(
+              {
+                deviceId: d.id,
+                childId: d.childId,
+                familyId: d.child.familyId,
+                childName: d.child.displayName,
+                model: deviceDisplayName(d, d.model),
+                signal: "admin_removed_then_silent",
+                discriminator: d.lastSeen.toISOString(),
+              },
+              tx,
+            )
+          : await storeAlertOnce(deviceSilentAlert(d, elapsedMinutes, windowMinutes), tx);
+        return stored.dispatch;
+      });
+    } catch (err) {
+      await getRedis().del(claimKey).catch(() => undefined);
+      console.error(`[device-silent] ${adminRemoved ? "admin-removed escalation" : "silence alert"} failed; claim released for retry`, err);
       continue;
     }
-    await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
-    const elapsedMinutes = Math.round((now.getTime() - quietSince.getTime()) / 60_000);
-    await raiseAlert({
-      childId: d.childId,
-      familyId: d.child.familyId,
-      deviceId: d.id,
-      // A phone that is off for six hours is not an emergency; a critical alarm there teaches parents to
-      // ignore the one that matters, the Android `pm clear` silence (#705 review).
-      severity: isApple ? "warning" : "critical",
-      category: "tamper",
-      title: "Device stopped reporting",
-      // The sentence names the time the phone has ACTUALLY been quiet, not the window that fired: a parent
-      // reading "360 minutes" about a phone unseen for seven hours is being told something untrue in the one
-      // number they will act on. The window goes in the metadata, where the test and the audit read it.
-      body: `${deviceDisplayName(d, d.model)} has not reported for ${elapsedMinutes} minutes. The agent may have been removed, its data wiped, or the phone switched off.`,
-      bodyKey: "alertBodyDeviceSilent",
-      params: { model: deviceDisplayName(d, d.model), minutes: elapsedMinutes },
-      metadata: {
-        type: "device_silent",
-        // The app and the reports can tell the two apart without a schema change (#705 review).
-        window: isApple ? "apple" : "android",
-        lastSeen: d.lastSeen.toISOString(),
-        silentMinutes: windowMinutes,
-      },
-      childName: d.child.displayName,
-    });
+    if (!dispatch) continue;
+    await dispatch().catch(() => undefined);
     alerted.push(d.id);
   }
   // ADR-0047: the same exported runner serves in-process ticks and external cron. Setup evaluation is

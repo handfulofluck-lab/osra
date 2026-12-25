@@ -70,8 +70,17 @@ const COALESCED_TYPES = new Set(["rules_updated"]);
 /** The command that ends a held state, and the one it ends. */
 export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
 
+/** #2248: a parent's confirmed word on the whole phone ends the time chosen with the PIN; the internet switch doesn't. */
+const ENDS_PIN_OPENING: ReadonlySet<string> = new Set(["lock", "unlock", "pause", "resume"]);
+
+/** Both commands of the pair a type belongs to, or null for a command without a counterpart. */
+function pairOf(type: string): [string, string] | null {
+  const pair = Object.entries(ENDS).find((entry) => entry.includes(type));
+  return pair ?? null;
+}
+
 /** `result.reason` of a command that a later one ended before the phone confirmed it. */
-const SUPERSEDED = "superseded";
+export const SUPERSEDED = "superseded";
 
 /**
  * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
@@ -263,6 +272,7 @@ export async function enqueueDeviceCommand(
   }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
   const isInternetCommand = type === "pause_internet" || type === "resume_internet";
+  const pair = pairOf(type);
   const nowFn = opts.now ?? Date.now;
   // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
   // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
@@ -272,10 +282,8 @@ export async function enqueueDeviceCommand(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
     }
     let createdAt: Date | undefined;
-    let expiresAt: Date | undefined;
     if (isInternetCommand) {
-      // #969: internet commands take the shared child lock, re-read the device's paired state after
-      // the lock, and use a per-device monotonic createdAt (max(now, latest internet command + 1 ms)).
+      // #969: internet commands take the shared child lock and re-read the device's paired state after the lock.
       const initial = await tx.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
       if (initial) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${initial.childId} FOR UPDATE`;
@@ -289,15 +297,18 @@ export async function enqueueDeviceCommand(
           err.code = "device_not_paired";
           throw err;
         }
-        const latest = await tx.deviceCommand.findFirst({
-          where: { deviceId, type: { in: ["pause_internet", "resume_internet"] } },
-          orderBy: { createdAt: "desc" },
-          select: { createdAt: true },
-        });
-        const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
-        createdAt = new Date(timestamp);
-        expiresAt = new Date(timestamp + ttl * 1000);
       }
+    }
+    if (pair) {
+      // #969, #2249: a time of its own for each command of a pair. Everybody reads "newest wins" from `createdAt`, and
+      // a Lock and an Unlock written in the same millisecond had no order: the older one could come out on top.
+      const latest = await tx.deviceCommand.findFirst({
+        where: { deviceId, type: { in: pair } },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
+      createdAt = new Date(timestamp);
     }
     if (type === "stop_ring" || type === "consent_revoked") {
       await tx.deviceCommand.updateMany({
@@ -416,6 +427,8 @@ export async function expireEndedCommands(childId: string): Promise<void> {
     where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
     data: { status: "expired" },
   });
+  // #2248: with the protection gone, nothing locks the phone again.
+  await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
 }
 
 /**
@@ -531,7 +544,14 @@ export async function ackDeviceCommand(
   // is one of the two moments it must stop existing (the other is expiry, swept by the job). Clearing
   // is unconditional on the outcome and leaves the status/ack fields above untouched.
   await prisma.deviceCommand.updateMany({ where: { id: commandId, type: "show_reset_code" }, data: { payload: {} } });
-  return prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  // Only a command sent after the PIN: the late answer to an older one says nothing about the opening.
+  if (row && outcome === "ok" && ENDS_PIN_OPENING.has(row.type)) {
+    await prisma.pinOpening.updateMany({
+      where: { deviceId, closedAt: null, openedAt: { lt: row.createdAt } }, data: { closedAt: new Date() },
+    });
+  }
+  return row;
 }
 
 /**
