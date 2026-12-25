@@ -134,6 +134,8 @@ void main() {
     testWidgets('$name: a confirmed Lock and bedtime say what stays open', (tester) async {
       await pump(tester, screen(), lock: 'acked');
       expect(tester.widget<Text>(line).data, '3 apps you chose stay open');
+      final above = find.text(name == 'home' ? en.homeStatePaused : en.scopeThisDevice);
+      expect(tester.getTopLeft(line).dx, tester.getTopLeft(above).dx, reason: 'starts where its neighbours start');
       await pump(tester, screen(), lock: 'acked', apps: 1);
       expect(tester.widget<Text>(line).data, en.alwaysOpenNow(1));
       await pump(tester, screen(), now: night);

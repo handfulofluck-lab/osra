@@ -444,7 +444,7 @@ class _OverviewTab extends ConsumerWidget {
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.lg),
-                        child: AlwaysOpenNow(device: d),
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: AlwaysOpenNow(device: d)),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
