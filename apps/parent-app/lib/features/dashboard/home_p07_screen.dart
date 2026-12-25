@@ -1893,7 +1893,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ))
             .data;
         if (body is Map && body['status'] == 'failed') {
-          refusal ??= commandRefusalText(l10n, command, d.effectiveName, body['reason'], devicePlatform: d.platform);
+          final name = resolveDeviceDisplayName(d, ref.read(deviceDisplayNameOverridesProvider)).effectiveName;
+          refusal ??= commandRefusalText(l10n, command, name, body['reason'], devicePlatform: d.platform);
         }
         ref.invalidate(deviceCommandHistoryProvider(d.id));
       }

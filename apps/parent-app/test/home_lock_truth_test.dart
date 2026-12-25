@@ -3,6 +3,7 @@ import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,6 +52,7 @@ void main() {
     List<Map<String, dynamic>> devices,
     Map<String, List<Map<String, dynamic>>> histories, {
     Map<String, dynamic> Function(String deviceId, String command)? answer,
+    Map<String, String> names = const {},
   }) async {
     final me = {...familyMeTwoChildren(), 'devices': devices};
     final api = FakeApiClient({
@@ -65,6 +67,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        deviceDisplayNameOverridesProvider.overrideWith((ref) => names),
         clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 25, 7)),
       ],
       child: MaterialApp(
@@ -108,6 +111,22 @@ void main() {
     expect(onLock('Lock'), findsOneWidget);
     expect(find.textContaining("The lock can't hold on your child's phone"), findsOneWidget);
     expect(find.textContaining('Sent to phone'), findsNothing);
+  });
+
+  testWidgets('a refusal names the device as the parent named it on this phone', (tester) async {
+    final histories = <String, List<Map<String, dynamic>>>{'phone': []};
+    await pumpCard(
+      tester,
+      [device('phone', 'android')],
+      histories,
+      names: {'phone': "Maya's Galaxy"},
+      answer: (id, type) {
+        histories[id] = [command(type, 'failed', 1)];
+        return {'status': 'failed', 'reason': 'not_supported'};
+      },
+    );
+    await tapLock(tester);
+    expect(find.textContaining("Lock isn't available on Maya's Galaxy"), findsOneWidget);
   });
 
   testWidgets('a Lock on its way offers Unlock, and "Paused" waits for the device', (tester) async {
