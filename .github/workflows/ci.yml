@@ -32,7 +32,7 @@ jobs:
           fetch-depth: 0          # the checker reads the base ref with `git show`
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Compare probe assertion sets against the base branch
         run: node scripts/check-probe-integrity.mjs --base "origin/${{ github.base_ref }}" --head HEAD
 

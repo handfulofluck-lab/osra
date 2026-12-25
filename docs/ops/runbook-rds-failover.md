@@ -62,6 +62,8 @@ every failover or reboot.
 - Run the failover drill **every quarter in staging**, and before each major release. Use the load-test
   runner's `failover` step (PR #1346) or `aws rds reboot-db-instance --force-failover` during a steady load.
 - Pass: the API recovers within **2 minutes** of the database coming back, with **no** forced deployment.
+  The runner decides it: its `OUTCOME` line for the `failover` step says `ok` and gives the times
+  (`loadtest/README.md`). A finished runner without that line, or `inconclusive`, is not a pass.
 - Record each drill's result on the team board, with the date and the image sha.
 
 ## Related
