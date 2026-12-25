@@ -4520,12 +4520,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissingAt(String model, String when) {
-    return 'OSRA couldn\'t show the lock screen on $model for at least two minutes $when. An error can cause this too. Please check the computer yourself.';
+    return 'تعذّر على تطبيق أسرة إظهار شاشة القفل على $model لمدة دقيقتين على الأقل ($when). وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
   }
 
   @override
   String alertBodyLockScreenWasMissing(String model) {
-    return 'OSRA couldn\'t show the lock screen on $model for at least two minutes. An error can cause this too. Please check the computer yourself.';
+    return 'تعذّر على تطبيق أسرة إظهار شاشة القفل على $model لمدة دقيقتين على الأقل. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
   }
 
   @override
