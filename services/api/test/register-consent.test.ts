@@ -15,7 +15,7 @@ vi.mock("ioredis", async () => {
 });
 
 /**
- * ADR-0043 D3 / #846 part A step 2: `POST /v1/auth/register` records the adult's acceptance of the terms,
+ * ADR-0059 D3 / #846 part A step 2: `POST /v1/auth/register` records the adult's acceptance of the terms,
  * in the same transaction as the account, with the hash of the text the server served.
  *
  * Mutants: drop `recordSignupConsent` and [a sign-up stores the served hash] goes red; move the consent
@@ -186,7 +186,7 @@ describe("POST /v1/auth/register — the consent record", () => {
   it("the model cannot record where the parent was", () => {
     const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
     const model = schema.slice(schema.indexOf("model ParentConsentEvent"), schema.indexOf("model ConsentRecord"));
-    // ADR-0043 D2: no IP address and no device id. The row is the proof of the text, not a location record.
+    // ADR-0059 D2: no IP address and no device id. The row is the proof of the text, not a location record.
     expect(model).not.toMatch(/ip(Address)?/i);
     expect(model).not.toMatch(/device/i);
   });

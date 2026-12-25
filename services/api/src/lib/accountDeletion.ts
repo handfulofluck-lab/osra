@@ -65,6 +65,7 @@ type DeleteMany = (args: { where: unknown }) => Promise<{ count: number }>;
 export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> = {
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
+  replacedPurchase: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -102,7 +103,7 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
   emailVerificationToken: (s) => ({ parentId: s.parentId }),
-  // ADR-0043 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
+  // ADR-0059 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
   // account-deletion promise: the proof of a consent goes with the account it authorised.
   parentConsentEvent: (s) => ({ parentId: s.parentId }),
@@ -135,6 +136,7 @@ export async function consentHeldElsewhere(parentIds: string[], familyId: string
 export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
+  childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
   consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
 };
 

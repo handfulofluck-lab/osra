@@ -4,7 +4,9 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
+import 'awaiting_restart_notice.dart';
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
 ///
@@ -18,7 +20,15 @@ import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 class PhoneSetupSection extends StatelessWidget {
   final Device device;
   final String? childName;
-  const PhoneSetupSection({super.key, required this.device, this.childName});
+
+  /// The time the rules wait is measured against; tests set it.
+  final DateTime? now;
+  const PhoneSetupSection(
+      {super.key, required this.device, this.childName, this.now});
+
+  /// An iPhone sends this again as soon as its rules are in force, so a report that has stood this long is not the
+  /// short moment after pairing or a restart.
+  static const rulesNotActiveAfter = Duration(minutes: 15);
 
   /// The server's `GRANT_KEYS`, verbatim (`packages/shared-types/src/capabilities.ts`).
   ///
@@ -36,6 +46,7 @@ class PhoneSetupSection extends StatelessWidget {
     'usb_debugging',
     'notification_listener',
     'full_screen_intent',
+    'miui_popup',
     'family_controls',
     'background_refresh',
     'install_updates',
@@ -60,6 +71,13 @@ class PhoneSetupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // The last report is from before protection stopped, so "This phone is protected" would not be true.
+    if (device.awaitingRestart) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+        child: AwaitingRestartNotice(device: device),
+      );
+    }
     // `setup` is never null from a current server: it answers with the projection and puts
     // `reportedAt: null` inside it when the phone has never reported (issue #601). Reading only the
     // object made every device look reported; reading only the timestamp is the one honest test.
@@ -83,6 +101,14 @@ class PhoneSetupSection extends StatelessWidget {
       ),
     ];
 
+    // An iPhone sends this pair only while its stored rules are not in force (osra#2149).
+    final rulesNotInForce = device.platform.toLowerCase() == 'ios' &&
+        setup.features['app_blocking'] == 'degraded' &&
+        setup.features['screen_time'] == 'degraded';
+    final rulesNotActive = rulesNotInForce &&
+        (now ?? DateTime.now()).difference(setup.reportedAt!) >=
+            rulesNotActiveAfter;
+
     return Padding(
       key: const ValueKey('phoneSetupSection'),
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -101,12 +127,17 @@ class PhoneSetupSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.xs),
           // The "what to fix" list first: it is the only part a parent can act on.
+          if (rulesNotActive)
+            _line(context, Icons.priority_high, context.tokens.warn,
+                l10n.phoneSetupRulesNotActive),
           if (setup.missing.isEmpty)
             _line(
               context,
               Icons.check_circle_outline,
               context.tokens.ok,
-              device.tracksSetupCompletion && device.setupCompletedAt != null
+              device.tracksSetupCompletion &&
+                      device.setupCompletedAt != null &&
+                      !rulesNotInForce
                   ? l10n.phoneSetupProtected
                   : l10n.phoneSetupNothingMissing,
             )
@@ -132,6 +163,13 @@ class PhoneSetupSection extends StatelessWidget {
           ],
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
+          if (setup.pendingUpdate case final pending? when showsFullChildHelp) ...[
+            const SizedBox(height: AppSpace.sm),
+            PlayProtectUpdateCard.updateWaiting(
+              childName: childName,
+              pendingUpdate: pending,
+            ),
+          ],
           if (const {'windows', 'macos'}
                   .contains(device.platform.toLowerCase()) &&
               setup.features['child_account_admin'] == 'degraded')
@@ -263,6 +301,7 @@ class PhoneSetupSection extends StatelessWidget {
         'notification_listener' => l10n.grantNotificationListener,
         'install_updates' => l10n.grantInstallUpdates,
         'full_screen_intent' => l10n.grantFullScreenIntent,
+        'miui_popup' => l10n.grantMiuiPopup,
         'family_controls' => l10n.grantFamilyControls,
         'background_refresh' => l10n.grantBackgroundRefresh,
         _ => key,

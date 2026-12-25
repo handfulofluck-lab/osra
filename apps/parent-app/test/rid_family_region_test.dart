@@ -157,7 +157,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'the dialog lays out at 320 px / 200 %');
     });
 
-    testWidgets('the consent-method picker expands and «رسالة نصية مع تأكيد» may wrap', (tester) async {
+    testWidgets('the declaration tick-box lays out whole in Arabic at 320 px / 200 % (#1291)', (tester) async {
       narrowAndLarge(tester);
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes()))],
@@ -165,7 +165,9 @@ void main() {
           Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(8),
-              child: ConsentStep(method: kConsentMethods.first, onMethodChanged: (_) {}),
+              child: SingleChildScrollView(
+                child: GuardianDeclaration(affirmed: false, onChanged: (_) {}, notice: 'ملاحظة'),
+              ),
             ),
           ),
           locale: const Locale('ar'),
@@ -174,10 +176,11 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final button = buttonFor(tester, const ValueKey('consentMethod'));
-      expect(button.isExpanded, isTrue);
-      expect(button.selectedItemBuilder, isNotNull);
-      expectMayWrap(tester, button, const ValueKey('consentMethod'));
+      // The picker this row used to measure is gone; the sentence that replaced it must not be cut.
+      expect(find.byKey(const ValueKey('consentMethod')), findsNothing);
+      final sentence = tester.widget<Text>(find.text('أنا وليّ أمر هذا الطفل (أحد والديه أو الوصي القانوني عليه).'));
+      expect(sentence.maxLines, isNull);
+      expect(sentence.overflow, isNull);
       expect(tester.takeException(), isNull);
     });
 

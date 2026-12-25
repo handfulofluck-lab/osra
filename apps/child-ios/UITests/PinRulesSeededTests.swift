@@ -40,10 +40,24 @@ final class PinRulesSeededTests: XCTestCase {
     /// `app` sends the keys to whatever is focused — the field this line just tapped — and the value check below is
     /// what keeps that honest: if the characters went nowhere, this fails here, with a sentence that says which
     /// field and why, instead of further down on an assertion about the app.
-    private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+    /// Waits for `element` to both exist and be hittable (have a valid on-screen hit point) before `timeout`.
+    /// Prevents tapping transient UIKit callouts (such as `UIEditMenuInteraction`'s Paste item) while layout or
+    /// keyboard scrolling is still moving them — which otherwise yields XCTest `Computed hit point {-1, -1}` (#1847).
+    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && element.isHittable {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return element.exists && element.isHittable
+    }
+
+    /// Taps `field` and waits for the software keyboard to settle before typing or opening a Paste callout.
+    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field never appeared")
-        let deadline = Date().addingTimeInterval(5)
-        while !field.isHittable && Date() < deadline { usleep(100_000) }
+        XCTAssertTrue(waitForHittable(field, timeout: 5), "the field never became hittable")
         field.tap()
         if !app.keyboards.element.waitForExistence(timeout: 3) {
             // Without the focus animation the first tap can land before the field is ready to take it. One more tap
@@ -51,6 +65,10 @@ final class PinRulesSeededTests: XCTestCase {
             field.tap()
             _ = app.keyboards.element.waitForExistence(timeout: 3)
         }
+    }
+
+    private func type(_ text: String, into field: XCUIElement, in app: XCUIApplication) {
+        focus(field, in: app)
         let before = (field.value as? String) ?? ""
         app.typeText(text)
         let typed = Date().addingTimeInterval(3)
@@ -123,21 +141,48 @@ final class PinRulesSeededTests: XCTestCase {
     /// twelve digits through the pasteboard must be refused as too long rather than silently truncated to eight.
     func testAPastedValueIsJudgedByTheSameRulesRatherThanTruncated() {
         let app = launchSeeded()
-        UIPasteboard.general.string = "123456789012"
+        let pastedPin = "123456789012"
+        UIPasteboard.general.string = pastedPin
 
         let field = app.secureTextFields["pin.new"]
-        field.press(forDuration: 1.2)
+        // Focus first so the keyboard and Form scroll settle before opening the Paste callout (#1847).
+        focus(field, in: app)
+        let before = (field.value as? String) ?? ""
+
         let paste = app.menuItems["Paste"]
-        guard paste.waitForExistence(timeout: 5) else {
-            return XCTFail("the paste menu did not appear; this row cannot judge pasting until it does")
+        field.press(forDuration: 1.2)
+        if !waitForHittable(paste, timeout: 5) {
+            // Tapping the focused empty field cursor or retrying long-press once re-opens a dismissed callout
+            // without weakening any delivery or validation assertion.
+            field.tap()
+            if !waitForHittable(paste, timeout: 2) {
+                field.press(forDuration: 1.2)
+            }
+        }
+        guard waitForHittable(paste, timeout: 5) else {
+            return XCTFail("the Paste menu item did not become hittable; this row cannot judge pasting until it does")
         }
         paste.tap()
 
-        type("123456789012", into: app.secureTextFields["pin.repeat"], in: app)
+        // Confirm all twelve masked characters reached pin.new before moving to pin.repeat and saving (#1847).
+        // Mutant: a missed Paste tap leaves the placeholder unchanged; silent truncation to 8 leaves 8 bullets instead of 12.
+        let expectedMasked = String(repeating: "\u{2022}", count: pastedPin.count)
+        let deliveryDeadline = Date().addingTimeInterval(5)
+        while ((field.value as? String) ?? "") != expectedMasked && Date() < deliveryDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        let actualValue = (field.value as? String) ?? ""
+        XCTAssertNotEqual(actualValue, before,
+                          "pasting left pin.new unchanged: the Paste tap did not deliver any characters")
+        XCTAssertEqual(actualValue, expectedMasked,
+                       "all twelve pasted digits must reach pin.new as masked bullets before submitting (got count \(actualValue.count))")
+
+        type(pastedPin, into: app.secureTextFields["pin.repeat"], in: app)
         save(app)
 
         XCTAssertTrue(app.staticTexts[L10n.tr("pin_too_long")].waitForExistence(timeout: 5),
                       "a pasted twelve-digit value must be refused as too long, not truncated to eight")
+        XCTAssertTrue(app.secureTextFields["pin.new"].exists, "the setup screen stays put after a refusal")
     }
 
     /// Catalogue KP01, "attempt limit survives a relaunch": the count lives in the app-group defaults, so a killed

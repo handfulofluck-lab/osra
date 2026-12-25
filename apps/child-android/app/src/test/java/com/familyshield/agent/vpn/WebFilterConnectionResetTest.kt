@@ -723,7 +723,7 @@ class WebFilterConnectionResetTest {
         assertTrue(
             Regex(
                 """if \(VpnState\.recordFilterLoss\(this, settings, consent, hadEstablishedTunnel\.getAndSet\(false\)\)\) \{\s+""" +
-                    """TamperAlertWorker\.enqueue\(this, TamperAlertWorker\.TYPE_VPN_REVOKED, eventAtMs = System\.currentTimeMillis\(\)\)""",
+                    """TamperAlertWorker\.enqueueAndPostImmediately\(this, TamperAlertWorker\.TYPE_VPN_REVOKED, eventAtMs = System\.currentTimeMillis\(\)\)""",
             ).containsMatchIn(terminalHandler),
         )
         assertTrue(terminalHandler.contains("transientResetController.executeScheduledRestartOnServiceThread("))

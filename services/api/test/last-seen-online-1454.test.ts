@@ -156,15 +156,6 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
       expiresAt: new Date(Date.now() + 86_400_000),
     });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({
-      id: "ping-1",
-      childId: "child-1",
-      deviceId: "dev-1",
-      lat: 25.2,
-      lng: 55.27,
-      accuracyM: 12,
-      timestamp: new Date(),
-    });
     prismaMock.device.updateMany
       .mockResolvedValueOnce({ count: 0 }) // conditional online write matched 0 rows (protectionRemovedAt is set in DB)
       .mockResolvedValueOnce({ count: 1 }); // timestamp-only fallback
@@ -208,15 +199,6 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
       expiresAt: new Date(Date.now() + 86_400_000),
     });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({
-      id: "ping-1",
-      childId: "child-1",
-      deviceId: "dev-1",
-      lat: 25.2,
-      lng: 55.27,
-      accuracyM: 12,
-      timestamp: new Date(),
-    });
     prismaMock.device.updateMany.mockRejectedValueOnce(new Error("db connection lost"));
 
     const res = await app.inject({
@@ -387,7 +369,15 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
     expect(prismaMock.device.update.mock.calls[0][0].data.protectionRemovedAt).toBeUndefined();
     // Conditional CAS write requires protectionRemovedAt === olderRemoval so any newer removal wins.
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
-      where: { id: "dev-1", protectionRemovedAt: olderRemoval },
+      where: {
+        id: "dev-1",
+        protectionRemovedAt: olderRemoval,
+        OR: [
+          { protectionRemovedReason: null },
+          { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+          { protectionRemovedAt: { lte: expect.any(Date) } },
+        ],
+      },
       data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
     });
   });

@@ -1,4 +1,4 @@
-### Parent app — sign-up page with one consent choice (#846, ADR-0043 D6)
+### Parent app — sign-up page with one consent choice (#846, ADR-0059 D6)
 - **Sign-up is its own page.** The registration form is no longer an expansion tile under the sign-in
   fields: one "Create account" line opens a page with the fields, the consent choice and one primary
   button (UI/UX Bureau, 16 Nov). Back returns to sign-in.

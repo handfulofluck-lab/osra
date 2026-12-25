@@ -338,17 +338,11 @@ void main() {
           reason: 'onboardingSignInTitle [${_caseLabel(matrix)}]',
         );
 
-        final expectedMfaLabel = matrix.locale.languageCode == 'ar'
-            ? 'رمز تطبيق المصادقة'
-            : 'Authenticator code';
-        final expectedMfaHelper = matrix.locale.languageCode == 'ar'
-            ? 'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.'
-            : 'Only if two-step verification is on for your account.';
-
-        expect(l10n.mfaCodeLabel, expectedMfaLabel);
-        expect(l10n.mfaCodeHelper, expectedMfaHelper);
-        expect(find.text(expectedMfaLabel), findsOneWidget);
-        expect(find.text(expectedMfaHelper), findsOneWidget);
+        // #1259: the authenticator code moved to its own second step (covered by
+        // login_mfa_step_1259_test.dart in EN/AR, light/dark, 390 and 320@200%); step 1 no longer
+        // carries the field or its helper line.
+        expect(find.byKey(const ValueKey('mfaLoginStep')), findsNothing);
+        expect(find.text(l10n.mfaCodeFieldLabel), findsNothing);
 
         expectNoOverflow(tester, contextLabel: 'LoginScreen [${_caseLabel(matrix)}]');
       });
@@ -378,7 +372,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -485,7 +479,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: 'Alex',
-          birthYear: 2013,
           screenTimeTodayMinutes: 45,
         );
         await pumpMatrix(
@@ -567,6 +560,9 @@ void main() {
           const AlertsScreen(),
           matrix: matrix,
           api: sosApi(),
+          overrides: [
+            mapAvailableProvider.overrideWithValue((_) => true),
+          ],
         );
 
         await tester.tap(find.byType(AlertTile).first);
@@ -947,11 +943,10 @@ void main() {
           }
         }
 
-        final expectedSmsPlus = matrix.locale.languageCode == 'ar'
-            ? 'رسالة نصية مع تأكيد'
-            : 'Text message plus confirmation';
-        expect(l10n.consentMethodSmsPlus, expectedSmsPlus);
-        expect(find.text(expectedSmsPlus), findsOneWidget);
+        // #1291: the fixture record is stored as `sms_plus`; it reads as the parent's declaration.
+        final expectedMethod = matrix.locale.languageCode == 'ar' ? 'إقرار وليّ الأمر' : 'Declared by parent';
+        expect(l10n.consentDeclaredByParent, expectedMethod);
+        expect(find.text(expectedMethod), findsOneWidget);
 
         final revokeFinder = find.byKey(const ValueKey('consentRevokeButton'));
         await tester.scrollUntilVisible(revokeFinder, 200);
@@ -1095,7 +1090,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -1262,7 +1257,7 @@ void main() {
             familyMe: {
               'parent': {'id': 'p-1', 'email': 'parent@example.com', 'role': 'owner', 'mfaEnabled': false},
               'children': [
-                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
               ],
               'devices': [
                 {
@@ -1325,7 +1320,7 @@ void main() {
             'id': 'child-${i + 1}',
             'familyId': 'fam-1',
             'displayName': i == 0 ? longName : 'Nadia $i',
-            'birthYear': 2013,
+            'birthDate': '2013-06-15',
             'screenTimeTodayMinutes': 45,
           },
       ];
@@ -1619,7 +1614,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: matrix.locale.languageCode == 'ar' ? 'ليلى' : 'Layla',
-          birthYear: 2014,
           screenTimeTodayMinutes: 30,
         );
         final device = Device(

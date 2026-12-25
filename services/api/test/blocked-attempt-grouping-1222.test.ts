@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { prismaMock, resetPrismaMock } from "./helpers.js";
+import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -19,9 +19,10 @@ vi.mock("../src/lib/push/notify.js", () => ({
 }));
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
 
-const { recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
+const { blockedGroupPrefix, blockedSubject, recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
 const { runBlockedAttemptSummarySweep } = await import("../src/jobs/blockedAttemptSummary.js");
 const { getRedis } = await import("../src/redis.js");
+const { alertsRoutes } = await import("../src/routes/alerts.js");
 
 type Row = {
   id: string; childId: string; deviceId: string | null; category: string; dedupeKey: string | null;
@@ -29,6 +30,7 @@ type Row = {
   heldDuringSetup: boolean; severity: string; title: string; body: string;
   child?: { familyId: string; displayName: string };
   accessRequestResolution?: { alertId: string } | null;
+  timeRequestResolution?: { alertId: string } | null;
 };
 
 let clock = Date.parse("2026-11-26T18:00:00.000Z");
@@ -78,11 +80,13 @@ function installPrisma() {
     rows.push(row);
     return row;
   });
-  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null } }; data: Partial<Row> }) => {
+  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null }; timeRequestResolution?: { is: null }; acknowledged?: boolean }; data: Partial<Row> }) => {
     const row = rows.find((r) =>
       r.id === where.id &&
       r.attemptCount === where.attemptCount &&
-      !(where.accessRequestResolution?.is === null && r.accessRequestResolution));
+      (where.acknowledged === undefined || r.acknowledged === where.acknowledged) &&
+      !(where.accessRequestResolution?.is === null && r.accessRequestResolution) &&
+      !(where.timeRequestResolution?.is === null && r.timeRequestResolution));
     if (!row) return { count: 0 };
     Object.assign(row, data);
     return { count: 1 };
@@ -91,10 +95,12 @@ function installPrisma() {
   a.findMany.mockImplementation(async ({ where }: { where?: Record<string, any> } = {}) =>
     rows
       .filter((r) => !(where?.accessRequestResolution?.is === null && r.accessRequestResolution))
+      .filter((r) => !(where?.timeRequestResolution?.is === null && r.timeRequestResolution))
       .map((r) => ({
         ...r,
         child: { familyId: "fam-1", displayName: "Kid" },
         accessRequestResolution: r.accessRequestResolution ?? null,
+        timeRequestResolution: r.timeRequestResolution ?? null,
       }))
       .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
 }
@@ -119,6 +125,21 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     clock = Date.parse("2026-11-26T18:00:00.000Z");
     installRedis(() => nowMs);
     installPrisma();
+  });
+
+  it("keeps server-owned localization keys on creation and every grouped update", async () => {
+    const forged = {
+      packageId: "com.zhiliaoapp.musically", appName: "TikTok",
+      bodyKey: "alertBodySearchFlagged", bodyParams: { engine: "forged" },
+    };
+    await attempt("app_blocked", 0, { metadata: forged });
+    expect(rows[0].metadata).toMatchObject({ bodyKey: "alertBodyAppBlocked", bodyParams: {} });
+
+    await attempt("app_blocked", 1, { metadata: forged });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attemptCount).toBe(2);
+    expect(rows[0].metadata).toMatchObject({ bodyKey: "alertBodyAppBlocked", bodyParams: {} });
+    expect(rows[0].metadata.bodyParams).not.toEqual({ engine: "forged" });
   });
 
   it("a burst of 5 inside 10 minutes: 3 pushes, then one grouped summary", async () => {
@@ -161,6 +182,47 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
     expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
   });
+
+  it.each(["before read", "before write"] as const)(
+    "#1711 a time request answered %s stays read and sends no summary",
+    async (when) => {
+      const request = {
+        title: "Screen time requested",
+        metadata: { requestType: "time", reason: "daily_limit", minutes: "60" },
+      };
+      expect((await attempt("app_blocked", 0, request)).pushed).toBe(true);
+      rows[0].acknowledged = true;
+      rows[0].timeRequestResolution = { alertId: rows[0].id };
+
+      const second = await attempt("app_blocked", 0.95, request);
+      expect(second.created).toBe(true);
+      expect(second.pushed).toBe(false);
+      expect(rows[1].metadata.blockGroup).toMatchObject({ summaryPending: true });
+      const resolveSecond = () => {
+        rows[1].acknowledged = true;
+        rows[1].timeRequestResolution = { alertId: rows[1].id };
+      };
+
+      if (when === "before read") {
+        resolveSecond();
+      } else {
+        // Removing the write guard must fail this case: the snapshot still shows an open request.
+        const read = prismaMock.alert.findMany.getMockImplementation()!;
+        prismaMock.alert.findMany.mockImplementationOnce(async (args) => {
+          const snapshot = await read(args);
+          resolveSecond();
+          return snapshot;
+        });
+      }
+
+      nowMs = at(11).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(11), env);
+      expect(run.pushed).toHaveLength(0);
+      expect(pushes).toHaveLength(1);
+      expect(rows[1].acknowledged).toBe(true);
+      expect(rows[1].metadata.pushDeliverySeq).toBe(0);
+    },
+  );
 
   it("#1433 an answer that lands after the sweep's read still wins: no un-acknowledge, no summary", async () => {
     // Codex (23:04): the read filters answered rows, but the parent can answer between the read and the
@@ -389,6 +451,68 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     body: "Child asked for 15 more minutes of screen time",
     metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "time", reason: "daily_limit", minutes: "15" },
   };
+
+  it("preserves a legacy access request once Keep blocked starts recording the answer", async () => {
+    for (const m of [0, 1, 2]) await attempt("app_blocked", m);
+    for (const m of [3,4]) await attempt("app_blocked", m, {
+      title: "Access requested",
+      metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access" },
+    });
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    row.child = { familyId: "fam-1", displayName: "Kid" };
+    expect(row.metadata).toMatchObject({
+      requestType: "access",
+      blockGroup: { pushedCount: 3, summaryPending: true, summaryDueAt: at(12).toISOString() },
+    });
+
+    const alertModel = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const sweepUpdate = alertModel.updateMany.getMockImplementation()!;
+    alertModel.updateMany.mockImplementation(async (args: {where:{acknowledged?:boolean, id:string, attemptCount?:number},data:{acknowledged:boolean}}) => {
+      if (args.where.acknowledged === false && args.where.attemptCount === undefined) {
+        if (row.id !== args.where.id || row.acknowledged) return { count: 0 };
+        row.acknowledged = args.data.acknowledged;
+        return { count: 1 };
+      }
+      return sweepUpdate(args);
+    });
+
+    let startResolution!: () => void;
+    let allowResolution!: () => void;
+    const started = new Promise<void>((resolve) => { startResolution = resolve; });
+    const allowed = new Promise<void>((resolve) => { allowResolution = resolve; });
+    prismaMock.parent.findUnique.mockResolvedValue({ id:"parent-1", familyId:"fam-1", displayName:"Synthetic", role:"owner", permissions:[] });
+    prismaMock.device.findMany.mockResolvedValue([]);
+    prismaMock.accessRequestResolution.create.mockImplementation(async () => {
+      startResolution();
+      await allowed;
+      row.accessRequestResolution = { alertId: row.id };
+      return row.accessRequestResolution;
+    });
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const response = Promise.resolve(app.inject({
+      method: "POST",
+      url: "/v1/alerts/" + row.id + "/ack",
+      headers: authHeader(app, "fam-1", "parent-1"),
+    }));
+    try {
+      const reached = await Promise.race([started.then(()=>"started"), response.then(r=>r.statusCode)]);
+      expect(reached).toBe("started");
+      expect(row.acknowledged).toBe(true);
+      expect(row.accessRequestResolution ?? null).toBeNull();
+      nowMs = at(12).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(12), env);
+      allowResolution();
+      expect((await response).statusCode).toBe(200);
+      expect({pushes:run.pushed.length, acknowledged:row.acknowledged, resolved:Boolean(row.accessRequestResolution)})
+        .toEqual({pushes:0, acknowledged:true, resolved:true});
+    } finally {
+      allowResolution();
+      await response;
+      await app.close();
+    }
+  });
+
   const accessRequest = (requestId: string) => ({
     title: "Access requested",
     body: "Child requested access to com.zhiliaoapp.musically",
@@ -611,5 +735,24 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].attemptCount).toBe(2);
     expect(rows[0].metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
     expect(rows[0].metadata).not.toHaveProperty("requestId");
+  });
+});
+
+describe("#628 what counts as one blocked app", () => {
+  const group = (packageId: string) =>
+    blockedGroupPrefix("app", blockedSubject("app", { packageId }, true), "2026-12-25");
+
+  // Mutant: a hyphen makes the name unusable, so every such app shares one row and one limit for the day.
+  it("keeps two apps with a hyphen apart, also with a long name", () => {
+    expect(group("com.example.my-game")).toBe("grp:app:com.example.my-game:2026-12-25:");
+    expect(group("com.example.my-game")).not.toBe(group("com.example.my-chat"));
+    expect(blockedSubject("app", { packageId: "a".repeat(255) }, true)).toHaveLength(255);
+  });
+
+  // Mutant: a colon let through, which would forge the other parts of the group's name.
+  it("still takes a name with a space or a colon, or one that is too long, as no name", () => {
+    for (const packageId of ["com.example game", "com.example:2026-12-24", "a".repeat(256)]) {
+      expect(blockedSubject("app", { packageId }, true)).toBe("");
+    }
   });
 });

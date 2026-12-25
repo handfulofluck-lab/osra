@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.BlocklistStore
@@ -53,13 +54,22 @@ class CapabilityReporter @Inject constructor(
     private val grants = GrantChecks(context, deviceAdmin)
     private val profiles = ProfileReader(context)
 
-    /** The report, or null when this build cannot name itself (see [CapabilitiesPolicy.report]). */
-    fun report(): Map<String, Any?>? = CapabilitiesPolicy.report(
-        versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
-        versionCode = BuildConfig.VERSION_CODE,
-        flavour = if (BuildConfig.CAPTURE_CALL_SMS) ClientHeader.FLAVOUR_FULL else ClientHeader.FLAVOUR_PLAY,
-        facts = facts(),
-    )
+    /**
+     * The report, or null when this build cannot name itself (see [CapabilitiesPolicy.report]) or when Android refuses one
+     * of the questions. Null leaves the server's last report alone; a check that failed is never sent as "missing". It
+     * never throws, because battery, screen time, location and pairing travel in the same requests (#442).
+     */
+    fun report(): Map<String, Any?>? = try {
+        CapabilitiesPolicy.report(
+            versionName = ClientHeader.wireVersionName(BuildConfig.VERSION_NAME),
+            versionCode = BuildConfig.VERSION_CODE,
+            flavour = if (BuildConfig.CAPTURE_CALL_SMS) ClientHeader.FLAVOUR_FULL else ClientHeader.FLAVOUR_PLAY,
+            facts = facts(),
+        )
+    } catch (e: Exception) {
+        Log.e(TAG, "a permission check failed; the upload goes without the permission report", e)
+        null
+    }
 
     /** What the phone looks like right now, re-read on every call — a cached verdict would go stale. */
     fun facts(): CapabilitiesPolicy.CapabilityFacts {
@@ -85,6 +95,8 @@ class CapabilityReporter @Inject constructor(
             profiles = profiles.read(),
             installUpdates = updater?.installPermission,
             updateStale = updater?.stale == true,
+            pendingUpdateBuild = updater?.pendingVersionCode,
+            pendingUpdateDetectedAtMs = updater?.pendingDetectedAtMs,
             // #1079: the honest state of the filter, from the same facts the sinkhole builds its table from.
             // Before this, the key kept its default and a phone with no pack reported `web_filter: ready`.
             webFilter = DnsFilterPolicy.enforcement(
@@ -92,6 +104,11 @@ class CapabilityReporter @Inject constructor(
                 packStored = blocklist.packStored(),
                 blockedCategories = rules.cachedRules()?.webFilter?.blockedCategories ?: emptyList(),
             ),
+            miuiPopupState = if (com.familyshield.agent.ui.theme.ChildUxFlags.miuiLockBackstopEnabled) {
+                com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.wireGrantState(context)
+            } else {
+                null
+            },
         )
     }
 
@@ -109,4 +126,7 @@ class CapabilityReporter @Inject constructor(
             hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         }
 
+    private companion object {
+        const val TAG = "CapabilityReporter"
+    }
 }

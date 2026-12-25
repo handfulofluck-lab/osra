@@ -1,0 +1,1 @@
+- Parent P-05 pairing now offers Continue after a phone is confirmed connected when pairing is opened from Home, Add child, child details or a direct link. Continue returns to the paired child or the refreshed family view (#1134). Local Flutter tests added; device verification is pending.

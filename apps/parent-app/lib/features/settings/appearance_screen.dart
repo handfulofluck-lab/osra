@@ -5,6 +5,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Settings → Appearance. The theme choice is persisted through
 /// `themeModeProvider` (`shared_preferences` key `theme_mode`); `System`
@@ -21,7 +22,7 @@ class AppearanceScreen extends ConsumerWidget {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
     final platform = MediaQuery.platformBrightnessOf(context);
-    final deviceLanguage = Localizations.localeOf(context).languageCode == 'ar' ? l10n.arabic : l10n.english;
+    final deviceLanguage = languageAutonym(Localizations.localeOf(context).languageCode);
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final labelStyle = text.labelLarge;
@@ -45,7 +46,7 @@ class AppearanceScreen extends ConsumerWidget {
     final fitsSingleLine = availableWidth > 0 && maxLabelWidth * 3 <= availableWidth;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appearanceTitle)),
+      appBar: fittingAppBar(context, title: l10n.appearanceTitle),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
@@ -162,10 +163,18 @@ class AppearanceScreen extends ConsumerWidget {
                 key: const ValueKey('localeSelector'),
                 value: appLocaleName(locale),
                 isExpanded: true,
+                itemHeight: null,
                 items: [
                   DropdownMenuItem(value: 'system', child: Text(l10n.system)),
-                  DropdownMenuItem(value: 'en', child: Text(l10n.english)),
-                  DropdownMenuItem(value: 'ar', child: Text(l10n.arabic)),
+                  for (final code in kSupportedLanguageCodes)
+                    DropdownMenuItem(
+                      value: code,
+                      child: Text(switch (code) {
+                        'en' => l10n.english,
+                        'ar' => l10n.arabic,
+                        _ => languageAutonym(code),
+                      }),
+                    ),
                 ],
                 onChanged: (value) =>
                     ref.read(localeProvider.notifier).setLocale(appLocaleFromName(value)),
@@ -177,6 +186,8 @@ class AppearanceScreen extends ConsumerWidget {
             switch (locale?.languageCode) {
               'en' => l10n.englishAlwaysOn,
               'ar' => l10n.arabicAlwaysOn,
+              final String code when kSupportedLanguageCodes.contains(code) =>
+                l10n.languageAlwaysOn(languageAutonym(code)),
               _ => l10n.followingLanguage(deviceLanguage),
             },
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),

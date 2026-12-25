@@ -96,7 +96,7 @@ jobs:
       # self-test (workflow-lint) and this job both use rather than relying on the runner image's node.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Require state:verified and a signed verification of the head sha
         env:

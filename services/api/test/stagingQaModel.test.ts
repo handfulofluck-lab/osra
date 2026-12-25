@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
-import { stagingQaDeadline, stagingQaModel } from "../src/lib/stagingQaModel.js";
+import { OWN_MODEL_MAX_TEXT_CHARS, stagingQaDeadline, stagingQaModel } from "../src/lib/stagingQaModel.js";
 
 const now = Date.parse("2026-11-21T03:35:00Z");
 const text = "A synthetic staging fixture.";
@@ -176,6 +176,8 @@ describe("consented staging own-model scoring", () => {
     { OSRA_OWN_MODEL_REGION: "eu-central-1" },
     { AWS_REGION: "eu-central-1" },
     { OSRA_STAGING_QA_ANALYZER_URL: "http://qa.local" },
+    { OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" },
+    { OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "true" },
   ])("fails closed when the broad deployment setting is invalid: %j", (override) => {
     expect(stagingQaModel(sample, { ...broad, ...override }, now)).toBeNull();
   });
@@ -186,9 +188,21 @@ describe("consented staging own-model scoring", () => {
     { source: undefined }, { app: "unlisted", socialMonitoring: { unlisted: true } },
     { app: "sms", source: "screen", socialMonitoring: { sms: true } },
     { app: "discord", source: "sms", socialMonitoring: { discord: true } },
-    { text: "🙂".repeat(257) }, { text: "   " },
+    { text: "م".repeat(OWN_MODEL_MAX_TEXT_CHARS + 1) }, { text: "   " },
   ])("does not authorize an ineligible capture: %j", (override) => {
     expect(stagingQaModel({ ...sample, ...override }, broad, now)).toBeNull();
+  });
+
+  it.each([513, 4_000, OWN_MODEL_MAX_TEXT_CHARS])("sends a long text to our own models: %i Arabic letters", (length) => {
+    // Mutant: a limit in bytes stops Arabic and Urdu at half the length of English.
+    expect(stagingQaModel({ ...sample, text: "م".repeat(length) }, broad, now)).toMatchObject({ providerMode: "own" });
+  });
+
+  it("counts UTF-16 units, so the longest text of emoji is half as many characters", () => {
+    // Mutant: a count in code points here would let twice as many bytes of emoji through as the limit means.
+    const emoji = (count: number) => stagingQaModel({ ...sample, text: "\u{1F600}".repeat(count) }, broad, now);
+    expect(emoji(OWN_MODEL_MAX_TEXT_CHARS / 2)).toMatchObject({ providerMode: "own" });
+    expect(emoji(OWN_MODEL_MAX_TEXT_CHARS / 2 + 1)).toBeNull();
   });
 
   it("restricts screen captures to OSRA_STAGING_QA_SCREEN_APPS while keeping notifications unchanged", () => {
@@ -241,4 +255,16 @@ describe("OSRA_STAGING_QA_SCREEN_APPS allowlist (#1305 item 6 fallback)", () => 
       expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification", socialMonitoring: { whatsapp: true } }, crossBad, now)?.fixtureNumber).toBe(1);
     },
   );
+});
+
+describe("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED window gating", () => {
+  it("enables hybridSecondLook only for expiring own-mode fixture windows and fails closed on invalid values", () => {
+    // Mutants: enabling hybridSecondLook by default, outside own mode, or on invalid flag values breaks this.
+    const ownEnv = { ...env, OSRA_STAGING_QA_ENGINE: "own" };
+    expect(stagingQaModel(capture, ownEnv, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "0" }, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" }, now)?.hybridSecondLook).toBe(true);
+    expect(stagingQaModel(capture, { ...env, OSRA_STAGING_QA_ENGINE: "both", OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "1" }, now)?.hybridSecondLook).toBeUndefined();
+    expect(stagingQaModel(capture, { ...ownEnv, OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED: "yes" }, now)).toBeNull();
+  });
 });
