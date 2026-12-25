@@ -197,7 +197,10 @@
   "consentMethodLabel": "Mode de vérification du consentement",
   "jurisdictionLabel": "Où vit votre famille ?",
   "childNameLabel": "Nom de l’enfant",
-  "birthYearLabel": "Année de naissance",
+  "birthDateLabel": "Date de naissance",
+  "birthDateHelp": "Les règles d’âge d’OSRA utilisent cette date.",
+  "birthDateRequired": "Choisissez la date de naissance de votre enfant. OSRA est destinée aux enfants de moins de 18 ans.",
+  "birthDateMissing": "Date de naissance manquante",
   "childFallback": "Enfant",
   "tabOverview": "Aperçu général",
   "tabApps": "Apps",
@@ -207,14 +210,8 @@
   "reportsTooltip": "Rapports",
   "searchSafetyTooltip": "Recherche & sécurité web",
   "editRules": "Modifier les règles",
-  "bornYear": "Né(e) en {year}",
-  "@bornYear": {
-    "placeholders": {
-      "year": {
-        "type": "int"
-      }
-    }
-  },
+  "bornOn": "Date de naissance : {date}",
+  "@bornOn": {"placeholders": {"date": {"type": "String"}}},
   "socialMonitoringTitle": "Suivi social",
   "devices": "Appareils",
   "pairADevice": "Associer un appareil",
@@ -438,6 +435,7 @@
     }
   },
   "mapPreview": "Aperçu de la carte",
+  "mapLoadFailed": "Impossible de charger la carte.",
   "locationHistoryLoadFailed": "Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.",
   "noLocationHistoryToday": "Pas d’historique de localisation pour aujourd’hui",
   "todaysRoute": "Trajet du jour",
@@ -460,18 +458,29 @@
   "p04WhatWeCollect": "Ce que nous collectons",
   "p04GuardianConfirm": "Je suis le parent ou le tuteur légal de cet enfant.",
   "p04GuardianRequired": "Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.",
-  "p04AgeLabel": "Âge",
-  "p04AgeRange": "Entrez un âge de {min} à {max}.",
-  "@p04AgeRange": {
-    "placeholders": {
-      "min": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      }
-    }
-  },
+  "editBirthDateTitle": "Corriger la date de naissance",
+  "editBirthDateNote": "Les règles d’âge d’OSRA utilisent cette date : la modifier peut activer ou désactiver des fonctions. OSRA garde une trace de la modification.",
+  "editBirthDateLocked": "Cette date de naissance ne peut pas être modifiée ici. Écrivez à {email} pour obtenir de l’aide.",
+  "editBirthDateWouldEnd": "Cette date mettrait fin à OSRA pour cet enfant ; elle n’a donc pas été enregistrée. Vérifiez la date. Seul le propriétaire de la famille peut la confirmer.",
+  "endOsraTitle": "Cette date est-elle correcte ?",
+  "endOsraBody": "Avec la date de naissance {date}, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS s’arrêtent tous. Vous ne pourrez pas rétablir l’ancienne date dans l’application.",
+  "endOsraZoneTitle": "Ce fuseau horaire est-il correct ?",
+  "endOsraZoneBody": "Avec le fuseau horaire {zone}, OSRA prend fin pour {children}. Les règles, le verrouillage, la position, les alertes et le SOS s’arrêtent tous.",
+  "endOsraConfirmChild": "Mettre fin à OSRA pour {child}",
+  "endOsraConfirmChildren": "Mettre fin à OSRA pour ces enfants",
+  "alertTitleTimeZoneCheck": "Vérifiez le fuseau horaire de la famille",
+  "alertTitleProtectionOnAgain": "La protection OSRA est de nouveau active",
+  "alertBodyProtectionOnAgain": "Le fuseau horaire de la famille a été modifié et OSRA fonctionne de nouveau pour {child}. Vérifiez que chaque appareil est protégé.",
+  "awaitingRestartIphone": "OSRA ne protège pas encore cet iPhone. Ouvrez-y OSRA Kids et autorisez de nouveau Temps d’écran.",
+  "awaitingRestartDevice": "OSRA ne protège pas encore cet appareil. Ouvrez-y OSRA Kids et vérifiez qu’il est connecté à Internet.",
+  "alertBodyTimeZoneCheckOwner": "Avec le fuseau horaire {zone}, OSRA s’est arrêté pour {child}. Ce fuseau horaire est-il correct ? Ouvrez l’application OSRA pour répondre.",
+  "alertBodyTimeZoneCheck": "Avec le fuseau horaire de la famille, OSRA s’est arrêté pour {child}. Le propriétaire de la famille est invité à le vérifier.",
+  "alertBodyTimeZoneEnded": "Avec le fuseau horaire de la famille, OSRA prend fin pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
+  "endOsraOthersTold": "Les autres parents sont prévenus.",
+  "endOsraConfirm": "Mettre fin à OSRA pour cet enfant",
+  "goBack": "Retour",
+  "alertTitleProtectionEnded": "La protection OSRA a pris fin",
+  "alertBodyProtectionEnded": "{who} a confirmé une date de naissance qui met fin à OSRA pour {child}. Les règles, le verrouillage, la position, les alertes et le SOS ne fonctionnent plus sur les appareils de {child}.",
   "p04AddTitle": "Ajouter un enfant",
   "familyDone": "Terminé",
   "familyMembersTitle": "Membres de la famille",
@@ -797,6 +806,9 @@
   "essentialAppRow": "Toujours autorisé (nécessaire pour les appels et la sécurité)",
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
+  "appInfoOffTitle": "Applications et temps d’écran non reçus",
+  "appInfoOffBody": "Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.",
+  "appInfoOffOlderList": "Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
   "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
@@ -1047,7 +1059,7 @@
   "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
   "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
   "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
-  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1322,15 +1334,14 @@
   "onboardingInvalidMfaCode": "Ce code d’authentification n’a pas été accepté. Vérifiez le code et réessayez.",
   "onboardingNoNetwork": "Impossible d’atteindre OSRA. Vérifiez votre connexion Internet et réessayez.",
   "onboardingChildTitle": "Ajoutez votre enfant",
-  "onboardingChildIntro": "Entrez le nom et l’année de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
+  "onboardingChildIntro": "Entrez le nom et la date de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
   "onboardingChildNameRequired": "Entrez le nom de votre enfant.",
-  "onboardingBirthYearInvalid": "Entrez une année de naissance entre 1900 et cette année.",
   "onboardingAddChildContinue": "Ajouter l’enfant et continuer",
-  "onboardingChildPrivacy": "Le nom et l’année de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.",
+  "onboardingChildPrivacy": "Le nom et la date de naissance de votre enfant sont stockés sur le serveur de votre famille. Le nom n’est utilisé que pour la protection et les rapports. La date de naissance n’est utilisée que pour appliquer les règles d’âge et mettre fin à la protection lorsque votre enfant devient majeur.",
   "onboardingExistingChildren": "Votre compte comprend déjà des enfants. Continuez pour associer un appareil.",
   "onboardingConsentRequired": "Le consentement parental est nécessaire pour cet enfant. Vérifiez les informations de consentement et réessayez.",
   "onboardingOwnerOnly": "Seul le propriétaire de la famille peut ajouter un enfant. Connectez-vous avec le compte propriétaire ou demandez au propriétaire d’ajouter cet enfant.",
-  "onboardingChildInvalid": "Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et l’année de naissance, puis réessayez.",
+  "onboardingChildInvalid": "Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et la date de naissance, puis réessayez.",
   "onboardingChildFailed": "Impossible d’ajouter votre enfant. Vérifiez votre connexion et réessayez.",
   "onboardingLeaveTitle": "Revenir à l’écran de connexion ?",
   "onboardingLeaveBody": "Vous serez déconnecté. Tout ce que vous avez déjà ajouté reste sur votre compte.",
@@ -1986,6 +1997,7 @@
   "grantUsbDebugging": "Débogage USB désactivé",
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
+  "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
   "grantNotificationListener": "Accès aux notifications",
   "grantNotifications": "Notifications OSRA Kids",
   "phoneSetupOffSince": "Désactivées depuis {time}",
@@ -2643,17 +2655,6 @@
     }
   },
   "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
-  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
-  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirmer et lier",
-  "pairP05Decline": "Refuser",
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
@@ -3049,8 +3050,8 @@
     }
   },
   "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
-  "insightsNoDailyLimit": "Pas de limite journalière",
+  "insightsDailyBudgetLabel": "Budget quotidien",
+  "insightsNoDailyLimit": "Pas de limite quotidienne",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
     "placeholders": {
@@ -3112,7 +3113,7 @@
   "insightsSortTime": "Par durée",
   "insightsSortCategory": "Par catégorie",
   "insightsTrendTitle": "Tendance quotidienne",
-  "insightsTrendLimitLine": "Limite journalière",
+  "insightsTrendLimitLine": "Limite quotidienne",
   "insightsTrendPeakAndAvg": "Max. {peak} · Moyenne {avg} par jour",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
@@ -3366,7 +3367,7 @@
   "alertMarkReviewed": "Marquer comme examinée",
   "alertMarkAllReviewed": "Tout marquer comme examiné",
   "alertReviewed": "Examinée",
-  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "durationMinutes": "{minutes, plural, =0{0 minute} =1{1 minute} other{{minutes} minutes}}",
   "@durationMinutes": {
     "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
     "placeholders": {
@@ -3396,7 +3397,7 @@
       }
     }
   },
-  "dailyLimitDuration": "Limite journalière: {duration}",
+  "dailyLimitDuration": "Limite quotidienne de {duration}",
   "@dailyLimitDuration": {
     "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3405,7 +3406,7 @@
       }
     }
   },
-  "weekendLimitDuration": "Limite week-end: {duration}",
+  "weekendLimitDuration": "Limite week-end de {duration}",
   "@weekendLimitDuration": {
     "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3960,5 +3961,14 @@
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "alertReviewPending": "Marquage comme examinée…",
+  "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
+  "alertReviewSeeMessage": "Voir le message",
+  "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",
+  "alertReviewNotAllowed": "Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.",
+  "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
+  "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
+  "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
 }

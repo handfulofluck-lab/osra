@@ -60,14 +60,15 @@ void main() {
       });
 
   Future<void> pump(WidgetTester tester, Device d,
-      {Locale locale = const Locale('en'), String? childName}) async {
+      {Locale locale = const Locale('en'), String? childName, DateTime? now}) async {
     await tester.pumpWidget(MaterialApp(
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
           body: SingleChildScrollView(
-              child: PhoneSetupSection(device: d, childName: childName))),
+              child: PhoneSetupSection(
+                  device: d, childName: childName, now: now))),
     ));
     await tester.pumpAndSettle();
   }
@@ -88,6 +89,73 @@ void main() {
     await pump(tester, device(missing: ['notifications']));
     expect(find.text('• OSRA Kids notifications'), findsOneWidget);
     expect(find.textContaining('Off since'), findsNothing);
+  });
+
+  group('an iPhone whose stored rules are not in force', () {
+    const limited = {'app_blocking': 'degraded', 'screen_time': 'degraded'};
+    const sentence =
+        'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+    testWidgets('says so, and is not called protected', (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'ios',
+              features: limited,
+              setupCompletedAt: DateTime.utc(2026, 12, 24)));
+      expect(find.text(sentence), findsOneWidget);
+      expect(find.text('This phone is protected.'), findsNothing);
+    });
+
+    // The report in `device()` came in at 09:15 UTC.
+    testWidgets('waits 15 minutes, but never says protected meanwhile',
+        (tester) async {
+      final d = device(
+          platform: 'ios',
+          features: limited,
+          setupCompletedAt: DateTime.utc(2026, 11, 10));
+      await pump(tester, d, now: DateTime.utc(2026, 11, 10, 9, 29, 59));
+      expect(find.text(sentence), findsNothing);
+      expect(find.text('This phone is protected.'), findsNothing);
+      await pump(tester, d, now: DateTime.utc(2026, 11, 10, 9, 30));
+      expect(find.text(sentence), findsOneWidget);
+    });
+
+    testWidgets('no sentence once the rules are in force', (tester) async {
+      await pump(
+          tester,
+          device(
+              platform: 'ios',
+              features: {'app_blocking': 'ready', 'screen_time': 'ready'}));
+      expect(find.text(sentence), findsNothing);
+    });
+
+    testWidgets('no sentence for another platform or the web filter alone',
+        (tester) async {
+      await pump(tester, device(features: limited));
+      expect(find.text(sentence), findsNothing);
+      await pump(tester,
+          device(platform: 'ios', features: {'web_filter': 'degraded'}));
+      expect(find.text(sentence), findsNothing);
+    });
+
+    testWidgets('fits in every language with large text', (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pump(tester, device(platform: 'ios', features: limited),
+            locale: locale);
+        expect(
+            find.text(
+                lookupAppLocalizations(locale).phoneSetupRulesNotActive),
+            findsOneWidget,
+            reason: '$locale');
+        expect(tester.takeException(), isNull, reason: '$locale');
+      }
+    });
   });
 
   testWidgets('a phone that never reported says so, and shows no failures',
