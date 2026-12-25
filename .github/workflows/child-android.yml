@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [soon1, soon2, soonfast1, soonfast2, nosoon]
+        code: [evgap1, evgap2, evgap3, evgap4, evside1, evside2, evside3, evside4, shgap1, shgap2, shgap3, shgap4, shside1, shside2, shside3, shside4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -419,7 +419,7 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: bash ../../scripts/repeat-rows.sh ${{ matrix.code }} ${{ startsWith(matrix.code, 'no') && 900 || 2700 }}
+          script: bash ../../scripts/repeat-rows.sh ${{ matrix.code }} ${{ startsWith(matrix.code, 'no') && 900 || 4200 }}
 
   publish-hold:
     # While `.github/child-android-publish-hold` exists, main keeps building and testing the child app but no

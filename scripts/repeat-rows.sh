@@ -36,7 +36,8 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
-case "${1:-fix}" in fast*|soonfast*)
+case "${1:-fix}" in ev*) python3 ../../scripts/arm-event.py || exit 1 ;; esac
+case "${1:-fix}" in fast*|soonfast*|sh*)
   sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
   grep -q 'MAX_FALLBACK_WAITS: Int = 1$' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;;
 esac
@@ -52,6 +53,8 @@ case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
   soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=12; [ $1 = nosoon ] && max=4 ;;
+  evgap*|shgap*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=25 ;;
+  evside*|shside*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=25 ;;
   again*|fast*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=12 ;;
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway; max=20 ;;
@@ -72,6 +75,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  T='OsraBlockTrace'; echo "COUNTS raise=$(grep "$T" log.txt | grep -cE ': raise *$') again=$(grep "$T" log.txt | grep -c ': raise again') landed=$(grep "$T" log.txt | grep -c 'landed=true') landedVisible=$(grep "$T" log.txt | grep -c 'landed=true visible=true') old=$(grep "$T" log.txt | grep -c 'landed=false')"
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (openedRightAfter|gap|openedInTheGap|gap|openedAgain|againCovered|lateCheck|forced|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
