@@ -1785,6 +1785,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ["GET", `/v1/devices/${dev}/commands/history`],
     ["POST", `/v1/devices/${Z}/push-token`, { token: "q".repeat(24) }],
     ["POST", `/v1/devices/${Z}/telemetry`, { batteryPct: 50 }], ["POST", `/v1/devices/${Z}/activity`, { events: [] }],
+    ["POST", `/v2/devices/${Z}/activity`, { events: [] }],
     ["DELETE", `/v1/devices/${Z}`],
     ["GET", "/v1/family/me"], ["PATCH", "/v1/family/me", { timezone: "UTC" }],
     ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }],
@@ -1896,6 +1897,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...(mrDeviceId ? [
       ["POST", `/v1/devices/${mrDeviceId}/telemetry`, { batteryPct: 50 }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
+      ["POST", `/v2/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/apps`, { version: 1, apps: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/push-token`, { token: "q".repeat(24) }, 403, "device_role_required"],
       ["GET", `/v1/devices/${mrDeviceId}/commands`, undefined, 403, "device_role_required"],
@@ -2115,7 +2117,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     const deviceAllowed = new Set([
       `GET /v1/devices/${dev}`, `POST /v1/devices/${Z}/apps`, `GET /v1/devices/${dev}/commands`,
       `POST /v1/devices/${Z}/commands/${Z}/ack`, `POST /v1/devices/${Z}/push-token`,
-      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`,
+      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`, `POST /v2/devices/${Z}/activity`,
       `POST /v1/family/invites/${Z}/accept`,
       "POST /v1/location/ping", `GET /v1/location/${kid}/latest`, `GET /v1/location/${kid}/history`,
       `GET /v1/location/geofences/${kid}`, `GET /v1/rules/${kid}`,

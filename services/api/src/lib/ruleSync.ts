@@ -7,6 +7,7 @@ import { loadConsentPeriod } from "./consentPeriod.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
+import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
@@ -248,6 +249,8 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      * that has not synced since the flag went on behaves like one on a server where it is off.
      */
     siteNames: siteNamesEnabled(),
+    /** ADR-0068 §3 (#1912): the phone uses the v2 activity route only after it has seen this as true. */
+    activityEventResultsV2: activityV2Enabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),
     socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
       ? "seeded"
