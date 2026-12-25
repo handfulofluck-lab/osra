@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushProvider } from "../src/lib/push/types.js";
 import { setPushProviders } from "../src/lib/push/notify.js";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { incompleteDedupeKey, legacyIncompleteDedupeKey } from "../src/lib/deviceSetup.js";
+import { incompleteDedupeKey, legacyIncompleteDedupeKey, permissionTurnedOff } from "../src/lib/deviceSetup.js";
 import {
+  alertMissingPermissionsFromReport,
   completeDeviceSetupIfReady,
   evaluateDeviceSetupIncomplete,
   runDeviceSetupCheck,
@@ -285,6 +286,81 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
         await report({ ...ALL, usage_access: "missing" });
         expect(send).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+
+  describe("#2299: the phone's alert about an act, through the route", () => {
+    const ALL = { ...SEVEN, notification_listener: "granted" };
+
+    async function post(metadata: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+      const app = await buildApp(alertsRoutes, "/v1/alerts");
+      const payload = JSON.stringify({
+        childId: CHILD.id, deviceId: "dev-1", severity: "critical", category: "tamper", title: "Turned off", body: "Turned off.",
+        metadata, dedupeKey: `dev-1|${metadata.type}|${alerts.length}`, ...extra,
+      });
+      try {
+        const headers = { "content-type": "application/json", ...signV2(SECRET, payload) };
+        return await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload });
+      } finally {
+        await app.close();
+      }
+    }
+    async function report(grants: Record<string, string>) {
+      deviceRow.capabilities = caps(grants);
+      await alertMissingPermissionsFromReport(transitionDevice(), caps(grants), new Date());
+    }
+
+    beforeEach(() => {
+      deviceRow.setupCompletedAt = START;
+      deviceRow.capabilities = caps(ALL);
+      prismaMock.alert.findMany.mockImplementation(async () =>
+        alerts.filter((a) => typeof (a.metadata as Record<string, unknown>).openGrant === "string"));
+    });
+
+    // Mutants: the route doesn't use the rule; a type is left out of the list.
+    it.each([
+      ["accessibility_off", "accessibility"],
+      ["device_admin_removed", "device_admin"],
+      ["content_filter_disconnected", "web_filter"],
+      ["overlay_revoked", "overlay"],
+      ["private_dns_bypass", "private_dns"],
+    ])("%s: the act rings, the notice about %s doesn't", async (type, grant) => {
+      expect((await post({ type })).statusCode).toBe(201);
+      await report({ ...ALL, [grant]: "missing" });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(setupNotices()).toHaveLength(0);
+    });
+
+    // Mutant: the phone's Location switch taken for the location permission, so a removed permission is never told.
+    it.each([["location_disabled", "location"], ["protection_screen_opened", "overlay"]])(
+      "%s says nothing about %s: both ring", async (type, grant) => {
+        await post({ type });
+        await report({ ...ALL, [grant]: "missing" });
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(setupNotices()).toHaveLength(1);
+      });
+
+    // Mutant: the fields are taken from the request.
+    it("a phone can't write the server's own fields", async () => {
+      await post({ type: "protection_screen_opened", openGrant: "overlay", awaitingAct: { overlay: new Date().toISOString() } });
+      expect(alerts[0].metadata).not.toHaveProperty("openGrant");
+      expect(alerts[0].metadata).not.toHaveProperty("awaitingAct");
+    });
+
+    it("a name every object has is no permission", () => {
+      expect(permissionTurnedOff("tamper", "constructor")).toBeNull();
+      expect(permissionTurnedOff("web_threat", "overlay_revoked")).toBeNull();
+    });
+
+    it("an alert with a count, or for a phone still in its setup, goes the way it always did", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      await post({ type: "overlay_revoked" }, { attemptCount: 2 });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+      deviceRow.setupCompletedAt = null;
+      await post({ type: "overlay_revoked" });
+      expect(send).toHaveBeenCalledTimes(2);
+      for (const row of alerts) expect(row.metadata).not.toHaveProperty("openGrant");
     });
   });
 
