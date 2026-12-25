@@ -154,6 +154,26 @@ final _home = [
   ScreenCase('home.no-children', route: '/', routes: (f) => f.routes(me: f.me(children: [], devices: []), alerts: [])),
   ScreenCase('home.phone-not-paired',
       route: '/', prefs: const {'pairing_pending': true}, routes: (f) => f.routes(me: _noDevices(f), alerts: [])),
+  // A computer that can neither lock nor pause the internet has neither button (#627).
+  ScreenCase('home.computer-only',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(
+          me: f.me(devices: [
+            {...f.omarTablet, 'childId': 'child-1', 'platform': 'macos', 'model': 'MacBook Air', 'displayName': 'MacBook Air', 'clientApp': 'child-mac', 'status': 'online', 'setup': null},
+          ]),
+          alerts: []),
+            'GET /v1/devices/dev-2/commands/history': (_) => {'items': []},
+            'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+          }),
+  ScreenCase('home.lock-refused',
+      route: '/',
+      routes: (f) => {
+            ...f.routes(alerts: []),
+            'GET /v1/devices/dev-1/commands/history': (_) => {'items': []},
+            'POST /v1/devices/dev-1/command': (_) => {'status': 'failed', 'reason': 'lock_screen_unavailable'},
+          },
+      open: (d) => d.tap('homeActionLock-child-1')),
   ScreenCase('home.offline', route: '/', routes: (_) => {'GET /v1/family/me': (_) => const FakeNetworkError()}),
   ScreenCase('home.reset-request',
       route: '/',
@@ -183,6 +203,22 @@ final _alerts = [
   for (final id in ['sos', 'social', 'search', 'time', 'access', 'update', 'setup', 'web'])
     ScreenCase('alert-$id', route: '/alerts/al-$id'),
   ScreenCase('alert-social.block-dialog', route: '/alerts/al-social', open: (d) => d.tap('p15Action-helpBlock')),
+  ScreenCase('alert-search.reviewed', route: '/alerts/al-search', open: (d) => d.tapText(d.l10n.alertMarkReviewed)),
+  // The answer is saved, but marking the alert as reviewed failed.
+  ScreenCase('alert-social.review-not-saved',
+      route: '/alerts/al-social',
+      routes: (_) => {
+            'POST /v1/social/events/soc-1/feedback': (_) => {
+                  'feedback': {'verdict': 'concerning', 'parentDisplayName': 'Nadia Rahman'},
+                },
+            'POST /v1/alerts/al-social/ack': (_) => const FakeHttpError(503),
+          },
+      open: (d) async {
+        await d.tapText(d.l10n.flagVoteConcerning);
+        // The review is sent when the time for Undo is over.
+        await d.tester.pump(const Duration(seconds: 15));
+        await d.settle();
+      }),
   const ScreenCase('alert-missing', route: '/alerts/al-unknown'),
   // The advice for parents, one card after another as they look once opened.
   for (final (part, cards) in [CoachCardId.values.take(6), CoachCardId.values.skip(6)].indexed)
@@ -293,7 +329,7 @@ final _child = [
             title: 'Unknown number',
             snippet: 'nobody likes you, do not come to school tomorrow',
             severity: 'critical',
-            concernTypes: const ['bullying', 'grooming'],
+            concernTypes: const ['cyberbullying', 'grooming'],
             sourceLabel: 'WhatsApp',
             timestamp: DateTime.now().subtract(const Duration(minutes: 20)),
             flaggedDirection: 'inbound',
@@ -319,8 +355,22 @@ Map<String, FakeRoute> _noConsent(GalleryFamily f, String reason) => {
           ),
     };
 
+Map<String, FakeRoute> _appListOff(GalleryFamily f) => {
+      ...f.routes(
+          me: f.me(devices: [
+        {...f.mayaPhone, 'appInfoShared': false},
+      ])),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+      'GET /v1/social/events': (_) => {'items': <Object>[], 'total': 0},
+    };
+
 final _rules = [
   const ScreenCase('child-screen-time', route: '/child/child-1/screen-time'),
+  // The phone does not send its app list and screen time, because nobody chose "Agree" there.
+  for (final (id, route) in [('child-screen-time', 'screen-time'), ('child-social', 'social')])
+    ScreenCase('$id.app-list-off', route: '/child/child-1/$route', routes: _appListOff),
+  ScreenCase('child-rules.app-picker-app-list-off',
+      screen: (_) => const AppPicker(childId: 'child-1', childName: 'Maya'), routes: _appListOff),
   const ScreenCase('child-rules', route: '/child/child-1/rules'),
   ScreenCase('child-rules.time-dialog', route: '/child/child-1/rules', open: (d) => d.tapOn(find.textContaining(RegExp(r'(9|21)[:.]00')))),
   ScreenCase('child-rules.leave-dialog', route: '/child/child-1/rules', open: (d) async {

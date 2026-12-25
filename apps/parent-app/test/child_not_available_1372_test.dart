@@ -28,6 +28,10 @@ DioException _refusal(String code, {int status = 428}) {
 
 /// #1372: a child the server keeps closed gets a neutral sentence, never "give consent again".
 void main() {
+  // The card exists only in builds that go with OSRA Kids Full.
+  setUp(() => debugFullChildHelp = true);
+  tearDown(() => debugFullChildHelp = false);
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);
   setUp(() {

@@ -26,10 +26,11 @@ import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
-import { registerRealtime } from "./realtime/gateway.js";
+import { registerRealtime, WEBSOCKET_OPTIONS } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
 import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.js";
+import { startUploadReceiptPurgeScheduler } from "./jobs/uploadReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -37,6 +38,8 @@ import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startCriticalRepushScheduler } from "./jobs/criticalRepush.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
+import { startSecondRemovalWakeScheduler } from "./jobs/secondRemovalWake.js";
+import { startPinReturnWakeScheduler } from "./jobs/pinReturnWake.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
@@ -47,6 +50,7 @@ import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { registerLoadShedding } from "./middleware/loadShedding.js";
+import { registerBodyShapeCheck } from "./middleware/bodyShape.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
 import { registerIdleBudgetHook } from "./lib/idleBudget.js";
@@ -124,8 +128,10 @@ await app.register(jwt, { secret: JWT_SECRET ?? "dev-insecure-jwt-secret" });
 // Load test 1 Dec 2026: past ~200 requests in flight per task, answer 503 + Retry-After at once instead of
 // queueing to the ALB's 60 s timeout (`middleware/loadShedding.ts`). First onRequest hook, so a shed request costs nothing.
 registerLoadShedding(app);
+// A small body can still hold far more entries than a schema should read (`middleware/bodyShape.ts`).
+registerBodyShapeCheck(app);
 await registerRateLimits(app, getRedis());
-await app.register(websocket);
+await app.register(websocket, WEBSOCKET_OPTIONS);
 
 // Global auth gate for every route: a revoked device token and a revoked parent session answer 401
 // here, before any route sees the request. The rule itself lives in `middleware/sessionGuard.ts`
@@ -219,6 +225,7 @@ startUsageRollupScheduler();
 startHelpRequestPurgeScheduler();
 // ADR-0068 §9 (#1912): receipts of the v2 activity route go after 8 days.
 startActivityReceiptPurgeScheduler();
+startUploadReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
@@ -229,6 +236,9 @@ startRevokedTokenPruneScheduler();
 // receiving time-sensitive alerts until the app wakes or the command expires.
 startRingRepushScheduler();
 startCriticalRepushScheduler();
+// A removed iPhone is woken once more two minutes later: it lets go only after a second answer.
+startSecondRemovalWakeScheduler();
+startPinReturnWakeScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.

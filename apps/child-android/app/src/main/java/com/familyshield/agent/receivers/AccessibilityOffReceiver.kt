@@ -59,7 +59,7 @@ class AccessibilityOffReceiver {
             return
         }
         val eventAtMs = AccessibilityOffPolicy.eventTimeMs(stampedDisabledAtMs, nowMs)
-        if (!AccessibilityOffPolicy.shouldTellParent(settings.isPairedSync(), TamperState.graceUntil(context), eventAtMs)) {
+        if (!AccessibilityOffPolicy.shouldTellParent(settings.isManagedWhenAlreadyActiveSync(), TamperState.graceUntil(context), eventAtMs)) {
             settings.recordAccessibilityEnabled(false)
             return
         }
@@ -82,6 +82,32 @@ class AccessibilityOffReceiver {
                     com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
                 )
             }
+        }
+        val accessibilityStateArg = if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) {
+            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
+        } else {
+            ""
+        }
+        val recoveryRouteArg = if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) {
+            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState)
+        } else {
+            ""
+        }
+        if (!settings.isSignAndUploadAllowed()) {
+            // Claude Row B: on S2 (temporarily unavailable, same managed pairing), queue locally via
+            // TamperAlertWorker with zero signed HTTP until S1 recovers; on S3/S0, never send unsigned HTTP.
+            if (settings.classifyPairingState().state == com.familyshield.agent.setup.PairingLifecycleState.TEMPORARILY_UNAVAILABLE &&
+                settings.isManagedWhenAlreadyActive()
+            ) {
+                com.familyshield.agent.security.TamperAlertWorker.enqueue(
+                    context = context,
+                    type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                    eventAtMs = eventAtMs,
+                    accessibilityState = accessibilityStateArg,
+                    recoveryRoute = recoveryRouteArg,
+                )
+            }
+            return
         }
         runCatching {
             api.postInternalAlert(

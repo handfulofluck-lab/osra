@@ -727,4 +727,50 @@ void main() {
     expect(entry.label, isEmpty, reason: 'the package id must never travel as a label');
     expect(entry.label, isNot('com.example.gone'));
   });
+
+  group('large text on a small phone', () {
+    Future<void> pumpLarge(WidgetTester tester, Locale locale) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes()))],
+        child: localizedTestApp(const AppPicker(childId: 'child-1', childName: 'Maya'), locale: locale),
+      ));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('typing goes on when nothing matches, also above a keyboard', (tester) async {
+      await pumpLarge(tester, const Locale('fr'));
+      final search = find.byKey(const ValueKey('appPickerSearch'));
+      await tester.tap(search);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      final before = tester.state<EditableTextState>(find.byType(EditableText));
+      await tester.enterText(search, 'zzzz');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('appPickerNoMatch'), skipOffstage: false), findsOneWidget);
+      // Breaks when the search field is built anew with each list: the parent loses the keyboard after one letter.
+      expect(tester.state<EditableTextState>(find.byType(EditableText)), same(before));
+      expect(before.widget.focusNode.hasFocus, isTrue);
+      // Breaks when the search field stays fixed above the list: no room is left above the keyboard.
+      expect(drainExceptions(tester), isEmpty);
+    });
+
+    testWidgets('a long name for the system apps filter is a row that works', (tester) async {
+      await pumpLarge(tester, const Locale('fr'));
+      final filter = find.byKey(const ValueKey('appPickerSystemFilter'));
+      // Breaks when the chip, which cuts its name after one line, is used for a name that does not fit.
+      expect(tester.widget(filter), isA<SwitchListTile>());
+      await tester.ensureVisible(filter);
+      await tester.pumpAndSettle();
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      // Breaks when the row does not switch the filter.
+      expect(tester.widget<SwitchListTile>(filter).value, isTrue);
+    });
+  });
 }

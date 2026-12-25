@@ -31,6 +31,17 @@ enum class DisclosureTopic(
         ),
         closingRes = R.string.disclosure_accessibility_closing,
     ),
+    /** Before usage access, for the list of installed apps and the screen time. Its answer is kept in [AppInfoSharing]. */
+    APP_INFO(
+        titleRes = R.string.disclosure_app_info_title,
+        introRes = R.string.disclosure_app_info_intro,
+        pointRes = listOf(
+            R.string.disclosure_app_info_point_list,
+            R.string.disclosure_app_info_point_use,
+            R.string.disclosure_app_info_point_new,
+        ),
+        closingRes = R.string.disclosure_app_info_closing,
+    ),
     LOCATION(
         titleRes = R.string.disclosure_location_title,
         introRes = R.string.disclosure_location_intro,
@@ -48,11 +59,11 @@ enum class DisclosureTopic(
          */
         fun forGrant(grant: OnboardingPolicy.Grant): DisclosureTopic? = when (grant) {
             OnboardingPolicy.Grant.ACCESSIBILITY -> ACCESSIBILITY
+            OnboardingPolicy.Grant.USAGE_ACCESS -> APP_INFO
             OnboardingPolicy.Grant.LOCATION -> LOCATION
             OnboardingPolicy.Grant.WEB_FILTER -> WEB_FILTER
             // OSRA Kids Full only today; the Play message alerts (#1981) add their own topic here.
             OnboardingPolicy.Grant.NOTIFICATION_LISTENER,
-            OnboardingPolicy.Grant.USAGE_ACCESS,
             OnboardingPolicy.Grant.OVERLAY,
             OnboardingPolicy.Grant.DEVICE_ADMIN,
             OnboardingPolicy.Grant.PRIVATE_DNS,
