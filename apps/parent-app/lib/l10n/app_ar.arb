@@ -2469,5 +2469,10 @@
   "quotedMaskDate": "[تاريخ]",
   "quotedMaskNumber": "[رقم]",
   "quotedMaskPhone": "[رقم هاتف]",
-  "quotedMaskEmail": "[بريد إلكتروني]"
+  "quotedMaskEmail": "[بريد إلكتروني]",
+  "pinOpenUntil": "مفتوح حتى {time}",
+  "pinOpenUntilParentLocks": "مفتوح إلى أن يقفله أحد الوالدين من جديد",
+  "pinOpenedWithPin": "فُتح برمز PIN للوالدين",
+  "pinLockedAgainAt": "قُفل من جديد عند {time}",
+  "pinLockNotConfirmed": "يُفترض أنه مقفل من جديد منذ {time}. لم يتأكد ذلك بعد."
 }

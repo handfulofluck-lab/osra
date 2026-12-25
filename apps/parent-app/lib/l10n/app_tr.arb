@@ -1915,5 +1915,10 @@
   "quotedMaskDate": "[tarih]",
   "quotedMaskNumber": "[numara]",
   "quotedMaskPhone": "[telefon numarası]",
-  "quotedMaskEmail": "[e-posta adresi]"
+  "quotedMaskEmail": "[e-posta adresi]",
+  "pinOpenUntil": "{time} saatine kadar açık",
+  "pinOpenUntilParentLocks": "Bir ebeveyn yeniden kilitleyene kadar açık",
+  "pinOpenedWithPin": "Ebeveyn PIN'i ile açıldı",
+  "pinLockedAgainAt": "{time} saatinde yeniden kilitlendi",
+  "pinLockNotConfirmed": "{time} saatinden beri yeniden kilitli olmalı. Henüz onaylanmadı."
 }
