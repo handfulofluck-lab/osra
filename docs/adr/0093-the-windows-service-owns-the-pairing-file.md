@@ -41,5 +41,5 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 
 - A pairing now works from an account without administrator rights.
 - When the service is not running, the right PIN does not open the lock page either. The way out is a restart of the computer, and the page says so.
-- The service checks one PIN at a time for each signed-in person. There is no limit on the number of tries, as before; that is a decision of its own.
+- The service checks one PIN at a time for each signed-in person.
 - A debug build does not protect the file, because a developer runs both programs without administrator rights.
