@@ -1117,7 +1117,7 @@
   "pairCreateError": "Could not create a pairing code. Check the connection and try again.",
   "pairConsentError": "The server needs parental consent for this child before it can create a pairing code. Go back and add the child again, then retry.",
   "pairClaimTitle": "A device is asking to join",
-  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the phone in front of you.",
+  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the device in front of you.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -2795,17 +2795,6 @@
     }
   },
   "pairP05WaitingGeneric": "Waiting for the child's phone…",
-  "pairP05ConfirmDeviceTitle": "Confirm this device?",
-  "pairP05ConfirmDeviceBody": "{model} wants to connect. Confirm to link it.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirm and link",
-  "pairP05Decline": "Decline",
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",

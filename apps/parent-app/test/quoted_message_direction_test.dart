@@ -1,4 +1,5 @@
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/alerts/seen_lines.dart';
 import 'package:familyshield_parent/features/content/snippet_vault_modal.dart';
 import 'package:familyshield_parent/features/social/quoted_message_text.dart';
 import 'package:familyshield_parent/features/social/social_context_thread.dart';
@@ -184,6 +185,52 @@ void main() {
       expect(row, contains('\n'));
     });
   });
+
+  // ADR-0088 (#1139) and the direction meet in the flagged message. Mutants: the message is no longer watched; the
+  // messages around it are watched; a selectable message is watched; the watched one loses its direction or its words.
+  for (final selectable in [false, true]) {
+    testWidgets('a hidden detail in an Arabic message, double size: right direction, and seen only when it was '
+        '(selectable: $selectable)', (tester) async {
+      phone(tester, size: const Size(320, 640));
+      final seen = <String>[];
+      await tester.pumpWidget(app(
+        'en',
+        SeenLinesScope(
+          onSeen: seen.addAll,
+          child: Column(
+            children: [
+              const SizedBox(height: 700),
+              SocialContextThread(
+                flaggedEventId: 'flagged',
+                flaggedText: _arabicMaskFirst,
+                severity: 'critical',
+                selectable: selectable,
+                after: const [SocialContextLine(direction: 'inbound', text: 'ok')],
+              ),
+              const SizedBox(height: 700),
+            ],
+          ),
+        ),
+        textScale: 2,
+      ));
+      Future<void> check() => tester.pump(SeenLinesScope.checkEvery);
+      for (var i = 0; i < 3; i++) {
+        await check();
+      }
+      expect(seen, isEmpty, reason: 'still below the edge');
+      expect(find.byType(SeenLine), selectable ? findsNothing : findsOneWidget);
+
+      await tester.ensureVisible(quoted(_arabicMaskFirst));
+      expect(layoutOf(tester, _arabicMaskFirst), (TextDirection.rtl, true));
+      expect(find.textContaining('phone number', findRichText: true), findsOneWidget);
+      await check();
+      expect(seen, isEmpty, reason: 'one check is not enough');
+      for (var i = 0; i < 3; i++) {
+        await check();
+      }
+      expect(seen, selectable ? isEmpty : ['flagged']);
+    });
+  }
 
   for (final (name, code, text, before, after) in [
     ('arabic-in-english', 'en', _arabic, 'مرحبًا، كيف حالك؟', _arabicMaskFirst),
