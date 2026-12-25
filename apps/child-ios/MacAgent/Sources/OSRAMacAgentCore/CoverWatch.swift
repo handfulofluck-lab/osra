@@ -137,7 +137,7 @@ extension CoverWatch.Environment {
             send: { alert, identity in
                 guard let request = SosSender.request(payload: alert.payload, identity: identity),
                       let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
-                return SosRules.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
+                return SosDeliveryPolicy.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
             },
             load: { MacAgentState.coverCount() },
             save: { MacAgentState.setCoverCount($0) },
