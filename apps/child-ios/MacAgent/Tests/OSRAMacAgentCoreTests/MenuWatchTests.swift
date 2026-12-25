@@ -72,6 +72,13 @@ final class MenuWatchTests: XCTestCase {
         XCTAssertFalse(silent)
     }
 
+    // Mutant: only starting what is loaded already, which need not be the file that OSRA installed.
+    func testItIsAlwaysLoadedFromTheInstalledFile() {
+        let steps = MenuWatch.startSteps(for: 501)
+        XCTAssertEqual(steps.map(\.first), ["enable", "bootout", "bootstrap"])
+        XCTAssertEqual(steps.last, ["bootstrap", "gui/501", "/Library/LaunchAgents/com.osratech.agent.menu.plist"])
+    }
+
     // Mutant: the file macOS reads and the name the daemon asks for growing apart, or a menu that is not started again.
     func testTheFileForMacOSFitsTheDaemon() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
