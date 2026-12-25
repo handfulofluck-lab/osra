@@ -17,10 +17,12 @@ asks OSRA to keep only what the vote needs. The evaluation uses the verdict, the
 2. Language, score, cutoff, decision path and severity are no longer written.
 3. Counts are grouped by category and model version. Groups with fewer than five current votes stay hidden, and a
    withdrawn vote disappears on the next read.
-4. The five unused columns stay in the table, empty for new votes. A separate migration clears and removes them.
+4. The five unused columns stay in the table, empty for new votes. Migration 0101 clears
+   them in votes stored earlier, and a later migration removes the columns, once no server runs an image from before this
+   change (#2301).
 
 ## Consequences
 
 - Less is stored about each child's message.
 - The evaluation can no longer compare languages or decision paths.
-- Votes stored before this change keep the old values until the separate migration runs.
+- Votes stored before this change keep the old values until migration 0101 runs. The values cannot be brought back.
