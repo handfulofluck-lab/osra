@@ -3749,6 +3749,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Autoriser OSRA Kids à installer ses mises à jour';
 
   @override
+  String get grantChildNotice =>
+      'Ouvrir OSRA Kids une fois sur le téléphone de votre enfant';
+
+  @override
   String get phoneSetupUpdateStale =>
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 

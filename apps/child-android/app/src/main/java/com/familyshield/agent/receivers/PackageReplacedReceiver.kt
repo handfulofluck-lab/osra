@@ -4,14 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.di.WorkerEntryPoint
-import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.security.TamperAlertDedupe
 import com.familyshield.agent.setup.BatteryExemptionWatchdog
+import com.familyshield.agent.setup.ChildNoticeReminder
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +36,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                alert(context, entryPoint.apiService(), entryPoint.agentSettings())
+                alert(context, entryPoint)
             } finally {
                 // #1636: the update is exactly when MIUI removes the exemption (osra-security#78, 7551266803).
                 // Runs after the alert so a battery read cannot delay it, and shares the watchdog's persisted
@@ -57,13 +56,19 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     }
 
     /** Posts the tamper alert when the device is paired; errors are logged, never thrown. */
-    private suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
+    private suspend fun alert(context: Context, entryPoint: WorkerEntryPoint) {
+        val api = entryPoint.apiService()
+        val settings = entryPoint.agentSettings()
         if (!settings.isPaired()) return
         // osra-security#8 F6: only when our own package really was replaced just now, not on a sent intent.
         val nowMs = System.currentTimeMillis()
         if (!BroadcastGate.genuineSelfReplace(ownFacts(context), nowMs)) {
             Log.w(TAG, "MY_PACKAGE_REPLACED without a recent update; no alert")
             return
+        }
+        // #1374: a phone paired before the notice existed gets one notification that opens it.
+        runCatching {
+            ChildNoticeReminder.showIfWaiting(context, teen = entryPoint.ruleRepository().currentRules()?.teenNotice == true)
         }
         val childId = settings.childId() ?: return
         val deviceId = settings.deviceId()

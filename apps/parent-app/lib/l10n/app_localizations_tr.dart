@@ -3702,6 +3702,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA Kids\'in kendi güncellemelerini yüklemesine izin ver';
 
   @override
+  String get grantChildNotice =>
+      'Çocuğunuzun telefonunda OSRA Kids\'i bir kez açın';
+
+  @override
   String get phoneSetupUpdateStale =>
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 

@@ -6108,6 +6108,12 @@ abstract class AppLocalizations {
   /// **'Allow OSRA Kids to install its updates'**
   String get grantInstallUpdates;
 
+  /// No description provided for @grantChildNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA Kids once on your child\'s phone'**
+  String get grantChildNotice;
+
   /// No description provided for @phoneSetupUpdateStale.
   ///
   /// In en, this message translates to:

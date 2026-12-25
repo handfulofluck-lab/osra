@@ -440,6 +440,8 @@ class AgentSettings @Inject constructor(
         // for an hour on the first typo afterwards.
         pinAttempts.clear()
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        // #1374: the next child to use this phone sees the notice again.
+        com.familyshield.agent.setup.ChildNoticeStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.enforcement.TimeRequestNoticeStore.clear(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
@@ -639,6 +641,13 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    /**
+     * #1374: true until the child's notice has been on this phone's screen. Only location updates, `locate_now` and
+     * Chat Check may ask this. Lock, app blocking, time limits and SOS, with its location, never wait for it
+     * (`ChildNoticeHoldTest` lists the callers).
+     */
+    fun childNoticeWaiting(): Boolean = com.familyshield.agent.setup.ChildNoticeStore.isWaiting(context)
 
     fun pairingGenerationSync(): String? = pairingGeneration.current()
 

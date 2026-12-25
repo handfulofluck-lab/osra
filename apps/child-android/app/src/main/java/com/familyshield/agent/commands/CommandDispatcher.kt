@@ -721,6 +721,8 @@ class CommandDispatcher @Inject constructor(
      * fresh or recent cached fix, so `acked` in the parent's history means the map can move.
      */
     private fun locateNow(commandId: String?): CommandOutcome {
+        // #1374: an SOS starts LocationService itself, so its fix does not come through here and never waits.
+        if (settings.childNoticeWaiting()) return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCATION_UNAVAILABLE)
         val decision = locateNowDecision(
             isPaired = settings.isPairedSync(),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),

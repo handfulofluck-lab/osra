@@ -57,7 +57,9 @@ function parsedCapabilities(raw: unknown): Capabilities | null {
 export function requiredMissingGrants(raw: unknown): GrantKey[] | null {
   const capabilities = parsedCapabilities(raw);
   if (!capabilities || capabilities.client.app !== "child-android") return null;
-  return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] !== "granted");
+  const missing: GrantKey[] = requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] !== "granted");
+  // #1374: only a phone that says so is waiting; an older build does not know the key.
+  return capabilities.grants.child_notice === "missing" ? [...missing, "child_notice"] : missing;
 }
 
 export function reportedMissingAndroidGrants(raw: unknown): GrantKey[] {

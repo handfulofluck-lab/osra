@@ -55,6 +55,8 @@ class BedtimeEscapeInstrumentedTest {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        // #1374: every row here must hold on a phone whose child has not seen the notice yet.
+        com.familyshield.agent.setup.ChildNoticeStore.clear(app)
         BedtimeLockOverrideStore.clear(app)
         touchedTargetPackages.clear()
 

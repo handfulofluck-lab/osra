@@ -27,6 +27,7 @@ Rules for this table (from `#1451` and the 2 Dec dead ends):
 2. On each child phone, confirm the build number on the child's About screen matches the build record. About shows the version and the build number only.
 3. In the Parent, open the test child and confirm every monitored app is switched on. Each switch saves at once; there is no Save step.
 4. Pairing: scan the QR code shown by the Parent. The pairing screen has no field for typing a server address.
+5. After updating a child phone, open OSRA Kids once. Until the child's notice has been on screen, location and chat checks stay off (`#1374`).
 
 ## 2. Rows
 

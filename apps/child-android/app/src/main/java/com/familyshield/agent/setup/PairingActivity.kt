@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
 import com.familyshield.agent.ui.pairing.ChecklistCopy
 import com.familyshield.agent.ui.pairing.ChecklistRowUi
 import com.familyshield.agent.ui.pairing.FamilyAgreementCopy
@@ -931,6 +932,22 @@ class PairingActivity : ComponentActivity() {
     }
 
     // ---- states ----
+
+    private fun openChildNotice() {
+        startActivity(ChildNoticeActivity.intent(this, teen = rules.cachedRules()?.teenNotice == true))
+    }
+
+    /**
+     * #1374: shows the notice before Child home until this version has been displayed. Once per process: a child who
+     * closes it before the last page is not sent straight back to it. Waits for the screen to be in front, so it
+     * never opens over another app.
+     */
+    private suspend fun offerChildNotice() = withResumed {
+        if (!childNoticeOffered && ChildNoticeStore.isDue(this, teen = rules.cachedRules()?.teenNotice == true)) {
+            childNoticeOffered = true
+            openChildNotice()
+        }
+    }
 
     private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
         title = getString(R.string.c05_checks_title),
@@ -2042,6 +2059,8 @@ class PairingActivity : ComponentActivity() {
         forceLegacyStatusView = false
         legacyStatusVisible = forceLegacy || !com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled
         lifecycleScope.launch {
+            // #1374: before Child home, so on a new pairing the notice is the last step of the setup.
+            offerChildNotice()
             val childId = settings.childId() ?: "-"
             val deviceId = settings.deviceId() ?: "-"
             val server = settings.baseUrl() ?: "-"
@@ -2122,6 +2141,7 @@ class PairingActivity : ComponentActivity() {
                         onInstallUpdate = {
                             ChildUpdateSchedule.launchReadyUpdate(this@PairingActivity)
                         },
+                        onOpenChildNotice = ::openChildNotice,
                         requestSendState = childHomeSendState.value,
                     )
                     if (callParentChoices.isNotEmpty()) {
@@ -2847,6 +2867,8 @@ class PairingActivity : ComponentActivity() {
             latestDecision = decisionsUi.firstOrNull(),
             whatAdultsSeeTitle = getString(R.string.c01_what_adults_see, adultsSpeaking),
             whatAdultsSeeSubtitle = getString(R.string.c01_rules_and_shared),
+            childNoticeTitle = getString(R.string.child_notice_title),
+            childNoticeSubtitle = getString(R.string.child_notice_subtitle),
             myActivityTitle = getString(R.string.c01_my_activity),
             myActivitySubtitle = getString(R.string.c01_same_numbers, adultsSpeaking),
             openLabel = getString(R.string.c01_open),
@@ -3114,6 +3136,10 @@ class PairingActivity : ComponentActivity() {
     )
 
     companion object {
+        /** #1374: the child notice opens by itself at most once per process. */
+        @Volatile
+        private var childNoticeOffered = false
+
         private const val SCREEN_TIME_LOG_TAG = "OsraScreenTime"
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"

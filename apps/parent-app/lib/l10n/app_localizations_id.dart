@@ -3712,6 +3712,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get grantInstallUpdates => 'Izinkan OSRA Kids memasang pembaruannya';
 
   @override
+  String get grantChildNotice => 'Buka OSRA Kids sekali di ponsel anak Anda';
+
+  @override
   String get phoneSetupUpdateStale =>
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
 

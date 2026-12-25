@@ -50,6 +50,9 @@ object CapabilitiesPolicy {
     /** Issue #1236: separate Xiaomi background pop-up grant key so parent-confirmed unread states stay visible. */
     const val GRANT_MIUI_POPUP = "miui_popup"
 
+    /** #1374: sent as `missing` while location and Chat Check wait for the child's notice, and left out otherwise. */
+    const val GRANT_CHILD_NOTICE = "child_notice"
+
     const val READY = "ready"
     const val DEGRADED = "degraded"
     const val UNAVAILABLE = "unavailable"
@@ -91,6 +94,8 @@ object CapabilitiesPolicy {
             com.familyshield.agent.vpn.DnsFilterPolicy.EnforcementState.NOT_APPLICABLE,
         /** Issue #1236: optional `grants.miui_popup` wire state (`granted` / `missing` / `confirmed_unverified` / `not_applicable`). */
         val miuiPopupState: String? = null,
+        /** #1374: the child's notice has not been displayed yet, so location and Chat Check wait. */
+        val childNoticeWaiting: Boolean = false,
     )
 
     /**
@@ -147,6 +152,7 @@ object CapabilitiesPolicy {
             )
         }
         facts.miuiPopupState?.let { put(GRANT_MIUI_POPUP, it) }
+        if (facts.childNoticeWaiting) put(GRANT_CHILD_NOTICE, MISSING)
         if (facts.fullBuild) facts.installUpdates?.let {
             put("install_updates", if (it) GRANTED else MISSING)
         }
@@ -186,7 +192,7 @@ object CapabilitiesPolicy {
         // Foreground-only location is a weaker path the agent still serves, so it is degraded rather than
         // unavailable: a `locate_now` works while the app is in the foreground.
         out["location"] = when {
-            grantedState(facts, "location") != GRANTED -> UNAVAILABLE
+            grantedState(facts, "location") != GRANTED || facts.childNoticeWaiting -> UNAVAILABLE
             facts.backgroundLocation -> READY
             else -> DEGRADED
         }
@@ -195,7 +201,7 @@ object CapabilitiesPolicy {
             if (grantedState(facts, "device_admin") == GRANTED && facts.accessibilityRunning) READY else UNAVAILABLE
         if (facts.fullBuild) {
             out["notification_scan"] =
-                if (grantedState(facts, "notification_listener") == GRANTED) READY else UNAVAILABLE
+                if (grantedState(facts, "notification_listener") == GRANTED && !facts.childNoticeWaiting) READY else UNAVAILABLE
             out["call_sms_log"] = if (facts.callSmsGranted) READY else UNAVAILABLE
         }
         return out

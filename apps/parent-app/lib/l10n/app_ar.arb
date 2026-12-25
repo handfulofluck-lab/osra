@@ -1240,6 +1240,7 @@
   "grantBattery": "البطارية: بدون قيود",
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
+  "grantChildNotice": "افتح تطبيق أسرة للأطفال مرة واحدة على هاتف طفلك",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
   "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",

@@ -3889,6 +3889,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get grantInstallUpdates => 'السماح لتطبيق أسرة بتثبيت تحديثاته';
 
   @override
+  String get grantChildNotice =>
+      'افتح تطبيق أسرة للأطفال مرة واحدة على هاتف طفلك';
+
+  @override
   String get phoneSetupUpdateStale =>
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 

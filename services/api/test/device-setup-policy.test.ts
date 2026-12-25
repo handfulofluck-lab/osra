@@ -56,6 +56,11 @@ describe("server-owned setup policy (#1127)", () => {
     expect(requiredMissingGrants(android(withoutWebFilter))).toEqual(["web_filter"]);
   });
 
+  it("#1374: a phone that says its child has not seen the notice is not ready, and an older build is not held", () => {
+    expect(requiredMissingGrants(android({ ...FULL_REQUIRED, child_notice: "missing" }))).toEqual(["child_notice"]);
+    expect(requiredMissingGrants(android({ ...FULL_REQUIRED }))).toEqual([]);
+  });
+
   it("osra-security#82: Full waits for notification access, Play keeps its seven", () => {
     expect(requiredMissingGrants(android({ ...ALL_REQUIRED, notification_listener: "missing" }))).toEqual(["notification_listener"]);
     expect(requiredMissingGrants(android(ALL_REQUIRED))).toEqual(["notification_listener"]);

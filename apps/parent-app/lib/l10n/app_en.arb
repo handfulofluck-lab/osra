@@ -2082,6 +2082,7 @@
   "grantBattery": "Battery: unrestricted",
   "grantUsbDebugging": "USB debugging off",
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
+  "grantChildNotice": "Open OSRA Kids once on your child's phone",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
   "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",

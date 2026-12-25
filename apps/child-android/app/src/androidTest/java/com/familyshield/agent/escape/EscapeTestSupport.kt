@@ -154,6 +154,8 @@ internal object EscapeTestSupport {
         val app = targetContext.applicationContext
         val store = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java).parentPinStore()
         store.set(code)
+        // #1374: these tests start on Child home, as on a phone whose child has seen the notice.
+        com.familyshield.agent.setup.ChildNoticeStore.recordDisplayed(app, teenPage = false)
         TamperState.grantGrace(app, 0L)
     }
 
@@ -387,6 +389,7 @@ internal class LocalRulesServer : Closeable {
     var silent: Boolean = false
 
     val alertPostCount: AtomicInteger = AtomicInteger(0)
+    val alertBodies: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
 
     /** The body of every pairing request. The parent's Allow follows at once. */
     val pairingBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -430,6 +433,7 @@ internal class LocalRulesServer : Closeable {
                     if (claim) pairingBodies.add(posted)
                     if (requestLine.contains("/v1/alerts")) {
                         alertPostCount.incrementAndGet()
+                        alertBodies += posted
                     }
                     if (silent) return@use
                     val isRead = requestLine.startsWith("GET") &&

@@ -43,6 +43,8 @@ class LockEscapeInstrumentedTest {
         EscapeTestSupport.ensureAccessibilityMonitorBound(instrumentation, targetContext)
         runCatching { EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse") }
         EscapeTestSupport.clearLockAndDismiss(targetContext)
+        // #1374: every row here must hold on a phone whose child has not seen the notice yet.
+        com.familyshield.agent.setup.ChildNoticeStore.clear(app)
         touchedTargetPackages.clear()
     }
 

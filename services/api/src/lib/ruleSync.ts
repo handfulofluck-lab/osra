@@ -2,7 +2,7 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
-import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
+import { chatCheckAvailability, closeChatCheckSwitches, needsTeenNotice } from "./marketGate.js";
 import { loadConsentPeriod } from "./consentPeriod.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
@@ -188,6 +188,7 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
+    ...(child && await needsTeenNotice(childId) ? { teenNotice: true } : {}),
     // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
     ...familyPreviewState(child?.family),
     ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),

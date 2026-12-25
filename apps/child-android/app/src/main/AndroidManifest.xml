@@ -199,6 +199,10 @@
         <activity android:name=".setup.DisclosureActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"/>
+        <!-- #1374: the child and teen notice, opened from Child home. -->
+        <activity android:name=".setup.ChildNoticeActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <!-- C-03 Ask a parent (#1179): internal child time-request screen, no duplicate native title bar. -->
         <activity android:name=".ui.request.AskParentActivity"
             android:exported="false"

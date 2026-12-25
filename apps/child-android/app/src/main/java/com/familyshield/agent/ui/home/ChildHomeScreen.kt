@@ -92,6 +92,9 @@ data class ChildHomeCopy(
     val latestDecision: ChildDecisionItemUi?,
     val whatAdultsSeeTitle: String,
     val whatAdultsSeeSubtitle: String,
+    /** #1374: reopens the child notice at any time (legal pack, Schedule 4.3). */
+    val childNoticeTitle: String,
+    val childNoticeSubtitle: String,
     val myActivityTitle: String,
     val myActivitySubtitle: String,
     val openLabel: String,
@@ -153,6 +156,7 @@ fun ChildHomeScreen(
     onOpenDeviceSetup: () -> Unit,
     onFinishSetup: () -> Unit = onOpenDeviceSetup,
     onInstallUpdate: () -> Unit = {},
+    onOpenChildNotice: () -> Unit = {},
     requestSendState: TimeRequestSendState = TimeRequestSendState.IDLE,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -211,6 +215,7 @@ fun ChildHomeScreen(
                             onOpenParentSettings = onOpenDeviceSetup,
                             onFinishSetup = onFinishSetup,
                             onInstallUpdate = onInstallUpdate,
+                            onOpenChildNotice = onOpenChildNotice,
                         )
                         ChildHomeTab.REQUESTS -> RequestsTabContent(
                             copy = copy,
@@ -397,6 +402,7 @@ private fun TodayTabContent(
     onOpenParentSettings: () -> Unit = {},
     onFinishSetup: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
+    onOpenChildNotice: () -> Unit,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
@@ -727,6 +733,17 @@ private fun TodayTabContent(
                 subtitle = copy.whatAdultsSeeSubtitle,
                 actionLabel = copy.openLabel,
                 onClick = onOpenTransparency,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = spaces.lg),
+                color = palette.line,
+                thickness = 1.dp,
+            )
+            NavigationListRow(
+                title = copy.childNoticeTitle,
+                subtitle = copy.childNoticeSubtitle,
+                actionLabel = copy.openLabel,
+                onClick = onOpenChildNotice,
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = spaces.lg),
