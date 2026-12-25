@@ -1908,7 +1908,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki telefonsa izin verin.';
+    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki cihazsa izin verin.';
   }
 
   @override
@@ -3392,7 +3392,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleSos => 'SOS düğmesine basıldı';
 
   @override
-  String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
+  String get alertTitleBlockedSite => 'Engellenen site';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3413,11 +3413,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -4430,20 +4425,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Çocuğun telefonu bekleniyor…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Bu cihazı onaylıyor musunuz?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model bağlanmak istiyor. Eşleştirmek için onaylayın.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Onayla ve bağla';
-
-  @override
-  String get pairP05Decline => 'Reddet';
 
   @override
   String get pairP05Connected => 'Telefon bağlandı.';
@@ -5760,7 +5741,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+      'Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Bu cihaz $site sitesine bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6777,16 +6763,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi';
+      'Bir yardım veya kriz hizmetine bağlantı';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+    return 'Bu cihaz $service hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
+      'Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
 
   @override
   String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
@@ -6855,4 +6841,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get signOutFailed =>
       'Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get quotedMaskDate => '[tarih]';
+
+  @override
+  String get quotedMaskNumber => '[numara]';
+
+  @override
+  String get quotedMaskPhone => '[telefon numarası]';
+
+  @override
+  String get quotedMaskEmail => '[e-posta adresi]';
 }

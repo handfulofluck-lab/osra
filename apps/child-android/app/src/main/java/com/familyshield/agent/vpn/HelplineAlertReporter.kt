@@ -126,8 +126,10 @@ class HelplineAlertReporter @Inject constructor(
                         deviceId = settings.deviceId(),
                         severity = "warning",
                         category = "helpline_visit",
-                        title = "Help or crisis service visited",
-                        body = "A help or crisis service was visited. This service always stays open.",
+                        title = "Connection to a help or crisis service",
+                        // Not "visited": this is a name lookup, before any page opens.
+                        body = "This device tried to connect to a help or crisis service. This can happen in " +
+                            "the background, even if nobody opened the page. This service always stays open.",
                         metadata = mapOf("serviceId" to normalized),
                         dedupeKey = key,
                     ),
