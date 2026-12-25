@@ -2637,7 +2637,7 @@ abstract class AppLocalizations {
   /// No description provided for @schoolHoursIphoneOn.
   ///
   /// In en, this message translates to:
-  /// **'During school hours, all apps and websites are blocked on the iPhone.'**
+  /// **'During school hours, all apps and websites are blocked on the iPhone, except Phone and OSRA Kids.'**
   String get schoolHoursIphoneOn;
 
   /// No description provided for @schoolHoursIphoneOff.
@@ -2649,7 +2649,7 @@ abstract class AppLocalizations {
   /// No description provided for @routineIphoneOn.
   ///
   /// In en, this message translates to:
-  /// **'During this routine, all apps and websites are blocked on the iPhone.'**
+  /// **'During this routine, all apps and websites are blocked on the iPhone, except Phone and OSRA Kids.'**
   String get routineIphoneOn;
 
   /// No description provided for @routineIphoneOff.

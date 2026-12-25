@@ -1511,14 +1511,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get schoolHoursIphoneOn =>
-      'Selama jam sekolah, semua aplikasi dan situs web diblokir di iPhone.';
+      'Selama jam sekolah, semua aplikasi dan situs web diblokir di iPhone, kecuali Telepon dan OSRA Kids.';
 
   @override
   String get schoolHoursIphoneOff => 'Jam sekolah tidak memblokir iPhone.';
 
   @override
   String get routineIphoneOn =>
-      'Selama rutinitas ini, semua aplikasi dan situs web diblokir di iPhone.';
+      'Selama rutinitas ini, semua aplikasi dan situs web diblokir di iPhone, kecuali Telepon dan OSRA Kids.';
 
   @override
   String get routineIphoneOff => 'Rutinitas ini tidak memblokir iPhone.';

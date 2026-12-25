@@ -1524,7 +1524,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get schoolHoursIphoneOn =>
-      'Pendant les heures d’école, toutes les applications et tous les sites web sont bloqués sur l’iPhone.';
+      'Pendant les heures d’école, toutes les applications et tous les sites web sont bloqués sur l’iPhone, sauf Téléphone et OSRA Kids.';
 
   @override
   String get schoolHoursIphoneOff =>
@@ -1532,7 +1532,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get routineIphoneOn =>
-      'Pendant cette routine, toutes les applications et tous les sites web sont bloqués sur l’iPhone.';
+      'Pendant cette routine, toutes les applications et tous les sites web sont bloqués sur l’iPhone, sauf Téléphone et OSRA Kids.';
 
   @override
   String get routineIphoneOff => 'Cette routine ne bloque pas l’iPhone.';

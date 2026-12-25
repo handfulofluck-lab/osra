@@ -1513,14 +1513,14 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get schoolHoursIphoneOn =>
-      'Semasa waktu sekolah, semua apl dan laman web disekat pada iPhone.';
+      'Semasa waktu sekolah, semua apl dan laman web disekat pada iPhone, kecuali Telefon dan OSRA Kids.';
 
   @override
   String get schoolHoursIphoneOff => 'Waktu sekolah tidak menyekat iPhone.';
 
   @override
   String get routineIphoneOn =>
-      'Semasa rutin ini, semua apl dan laman web disekat pada iPhone.';
+      'Semasa rutin ini, semua apl dan laman web disekat pada iPhone, kecuali Telefon dan OSRA Kids.';
 
   @override
   String get routineIphoneOff => 'Rutin ini tidak menyekat iPhone.';

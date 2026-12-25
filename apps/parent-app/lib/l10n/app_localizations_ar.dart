@@ -1553,14 +1553,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get schoolHoursIphoneOn =>
-      'خلال الساعات المدرسية، تُحجب جميع التطبيقات والمواقع على الآيفون.';
+      'خلال الساعات المدرسية، تُحجب جميع التطبيقات والمواقع على الآيفون، باستثناء تطبيق الهاتف وOSRA Kids.';
 
   @override
   String get schoolHoursIphoneOff => 'الساعات المدرسية لا تحجب الآيفون.';
 
   @override
   String get routineIphoneOn =>
-      'أثناء هذا الروتين، تُحجب جميع التطبيقات والمواقع على الآيفون.';
+      'أثناء هذا الروتين، تُحجب جميع التطبيقات والمواقع على الآيفون، باستثناء تطبيق الهاتف وOSRA Kids.';
 
   @override
   String get routineIphoneOff => 'هذا الروتين لا يحجب الآيفون.';
