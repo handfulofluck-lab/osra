@@ -308,6 +308,8 @@ export async function locationRoutes(app: FastifyInstance) {
       stored = await prisma.$transaction(async (tx) => {
         // All location writes use this device lock. Read historical fixes after acquiring it so a
         // simultaneous upload sees the committed row, without changing old duplicate history.
+        // One row per fix time is this lock's rule, not the database's, so a new writer has to take it too.
+        // The first row for a fix time stays, also when a later copy brings other coordinates.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`location-upload:${effectiveDeviceId}`}))`;
         const existing = lookupTimes.length === 0 ? [] : await tx.locationPing.findMany({
           where: { childId: effectiveChildId, deviceId: effectiveDeviceId, timestamp: { in: lookupTimes } },
