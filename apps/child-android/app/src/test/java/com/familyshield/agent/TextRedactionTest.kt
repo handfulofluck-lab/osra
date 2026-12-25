@@ -79,8 +79,8 @@ class TextRedactionTest {
 
     @Test
     fun `preview - near means from a month back to two years ahead`() {
-        assertPreview("2026-11-25 2026-12-25 2028-12-25", "2026-11-25 2026-12-25 2028-12-25")
-        assertPreview("[date] [date]", "2026-11-24 2028-12-26")
+        assertPreview("2026-11-25, 2026-12-25, 2028-12-25", "2026-11-25, 2026-12-25, 2028-12-25")
+        assertPreview("[date], [date]", "2026-11-24, 2028-12-26")
     }
 
     @Test
