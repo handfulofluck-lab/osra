@@ -6763,16 +6763,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi';
+      'Bir yardım veya kriz hizmetine bağlantı';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+    return 'Bu cihaz $service hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
+      'Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
 
   @override
   String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
