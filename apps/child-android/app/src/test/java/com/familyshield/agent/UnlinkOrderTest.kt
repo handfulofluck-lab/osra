@@ -177,8 +177,23 @@ class UnlinkOrderTest {
             markPending = { record += "pending=true" },
             clearPending = { record += "pending=false" },
             isAdminActive = { true },
+            adminWaitMs = 300L,
         )
         assertFalse("removeAdmin did not take, so this is unfinished work", done)
         assertFalse(record.contains("pending=false"))
+    }
+
+    @Test
+    fun `U10 Android switches the admin off a moment later, and the removal still finishes`() = runBlocking {
+        val record = mutableListOf<String>()
+        var answers = 0
+        val done = runUnlinkSteps(
+            steps = steps(record),
+            markPending = { record += "pending=true" },
+            clearPending = { record += "pending=false" },
+            isAdminActive = { ++answers < 4 },
+        )
+        assertTrue(done)
+        assertEquals("pending=false", record.last())
     }
 }

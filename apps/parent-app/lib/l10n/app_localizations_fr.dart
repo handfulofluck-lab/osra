@@ -1932,7 +1932,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.';
+    return '$device demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.';
   }
 
   @override
@@ -3430,7 +3430,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleSos => 'Alerte SOS déclenchée';
 
   @override
-  String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
+  String get alertTitleBlockedSite => 'Site bloqué';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3452,11 +3452,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Impossible de bloquer ce site. Réessayez.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site : $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -4478,20 +4473,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'En attente du téléphone de l’enfant…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Confirmer cet appareil ?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model veut se connecter. Confirmez pour le lier.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirmer et lier';
-
-  @override
-  String get pairP05Decline => 'Refuser';
 
   @override
   String get pairP05Connected => 'Téléphone connecté.';
@@ -5823,7 +5804,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Votre enfant a essayé d’ouvrir un site bloqué.';
+      'Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Cet appareil a essayé de se connecter à $site, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -5866,8 +5852,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'Un nouvel appareil $newModel associé a remplacé l’enregistrement précédent de $replacedModel et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.';
   }
 
   @override
@@ -6080,6 +6066,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playProtectAnimDone => 'Mis à jour';
 
   @override
+  String get alertTitleUnlockedByParentPin =>
+      'Déverrouillé avec le code parental';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device a été déverrouillé avec le code parental. Si aucun parent ne l’a fait, changez le code.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
 
   @override
@@ -6275,6 +6270,48 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».';
+
+  @override
+  String get alertTitlePermissionMissing => 'Une autorisation est manquante';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA a besoin de ceci sur le téléphone de $childName : $steps. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'Le téléphone a bloqué un écran d’OSRA';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Le téléphone de votre enfant a empêché un écran d’OSRA de s’ouvrir ; OSRA a donc couvert l’écran d’une autre façon. Sur ce téléphone, ouvrez les paramètres d’OSRA Kids et autorisez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan ».';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Un appareil a été reconnecté';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur. Si un verrouillage ou une limite est actif et que cela continue, OSRA verrouillera l’ordinateur pour qu’il reste protégé.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA a verrouillé l’ordinateur';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Un verrouillage ou une limite n’a pas pu être enregistré sur l’ordinateur';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Ce verrouillage ou cette limite s’applique toujours, et OSRA continue d’essayer de l’enregistrer.';
 
   @override
   String get changePasswordMenu => 'Modifier le mot de passe';
@@ -6855,16 +6892,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
 
   @override
-  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+  String get alertTitleHelplineVisit =>
+      'Connexion à un service d’aide ou d’urgence';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Consultation de $service. Ce service reste toujours accessible.';
+    return 'Cet appareil a essayé de se connecter à $service. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+      'Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
@@ -6926,4 +6964,38 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[numéro]';
+
+  @override
+  String get quotedMaskPhone => '[numéro de téléphone]';
+
+  @override
+  String get quotedMaskEmail => '[adresse e-mail]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Ouvert jusqu’à $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Ouvert jusqu’à ce qu’un parent le reverrouille';
+
+  @override
+  String get pinOpenedWithPin => 'Ouvert avec le code PIN parental';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Verrouillé de nouveau à $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Devrait être verrouillé de nouveau depuis $time. Pas encore confirmé.';
+  }
 }
