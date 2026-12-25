@@ -13,12 +13,14 @@ package com.familyshield.agent.setup
  *
  * Pure, so the four cases are JVM rows rather than a device run.
  *
- * #1707 (lead's ruling after Ahmed's Redmi R3, as amended on PR #1723): a confirmed "not held" on a paired
- * phone whose setup is complete tells the child phone and the parent once per episode, with one exception. A
- * phone whose PowerKeeper step is parent-confirmed on record, and where Android never reported the exemption on
- * this install, is held by attestation: that is what a valid MIUI grant looks like, so it stays quiet and is
- * logged once as `attested`. An attested phone where Android *did* report the exemption and no longer does is a
- * real drop and is told like any other.
+ * #1707: a confirmed "not held" on a paired phone whose setup is complete tells the child phone and the parent
+ * once per episode, with one exception: a phone whose PowerKeeper step is parent-confirmed on record is held by
+ * attestation, stays quiet and is logged once as `attested`.
+ *
+ * #1636 (Redmi log, 24 and 25 Dec 2026): that holds also when Android reported the exemption before. PowerKeeper
+ * puts OSRA on Android's list about a second after OSRA's web filter disconnects and takes it off about a second
+ * after the filter connects, while the parent's "No restrictions" stays set. So on such a phone a "no" follows the
+ * filter, not the parent's choice, and is not a loss.
  */
 enum class BatteryExemptionVerdict {
     /** Android reports the exemption now. Nothing to say; the observation is recorded. */
@@ -45,9 +47,9 @@ enum class BatteryExemptionVerdict {
     MISSING,
 
     /**
-     * #1707 (case A, kept): Android reports none now, this install never observed one, and the parent-confirmed
-     * PowerKeeper step is on record. On MIUI that is the definition of a completed battery step, so the phone is
-     * held by attestation: logged once, nobody is told.
+     * Android reports none now and the parent-confirmed PowerKeeper step is on record. On MIUI that is what a
+     * completed battery step looks like while the web filter runs, whether or not Android reported the exemption
+     * before, so the phone is held by attestation: logged once, nobody is told.
      */
     ATTESTED,
 }
@@ -99,9 +101,9 @@ object BatteryExemptionWatch {
             BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
         alreadyLogged -> BatteryExemptionVerdict.ALREADY_LOGGED
-        observedExemptBefore -> BatteryExemptionVerdict.DROPPED
-        // Case A: never observed, and the parent-confirmed PowerKeeper step is on record. Held by attestation.
+        // Before the drop: on an attested phone Android's list follows the web filter (#1636).
         powerKeeperAttested -> BatteryExemptionVerdict.ATTESTED
+        observedExemptBefore -> BatteryExemptionVerdict.DROPPED
         // #1707: never observed, no attestation, not held now. Reported once, like a drop.
         else -> BatteryExemptionVerdict.MISSING
     }
@@ -135,8 +137,7 @@ object BatteryExemptionWatch {
      *
      * #1707 (lead's ruling, as amended on PR #1723): a confirmed "not held" is reported, including on a phone
      * that updated from a build with no baseline. The one quiet "not held" is a phone held by attestation: the
-     * parent-confirmed PowerKeeper step is on record and Android never reported the exemption on this install.
-     * The same attested phone *after* Android has reported it once is a real drop and is told.
+     * parent-confirmed PowerKeeper step is on record (#1636: also after Android reported the exemption once).
      *
      * - any unreadable input: [BatteryNoticeAction.NONE]; an unknown state neither shows nor withdraws: the
      *   `PowerManager` read threw or the service is missing, or the stored shown flag, the pairing state, the
@@ -146,7 +147,8 @@ object BatteryExemptionWatch {
      * - setup not complete yet: `NONE` and nothing is recorded. The battery step is still in front of the
      *   parent, and the first read after setup completes reports it if it is still not held.
      * - already shown for this episode: `NONE`, so boot, update and health sample together show one notice.
-     * - held by attestation (attested, never observed exempt): `NONE` and nothing is recorded.
+     * - held by attestation: `NONE`, or [BatteryNoticeAction.WITHDRAW] when a notice is still up, so a warning an
+     *   earlier build gave by mistake goes away.
      */
     fun noticeAction(
         observedExemptBefore: Boolean?,
@@ -160,8 +162,8 @@ object BatteryExemptionWatch {
             setupComplete == null || powerKeeperAttested == null ->
             BatteryNoticeAction.NONE
         androidExemptNow -> BatteryNoticeAction.WITHDRAW
+        powerKeeperAttested -> if (noticeShown) BatteryNoticeAction.WITHDRAW else BatteryNoticeAction.NONE
         !paired || !setupComplete || noticeShown -> BatteryNoticeAction.NONE
-        powerKeeperAttested && !observedExemptBefore -> BatteryNoticeAction.NONE
         else -> BatteryNoticeAction.SHOW
     }
 
@@ -181,8 +183,7 @@ object BatteryExemptionWatch {
         powerKeeperAttested: Boolean?,
     ): Boolean = observedExemptBefore != null && powerKeeperAttested != null &&
         androidExemptNow == false && paired == true && setupComplete == true &&
-        episode.noticeShown && !episode.alertDelivered &&
-        !(powerKeeperAttested && !observedExemptBefore)
+        episode.noticeShown && !episode.alertDelivered && !powerKeeperAttested
 
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =

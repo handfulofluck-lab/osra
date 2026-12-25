@@ -417,16 +417,24 @@ object MiuiAutostartPolicy {
         runCatching { Log.i(TAG, "battery_step parent_confirmed kind=$recorded") }
     }
 
-    fun clearParentConfirmation(context: Context) {
-        lastLoggedEvaluation = null
+    /**
+     * #1636: Android reporting the exemption after the parent opened Xiaomi's battery page is the same answer as
+     * the parent's confirmation, and it has to be kept: PowerKeeper takes OSRA off Android's list again as soon as
+     * the web filter connects, so without this the finished step would fall open and look like a loss.
+     */
+    fun observedGrantCountsAsConfirmation(
+        manufacturer: String?,
+        ignoringBatteryOptimizations: Boolean,
+        batterySaverOpened: Boolean,
+        batterySaverConfirmed: Boolean,
+    ): Boolean = isXiaomiFamily(manufacturer) && ignoringBatteryOptimizations && batterySaverOpened && !batterySaverConfirmed
+
+    private fun recordObservedGrant(context: Context, nowMs: Long = System.currentTimeMillis()) {
         prefs(context).edit()
-            .remove(KEY_PARENT_CONFIRMED)
-            .remove(KEY_AUTOSTART_ATTESTED_AT_MS)
-            .remove(KEY_BATTERY_SAVER_OPENED)
-            .remove(KEY_BATTERY_SAVER_OPENED_COMPONENT)
-            .remove(KEY_BATTERY_SAVER_CONFIRMED)
-            .remove(KEY_BATTERY_SAVER_ATTESTED_AT_MS)
+            .putBoolean(KEY_BATTERY_SAVER_CONFIRMED, true)
+            .putLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, nowMs)
             .apply()
+        runCatching { Log.i(TAG, "battery_step confirmed kind=battery_saver_observed") }
     }
 
     fun isGranted(context: Context): Boolean {
@@ -453,6 +461,16 @@ object MiuiAutostartPolicy {
         }
         val autostartConfirmed = isParentConfirmed(context)
         val batterySaverOpened = hasBatterySaverBeenOpened(context)
+        if (
+            observedGrantCountsAsConfirmation(
+                manufacturer = Build.MANUFACTURER,
+                ignoringBatteryOptimizations = ignoringBatteryOptimizations,
+                batterySaverOpened = batterySaverOpened,
+                batterySaverConfirmed = isBatterySaverConfirmed(context),
+            )
+        ) {
+            recordObservedGrant(context)
+        }
         val batterySaverConfirmed = isBatterySaverConfirmed(context)
         val evaluation = evaluateBatteryStep(
             manufacturer = Build.MANUFACTURER,

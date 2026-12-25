@@ -169,6 +169,56 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         assertTrue(pairingSrc.contains("confirmAsPrimary = promoteMiuiBatteryConfirm"))
     }
 
+    // --- #1636: Android's battery list follows OSRA's web filter on Xiaomi, not the parent's choice ---
+
+    @Test
+    fun `an exemption Android shows after the parent opened Xiaomi's page is kept as the confirmation (#1636)`() {
+        fun counts(maker: String = "Redmi", exempt: Boolean = true, opened: Boolean = true, confirmed: Boolean = false) =
+            MiuiAutostartPolicy.observedGrantCountsAsConfirmation(maker, exempt, opened, confirmed)
+        assertTrue(counts())
+        assertFalse("the page was never opened, so nobody chose anything", counts(opened = false))
+        assertFalse(counts(exempt = false))
+        assertFalse("the first confirmation keeps its time", counts(confirmed = true))
+        assertFalse("other makes keep Android's own answer", counts(maker = "samsung"))
+
+        // Why it is kept: the filter connects, Android's list says no, and the finished step stays finished.
+        val afterFilterConnects = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "Redmi",
+            ignoringBatteryOptimizations = false,
+            op10008Mode = MiuiAutostartPolicy.MODE_ALLOWED,
+            batterySaverOpened = true,
+            batterySaverConfirmed = true,
+        )
+        assertTrue(afterFilterConnects.isGranted)
+        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_POWERKEEPER, afterFilterConnects.grantSource)
+    }
+
+    @Test
+    fun `a new pairing keeps the parent's Xiaomi confirmation, because the setting belongs to the phone (#1636)`() {
+        val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        assertFalse(settings.contains("MiuiAutostartPolicy.clear"))
+        val policy = sourceFile("app/src/main/java/com/familyshield/agent/setup/MiuiAutostartPolicy.kt")
+        assertFalse("nothing removes the stored confirmation", policy.contains(".remove(KEY_"))
+        val kept = policy.substringAfter("fun evaluateForDevice(context: Context, ignoringBatteryOptimizations: Boolean)")
+        assertTrue(
+            "the observed grant is stored before the step is judged",
+            kept.indexOf("recordObservedGrant(context)") in 0 until kept.indexOf("evaluateBatteryStep("),
+        )
+    }
+
+    @Test
+    fun `a warning still waiting to be sent is dropped once the battery page is confirmed (#1636)`() {
+        val send = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
+            .substringAfter("private suspend fun doWorkInternal(): Result")
+            .substringBefore("private fun reenqueueWithSlowTlsBackoff")
+        val check = send.indexOf("if (type == TYPE_BATTERY_EXEMPTION_LOST &&")
+        val block = send.substring(check, send.indexOf("if (type == TYPE_ACCESSIBILITY_OFF)", check))
+        assertTrue(block.contains("MiuiAutostartPolicy.isBatterySaverConfirmed(applicationContext)"))
+        assertTrue("unreadable means the warning goes out", block.contains(".getOrDefault(false)"))
+        assertTrue(block.contains("return Result.success()"))
+        assertTrue("before anything is sent", check in 0 until send.indexOf("dispatcher.dispatch(postKey)"))
+    }
+
     // --- #1359: MIUI enabled-but-not-bound accessibility state & Autostart-first route ---
 
     @Test

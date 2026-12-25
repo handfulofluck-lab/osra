@@ -52,16 +52,18 @@ class BatteryDropNotice1636Test {
     }
 
     @Test
-    fun anAttestedPhoneIsStillToldWhenAndroidOnceExemptedItAndNoLongerDoes() {
-        // Ruling (b): a real drop, told once per episode, attested or not.
-        assertEquals(
-            BatteryNoticeAction.SHOW,
-            action(observed = true, exemptNow = false, shown = false, attested = true),
-        )
-        assertEquals(
-            BatteryNoticeAction.NONE,
-            action(observed = true, exemptNow = false, shown = true, attested = true),
-        )
+    fun anAttestedPhoneIsNotToldWhenAndroidTakesItOffItsListAgain() {
+        // #1636: Android's list follows the web filter there. A notice from an earlier build goes away.
+        for (observed in listOf(true, false)) {
+            assertEquals(
+                BatteryNoticeAction.NONE,
+                action(observed = observed, exemptNow = false, shown = false, attested = true),
+            )
+            assertEquals(
+                BatteryNoticeAction.WITHDRAW,
+                action(observed = observed, exemptNow = false, shown = true, attested = true),
+            )
+        }
     }
 
     @Test

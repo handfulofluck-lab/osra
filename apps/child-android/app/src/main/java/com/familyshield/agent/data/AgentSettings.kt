@@ -431,7 +431,8 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
         com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
-        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
+        // #1636: the parent's confirmation of Xiaomi's Autostart and battery pages stays. Those settings belong to
+        // the phone and survive a new pairing, so asking again would report a loss that never happened.
         com.familyshield.agent.update.ChildUpdateSchedule.onPairingCleared(context)
         // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
         // behind, eight tries from the previous PIN would refuse the new one during the old window and lock

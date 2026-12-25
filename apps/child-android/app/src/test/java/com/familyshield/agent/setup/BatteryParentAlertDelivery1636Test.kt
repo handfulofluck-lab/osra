@@ -116,14 +116,29 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
-    fun anAttestedFamilyThatLosesARealExemptionIsTold() {
+    fun anAttestedFamilyIsNotWarnedWhenAndroidsListFollowsTheWebFilter() {
+        // Redmi log: on the list about a second after the filter disconnects, off it a second after it connects.
         phone.attested = true
-        phone.exempt = true
-        sample()
-        phone.exempt = false
-        assertEquals(BatteryExemptionVerdict.DROPPED, sample())
-        assertEquals(1, phone.notices)
-        assertEquals(1, phone.parentAlerts.size)
+        repeat(5) {
+            phone.exempt = true
+            sample()
+            phone.exempt = false
+            repeat(3) { sample() }
+        }
+        assertEquals(true, phone.observed)
+        assertEquals(0, phone.notices)
+        assertEquals(emptyList<Long>(), phone.attempts)
+    }
+
+    @Test
+    fun aWarningAnEarlierBuildGaveAnAttestedFamilyIsWithdrawnAndItsAlertNoLongerSent() {
+        phone.attested = true
+        phone.observed = true
+        phone.logged = true
+        phone.stored = BatteryEpisode(true, 900L, false)
+        repeat(3) { sample() }
+        assertEquals(listOf("cancel"), phone.steps)
+        assertEquals(BatteryEpisode(), phone.stored)
     }
 
     @Test
@@ -346,8 +361,25 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
+    fun noAlertIsOwedToAnAttestedFamilyWhateverAndroidShowedBefore() {
+        for (observed in listOf(true, false)) for (attested in listOf(true, false)) {
+            assertEquals(
+                "observed=$observed attested=$attested",
+                !attested,
+                BatteryExemptionWatch.parentAlertOutstanding(
+                    observedExemptBefore = observed,
+                    androidExemptNow = false,
+                    episode = BatteryEpisode(true, 900L, false),
+                    paired = true,
+                    setupComplete = true,
+                    powerKeeperAttested = attested,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun aRealLossAnHourAfterAnUpdateStillWarnsOnce() {
-        phone.attested = true
         phone.exempt = true
         phone.updatedAt = now
         sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)
