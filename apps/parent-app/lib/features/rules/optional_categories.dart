@@ -25,6 +25,13 @@ List<String> phonesNotBlocking(String category, List<Device> devices) => [
           if (d.hasStoreEdition) d.effectiveName.trim(),
     ];
 
+/// True when no device of the child blocks [category], so a row must not call it blocked. An iPhone counts as
+/// not blocking: OSRA Kids there applies single sites, not categories. A device whose edition we don't know
+/// counts as blocking.
+bool blockedNowhere(String category, List<Device> devices) =>
+    phonesNotBlocking(category, devices).isNotEmpty &&
+    devices.every((d) => d.hasStoreEdition || d.platform == 'ios');
+
 /// One line per phone in [phones], under a category that is switched on.
 class NotBlockedOnNote extends StatelessWidget {
   final String category;

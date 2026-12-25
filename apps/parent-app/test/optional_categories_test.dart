@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
@@ -107,6 +109,68 @@ void main() {
         }
       });
     }
+  }
+
+  // UI/UX Bureau, #2254. Mutants: keeping the word fails the first two rows; dropping it whenever a phone is named
+  // fails the last two.
+  for (final (:child, :platform, :flavour, :green) in [
+    (child: 'one phone, store edition', platform: null, flavour: null, green: false),
+    (child: 'a store phone and an iPhone', platform: 'ios', flavour: null, green: false),
+    (child: 'a store phone and one with Full', platform: 'android', flavour: 'full', green: true),
+    (child: 'a store phone and one that never reported', platform: 'android', flavour: null, green: true),
+  ]) {
+    testWidgets('$child: the row ${green ? 'says' : "doesn't say"} "Blocked", and a tap switches it off',
+        (tester) async {
+      tester.view.physicalSize = const Size(420, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final semantics = tester.ensureSemantics();
+      final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
+      final devices = family['devices'] as List;
+      final alex = devices.firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map<String, dynamic>;
+      alex['clientFlavour'] = 'play';
+      family['devices'] = [
+        ...devices,
+        if (platform != null)
+          {
+            for (final e in alex.entries)
+              if (e.key != 'clientFlavour') e.key: e.value,
+            'id': 'dev-second',
+            'model': 'Second phone',
+            'platform': platform,
+            if (flavour != null) 'clientFlavour': flavour,
+          },
+      ];
+      final api = FakeApiClient(standardRoutes(familyMe: family, blockedCategories: ['pornography', 'lgbt']));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p12WebFilterEnabledProvider.overrideWithValue(true),
+        ],
+        child: localizedTestApp(
+          const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const ValueKey('p12-category-lgbt'));
+      expect(find.descendant(of: row, matching: find.text('Blocked')), green ? findsOneWidget : findsNothing);
+      expect(find.descendant(of: row, matching: find.text('Allowed')), findsNothing);
+      expect(find.descendant(of: row, matching: find.textContaining('Redmi 15C')), findsOneWidget);
+      if (!green) {
+        final node = tester.getSemantics(row);
+        expect(node.label, allOf(contains('LGBT'), contains('Not blocked on')));
+        expect(node.flagsCollection.isToggled, Tristate.isTrue);
+      }
+      semantics.dispose();
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = api.calls('PATCH', '/v1/rules/child-1').single.body['webFilter'] as Map;
+      expect(saved['blockedCategories'], ['pornography']);
+    });
   }
 
   test('the last request names the edition, the capability report is the fallback', () {

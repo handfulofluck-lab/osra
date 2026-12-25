@@ -362,22 +362,26 @@ class WebFilterP12Screen extends ConsumerWidget {
   /// One category as a tile that says its state in words, not a switch: the
   /// Bureau's row asks for "Blocked" / "Allowed" and no icon-only control.
   ///
-  /// [notOn] names the child's phones that can't block it, shown only while it is switched on.
+  /// While it is switched on, the child's phones that can't block it are named. When none of them can, the tile
+  /// isn't green and has no "Blocked" (UI/UX Bureau, #2254); a screen reader still hears that it is on.
   Widget _categoryTile(
     BuildContext context,
     AppLocalizations l10n,
     AppTokens tokens,
     String category,
-    List<String> notOn,
+    List<Device> devices,
   ) {
-    final blocked = webFilter.blockedCategories.contains(category);
+    final on = webFilter.blockedCategories.contains(category);
+    final notOn = on ? phonesNotBlocking(category, devices) : const <String>[];
+    final nowhere = on && blockedNowhere(category, devices);
+    final blocked = on && !nowhere;
     final color = blocked ? tokens.ok : tokens.onSurfaceVariant;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: ValueKey('p12-category-$category'),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: () => _setCategoryBlocked(category, !blocked),
+        onTap: () => _setCategoryBlocked(category, !on),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 120),
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
@@ -386,32 +390,37 @@ class WebFilterP12Screen extends ConsumerWidget {
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: blocked ? tokens.ok : tokens.border),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            // Centred, so a tile without a note looks as before.
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.webCategory(category),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
-                      softWrap: true,
+          child: Semantics(
+            toggled: nowhere ? true : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              // Centred, so a tile without a note looks as before.
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        l10n.webCategory(category),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
+                        softWrap: true,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Text(
-                    blocked ? l10n.blocked : l10n.allowed,
-                    key: ValueKey('p12-category-state-$category'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
-                  ),
-                ],
-              ),
-              if (blocked && notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
-            ],
+                    if (!nowhere) ...[
+                      const SizedBox(width: AppSpace.sm),
+                      Text(
+                        blocked ? l10n.blocked : l10n.allowed,
+                        key: ValueKey('p12-category-state-$category'),
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+                      ),
+                    ],
+                  ],
+                ),
+                if (notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
+              ],
+            ),
           ),
         ),
       ),
@@ -452,7 +461,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               spacing: AppSpace.sm,
               runSpacing: AppSpace.sm,
               children: [
-                for (final c in categories) _categoryTile(context, l10n, tokens, c, phonesNotBlocking(c, devices)),
+                for (final c in categories) _categoryTile(context, l10n, tokens, c, devices),
               ],
             ),
           ],
