@@ -3,6 +3,7 @@ package com.familyshield.agent.services
 import com.familyshield.agent.data.db.PendingPingDao
 import com.familyshield.agent.data.db.PendingPingEntity
 import com.familyshield.agent.location.FixPoint
+import com.familyshield.agent.location.LocationFreshnessPolicy
 import com.familyshield.agent.network.dto.LocationPingBatchDto
 import com.familyshield.agent.network.dto.LocationPingDto
 import com.familyshield.agent.services.PositionUploads.Outcome
@@ -334,6 +335,41 @@ class PositionUploadsTest {
         now += 300_000L
         add()
         assertEquals(first, uploads.bufferedSinceMs())
+    }
+
+    /**
+     * The Redmi on 25 Dec 2026: a still phone, and Android answers every request with the position it already gave. The
+     * loop of the service, one tick a minute, with the real rules. Mutants: take the same fix again in `add`, and the
+     * server gets it every 5 minutes; ignore the failed requests in `retryAfterMs`, and the phone asks every 5
+     * minutes all day; never ask, and the new position is not noticed.
+     */
+    @Test
+    fun `the same old position again and again goes up once, and the phone keeps asking until a new one comes`() {
+        val minute = 60_000L
+        val started = now
+        val old = started
+        val freshAt = started + 131 * minute
+        val askedAtMinute = mutableListOf<Long>()
+        var lastAsk: Long? = null
+        var failed = 0
+        fun answer() = if (now >= freshAt) add() else add(old)
+
+        assertTrue(answer().queued)
+        for (tick in 1L..132L) {
+            now = started + tick * minute
+            // The regular updates, every 5 minutes; Android stops giving them once the new position is there.
+            if (tick % 5 == 0L && now < freshAt) assertFalse(answer().queued)
+            if (IdleCadence.shouldFlushPings(false, false, uploads.bufferedSinceMs(), rows.rows.isNotEmpty(), uploads.lastUploadMs(), now)) flush()
+            if (LocationFreshnessPolicy.refreshDue(uploads.newestTakenMs(), started, lastAsk, failed, now)) {
+                lastAsk = now
+                askedAtMinute += tick
+                failed = if (answer().queued) 0 else failed + 1
+            }
+            if (tick == 130L) assertEquals("the old position went up once", listOf(1), sent.map { it.size })
+        }
+        assertEquals(listOf(6L, 11L, 21L, 41L, 71L, 101L, 131L), askedAtMinute)
+        assertEquals("the new one goes up at the next tick", listOf(1, 1), sent.map { it.size })
+        assertTrue(uploads.isOnServer(freshAt))
     }
 
     /** Mutant: queue every fix again, and one cached fix is sent ten times. */
