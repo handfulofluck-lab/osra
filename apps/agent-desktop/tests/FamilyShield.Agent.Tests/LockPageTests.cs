@@ -14,12 +14,41 @@ public sealed class LockPageTests
     [Theory]
     [InlineData("en")]
     [InlineData("ar")]
-    public void WithoutAnAnswerThePageSaysSoAndTakesASecondTry(string language)
+    public void WithoutAnAnswerThePageSaysSoAndTakesASecondTry(string language) => OnItsOwnThread(() => Try(language));
+
+    // Mutants: open the page during a wait; say nothing; keep the field full. Pictures as above.
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ar")]
+    public void AWaitSaysHowLongItIs(string language) => OnItsOwnThread(() =>
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var closed = 0;
+        using var page = new LockOverlay.OverlayForm(() => closed++, _ => Task.FromResult(new PinReply(PinAnswer.Wait, 15)),
+            AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!, showPinInput: true);
+        page.Show();
+        try
+        {
+            var box = Assert.Single(All(page).OfType<TextBox>());
+            box.Text = "4821";
+            Assert.Single(All(page).OfType<Button>()).PerformClick();
+            Assert.Equal(0, closed);
+            Assert.Equal("", box.Text);
+            Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.PinWait(15));
+            Picture(page, $"lock-page-wait-{language}");
+        }
+        finally
+        {
+            page.AllowCloseAndClose();
+        }
+    });
+
+    private static void OnItsOwnThread(Action test)
     {
         Exception? failed = null;
         var thread = new Thread(() =>
         {
-            try { Try(language); }
+            try { test(); }
             catch (Exception ex) { failed = ex; }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -91,7 +120,7 @@ public sealed class LockPageTests
             Assert.Contains(All(page).OfType<Label>(), label => label.Visible && label.Text == AgentStrings.ServiceNotAnswering());
             Assert.True(box.Visible && box.Enabled && button.Visible && button.Enabled);
             Assert.Equal("4821", box.Text);
-            Picture(page, language);
+            Picture(page, $"lock-page-no-answer-{language}");
 
             button.PerformClick();
             Assert.Equal(0, closed);
@@ -111,7 +140,7 @@ public sealed class LockPageTests
     private static IEnumerable<Control> All(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(child => All(child).Prepend(child));
 
-    private static void Picture(Form page, string language)
+    private static void Picture(Form page, string name)
     {
         if (Environment.GetEnvironmentVariable("OSRA_PICTURES") is not { Length: > 0 } folder) return;
         Directory.CreateDirectory(folder);
@@ -121,6 +150,6 @@ public sealed class LockPageTests
         // From the screen: DrawToBitmap turns the letters round on a right-to-left page.
         using var picture = new Bitmap(page.Width, page.Height);
         using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(page.Location, Point.Empty, page.Size);
-        picture.Save(Path.Combine(folder, $"lock-page-no-answer-{language}.png"));
+        picture.Save(Path.Combine(folder, name + ".png"));
     }
 }
