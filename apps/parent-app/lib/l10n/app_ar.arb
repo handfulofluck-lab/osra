@@ -517,6 +517,8 @@
   "monitoringSaved": "تم حفظ إعدادات المراقبة",
   "saveFailed": "تعذّر حفظ التغييرات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "saveFailedServer": "تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.",
+  "unsavedChildChange": "تعذّر حفظ التغيير الخاص بـ{child}.",
+  "unsavedChildChangeOpen": "فتح",
   "saveMonitoring": "حفظ إعدادات المراقبة",
   "concerns": "ما يثير القلق",
   "flagVoteQuestion": "هل هذه الرسالة مقلقة فعلًا؟",

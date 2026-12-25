@@ -500,6 +500,8 @@
   "monitoringSaved": "نگرانی محفوظ ہو گئی",
   "saveFailed": "تبدیلیاں محفوظ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "saveFailedServer": "آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔",
+  "unsavedChildChange": "{child} کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔",
+  "unsavedChildChangeOpen": "کھولیں",
   "saveMonitoring": "نگرانی محفوظ کریں",
   "concerns": "خدشات",
   "flagVoteQuestion": "کیا OSRA نے اسے نشان زد کر کے درست کیا؟",

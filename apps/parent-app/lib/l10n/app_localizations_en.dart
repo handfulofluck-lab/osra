@@ -1869,6 +1869,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t save your changes. Your changes are still here — try again.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Couldn\'t save your change for $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Open';
+
+  @override
   String get saveMonitoring => 'Save monitoring';
 
   @override

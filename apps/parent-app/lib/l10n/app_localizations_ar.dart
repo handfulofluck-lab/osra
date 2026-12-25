@@ -2019,6 +2019,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'تعذّر حفظ التغيير الخاص بـ$child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'فتح';
+
+  @override
   String get saveMonitoring => 'حفظ إعدادات المراقبة';
 
   @override

@@ -3120,6 +3120,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
 
+  /// Shown on another page after a save for {child} failed. {child} is the child's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save your change for {child}.'**
+  String unsavedChildChange(String child);
+
+  /// Button beside unsavedChildChange. Opens that child's page.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get unsavedChildChangeOpen;
+
   /// No description provided for @saveMonitoring.
   ///
   /// In en, this message translates to:

@@ -1903,6 +1903,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Impossible d’enregistrer votre modification pour $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Ouvrir';
+
+  @override
   String get saveMonitoring => 'Enregistrer le suivi';
 
   @override

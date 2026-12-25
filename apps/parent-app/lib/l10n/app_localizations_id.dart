@@ -1884,6 +1884,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat menyimpan perubahan Anda. Perubahan masih tersimpan di layar — coba lagi.';
 
   @override
+  String unsavedChildChange(String child) {
+    return 'Tidak dapat menyimpan perubahan Anda untuk $child.';
+  }
+
+  @override
+  String get unsavedChildChangeOpen => 'Buka';
+
+  @override
   String get saveMonitoring => 'Simpan pemantauan';
 
   @override
