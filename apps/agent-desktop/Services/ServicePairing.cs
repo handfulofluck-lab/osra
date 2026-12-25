@@ -15,6 +15,7 @@ public sealed class ServicePairing
     private readonly Claim _claim;
     private readonly SemaphoreSlim _onePairing = new(1, 1);
     private readonly object _file = new();
+    private volatile TrayMessage? _pairedState;
 
     /// <summary>Starts the paired part of the service.</summary>
     public Func<int, CancellationToken, Task> Paired { get; }
@@ -34,17 +35,45 @@ public sealed class ServicePairing
             parentPin: pin, onWaiting: onWaiting, ct: ct, account: account));
     }
 
-    public TrayMessage State()
+    /// <summary>
+    /// What a tray may know. While the file cannot be read, the last known pairing stays; null when there is none, and then
+    /// nobody may be told "not paired" or "no PIN".
+    /// </summary>
+    public TrayMessage? State()
     {
-        var config = Read();
-        return TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));
+        try
+        {
+            return Say(Read());
+        }
+        catch (PairingFileException ex)
+        {
+            _log.LogWarning("{Reason} The last known state stays", ex.Message);
+            return _pairedState;
+        }
+    }
+
+    private TrayMessage Say(AgentConfig? config)
+    {
+        var state = TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));
+        _pairedState = config is null ? null : state;
+        return state;
     }
 
     /// <summary>The only way to check a PIN on this computer, so every page shares one count.</summary>
     public PinReply CheckPin(string entered)
     {
+        string? stored;
+        try
+        {
+            stored = Read()?.ParentPin;
+        }
+        catch (PairingFileException ex)
+        {
+            _log.LogWarning("{Reason} So no PIN is checked", ex.Message);
+            return PinAnswer.CannotCheck;
+        }
         // Without a PIN there is nothing to try.
-        if (Read()?.ParentPin is not { } stored || !ParentPinPolicy.IsStoredHash(stored)) return PinAnswer.Wrong;
+        if (stored is null || !ParentPinPolicy.IsStoredHash(stored)) return PinAnswer.Wrong;
         return _tries.Check(() => ParentPinPolicy.Matches(stored, entered));
     }
 
@@ -62,6 +91,13 @@ public sealed class ServicePairing
             var config = await _claim(code, pin, new ReportedAccount(administrator), onWaiting, cancellationToken);
             if (config is null) return new PairingAnswer(PairingStatus.rejected);
             lock (_file) config.Save(_exeDir);
+            Say(config);
+        }
+        catch (PairingFileException ex)
+        {
+            // There may be a parent already.
+            _log.LogError(ex, "Pairing refused");
+            return new PairingAnswer(PairingStatus.failed);
         }
         catch (PairingRefusedException ex)
         {

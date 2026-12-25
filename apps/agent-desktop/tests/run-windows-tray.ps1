@@ -180,6 +180,18 @@ try {
         foreach ($open in @(Get-TypingWindows)) { Send-Entry $open 'Unlock' @($digits) }
         Start-Sleep 3
         @(Get-TypingWindows).Count -eq 0 })
+    # The lock is still on. For a moment another program holds the pairing file, and the service starts just then.
+    # Mutant: take a file that cannot be read for "not paired" or "no PIN".
+    Stop-Service 'OSRA Service'
+    $held = [IO.File]::Open($pairing, 'Open', 'Read', 'None')
+    try {
+        Start-Service 'OSRA Service'; Start-Sleep 8
+        Show-Look 'while the pairing file is held'
+        Assert-Ok 'while the pairing file cannot be read, nobody is asked to pair the computer' (@(Get-TypingWindows).Count -eq 0)
+    }
+    finally { $held.Dispose() }
+    Assert-Ok 'when it can be read again, the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    Show-Look 'after that'
     # The PIN pages share one count. The right PIN above has cleared it.
     Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })

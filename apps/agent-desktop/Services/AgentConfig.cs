@@ -5,6 +5,9 @@ using System.Text.Json.Serialization;
 
 namespace FamilyShield.Agent.Services;
 
+/// <summary>The pairing file is there, but what it says is not known. That is never the same as "not paired".</summary>
+public sealed class PairingFileException(string message, Exception? inner = null) : IOException(message, inner);
+
 /// <summary>
 /// Persistent agent identity (§14.3), stored as JSON beside the executable. The file is a source of
 /// identity claims, not trusted endpoint, rule or enforcement configuration. Only Debug permits
@@ -105,22 +108,29 @@ public sealed class AgentConfig
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
     /// filter configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
-    /// Returns null for a corrupt file or when no device token is available.
+    /// Null means one thing only: there is no pairing file, so this computer is not paired.
     /// </summary>
+    /// <exception cref="PairingFileException">The file is there, and what it says is not known.</exception>
     public static AgentConfig? Load(string exeDir, bool allowEnvironmentOverrides)
     {
         var path = Path.Combine(exeDir, FileName);
         AgentConfig? config = null;
-        if (File.Exists(path))
+        var hasFile = true;
+        try
         {
-            try
-            {
-                config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), LoadOptions);
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), LoadOptions);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            hasFile = false;
+        }
+        catch (JsonException ex)
+        {
+            throw new PairingFileException("The pairing file is damaged.", ex);
+        }
+        catch (Exception ex)
+        {
+            throw new PairingFileException("The pairing file cannot be read now.", ex);
         }
 
         config ??= new AgentConfig();
@@ -141,10 +151,7 @@ public sealed class AgentConfig
             }
         }
 
-        if (!allowEnvironmentOverrides)
-        {
-            return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
-        }
+        if (!allowEnvironmentOverrides) return PairedOrNull();
 
         ApplyEnvironmentTransportOverrides(config);
         config.DeviceJwt = Environment.GetEnvironmentVariable("DEVICE_JWT") ?? config.DeviceJwt;
@@ -164,7 +171,12 @@ public sealed class AgentConfig
             }
         }
 
-        return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
+        return PairedOrNull();
+
+        AgentConfig? PairedOrNull() =>
+            !string.IsNullOrWhiteSpace(config.DeviceJwt) ? config
+            : hasFile ? throw new PairingFileException("The pairing file holds no pairing.")
+            : null;
     }
 
     /// <summary>

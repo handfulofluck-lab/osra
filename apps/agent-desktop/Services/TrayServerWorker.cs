@@ -360,8 +360,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
             if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
             {
-                var state = paired.State();
-                lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
+                if (paired.State() is { } state)
+                    lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
             }
             Reply(answer);
         }
@@ -415,7 +415,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
-        private readonly Func<TrayMessage>? _greeting;
+        private readonly Func<TrayMessage?>? _greeting;
         private readonly Queue<TrayMessage> _responses = new();
         private readonly Queue<TrayMessage> _pending = new();
         private readonly object _gate = new();
@@ -430,7 +430,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage>? greeting = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage?>? greeting = null)
         {
             _greeting = greeting;
             _session = session;
@@ -477,10 +477,15 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
                 }
                 connection = await _server.AcceptAsync(linked.Token);
-                _restrictions.MarkConnected(_session.SessionId, _clock());
-                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set.
+                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set. While the service
+                // does not know it, the tray does not count as connected, so a lock comes as the lock screen of Windows.
                 if (_greeting is not null)
-                    await TrayProtocol.WriteAsync(connection.Stream, _greeting(), TrayDirection.ToTray, linked.Token);
+                {
+                    TrayMessage? greeting;
+                    while ((greeting = _greeting()) is null) await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+                    await TrayProtocol.WriteAsync(connection.Stream, greeting, TrayDirection.ToTray, linked.Token);
+                }
+                _restrictions.MarkConnected(_session.SessionId, _clock());
                 foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
                 var incoming = ReadIncoming(connection, linked.Token);

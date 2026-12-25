@@ -44,7 +44,16 @@ if (!allowEnvironmentOverrides)
     }
 }
 
-var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides)?.ForService();
+AgentConfig? config = null;
+try
+{
+    config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides)?.ForService();
+}
+catch (PairingFileException ex)
+{
+    // The coordinator tries again soon, and starts the protection when the file can be read.
+    Console.Error.WriteLine($"OSRA: {ex.Message}");
+}
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -53,6 +62,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 builder.Services.AddWindowsService(options => options.ServiceName = "OSRA Service");
 ServiceHostComposition.ConfigureServices(builder.Services, config);
 // Not paired: whatever an earlier pairing or a crash left behind goes away. Paired: the filter takes it over.
+// Not known: it goes away too, because the computer must not wait without internet; the filter comes back with the pairing.
 if (config is null) WebFilterCleanup.Run();
 await builder.Build().RunAsync();
 return 0;
