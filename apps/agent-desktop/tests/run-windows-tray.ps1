@@ -277,10 +277,12 @@ try {
     & $probe more $database 'ci-tray' 0 15
     if ($LASTEXITCODE -ne 0) { throw "The used time was not written ($LASTEXITCODE)" }
     Assert-Ok 'when the extra time is used too, the page comes back' (Wait-Until 90 { @(Get-TypingWindows).Count -ge 1 })
-    # A zone where it is another day now, for a program that starts now; the service keeps the one from its start.
+    # A zone where it is another day now, for the service and the program in the account, which both start again.
+    Stop-Service 'OSRA Service'
     tzutil.exe /s $(if ([DateTime]::UtcNow.Hour -lt 12) { 'Dateline Standard Time' } else { 'New Zealand Standard Time' })
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-    # Mutant: let the program in the account ask its own clock.
+    Start-Service 'OSRA Service'
+    # Mutants: let the service ask Windows for the zone at each start; let the program in the account ask its own clock.
     Assert-Ok "with another time zone ($(tzutil.exe /g)) the page of the used-up day comes too" (Wait-Until 150 { @(Get-TypingWindows).Count -ge 1 })
     tzutil.exe /s $zone
     # Mutant: take the page away when the service is away.

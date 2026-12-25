@@ -75,7 +75,7 @@ public sealed class ProcessMonitor : BackgroundService
 
         // 1. Scheduled routines (§2 Routine): processes listed in blockedApps of an active
         // window are killed like blocked apps, even when no explicit AppRule exists.
-        foreach (var processName in rules.ActiveRoutineBlockedApps(DateTime.Now))
+        foreach (var processName in rules.ActiveRoutineBlockedApps(_store.LocalNow))
         {
             if (KillByName(processName) > 0)
             {
@@ -89,7 +89,7 @@ public sealed class ProcessMonitor : BackgroundService
         // 1b. Routine allowlists (BUG-004): when an active routine declares allowedApps, only
         // those processes may run — everything else is terminated (mirrors Android semantics).
         // Session-0 (services/system) processes and the agent itself are never touched.
-        var routineAllowed = rules.ActiveRoutineAllowedApps(DateTime.Now);
+        var routineAllowed = rules.ActiveRoutineAllowedApps(_store.LocalNow);
         if (routineAllowed.Count > 0)
         {
             var selfId = Environment.ProcessId;

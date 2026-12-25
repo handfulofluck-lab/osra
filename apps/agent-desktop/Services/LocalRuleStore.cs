@@ -85,9 +85,21 @@ public sealed class LocalRuleStore : IDisposable
     private const string ProtectionEndedStateKey = "protectionEnded";
 
     private readonly Func<DateTime> _utcClock;
-    private readonly TimeZoneInfo _timeZone;
+    private const string TimeZoneStateKey = "time_zone";
+    private readonly bool _keepsZone;
+    private volatile TimeZoneInfo _zone;
 
-    private string Today => UsageWindowSplitter.FormatLocalDate(_utcClock(), _timeZone);
+    /// <summary>
+    /// The time zone of this computer at its pairing. Another zone in Windows does not change it. It is kept by its name, so
+    /// summer time still comes and goes by itself.
+    /// </summary>
+    internal TimeZoneInfo Zone => _zone;
+
+    /// <summary>The date and the time for every rule about times.</summary>
+    internal DateTime LocalNow => TimeZoneInfo.ConvertTimeFromUtc(UsageWindowSplitter.EnsureUtc(_utcClock()), Zone);
+
+
+    private string Today => UsageWindowSplitter.FormatLocalDate(_utcClock(), Zone);
 
     private readonly ILogger<LocalRuleStore> _log;
     private readonly string _statusPath;
@@ -193,7 +205,8 @@ public sealed class LocalRuleStore : IDisposable
     {
         _log = log;
         _utcClock = utcClock ?? (() => DateTime.UtcNow);
-        _timeZone = timeZone ?? TimeZoneInfo.Local;
+        _keepsZone = timeZone is null;
+        _zone = timeZone ?? TimeZoneInfo.Local;
         // NOTE: dbPath/statusPath overrides exist so tests can isolate the store; production
         // uses the default %LOCALAPPDATA%\OSRA\agent.db and status.json locations.
         _dbPath = string.IsNullOrWhiteSpace(dbPath) ? DefaultDbPath : dbPath;
@@ -227,6 +240,7 @@ public sealed class LocalRuleStore : IDisposable
                     stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
                     _paused = stateCmd.ExecuteScalar() as string == "1";
                 }
+                if (_keepsZone) _zone = KeptZone();
                 _servicePaused = ReadAgentState(ServicePausedStateKey) == "1";
                 _protectionEnded = ReadAgentState(ProtectionEndedStateKey) == "1";
                 _serviceVersion = int.TryParse(ReadAgentState(ServiceVersionStateKey), out var version) ? version : 0;
@@ -254,6 +268,21 @@ public sealed class LocalRuleStore : IDisposable
                 throw;
             }
         }
+    }
+
+    /// <summary>A store without a zone, new or from an earlier version, takes the one of this moment, once.</summary>
+    private TimeZoneInfo KeptZone()
+    {
+        if (ReadAgentState(TimeZoneStateKey) is { } name)
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(name, out var kept)) return kept;
+            _log.LogWarning("Windows does not know the time zone {Name} any more; its own counts until it does", name);
+            return TimeZoneInfo.Local;
+        }
+        using var tx = _db!.BeginTransaction();
+        WriteAgentState(TimeZoneStateKey, TimeZoneInfo.Local.Id, tx);
+        tx.Commit();
+        return TimeZoneInfo.Local;
     }
 
     /// <summary>Small built-in starter domains per category so category blocking works before any blocklist download.</summary>
@@ -574,7 +603,7 @@ public sealed class LocalRuleStore : IDisposable
     public int MinutesUsedToday() => QueryMinutes(null);
 
     /// <summary>Bonus minutes granted today via bonus_time commands (Feature #10).</summary>
-    public int BonusMinutesToday() => BonusMinutesOn(DateTime.Now);
+    public int BonusMinutesToday() => BonusMinutesOn(LocalNow);
 
     internal int BonusMinutesOn(DateTime day)
     {
@@ -587,7 +616,7 @@ public sealed class LocalRuleStore : IDisposable
     /// of the agent_state key, so the counter resets at day rollover exactly like app_usage;
     /// old days' rows are kept (same retention behaviour as app_usage).
     /// </summary>
-    public void AddBonusMinutes(int minutes) => AddBonusMinutes(minutes, DateTime.Now);
+    public void AddBonusMinutes(int minutes) => AddBonusMinutes(minutes, LocalNow);
 
     internal void AddBonusMinutes(int minutes, DateTime day)
     {
@@ -736,12 +765,12 @@ public sealed class LocalRuleStore : IDisposable
     {
         if (minutes <= 0) return;
         var endUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
-        var day = UsageWindowSplitter.FormatLocalDate(endUtc, _timeZone);
+        var day = UsageWindowSplitter.FormatLocalDate(endUtc, Zone);
         var startUtc = endUtc - TimeSpan.FromMinutes(minutes);
-        if (UsageWindowSplitter.FormatLocalDate(startUtc, _timeZone) != day)
+        if (UsageWindowSplitter.FormatLocalDate(startUtc, Zone) != day)
         {
             // Keep the synthetic start strictly inside the same local day when minutes straddle midnight.
-            var startSlices = UsageWindowSplitter.SplitAcrossLocalMidnights(startUtc, endUtc, _timeZone);
+            var startSlices = UsageWindowSplitter.SplitAcrossLocalMidnights(startUtc, endUtc, Zone);
             startUtc = startSlices.Count > 0 ? startSlices[^1].StartUtc : endUtc.AddSeconds(-1);
         }
         if (startUtc >= endUtc) startUtc = endUtc.AddSeconds(-1);
@@ -915,6 +944,11 @@ public sealed class LocalRuleStore : IDisposable
                 DeleteAgentState(ServicePausedStateKey, tx);
                 DeleteAgentState(ServiceVersionStateKey, tx);
                 DeleteAgentState(ProtectionEndedStateKey, tx);
+                if (_keepsZone)
+                {
+                    TimeZoneInfo.ClearCachedData(); // the zone of now, not the one from the start of this program
+                    WriteAgentState(TimeZoneStateKey, TimeZoneInfo.Local.Id, tx);
+                }
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
@@ -923,6 +957,7 @@ public sealed class LocalRuleStore : IDisposable
 
             if (kind == EnrollmentBoundaryKind.FreshClaim)
             {
+                if (_keepsZone) _zone = TimeZoneInfo.Local;
                 _current = null;
                 _paused = false;
                 _servicePaused = false;
@@ -1130,7 +1165,7 @@ public sealed class LocalRuleStore : IDisposable
                 var nextMidnightMs = new DateTimeOffset(
                     UsageWindowSplitter.NextLocalMidnightUtc(
                         DateTimeOffset.FromUnixTimeMilliseconds(startMs).UtcDateTime,
-                        _timeZone)).ToUnixTimeMilliseconds();
+                        Zone)).ToUnixTimeMilliseconds();
                 if (endMs > nextMidnightMs && nextMidnightMs > startMs)
                 {
                     endMs = nextMidnightMs;

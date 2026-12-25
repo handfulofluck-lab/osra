@@ -114,7 +114,7 @@ public sealed class RuleSyncService : BackgroundService
             if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
             if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
             {
-                var now = DateTime.Now;
+                var now = _store.LocalNow;
                 _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
             }
             else
@@ -125,7 +125,7 @@ public sealed class RuleSyncService : BackgroundService
         foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
         {
             if (!await _api.PostBonusReceipt(deviceId, commandId, applied, ct)) break;
-            _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
+            _store.CompleteBonusReceipt(deviceId, commandId, _store.LocalNow);
         }
 
         // Feature #20: VPN detection rides the same 60 s cadence.
@@ -212,8 +212,8 @@ public sealed class RuleSyncService : BackgroundService
     // NOTE: acking is handled server-side (commands are consumed by this GET), so no ack call is made here.
     // internal so the command→action mapping (Feature #11 pause/resume, #10 bonus_time, #22 wind_down)
     // is unit-testable.
-    private static int BonusMinutesFor(JsonElement? payload, DateTimeOffset? issuedAt, DateTime observedAt) =>
-        issuedAt is { } issued && issued.LocalDateTime.Date != observedAt.Date
+    private int BonusMinutesFor(JsonElement? payload, DateTimeOffset? issuedAt, DateTime observedAt) =>
+        issuedAt is { } issued && TimeZoneInfo.ConvertTime(issued, _store.Zone).Date != observedAt.Date
             ? 0
             : TrayCommandRouter.ParseMinutes(payload);
 
@@ -252,7 +252,7 @@ public sealed class RuleSyncService : BackgroundService
                 break;
             case "bonus_time":
             {
-                var now = DateTime.Now;
+                var now = _store.LocalNow;
                 _store.AddBonusMinutes(BonusMinutesFor(payload, issuedAt, now), now);
                 break;
             }

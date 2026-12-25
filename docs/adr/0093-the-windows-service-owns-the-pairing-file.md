@@ -40,7 +40,9 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 9. **The file has a copy beside it, never older than the pairing.** Each change first deletes the copy, then writes the file, then
    the copy. The first file counts; a damaged or missing one is written again from the other. A parent is told when neither
    can be read.
-10. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
+10. **Times go by the time zone of the pairing.** The service keeps its name, not the hours, so summer time still comes by
+   itself. An update from a version without one takes the zone of that moment, once; a new pairing takes its own.
+11. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
 

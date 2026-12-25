@@ -12,7 +12,8 @@ public sealed class TelemetryUploader : BackgroundService
     private readonly AgentConfig _config;
     private readonly DesktopCapabilitiesStore? _capabilities;
     private readonly Func<DateTime> _utcClock;
-    private readonly TimeZoneInfo _timeZone;
+    private readonly TimeZoneInfo? _givenZone;
+    private TimeZoneInfo Zone => _givenZone ?? _store.Zone;
     private readonly Func<string?> _persistedEnrollmentId;
 
     /// <summary>Creates the uploader.</summary>
@@ -33,7 +34,7 @@ public sealed class TelemetryUploader : BackgroundService
         _config = config;
         _capabilities = capabilities;
         _utcClock = utcClock ?? (() => DateTime.UtcNow);
-        _timeZone = timeZone ?? TimeZoneInfo.Local;
+        _givenZone = timeZone;
         var effectiveConfigDir = configDir ?? AppContext.BaseDirectory;
         _persistedEnrollmentId = persistedEnrollmentId ?? (() =>
             EnrollmentStartupGate.ResolvePersistedEnrollmentId(effectiveConfigDir, config.AllowEnvironmentOverrides));
@@ -106,7 +107,7 @@ public sealed class TelemetryUploader : BackgroundService
         }
 
         var nowUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
-        var childLocalDate = UsageWindowSplitter.FormatLocalDate(nowUtc, _timeZone);
+        var childLocalDate = UsageWindowSplitter.FormatLocalDate(nowUtc, Zone);
         var batteryPct = BatteryStatus.GetBatteryPercent();
         var capabilities = _capabilities?.Current(_store.FilterRunning);
 

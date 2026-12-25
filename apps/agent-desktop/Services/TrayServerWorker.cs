@@ -279,7 +279,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             // A file from an earlier version gets its name for the pairing only after the start, so ask again.
             if (pairing.Pairing is null) pairing.State();
             // Without a pairing, or just after one, the store still holds the family before.
-            return pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.At(_store, DateTime.Now) : PageDue.none;
+            return pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.At(_store, _store.LocalNow) : PageDue.none;
         }
         catch (Exception ex)
         {
