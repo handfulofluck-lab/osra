@@ -19,11 +19,13 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 class _Phone implements PushTokenSource {
+  Future<String?> Function() answer = () async => 'this-phones-push-token';
+
   @override
   Future<PushPermission> requestPermission() async => PushPermission.granted;
 
   @override
-  Future<String?> token() async => 'this-phones-push-token';
+  Future<String?> token() => answer();
 }
 
 /// osra-security#110: "Sign out" either ends the session and the alerts on the server, or says that it could not.
@@ -35,6 +37,7 @@ void main() {
   late Object? removal;
   late Object? logout;
   late FakeApiClient api;
+  late _Phone phone;
   late PushRegistration push;
   late AuthNotifier auth;
 
@@ -53,7 +56,9 @@ void main() {
         return answer;
       },
     });
-    push = PushRegistration(api: PushApi(api), source: _Phone());
+    phone = _Phone();
+    push = PushRegistration(
+        api: PushApi(api), source: phone, tokenLookupTimeout: const Duration(milliseconds: 50));
     auth = AuthNotifier(api, push: push, cancelNotifications: () async {});
   });
 
@@ -120,6 +125,65 @@ void main() {
     expect(push.registeredToken, 'this-phones-push-token');
   });
 
+  Future<void> registeredInAnEarlierRun() async {
+    await PushRegistration(api: PushApi(api), source: _Phone()).register();
+    api.requests.clear();
+  }
+
+  // Ahmed on osra-security#110.
+  for (final (name, answer) in <(String, Future<String?> Function())>[
+    ('fails', () async => throw StateError('SERVICE_NOT_AVAILABLE')),
+    ('never answers', () => Completer<String?>().future),
+  ]) {
+    test('the parent stays signed in when the push service $name and an earlier run sent a token', () async {
+      await registeredInAnEarlierRun();
+      await open();
+      phone.answer = answer;
+
+      expect(await auth.signOut(), isFalse);
+
+      expect(auth.state.isAuthenticated, isTrue);
+      expect(await tokensSaved(), isTrue);
+      expect(sent(), isNot(contains('POST /v1/auth/logout')));
+
+      phone.answer = () async => 'this-phones-push-token';
+      expect(await auth.signOut(), isTrue, reason: 'the next try works');
+    });
+  }
+
+  test('a phone without a push service that never sent a token can sign out', () async {
+    await open();
+    phone.answer = () async => throw StateError('MISSING_INSTANCEID_SERVICE');
+
+    expect(await auth.signOut(), isTrue);
+    expect(await tokensSaved(), isFalse);
+  });
+
+  test('after a finished sign-out the phone no longer counts as listed', () async {
+    await registeredInAnEarlierRun();
+    await open();
+    expect(await auth.signOut(), isTrue);
+    expect((await SharedPreferences.getInstance()).containsKey(kPushTokenSentPreferenceKey), isFalse);
+  });
+
+  for (final earlierNote in [true, false]) {
+    test('the row of an earlier run comes back when the sign-out stops half way (note on the phone: $earlierNote)',
+        () async {
+      if (earlierNote) await registeredInAnEarlierRun();
+      await open();
+      expect(push.registeredToken, isNull);
+      logout = (RequestOptions options) => DioException(
+          requestOptions: options, type: DioExceptionType.connectionError, error: const SocketException('no route'));
+
+      expect(await auth.signOut(), isFalse);
+      await pumpEventQueue();
+
+      expect(sent().where((call) => call.endsWith('push-token')),
+          ['DELETE /v1/me/push-token', 'POST /v1/me/push-token']);
+      expect(push.registeredToken, 'this-phones-push-token');
+    });
+  }
+
   test('a lost answer to the end of the session signs out: the renewal token may be used up', () async {
     await open();
     logout =
@@ -164,7 +228,6 @@ void main() {
 
   // Ahmed on osra#2244: the other rows build the network library's errors by hand.
   group('a real socket', () {
-
     Future<DioException> renewAt(int port) async {
       final client = ApiClient();
       client.raw.options.baseUrl = 'http://127.0.0.1:$port';

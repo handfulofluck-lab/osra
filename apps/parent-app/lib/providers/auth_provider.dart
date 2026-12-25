@@ -642,11 +642,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _loggingOut = true;
     _restoreAttempt++;
     final push = _pushRegistration;
-    final wasRegistered = push.registeredToken != null;
+    var wasListed = false;
     var stays = false;
     try {
       // First the push list, which needs the session, then the session itself (see [logout]).
-      stays = !await push.removeFromServer();
+      final removal = await push.removeFromServer();
+      wasListed = removal.wasListed;
+      stays = !removal.certain;
       if (sessionEnded()) return true;
       if (!stays) stays = !await _endSession(generation);
       if (sessionEnded()) return true;
@@ -659,8 +661,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return true;
     } finally {
       _loggingOut = false;
-      // Still signed in, so the alerts must go on. Only where a token was registered before: no prompt can appear.
-      if (stays && wasRegistered && !sessionEnded()) unawaited(push.ensureRegistered());
+      // Still signed in, so the alerts must go on. Only where a token was sent before: no prompt can appear.
+      if (stays && wasListed && !sessionEnded()) unawaited(push.ensureRegistered());
     }
   }
 
