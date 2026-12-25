@@ -3159,7 +3159,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimBody.
   ///
   /// In en, this message translates to:
-  /// **'{device} wants to be paired. Allow it only if it is the phone in front of you.'**
+  /// **'{device} wants to be paired. Allow it only if it is the device in front of you.'**
   String pairClaimBody(String device);
 
   /// No description provided for @pairClaimDeny.
@@ -5607,7 +5607,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleBlockedSite.
   ///
   /// In en, this message translates to:
-  /// **'Blocked site attempted'**
+  /// **'Blocked site'**
   String get alertTitleBlockedSite;
 
   /// No description provided for @alertTitleSuggestiveSite.
@@ -5639,12 +5639,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t block this site. Try again.'**
   String get alertActionBlockSiteFailed;
-
-  /// No description provided for @blockedSiteDomainLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Site: {domain}'**
-  String blockedSiteDomainLine(String domain);
 
   /// No description provided for @blockedSiteNamesNotCollected.
   ///
@@ -6125,6 +6119,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Notification access'**
   String get grantNotificationListener;
+
+  /// The child phone can show OSRA Kids' own notices. Not grantNotificationListener, which reads other apps' notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications'**
+  String get grantNotifications;
+
+  /// No description provided for @phoneSetupOffSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Off since {time}'**
+  String phoneSetupOffSince(String time);
 
   /// No description provided for @grantFullScreenIntent.
   ///
@@ -7069,30 +7075,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for the child\'s phone…'**
   String get pairP05WaitingGeneric;
-
-  /// No description provided for @pairP05ConfirmDeviceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm this device?'**
-  String get pairP05ConfirmDeviceTitle;
-
-  /// No description provided for @pairP05ConfirmDeviceBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} wants to connect. Confirm to link it.'**
-  String pairP05ConfirmDeviceBody(String model);
-
-  /// No description provided for @pairP05ConfirmLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm and link'**
-  String get pairP05ConfirmLink;
-
-  /// No description provided for @pairP05Decline.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get pairP05Decline;
 
   /// No description provided for @pairP05Connected.
   ///
@@ -9137,8 +9119,14 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyWebThreat.
   ///
   /// In en, this message translates to:
-  /// **'Your child tried to open a blocked site.'**
+  /// **'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
   String get alertBodyWebThreat;
+
+  /// Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.
+  ///
+  /// In en, this message translates to:
+  /// **'This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
+  String alertBodyWebThreatNamed(String site);
 
   /// No description provided for @alertBodyAppBlocked.
   ///
@@ -9203,8 +9191,8 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyDeviceReplaced.
   ///
   /// In en, this message translates to:
-  /// **'A newly paired {newModel} replaced the previous {replacedModel} enrollment and revoked its access. If you did not re-pair this phone, check your child\'s devices.'**
-  String alertBodyDeviceReplaced(String newModel, String replacedModel);
+  /// **'{newModel} was connected to OSRA again, and its older entry was removed. If you didn\'t do this, check your child\'s devices.'**
+  String alertBodyDeviceReplaced(String newModel);
 
   /// No description provided for @alertBodyVpnDetected.
   ///
@@ -9518,6 +9506,18 @@ abstract class AppLocalizations {
   /// **'Updated'**
   String get playProtectAnimDone;
 
+  /// No description provided for @alertTitleUnlockedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked with the parent PIN'**
+  String get alertTitleUnlockedByParentPin;
+
+  /// Alert body when somebody opened a locked child phone with the parent PIN, perhaps earlier and offline (#2024). Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} was unlocked with the parent PIN. If no parent did this, change the PIN.'**
+  String alertBodyUnlockedByParentPin(String device);
+
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
   /// In en, this message translates to:
@@ -9812,6 +9812,18 @@ abstract class AppLocalizations {
   /// **'OSRA Kids'**
   String get aboutDeviceAppKids;
 
+  /// No description provided for @alertTitleNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids notifications are off'**
+  String get alertTitleNotificationsOff;
+
+  /// No description provided for @alertBodyNotificationsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t show its notice on your child\'s phone, because its notifications are off. On that phone, open OSRA Kids and turn them on.'**
+  String get alertBodyNotificationsOff;
+
   /// No description provided for @alertTitleBatteryExemptionLost.
   ///
   /// In en, this message translates to:
@@ -9823,6 +9835,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".'**
   String get alertBodyBatteryExemptionLost;
+
+  /// Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update.
+  ///
+  /// In en, this message translates to:
+  /// **'A permission is missing'**
+  String get alertTitlePermissionMissing;
+
+  /// steps is one or more permission names, separated as in a list.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA needs this on {childName}\'s phone: {steps}. Open OSRA Kids on that phone to allow it.'**
+  String alertBodyPermissionMissing(String childName, String steps);
+
+  /// Tamper alert metadata.type 'miui_launch_blocked': a Xiaomi, Redmi or POCO phone did not open an OSRA screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone blocked an OSRA screen'**
+  String get alertTitlePhoneBlockedScreen;
+
+  /// The quoted setting is the one Xiaomi phones show, in the same words as miui_popup_off in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. On that phone, open the settings for OSRA Kids and allow \"Display pop-up windows while running in the background\".'**
+  String get alertBodyPhoneBlockedScreen;
+
+  /// Tamper alert metadata.type 'device_replaced': the same device was paired again. It is not a new device.
+  ///
+  /// In en, this message translates to:
+  /// **'A device was connected again'**
+  String get alertTitleDeviceReplaced;
+
+  /// Tamper alert metadata.type 'tray_pipe_create_failed' (Windows). Nothing is locked yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA couldn\'t start on the computer'**
+  String get alertTitleComputerPartNotStarted;
+
+  /// No description provided for @alertBodyComputerPartNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.'**
+  String get alertBodyComputerPartNotStarted;
+
+  /// Tamper alert metadata.type 'tray_offline_fallback' (Windows): OSRA already locked the computer.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA locked the computer'**
+  String get alertTitleComputerLocked;
+
+  /// No description provided for @alertBodyComputerLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.'**
+  String get alertBodyComputerLocked;
+
+  /// Tamper alert metadata.type 'restriction_store_write_failed' (Windows). The lock or limit still applies.
+  ///
+  /// In en, this message translates to:
+  /// **'A lock or limit couldn\'t be saved on the computer'**
+  String get alertTitleRestrictionNotSaved;
+
+  /// No description provided for @alertBodyRestrictionNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.'**
+  String get alertBodyRestrictionNotSaved;
 
   /// No description provided for @changePasswordMenu.
   ///
@@ -10739,19 +10817,19 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleHelplineVisit.
   ///
   /// In en, this message translates to:
-  /// **'Help or crisis service visited'**
+  /// **'Connection to a help or crisis service'**
   String get alertTitleHelplineVisit;
 
-  /// Alert body when a child visits a crisis or support helpline (#1811).
+  /// Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.
   ///
   /// In en, this message translates to:
-  /// **'{service} was visited. This service always stays open.'**
+  /// **'This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String alertBodyHelplineVisit(String service);
 
   /// No description provided for @alertBodyHelplineVisitNoName.
   ///
   /// In en, this message translates to:
-  /// **'A help or crisis service was visited. This service always stays open.'**
+  /// **'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
 
   /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
@@ -10849,6 +10927,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[date]'**
+  String get quotedMaskDate;
+
+  /// Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[number]'**
+  String get quotedMaskNumber;
+
+  /// Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[phone number]'**
+  String get quotedMaskPhone;
+
+  /// Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets.
+  ///
+  /// In en, this message translates to:
+  /// **'[email address]'**
+  String get quotedMaskEmail;
 }
 
 class _AppLocalizationsDelegate

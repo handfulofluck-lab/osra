@@ -19,6 +19,7 @@ public sealed class WebFilterProxy : BackgroundService
     private readonly ApiClient _api;
     private readonly AgentConfig _config;
     private ProxyServer? _proxy;
+    private bool _registered;
     private object? _previousProxyEnable;
     private object? _previousProxyServer;
     private DateTime _lastBlockAlertUtc = DateTime.MinValue;
@@ -42,7 +43,8 @@ public sealed class WebFilterProxy : BackgroundService
             try
             {
                 StartProxy();
-                SetSystemProxy();
+                // After the end the computer keeps its own setting; the next rules put ours back.
+                if (!_store.ProtectionEnded) SetSystemProxy();
                 // Feature #19: publish "proxy bound" so the RuleSyncService tamper check can tell
                 // "child disabled the proxy" apart from "agent never started it".
                 AgentStatus.ProxyRunning = true;
@@ -289,8 +291,10 @@ public sealed class WebFilterProxy : BackgroundService
                 DeviceId = _config.DeviceId,
                 Severity = "warning",
                 Category = "helpline_visit",
-                Title = "Help or crisis service visited",
-                Body = "A help or crisis service was visited. This service always stays open.",
+                Title = "Connection to a help or crisis service",
+                // Not "visited": an app can connect in the background.
+                Body = "This device tried to connect to a help or crisis service. This can happen in "
+                    + "the background, even if nobody opened the page. This service always stays open.",
                 Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
                 DedupeKey = key,
             }));
@@ -309,8 +313,9 @@ public sealed class WebFilterProxy : BackgroundService
             DeviceId = _config.DeviceId,
             Severity = "warning",
             Category = "web_threat",
-            Title = $"Blocked website: {host}",
-            Body = category is null ? url : $"{url} (category: {category})",
+            // The proxy sees a request for the address, not that a person opened the page. The site stays in Metadata.
+            Title = "Blocked site",
+            Body = "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
             Metadata = new Dictionary<string, object> { ["host"] = host, ["url"] = url, ["category"] = category ?? "custom" },
         });
     }
@@ -355,6 +360,7 @@ public sealed class WebFilterProxy : BackgroundService
         if (key is null) throw new InvalidOperationException("Internet Settings registry key not found");
         _previousProxyEnable = key.GetValue("ProxyEnable");
         _previousProxyServer = key.GetValue("ProxyServer");
+        _registered = true;
         key.SetValue("ProxyEnable", 1);
         key.SetValue("ProxyServer", $"127.0.0.1:{Port}");
         RefreshWininet();
@@ -420,9 +426,23 @@ public sealed class WebFilterProxy : BackgroundService
         catch { }
     }
 
+    /// <summary>Takes the setting back at the end of protection. A proxy that isn't ours stays as it is.</summary>
+    public static void ReleaseSystemProxy(int port = 8877)
+    {
+        var settings = TamperChecks.ReadProxySettings(TamperChecks.RegistryReader);
+        if (string.Equals(settings.ProxyServer?.Trim(), $"127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase))
+            ResetSystemProxyIfSet(port);
+    }
+
     private void RevertSystemProxy()
     {
         if (!_config.SetSystemProxy) return;
+        if (!_registered)
+        {
+            // Never set by this run. Rules that came later may still have put it in place.
+            ReleaseSystemProxy(Port);
+            return;
+        }
 
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath, writable: true);
         if (key is null) return;
