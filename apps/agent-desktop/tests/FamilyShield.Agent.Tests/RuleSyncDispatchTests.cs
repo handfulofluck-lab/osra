@@ -10,8 +10,7 @@ public sealed class RuleSyncDispatchTests : IDisposable
     private readonly string _dbPath;
     private readonly string _statusPath;
     private readonly LocalRuleStore _store;
-    private static readonly string SamplePinHash = ParentPinPolicy.Hash("4821");
-    private readonly AgentConfig _config = new() { ParentPin = SamplePinHash };
+    private readonly AgentConfig _config = new();
     private readonly RuleSyncService _sync;
     private readonly TrayUserActions _tray;
     private readonly FakeSink _sink = new();
@@ -24,7 +23,7 @@ public sealed class RuleSyncDispatchTests : IDisposable
         _store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, _dbPath, _statusPath);
         var api = new ApiClient(new HttpClient(), new AgentConfig());
         _sync = new RuleSyncService(NullLogger<RuleSyncService>.Instance, _store, api, _config, _sink);
-        _tray = new TrayUserActions(_config, _store, NullLogger<TrayUserActions>.Instance);
+        _tray = new TrayUserActions(ServiceLinks.Told(pinSet: true), _store, NullLogger<TrayUserActions>.Instance);
     }
 
     [Fact]
@@ -202,56 +201,30 @@ public sealed class RuleSyncDispatchTests : IDisposable
     public async Task LockRefusesToArmWithoutAParentPin()
     {
         var shown = new List<string>();
-        var tray = NewTrayWithPin(null);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: false);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
         Assert.Empty(shown);
         Assert.Equal("lock", tray.LastArmRefusal);
     }
 
     [Fact]
-    public async Task LockUsesExactlyTheConfiguredParentPinHash()
+    public async Task LockArmsWhenTheServiceHasAParentPin()
     {
         var shown = new List<string>();
-        var pinHash = ParentPinPolicy.Hash("7391");
-        var tray = NewTrayWithPin(pinHash);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: true);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
-        var overlayPin = Assert.Single(shown);
-        Assert.Equal(pinHash, overlayPin);
-        Assert.True(ParentPinPolicy.Matches(overlayPin, "7391"));
-        Assert.DoesNotContain("7391", overlayPin, StringComparison.Ordinal);
+        Assert.Equal(AgentStrings.OverlayLockedTitle(), Assert.Single(shown));
         Assert.Null(tray.LastArmRefusal);
-    }
-
-    [Fact]
-    public async Task PlaintextPinDoesNotArmTheLock()
-    {
-        var shown = new List<string>();
-        var tray = NewTrayWithPin("7391");
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
-        await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
-        Assert.Empty(shown);
-        Assert.Equal("lock", tray.LastArmRefusal);
-    }
-
-    [Fact]
-    public async Task LegacyDefaultPinDoesNotArmTheLock()
-    {
-        var shown = new List<string>();
-        var tray = NewTrayWithPin(ParentPinPolicy.LegacyDefault);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
-        await tray.HandleAsync(new TrayMessage(TrayMessageKind.@lock));
-        Assert.Empty(shown);
-        Assert.Equal("lock", tray.LastArmRefusal);
     }
 
     [Fact]
     public async Task PauseRefusesToArmWithoutAParentPin()
     {
         var shown = new List<string>();
-        var tray = NewTrayWithPin(null);
-        tray.ShowOverlay = (pin, _, _) => { shown.Add(pin); return true; };
+        var tray = NewTray(pinSet: false);
+        tray.ShowOverlay = (title, _) => shown.Add(title);
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.pause));
         Assert.Empty(shown);
         Assert.Equal("pause", tray.LastArmRefusal);
@@ -261,15 +234,15 @@ public sealed class RuleSyncDispatchTests : IDisposable
     public async Task WindDownIsNotScheduledWithoutAParentPin()
     {
         var delayCalls = 0;
-        var tray = NewTrayWithPin(null);
+        var tray = NewTray(pinSet: false);
         tray.Delay = (_, _) => { delayCalls++; return Task.CompletedTask; };
         await tray.HandleAsync(new TrayMessage(TrayMessageKind.wind_down, MinutesPayload(5)));
         Assert.Equal(0, delayCalls);
         Assert.Equal("wind_down", tray.LastArmRefusal);
     }
 
-    private TrayUserActions NewTrayWithPin(string? parentPin) =>
-        new(new AgentConfig { ParentPin = parentPin }, _store, NullLogger<TrayUserActions>.Instance);
+    private TrayUserActions NewTray(bool pinSet) =>
+        new(ServiceLinks.Told(pinSet), _store, NullLogger<TrayUserActions>.Instance);
 
     private static JsonElement? MinutesPayload(int minutes) => Payload($"{{\"minutes\":{minutes}}}");
 

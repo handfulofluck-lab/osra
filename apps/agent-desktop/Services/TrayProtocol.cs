@@ -21,11 +21,15 @@ public enum TrayMessageKind
     ring,
     wind_down,
     pairing_reset,
-    pairing_complete,
     foreground_sample,
     sos,
     sos_result,
     capabilities,
+    state,
+    pin_check,
+    pin_result,
+    pair,
+    pair_result,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -44,10 +48,14 @@ public static class TrayProtocol
     public const int MaxFrameBytes = 65_536;
     public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(15);
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter<TrayMessageKind>() },
+        Converters =
+        {
+            new JsonStringEnumConverter<TrayMessageKind>(allowIntegerValues: false),
+            new JsonStringEnumConverter<PairingStatus>(allowIntegerValues: false),
+        },
     };
 
     // The complete server rule set must survive for LocalRuleStore, including fields the desktop
@@ -92,9 +100,9 @@ public static class TrayProtocol
         var valid = destination == TrayDirection.ToTray
             ? kind is TrayMessageKind.rules or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
-                or TrayMessageKind.sos_result
-            : kind is TrayMessageKind.hello or TrayMessageKind.pairing_complete or TrayMessageKind.foreground_sample
-                or TrayMessageKind.sos or TrayMessageKind.capabilities;
+                or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
+            : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
+                or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -105,9 +113,11 @@ public static class TrayProtocol
         {
             if (kind is TrayMessageKind.hello or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.pairing_reset
-                or TrayMessageKind.pairing_complete or TrayMessageKind.sos) return;
+                or TrayMessageKind.sos) return;
             throw new InvalidDataException("Tray message requires a payload.");
         }
+        // #1133: the only two messages that carry a PIN. It goes from the tray to the service, never the other way.
+        if (TrayMessages.Validate(message)) return;
 
         switch (kind)
         {

@@ -66,6 +66,9 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>انتهت صلاحية الرمز قبل أن يسمح أهلك بإقران هذا الكمبيوتر. اطلب منهم رمزًا جديدًا.</value>
   </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>لا يستجيب تطبيق أسرة. انتظر دقيقة ثم حاول مرة أخرى. إذا لم يستجب بعد ذلك، فأعد تشغيل الكمبيوتر.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>فتح القفل</value>
   </data>

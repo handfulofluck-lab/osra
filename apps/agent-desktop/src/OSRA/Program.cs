@@ -18,26 +18,12 @@ catch (Exception ex)
     return 3;
 }
 
-var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides);
-var wasPaired = config is not null;
-if (config is null)
-{
-    config = PairingDialog.Show();
-    if (config is null)
-    {
-        Console.Error.WriteLine("Pairing cancelled; the tray will not start unpaired.");
-        return 2;
-    }
-}
-
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
     ContentRootPath = AppContext.BaseDirectory,
 });
-DesktopRuntime.AddTray(builder.Services, config);
-var host = builder.Build();
-if (!wasPaired)
-    await host.Services.GetRequiredService<ITrayCommandSink>().SendAsync(new TrayMessage(TrayMessageKind.pairing_complete));
-await host.RunAsync();
-return 0;
+// #1133: the tray never reads the pairing file. It only sees that there is one, which every account may.
+DesktopRuntime.AddTray(builder.Services, File.Exists(Path.Combine(AppContext.BaseDirectory, AgentConfig.FileName)), allowEnvironmentOverrides);
+await builder.Build().RunAsync();
+return Environment.ExitCode; // TrayPairing sets it when the pairing window was closed

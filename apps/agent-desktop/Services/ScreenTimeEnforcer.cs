@@ -9,12 +9,12 @@ public sealed class ScreenTimeEnforcer : BackgroundService
 
     private readonly ILogger<ScreenTimeEnforcer> _log;
     private readonly LocalRuleStore _store;
-    private readonly AgentConfig _config;
+    private readonly ServiceLink _service;
     private bool _pinRefusalLogged;
 
     // Test seams: production shows/hides the real overlay; tests capture the calls instead of
-    // starting the WinForms message loop. ShowOverlay returns false when it refused to arm.
-    internal Func<string, string, string, bool> ShowOverlay = LockOverlay.ShowIfPinned;
+    // starting the WinForms message loop.
+    internal Action<string, string> ShowOverlay;
     internal Action HideOverlay = LockOverlay.Hide;
 
     // Test seam: tests must never lock the developer's real Windows session.
@@ -24,11 +24,12 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     internal string? LastArmRefusal { get; private set; }
 
     /// <summary>Creates the enforcer.</summary>
-    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, LocalRuleStore store, AgentConfig config)
+    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, LocalRuleStore store, ServiceLink service)
     {
         _log = log;
         _store = store;
-        _config = config;
+        _service = service;
+        ShowOverlay = (title, message) => LockOverlay.Show(title, message, service.CheckPinAsync);
     }
 
     /// <summary>Evaluates the rule set every 60 s until the worker stops; failures are logged, never thrown.</summary>
@@ -73,7 +74,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             return;
         }
 
-        if (!TryGetParentPin(out var pin))
+        if (!HasParentPin())
         {
             // Audit finding 1: with no PIN there is nothing that only a parent can dismiss, so a
             // bedtime/screen-time lock must not arm. Clear any overlay left from an earlier PIN.
@@ -93,7 +94,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             _log.LogInformation("Bedtime window active ({Start}-{End}); locking workstation and asserting PIN overlay",
                 rules.BedtimeStart, rules.BedtimeEnd);
             LockWorkstationAction();
-            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
+            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
             return;
         }
 
@@ -108,7 +109,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         if (used >= limit)
         {
             _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);
-            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
+            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
         }
         else
         {
@@ -117,29 +118,26 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     }
 
     /// <summary>
-    /// Resolves the per-install parent PIN; a missing PIN refuses to arm and is logged once per
+    /// Asks whether the service has a parent PIN; a missing PIN refuses to arm and is logged once per
     /// run (not once per 60 s tick) so the reason is visible without flooding the console.
     /// </summary>
-    private bool TryGetParentPin(out string pinHash)
+    private bool HasParentPin()
     {
-        var configured = ParentPinPolicy.NormalizeConfiguredHash(_config.ParentPin);
-        if (configured is not null)
+        if (_service.PinSet)
         {
-            pinHash = configured;
             LastArmRefusal = null;
             _pinRefusalLogged = false;
             return true;
         }
 
-        pinHash = string.Empty;
         LastArmRefusal = "screen_time";
         if (!_pinRefusalLogged)
         {
             _pinRefusalLogged = true;
             _log.LogError(
-                "Refusing to arm bedtime/screen-time: no valid parent PIN hash is configured in {Config}; " +
+                "Refusing to arm bedtime/screen-time: the service has not said that a parent PIN is set; " +
                 "pair the device to establish a {Min}-{Max} digit parent PIN.",
-                AgentConfig.FileName, ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
+                ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
         }
         return false;
     }

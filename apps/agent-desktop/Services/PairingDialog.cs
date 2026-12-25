@@ -4,33 +4,51 @@ using System.Windows.Forms;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>
-/// First-run pairing dialog shown when no agent.config.json exists. Mirrors the overlay-thread
-/// pattern used by <see cref="ScreenTimeEnforcer"/>: a dedicated STA thread runs a WinForms loop.
+/// First-run pairing dialog. It asks the service to pair (#1133): the code and the PIN go to the service, and what the
+/// server answers stays there. A dedicated STA thread runs a WinForms loop, as in <see cref="LockOverlay"/>.
 /// </summary>
 internal static class PairingDialog
 {
     /// <summary>
-    /// Shows the dialog and blocks until it closes. Returns the paired config on success,
-    /// or null when the user cancels or dismisses the dialog without pairing.
+    /// Shows the dialog until it closes. True when the computer is paired, from here or from another desktop;
+    /// false when the user cancels or dismisses the dialog without pairing.
     /// </summary>
-    public static AgentConfig? Show()
+    public static Task<bool> ShowAsync(ServiceLink service)
     {
-        AgentConfig? result = null;
+        var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            var form = new PairingForm();
-            form.PairCompleted += config => result = config;
-            Application.Run(form);
+            try
+            {
+                using var form = new PairingForm(service);
+                Application.Run(form);
+                closed.TrySetResult(form.Paired);
+            }
+            catch (Exception ex)
+            {
+                closed.TrySetException(ex);
+            }
         })
         {
-            IsBackground = false,
+            IsBackground = true,
             Name = "FamilyShieldPairing",
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
-        return result;
+        return closed.Task;
     }
+
+    /// <summary>The words for an answer that ended without a pairing.</summary>
+    internal static string TextFor(PairingAnswer answer) => answer.Status switch
+    {
+        PairingStatus.no_answer => AgentStrings.ServiceNotAnswering(),
+        PairingStatus.rejected => AgentStrings.PairingErrorRejected(),
+        PairingStatus.code_in_use => AgentStrings.PairingRefusedCodeInUse(),
+        PairingStatus.consent_required => AgentStrings.PairingRefusedConsentRequired(),
+        PairingStatus.declined => AgentStrings.PairingRefusedDeclined(),
+        PairingStatus.expired => AgentStrings.PairingRefusedExpired(),
+        _ => AgentStrings.PairingErrorFailed(answer.Detail ?? ""),
+    };
 
     private sealed class PairingForm : Form
     {
@@ -39,12 +57,14 @@ internal static class PairingDialog
         private readonly TextBox _pinConfirmBox;
         private readonly Label _status;
         private readonly Button _pairButton;
+        private readonly ServiceLink _service;
 
-        /// <summary>Raised on the UI thread with the claimed config, before the form closes.</summary>
-        public event Action<AgentConfig>? PairCompleted;
+        public bool Paired { get; private set; }
 
-        public PairingForm()
+        public PairingForm(ServiceLink service)
         {
+            _service = service;
+            Shown += CloseWhenPaired;
             Text = AgentStrings.PairingTitle();
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -54,7 +74,7 @@ internal static class PairingDialog
             AgentStrings.ApplyFormDirection(this);
 
             var codeLabel = new Label { Text = AgentStrings.PairingCodeLabel(), Location = new Point(12, 15), AutoSize = true };
-            _codeBox = new TextBox { Location = new Point(165, 12), Width = 140 };
+            _codeBox = new TextBox { Location = new Point(165, 12), Width = 140, MaxLength = 32 };
             var pinLabel = new Label { Text = AgentStrings.PairingPinLabel(), Location = new Point(12, 45), AutoSize = true };
             _pinBox = new TextBox { Location = new Point(165, 42), Width = 140, PasswordChar = '*' };
             var pinConfirmLabel = new Label { Text = AgentStrings.PairingPinRepeatLabel(), Location = new Point(12, 75), AutoSize = true };
@@ -77,6 +97,13 @@ internal static class PairingDialog
             Controls.Add(_status);
             Controls.Add(_pairButton);
             Controls.Add(cancelButton);
+        }
+
+        private async void CloseWhenPaired(object? sender, EventArgs e)
+        {
+            await _service.SaysPaired;
+            Paired = true;
+            if (!IsDisposed) Close();
         }
 
         private async void OnPair(object? sender, EventArgs e)
@@ -108,27 +135,20 @@ internal static class PairingDialog
             _status.Text = AgentStrings.PairingStatusPairing();
             try
             {
-                var config = await PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code, platform: "windows", parentPin: pin,
-                    onWaiting: () => _status.Text = AgentStrings.PairingStatusWaiting());
-                if (config is null)
+                var answer = await _service.PairAsync(code, pin, new WindowsAccountIdentity().IsAdministrator,
+                    onWaiting: () => { if (IsHandleCreated) BeginInvoke(() => _status.Text = AgentStrings.PairingStatusWaiting()); });
+                if (IsDisposed) return;
+                if (answer.Status == PairingStatus.paired)
                 {
-                    _status.ForeColor = Color.Firebrick;
-                    _status.Text = AgentStrings.PairingErrorRejected();
+                    Paired = true;
+                    Close();
                     return;
                 }
-
-                PairingService.Save(config);
-                PairCompleted?.Invoke(config);
-                Close();
-            }
-            catch (PairingRefusedException ex)
-            {
                 _status.ForeColor = Color.Firebrick;
-                _status.Text = ex.Message;
+                _status.Text = TextFor(answer);
             }
             catch (Exception ex)
             {
-                // NOTE: network errors (server unreachable, bad URL scheme) land here with a message.
                 _status.ForeColor = Color.Firebrick;
                 _status.Text = AgentStrings.PairingErrorFailed(ex.Message);
             }

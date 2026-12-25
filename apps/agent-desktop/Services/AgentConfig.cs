@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -6,7 +8,8 @@ namespace FamilyShield.Agent.Services;
 /// <summary>
 /// Persistent agent identity (§14.3), stored as JSON beside the executable. The file is a source of
 /// identity claims, not trusted endpoint, rule or enforcement configuration. Only Debug permits
-/// environment overrides. <see cref="ParentPin"/> is stored only as a salted PBKDF2-HMAC-SHA256 hash.
+/// environment overrides. On an installed computer only SYSTEM and administrators may read it (#1133): the service
+/// owns it, and the tray asks the service. <see cref="ParentPin"/> is stored only as a salted PBKDF2-HMAC-SHA256 hash.
 /// </summary>
 public sealed class AgentConfig
 {
@@ -19,6 +22,13 @@ public sealed class AgentConfig
     /// <summary>Whether this loaded configuration may use legacy environment overrides.</summary>
     [JsonIgnore]
     public bool AllowEnvironmentOverrides { get; private set; }
+
+    // A developer runs both programs without administrator rights, and could not read a protected file back.
+#if DEBUG
+    internal const bool ProtectsFile = false;
+#else
+    internal const bool ProtectsFile = true;
+#endif
 
     private static readonly JsonSerializerOptions LoadOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions SaveOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -43,7 +53,7 @@ public sealed class AgentConfig
 
     /// <summary>
     /// Per-install parent PIN hash (<c>pbkdf2$120000$&lt;salt&gt;$&lt;hash&gt;</c>), established at
-    /// pairing and stored in this file for the tray. Lock, bedtime and screen-time refuse to arm
+    /// pairing and stored in this file for the service, which checks each entry. Lock, bedtime and screen-time refuse to arm
     /// without a valid stored hash. Any legacy plaintext PIN in the file is hashed and rewritten
     /// on first run; Debug-only <c>DESKTOP_PARENT_PIN</c> adoption also stores only the hash.
     /// </summary>
@@ -192,7 +202,25 @@ public sealed class AgentConfig
     /// </summary>
     public bool Save(string exeDir) => Save(exeDir, static (temp, path) => File.Move(temp, path, overwrite: true));
 
-    internal bool Save(string exeDir, Action<string, string> replace)
+    /// <summary>
+    /// Puts a file that is already there under the protection a new one gets; an earlier version wrote it without.
+    /// The service does this at each start, before it reads the file.
+    /// </summary>
+    public static void Protect(string exeDir)
+    {
+        var file = new FileInfo(Path.Combine(exeDir, FileName));
+        if (file.Exists) file.SetAccessControl(OnlyTheService());
+    }
+
+    private static FileSecurity OnlyTheService()
+    {
+        var security = FileDesktopRestrictionStore.ProtectedFile();
+        // An owner may always change the permissions, so the owner is not a person's own account either.
+        security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        return security;
+    }
+
+    internal bool Save(string exeDir, Action<string, string> replace, bool protect = ProtectsFile)
     {
         if (ParentPin is not null && !ParentPinPolicy.IsStoredHash(ParentPin))
         {
@@ -206,7 +234,11 @@ public sealed class AgentConfig
         var temp = path + ".tmp";
         try
         {
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            // Protected from its first byte on: the move below keeps the new file's permissions, not the old file's.
+            File.Delete(temp);
+            using (var stream = protect
+                ? new FileInfo(temp).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.None, OnlyTheService())
+                : new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
                 writer.Write(json);

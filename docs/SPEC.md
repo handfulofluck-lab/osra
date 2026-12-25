@@ -807,9 +807,9 @@ and are deleted explicitly in the GDPR erasure cascade.
 - Replace env-var identity with `AgentConfig` (JSON file `agent.config.json` beside the
   exe, path from AppContext.BaseDirectory; env vars remain as overrides): { apiBase,
   deviceJwt, deviceId, childId }. ApiClient base address + token come from AgentConfig.
-- First run (no config): WinForms dialog (reuse the existing overlay thread approach):
-  server URL + pairing code → POST /v1/devices/pair/claim → write config → start services.
-  Console fallback if no interactive session.
+- First run (no config): the tray program shows a WinForms dialog for the pairing code and the PIN and
+  hands both to `OSRA Service`, which calls POST /v1/devices/pair/claim, writes the config and starts the
+  protection. Only the service reads the config; the tray program asks it about a PIN (ADR-0093).
 - RuleSyncService/TelemetryUploader/ProcessMonitor read ids from AgentConfig instead of
   env (keep env override). Verify `dotnet build` + the xunit tests still pass.
 

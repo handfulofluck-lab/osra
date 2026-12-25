@@ -51,8 +51,8 @@ public static class DesktopCapabilities
         return JsonSerializer.SerializeToElement(new { client, grants, features, source = "tray" });
     }
 
-    public static RuntimeFacts CurrentFacts(AgentConfig config, TrayConnectionState? state = null) => new(
-        HasParentPin: ParentPinPolicy.IsStoredHash(config.ParentPin),
+    public static RuntimeFacts CurrentFacts(bool pinSet, TrayConnectionState? state = null) => new(
+        HasParentPin: pinSet,
         TrayConnected: state?.IsConnected == true,
         ProcessBlocking: true,
         WebFiltering: true);
@@ -107,16 +107,16 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
 {
     private static readonly TimeSpan ReportInterval = TimeSpan.FromMinutes(5);
     private readonly ITrayCommandSink _sink;
-    private readonly AgentConfig _config;
+    private readonly ServiceLink _service;
     private readonly IAccountIdentity _account;
     private readonly TrayConnectionState? _state;
     private readonly ILogger<DesktopCapabilitiesReporter> _log;
 
-    public DesktopCapabilitiesReporter(ITrayCommandSink sink, AgentConfig config, ILogger<DesktopCapabilitiesReporter> log,
+    public DesktopCapabilitiesReporter(ITrayCommandSink sink, ServiceLink service, ILogger<DesktopCapabilitiesReporter> log,
         TrayConnectionState? state = null, IAccountIdentity? account = null)
     {
         _sink = sink;
-        _config = config;
+        _service = service;
         _log = log;
         _state = state;
         _account = account ?? new WindowsAccountIdentity();
@@ -124,6 +124,9 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Not before the service has said whether a PIN is set: a report without it calls the lock unavailable for five minutes.
+        await _service.WhenPaired(stoppingToken);
+        await _service.Known.WaitAsync(stoppingToken);
         await Report(stoppingToken);
         using var timer = new PeriodicTimer(ReportInterval);
         while (await timer.WaitForNextTickAsync(stoppingToken)) await Report(stoppingToken);
@@ -133,7 +136,7 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
     {
         try
         {
-            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_config, _state));
+            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_service.PinSet, _state));
             await _sink.SendAsync(new TrayMessage(TrayMessageKind.capabilities, report), cancellationToken);
         }
         catch (OperationCanceledException)

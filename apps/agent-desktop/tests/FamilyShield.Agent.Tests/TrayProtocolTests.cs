@@ -120,6 +120,59 @@ public sealed class TrayProtocolTests
         await Assert.ThrowsAsync<JsonException>(() => TrayProtocol.ReadAsync(extra, TrayDirection.ToTray));
     }
 
+    // #1133. Mutants: allow a PIN towards the tray, or an answer towards the service; accept a missing or an extra field;
+    // accept an entry that is no PIN; accept "no_answer", which only the tray itself may say.
+    [Fact]
+    public async Task QuestionsAboutThePairingFileAreStrictAndGoOneWay()
+    {
+        const string id = "0123456789abcdef0123456789abcdef";
+        TrayMessage[] toService = [TrayMessages.PinCheck(id, "4821"), TrayMessages.Pair(id, "123456", "4821", administrator: true)];
+        TrayMessage[] toTray =
+        [
+            TrayMessages.State(paired: true, pinSet: false), TrayMessages.PinResult(id, accepted: true),
+            TrayMessages.PairResult(id, new PairingAnswer(PairingStatus.failed, new string('x', 1000))),
+        ];
+        foreach (var (messages, there, back) in new[] { (toService, TrayDirection.ToService, TrayDirection.ToTray), (toTray, TrayDirection.ToTray, TrayDirection.ToService) })
+        {
+            foreach (var message in messages)
+            {
+                await using var stream = new MemoryStream();
+                await TrayProtocol.WriteAsync(stream, message, there);
+                stream.Position = 0;
+                Assert.Equal(message.Kind, (await TrayProtocol.ReadAsync(stream, there)).Kind);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TrayProtocol.WriteAsync(new MemoryStream(), message, back));
+            }
+        }
+
+        string[] refusedByTheService =
+        [
+            "{\"kind\":\"pin_check\"}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\",\"entered\":\"12\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"1\",\"entered\":\"4821\"}}}}",
+            $"{{\"kind\":\"pin_check\",\"payload\":{{\"id\":\"{id}\",\"entered\":\"4821\",\"extra\":1}}}}",
+            $"{{\"kind\":\"pair\",\"payload\":{{\"id\":\"{id}\",\"code\":\"123456\",\"entered\":\"4821\"}}}}",
+            $"{{\"kind\":\"pair\",\"payload\":{{\"id\":\"{id}\",\"code\":\"\",\"entered\":\"4821\",\"administrator\":true}}}}",
+        ];
+        foreach (var json in refusedByTheService)
+        {
+            await using var frame = Frame(json);
+            await Assert.ThrowsAnyAsync<Exception>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToService));
+        }
+        string[] refusedByTheTray =
+        [
+            "{\"kind\":\"state\",\"payload\":{\"paired\":true}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\",\"status\":\"no_answer\"}}}}",
+        ];
+        foreach (var json in refusedByTheTray)
+        {
+            await using var frame = Frame(json);
+            await Assert.ThrowsAnyAsync<Exception>(() => TrayProtocol.ReadAsync(frame, TrayDirection.ToTray));
+        }
+    }
+
     [Fact]
     public async Task ValidWindDownRoundTripsExactly()
     {

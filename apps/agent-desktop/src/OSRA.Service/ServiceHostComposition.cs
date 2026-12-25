@@ -37,9 +37,12 @@ internal static class ServiceHostComposition
             services.AddSingleton(coordinator);
             services.AddHostedService<RuntimeCoordinator>(_ => coordinator);
         }
+        services.AddSingleton(serviceProvider => new ServicePairing(AppContext.BaseDirectory, allowEnvironmentOverrides,
+            (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
+            serviceProvider.GetRequiredService<ILogger<ServicePairing>>()));
         services.AddSingleton(serviceProvider => new TrayServerEvents
         {
-            PairingComplete = (sessionId, ct) => serviceProvider.GetRequiredService<RuntimeCoordinator>().StartPairedRuntime(sessionId, ct),
+            Pairing = serviceProvider.GetRequiredService<ServicePairing>(),
             Capabilities = (report, ct) =>
             {
                 serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);

@@ -67,10 +67,10 @@ public static class DesktopRuntime
         services.AddSingleton<DesktopRestrictionState>();
     }
 
-    public static IServiceCollection AddTray(IServiceCollection services, AgentConfig config)
+    /// <summary>#1133: no <see cref="AgentConfig"/> and no <see cref="ApiClient"/> here. The tray asks the service.</summary>
+    public static IServiceCollection AddTray(IServiceCollection services, bool pairingFileExists, bool allowEnvironmentOverrides)
     {
-        services.AddSingleton(config);
-        services.AddHttpClient<ApiClient>(client => client.BaseAddress = new Uri(config.ApiBase ?? AgentConfig.ProductionApiBase));
+        services.AddSingleton(new ServiceLink(pairingFileExists));
         services.AddSingleton<LocalRuleStore>();
         services.AddSingleton<TrayConnectionState>();
         services.AddSingleton<TrayUserActions>();
@@ -78,10 +78,11 @@ public static class DesktopRuntime
         services.AddSingleton<TrayPipeClientWorker>();
         services.AddSingleton<ITrayCommandSink>(provider => provider.GetRequiredService<TrayPipeClientWorker>());
         services.AddHostedService(provider => provider.GetRequiredService<TrayPipeClientWorker>());
+        services.AddHostedService<TrayPairing>();
         services.AddHostedService<ForegroundActivityReporter>();
         services.AddHostedService<DesktopCapabilitiesReporter>();
         services.AddHostedService<ScreenTimeEnforcer>();
-        if (!config.AllowEnvironmentOverrides || SosHotkey.IsEnabled)
+        if (!allowEnvironmentOverrides || SosHotkey.IsEnabled)
             services.AddHostedService<SosHotkey>();
         return services;
     }

@@ -28,7 +28,7 @@ public static class PairingService
     /// <paramref name="parentPin"/> is the per-install PIN the parent enters (or is shown once) at pairing;
     /// a claim without a well-formed PIN is rejected, because an agent with no PIN refuses to arm
     /// lock/bedtime/screen-time. Returns null when the code is unknown or the response is unusable;
-    /// throws <see cref="PairingRefusedException"/> with a message for a code already in use, a Deny or
+    /// throws <see cref="PairingRefusedException"/> with the reason for a code already in use, a Deny or
     /// an expiry; network errors on the claim propagate to the caller for message display.
     /// </summary>
     public static async Task<AgentConfig?> ClaimAsync(
@@ -80,9 +80,9 @@ public static class PairingService
             case 202:
                 break;
             case 409:
-                throw new PairingRefusedException(AgentStrings.PairingRefusedCodeInUse());
+                throw new PairingRefusedException(PairingStatus.code_in_use);
             case 428:
-                throw new PairingRefusedException(AgentStrings.PairingRefusedConsentRequired());
+                throw new PairingRefusedException(PairingStatus.consent_required);
             default:
                 // NOTE: an unknown or expired code is 404 (invalid_or_expired_code); we don't parse the body.
                 return null;
@@ -117,18 +117,18 @@ public static class PairingService
                     case 201:
                         return await ToConfig(poll, baseUrl, pin, ct);
                     case 410:
-                        throw new PairingRefusedException(AgentStrings.PairingRefusedDeclined());
+                        throw new PairingRefusedException(PairingStatus.declined);
                     case 404:
-                        throw new PairingRefusedException(AgentStrings.PairingRefusedExpired());
+                        throw new PairingRefusedException(PairingStatus.expired);
                     case 428:
-                        throw new PairingRefusedException(AgentStrings.PairingRefusedConsentRequired());
+                        throw new PairingRefusedException(PairingStatus.consent_required);
                     default:
                         return null;
                 }
             }
         }
 
-        throw new PairingRefusedException(AgentStrings.PairingRefusedExpired());
+        throw new PairingRefusedException(PairingStatus.expired);
     }
 
     private static async Task<AgentConfig?> ToConfig(HttpResponseMessage res, string baseUrl, string pin, CancellationToken ct)
@@ -149,9 +149,6 @@ public static class PairingService
             ParentPin = ParentPinPolicy.Hash(pin),
         };
     }
-
-    /// <summary>Persists a paired config beside the exe; see <see cref="AgentConfig.Save"/>.</summary>
-    public static bool Save(AgentConfig config) => config.Save(AppContext.BaseDirectory);
 
     /// <summary>The claim's 202 answer: what this PC polls with while the parent decides.</summary>
     private sealed class ClaimTicket
@@ -184,5 +181,8 @@ public static class PairingService
     }
 }
 
-/// <summary>A pairing that ended for a reason the person can act on; the message says what to do.</summary>
-public sealed class PairingRefusedException(string message) : Exception(message);
+/// <summary>A pairing that ended for a reason the person can act on. The tray turns the reason into words.</summary>
+public sealed class PairingRefusedException(PairingStatus reason) : Exception($"Pairing refused: {reason}")
+{
+    public PairingStatus Reason { get; } = reason;
+}

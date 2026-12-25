@@ -1,6 +1,8 @@
 # #624: an update and a removal of OSRA Kids close its tray program (OSRA.exe) for everybody, and Windows never stops to ask
 # about it. With Windows Installer's own small window, as in Windows Settings: a quiet run never asks, so it proves nothing.
 # Two accounts run the tray here, on one desktop. Two desktops at once are part of the hand check.
+# #1133: the pairing file belongs to the service. The pairing window and the lock page are used here as a person would use
+# them: type, press the button, read the words. The desktop belongs to an administrator; a standard account tries the file.
 param([string]$MsiPath, [string]$OldMsiPath, [string]$ProbeExe, [string]$LogDir)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -32,41 +34,152 @@ function Start-SecondTray([string]$When) {
     Assert-Ok "${When}: the tray runs for two people ($($owners -join ', '))" ($owners.Count -eq 2 -and $owners -contains $account)
 }
 
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Ui {
+    delegate bool Found(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Found found, IntPtr unused);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Found found, IntPtr unused);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr length, StringBuilder text);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr unused, string text);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+    public static IntPtr[] Windows(uint process) {
+        var all = new List<IntPtr>();
+        EnumWindows((w, _) => { uint owner; GetWindowThreadProcessId(w, out owner); if (owner == process && IsWindowVisible(w)) all.Add(w); return true; }, IntPtr.Zero);
+        return all.ToArray();
+    }
+    public static IntPtr[] Parts(IntPtr window, string kind) {
+        var all = new List<IntPtr>();
+        EnumChildWindows(window, (w, _) => { var name = new StringBuilder(256); GetClassName(w, name, 256); if (name.ToString().ToUpperInvariant().Contains("." + kind + ".")) all.Add(w); return true; }, IntPtr.Zero);
+        return all.ToArray();
+    }
+    public static string Read(IntPtr window) { var text = new StringBuilder(1000); SendMessage(window, 0x000D, (IntPtr)1000, text); return text.ToString(); }
+    public static void Type(IntPtr window, string text) { SendMessage(window, 0x000C, IntPtr.Zero, text); }
+    public static void Press(IntPtr window) { PostMessage(window, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+}
+'@
+# The windows of the tray that the service talks to: those that a person can type into.
+function Get-TypingWindows { return @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { @([Ui]::Parts($_, 'EDIT')).Count -gt 0 }) }
+function Get-Words($Window) { return (@([Ui]::Parts($Window, 'STATIC')) | ForEach-Object { [Ui]::Read($_) }) -join ' | ' }
+function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
+    $boxes = @([Ui]::Parts($Window, 'EDIT'))
+    for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
+    [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
+}
+# What the standard account can do with the pairing file: "yes" or the reason why not.
+function Test-AsChild([string]$Do) {
+    $script = "try { $Do; exit 10 } catch [UnauthorizedAccessException] { exit 11 } catch { exit 12 }"
+    $p = Start-Process powershell.exe -Credential $credential -LoadUserProfile -WorkingDirectory $env:PUBLIC -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
+    $null = $p.Handle
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); return 'no answer' }
+    return $(switch ($p.ExitCode) { 10 { "yes" } 11 { "refused" } default { "code $_" } })
+}
+function Assert-OnlyTheService([string]$When) {
+    $answers = @(
+        Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()"
+        Test-AsChild "[IO.File]::OpenWrite('$pairing').Dispose()"
+        Test-AsChild "[IO.File]::Delete('$pairing')"
+        Test-AsChild "[IO.File]::Copy('$pairing', (Join-Path `$env:TEMP 'copy.json'))")
+    Assert-Ok "${When}: a standard account can neither read, write, delete nor copy the pairing file ($($answers -join ', '))" (@($answers | Where-Object { $_ -ne 'refused' }).Count -eq 0)
+    $acl = Get-Acl $pairing
+    $who = @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object) -join ', '
+    Assert-Ok "${When}: only SYSTEM and administrators are on its list ($who)" ($who -eq 'S-1-5-18, S-1-5-32-544' -and $acl.AreAccessRulesProtected)
+    Assert-Ok "${When}: an administrator can read it, and it is unchanged" ((Get-FileHash $pairing).Hash -eq $pairingHash)
+}
+$silence = 'OSRA is not answering. Wait a minute and try again. If it still does not answer, restart the computer.'
+$pairing = "$installDir\agent.config.json"; $locks = "$env:ProgramData\OSRA\restrictions.json"; $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$hostsBefore = [IO.File]::ReadAllBytes($hosts)
+
 $password = ConvertTo-SecureString ('Osra-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + 'A1!') -AsPlainText -Force
 $credential = [PSCredential]::new($account, $password)
 New-LocalUser $account -Password $password | Out-Null
 Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $account
 $other = New-Item -ItemType Directory -Force "$env:TEMP\osra-other"; $stranger = $null
 try {
-    New-Item -ItemType Directory -Force (Split-Path $database), $installDir | Out-Null
+    New-Item -ItemType Directory -Force (Split-Path $database) | Out-Null
     & $probe $database 'ci-tray' 'example.org' 'example.com'
     if ($LASTEXITCODE -ne 0) { throw 'The rules were not written' }
-    @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = 'ci-tray' } |
-        ConvertTo-Json | Set-Content "$installDir\agent.config.json" -Encoding utf8
     Copy-Item "$env:SystemRoot\System32\PING.EXE" "$other\OSRA.exe"
     $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
 
+    # The server is out of reach, so this never pairs anything: it shows that the window asks the service, and the service the server.
+    Add-Content $hosts "`r`n127.0.0.1 api.osratech.com`r`n::1 api.osratech.com"; Clear-DnsClientCache
     Invoke-WithWindow @('/i', $oldMsi) 'first installation'
     Assert-Ok 'the service starts the tray' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
+    Assert-Ok 'without a pairing, the window to connect the computer comes by itself' (Wait-Until 60 { @(Get-TypingWindows).Count -eq 1 })
+    $window = @(Get-TypingWindows)[0]
+    do { $digits = '{0:D6}' -f (Get-Random -Maximum 1000000) } while ($digits -in '123456', '654321' -or @($digits.ToCharArray() | Select-Object -Unique).Count -lt 3)
+    Send-Entry $window 'Pair' @('123456', $digits, $digits)
+    # Mutants: let the window ask the server itself; swallow the service's answer.
+    Assert-Ok "the service answers the window ($(Get-Words $window))" (Wait-Until 90 { (Get-Words $window) -like '*Pairing failed:*' })
+    Assert-Ok 'and no pairing file is written' (-not (Test-Path $pairing))
+    Stop-Service 'OSRA Service'; Start-Sleep 3
+    Send-Entry $window 'Pair' @('123456', $digits, $digits)
+    Assert-Ok "without the service, the window says so ($(Get-Words $window))" (Wait-Until 20 { (Get-Words $window) -like "*$silence*" })
+    [IO.File]::WriteAllBytes($hosts, $hostsBefore); Clear-DnsClientCache
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+
+    # A computer that an earlier version has paired, with the file as that version left it.
+    $salt = [byte[]]::new(16); [Security.Cryptography.RandomNumberGenerator]::Fill($salt)
+    $hash = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2($digits, $salt, 120000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32)
+    @{ deviceJwt = 'ci-made-up'; deviceId = 'ci-device'; childId = 'ci-child'; hmacSecret = 'ci-made-up'; localEnrollmentId = 'ci-tray'
+        parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
+    $pairingHash = (Get-FileHash $pairing).Hash
+    Assert-Ok 'the check itself: before the service has seen the file, the standard account gets a yes' ((Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()") -eq 'yes')
+    Start-Service 'OSRA Service'
+    Assert-Ok 'the service starts the tray of a paired computer' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
     Start-SecondTray 'before the update'
+    Start-Sleep 5
+    Assert-Ok 'on a paired computer no window asks to connect it, for neither account' (@(Get-TypingWindows).Count -eq 0)
     $before = @(Get-Trays | ForEach-Object ProcessId)
+    & icacls.exe $pairing /reset | Out-Null # as an earlier version left it
+    Assert-Ok 'the check itself: just before the update the standard account gets a yes' ((Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()") -eq 'yes')
 
     # The update removes the old version first, so the old installer closes its own tray.
     Invoke-WithWindow @('/i', $msi) 'update'
     Assert-Ok 'after the update the old tray programs are gone' (@(Get-Trays | Where-Object ProcessId -in $before).Count -eq 0)
     Assert-Ok 'after the update the service starts the new tray' (Wait-Until 60 { @(Get-Trays).Count -ge 1 })
+
+    # Mutants: protect only a new file; let the update write or delete it.
+    Assert-OnlyTheService 'after the update'
+    # A parent's lock, as the service keeps it, and the PIN from before the update.
+    Stop-Service 'OSRA Service'
+    ConvertTo-Json -AsArray @(@{ sessionId = 0; locked = $true }) | Set-Content $locks -Encoding utf8
+    Start-Service 'OSRA Service'
+    Assert-Ok 'the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    $page = @(Get-TypingWindows)[0]
+    # Mutants: open for any PIN; open when nobody answers; say nothing.
+    Send-Entry $page 'Unlock' @(-join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ }))
+    Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [Ui]::Read(@([Ui]::Parts($page, 'EDIT'))[0]) -eq '' }) -and @(Get-TypingWindows) -contains $page)
+    Stop-Service 'OSRA Service'; Start-Sleep 3
+    Send-Entry $page 'Unlock' @($digits)
+    Assert-Ok "without the service the right PIN opens nothing, and the page says so ($(Get-Words $page))" ((Wait-Until 20 { (Get-Words $page) -like "*$silence*" }) -and @(Get-TypingWindows) -contains $page)
+    Start-Service 'OSRA Service'
+    Assert-Ok 'with the service back, the PIN from before the update opens the page' (Wait-Until 60 {
+        foreach ($open in @(Get-TypingWindows)) { Send-Entry $open 'Unlock' @($digits) }
+        Start-Sleep 3
+        @(Get-TypingWindows).Count -eq 0 })
+    # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
+    Stop-Service 'OSRA Service'; Remove-Item $locks -Force; Start-Service 'OSRA Service'
+    Assert-OnlyTheService 'after all that'
     Start-SecondTray 'before the removal'
 
     # Mutants: leave CloseTray out; close it only for the person who removes OSRA; let Windows look for open files.
     Invoke-WithWindow @('/x', $msi) 'removal'
     Assert-Ok 'after the removal no tray runs for anybody' (@(Get-Trays).Count -eq 0)
     $left = @(Get-ChildItem $installDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object Name)
-    Assert-Ok "after the removal only the pairing is left in the folder ($($left -join ', '))" (($left -join ',') -eq 'agent.config.json')
-    Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
-    Assert-Ok 'and nothing holds the folder' (-not (Test-Path $installDir))
+    # Mutant: leave the pairing file behind.
+    Assert-Ok "after the removal nothing is left, not even the folder ($($left -join ', '))" (-not (Test-Path $installDir))
     Assert-Ok 'another program with the same name still runs' (-not $stranger.HasExited)
 }
 finally {
+    [IO.File]::WriteAllBytes($hosts, $hostsBefore)
     if ($stranger -and -not $stranger.HasExited) { $stranger.Kill(); $stranger.WaitForExit() }
     Remove-Item $other -Recurse -Force -ErrorAction SilentlyContinue
     Remove-LocalUser $account

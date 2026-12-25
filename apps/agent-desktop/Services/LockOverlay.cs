@@ -6,23 +6,18 @@ namespace FamilyShield.Agent.Services;
 /// <summary>
 /// Process-wide topmost full-screen PIN overlay used for parent-initiated locks, bedtime, and the
 /// screen-time limit. Covers all monitors (WIN-01), suppresses Alt+F4 / SC_CLOSE, and unlocks
-/// only when the parent PIN is verified or the parent sends an unlock command.
+/// only when the service says that the parent PIN is right (#1133) or the parent sends an unlock command.
 /// </summary>
 internal static class LockOverlay
 {
     private static readonly OverlayController Instance = new();
 
     /// <summary>
-    /// Shows the overlay across all screens (re-asserts when already visible) only when a valid
-    /// stored parent PIN hash (<c>pbkdf2$...</c>) is configured. Returns false and shows nothing
-    /// otherwise: a lock with no valid PIN hash would be dismissable or unverifiable, so it must not arm.
+    /// Shows the overlay across all screens (re-asserts when already visible). The caller has made sure that a PIN is set:
+    /// a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry.
     /// </summary>
-    public static bool ShowIfPinned(string pinHash, string title, string message)
-    {
-        if (!ParentPinPolicy.IsStoredHash(pinHash)) return false;
-        Instance.Show(pinHash, title, message);
-        return true;
-    }
+    public static void Show(string title, string message, Func<string, Task<PinAnswer>> check) =>
+        Instance.Show(title, message, check);
 
     /// <summary>Hides the overlay when visible.</summary>
     public static void Hide() => Instance.Hide();
@@ -52,7 +47,7 @@ internal static class LockOverlay
             }
         }
 
-        public void Show(string pin, string title, string message)
+        public void Show(string title, string message, Func<string, Task<PinAnswer>> check)
         {
             EnsureStarted();
             if (_context is null) return;
@@ -79,7 +74,7 @@ internal static class LockOverlay
                     foreach (var screen in screens)
                     {
                         var isPrimary = screen.Primary;
-                        var form = new OverlayForm(this, pin, title, message, screen, showPinInput: isPrimary || screens.Length == 1);
+                        var form = new OverlayForm(this, check, title, message, screen, showPinInput: isPrimary || screens.Length == 1);
                         _forms.Add(form);
                         form.Show();
                     }
@@ -145,7 +140,7 @@ internal static class LockOverlay
         private readonly OverlayController _controller;
         private bool _allowClose;
 
-        public OverlayForm(OverlayController controller, string pin, string title, string message, Screen screen, bool showPinInput)
+        public OverlayForm(OverlayController controller, Func<string, Task<PinAnswer>> check, string title, string message, Screen screen, bool showPinInput)
         {
             _controller = controller;
             Text = title;
@@ -171,16 +166,43 @@ internal static class LockOverlay
             {
                 var pinBox = new TextBox { PasswordChar = '*', Width = 180 };
                 var unlockButton = new Button { Text = AgentStrings.OverlayUnlockButton(), AutoSize = true };
-                unlockButton.Click += (_, __) =>
+                var note = new Label
                 {
-                    if (ParentPinPolicy.Matches(pin, pinBox.Text))
+                    Dock = DockStyle.Bottom,
+                    Height = 70,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    ForeColor = Color.White,
+                    Font = new Font(FontFamily.GenericSansSerif, 12f),
+                };
+                Controls.Add(note);
+                unlockButton.Click += async (_, __) =>
+                {
+                    unlockButton.Enabled = false; // one question at a time
+                    note.Text = "";
+                    PinAnswer answer;
+                    try
                     {
-                        _controller.CloseAll();
+                        answer = await check(pinBox.Text);
                     }
-                    else
+                    catch (Exception)
                     {
-                        pinBox.Clear();
-                        System.Media.SystemSounds.Beep.Play();
+                        answer = PinAnswer.NoAnswer;
+                    }
+                    // The parent may have unlocked meanwhile, and a new lock would be another window.
+                    if (IsDisposed) return;
+                    unlockButton.Enabled = true;
+                    switch (answer)
+                    {
+                        case PinAnswer.Right:
+                            _controller.CloseAll();
+                            break;
+                        case PinAnswer.Wrong:
+                            pinBox.Clear();
+                            System.Media.SystemSounds.Beep.Play();
+                            break;
+                        default:
+                            note.Text = AgentStrings.ServiceNotAnswering();
+                            break;
                     }
                 };
                 pinBox.KeyDown += (_, e) =>

@@ -25,12 +25,14 @@ public sealed class SosHotkey : BackgroundService
     private readonly ILogger<SosHotkey> _log;
     private readonly ITrayCommandSink? _sink;
     private readonly Action<bool?> _feedback;
+    private readonly ServiceLink? _service;
     private HotkeyLoop? _loop;
 
     /// <summary>Creates the worker.</summary>
     public SosHotkey(ILogger<SosHotkey> log, ITrayCommandSink? sink = null,
-        TrayUserActions? actions = null, Action<bool?>? feedback = null)
+        TrayUserActions? actions = null, Action<bool?>? feedback = null, ServiceLink? service = null)
     {
+        _service = service;
         _log = log;
         _sink = sink;
         _feedback = feedback ?? ShowFeedback;
@@ -59,6 +61,7 @@ public sealed class SosHotkey : BackgroundService
     /// <summary>Runs the hotkey loop until stopped; every failure is swallowed, never thrown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (_service is not null) await _service.WhenPaired(stoppingToken);
         _loop = new HotkeyLoop(_log, OnHotkeyPressed);
         try
         {

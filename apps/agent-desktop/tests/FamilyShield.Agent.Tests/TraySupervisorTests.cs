@@ -145,7 +145,10 @@ public sealed class TraySupervisorTests
     public void TrayRegistrationHasNoServiceEnforcementWorkers()
     {
         var services = new ServiceCollection();
-        DesktopRuntime.AddTray(services, new AgentConfig());
+        DesktopRuntime.AddTray(services, pairingFileExists: true, allowEnvironmentOverrides: false);
+
+        // #1133. Mutant: hand the pairing file's content, or a client that needs it, to the tray.
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(AgentConfig) || s.ServiceType == typeof(ApiClient));
 
         var hosted = services.Select(s => s.ImplementationType).Where(t => t is not null && typeof(IHostedService).IsAssignableFrom(t)).ToArray();
         Assert.Contains(typeof(ScreenTimeEnforcer), hosted);

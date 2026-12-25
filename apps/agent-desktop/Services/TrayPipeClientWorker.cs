@@ -10,17 +10,32 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
     private readonly TrayConnectionState _state;
     private readonly Queue<TrayMessage> _pending = new();
     private readonly Queue<TrayMessage> _priority = new();
+    private readonly Queue<TrayMessage> _questions = new();
+    private readonly ServiceLink? _link;
     private readonly object _gate = new();
     private TrayMessage? _awaitingSos;
     private DateTime _sosRetryAfter = DateTime.MinValue;
 
     public TrayPipeClientWorker(ITrayClient client, TrayUserActions actions, ILogger<TrayPipeClientWorker> log,
-        TrayConnectionState? state = null)
+        TrayConnectionState? state = null, ServiceLink? link = null)
     {
         _client = client;
         _actions = actions;
         _log = log;
         _state = state ?? new TrayConnectionState();
+        _link = link;
+        if (link is not null) link.Send = Ask;
+    }
+
+    /// <summary>#1133: a question with a PIN in it goes out on this connection or not at all.</summary>
+    private bool Ask(TrayMessage question)
+    {
+        lock (_gate)
+        {
+            if (!_state.IsConnected) return false;
+            _questions.Enqueue(question);
+            return true;
+        }
     }
 
     public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
@@ -66,7 +81,12 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
             }
             finally
             {
-                _state.IsConnected = false;
+                lock (_gate)
+                {
+                    _state.IsConnected = false;
+                    _questions.Clear();
+                }
+                _link?.Disconnected();
                 RequeueUnacknowledgedSos();
             }
             try
@@ -102,6 +122,7 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
                     }
                 }
             }
+            if (_link?.Handle(message) == true) continue;
             await _actions.HandleAsync(message, cancellationToken);
         }
     }
@@ -112,6 +133,7 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
         {
             TrayMessage? pending = null;
             var sos = false;
+            var queue = _pending;
             lock (_gate)
             {
                 if (_awaitingSos is null && _priority.Count > 0 && DateTime.UtcNow >= _sosRetryAfter)
@@ -119,6 +141,12 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
                     pending = _priority.Peek();
                     _awaitingSos = pending;
                     sos = true;
+                    queue = _priority;
+                }
+                else if (_questions.Count > 0)
+                {
+                    pending = _questions.Peek();
+                    queue = _questions;
                 }
                 else if (_pending.Count > 0)
                 {
@@ -141,7 +169,6 @@ public sealed class TrayPipeClientWorker : BackgroundService, ITrayCommandSink
             }
             lock (_gate)
             {
-                var queue = sos ? _priority : _pending;
                 if (queue.Count > 0 && ReferenceEquals(queue.Peek(), pending)) queue.Dequeue();
             }
         }

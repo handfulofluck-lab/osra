@@ -50,8 +50,10 @@ public sealed class TrayPipeServerFactory : ITrayServerFactory
 
 public sealed class TrayServerEvents
 {
-    public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
     public Func<JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _) => Task.CompletedTask;
+
+    /// <summary>#1133: answers for the pairing file. Without it no PIN is right and nothing can be paired.</summary>
+    public ServicePairing? Pairing { get; init; }
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -182,7 +184,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         existing.Dispose();
                         _slots.Remove(session.SessionId);
                     }
-                    var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock);
+                    var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
+                        _events.Pairing is { } pairing ? pairing.State : null);
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -330,14 +333,48 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 if (accepted) _lastSosUtc = now;
                 return new TrayMessage(TrayMessageKind.sos_result,
                     JsonSerializer.SerializeToElement(new { accepted }));
-            case TrayMessageKind.pairing_complete:
-                await _events.PairingComplete(sessionId, cancellationToken);
+            case TrayMessageKind.pin_check:
+                var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
+                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) == true);
+            case TrayMessageKind.pair:
+                // The parent may take minutes to decide, and the pipe goes on meanwhile.
+                _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);
                 break;
             case TrayMessageKind.capabilities:
                 await _events.Capabilities(message.Payload!.Value, cancellationToken);
                 break;
         }
         return null;
+    }
+
+    private async Task Pair(int sessionId, TrayMessages.PairPayload request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var answer = _events.Pairing is { } pairing
+                ? await pairing.PairAsync(sessionId, request.Code!, request.Entered!, request.Administrator,
+                    () => Reply(new PairingAnswer(PairingStatus.waiting)), cancellationToken)
+                : new PairingAnswer(PairingStatus.failed);
+            // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
+            if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
+            {
+                var state = paired.State();
+                lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
+            }
+            Reply(answer);
+        }
+        catch (OperationCanceledException) { } // the tray has gone, and with it the window that waited
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Could not answer a pairing request");
+        }
+
+        void Reply(PairingAnswer answer)
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            lock (_gate)
+                if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(TrayMessages.PairResult(request.Id!, answer));
+        }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
@@ -376,6 +413,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
+        private readonly Func<TrayMessage>? _greeting;
         private readonly Queue<TrayMessage> _responses = new();
         private readonly Queue<TrayMessage> _pending = new();
         private readonly object _gate = new();
@@ -390,8 +428,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage>? greeting = null)
         {
+            _greeting = greeting;
             _session = session;
             _server = server;
             _handle = handle;
@@ -404,7 +443,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         {
             lock (_gate)
             {
-                if (message.Kind == TrayMessageKind.sos_result)
+                if (message.Kind is TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result
+                    or TrayMessageKind.pair_result)
                 {
                     _responses.Enqueue(message);
                     return;
@@ -436,6 +476,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 }
                 connection = await _server.AcceptAsync(linked.Token);
                 _restrictions.MarkConnected(_session.SessionId, _clock());
+                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set.
+                if (_greeting is not null)
+                    await TrayProtocol.WriteAsync(connection.Stream, _greeting(), TrayDirection.ToTray, linked.Token);
                 foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
                 var incoming = ReadIncoming(connection, linked.Token);
@@ -508,7 +551,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public IReadOnlyList<TrayMessage> PendingMessages()
         {
-            lock (_gate) return _responses.Concat(_pending).ToArray();
+            // An answer belongs to the tray that asked, not to the next one.
+            lock (_gate) return _responses.Where(m => m.Kind == TrayMessageKind.sos_result).Concat(_pending).ToArray();
         }
 
         public void RequestStop()

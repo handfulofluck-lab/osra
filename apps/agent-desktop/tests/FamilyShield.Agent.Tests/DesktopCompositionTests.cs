@@ -36,7 +36,7 @@ public sealed class DesktopCompositionTests
             Assert.IsType<FileDesktopRestrictionStore>(provider.GetRequiredService<IRestrictionStore>());
 
             var trayServices = new ServiceCollection().AddLogging();
-            DesktopRuntime.AddTray(trayServices, new AgentConfig { ApiBase = AgentConfig.ProductionApiBase });
+            DesktopRuntime.AddTray(trayServices, pairingFileExists: true, allowEnvironmentOverrides: false);
             UseStore(trayServices, store);
             await using var trayProvider = trayServices.BuildServiceProvider();
             var traySink = trayProvider.GetRequiredService<ITrayCommandSink>();
@@ -122,7 +122,7 @@ public sealed class DesktopCompositionTests
             await using var provider = services.BuildServiceProvider();
 
             var events = provider.GetRequiredService<TrayServerEvents>();
-            await events.PairingComplete(1, CancellationToken.None);
+            await events.Pairing!.Paired(1, CancellationToken.None);
 
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(1, host.StartCalls);
