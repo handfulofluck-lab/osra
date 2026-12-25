@@ -15,6 +15,7 @@ import {
   normalizeEmailLocale,
   passwordChangedEmail,
   passwordResetEmail,
+  pauseWarningEmail,
   phoneChangedEmail,
   protectionEndedEmail,
   sosAlertEmail,
@@ -84,6 +85,17 @@ function renderAllTemplates(locale: Locale): Array<{ name: string; msg: EmailMes
           timeZone: "Asia/Dubai",
           location: { lat: 25.11, lng: 55.2 },
           link: LINK,
+        },
+        locale,
+      ),
+    },
+    {
+      name: "pauseWarningEmail",
+      msg: pauseWarningEmail(
+        "p@example.invalid",
+        {
+          pausesAt: new Date("2026-12-12T06:00:00.000Z"), timeZone: "Asia/Dubai", store: "google_play", pausedInStore: false, owner: true,
+          offline: [{ name: "Tab A9", since: new Date("2026-12-09T09:15:00.000Z") }], withSos: ["Tab A9"],
         },
         locale,
       ),

@@ -33,6 +33,7 @@ import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
 import { startBillingRecheckScheduler } from "./jobs/billingRecheck.js";
+import { startServicePauseScheduler } from "./jobs/servicePause.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startRingRepushScheduler } from "./jobs/ringRepush.js";
@@ -221,6 +222,7 @@ startDeviceSilenceScheduler();
 startMfaResetExpiryScheduler();
 // #815: ask the store again about purchases whose notice got lost. Off until PLAY_/APPLE_RECHECK_ENABLED=true.
 startBillingRecheckScheduler();
+startServicePauseScheduler();
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
 // #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps

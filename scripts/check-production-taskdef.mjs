@@ -78,6 +78,7 @@ const PUSH_SENDER_OWNS = [...LAUNCH_SECRETS, 'APNS_KEY_ID', 'APNS_TEAM_ID', 'APN
 
 /** Development, staging and test switches. Present at all = a finding, whatever the value. */
 const FORBIDDEN = {
+  PLAN_PAUSE_ENABLED: 'pauses the protection of families whose payment failed; off until Karim says yes and every device app can pause (#2024)',
   APPLE_IAP_KEY_P8: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
   APPLE_IAP_KEY_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
   APPLE_IAP_ISSUER_ID: 'opens live App Store purchases; only the closed exit holds it in production (#815)',
@@ -662,6 +663,7 @@ function selftest() {
     ['any-origin switch', (t) => setEnv(t, 'CORS_ALLOW_ANY_ORIGIN', '1'), 'CORS_ALLOW_ANY_ORIGIN: not allowed'],
     ['wildcard origin', (t) => setEnv(t, 'CORS_ORIGIN', '*'), 'CORS_ORIGIN: 1 origin(s)'],
     ['http origin', (t) => setEnv(t, 'CORS_ORIGIN', 'https://app.osratech.com,http://app.osratech.com'), 'CORS_ORIGIN: 1 origin(s)'],
+    ['the payment pause switched on', (t) => { api(t).environment.push({ name: 'PLAN_PAUSE_ENABLED', value: 'true' }); }, 'PLAN_PAUSE_ENABLED: not allowed'],
     ['the App Store key in the API', (t) => api(t).secrets.push({ name: 'APPLE_IAP_KEY_P8', valueFrom: `${ARN}apple` }), 'APPLE_IAP_KEY_P8: not allowed'],
     ['demo seed password', (t) => api(t).secrets.push({ name: 'SEED_DEMO_PASSWORD', valueFrom: `${ARN}demo` }), 'SEED_DEMO_PASSWORD: not allowed'],
     ['schema check skipped', (t) => setEnv(t, 'SKIP_PRISMA_SYNC_CHECK', '1'), 'SKIP_PRISMA_SYNC_CHECK: not allowed'],

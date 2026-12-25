@@ -948,6 +948,14 @@ this, `store_ref_enc` keeps the reference encrypted beside its hash; it is never
 row, and it is refused unless its hash equals the row's. Apple's answer counts only through the signed transaction
 and renewal inside it, and only for the purchase asked about. One store being down does not hold up the other.
 
+**Pausing protection after a failed payment (#2024).** Off unless `PLAN_PAUSE_ENABLED=true`, which production refuses for
+now. A pause needs the store's word (`on_hold` or `paused`), no other valid plan, at least 48 hours since every parent
+was warned by e-mail, and the store's confirmation at that moment. It begins at 10:00 in the family's time zone and ends
+with the payment. A renewal date that passed without news never leads to one. More than 2% of paying families, or more
+than 5 if that is higher, within 24 hours stops the job until the team runs `dist/ops/service-pause-cli.js --release`;
+`--resume <familyId>` ends one wrong pause and `--status` lists them. The state and its version are in `service_pauses`.
+No device reads them yet.
+
 `PREMIUM_FEATURES` is the sole feature table and starts empty until maintainer decision M3. Agent rule
 reads, rule-sync publication and parent-write fan-out omit listed fields when enforcement has lapsed;
 the parent's stored rules and response remain intact. The local grant script requires a future expiry

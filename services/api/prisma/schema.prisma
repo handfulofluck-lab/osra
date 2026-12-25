@@ -32,6 +32,7 @@ model Family {
   alerts    Alert[]
   purchases FamilyPurchase[]
   replacedPurchases ReplacedPurchase[]
+  servicePause ServicePause?
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -132,6 +133,54 @@ model UnansweredRefund {
   @@map("unanswered_refunds")
 }
 
+/// #2024: whether a family's protection is paused because a payment failed. No row means it never was. Only
+/// `lib/servicePause.ts` writes it, and devices are answered from it, never from a fresh calculation.
+model ServicePause {
+  familyId     String    @id @map("family_id")
+  /// running | paused
+  state        String    @default("running")
+  /// Goes up with every change of `state`, and never down.
+  version      Int       @default(0)
+  since        DateTime  @db.Timestamptz(3)
+  /// The purchase whose hold is the reason: the store and the SHA-256 of its reference.
+  source       String?
+  storeRefHash String?   @map("store_ref") @db.Char(64)
+  /// The announced moment of a pause that has not begun.
+  pausesAt     DateTime? @map("pauses_at") @db.Timestamptz(3)
+  /// When the last parent had the dated warning.
+  warnedAt     DateTime? @map("warned_at") @db.Timestamptz(3)
+  lastPausedAt DateTime? @map("last_paused_at") @db.Timestamptz(3)
+  /// The team ended a wrong pause: this purchase causes none until the store has taken a payment for it.
+  excusedRef   String?   @map("excused_ref") @db.Char(64)
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  warnings     PauseWarning[]
+
+  @@index([pausesAt])
+  @@map("service_pauses")
+}
+
+model PauseWarning {
+  familyId String    @map("family_id")
+  parentId String    @map("parent_id")
+  /// Empty when the address refused the e-mail for good.
+  sentAt   DateTime? @map("sent_at") @db.Timestamptz(3)
+  pause    ServicePause @relation(fields: [familyId], references: [familyId], onDelete: Cascade)
+  parent   Parent       @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@id([familyId, parentId])
+  @@map("pause_warnings")
+}
+
+/// One row: which server may run the job now, and whether a mass pause stopped it.
+model PauseControl {
+  id         Int       @id @default(1)
+  leaseUntil DateTime  @map("lease_until") @db.Timestamptz(3)
+  stoppedAt  DateTime? @map("stopped_at") @db.Timestamptz(3)
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(3)
+
+  @@map("pause_control")
+}
+
 /// A purchase that a newer paid one of the same family replaced (an upgrade, a downgrade, a resubscribe),
 /// remembered so nothing said later about it can grant a plan again. It can be recorded before the replaced
 /// purchase itself is known. Only the store, the SHA-256 of its reference and the family; gone with the family.
@@ -205,6 +254,7 @@ model Parent {
   mfaResetRequests MfaResetRequest[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  pauseWarnings PauseWarning[]
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
