@@ -249,6 +249,74 @@ public sealed class WebFilterServiceTests : IDisposable
         }
     }
 
+    // A second, real bypass within the hour, after a pause (#2024). Mutants: keep the hour for an alert that never arrived;
+    // forget it for one that did.
+    [Theory]
+    [InlineData("failed, pause", 2)]
+    [InlineData("arrived, pause", 1)]
+    [InlineData("pause", 2)]
+    [InlineData("pause, failed", 2)]
+    [InlineData("pause, arrived", 2)]
+    public void OnlyAnAlertThatArrivedUsesUpTheHour(string order, int alerts)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null); // as above: the filter's code runs inside SetResult
+        try
+        {
+            _service.Tick(Now);
+            var answer = _api.Held = new TaskCompletionSource<bool>();
+            _filter.Firewall.Active = false;
+            _service.Tick(Now.AddMinutes(1));
+            _api.Held = null;
+            foreach (var step in order.Split(", "))
+            {
+                if (step == "pause")
+                {
+                    _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+                    _service.Tick(Now.AddMinutes(2));
+                }
+                else answer.SetResult(step == "arrived");
+            }
+            _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+            _service.Tick(Now.AddMinutes(3));
+            Assert.Single(_api.Alerts); // nothing new has happened yet
+            _filter.Firewall.Active = false;
+            _service.Tick(Now.AddMinutes(4));
+            Assert.Equal(alerts, _api.Alerts.Count);
+            _filter.Firewall.Active = false;
+            _service.Tick(Now.AddMinutes(6));
+            Assert.Equal(alerts, _api.Alerts.Count);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    // #2024. Mutant: count a bypass that nobody was told, because the pause began during the check, as this hour's.
+    [Fact]
+    public void ABypassFoundWhileThePauseBeginsDoesNotUseUpTheHour()
+    {
+        _service.Tick(Now);
+        _filter.Computer.Registry.Set(FakeComputer.Key4 + FakeComputer.Wifi, "NameServer", "");
+        _filter.Computer.Refuses = _ =>
+        {
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            return false;
+        };
+        _service.Tick(Now.AddMinutes(1));
+        Assert.True(_store.ServicePaused);
+        Assert.Empty(_api.Alerts);
+
+        _filter.Computer.Refuses = _ => false;
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(Now.AddMinutes(2));
+        Assert.Empty(_api.Alerts);
+        _filter.Firewall.Active = false;
+        _service.Tick(Now.AddMinutes(3));
+        Assert.Equal("proxy_disabled", Assert.Single(_api.Alerts).Metadata!["type"]);
+    }
+
     [Fact]
     public void AComputerWithTheFilterSwitchedOffForTestsIsNotTouched()
     {
