@@ -6913,4 +6913,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[numéro]';
+
+  @override
+  String get quotedMaskPhone => '[numéro de téléphone]';
+
+  @override
+  String get quotedMaskEmail => '[adresse e-mail]';
 }

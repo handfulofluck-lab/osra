@@ -4563,5 +4563,21 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "quotedMaskDate": "[date]",
+  "@quotedMaskDate": {
+    "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."
+  },
+  "quotedMaskNumber": "[number]",
+  "@quotedMaskNumber": {
+    "description": "Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets."
+  },
+  "quotedMaskPhone": "[phone number]",
+  "@quotedMaskPhone": {
+    "description": "Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets."
+  },
+  "quotedMaskEmail": "[email address]",
+  "@quotedMaskEmail": {
+    "description": "Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets."
   }
 }

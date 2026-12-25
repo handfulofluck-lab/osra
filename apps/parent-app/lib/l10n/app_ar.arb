@@ -2452,5 +2452,9 @@
   "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
   "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
-  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى."
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
+  "quotedMaskDate": "[تاريخ]",
+  "quotedMaskNumber": "[رقم]",
+  "quotedMaskPhone": "[رقم هاتف]",
+  "quotedMaskEmail": "[بريد إلكتروني]"
 }
