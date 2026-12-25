@@ -1932,7 +1932,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.';
+    return '$device demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.';
   }
 
   @override
@@ -4478,20 +4478,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'En attente du téléphone de l’enfant…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Confirmer cet appareil ?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model veut se connecter. Confirmez pour le lier.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirmer et lier';
-
-  @override
-  String get pairP05Decline => 'Refuser';
 
   @override
   String get pairP05Connected => 'Téléphone connecté.';
