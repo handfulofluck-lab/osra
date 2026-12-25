@@ -345,8 +345,14 @@ class BlockActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onPause() {
+        super.onPause()
+        BlockScreenExit.inFront = false
+    }
+
     override fun onResume() {
         super.onResume()
+        BlockScreenExit.inFront = true
         // Issue #488: the unlink happened while this screen was in the background.
         if (!settings.isManagedWhenAlreadyActiveSync()) finish()
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no

@@ -240,6 +240,13 @@ class BlockRaisePolicy(
         /** The issue's spacing: never faster than once a second per package. */
         const val DEFAULT_DEBOUNCE_MS: Long = 1_000L
 
+        /** #741 AB01: one look right after that spacing, because the events within it led to nothing. */
+        const val LOOK_AFTER_RAISE_MS: Long = DEFAULT_DEBOUNCE_MS + 50L
+
+        /** #741 AB01: that look and at most seven more, while our block screen is on its way out and nothing else is there yet. */
+        const val MAX_LOOKS: Int = 8
+        const val LOOK_AGAIN_MS: Long = 250L
+
         /** "If the PiP window survives two tries": two raises, then the parent is told. */
         const val DEFAULT_MULTI_WINDOW_RAISES: Int = 2
 
