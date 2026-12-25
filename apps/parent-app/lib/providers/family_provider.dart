@@ -11,6 +11,7 @@ import '../core/bounded_refetch.dart';
 import '../core/session_scope.dart';
 import '../api/session_token_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
@@ -1072,7 +1073,9 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
+  // A connection can die without a word, for example while the phone sleeps: this side only listens, so it would
+  // wait on it forever. A ping without an answer ends it, and the reconnect below reads the positions again.
+  final WebSocketChannel channel = IOWebSocketChannel.connect(uri, pingInterval: ref.read(wsPingEveryProvider));
 
   ref.onDispose(() {
     channel.sink.close();
@@ -1106,6 +1109,10 @@ const int kWsFastTries = 10;
 
 /// #1867: after the fast tries an open app used to stay without live updates until it was restarted.
 const Duration kWsSlowRetryEvery = Duration(minutes: 1);
+
+/// #1867: how often the live connection is asked for a sign of life. A dead one is noticed after at most twice this.
+/// A provider so tests needn't wait.
+final wsPingEveryProvider = Provider<Duration>((ref) => const Duration(seconds: 30));
 
 /// Whether the parent can see the app right now. A provider so tests can hide it.
 final appVisibleProvider = Provider<bool Function()>((ref) => () {

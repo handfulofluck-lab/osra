@@ -84,6 +84,84 @@ void main() {
     expect(api.requests.where((r) => r.path.endsWith('/command')), isEmpty);
   });
 
+  test('a connection that died without a word is noticed, and the position is read again', () async {
+    // Mutant: no pingInterval. The app then waits on the dead connection forever and shows the old position.
+    final real = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    real.transform(WebSocketTransformer()).listen((socket) => socket.listen((_) {}));
+    addTearDown(() => real.close(force: true));
+    // Stands between the two. It lets the greeting through and then nothing more, and never closes, as when the
+    // network is gone.
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = <Socket>[];
+    server.listen((app) async {
+      accepted.add(app);
+      final onward = await Socket.connect(real.address, real.port);
+      accepted.add(onward);
+      var greeted = false;
+      app.listen((bytes) => greeted ? null : onward.add(bytes), onError: (_) {});
+      onward.listen((bytes) {
+        if (!greeted) app.add(bytes);
+        greeted = true;
+      }, onError: (_) {});
+    });
+    addTearDown(() async {
+      await server.close();
+      for (final socket in accepted) {
+        socket.destroy();
+      }
+    });
+    var tickets = 0;
+    var fix = DateTime.utc(2026, 12, 25, 10);
+    final later = fix.add(const Duration(minutes: 5));
+    final api = FakeApiClient({
+      'POST /v1/ws-ticket': (_) => {'ticket': 'fixture-${++tickets}'},
+      'GET /v1/location/child/latest': (_) => {
+            'latest': {'timestamp': fix.toIso8601String()}
+          },
+    });
+    api.raw.options.baseUrl = 'http://${server.address.address}:${server.port}';
+    final container = ProviderContainer(overrides: [
+      apiClientProvider.overrideWithValue(api),
+      wsPingEveryProvider.overrideWithValue(const Duration(milliseconds: 200)),
+    ]);
+    addTearDown(container.dispose);
+    final latest = locationProvider('child');
+    final newer = Completer<void>();
+    container.listen(latest, (_, next) {
+      if (next.valueOrNull?.timestamp == later && !newer.isCompleted) newer.complete();
+    });
+    await container.read(latest.future);
+    container.listen(wsProvider, (_, __) {});
+    await (await container.read(wsProvider.future))!.ready;
+    expect(tickets, 1);
+    fix = later;
+    await newer.future.timeout(const Duration(seconds: 15));
+    expect(tickets, 2);
+  });
+
+  test('a live connection answers and stays', () async {
+    // Mutant: close by the clock instead of by a missing answer.
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final sockets = <WebSocket>[];
+    server.transform(WebSocketTransformer()).listen((socket) {
+      sockets.add(socket);
+      socket.listen((_) {});
+    });
+    addTearDown(() => server.close(force: true));
+    final api = FakeApiClient({'POST /v1/ws-ticket': (_) => {'ticket': 'fixture'}});
+    api.raw.options.baseUrl = 'http://${server.address.address}:${server.port}';
+    final container = ProviderContainer(overrides: [
+      apiClientProvider.overrideWithValue(api),
+      wsPingEveryProvider.overrideWithValue(const Duration(milliseconds: 100)),
+    ]);
+    addTearDown(container.dispose);
+    container.listen(wsProvider, (_, __) {});
+    await (await container.read(wsProvider.future))!.ready;
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(sockets, hasLength(1));
+    expect(container.read(wsRetryCountProvider), 0);
+  });
+
   test('a failed retry does not read the map or reset backoff', () async {
     // Mutant: catch up when retry starts instead of after the socket connects.
     final api = FakeApiClient({
