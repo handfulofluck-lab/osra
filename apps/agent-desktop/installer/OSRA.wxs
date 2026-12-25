@@ -55,7 +55,34 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="ignore" />
+    <!-- #624: neither the service nor Windows Installer ends the tray program (OSRA.exe). It ran on after a removal, and a
+         removal with a window stopped to ask about it. So Windows Installer does not look for programs that use the files,
+         and OSRA closes the tray for everybody who is signed in while the service is stopped. After an update the new
+         service starts it again. The second one is for an update of a version that did not close it yet. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <SetProperty Id="CloseTray"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --close-tray'
+                 Before="CloseTray"
+                 Sequence="execute" />
+    <CustomAction Id="CloseTray"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <SetProperty Id="CloseOldTray"
+                 Value='&quot;[INSTALLFOLDER]OSRA.Service.exe&quot; --close-tray'
+                 Before="CloseOldTray"
+                 Sequence="execute" />
+    <CustomAction Id="CloseOldTray"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="CloseTray" Before="WebFilterCleanup" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="CloseOldTray" After="InstallFiles" Condition="NOT REMOVE=&quot;ALL&quot;" />
       <Custom Action="WebFilterCleanup" After="StopServices" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- First install and each upgrade install only: never repair or removal. WixQuietExec runs reg.exe
            with no console window. -->

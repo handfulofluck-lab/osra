@@ -55,6 +55,29 @@ public sealed class SessionProcess : ITrayLauncher, ITrayProcessDiscovery
         return null;
     }
 
+    /// <summary>Ends the installed tray for every signed-in person. Another program with the same name is left alone.</summary>
+    public void CloseInstalledTrays()
+    {
+        var applicationPath = InstalledTrayPath();
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(applicationPath)))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (!string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? string.Empty),
+                            applicationPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                catch (SystemException)
+                {
+                    // It ended by itself, or cannot be opened: the others are still closed.
+                }
+            }
+        }
+    }
+
     private string InstalledTrayPath()
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_baseDirectory));

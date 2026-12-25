@@ -14,6 +14,13 @@ if (args is ["--uninstall-cleanup"])
     return 0;
 }
 
+// #624: the installer runs this as SYSTEM while the service is stopped, so the service does not start the tray again.
+if (args is ["--close-tray"])
+{
+    new SessionProcess().CloseInstalledTrays();
+    return 0;
+}
+
 try
 {
     DesktopRuntime.MigrateDataFolder();
