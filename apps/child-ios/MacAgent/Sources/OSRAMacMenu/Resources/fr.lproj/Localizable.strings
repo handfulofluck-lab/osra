@@ -16,7 +16,7 @@
 "sos_expired_body" = "Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.";
 "sos_close" = "Fermer";
 "block_title_blocked" = "Cette app est bloquée par votre parent";
-"closed_app_save_now" = "Enregistrez votre travail maintenant. L’application va se fermer dans quelques secondes.";
+"closed_app_save_now" = "Enregistrez votre travail maintenant. L’app va se fermer dans quelques secondes.";
 /* The Android app's c02_subtitle_app_limit, unchanged. */
 "app_limit_reached" = "Vous avez atteint la limite d’aujourd’hui pour %@.";
 /* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
