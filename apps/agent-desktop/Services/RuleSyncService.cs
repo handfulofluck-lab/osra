@@ -274,6 +274,12 @@ public sealed class RuleSyncService : BackgroundService
 
     internal void Dispatch(string? type, JsonElement? payload = null, DateTimeOffset? issuedAt = null)
     {
+        // #2024: a command that waited since before the pause. The ones that release, ring or refresh go on.
+        if (_store.ServicePaused && type is ("lock" or "pause" or "wind_down" or "pause_internet"))
+        {
+            _log.LogInformation("Command: {Type} dropped, the family's plan is paused", type);
+            return;
+        }
         var routed = TrayCommandRouter.Route(new DeviceCommandDto { Type = type, Payload = payload });
         if (routed is not null)
         {
