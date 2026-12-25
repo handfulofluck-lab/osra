@@ -1,3 +1,5 @@
+import { keepMostSerious } from "./concernTypes.js";
+
 /**
  * The one client for the private AI engine's `/analyze` (ADR-0077 D2, D2a, D4; #1963), used by the social
  * scan and by the content path (search, YouTube, site assessment).
@@ -83,10 +85,9 @@ export function readEngineVerdict(value: unknown): Verdict | null {
   // OSRA's own models have a cut-off per language and category, so their flags name the concerns. Only an
   // answer without them is read at 0.5.
   const flags = Array.isArray(data.flagged_categories) ? new Set(data.flagged_categories) : null;
-  const concernTypes = harmfulScores(data)
+  const concernTypes = keepMostSerious(harmfulScores(data)
     .filter(([category, score]) => flags ? flags.has(category) : score >= 0.5)
-    .slice(0, 3)
-    .map(([category]) => category);
+    .map(([category]) => category), 3);
   if (data.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
   return { flagged: data.flagged, severity, concernTypes };
 }

@@ -513,7 +513,7 @@
   "pairCreateError": "تعذّر إنشاء رمز الإقران. تحقّق من الاتصال وحاول مرة أخرى.",
   "pairConsentError": "يتطلب إنشاء رمز الإقران موافقة الوالدين لهذا الطفل. ارجع وأضف الطفل مرة أخرى ثم حاول مرة أخرى.",
   "pairClaimTitle": "جهاز يطلب الانضمام",
-  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.",
+  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.",
   "pairClaimDeny": "رفض",
   "pairClaimAllowed": "تم السماح. يُكمل الهاتف الإقران الآن…",
   "pairClaimPaired": "تم إقران {device}.",
@@ -1499,17 +1499,6 @@
     }
   },
   "pairP05WaitingGeneric": "بانتظار هاتف الطفل…",
-  "pairP05ConfirmDeviceTitle": "تأكيد هذا الجهاز؟",
-  "pairP05ConfirmDeviceBody": "يطلب {model} الاتصال. أكّد الربط للمتابعة.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "التأكيد والربط",
-  "pairP05Decline": "رفض",
   "pairP05Connected": "تم ربط الهاتف.",
   "pairP05SendInstallLink": "إرسال رابط التثبيت",
   "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",

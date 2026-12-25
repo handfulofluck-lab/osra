@@ -525,6 +525,7 @@ class GalleryFamily {
         'GET /v1/alerts/${a['id']}': (_) => a,
         'GET /v1/alerts/${a['id']}/searches': (_) => {'items': [searches.first]},
         'POST /v1/alerts/${a['id']}/ack': (_) => {'ok': true},
+        'POST /v1/alerts/${a['id']}/seen-lines': (_) => const <String, dynamic>{},
       },
       for (final child in ['child-1', 'child-2']) ...{
         'GET /v1/rules/$child': (_) => rules(child),

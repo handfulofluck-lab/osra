@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { SEEN_LINES_RETENTION_MS } from "./seenLines.js";
 import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
@@ -1170,6 +1171,7 @@ export type RetentionCategory =
   | "activity_urls"
   | "web_visits"
   | "social_events"
+  | "social_lines_seen"
   | "location_pings"
   | "usage_days"
   | "usage_local_days"
@@ -1228,13 +1230,15 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       return undefined;
     }
   };
-  const [a, url, w, s, l, u, localUsage, tw, al] = await Promise.all([
+  const [a, url, w, s, , l, u, localUsage, tw, al] = await Promise.all([
     attempt("activity_events", prisma.activityEvent.deleteMany({ where: { ts: { lt: rawCutoff } } })),
     // #830: `url` rows in the raw log are site names too, so they leave at the 90-day window rather
     // than the raw one. Gating at ingestion stops new ones; this removes the older rows.
     attempt("activity_urls", prisma.activityEvent.deleteMany({ where: { type: "url", ts: { lt: visitCutoff } } })),
     attempt("web_visits", prisma.webVisit.deleteMany({ where: { ts: { lt: visitCutoff } } })),
     attempt("social_events", prisma.socialEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } })),
+    // ADR-0088: only the ten-minute summary reads these marks, for alerts of the last day.
+    attempt("social_lines_seen", prisma.socialLineSeen.deleteMany({ where: { createdAt: { lt: new Date(at.getTime() - SEEN_LINES_RETENTION_MS) } } })),
     attempt("location_pings", prisma.locationPing.deleteMany({ where: { timestamp: { lt: locationCutoff } } })),
     attempt("usage_days", prisma.appUsageDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),
     attempt("usage_local_days", prisma.appUsageLocalDaily.deleteMany({ where: { day: { lt: rollupCutoff } } })),

@@ -14,6 +14,9 @@ ar | 320-200 | child-rules.app-picker | hidden | التطبيقات المثبت
 ar | 320-200 | child-rules.app-picker | shortened | البحث في التطبيقات
 ar | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 ar | 320-200 | child-rules.app-picker | wordBroken | messenger
+ar | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
+ar | 320-200 | child-rules.app-picker-app-list-off | hidden | التطبيقات المثبتة
+ar | 320-200 | child-rules.app-picker-app-list-off | shortened | البحث في التطبيقات
 ar | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ar | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ar | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -58,6 +61,8 @@ en | 320-200 | child-rules.app-picker | hidden | Installed apps
 en | 320-200 | child-rules.app-picker | hidden | Maya
 en | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 en | 320-200 | child-rules.app-picker | wordBroken | messenger
+en | 320-200 | child-rules.app-picker-app-list-off | hidden | Installed apps
+en | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
 en | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 en | 320-200 | child-rules.apps-tab | hidden | Limit (minutes/day)
 en | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -136,6 +141,10 @@ fr | 320-200 | child-rules.app-picker | shortened | Applications installées
 fr | 320-200 | child-rules.app-picker | shortened | Rechercher des applications
 fr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 fr | 320-200 | child-rules.app-picker | wordBroken | messenger
+fr | 320-200 | child-rules.app-picker-app-list-off | boxTooSmall | Afficher les applications système
+fr | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
+fr | 320-200 | child-rules.app-picker-app-list-off | shortened | Applications installées
+fr | 320-200 | child-rules.app-picker-app-list-off | shortened | Rechercher des applications
 fr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 fr | 320-200 | child-rules.apps-tab | shortened | Limite (minutes/jour)
 fr | 320-200 | child-rules.leave-dialog | wordBroken | Quitter sans enregistrer ?
@@ -147,6 +156,7 @@ fr | 320-200 | child-social | shortened | Numéro de téléphone
 fr | 320-200 | child-social | shortened | Unknown number
 fr | 320-200 | child-social | wordBroken | Non préoccupant
 fr | 320-200 | child-social | wordBroken | Préoccupant
+fr | 320-200 | child-social.app-list-off | shortened | Numéro de téléphone
 fr | 320-200 | child-social.message-sheet | boxTooSmall | Sollicitation à des fins sexuelles
 fr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 fr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -288,6 +298,9 @@ id | 320-200 | child-rules.app-picker | hidden | Aplikasi terpasang
 id | 320-200 | child-rules.app-picker | hidden | Maya
 id | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 id | 320-200 | child-rules.app-picker | wordBroken | messenger
+id | 320-200 | child-rules.app-picker-app-list-off | boxTooSmall | Tampilkan aplikasi sistem
+id | 320-200 | child-rules.app-picker-app-list-off | hidden | Aplikasi terpasang
+id | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
 id | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 id | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
 id | 320-200 | child-rules.routines-tab | wordBroken | Homework
@@ -364,6 +377,7 @@ id | 390-100 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiap
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
 ms | 320-200 | alert-search | wordBroken | Kemungkinan risiko mencederakan diri
+ms | 320-200 | alert-search.reviewed | wordBroken | Disemak
 ms | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
 ms | 320-200 | alert-social | wordBroken | # mesej membimbangkan di WhatsApp
 ms | 320-200 | alerts | shortened | Anak anda telah mencapai had masa skrin.
@@ -397,15 +411,20 @@ ms | 320-200 | child-rules.app-picker | hidden | Apl dipasang
 ms | 320-200 | child-rules.app-picker | hidden | Maya
 ms | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 ms | 320-200 | child-rules.app-picker | wordBroken | messenger
+ms | 320-200 | child-rules.app-picker-app-list-off | boxTooSmall | Tunjukkan apl sistem
+ms | 320-200 | child-rules.app-picker-app-list-off | hidden | Apl dipasang
+ms | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
 ms | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ms | 320-200 | child-rules.leave-dialog | wordBroken | Keluar tanpa menyimpan?
 ms | 320-200 | child-rules.routines-tab | wordBroken | Homework
 ms | 320-200 | child-screen-time | wordBroken | Hari persekolahan
+ms | 320-200 | child-screen-time.app-list-off | wordBroken | Hari persekolahan
 ms | 320-200 | child-searches.details-sheet | wordBroken | Cara membincangkan perkara ini
 ms | 320-200 | child-social | shortened | Nombor telefon
 ms | 320-200 | child-social | shortened | Unknown number
 ms | 320-200 | child-social | wordBroken | Membimbangkan
 ms | 320-200 | child-social | wordBroken | Tidak membimbangkan
+ms | 320-200 | child-social.app-list-off | shortened | Nombor telefon
 ms | 320-200 | child-social.message-sheet | wordBroken | Cara membincangkan perkara ini
 ms | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 ms | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
@@ -517,14 +536,20 @@ tr | 320-200 | child-rules.app-picker | hidden | Maya
 tr | 320-200 | child-rules.app-picker | hidden | Yüklü uygulamalar
 tr | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 tr | 320-200 | child-rules.app-picker | wordBroken | messenger
+tr | 320-200 | child-rules.app-picker-app-list-off | boxTooSmall | Sistem uygulamalarını göster
+tr | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
+tr | 320-200 | child-rules.app-picker-app-list-off | hidden | Yüklü uygulamalar
 tr | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 tr | 320-200 | child-rules.leave-dialog | wordBroken | Kaydetmeden çıkılsın mı?
 tr | 320-200 | child-rules.routine-dialog | wordBroken | Çocuğun uygulamalarından seç
 tr | 320-200 | child-rules.routines-tab | wordBroken | Homework
 tr | 320-200 | child-rules.time-dialog | shortened | Dakika
+tr | 320-200 | child-screen-time.app-list-off | wordBroken | Ad henüz kullanılamıyor
 tr | 320-200 | child-social | shortened | Telefon numarası
 tr | 320-200 | child-social | shortened | Unknown number
 tr | 320-200 | child-social | wordBroken | Diğer uygulamalardaki aramalar
+tr | 320-200 | child-social.app-list-off | shortened | Telefon numarası
+tr | 320-200 | child-social.app-list-off | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 tr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
 tr | 320-200 | child-web-filter | wordBroken | Pornografi
@@ -600,6 +625,8 @@ ur | 320-200 | child-rules.app-picker | hidden | Maya
 ur | 320-200 | child-rules.app-picker | hidden | انسٹال شدہ ایپس
 ur | 320-200 | child-rules.app-picker | wordBroken | facebook_lite
 ur | 320-200 | child-rules.app-picker | wordBroken | messenger
+ur | 320-200 | child-rules.app-picker-app-list-off | hidden | Maya
+ur | 320-200 | child-rules.app-picker-app-list-off | hidden | انسٹال شدہ ایپس
 ur | 320-200 | child-rules.apps-tab | boxTooSmall | Khan Academy
 ur | 320-200 | child-rules.routine-dialog | boxTooSmall | ؟
 ur | 320-200 | child-rules.routines-tab | wordBroken | Homework

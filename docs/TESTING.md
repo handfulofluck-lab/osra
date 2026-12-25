@@ -1120,6 +1120,12 @@ signed-build checkout, inject the same secret into the environment and run
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 
+**"Install anyway" help.** Google Play Protect asks about OSRA Kids Full, because it is installed outside the Play
+Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HELP=true`
+(`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
+it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
+iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
 without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
@@ -1771,6 +1777,14 @@ after the configured window. Repeat with a critical fourth event and record its 
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
+`SUMMARY_SKIPS_SEEN_LINES_ENABLED` is off, which it is unless a test server sets it to `true`. In
+`apps/parent-app` run `flutter test test/seen_lines_1139_test.dart`: what counts as seen, and what is reported.
+On phones, with two parents A and B and a build with the final screens: send four messages that get flagged within two
+minutes. A opens the alert and reads all of them, B does nothing. After the window B gets one summary and A none, also
+not when a later alert wakes A's phone. Repeat with A leaving before the last message: both get the summary.
 
 ### Parent client identity header (#1305 item 16)
 
