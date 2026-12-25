@@ -1,3 +1,3 @@
 ### Changed
 
-- **Website:** the home page and the guide say what the web filter can't do on an iPhone yet: no categories and no SafeSearch, only single sites.
+- **Website:** the home page and the guide say that only single sites can be blocked on an iPhone for now. The December date of the beta is gone from every page, and the guide no longer says that the apps are already on Google Play.
