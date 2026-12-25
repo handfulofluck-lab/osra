@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — Pair this device</value>
+    <value>OSRA Kids — Pair this device</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>Pairing code:</value>
@@ -70,13 +70,13 @@
     <value>Unlock</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — Locked</value>
+    <value>OSRA Kids — Locked</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>This PC was locked by a parent. Ask a parent to enter the PIN.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — Paused</value>
+    <value>OSRA Kids — Paused</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>This PC was paused by a parent. Ask a parent to resume it or enter the PIN.</value>
@@ -91,7 +91,7 @@
     <value>Screen time limit reached. Ask a parent to enter the PIN.</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>OK</value>
@@ -106,6 +106,6 @@
     <value>Sending SOS to your parent…</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>Blocked by OSRA</value>
+    <value>Blocked by OSRA Kids</value>
   </data>
 </root>
