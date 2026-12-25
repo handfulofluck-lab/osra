@@ -84,14 +84,23 @@ public sealed class SosHotkeyFeedbackTests
         // "Keep your phone with you." is left out on a computer; the phone wording is gone.
         Assert.DoesNotContain("phone", SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), en), StringComparison.OrdinalIgnoreCase);
 
-        // French, Turkish and Urdu bodies are supplied (Neon, 8028058005); Arabic, Indonesian and Malay keep the short title only.
-        foreach (var lang in new[] { "fr", "tr", "ur" })
+        // French, Turkish and Urdu bodies are supplied (Neon, 8028058005); Indonesian and Malay too (Hydrogen, 8068856740).
+        // Only Arabic keeps the short title until the Arabic Bureau's lines arrive.
+        foreach (var lang in new[] { "fr", "tr", "ur", "id", "ms" })
         {
             var culture = new CultureInfo(lang);
             Assert.False(string.IsNullOrWhiteSpace(SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), culture)), $"{lang} sent body");
             Assert.False(string.IsNullOrWhiteSpace(SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), culture)), $"{lang} expired body");
         }
-        foreach (var lang in new[] { "ar", "id", "ms" })
+        Assert.Equal("OSRA sudah menerima peringatanmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), new CultureInfo("id")));
+        Assert.Equal("Komputer ini terlalu lama tidak terhubung ke internet. Jika kamu masih butuh bantuan, tekan SOS lagi atau hubungi nomor darurat.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), new CultureInfo("id")));
+        Assert.Equal("OSRA telah menerima amaran tersebut. Jika anda dalam bahaya, pergi ke tempat yang selamat.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), new CultureInfo("ms")));
+        Assert.Equal("Komputer ini terlalu lama tiada internet. Jika anda masih perlukan bantuan, tekan SOS sekali lagi atau hubungi nombor kecemasan.",
+            SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.expired), new CultureInfo("ms")));
+        foreach (var lang in new[] { "ar" })
         {
             var culture = new CultureInfo(lang);
             Assert.Equal(string.Empty, SosHotkey.FeedbackBody(new SosFeedback(SosOutcome.sent), culture));

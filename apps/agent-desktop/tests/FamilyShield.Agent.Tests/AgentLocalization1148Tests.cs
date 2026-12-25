@@ -149,13 +149,13 @@ public sealed class AgentLocalization1148Tests
             Assert.StartsWith("This computer can't reach OSRA right now", AgentStrings.SosNotSentBody(regionalCulture));
         }
 
-        // #2032: long SOS toast bodies exist in all seven catalogs; only en, fr, tr and ur are supplied,
-        // so ar, id and ms keep the short title (FeedbackBody empty) until their Bureaus' lines arrive.
+        // #2032: long SOS toast bodies exist in all seven catalogs; en, fr, tr, ur, id and ms are supplied,
+        // so only ar keeps the short title (FeedbackBody empty) until the Arabic Bureau's lines arrive.
         foreach (var key in new[] { "SosSentBody", "SosNotSentBody", "SosFailedBody", "SosExpiredBody" })
         {
             Assert.False(string.IsNullOrWhiteSpace(AgentStrings.Get(key, regionalCulture)), $"{regionalTag}.{key} empty");
         }
-        var bodySupplied = lang is "en" or "fr" or "tr" or "ur";
+        var bodySupplied = lang is "en" or "fr" or "tr" or "ur" or "id" or "ms";
         Assert.Equal(bodySupplied, AgentStrings.SosBodySupplied(regionalCulture));
         if (bodySupplied && lang != "en")
             Assert.NotEqual(AgentStrings.SosSentBody(new CultureInfo("en")), AgentStrings.SosSentBody(regionalCulture));

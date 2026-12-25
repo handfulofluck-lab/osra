@@ -111,17 +111,16 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Disekat oleh OSRA</value>
   </data>
-  <!-- #2032: Bureau text pending (due Mon 28 Dec 18:00 UAE); the approved short title is shown until then. -->
   <data name="SosSentBody" xml:space="preserve">
-    <value>Amaran dihantar</value>
+    <value>OSRA telah menerima amaran tersebut. Jika anda dalam bahaya, pergi ke tempat yang selamat.</value>
   </data>
   <data name="SosNotSentBody" xml:space="preserve">
-    <value>Belum dihantar</value>
+    <value>Komputer ini tidak dapat menghubungi OSRA sekarang dan terus mencuba. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</value>
   </data>
   <data name="SosFailedBody" xml:space="preserve">
-    <value>Amaran tidak dihantar</value>
+    <value>Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.</value>
   </data>
   <data name="SosExpiredBody" xml:space="preserve">
-    <value>Amaran tidak dihantar</value>
+    <value>Komputer ini terlalu lama tiada internet. Jika anda masih perlukan bantuan, tekan SOS sekali lagi atau hubungi nombor kecemasan.</value>
   </data>
 </root>

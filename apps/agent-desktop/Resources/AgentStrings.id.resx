@@ -111,17 +111,16 @@
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Diblokir oleh OSRA</value>
   </data>
-  <!-- #2032: Bureau text pending (due Mon 28 Dec 18:00 UAE); the approved short title is shown until then. -->
   <data name="SosSentBody" xml:space="preserve">
-    <value>Peringatan terkirim</value>
+    <value>OSRA sudah menerima peringatanmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.</value>
   </data>
   <data name="SosNotSentBody" xml:space="preserve">
-    <value>Belum terkirim</value>
+    <value>Komputer ini tidak dapat menghubungi OSRA saat ini dan terus mencoba. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</value>
   </data>
   <data name="SosFailedBody" xml:space="preserve">
-    <value>Peringatan tidak terkirim</value>
+    <value>Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</value>
   </data>
   <data name="SosExpiredBody" xml:space="preserve">
-    <value>Peringatan tidak terkirim</value>
+    <value>Komputer ini terlalu lama tidak terhubung ke internet. Jika kamu masih butuh bantuan, tekan SOS lagi atau hubungi nomor darurat.</value>
   </data>
 </root>

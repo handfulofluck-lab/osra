@@ -20,7 +20,7 @@ internal static class AgentStrings
     /// 28 Dec 18:00 UAE). Their four body keys hold the approved short title words as placeholders and the
     /// toast shows the short title only until the real lines are applied verbatim.
     /// </summary>
-    internal static readonly string[] SosBodyPendingLanguages = ["ar", "id", "ms"];
+    internal static readonly string[] SosBodyPendingLanguages = ["ar"];
 
     private static readonly ResourceManager Manager =
         new("FamilyShield.Agent.Resources.AgentStrings", typeof(AgentStrings).Assembly);
