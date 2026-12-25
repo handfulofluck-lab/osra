@@ -1,6 +1,7 @@
 package com.familyshield.agent.data
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,10 +23,11 @@ class PairingSettingsWiringTest {
     @Test
     fun `a pairing is saved and cleared while no answer takes effect`() {
         val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
-        for (name in listOf("savePairing", "clearPairing")) {
-            val signature = source.substringAfter("suspend fun $name(").substringBefore("\n")
-            assertTrue(name, signature.endsWith("= PairingGeneration.changes.withLock {"))
-        }
+        fun signature(name: String) = source.substringAfter("suspend fun $name(").substringBefore("\n")
+        assertTrue(signature("savePairing").endsWith("= PairingGeneration.changes.withLock {"))
+        assertTrue(signature("clearPairing").endsWith("= PairingGeneration.changes.withLock { clearPairingHeld() }"))
+        val callers = File("src/main/java").walk().filter { it.extension == "kt" && "clearPairingHeld()" in it.readText() }
+        assertEquals("only the removal holds the lock itself", setOf("AgentSettings.kt", "DeviceUnlinker.kt"), callers.map { it.name }.toSet())
     }
 
     @Test
