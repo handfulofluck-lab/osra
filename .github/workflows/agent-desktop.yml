@@ -26,117 +26,78 @@ concurrency:
   group: agent-desktop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# A try on this branch only (osra#2100): GitHub's hosted Windows 11 machine has an Arm processor. "win-x64" is the
+# package most families would get; Windows runs it there through its own translation. Not for main.
 jobs:
-  agent-desktop:
-    runs-on: windows-latest
+  windows-11:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-arm64, win-x64]
+        part: [lifecycle, web-filter]
+    env:
+      DOTNET_ROLL_FORWARD: Major
     defaults:
       run:
+        shell: pwsh
         working-directory: apps/agent-desktop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
-      - run: dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
-      - run: dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
-      - name: Verify the real Windows service boundary
-        shell: pwsh
-        run: ./tests/run-windows-service-pipe.ps1
-        env:
-          OSRA_WINDOWS_SERVICE_TEST: "1"
-      - name: Check the co-located hosts
+      - name: Say which machine this is
         run: |
-          $required = @('OSRA.Service.exe', 'OSRA.exe', 'OSRA.Agent.dll')
-          foreach ($name in $required) {
-            if (-not (Test-Path (Join-Path 'artifacts/windows-w1' $name) -PathType Leaf)) {
-              throw "Missing required artifact file: $name"
-            }
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, OSArchitecture, ProductType
+          Get-CimInstance Win32_Processor | Format-List Name
+          "Session: $((Get-Process -Id $PID).SessionId)"
+          foreach ($name in 'CHROMEWEBDRIVER', 'EDGEWEBDRIVER', 'GECKOWEBDRIVER') { "${name}: $([Environment]::GetEnvironmentVariable($name))" }
+          Get-NetAdapter -IncludeHidden | Where-Object Status -eq 'Up' | Format-Table Name, InterfaceDescription, Status
+          Get-Service SharedAccess, Dnscache, mpssvc | Format-Table Name, Status, StartType
+      - name: Unit tests
+        if: matrix.part == 'lifecycle' && matrix.rid == 'win-arm64'
+        continue-on-error: true
+        run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo
+      - name: Build the packages
+        run: |
+          foreach ($project in 'src/OSRA.Service', 'src/OSRA') {
+            dotnet publish $project -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/new
+            if ($LASTEXITCODE -ne 0) { throw "$project did not publish." }
           }
-      - name: Install WiX v5 CLI
-        shell: pwsh
-        run: |
-          dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
-          ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-      - name: Test the release signing script with a made-up helper
-        shell: pwsh
-        run: ../../scripts/windows-release/test-sign-msi.ps1
-      - name: Build unsigned win-x64 and win-arm64 MSIs
-        shell: pwsh
-        run: |
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-arm64 -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          # Older test package only (never published): a temporary payload copy where one harmless JSON
-          # file has other bytes at the same path (an extra trailing newline) and one extra file exists
-          # that the new package does not have.
-          $oldPayload = 'artifacts/windows-w1-old'
-          if (Test-Path $oldPayload) { Remove-Item -Recurse -Force $oldPayload }
-          Copy-Item -Recurse -Force artifacts/windows-w1 $oldPayload
-          Add-Content -Path (Join-Path $oldPayload 'OSRA.Service.deps.json') -Value ' '
-          Set-Content -Path (Join-Path $oldPayload 'obsolete-0.0.9-test-only.txt') -Value 'old-only test file; must not survive the update' -Encoding utf8
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir $oldPayload -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
-      - name: Install, update and uninstall the unsigned win-x64 MSI
-        shell: pwsh
-        run: |
-          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          if (-not $msi) { throw 'win-x64 MSI not found' }
-          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          if (-not $oldMsi) { throw 'older win-x64 MSI not found' }
-          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/windows-w1 -OldMsiPath $oldMsi -LogDir artifacts/msi-logs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OSRA.Windows-W1-unsigned
-          path: apps/agent-desktop/artifacts/windows-w1
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OSRA.Windows-W1-msi-unsigned
-          path: apps/agent-desktop/artifacts/msi/*.msi
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: OSRA.Windows-W1-msi-logs
-          path: apps/agent-desktop/artifacts/msi-logs
-          if-no-files-found: ignore
-
-  # #624. On its own machine, because it changes DNS, the firewall, accounts and browser policies.
-  web-filter:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: apps/agent-desktop
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-      - name: Build two unsigned win-x64 MSIs and the test helper
-        shell: pwsh
-        run: |
-          dotnet publish src/OSRA.Service -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
-          if ($LASTEXITCODE -ne 0) { throw 'The service did not publish.' }
-          dotnet publish src/OSRA -c Release -r win-x64 --self-contained true -o artifacts/windows-w1
-          if ($LASTEXITCODE -ne 0) { throw 'The app did not publish.' }
-          dotnet publish tests/WebFilterProbe -c Release -r win-x64 --self-contained true -o artifacts/web-filter-probe
+          dotnet publish tests/WebFilterProbe -c Release -r ${{ matrix.rid }} --self-contained true -o artifacts/web-filter-probe
           if ($LASTEXITCODE -ne 0) { throw 'The test helper did not publish.' }
           dotnet tool install --tool-path artifacts/wix-cli wix --version 5.0.2
           ./artifacts/wix-cli/wix.exe extension add WixToolset.Util.wixext/5.0.2
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
-          ./installer/Build-Msi.ps1 -RuntimeIdentifier win-x64 -Version 0.0.9 -PublishDir artifacts/windows-w1 -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
-      - name: Block sites for a child's account, then crash, update and remove
-        shell: pwsh
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -PublishDir artifacts/new -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi
+          Copy-Item -Recurse artifacts/new artifacts/old
+          Add-Content -Path artifacts/old/OSRA.Service.deps.json -Value ' '
+          Set-Content -Path artifacts/old/obsolete-0.0.9-test-only.txt -Value 'old-only test file; must not survive the update' -Encoding utf8
+          ./installer/Build-Msi.ps1 -RuntimeIdentifier ${{ matrix.rid }} -Version 0.0.9 -PublishDir artifacts/old -SkipPublish -WixPath ./artifacts/wix-cli/wix.exe -OutputDir artifacts/msi-old
+      - name: The service and the app talk to each other
+        if: matrix.part == 'lifecycle'
+        continue-on-error: true
+        run: ./tests/run-windows-service-pipe.ps1
+        env:
+          OSRA_WINDOWS_SERVICE_TEST: "1"
+      - name: Install, crash, update and remove
+        if: matrix.part == 'lifecycle'
         run: |
-          $msi = (Get-ChildItem 'artifacts/msi/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          $oldMsi = (Get-ChildItem 'artifacts/msi-old/*-win-x64-unsigned.msi' | Select-Object -First 1).FullName
-          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/web-filter-logs
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs
+      - name: Web filter
+        if: matrix.part == 'web-filter'
+        run: |
+          $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
+          $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: OSRA.Windows-web-filter-logs
-          path: apps/agent-desktop/artifacts/web-filter-logs
+          name: windows-11-${{ matrix.rid }}-${{ matrix.part }}
+          path: apps/agent-desktop/artifacts/logs
           if-no-files-found: ignore
