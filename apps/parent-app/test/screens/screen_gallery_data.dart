@@ -121,6 +121,7 @@ class GalleryFamily {
             'app_blocking': 'degraded',
             'screen_time': 'degraded',
             'location': 'unavailable',
+            'notification_scan': 'not_supported',
             'call_sms_log': 'not_supported',
           },
           'missing': ['accessibility', 'battery'],

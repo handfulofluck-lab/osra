@@ -6790,6 +6790,29 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
 
   @override
+  String get messagePreviewsTitle => 'Incoming message previews';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA checks incoming message previews on this device.';
+
+  @override
+  String get messagePreviewsNeedsNotice =>
+      'Not running on this device. In OSRA Kids there, open the parent settings and tap “Incoming message previews”.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'Not running on this device, because notification access is off. Open OSRA Kids there to allow it.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'This device hasn\'t confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Not available in the United States, or while OSRA can\'t tell your country. You can check the time zone in Settings.';
+
+  @override
   String get quotedMaskDate => '[date]';
 
   @override

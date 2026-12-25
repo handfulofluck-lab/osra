@@ -415,6 +415,74 @@ void main() {
           reason: 'the weakest reported phone decides the row');
     });
 
+    // ADR-0090 (#1981): one line per phone, named when there are several, and none for the other child's phone.
+    testWidgets('says for each phone whether message previews are checked', (tester) async {
+      Map<String, dynamic> phone(String id, String childId, String name, [String? word]) => {
+            'id': id,
+            'childId': childId,
+            'platform': 'android',
+            'model': 'Galaxy S23',
+            'displayName': name,
+            'osVersion': '14',
+            'status': 'online',
+            'batteryPct': 55,
+            if (word != null) 'messagePreviews': word,
+          };
+      Future<void> open(List<Map<String, dynamic>> devices) async {
+        await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+            FakeApiClient(socialRoutes(familyMe: {...familyMeTwoChildren(), 'devices': devices})), tall: true);
+        await flushFakeHttp(tester);
+      }
+
+      await open([
+        phone('dev-1', 'child-1', 'School phone', 'running'),
+        phone('dev-2', 'child-1', 'Old phone', 'needs_access'),
+        phone('dev-3', 'child-2', 'Other child', 'running'),
+      ]);
+      Finder inLine(String id, String text) => find.descendant(
+          of: find.byKey(ValueKey('messagePreviews-$id')), matching: find.textContaining(text));
+      expect(inLine('dev-1', 'School phone'), findsOneWidget);
+      expect(inLine('dev-1', 'OSRA checks'), findsOneWidget);
+      expect(inLine('dev-2', 'Old phone'), findsOneWidget);
+      expect(inLine('dev-2', 'Not running'), findsOneWidget);
+      expect(find.byKey(const ValueKey('messagePreviews-dev-3')), findsNothing);
+
+      // Mutant: a line for a phone the server says nothing about, which is every phone while previews are off.
+      await open([phone('dev-1', 'child-1', 'School phone')]);
+      expect(find.byKey(const ValueKey('messagePreviews-dev-1')), findsNothing);
+    });
+
+    // ADR-0090 (#1981): the server says `not_supported` for `notification_scan` on every phone with the Google Play
+    // edition. Mutant: go by that word, and each app reads "Not in this version" under "OSRA checks".
+    testWidgets('an app row never contradicts the line about message previews', (tester) async {
+      for (final (word, state) in [('running', 'Ready'), ('needs_notice', 'Limited'), ('not_available', 'Not available')]) {
+        final family = {
+          ...familyMeTwoChildren(),
+          'devices': [
+            {
+              'id': 'dev-1',
+              'childId': 'child-1',
+              'platform': 'android',
+              'model': 'Galaxy S23',
+              'osVersion': '14',
+              'status': 'online',
+              'batteryPct': 55,
+              'messagePreviews': word,
+              'setup': {
+                'reportedAt': '2026-11-26T05:00:00.000Z',
+                'features': {'app_blocking': 'ready', 'notification_scan': 'not_supported'},
+                'missing': <String>[],
+              },
+            },
+          ],
+        };
+        await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+            FakeApiClient(socialRoutes(familyMe: family)), tall: true);
+        await flushFakeHttp(tester);
+        expect(tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data, state, reason: word);
+      }
+    });
+
     // P-17 / Fix 8: an iPhone child's messages are not scanned, and the section says so instead of listing rows.
     testWidgets('an iPhone-only child sees the not-yet line and no app rows', (tester) async {
       final family = {

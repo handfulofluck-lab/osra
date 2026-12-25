@@ -7134,6 +7134,29 @@ class AppLocalizationsAr extends AppLocalizations {
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 
   @override
+  String get messagePreviewsTitle => 'معاينات الرسائل الواردة';
+
+  @override
+  String get messagePreviewsRunning =>
+      'يفحص تطبيق أسرة معاينات الرسائل الواردة على هذا الجهاز.';
+
+  @override
+  String get messagePreviewsNeedsNotice =>
+      'الفحص لا يعمل على هذا الجهاز. افتح إعدادات الوالدين في تطبيق أسرة للأطفال عليه، ثم اضغط «معاينات الرسائل الواردة».';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'الفحص لا يعمل على هذا الجهاز لأن الوصول إلى الإشعارات متوقف. افتح تطبيق أسرة للأطفال عليه للسماح به.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'لم يؤكّد هذا الجهاز أن الفحص يعمل. افتح تطبيق أسرة للأطفال عليه، وتأكد من أنه محدَّث ومتصل بالإنترنت.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'غير متاح في الولايات المتحدة، أو ما دام يتعذّر على تطبيق أسرة تحديد بلدك. يمكنك مراجعة المنطقة الزمنية في الإعدادات.';
+
+  @override
   String get quotedMaskDate => '[تاريخ]';
 
   @override

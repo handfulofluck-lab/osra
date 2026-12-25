@@ -316,6 +316,10 @@ class Device {
   /// #1372: protection started again, but this device has not come back since. OSRA may have been removed from it.
   final bool awaitingRestart;
 
+  /// ADR-0090 (#1981): the server's word on whether this phone checks incoming message previews: `running`,
+  /// `needs_notice`, `needs_access`, `not_confirmed` or `not_available`. Null when there is nothing to say.
+  final String? messagePreviews;
+
   const Device({
     required this.id,
     required this.childId,
@@ -339,6 +343,7 @@ class Device {
     this.clientChangedAt,
     this.appInfoShared,
     this.awaitingRestart = false,
+    this.messagePreviews,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -366,6 +371,7 @@ class Device {
         clientChangedAt: DateTime.tryParse(_str(json['clientChangedAt'])),
         appInfoShared: json['appInfoShared'] is bool ? json['appInfoShared'] as bool : null,
         awaitingRestart: json['awaitingRestart'] == true,
+        messagePreviews: _blankToNull(_strOrNull(json['messagePreviews'])),
         setup: json['setup'] is Map
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
@@ -448,6 +454,8 @@ class Device {
         clientFlavour: clientFlavour,
         clientChangedAt: clientChangedAt,
         appInfoShared: appInfoShared,
+        awaitingRestart: awaitingRestart,
+        messagePreviews: messagePreviews,
       );
 
   /// Only an explicit "no" from the phone counts as off.

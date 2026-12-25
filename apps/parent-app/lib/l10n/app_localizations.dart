@@ -10826,6 +10826,42 @@ abstract class AppLocalizations {
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
 
+  /// ADR-0090 (#1981), message preview check on one child phone: heading of the line; same words as the title of the page in OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming message previews'**
+  String get messagePreviewsTitle;
+
+  /// ADR-0090 (#1981), message preview check on one child phone: this phone is checking.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA checks incoming message previews on this device.'**
+  String get messagePreviewsRunning;
+
+  /// ADR-0090 (#1981), message preview check on one child phone: the notice was not passed in this pairing. 'Parent settings' is the place in OSRA Kids behind the parent PIN. The quoted words are its button 'disclosure_preview_title'; keep them the same.
+  ///
+  /// In en, this message translates to:
+  /// **'Not running on this device. In OSRA Kids there, open the parent settings and tap “Incoming message previews”.'**
+  String get messagePreviewsNeedsNotice;
+
+  /// ADR-0090 (#1981), message preview check on one child phone: Android's notification access is off for OSRA Kids.
+  ///
+  /// In en, this message translates to:
+  /// **'Not running on this device, because notification access is off. Open OSRA Kids there to allow it.'**
+  String get messagePreviewsNeedsAccess;
+
+  /// ADR-0090 (#1981), message preview check on one child phone: the phone never said, has an old version, or was silent for a day.
+  ///
+  /// In en, this message translates to:
+  /// **'This device hasn\'t confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.'**
+  String get messagePreviewsNotConfirmed;
+
+  /// ADR-0090 (#1981), message preview check, once for the family and not for one phone: the family is in the United States, or its country isn't known. 'Time zone' and 'Settings' are the names used in this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available in the United States, or while OSRA can\'t tell your country. You can check the time zone in Settings.'**
+  String get messagePreviewsNotAvailable;
+
   /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
   ///
   /// In en, this message translates to:

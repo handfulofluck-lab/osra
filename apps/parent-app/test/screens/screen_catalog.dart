@@ -21,6 +21,7 @@ import 'package:familyshield_parent/features/settings/reauth_dialog.dart';
 import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
 import 'package:familyshield_parent/features/settings/timezone_picker_sheet.dart';
 import 'package:familyshield_parent/features/social/chat_identity_uncertainty.dart';
+import 'package:familyshield_parent/features/social/message_preview_status.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -319,6 +320,23 @@ final _child = [
   const ScreenCase('child-history', route: '/child/child-1/history'),
   const ScreenCase('child-social', route: '/child/child-1/social'),
   ScreenCase('child-social.app-sheet', route: '/child/child-1/social', open: (d) => d.tapText('WhatsApp')),
+  // ADR-0090: every word the server may send for a phone, with what to do on the child's phone.
+  ScreenCase('child-social.previews',
+      screen: (_) => Scaffold(
+            body: SafeArea(
+              child: ListView(padding: const EdgeInsets.all(16), children: [
+                for (final word in ['running', 'needs_notice', 'needs_access', 'not_confirmed'])
+                  MessagePreviewStatusLine(
+                    device: models.Device.fromJson({'id': word, 'platform': 'android', 'messagePreviews': word}),
+                    deviceName: 'Living room tablet',
+                  ),
+                MessagePreviewStatusLine(
+                  device: models.Device.fromJson(
+                      const {'id': 'family', 'platform': 'android', 'messagePreviews': 'not_available'}),
+                ),
+              ]),
+            ),
+          )),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',
       route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),

@@ -6851,6 +6851,29 @@ class AppLocalizationsMs extends AppLocalizations {
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
 
   @override
+  String get messagePreviewsTitle => 'Pratonton mesej masuk';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA menyemak pratonton mesej masuk pada peranti ini.';
+
+  @override
+  String get messagePreviewsNeedsNotice =>
+      'Semakan tidak berjalan pada peranti ini. Dalam OSRA Kids pada peranti itu, buka tetapan ibu bapa dan ketik “Pratonton mesej masuk”.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'Semakan tidak berjalan pada peranti ini kerana akses pemberitahuan dimatikan. Buka OSRA Kids pada peranti itu untuk membenarkannya.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'Peranti ini belum mengesahkan bahawa semakan berjalan. Buka OSRA Kids pada peranti itu, kemudian semak sama ada apl itu versi terkini dan disambungkan ke internet.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Tidak tersedia di Amerika Syarikat, atau selagi negara anda tidak dapat ditentukan. Anda boleh menyemak zon masa dalam Tetapan.';
+
+  @override
   String get quotedMaskDate => '[tarikh]';
 
   @override

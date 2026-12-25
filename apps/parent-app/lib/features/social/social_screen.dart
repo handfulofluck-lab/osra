@@ -26,6 +26,7 @@ import '../content/search_safety_screen.dart' show searchEngineIcon;
 import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import 'message_preview_status.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
 import 'quoted_message_text.dart';
@@ -447,7 +448,9 @@ class _MonitoringTogglesSectionState
     // degraded < ready). A state this build does not know ranks weakest, so it can never read as Ready.
     const stateRank = {'not_supported': 0, 'unavailable': 1, 'degraded': 2, 'ready': 3};
     final scanState = devices
-        .map((d) => d.setup?.feature('notification_scan'))
+        // ADR-0090: `notification_scan` is a word of OSRA Kids Full. The Google Play edition always answers
+        // "not supported" there, so its apps go by what it can really check.
+        .map((d) => MessagePreviewStatusLine.chatCheckState(d) ?? d.setup?.feature('notification_scan'))
         .whereType<String>()
         .fold<String?>(
           null,
@@ -468,6 +471,8 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
+          // ADR-0090: above the apps, because it says whether the choices below reach the notifications.
+          ...MessagePreviewStatusLine.forDevices(devices),
           if (AppInfoOffNotice.forDevices(devices, olderListShown: report.apps.isNotEmpty) case final notice?)
             notice
           else if (inventoryPending)

@@ -2672,3 +2672,9 @@ Native source controls (isolated fixture against `MainActivity.kt` / `AppDelegat
 - **Stale timer control:** start share A, finish it by return or let its 120 s bound clear `chooserLaunched`, then start share B and replay A's old 60 s and 120 s callbacks. B's pending result and chooser-in-hand state must survive; removing the launch-id guard must fail this control.
 - Also check focus loss/regain without pause, pause then resume, `ActivityNotFoundException` → `unavailable`, other launch errors → `failed`, destroy → `ambiguous`, and exactly one result per call. On iOS check the free/busy/dismissing/inactive-scene `sharePresentationBlocked` controls, Swift parse, and completion mapping; `copyToPasteboard` completes as `presented` without Dart copying again.
 - Still separate build/device rows: physical Android chooser and focus behavior on Android 7.0+ (minSdk 24), iOS/iPadOS 15.0+ cancellation/error behavior and real iPad popover placement, packaged builds and the live `https://osratech.com/install`.
+
+## Parent app: whether message previews are checked (#1981, ADR-0090)
+
+From `apps/parent-app`: `flutter test test/message_preview_status_1981_test.dart test/social_screen_test.dart`. They
+cover each word the server sends, an unknown word (never "running"), no word (no line), several phones, "Phone setup",
+and 320 px at 200 % text in all languages. Picture: `child-social.previews` in `tool/screen_pictures.sh`.

@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
+import '../social/message_preview_status.dart';
 import 'awaiting_restart_notice.dart';
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
@@ -94,10 +95,12 @@ class PhoneSetupSection extends StatelessWidget {
     }
 
     final age = formatLastSeen(context, setup.reportedAt);
+    // ADR-0090: a phone with its own line about message previews needs no "Not in this version" for the same thing.
+    final hidden = {..._retiredFeatureKeys, if (device.messagePreviews != null) 'notification_scan'};
     final features = [
-      ...featureOrder.where(setup.features.containsKey),
+      ...featureOrder.where((k) => setup.features.containsKey(k) && !hidden.contains(k)),
       ...setup.features.keys.where(
-        (k) => !featureOrder.contains(k) && !_retiredFeatureKeys.contains(k),
+        (k) => !featureOrder.contains(k) && !hidden.contains(k),
       ),
     ];
 
@@ -161,6 +164,7 @@ class PhoneSetupSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
+          if (!MessagePreviewStatusLine.isAboutFamily(device)) MessagePreviewStatusLine(device: device),
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
           if (setup.pendingUpdate case final pending? when showsFullChildHelp) ...[

@@ -6835,6 +6835,29 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
+  String get messagePreviewsTitle => 'Gelen mesaj önizlemeleri';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA bu cihazda gelen mesaj önizlemelerini kontrol ediyor.';
+
+  @override
+  String get messagePreviewsNeedsNotice =>
+      'Kontrol bu cihazda çalışmıyor. O cihazdaki OSRA Kids’te ebeveyn ayarlarını açın ve “Gelen mesaj önizlemeleri” düğmesine dokunun.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'Bildirim erişimi kapalı olduğu için kontrol bu cihazda çalışmıyor. İzin vermek için o cihazda OSRA Kids’i açın.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'Bu cihaz, kontrolün çalıştığını henüz doğrulamadı. O cihazda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediği sürece kullanılamaz. Saat dilimini Ayarlar’dan kontrol edebilirsiniz.';
+
+  @override
   String get quotedMaskDate => '[tarih]';
 
   @override

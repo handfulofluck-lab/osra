@@ -6852,6 +6852,29 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
 
   @override
+  String get messagePreviewsTitle => 'آنے والے پیغامات کے پیش نظارے';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA اس ڈیوائس پر آنے والے پیغامات کے پیش نظارے چیک کرتا ہے۔';
+
+  @override
+  String get messagePreviewsNeedsNotice =>
+      'جانچ اس ڈیوائس پر نہیں چل رہی۔ اس ڈیوائس پر OSRA Kids میں والدین کی ترتیبات کھولیں اور “آنے والے پیغامات کے پیش نظارے” پر ٹیپ کریں۔';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'جانچ اس ڈیوائس پر نہیں چل رہی کیونکہ اطلاعات تک رسائی بند ہے۔ اجازت دینے کے لیے اس ڈیوائس پر OSRA Kids کھولیں۔';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'اس ڈیوائس نے ابھی تصدیق نہیں کی کہ جانچ چل رہی ہے۔ اس پر OSRA Kids کھولیں اور دیکھیں کہ ایپ اپ ڈیٹ ہے اور انٹرنیٹ سے منسلک ہے۔';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'امریکہ میں، یا جب تک آپ کے ملک کا پتا نہ چل سکے، دستیاب نہیں۔ آپ ترتیبات میں ٹائم زون دیکھ سکتے ہیں۔';
+
+  @override
   String get quotedMaskDate => '[تاریخ]';
 
   @override
