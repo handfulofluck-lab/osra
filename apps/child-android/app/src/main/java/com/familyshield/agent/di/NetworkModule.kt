@@ -52,7 +52,7 @@ object NetworkModule {
                 onRouteEvent = { event -> Log.i("DeviceHostInterceptor", event) },
             ),
         )
-        .addInterceptor(DeviceAuthInterceptor { settings.deviceTokenSync() })
+        .addInterceptor(DeviceAuthInterceptor { settings.verifiedDeviceTokenSync() })
         // ADR-0034 decision 4: name the build on every request. The Play and Full artefacts report their
         // own flavour, so the server can tell which store build a phone is running.
         .addInterceptor(
@@ -70,7 +70,7 @@ object NetworkModule {
                 onMissingSecret = { route ->
                     Log.w("SignatureInterceptor", "missing_hmac_secret route=${route.wire}")
                 },
-            ) { settings.hmacSecretSync() },
+            ) { settings.verifiedHmacSecretSync() },
         )
         // osra-security#8 F4: request lines name the child and the device, so a release build logs nothing.
         .apply { if (BuildConfig.DEBUG) addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }) }

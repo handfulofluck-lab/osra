@@ -252,8 +252,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -876,8 +888,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -922,8 +946,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -969,8 +1005,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val capture = SocialCapture(rules, queue, realConsent(), context, settings, kotlinx.coroutines.Dispatchers.Unconfined)
         val lines = mutableListOf<StagedChatLine>()
         capture.setStagedChatLineSink(object : StagedChatLineSink {
@@ -1004,8 +1052,20 @@ class SocialCaptureTest {
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
+        Mockito.`when`(settings.mayCollectSync(Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true)
         Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        kotlinx.coroutines.runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
+        }
         val queue = SocialScanQueue(
             Mockito.mock(com.familyshield.agent.network.ApiService::class.java),
             settings,
@@ -1973,15 +2033,28 @@ class SocialCaptureTest {
             ): Long = if (occurrenceMarkers.add(marker.stage to marker.occurrenceId)) 1L else -1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> = rows.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
-            override suspend fun deleteAll(): Int = rows.size.also { rows.clear() }
             override suspend fun count(): Int = rows.size
+            override suspend fun countForScope(scope: String): Int = rows.count { it.scanScope == scope }
+            override suspend fun deleteOtherScopes(scope: String): Int { val n = rows.count { it.scanScope != scope }; rows.removeIf { it.scanScope != scope }; return n }
+            override suspend fun deleteForApp(app: String): Int { val n = rows.count { it.app == app }; rows.removeIf { it.app == app }; return n }
+            override suspend fun deleteAll(): Int { val n = rows.size; rows.clear(); return n }
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value("child:dev"),
+            collectScope = "child:dev",
+        )
+        Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val queue = SocialScanQueue(
@@ -2329,7 +2402,7 @@ class SocialCaptureTest {
         var pairingListener: ((String?, String?) -> Unit)? = null
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java, org.mockito.stubbing.Answer { invocation ->
             when (invocation.method.name) {
-                "isPairedSync" -> paired
+                "isManagedWhenAlreadyActiveSync", "mayCollectSync" -> paired
                 "addPairingListener" -> {
                     pairingListener = invocation.getArgument(0) as (String?, String?) -> Unit
                     null

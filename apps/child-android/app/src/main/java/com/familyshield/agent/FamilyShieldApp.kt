@@ -72,7 +72,7 @@ class FamilyShieldApp : Application() {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
                 entry.deviceUnlinker().unlink()
             } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
-                val paired = entry.agentSettings().isPairedSync()
+                val paired = entry.agentSettings().isManagedToStartNew()
                 // #1658 Part B: belt-and-braces one-time migration for MIUI/force-stopped updates where
                 // ACTION_MY_PACKAGE_REPLACED may not have fired, dropping legacy NetworkType.CONNECTED jobs.
                 runCatching {

@@ -187,6 +187,10 @@ interface PendingScanDao {
     @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")
     suspend fun oldest(limit: Int): List<PendingScanEntity>
 
+    /** Oldest rows strictly belonging to [scope]. */
+    @Query("SELECT * FROM pending_scans WHERE scanScope = :scope ORDER BY createdAt ASC LIMIT :limit")
+    suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity>
+
     @Query("DELETE FROM pending_scans WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -195,6 +199,15 @@ interface PendingScanDao {
 
     @Query("SELECT COUNT(*) FROM pending_scans")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM pending_scans WHERE scanScope = :scope")
+    suspend fun countForScope(scope: String): Int
+
+    @Query("DELETE FROM pending_scans WHERE scanScope IS NULL OR scanScope != :scope")
+    suspend fun deleteOtherScopes(scope: String): Int
+
+    @Query("DELETE FROM pending_scans WHERE app = :app")
+    suspend fun deleteForApp(app: String): Int
 
     @Query("DELETE FROM pending_scans")
     suspend fun deleteAll(): Int

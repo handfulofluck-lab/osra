@@ -12,6 +12,10 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanItemResultDto
+import com.familyshield.agent.setup.ManagedDecision
+import com.familyshield.agent.setup.PairingDecision
+import com.familyshield.agent.setup.PairingLifecycleState
+import com.familyshield.agent.setup.ScanScopeDecision
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import java.io.IOException
@@ -132,6 +136,16 @@ class SocialScanOutageTest {
             rig.queue.flush()
             assertTrue(label, rig.dao.rows().isEmpty())
         }
+    }
+
+    @Test
+    fun `more failing lines than one flush holds do not hide the lines behind them`() = runBlocking {
+        // Mutant: reading only a flush's worth, without the lines set aside, never reaches the good ones.
+        val rig = Rig(rows = lines(60))
+        rig.answer = { b -> if (b.items.any { it.text.removePrefix("line-").toInt() <= 54 }) throw http(500) else allOk(b) }
+        repeat(40) { rig.queue.flush() }
+        assertEquals((55..60).map { "line-$it" }, rig.delivered.sortedBy { it.removePrefix("line-").toInt() })
+        assertEquals(54, rig.dao.rows().size)
     }
 
     @Test
@@ -331,6 +345,18 @@ class SocialScanOutageTest {
     }
 
     @Test
+    fun `lines of an earlier pairing are not sent when the app was killed before the delete`() = runBlocking {
+        // Mutant: reading the queue without the scope sends them with the present child and device. No event reaches
+        // this process: the pairing changed in the one that was killed, and only the lines themselves tell.
+        val now = System.currentTimeMillis()
+        val old = lines(8).map { it.copy(scanScope = "earlier-child:earlier-device") }
+        val rig = Rig(rows = old + row(9, "no scope", now).copy(scanScope = null) + row(10, "new pairing", now))
+        rig.queue.flush()
+        assertEquals(listOf("new pairing"), rig.delivered)
+        assertTrue("and they are gone", rig.dao.rows().isEmpty())
+    }
+
+    @Test
     fun `when the delete fails nothing is sent until it works`() = runBlocking {
         val rig = Rig(rows = lines(2))
         rig.dao.failDeleteAll = true
@@ -411,6 +437,7 @@ class SocialScanOutageTest {
                 when (inv.method.name) {
                     "childId" -> "child"
                     "deviceId" -> "device"
+                    "classifyPairingState" -> paired(SCOPE)
                     "addPairingListener" -> {
                         pairingListeners += inv.getArgument<(String?, String?) -> Unit>(0)
                         null
@@ -437,8 +464,11 @@ class SocialScanOutageTest {
                 }
             },
         )
+        private val rules = Mockito.mock(RuleRepository::class.java).also {
+            Mockito.`when`(it.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+        }
         val queue = SocialScanQueue(
-            api, settings, Mockito.mock(RuleRepository::class.java), dao, Mockito.mock(Context::class.java), consent,
+            api, settings, rules, dao, Mockito.mock(Context::class.java), consent,
         ).also {
             it.retryScheduler = { retries += 1 }
             it.reconnectWatcher = { callback -> onReconnect = callback }
@@ -464,12 +494,24 @@ class SocialScanOutageTest {
         override suspend fun insertOnce(occurrenceId: String, scan: PendingScanEntity, committedAtMs: Long): Long? = insert(scan)
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
         override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows().sortedBy { it.createdAt }.take(limit)
+        override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> =
+            rows().filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit)
+
         override suspend fun delete(id: Long) { synchronized(data) { data.removeAll { it.id == id } } }
         override suspend fun bumpAttempts(id: Long) {
             synchronized(data) { data.replaceAll { if (it.id == id) it.copy(attempts = it.attempts + 1) else it } }
         }
 
         override suspend fun count(): Int = data.size
+        override suspend fun countForScope(scope: String): Int = rows().count { it.scanScope == scope }
+        override suspend fun deleteOtherScopes(scope: String): Int = deleteWhere { it.scanScope != scope }
+        override suspend fun deleteForApp(app: String): Int = deleteWhere { it.app == app }
+        private fun deleteWhere(match: (PendingScanEntity) -> Boolean): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll(match)
+            before - data.size
+        }
+
         override suspend fun deleteAll(): Int {
             if (failDeleteAll) throw IllegalStateException("synthetic delete failure")
             return synchronized(data) { data.size.also { data.clear() } }
@@ -483,12 +525,26 @@ class SocialScanOutageTest {
     }
 
     private companion object {
+        const val SCOPE = "child:device"
+
+        fun paired(scope: String) = PairingDecision(
+            state = PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = ScanScopeDecision.Value(scope),
+            collectScope = scope,
+        )
+
         fun http(code: Int) = HttpException(Response.error<SocialScanBatchResultDto>(code, """{"error":"synthetic"}""".toResponseBody(null)))
 
         fun allOk(batch: SocialScanBatchDto) = SocialScanBatchResultDto(batch.items.map { SocialScanItemResultDto(ok = true) })
 
         fun row(id: Long, text: String, createdAt: Long) =
-            PendingScanEntity(id = id, app = "whatsapp", contact = "Peer", text = text, source = "notification", createdAt = createdAt)
+            PendingScanEntity(
+                id = id, app = "whatsapp", contact = "Peer", text = text, source = "notification", createdAt = createdAt,
+                scanScope = SCOPE,
+            )
 
         fun lines(count: Int, createdAt: Long = System.currentTimeMillis() - 300_000L) =
             (1..count).map { row(it.toLong(), "line-$it", createdAt + it) }
