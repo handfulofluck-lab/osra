@@ -29,7 +29,9 @@ version the family had *reviewed*, for all parents together. It could not tell w
    than 25 lines, or one without an id), or when a read fails. A stronger message still pushes at once, as before.
 6. **A skipped summary stays skipped.** The app announces every delivery it finds in the alert list and has not shown.
    `AlertSummarySkip` is written together with the delivery, and `GET /v1/alerts` leaves that delivery out for that
-   parent. This also holds for Parent apps from before this change.
+   parent. This also holds for Parent apps from before this change. The note holds only the parent, the alert
+   and the delivery, no message and no time. It goes with the alert, after up to a year, or with the parent. It can't
+   go after two days like the marks: the app would then announce the old summary.
 7. **When everybody saw everything** there is no push, and no new ten-minute window either: the next line is announced
    at once instead of waiting for a summary.
 
@@ -43,8 +45,9 @@ version the family had *reviewed*, for all parents together. It could not tell w
 
 ## Consequences
 
-- The server stores for up to three days that a parent had a certain message on the screen. That is new personal data
-  about the parent, and the privacy texts have to cover it.
+- Two new kinds of personal data about the parent, which the privacy texts have to cover: that a parent had a certain
+  message on the screen (two days, up to three with the nightly run), and that a parent's summary for an alert was
+  skipped (as long as the alert, up to a year).
 - One more small request while an alert is being read, and one more read when the alert list holds summaries.
 - A line on the screen of a phone nobody is looking at counts as seen. The alert stays unreviewed and in the list.
 - When one of two alerts was seen, the summary may still open the newer one, although the open line is in the other.
