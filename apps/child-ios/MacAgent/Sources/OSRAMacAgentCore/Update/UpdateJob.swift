@@ -29,6 +29,14 @@ struct UpdateJob {
         return false
     }
 
+    /// Asked by the daemon. A job that has ended stays loaded, so only its state tells. After a power cut it is gone.
+    func isRunning() -> Bool {
+        let job = run("/bin/launchctl", ["print", "system/\(Self.label)"])
+        return job.status == 0 && job.output.split(separator: "\n").contains {
+            $0.trimmingCharacters(in: .whitespaces) == "state = running"
+        }
+    }
+
     func install() async -> Int32 {
         // Without the daemon's word there is nothing to install, whatever lies in the folder.
         guard let wanted = folder.loadMemory().installing else { return AgentCLI.Exit.failed }

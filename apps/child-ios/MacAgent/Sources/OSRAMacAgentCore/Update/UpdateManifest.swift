@@ -92,6 +92,8 @@ struct UpdateManifest: Codable, Equatable {
     var expiresAt: Date
 
     static let largest = 500_000_000
+    /// How far a Mac's clock may be behind the moment of the release.
+    static let clockGap: TimeInterval = 24 * 60 * 60
 
     /// The signature is over the exact bytes, so nothing is read from them before it holds. `keyId` is read from the
     /// signed bytes afterwards and must name the key that signed them.
@@ -121,6 +123,8 @@ struct UpdateManifest: Codable, Equatable {
         else { throw UpdateProblem.badManifest }
         guard manifest.keyId == keyId else { throw UpdateProblem.badSignature }
         guard now < manifest.expiresAt else { throw UpdateProblem.expired }
+        // Remembered as the newest release, a wrong date far ahead would refuse every later manifest until then.
+        guard manifest.releasedAt <= now + clockGap else { throw UpdateProblem.badManifest }
         guard channel.acceptsPackage(manifest.url) else { throw UpdateProblem.badAddress }
         return manifest
     }

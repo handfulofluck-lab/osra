@@ -85,6 +85,10 @@ final class UpdaterTests: XCTestCase {
         }
         XCTAssertEqual(refusal(json(["expiresAt": ISO8601DateFormatter().string(from: clock)])), .expired)
         XCTAssertNil(refusal(json(["expiresAt": "2099-01-01T00:00:00.000Z"])))
+        // Mutant: a release date of next year, which would then refuse everything released before it.
+        let time = ISO8601DateFormatter()
+        XCTAssertNil(refusal(json(["releasedAt": time.string(from: clock + UpdateManifest.clockGap)])))
+        XCTAssertEqual(refusal(json(["releasedAt": time.string(from: clock + UpdateManifest.clockGap + 1)])), .badManifest)
     }
 
     // Mutant: comparing how the address begins, or only its host.
@@ -191,6 +195,7 @@ final class UpdaterTests: XCTestCase {
         /// One for each question; the last one stays.
         var moments = [UpdatePolicy.Moment(isSosOpen: false, isLocked: false, isBedtime: false, idleFor: 600)]
         var launches = true
+        var installing = false
         var calls: [String] = []
     }
 
@@ -202,7 +207,8 @@ final class UpdaterTests: XCTestCase {
             isWhole: { _ in false },
             check: { _ in mac.calls.append("check"); return mac.check },
             moment: { mac.moments.count > 1 ? mac.moments.removeFirst() : mac.moments[0] },
-            launch: { mac.calls.append("install"); return mac.launches }, log: { _ in }))
+            launch: { mac.calls.append("install"); return mac.launches },
+            isInstalling: { mac.installing }, log: { _ in }))
     }
 
     private func offer(_ mac: FakeMac, _ changes: [String: Any?] = [:]) {
@@ -238,6 +244,32 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(mac.calls, ["ask"])
         let report = await updater.report()
         XCTAssertEqual(report, UpdateReport(at: clock, result: .upToDate))
+    }
+
+    // Mutant: an old manifest that hides how the update on its way stands, or one that is never reported.
+    func testAnOldManifestChangesNothingWhileANewerVersionWaits() async {
+        let mac = FakeMac()
+        mac.moments[0].isBedtime = true
+        let updater = makeUpdater(mac)
+        offer(mac)
+        await updater.look()
+        let waiting = await updater.report()
+        XCTAssertEqual(waiting?.result, .downloaded)
+
+        let older = json(["build": 1])
+        mac.answer = (older, sign(older))
+        clock += Updater.askEvery
+        await updater.look()
+        XCTAssertEqual(mac.calls, ["ask", "download", "ask"])
+        var report = await updater.report()
+        XCTAssertEqual(report, waiting)
+
+        // The daemon started again and knows no newer manifest.
+        let restarted = makeUpdater(mac)
+        clock += Updater.restAfterStart
+        await restarted.look()
+        report = await restarted.report()
+        XCTAssertEqual(report?.problem, .older)
     }
 
     // Mutant: asking for the moment only before the checks, so an SOS pressed during them meets a restart.
@@ -330,11 +362,17 @@ final class UpdaterTests: XCTestCase {
         memory.installing = UpdateMemory.Installing(build: 2, sha256: "a", startedAt: clock)
         try folder.prepare()
         try folder.save(memory)
-        let updater = makeUpdater(FakeMac())
+        let mac = FakeMac()
+        let updater = makeUpdater(mac)
         clock += UpdatePolicy.longestInstall - 1
         await updater.look()
         XCTAssertNotNil(folder.loadMemory().installing)
         clock += 1
+        // Mutant: a job that slept with the Mac called dead, and its package taken away under it.
+        mac.installing = true
+        await updater.look()
+        XCTAssertNotNil(folder.loadMemory().installing)
+        mac.installing = false
         await updater.look()
         XCTAssertNil(folder.loadMemory().installing)
         XCTAssertEqual(folder.loadMemory().last?.problem, .interrupted)
@@ -375,6 +413,16 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(good.calls, ["installer -pkg"])
         XCTAssertEqual(good.code, AgentCLI.Exit.ok)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.package.path))
+    }
+
+    // Mutant: a job that is only loaded counted as one at work, so a failed update would never be tried again.
+    func testOnlyARunningJobIsAtWork() {
+        func isRunning(_ status: Int32, _ output: String) -> Bool {
+            UpdateJob(folder: folder, run: { _, _ in Command.Result(status: status, output: output) }).isRunning()
+        }
+        XCTAssertTrue(isRunning(0, "system/com.osratech.agent.update = {\n\tstate = running\n}"))
+        XCTAssertFalse(isRunning(0, "system/com.osratech.agent.update = {\n\tstate = not running\n}"))
+        XCTAssertFalse(isRunning(113, "Could not find service"))
     }
 
     // Mutant: the job installing whatever lies in the folder.

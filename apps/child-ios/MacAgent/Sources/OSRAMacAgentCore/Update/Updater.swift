@@ -17,6 +17,7 @@ public actor Updater {
         var check: (UpdateManifest) async -> UpdateProblem?
         var moment: () async -> UpdatePolicy.Moment
         var launch: () async -> Bool
+        var isInstalling: () async -> Bool
         var log: (String) -> Void
     }
 
@@ -67,7 +68,7 @@ public actor Updater {
         nextQuestion = min(nextQuestion, now.addingTimeInterval(Self.askEvery))
         nextDownload = min(nextDownload, now.addingTimeInterval(Self.downloadAgainAfter))
         if let installing = memory.installing {
-            guard let problem = ended(installing, now: now) else { return }
+            guard let problem = await ended(installing, now: now) else { return }
             environment.folder.removeResult()
             memory.installing = nil
             removePackage()
@@ -121,6 +122,10 @@ public actor Updater {
         } catch {
             // What was wanted before is still signed and still the newest.
             let problem = error as? UpdateProblem ?? .badManifest
+            // An old copy of the manifest stops nothing while a newer version is on its way.
+            if problem == .older, let wanted, wanted.build > environment.build {
+                return environment.log("event=update_refused reason=\(problem.rawValue)")
+            }
             memory.last = UpdateReport(at: now, result: .failed, problem: problem)
             save()
             environment.log("event=update_refused reason=\(problem.rawValue)")
@@ -150,11 +155,13 @@ public actor Updater {
     }
 
     /// Nil while the job may still be at work. After a power cut nobody is left to say how it ended.
-    private func ended(_ installing: UpdateMemory.Installing, now: Date) -> UpdateProblem? {
+    private func ended(_ installing: UpdateMemory.Installing, now: Date) async -> UpdateProblem? {
         if let result = environment.folder.loadResult(), result.build == installing.build { return result.problem }
         // A date before the start means that the clock was set back.
         let age = now.timeIntervalSince(installing.startedAt)
-        return (0..<UpdatePolicy.longestInstall).contains(age) ? nil : .interrupted
+        if (0..<UpdatePolicy.longestInstall).contains(age) { return nil }
+        // The clock also runs while the Mac sleeps, and the job does not. Its package must stay until it has ended.
+        return await environment.isInstalling() ? nil : .interrupted
     }
 
     private func downloadFailed(_ problem: UpdateProblem, now: Date) {
@@ -222,6 +229,7 @@ extension Updater {
                                            isBedtime: reason == .bedtime, idleFor: secondsSinceInput())
             },
             launch: { await UpdateJob(folder: folder).launch() },
+            isInstalling: { UpdateJob(folder: folder).isRunning() },
             log: AgentLog.write
         ))
     }

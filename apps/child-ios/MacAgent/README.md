@@ -332,7 +332,8 @@ maintainer.
 
 1. Ten minutes after its start, and then every six hours, it reads `latest.json` and `latest.json.sig` from
    `https://osratech.com/mac/` (a staging build from `/mac/staging/`). The Ed25519 signature is over the exact bytes, and
-   nothing is read from them before it holds. An older manifest than the newest one this Mac took is refused.
+   nothing is read from them before it holds. An older manifest than the newest one this Mac took is refused,
+   and so is one that is dated more than a day ahead.
 2. The package goes into `/Library/Application Support/OSRA/updates`, which only root can open. `PackageCheck` asks for our
    team's installer certificate, Apple's notarisation with its ticket in the file, our package identifier, and the same
    version, build and team for the app, the web filter and the daemon inside. The team is the one that signed the running
@@ -365,6 +366,7 @@ maintainer.
 | Offer a package that is signed by another team, one without a ticket, and one with an old daemon inside | `wrong_signer`, `not_notarised`, `wrong_contents` in the log and in the team's lookup; the file is gone |
 | As a **standard** user, open the updates folder | refused |
 | Switch the Mac off while `installer` works | after the start the daemon runs and is paired; it tries again a day later |
+| Let the Mac sleep for half an hour while `installer` works | after waking the install ends normally; `event=updated`, and never `interrupted` |
 | An unsigned build with a test key | `no_team` |
 
 ## Build and test
