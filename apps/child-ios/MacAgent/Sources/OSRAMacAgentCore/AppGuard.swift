@@ -22,6 +22,7 @@ public actor AppGuard {
     /// A program younger than this was started while it was blocked.
     static let justStarted: TimeInterval = 10
     static let timeToSave: TimeInterval = 20
+    static let remembered = 50
 
     private struct Closing {
         var process: AppProcess
@@ -31,7 +32,8 @@ public actor AppGuard {
 
     private let environment: Environment
     private var closing: [pid_t: Closing] = [:]
-    private var last: [UInt32: ClosedApp] = [:]
+    /// The newest at the end.
+    private var closed: [UInt32: [ClosedApp]] = [:]
     private var count = 0
 
     public init(_ environment: Environment) { self.environment = environment }
@@ -43,8 +45,14 @@ public actor AppGuard {
         }
     }
 
-    /// The last app closed in this account, for the menu to explain.
-    public func closedApp(of user: UInt32) -> ClosedApp { last[user] ?? .none }
+    /// The app closed next after that number in this account, for the menu to explain: a routine can close several at
+    /// once. The last one when there is no newer one, or when the menu has no number yet.
+    public func closedApp(of user: UInt32, after number: Int = -1) -> ClosedApp {
+        guard let apps = closed[user], let last = apps.last else { return .none }
+        // The daemon was restarted since, and counts from one.
+        if number > last.number { return apps[0] }
+        return number < 0 ? last : apps.first { $0.number > number } ?? last
+    }
 
     func look() {
         let now = environment.now()
@@ -60,8 +68,9 @@ public actor AppGuard {
                 let isNew = now.timeIntervalSince(process.startedAt) < Self.justStarted
                 item = Closing(process: process, deadline: isNew ? now : now + Self.timeToSave)
                 count += 1
-                last[process.user] = ClosedApp(number: count, pid: process.pid, name: process.name,
-                                               routine: reason.routine, until: reason.until, wasOpen: !isNew)
+                let app = ClosedApp(number: count, pid: process.pid, name: process.name,
+                                    routine: reason.routine, until: reason.until, wasOpen: !isNew)
+                closed[process.user] = (closed[process.user] ?? []).suffix(Self.remembered - 1) + [app]
                 environment.log("event=app_blocked was_open=\(!isNew)")
             }
             if now >= item.deadline, !environment.end(process), !item.isReported {

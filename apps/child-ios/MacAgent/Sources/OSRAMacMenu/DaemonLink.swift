@@ -30,9 +30,9 @@ public final class DaemonLink: @unchecked Sendable {
         }
     }
 
-    public func closedApp() async -> ClosedApp? {
+    public func closedApp(after number: Int) async -> ClosedApp? {
         await call { daemon, done in
-            daemon.closedApp { number, pid, name, routine, until, wasOpen in
+            daemon.closedApp(after: number) { number, pid, name, routine, until, wasOpen in
                 done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until,
                                wasOpen: wasOpen))
             }

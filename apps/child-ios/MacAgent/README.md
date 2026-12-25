@@ -200,6 +200,7 @@ The daemon looks at the child's running programs every two seconds and ends the 
 running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
 menu tells the child which app and why.
 
+- When a routine closes several apps, each gets its own window and its own time to save.
 - An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
   the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
   question, and stays until the app has closed.
