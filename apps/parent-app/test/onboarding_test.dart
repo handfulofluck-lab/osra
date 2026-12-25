@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -677,8 +678,10 @@ void main() {
     expect(sentMap['instagram'], isFalse);
     expect(sentMap['whatsapp'], isTrue);
 
+    // This phone reported every required permission, so the last page says it is protected.
     expect(currentPath(), '/setup/done');
-    expect(find.textContaining('Finish setting up'), findsOneWidget);
+    expect(find.textContaining('is protected'), findsOneWidget);
+    expect(find.textContaining('Finish setting up'), findsNothing);
     expect(find.byKey(const ValueKey('onboardingDoneTitle')), findsOneWidget);
 
     await scrollTo(tester, find.byKey(const ValueKey('onboardingFinish')));
@@ -841,6 +844,42 @@ void main() {
         expect(find.text('Done'), findsNothing, reason: flavour);
         expect(find.byKey(const ValueKey('onboardingFinish')), findsOneWidget);
       }
+    });
+
+    testWidgets('Show me how can be read to the end on a small phone at 200 % text',
+        (tester) async {
+      await p06Prefs();
+      final api = FakeApiClient(onboardingRoutes(
+        children: [childJson('child-1', 'Alex')],
+        devices: [
+          p06Device(states: {'accessibility': 'missing'})
+        ],
+      ));
+      await pumpStep(tester, const SetupDoneScreen(), api);
+      await tester.ensureVisible(find.text('Show me how'));
+      await tester.tap(find.text('Show me how'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final body = find.descendant(
+          of: dialog, matching: find.textContaining('This screen updates'));
+      await tester.drag(dialog, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      final close = find.descendant(of: dialog, matching: find.byType(TextButton));
+      expect(tester.getRect(body).bottom, lessThanOrEqualTo(tester.getRect(close).top));
+      final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: body, matching: find.byType(RichText)));
+      expect(paragraph.size.height,
+          paragraph.getMaxIntrinsicHeight(paragraph.size.width),
+          reason: 'no line of the text is cut');
     });
 
     testWidgets('Show me how opens the child-side instructions',

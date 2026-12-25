@@ -6824,6 +6824,56 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat memuatkan tetapan carian semasa.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Peringkat $number daripada $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Akaun';
+
+  @override
+  String get setupStageChild => 'Anak';
+
+  @override
+  String get setupStagePhone => 'Telefon anak';
+
+  @override
+  String get setupStageFinish => 'Selesai';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Sekarang ambil telefon $child';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Sekarang ambil telefon anak';
+
+  @override
+  String get setupPhoneStep1 => 'Pasang OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Ikuti langkahnya dan benarkan apa yang diminta.';
+
+  @override
+  String get setupPhoneStep3 => 'Apabila kod diminta, imbas atau taip kod ini.';
+
+  @override
+  String get setupCodeRenews =>
+      'Kod ini diperbaharui sendiri selagi halaman ini dibuka.';
+
+  @override
+  String get setupOpeningNext => 'Membuka langkah seterusnya…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return 'Telefon $child dilindungi';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'Telefon anak dilindungi';
+
+  @override
   String get childNotAvailableYet => 'OSRA belum tersedia untuk anak ini.';
 
   @override

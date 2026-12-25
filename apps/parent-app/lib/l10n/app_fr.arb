@@ -3967,6 +3967,47 @@
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
+  "setupStageLine": "Étape {number} sur {total} : {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "Compte",
+  "setupStageChild": "Enfant",
+  "setupStagePhone": "Téléphone de l’enfant",
+  "setupStageFinish": "Fin",
+  "setupPickUpPhone": "Prenez maintenant le téléphone de {child}",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "Prenez maintenant le téléphone de l’enfant",
+  "setupPhoneStep1": "Installez OSRA Kids.",
+  "setupPhoneStep2": "Suivez ses étapes et autorisez ce qu’il demande.",
+  "setupPhoneStep3": "Quand il demande le code, scannez ou saisissez celui-ci.",
+  "setupCodeRenews": "Ce code se renouvelle tant que cette page est ouverte.",
+  "setupOpeningNext": "Ouverture de l’étape suivante…",
+  "setupPhoneProtected": "Le téléphone de {child} est protégé",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "Le téléphone de l’enfant est protégé",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
   "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
   "alertReviewPending": "Marquage comme examinée…",

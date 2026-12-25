@@ -6808,6 +6808,55 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Aşama $number/$total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Hesap';
+
+  @override
+  String get setupStageChild => 'Çocuk';
+
+  @override
+  String get setupStagePhone => 'Çocuğun telefonu';
+
+  @override
+  String get setupStageFinish => 'Bitiş';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Şimdi $child için kurulacak telefonu elinize alın';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Şimdi çocuğun telefonunu elinize alın';
+
+  @override
+  String get setupPhoneStep1 => 'OSRA Kids uygulamasını yükleyin.';
+
+  @override
+  String get setupPhoneStep2 =>
+      'Adımlarını izleyin ve istediği izinleri verin.';
+
+  @override
+  String get setupPhoneStep3 => 'Kod istediğinde bu kodu tarayın veya girin.';
+
+  @override
+  String get setupCodeRenews => 'Bu sayfa açıkken kod kendiliğinden yenilenir.';
+
+  @override
+  String get setupOpeningNext => 'Sonraki adım açılıyor…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return '$child için telefon korunuyor';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'Çocuğun telefonu korunuyor';
+
+  @override
   String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
 
   @override

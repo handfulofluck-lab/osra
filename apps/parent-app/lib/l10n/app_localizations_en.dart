@@ -6761,6 +6761,56 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load the current search setting.';
 
   @override
+  String setupStageLine(String number, String total, String name) {
+    return 'Stage $number of $total: $name';
+  }
+
+  @override
+  String get setupStageAccount => 'Account';
+
+  @override
+  String get setupStageChild => 'Child';
+
+  @override
+  String get setupStagePhone => 'Child\'s phone';
+
+  @override
+  String get setupStageFinish => 'Finish';
+
+  @override
+  String setupPickUpPhone(String child) {
+    return 'Now pick up $child\'s phone';
+  }
+
+  @override
+  String get setupPickUpPhoneGeneric => 'Now pick up the child\'s phone';
+
+  @override
+  String get setupPhoneStep1 => 'Install OSRA Kids.';
+
+  @override
+  String get setupPhoneStep2 => 'Follow its steps and allow what it asks for.';
+
+  @override
+  String get setupPhoneStep3 =>
+      'When it asks for the code, scan or type this one.';
+
+  @override
+  String get setupCodeRenews =>
+      'This code renews itself while this page is open.';
+
+  @override
+  String get setupOpeningNext => 'Opening the next step…';
+
+  @override
+  String setupPhoneProtected(String child) {
+    return '$child\'s phone is protected';
+  }
+
+  @override
+  String get setupPhoneProtectedGeneric => 'The child\'s phone is protected';
+
+  @override
   String get childNotAvailableYet =>
       'OSRA isn\'t available for this child yet.';
 

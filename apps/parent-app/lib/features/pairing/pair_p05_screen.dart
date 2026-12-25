@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import '../../widgets/play_protect_update_card.dart';
 import 'child_not_available_notice.dart';
 import 'install_link_sharer.dart';
@@ -36,6 +37,9 @@ final p05PairEnabledProvider = Provider<bool>((ref) => kEnableUxP05Pair);
 /// server addresses or device IDs).
 const String kInstallShareUrl = 'https://osratech.com/install';
 
+/// How many codes one stay on the pairing page may use before the parent has to tap New code: about an hour.
+const int kPairCodesInARow = 6;
+
 /// UX Final Decisions **P-05 Pair device** (#1179, ★0, A10):
 /// - QR + typed 6-digit code on one screen from the same pairing session.
 /// - Live waiting line + expiry timer + "New code".
@@ -44,6 +48,12 @@ const String kInstallShareUrl = 'https://osratech.com/install';
 /// - `approved` acknowledges approval and keeps polling until `paired`; only
 ///   `paired` shows the connected card / Continue.
 /// - `denied` hides the burned QR and offers a fresh code.
+/// - A code that runs out while the page is open and no phone has asked yet is replaced by itself: the
+///   child's phone needs its permissions before it can use a code, which can take longer than one code
+///   lives. Each code keeps its 10 minutes. A code the server refused early is never replaced by itself.
+///   The old code is read once more first, so a phone that asked in the last moment is shown instead, and
+///   after [kPairCodesInARow] codes the page stops at "Code expired" (Ahmed, #2107).
+/// - During setup "Phone connected" goes on by itself after a moment; Continue stays for whoever taps first.
 /// - "Send install link" opens the system share sheet with the localized share
 ///   line and the public URL, falling back to copying the link when sharing is
 ///   unavailable or fails; "Skip for now" when `onSkip != null`.
@@ -56,6 +66,10 @@ class PairP05Screen extends ConsumerStatefulWidget {
   final VoidCallback? onContinue;
   final VoidCallback? onSkip;
 
+  /// Part of setting up a child's phone: the page shows the stage line, says which phone to pick up, and
+  /// "Phone connected" opens the next step after a moment. Outside setup the parent leaves with Continue.
+  final bool inSetup;
+
   const PairP05Screen({
     super.key,
     required this.childId,
@@ -64,6 +78,7 @@ class PairP05Screen extends ConsumerStatefulWidget {
     this.onBack,
     this.onContinue,
     this.onSkip,
+    this.inSetup = false,
   });
 
   @override
@@ -93,6 +108,30 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   /// #1288: the server answered 404/410 for this code, so it is dead whatever the local clock says.
   bool _codeDead = false;
 
+  /// The refusal came at the end of the code's life (a small clock difference), not in the middle of it.
+  bool _diedOfAge = false;
+
+  /// The first news of a phone came when the code had just run out here. The server still knows the
+  /// request, so the parent can answer it; from now on only the server says when it is over.
+  bool _askedAtEnd = false;
+
+  /// The last read of a code that ran out is on its way.
+  bool _lookingOnceMore = false;
+
+  /// Codes shown since the parent opened the page or last tapped New code.
+  int _codesInARow = 1;
+
+  DateTime? _shownAt;
+
+  Timer? _continueTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  /// A phone whose clock runs fast sees every code end early. Without this floor it would ask the server
+  /// for one code after another; with it the parent gets today's "Code expired" and New code.
+  static const _minLifeToRenew = Duration(minutes: 5);
+  static const _clockSlack = Duration(seconds: 30);
+  static const _connectedPause = Duration(seconds: 2);
+
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
   Duration get _remaining {
@@ -102,14 +141,29 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  bool get _expired =>
+  /// The code itself is over: nobody can start with it any more.
+  bool get _ranOut =>
       _code != null &&
       (_codeDead || (_expiresAt != null && _remaining == Duration.zero));
+
+  /// The code is over and no request on it is left to answer.
+  bool get _expired => _ranOut && (_codeDead || !_askedAtEnd);
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _renewIfRunOut);
     _generate();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs again when a page on top of this one is closed: the app never left the foreground, so
+    // [_lifecycle] stays silent.
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _renewIfRunOut());
+    }
   }
 
   @override
@@ -117,7 +171,62 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     _generation += 1;
     _timer?.cancel();
     _claimTimer?.cancel();
+    _continueTimer?.cancel();
+    _lifecycle.dispose();
     super.dispose();
+  }
+
+  /// Replaces a code that ran out, only while the parent has this page in front of them and only when no
+  /// phone has asked to join with it. A pending, approved or declined phone keeps today's states.
+  void _renewIfRunOut({bool looked = false}) {
+    if (!mounted || _loading || _completed || !_expired) return;
+    if (_codeDead && !_diedOfAge) return;
+    final shownAt = _shownAt;
+    if (shownAt == null || _now.difference(shownAt) < _minLifeToRenew) return;
+    final status = _claim?['status'];
+    if (status != null && status != 'waiting') return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (!_isCurrentRoute()) return;
+    if (!_codeDead && !looked) {
+      _lookOnceMore();
+      return;
+    }
+    if (_codesInARow >= kPairCodesInARow) return;
+    _codesInARow += 1;
+    _generate();
+  }
+
+  /// The polls stop when the code runs out, so a phone that asked after the last one would be lost behind
+  /// the new code. Only an answer that no phone has asked lets the new code come.
+  Future<void> _lookOnceMore() async {
+    if (_lookingOnceMore) return;
+    final generation = _generation;
+    _lookingOnceMore = true;
+    final answered = await _readClaim(expectedGeneration: generation, afterEnd: true);
+    if (!mounted || generation != _generation) return;
+    _lookingOnceMore = false;
+    if (answered) _renewIfRunOut(looked: true);
+  }
+
+  void _newCode() {
+    _codesInARow = 1;
+    _generate();
+  }
+
+  void _goOn() {
+    if (_continueAccepted) return;
+    _continueTimer?.cancel();
+    setState(() => _continueAccepted = true);
+    widget.onContinue?.call();
+  }
+
+  void _goOnAfterPause() {
+    if (!widget.inSetup || widget.onContinue == null) return;
+    _continueTimer?.cancel();
+    _continueTimer = Timer(_connectedPause, () {
+      if (mounted && _completed && _isCurrentRoute()) _goOn();
+    });
   }
 
   static int _claimStatusRank(Object? status) => switch (status) {
@@ -133,6 +242,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     _latestAppliedClaimReadSeq = 0;
     _timer?.cancel();
     _claimTimer?.cancel();
+    _continueTimer?.cancel();
     setState(() {
       _loading = true;
       _code = null;
@@ -147,6 +257,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _decisionError = null;
       _pollError = null;
       _codeDead = false;
+      _diedOfAge = false;
+      _askedAtEnd = false;
+      _lookingOnceMore = false;
     });
     try {
       final res = await ref.read(apiClientProvider).raw.post(
@@ -171,6 +284,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         _code = code;
         _payload = payload;
         _expiresAt = expiresAt;
+        _shownAt = _now;
         _claim = null;
         _deciding = false;
         _decisionError = null;
@@ -185,6 +299,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         if (!mounted || generation != _generation) return;
         if (_remaining == Duration.zero) _timer?.cancel();
         setState(() {});
+        _renewIfRunOut();
       });
       _claimTimer = Timer.periodic(
         const Duration(seconds: 2),
@@ -212,15 +327,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     }
   }
 
-  Future<void> _readClaim({int? expectedGeneration}) async {
+  /// True when the server's answer about this code was taken over.
+  Future<bool> _readClaim({int? expectedGeneration, bool afterEnd = false}) async {
     final generation = expectedGeneration ?? _generation;
-    if (generation != _generation) return;
+    if (generation != _generation) return false;
     final code = _code;
     final status = _claim?['status'];
-    if (code == null || _expired || _deciding) return;
+    if (code == null || (_expired && !afterEnd) || _deciding) return false;
     if (status == 'paired' || status == 'denied') {
       _claimTimer?.cancel();
-      return;
+      return false;
     }
     final readSeq = ++_claimReadSeq;
     try {
@@ -233,24 +349,28 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
           code != _code ||
           _deciding ||
           readSeq < _latestAppliedClaimReadSeq) {
-        return;
+        return false;
       }
       final currentStatus = _claim?['status'];
       if (currentStatus == 'paired' || currentStatus == 'denied') {
         _claimTimer?.cancel();
-        return;
+        return false;
       }
       final data = Map<String, dynamic>.from(res.data as Map);
       final claimCode = data['code'];
       if (claimCode is String && normalizeDigits(claimCode) != code) {
-        return;
+        return false;
       }
       final incomingStatus = data['status'];
       if (_claimStatusRank(incomingStatus) < _claimStatusRank(currentStatus)) {
-        return;
+        return false;
       }
       _latestAppliedClaimReadSeq = readSeq;
+      final firstNews = _claimStatusRank(currentStatus) == 0;
       setState(() {
+        if (_ranOut && firstNews && (incomingStatus == 'pending' || incomingStatus == 'approved')) {
+          _askedAtEnd = true;
+        }
         _claim = data;
         _pollError = null;
       });
@@ -270,22 +390,24 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
             _decisionError = null;
             _deciding = false;
           });
+          _goOnAfterPause();
         }
       } else if (incomingStatus == 'denied') {
         _claimTimer?.cancel();
         _clearActiveSession(code);
       }
+      return true;
     } catch (e) {
       if (!mounted ||
           generation != _generation ||
           code != _code ||
           readSeq < _latestAppliedClaimReadSeq) {
-        return;
+        return false;
       }
       final currentStatus = _claim?['status'];
       if (currentStatus == 'paired' || currentStatus == 'denied') {
         _claimTimer?.cancel();
-        return;
+        return false;
       }
       _latestAppliedClaimReadSeq = readSeq;
       // #1288: a 404/410 for this code means the code itself is gone (expired or used up), not that the
@@ -297,13 +419,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         _clearActiveSession(code);
         setState(() {
           _codeDead = true;
+          _diedOfAge = _remaining <= _clockSlack;
           _pollError = null;
         });
-        return;
+        _renewIfRunOut();
+        return false;
       }
       // An answer that raced the local expiry is not worth a card either: `_readClaim` cannot run again.
-      if (_expired) return;
+      if (_expired) return false;
       setState(() => _pollError = e);
+      return false;
     }
   }
 
@@ -429,6 +554,9 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
     return ltrIsolate('$mins:$secs');
   }
 
+  Widget _withStage(Widget page) =>
+      widget.inSetup ? SetupStages(stage: SetupStage.phone, child: page) : page;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -458,7 +586,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: _withStage(SingleChildScrollView(
           key: const ValueKey('p05ScrollView'),
           padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpace.lg,
@@ -470,7 +598,10 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // A closed child (#1372) has nothing to install or scan.
-              if (claimStatus != 'paired' && _unavailableText == null) ...[
+              if (claimStatus != 'paired' && _unavailableText == null && widget.inSetup) ...[
+                _PickUpPhone(child: safeChild),
+                const SizedBox(height: AppSpace.lg),
+              ] else if (claimStatus != 'paired' && _unavailableText == null) ...[
                 Text(
                   safeChild != null
                       ? l10n.pairP05Subtitle(safeChild)
@@ -505,7 +636,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                             const SizedBox(height: AppSpace.md),
                             FilledButton(
                               key: const ValueKey('p05RetryButton'),
-                              onPressed: _generate,
+                              onPressed: _newCode,
                               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                               child: Text(l10n.pairP05NewCode),
                             ),
@@ -537,7 +668,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                         const SizedBox(height: AppSpace.md),
                         FilledButton.tonalIcon(
                           key: const ValueKey('p05DeniedNewCodeButton'),
-                          onPressed: _generate,
+                          onPressed: _newCode,
                           style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                           icon: const Icon(Icons.refresh, size: 18),
                           label: Text(l10n.pairP05NewCode),
@@ -560,7 +691,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     padding: const EdgeInsets.all(AppSpace.lg),
                     child: Column(
                       children: [
-                        if (_payload != null && !_expired)
+                        if (_payload != null && !_ranOut)
                           Container(
                             padding: const EdgeInsets.all(AppSpace.md),
                             decoration: BoxDecoration(
@@ -591,7 +722,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               key: const ValueKey('p05CodeText'),
                               textAlign: TextAlign.center,
                               style: textTheme.headlineMedium?.copyWith(
-                                color: _expired ? tokens.onSurfaceVariant : tokens.onSurface,
+                                color: _ranOut ? tokens.onSurfaceVariant : tokens.onSurface,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 3,
                               ),
@@ -611,7 +742,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                                 vertical: AppSpace.xs,
                               ),
                               decoration: BoxDecoration(
-                                color: _expired
+                                color: _ranOut
                                     ? tokens.danger.withValues(alpha: 0.14)
                                     : tokens.primaryContainer,
                                 borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -622,16 +753,16 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                                   Icon(
                                     Icons.schedule,
                                     size: 16,
-                                    color: _expired ? tokens.danger : tokens.onPrimaryContainer,
+                                    color: _ranOut ? tokens.danger : tokens.onPrimaryContainer,
                                   ),
                                   const SizedBox(width: AppSpace.xs),
                                   Flexible(
                                     child: Text(
-                                      _expired
+                                      _ranOut
                                           ? l10n.pairP05CodeExpired
                                           : l10n.pairP05ValidFor(_formatCountdown(_remaining)),
                                       style: textTheme.labelMedium?.copyWith(
-                                        color: _expired ? tokens.danger : tokens.onPrimaryContainer,
+                                        color: _ranOut ? tokens.danger : tokens.onPrimaryContainer,
                                       ),
                                     ),
                                   ),
@@ -640,13 +771,20 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                             ),
                             TextButton.icon(
                               key: const ValueKey('p05NewCodeButton'),
-                              onPressed: _generate,
+                              onPressed: _newCode,
                               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                               icon: const Icon(Icons.refresh, size: 18),
                               label: Text(l10n.pairP05NewCode),
                             ),
                           ],
                         ),
+                        if (!_expired)
+                          Text(
+                            l10n.setupCodeRenews,
+                            key: const ValueKey('p05CodeRenews'),
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+                          ),
                       ],
                     ),
                   ),
@@ -748,17 +886,20 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                               ),
                             ],
                           ),
+                          if (widget.inSetup && widget.onContinue != null) ...[
+                            const SizedBox(height: AppSpace.xs),
+                            Text(
+                              l10n.setupOpeningNext,
+                              style: textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+                            ),
+                          ],
                           if (widget.onContinue != null) ...[
                             const SizedBox(height: AppSpace.md),
                             FilledButton(
                               key: const ValueKey('p05ContinueButton'),
                               onPressed: _continueAccepted
                                   ? null
-                                  : () {
-                                      if (_continueAccepted) return;
-                                      setState(() => _continueAccepted = true);
-                                      widget.onContinue?.call();
-                                    },
+                                  : _goOn,
                               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                               child: Text(l10n.setupMonitoringContinue),
                             ),
@@ -894,8 +1035,47 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
               ],
             ],
           ),
-        ),
+        )),
       ),
+    );
+  }
+}
+
+/// During setup the parent now works on the other phone: which one, and the three things to do there.
+class _PickUpPhone extends StatelessWidget {
+  const _PickUpPhone({required this.child});
+
+  final String? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final textTheme = Theme.of(context).textTheme;
+    final steps = [l10n.setupPhoneStep1, l10n.setupPhoneStep2, l10n.setupPhoneStep3];
+    return Column(
+      key: const ValueKey('p05PickUpPhone'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            child != null ? l10n.setupPickUpPhone(child!) : l10n.setupPickUpPhoneGeneric,
+            style: textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        for (var i = 0; i < steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${ltrIsolate('${i + 1}')}. ', style: textTheme.bodyLarge),
+                Expanded(child: Text(steps[i], style: textTheme.bodyLarge)),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

@@ -1892,6 +1892,47 @@
   "setupMonitoringInAppSearchOffNote": "اس پروفائل کے لیے آف ہے۔ آپ اسے کسی بھی وقت «سماجی نگرانی» میں تبدیل کر سکتے ہیں۔",
   "setupMonitoringInAppSearchLoading": "موجودہ سیٹنگ چیک کی جا رہی ہے…",
   "setupMonitoringInAppSearchLoadFailed": "موجودہ تلاش کی سیٹنگ لوڈ نہیں ہو سکی۔",
+  "setupStageLine": "مرحلہ {number} از {total}: {name}",
+  "@setupStageLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setupStageAccount": "اکاؤنٹ",
+  "setupStageChild": "بچہ",
+  "setupStagePhone": "بچے کا فون",
+  "setupStageFinish": "اختتام",
+  "setupPickUpPhone": "اب {child} کا فون لیں",
+  "@setupPickUpPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPickUpPhoneGeneric": "اب بچے کا فون لیں",
+  "setupPhoneStep1": "OSRA Kids انسٹال کریں۔",
+  "setupPhoneStep2": "اس کے مراحل پر عمل کریں اور جو اجازت مانگے وہ دیں۔",
+  "setupPhoneStep3": "جب کوڈ مانگا جائے تو اسے اسکین کریں یا درج کریں۔",
+  "setupCodeRenews": "یہ صفحہ کھلا رہے تو کوڈ خود بخود نیا ہوتا رہتا ہے۔",
+  "setupOpeningNext": "اگلا مرحلہ کھل رہا ہے…",
+  "setupPhoneProtected": "{child} کا فون محفوظ ہے",
+  "@setupPhoneProtected": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupPhoneProtectedGeneric": "بچے کا فون محفوظ ہے",
   "childNotAvailableYet": "OSRA ابھی تک اس بچے کے لیے دستیاب نہیں ہے۔",
   "childNoLongerAvailable": "OSRA اب اس بچے کے لیے دستیاب نہیں رہا۔",
   "alertReviewPending": "جائزہ مکمل نشان زد کیا جا رہا ہے…",

@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/setup_stages.dart';
 import 'auth_messages.dart';
 import 'consent_copy.dart';
 
@@ -161,6 +162,9 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     );
   }
 
+  Widget _inSetup(Widget page) =>
+      widget.onboarding ? SetupStages(stage: SetupStage.account, child: page) : page;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -174,7 +178,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.createAccount)),
       body: SafeArea(
-        child: copy.when(
+        child: _inSetup(copy.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => Center(
             child: Padding(
@@ -496,7 +500,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
               ),
             );
           },
-        ),
+        )),
       ),
     );
   }
