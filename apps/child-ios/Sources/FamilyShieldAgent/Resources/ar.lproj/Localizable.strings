@@ -60,6 +60,7 @@
 "repair_title" = "إعادة الإقران";
 "pin_set_title" = "تعيين رمز PIN للوالدين";
 "pin_parent" = "رمز PIN للوالدين";
+"pin_unlock" = "فتح القفل برمز PIN للوالدين";
 "pin_new_field" = "رمز PIN جديد (من 4 إلى 8 أرقام)";
 "pin_repeat_field" = "أعد إدخال الرمز";
 "pin_save" = "حفظ الرمز";

@@ -140,7 +140,7 @@ struct PinUnlockSection: View {
 
     var body: some View {
         Section {
-            Button(L10n.tr("pin_parent"), action: open)
+            Button(L10n.tr("pin_unlock"), action: open)
                 .accessibilityIdentifier(A11yID.pinUnlock)
         }
     }

@@ -60,6 +60,7 @@
 "repair_title" = "Pasangkan ulang";
 "pin_set_title" = "Atur PIN orang tua";
 "pin_parent" = "PIN orang tua";
+"pin_unlock" = "Buka kunci dengan PIN orang tua";
 "pin_new_field" = "PIN baru (4-8 digit)";
 "pin_repeat_field" = "Ulangi PIN";
 "pin_save" = "Simpan PIN";

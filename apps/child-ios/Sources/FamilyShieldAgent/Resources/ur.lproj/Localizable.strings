@@ -60,6 +60,7 @@
 "repair_title" = "دوبارہ جوڑیں";
 "pin_set_title" = "والدین کا PIN سیٹ کریں";
 "pin_parent" = "والدین کا PIN";
+"pin_unlock" = "والدین کے PIN سے ان لاک کریں";
 "pin_new_field" = "نیا ⁨PIN⁩ (⁨4-8⁩ ہندسے)";
 "pin_repeat_field" = "PIN دوبارہ درج کریں";
 "pin_save" = "PIN محفوظ کریں";

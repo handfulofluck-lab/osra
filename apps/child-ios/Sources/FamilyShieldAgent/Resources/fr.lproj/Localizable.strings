@@ -55,6 +55,7 @@
 "repair_title" = "Nouvelle association";
 "pin_set_title" = "Définir un code parental";
 "pin_parent" = "Code parental";
+"pin_unlock" = "Déverrouiller avec le code parental";
 "pin_new_field" = "Nouveau code (4 à 8 chiffres)";
 "pin_repeat_field" = "Confirmer le code";
 "pin_save" = "Enregistrer le code";

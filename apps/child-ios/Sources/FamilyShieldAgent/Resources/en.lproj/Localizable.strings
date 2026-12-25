@@ -60,6 +60,7 @@
 "repair_title" = "Re-pair";
 "pin_set_title" = "Set a parent PIN";
 "pin_parent" = "Parent PIN";
+"pin_unlock" = "Unlock with parent PIN";
 "pin_new_field" = "New PIN (4-8 digits)";
 "pin_repeat_field" = "Repeat the PIN";
 "pin_save" = "Save PIN";

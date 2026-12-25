@@ -6,3 +6,4 @@
   or a routine hold, only for the ones running at that moment. A Lock still ends 24 hours after it began.
 - Unlock deletes the timer. A new Lock locks at once. A changed date or a restart ends the open time as soon as OSRA Kids
   or its extension runs. What iOS does with the timer after a restart is not tested on an iPhone yet (#2248).
+- The row below SOS on a locked phone says what it does: "Unlock with parent PIN" instead of "Parent PIN".

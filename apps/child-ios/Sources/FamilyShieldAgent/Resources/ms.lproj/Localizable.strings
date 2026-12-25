@@ -60,6 +60,7 @@
 "repair_title" = "Gandingkan semula";
 "pin_set_title" = "Tetapkan PIN ibu bapa";
 "pin_parent" = "PIN ibu bapa";
+"pin_unlock" = "Buka kunci dengan PIN ibu bapa";
 "pin_new_field" = "PIN baharu (4-8 digit)";
 "pin_repeat_field" = "Ulang PIN";
 "pin_save" = "Simpan PIN";

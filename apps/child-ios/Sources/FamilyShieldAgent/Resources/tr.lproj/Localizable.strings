@@ -60,6 +60,7 @@
 "repair_title" = "Yeniden eşleştir";
 "pin_set_title" = "Ebeveyn PIN'i belirle";
 "pin_parent" = "Ebeveyn PIN'i";
+"pin_unlock" = "Ebeveyn PIN'i ile kilidi aç";
 "pin_new_field" = "Yeni PIN (4-8 haneli)";
 "pin_repeat_field" = "PIN'i tekrar girin";
 "pin_save" = "PIN'i kaydet";
