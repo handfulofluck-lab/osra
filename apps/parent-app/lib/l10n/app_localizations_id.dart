@@ -803,6 +803,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get mapPreview => 'Pratinjau peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuat peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuat riwayat lokasi. Periksa koneksi Anda dan coba lagi.';
 
@@ -3711,6 +3714,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
   @override
   String get grantNotificationListener => 'Akses notifikasi';

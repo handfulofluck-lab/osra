@@ -396,7 +396,7 @@ type AuthedUser = { sub: string; familyId: string; role?: string; deviceId?: str
  * activity log, and the usage minutes. Do not drop it from those routes as redundant with
  * `requireOwnDevice()`, for the reason above.
  */
-async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const user = req.user as { role?: string } | undefined;
   if (user?.role !== "device") {
     await reply.code(403).send({ error: "device_role_required", hint: "this route accepts only the device's own token" });
