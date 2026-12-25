@@ -1213,7 +1213,6 @@ class AgentSettings internal constructor(
     suspend fun saveConsentState(paused: Boolean, pauseEpoch: Long, resumedAtMs: Long) {
         store.edit {
             it[KEY_CONSENT_PAUSED] = if (paused) "1" else "0"
-            it[KEY_CONSENT_PAUSE_EPOCH] = pauseEpoch.toString()
             it[KEY_CONSENT_RESUMED_AT] = resumedAtMs.toString()
         }
     }
@@ -1421,7 +1420,6 @@ class AgentSettings internal constructor(
         store.edit {
             it[KEY_PROTECTION_END] = kind
             it[KEY_CONSENT_PAUSED] = "1"
-            it[KEY_CONSENT_PAUSE_EPOCH] = pauseEpoch.toString()
         }
     }
 
