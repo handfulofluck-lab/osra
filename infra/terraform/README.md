@@ -909,6 +909,9 @@ its budget or forecast to be. Its role holds no action that changes, restarts or
 - **Mail:** when the list of problems changes, when the last one is gone, and once a day at 09:00 UAE time
   either way. A problem is looked at a second time after 90 seconds before it counts. The same problem is not
   mailed every hour.
+- **"Fine again" needs a last look that found nothing wrong.** A server that now fails in another way, or can no
+  longer be read, stays an open problem. A failure seen only in the last look is "not settled": it is in the
+  log, and becomes a problem if the next hour is not settled either.
 - **What cannot be read is a problem**, never "fine". Mails and the log hold AWS's short error code only.
 - **The check has its own two alarms:** no run for three hours, and a run that ended in an error. They go to
   both alarm addresses, not through the check's own mail topic.

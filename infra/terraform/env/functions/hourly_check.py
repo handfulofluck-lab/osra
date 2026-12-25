@@ -8,6 +8,9 @@ It only reads, and sends one kind of thing: a mail through an SNS topic.
   mailed again every hour; the daily mail repeats it.
 - Once a day: one mail, "all fine" or the open problems, with the numbers behind it.
 - What cannot be read is a problem of its own. It never counts as fine.
+- "Fine again" needs a last look that found nothing wrong there. A server that fails in a new way, or can no longer
+  be read, stays an open problem. A problem seen only in the last look is "not settled": it is written down, and
+  counts as a problem if the next hour is not settled either.
 
 What the last run saw comes from this function's own log, so the function needs no right to write anywhere.
 """
@@ -138,8 +141,8 @@ def look(targets, clients_for, now):
     return problems, facts
 
 
-def last_problems(logs, group, now):
-    """The problem names of the newest earlier run, or None when there is none to read."""
+def last_run(logs, group, now):
+    """What the newest earlier run wrote down, or None when there is none to read."""
     newest, token = None, None
     start = int((now - timedelta(hours=LOOK_BACK_HOURS)).timestamp() * 1000)
     while True:
@@ -153,10 +156,45 @@ def last_problems(logs, group, now):
         token = page.get("nextToken")
         if not token:
             break
-    return None if newest is None else json.loads(newest["message"])["problems"]
+    return None if newest is None else json.loads(newest["message"])
 
 
-def compose(problems, before, facts, now, daily):
+AREAS = {"database": "the database", "budget": "the cost", "forecast": "the cost"}
+
+
+def _place(problem):
+    """Where a problem sits: (server, area, thing). An unread area or server has no thing."""
+    target, kind, thing = problem.split(":", 2)
+    if kind == "unread":
+        return target, None if thing == "all" else thing, None
+    # Everything about one database is one thing, and so is a budget with its forecast.
+    return target, AREAS.get(kind, "the servers"), "" if kind == "database" else thing
+
+
+def _same_place(earlier, now):
+    """Does the problem `now` leave the `earlier` one open? An unread area covers everything in it."""
+    return all(a == b or a is None or b is None for a, b in zip(_place(earlier), _place(now)))
+
+
+def settle(first, last, before):
+    """(open problems, problems not settled) from two looks and the names the last run left open."""
+    # Twice not fine at the same thing is confirmed, also when it fails in a different way the second time.
+    confirmed = {
+        name: text for name, text in last.items()
+        if name in first or (_place(name)[2] is not None and any(_place(f) == _place(name) for f in first))
+    }
+    unsettled = {name: text for name, text in last.items() if name not in confirmed}
+    problems = dict(confirmed)
+    for earlier in before:
+        if any(_place(earlier) == _place(name) for name in confirmed):
+            continue
+        still = [name for name in last if _same_place(earlier, name)]
+        if still:
+            problems[earlier] = f"{last[sorted(still)[0]]} An earlier problem there ({earlier.split(':', 1)[1]}) counts as still open."
+    return problems, unsettled
+
+
+def compose(problems, unsettled, before, facts, now, daily):
     """(subject, text) or None when no mail is due."""
     names = sorted(problems)
     changed = names != sorted(before) if before is not None else bool(names)
@@ -164,6 +202,8 @@ def compose(problems, before, facts, now, daily):
         return None
     if names:
         subject = f"OSRA servers: {len(names)} problem{'s' if len(names) > 1 else ''}"
+    elif unsettled:
+        subject = "OSRA servers: one check is not settled"
     elif changed:
         subject = "OSRA servers: fine again"
     else:
@@ -171,6 +211,8 @@ def compose(problems, before, facts, now, daily):
     lines = [now.astimezone(UAE).strftime("%a %d %b %Y, %H:%M UAE time"), ""]
     if names:
         lines += [f"- {problems[n]}" for n in names] + [""]
+    if unsettled:
+        lines += [f"- Seen only once, the next check decides: {unsettled[n]}" for n in sorted(unsettled)] + [""]
     for target, seen in facts.items():
         lines.append(f"{target}: " + ("; ".join(seen) if seen else "nothing could be read"))
     lines += ["", "This check only reads. It runs every hour and mails when something changes, and once a day."]
@@ -179,23 +221,35 @@ def compose(problems, before, facts, now, daily):
 
 def run(targets, clients_for, logs, group, publish, daily_hour, now=None, sleep=time.sleep, emit=print):
     now = now or datetime.now(timezone.utc)
-    problems, facts = look(targets, clients_for, now)
-    if problems:
+    first, facts = look(targets, clients_for, now)
+    last = first
+    if first:
         sleep(SECOND_LOOK_SECONDS)
-        again, facts = look(targets, clients_for, now + timedelta(seconds=SECOND_LOOK_SECONDS))
-        problems = {k: v for k, v in again.items() if k in problems}
+        last, facts = look(targets, clients_for, now + timedelta(seconds=SECOND_LOOK_SECONDS))
 
     unread = None
     try:
-        before = last_problems(logs, group, now)
+        earlier = last_run(logs, group, now)
     except Exception as exc:  # noqa: BLE001 - not knowing the last run must never hide a problem
-        before, unread = None, _name(exc)
+        earlier, unread = None, _name(exc)
+    before = None if earlier is None else earlier["problems"]
 
-    mail = compose(problems, before, facts, now, daily=now.hour == daily_hour)
+    problems, unsettled = settle(first, last, before or [])
+    if unsettled and (earlier is None or earlier.get("unsettled")):
+        problems, unsettled = {**unsettled, **problems}, {}
+
+    mail = compose(problems, unsettled, before, facts, now, daily=now.hour == daily_hour)
     if mail:
         # Before the log line: if the mail fails, the next run still sees a change and tries again.
-        publish(*mail)
-    result = {"hourly_check": "done", "problems": sorted(problems), "mailed": bool(mail)}
+        refused = None
+        try:
+            publish(*mail)
+        except Exception as exc:  # noqa: BLE001
+            refused = _name(exc)
+        if refused:
+            # Outside the `except`, so that the provider's own text is not carried along into the log.
+            raise RuntimeError(f"the mail was not sent ({refused})")
+    result = {"hourly_check": "done", "problems": sorted(problems), "unsettled": sorted(unsettled), "mailed": bool(mail)}
     if unread:
         result["last_run_unread"] = unread
     emit(json.dumps(result))

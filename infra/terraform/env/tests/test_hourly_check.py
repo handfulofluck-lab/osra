@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 from pathlib import Path
+import traceback
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / "functions" / "hourly_check.py"
@@ -76,8 +77,8 @@ class Aws:
 
 
 class Logs:
-    def __init__(self, before=None, broken=False):
-        self.before, self.broken = before, broken
+    def __init__(self, before=None, broken=False, unsettled=()):
+        self.before, self.broken, self.unsettled = before, broken, list(unsettled)
 
     def filter_log_events(self, **kwargs):
         if self.broken:
@@ -86,17 +87,17 @@ class Logs:
             return {"events": []}
         if "nextToken" not in kwargs:
             return {"events": [{"timestamp": 1, "message": json.dumps({"hourly_check": "done", "problems": ["old"]})}], "nextToken": "n"}
-        return {"events": [{"timestamp": 2, "message": json.dumps({"hourly_check": "done", "problems": self.before})}]}
+        return {"events": [{"timestamp": 2, "message": json.dumps({"hourly_check": "done", "problems": self.before, "unsettled": self.unsettled})}]}
 
 
 class HourlyCheck(unittest.TestCase):
-    def go(self, *looks, before=(), now=NOW, target=TARGET, broken_log=False, publish=None):
+    def go(self, *looks, before=(), now=NOW, target=TARGET, broken_log=False, publish=None, unsettled=()):
         looks = list(looks) or [Aws()]
         mails, waits, lines = [], [], []
         used = iter(looks + [looks[-1]])
         result = check.run(
             [target], lambda _t: (lambda a: {k: a for k in ("ecs", "elbv2", "rds", "cloudwatch", "budgets")})(next(used)),
-            Logs(None if before is None else list(before), broken_log), "group", publish or (lambda *m: mails.append(m)),
+            Logs(None if before is None else list(before), broken_log, unsettled), "group", publish or (lambda *m: mails.append(m)),
             daily_hour=5, now=now, sleep=waits.append, emit=lines.append,
         )
         self.assertEqual(json.loads(lines[-1]), result)
@@ -177,8 +178,50 @@ class HourlyCheck(unittest.TestCase):
     def test_a_failed_mail_is_an_error_and_leaves_no_done_line(self):
         def refuse(*_):
             raise Denied()
-        with self.assertRaises(Denied):
+        with self.assertRaises(RuntimeError) as caught:
             self.go(Aws(health=[]), publish=refuse)
+        # What the log would show: the kind of error, never the provider's own text.
+        shown = "".join(traceback.format_exception(caught.exception))
+        self.assertIn("the mail was not sent (AccessDenied)", shown)
+        self.assertNotIn("private-detail", shown)
+        self.assertIsNone(caught.exception.__context__)
+
+    def test_a_server_that_fails_in_another_way_is_never_called_fine(self):
+        same = ["live server:answer:api"]
+        for second, open_now in [
+            (Aws(deny={"list_services"}), same),
+            (Aws(deny={"describe_target_health"}), same),
+            (Aws(running=0, health=[]), ["live server:answer:api", "live server:down:api"]),
+            (Aws(running=0), ["live server:down:api"]),
+            (Aws(exists=False), ["live server:gone:api"]),
+        ]:
+            for now in (NOW, DAILY):
+                with self.subTest(second=second.__dict__, now=now):
+                    result, mails, _ = self.go(Aws(health=[]), second, before=same, now=now)
+                    self.assertEqual(result["problems"], open_now)
+                    self.assertFalse([m for m in mails if "fine" in m[0]], mails)
+        self.assertEqual(self.go(Aws(health=[]), Aws(), before=same)[1][0][0], "OSRA servers: fine again")
+
+    def test_an_open_problem_stays_open_while_nothing_can_be_read(self):
+        same = ["live server:answer:api", "live server:database:room"]
+        everything = {"list_services", "describe_db_instances", "describe_budget"}
+        result, mails, _ = self.go(Aws(deny=everything), before=same)
+        self.assertEqual(result["problems"], sorted(same + [f"live server:unread:the {w}" for w in ("cost", "database", "servers")]))
+        self.assertEqual(mails[0][0], "OSRA servers: 5 problems")
+
+    def test_one_problem_can_end_while_another_begins(self):
+        result, mails, _ = self.go(Aws(free_gb=1), before=["live server:answer:api"])
+        self.assertEqual((result["problems"], mails[0][0]), (["live server:database:room"], "OSRA servers: 1 problem"))
+
+    def test_seen_only_in_the_last_look_is_written_down_and_counts_when_it_happens_again(self):
+        looks = (Aws(free_gb=1), Aws(deny={"list_services"}))
+        name = "live server:unread:the servers"
+        result, mails, _ = self.go(*looks)
+        self.assertEqual((result["problems"], result["unsettled"], mails), ([], [name], []))
+        self.assertEqual(self.go(*looks, now=DAILY)[1][0][0], "OSRA servers: one check is not settled")
+        result, mails, _ = self.go(*looks, unsettled=[name])
+        self.assertEqual((result["problems"], mails[0][0]), ([name], "OSRA servers: 1 problem"))
+        self.assertEqual(self.go(*looks, before=None)[0]["problems"], [name])
 
     def test_before_the_server_is_switched_on_nothing_is_missing(self):
         result, mails, _ = self.go(Aws(exists=False), target={**TARGET, "services": []}, now=DAILY)
