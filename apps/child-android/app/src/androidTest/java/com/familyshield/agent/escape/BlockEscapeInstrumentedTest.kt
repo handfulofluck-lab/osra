@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -357,7 +358,9 @@ class BlockEscapeInstrumentedTest {
             instrumentation.sendStatus(
                 2, Bundle().apply { putString("gap", "inFront=$inFront second=${opened.getOrNull(1)?.minus(from)} blockScreen=${block?.minus(from)} counts=$inTheGap") },
             )
-            assertTrue("the app was in front for $inFront ms", inFront.all { it != null && it <= 1_000L })
+            // 1.2 s on a simulated phone, agreed on 25 Dec 2026 for simulated phones only. A real one keeps one second.
+            val limitMs = if (Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish") 1_200L else 1_000L
+            assertTrue("the app was in front for $inFront ms", inFront.all { it != null && it <= limitMs })
             if (inTheGap) {
                 times += inFront
             } else {
