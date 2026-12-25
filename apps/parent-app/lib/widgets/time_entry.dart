@@ -191,7 +191,7 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
                       onSelected: (_) => setState(() => _pm = false),
                     ),
                     ChoiceChip(
-                      label: Text(l10n.postMeridiemAbbreviation),
+                      label: Text(phoneMeridiem(l10n.postMeridiemAbbreviation)),
                       selected: _pm,
                       onSelected: (_) => setState(() => _pm = true),
                     ),

@@ -72,6 +72,24 @@ void main() {
     }
   }
 
+  // Mutant: show Flutter's own "P/M" in any of the four places that write a time.
+  testWidgets('Malay writes PG and PTG, as a Malay phone does', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final context = await pump(tester, const Locale('ms'), false);
+    final morning = DateTime(2026, 11, 14, 9, 5);
+
+    expect(phoneClockLabel(context, morning), contains('9:05\u00A0PG'));
+    expect(phoneClockLabel(context, at), contains('9:05\u00A0PTG'));
+    expect(phoneClockText(at, localeName: 'ms', use24Hour: false), contains('9:05\u00A0PTG'));
+    expect(formatTimeRequestTimestamp(context, at, now: at), contains('9:05\u00A0PTG'));
+
+    showOsraTimeEntry(context, initial: TimeOfDay.fromDateTime(at));
+    await tester.pumpAndSettle();
+    expect(find.text('PG'), findsOneWidget);
+    expect(find.text('PTG'), findsOneWidget);
+    expect(find.textContaining('P/M'), findsNothing);
+  });
+
   group('a notification is written without a screen', () {
     // Mutant: read the setting from the engine in the background, where Android answers "12-hour" on every phone.
     testWidgets('the app saves the clock of the phone, and saves it again when it changes', (tester) async {
