@@ -19,7 +19,7 @@ public struct OSRAMenuApp: App {
         let pair = PairingModel(ask: { await daemon.pairing() }, pair: { await daemon.pair(code: $0, childUser: $1) })
         _pairing = StateObject(wrappedValue: pair)
         Task { @MainActor in
-            await pair.refresh()
+            await pair.firstAnswer()
             if pair.isNeeded { PairingWindow.shared.open(pair, text: words) }
         }
         let screen = ScreenModel(cover: ScreenCover(sos: model, text: text)) { await daemon.screen(showing: $0) }

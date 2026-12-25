@@ -113,6 +113,16 @@ final class PairingTests: XCTestCase {
         }
     }
 
+    // Mutant: asking once at login, so the window stays away when the daemon starts a little later.
+    func testTheFirstAnswerIsWaitedFor() async {
+        var answers: [PairingState?] = [nil, nil, Self.open]
+        let model = PairingModel(ask: { answers.isEmpty ? nil : answers.removeFirst() }, pair: { _, _ in nil })
+        var naps = 0
+        await model.firstAnswer { naps += 1 }
+        XCTAssertTrue(model.isNeeded)
+        XCTAssertEqual(naps, 2)
+    }
+
     // Mutant: the window on a Mac that belongs to a family, where a Lock or a bedtime may be on.
     func testAPairedMacNeverOpensTheWindow() async {
         for answer in [PairingState(.paired), PairingState(.waiting), nil] {

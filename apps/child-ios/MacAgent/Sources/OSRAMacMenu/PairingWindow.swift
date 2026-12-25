@@ -38,6 +38,15 @@ final class PairingModel: ObservableObject {
         take(await pair(code, childUser))
     }
 
+    /// At login the daemon may start later than the menu.
+    func firstAnswer(nap: () async -> Void = { try? await Task.sleep(nanoseconds: 1_000_000_000) }) async {
+        await refresh()
+        while state == nil, !Task.isCancelled {
+            await nap()
+            await refresh()
+        }
+    }
+
     /// Follows the daemon while the window is open: the parent answers on the phone.
     func follow(while isOpen: @MainActor () -> Bool,
                 nap: () async -> Void = { try? await Task.sleep(nanoseconds: 1_000_000_000) }) async {
