@@ -294,8 +294,20 @@ variable "api_requests_per_target" {
   }
 }
 
+variable "api_deployment_maximum_percent" {
+  description = "How many API tasks may run during a deployment, in percent of the desired count. 200 doubles them; production uses 150, because each task may need up to 22 database connections (production.tfvars.example)."
+  type        = number
+  default     = 200
+
+  validation {
+    # The service keeps 100% healthy and ECS rounds down: below 150 a service of 2 tasks could never start a new one.
+    condition     = var.api_deployment_maximum_percent >= 150 && var.api_deployment_maximum_percent <= 200
+    error_message = "api_deployment_maximum_percent must be between 150 and 200."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056) and from the connections its database allows (production.tfvars.example)."
   type        = number
   default     = 4
 
@@ -388,6 +400,21 @@ variable "email_from" {
   description = "EMAIL_FROM for the API, e.g. \"OSRA <no-reply@osratech.com>\". Empty = not set."
   type        = string
   default     = ""
+}
+
+variable "signup_allowed" {
+  description = "Who may create an account (SIGNUP_ALLOWED_SHA256): \"open\", or up to 100 SHA-256 digests of the allowed e-mail addresses (trimmed, lower case), separated by commas. Empty = not set, which leaves sign-up open; production MUST set it."
+  type        = string
+  default     = ""
+
+  validation {
+    # Entry by entry: Terraform's regex engine refuses one pattern for the whole list (over 1,000 repeats).
+    condition = contains(["", "open"], var.signup_allowed) || (
+      length(split(",", var.signup_allowed)) <= 100 &&
+      alltrue([for d in split(",", var.signup_allowed) : can(regex("^[0-9a-f]{64}$", d))])
+    )
+    error_message = "signup_allowed must be \"open\" or 1 to 100 SHA-256 digests (64 lower-case hex characters), separated by commas without spaces."
+  }
 }
 
 variable "audit_logs_enabled" {
@@ -540,4 +567,39 @@ variable "staging_whatsapp" {
     )
     error_message = "staging_whatsapp requires Stockholm staging, one pinned account, a concrete AWS phone-number-id, and an authentication template with a Meta language code. Approved template languages must be drawn from en, ar, fr, id, ms, tr, and ur."
   }
+}
+
+variable "ai_engine" {
+  description = "Production's private AI service (ai_engine.tf, ADR-0077): the image digest, the release record it serves, and the serving configurations the API accepts. Null = no service, and the API scores with its local rules."
+  type = object({
+    image_digest           = string
+    release                = string
+    release_sha256         = string
+    approval_sha256        = optional(string, "") # empty: the release can be proved, not served
+    serving_config_sha256  = string
+    accepted_config_sha256 = list(string)
+    tasks                  = optional(number, 1)
+  })
+  default = null
+
+  validation {
+    condition = var.ai_engine == null ? true : (
+      var.environment == "production" &&
+      can(regex("^sha256:[0-9a-f]{64}$", var.ai_engine.image_digest)) &&
+      can(regex("^release-[a-z0-9.-]+\\.json$", var.ai_engine.release)) &&
+      can(regex("^[0-9a-f]{64}$", var.ai_engine.release_sha256)) &&
+      can(regex("^([0-9a-f]{64})?$", var.ai_engine.approval_sha256)) &&
+      contains([1, 2], length(var.ai_engine.accepted_config_sha256)) &&
+      alltrue([for sha in var.ai_engine.accepted_config_sha256 : can(regex("^[0-9a-f]{64}$", sha))]) &&
+      contains(var.ai_engine.accepted_config_sha256, var.ai_engine.serving_config_sha256) &&
+      contains([1, 2], var.ai_engine.tasks)
+    )
+    error_message = "ai_engine is for production only. It needs an image digest, a release-*.json name with its SHA-256, an approval SHA-256 or none, one or two accepted serving configurations that include the one being served, and 1 or 2 tasks."
+  }
+}
+
+variable "test_plan_time" {
+  description = "For the tests only: the moment a plan counts as made (RFC 3339). Empty = now."
+  type        = string
+  default     = ""
 }
