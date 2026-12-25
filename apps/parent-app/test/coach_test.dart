@@ -110,6 +110,31 @@ void main() {
       expect(coachCardFor('social_concern', const ['violence', 'explicit_content']).id, CoachCardId.sexualContent);
     });
 
+    // Mutants: ignoring the topics on a game chat alert, or letting bullying take over, fails here.
+    test('gaming_chat shows self-harm, grooming and sexual content, and keeps its own card otherwise', () {
+      final own = coachCardFor('gaming_chat');
+      expect(own.id, CoachCardId.gamingChat);
+      for (final (type, id) in const [
+        ('self_harm', CoachCardId.selfHarm),
+        ('grooming_risk', CoachCardId.grooming),
+        ('sexual_content', CoachCardId.sexualContent),
+      ]) {
+        expect(coachCardFor('gaming_chat', ['violence', type]).id, id);
+        expect(coachCardForAlert('gaming_chat', ['cyberbullying', type])!.id, id);
+      }
+      expect(coachCardFor('gaming_chat', const ['sexual_content', 'self_harm']).id, CoachCardId.selfHarm);
+      for (final types in const [
+        ['cyberbullying'],
+        ['violence', 'hate_speech'],
+        ['late_night'],
+        <String>[],
+      ]) {
+        for (final direction in const ['inbound', 'outbound', null]) {
+          expect(coachCardFor('gaming_chat', types, direction), same(own), reason: '$types');
+        }
+      }
+    });
+
     test('screen_time alerts get the collaboration card', () {
       expect(coachCardFor('screen_time').title, contains('screen-time'));
       expect(coachCardFor('screen_time_exceeded').title, coachCardFor('screen_time').title);

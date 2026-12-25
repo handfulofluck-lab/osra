@@ -246,6 +246,10 @@ const _concernCardsBySeriousness = <CoachCard>[
   _hateSpeech,
 ];
 
+/// The topics that take over the game chat card. For the others (violence, bullying, hate) the game chat
+/// text fits ordinary game talk better.
+const _overridesGamingChat = <CoachCard>{_selfHarm, _grooming, _sexualContent};
+
 /// Every card, once, for the invariant rows (#727 review, Hydrogen's item 1): a card that tells a parent to call a
 /// crisis or child-protection line must also say what to do in immediate danger. A test checks this list against the
 /// source, so a card added without being added here is caught rather than silently unchecked.
@@ -265,8 +269,9 @@ const List<CoachCard> allCoachCards = <CoachCard>[
 ];
 
 /// Returns the coaching card for [category]; `social_concern` alerts resolve
-/// through [concernTypes] first, taking the most serious topic wherever it stands in the list, and
-/// anything unknown gets the generic card.
+/// through [concernTypes] first, taking the most serious topic wherever it stands in the list. A
+/// `gaming_chat` alert does so only for self-harm, grooming and sexual content. Anything unknown gets
+/// the generic card.
 ///
 /// #1735: on a chat alert (`social_concern`) the cyberbullying card follows who wrote the flagged
 /// line. [flaggedDirection] is `inbound` (the child received it: the existing card), `outbound`
@@ -281,14 +286,21 @@ CoachCard coachCardFor(String category,
       : card;
 }
 
+CoachCard? _mostSerious(List<String> concernTypes) {
+  final cards = {
+    for (final t in concernTypes) _concernCards[t.trim().toLowerCase()],
+  };
+  return _concernCardsBySeriousness.where(cards.contains).firstOrNull;
+}
+
 CoachCard _baseCardFor(String category, List<String> concernTypes) {
   final cat = category.trim().toLowerCase();
   if (cat == 'social_concern') {
-    final cards = {
-      for (final t in concernTypes) _concernCards[t.trim().toLowerCase()],
-    };
-    return _concernCardsBySeriousness.firstWhere(cards.contains,
-        orElse: () => _socialConcern);
+    return _mostSerious(concernTypes) ?? _socialConcern;
+  }
+  if (cat == 'gaming_chat') {
+    final card = _mostSerious(concernTypes);
+    return _overridesGamingChat.contains(card) ? card! : _gamingChat;
   }
   return _categoryCards[cat] ?? _default;
 }
