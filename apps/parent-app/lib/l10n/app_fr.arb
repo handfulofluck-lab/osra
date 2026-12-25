@@ -3972,5 +3972,9 @@
   "messagePreviewsNeedsNotice": "La vérification ne fonctionne pas sur cet appareil. Dans OSRA Kids sur cet appareil, ouvrez les paramètres parentaux et appuyez sur « Aperçus des messages entrants ».",
   "messagePreviewsNeedsAccess": "La vérification ne fonctionne pas sur cet appareil, car l’accès aux notifications est désactivé. Ouvrez OSRA Kids sur cet appareil pour l’autoriser.",
   "messagePreviewsNotConfirmed": "Cet appareil n’a pas confirmé que la vérification fonctionne. Ouvrez OSRA Kids sur cet appareil et vérifiez que l’application est à jour et connectée à Internet.",
-  "messagePreviewsNotAvailable": "Non disponible aux États-Unis, ni tant que votre pays ne peut pas être déterminé. Vous pouvez vérifier le fuseau horaire dans les Paramètres."
+  "messagePreviewsNotAvailable": "Non disponible aux États-Unis, ni tant que votre pays ne peut pas être déterminé. Vous pouvez vérifier le fuseau horaire dans les Paramètres.",
+  "quotedMaskDate": "[date]",
+  "quotedMaskNumber": "[numéro]",
+  "quotedMaskPhone": "[numéro de téléphone]",
+  "quotedMaskEmail": "[adresse e-mail]"
 }

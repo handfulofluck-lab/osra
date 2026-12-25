@@ -6936,4 +6936,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'Non disponible aux États-Unis, ni tant que votre pays ne peut pas être déterminé. Vous pouvez vérifier le fuseau horaire dans les Paramètres.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[numéro]';
+
+  @override
+  String get quotedMaskPhone => '[numéro de téléphone]';
+
+  @override
+  String get quotedMaskEmail => '[adresse e-mail]';
 }

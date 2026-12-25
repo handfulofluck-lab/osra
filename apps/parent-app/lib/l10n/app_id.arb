@@ -1855,5 +1855,9 @@
   "messagePreviewsNeedsNotice": "Pemeriksaan tidak berjalan di perangkat ini. Di OSRA Kids pada perangkat itu, buka pengaturan orang tua, lalu ketuk “Pratinjau pesan masuk”.",
   "messagePreviewsNeedsAccess": "Pemeriksaan tidak berjalan di perangkat ini karena akses notifikasi nonaktif. Buka OSRA Kids di perangkat itu untuk mengizinkannya.",
   "messagePreviewsNotConfirmed": "Perangkat ini belum mengonfirmasi bahwa pemeriksaan berjalan. Buka OSRA Kids di perangkat itu, lalu periksa apakah aplikasinya versi terbaru dan terhubung ke internet.",
-  "messagePreviewsNotAvailable": "Tidak tersedia di Amerika Serikat, atau selama negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan."
+  "messagePreviewsNotAvailable": "Tidak tersedia di Amerika Serikat, atau selama negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan.",
+  "quotedMaskDate": "[tanggal]",
+  "quotedMaskNumber": "[nomor]",
+  "quotedMaskPhone": "[nomor telepon]",
+  "quotedMaskEmail": "[alamat email]"
 }

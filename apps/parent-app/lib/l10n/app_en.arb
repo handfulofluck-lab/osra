@@ -4590,5 +4590,21 @@
   "messagePreviewsNotAvailable": "Not available in the United States, or while OSRA can't tell your country. You can check the time zone in Settings.",
   "@messagePreviewsNotAvailable": {
     "description": "ADR-0090 (#1981), message preview check, once for the family and not for one phone: the family is in the United States, or its country isn't known. 'Time zone' and 'Settings' are the names used in this app."
+  },
+  "quotedMaskDate": "[date]",
+  "@quotedMaskDate": {
+    "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."
+  },
+  "quotedMaskNumber": "[number]",
+  "@quotedMaskNumber": {
+    "description": "Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets."
+  },
+  "quotedMaskPhone": "[phone number]",
+  "@quotedMaskPhone": {
+    "description": "Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets."
+  },
+  "quotedMaskEmail": "[email address]",
+  "@quotedMaskEmail": {
+    "description": "Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets."
   }
 }

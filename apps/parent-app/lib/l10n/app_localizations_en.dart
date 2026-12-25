@@ -6810,4 +6810,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'Not available in the United States, or while OSRA can\'t tell your country. You can check the time zone in Settings.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[number]';
+
+  @override
+  String get quotedMaskPhone => '[phone number]';
+
+  @override
+  String get quotedMaskEmail => '[email address]';
 }

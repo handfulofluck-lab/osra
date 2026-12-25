@@ -6856,4 +6856,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediği sürece kullanılamaz. Saat dilimini Ayarlar’dan kontrol edebilirsiniz.';
+
+  @override
+  String get quotedMaskDate => '[tarih]';
+
+  @override
+  String get quotedMaskNumber => '[numara]';
+
+  @override
+  String get quotedMaskPhone => '[telefon numarası]';
+
+  @override
+  String get quotedMaskEmail => '[e-posta adresi]';
 }

@@ -6874,4 +6874,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'Tidak tersedia di Amerika Serikat, atau selama negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan.';
+
+  @override
+  String get quotedMaskDate => '[tanggal]';
+
+  @override
+  String get quotedMaskNumber => '[nomor]';
+
+  @override
+  String get quotedMaskPhone => '[nomor telepon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat email]';
 }

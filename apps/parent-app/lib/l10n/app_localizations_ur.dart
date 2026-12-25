@@ -6873,4 +6873,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'امریکہ میں، یا جب تک آپ کے ملک کا پتا نہ چل سکے، دستیاب نہیں۔ آپ ترتیبات میں ٹائم زون دیکھ سکتے ہیں۔';
+
+  @override
+  String get quotedMaskDate => '[تاریخ]';
+
+  @override
+  String get quotedMaskNumber => '[نمبر]';
+
+  @override
+  String get quotedMaskPhone => '[فون نمبر]';
+
+  @override
+  String get quotedMaskEmail => '[ای میل ایڈریس]';
 }

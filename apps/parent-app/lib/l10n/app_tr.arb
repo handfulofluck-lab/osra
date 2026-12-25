@@ -1904,5 +1904,9 @@
   "messagePreviewsNeedsNotice": "Kontrol bu cihazda çalışmıyor. O cihazdaki OSRA Kids’te ebeveyn ayarlarını açın ve “Gelen mesaj önizlemeleri” düğmesine dokunun.",
   "messagePreviewsNeedsAccess": "Bildirim erişimi kapalı olduğu için kontrol bu cihazda çalışmıyor. İzin vermek için o cihazda OSRA Kids’i açın.",
   "messagePreviewsNotConfirmed": "Bu cihaz, kontrolün çalıştığını henüz doğrulamadı. O cihazda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.",
-  "messagePreviewsNotAvailable": "Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediği sürece kullanılamaz. Saat dilimini Ayarlar’dan kontrol edebilirsiniz."
+  "messagePreviewsNotAvailable": "Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediği sürece kullanılamaz. Saat dilimini Ayarlar’dan kontrol edebilirsiniz.",
+  "quotedMaskDate": "[tarih]",
+  "quotedMaskNumber": "[numara]",
+  "quotedMaskPhone": "[telefon numarası]",
+  "quotedMaskEmail": "[e-posta adresi]"
 }

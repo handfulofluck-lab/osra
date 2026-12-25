@@ -7154,4 +7154,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get messagePreviewsNotAvailable =>
       'غير متاح في الولايات المتحدة، أو ما دام يتعذّر على تطبيق أسرة تحديد بلدك. يمكنك مراجعة المنطقة الزمنية في الإعدادات.';
+
+  @override
+  String get quotedMaskDate => '[تاريخ]';
+
+  @override
+  String get quotedMaskNumber => '[رقم]';
+
+  @override
+  String get quotedMaskPhone => '[رقم هاتف]';
+
+  @override
+  String get quotedMaskEmail => '[بريد إلكتروني]';
 }
