@@ -86,6 +86,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0081](0081-ask-for-help-messages.md) | "Ask for help" messages from a child have their own encrypted table, readable only by the owner and co-parents the child saw named, deleted after 30 days; never an alert, push text, email text or AI input (#2031) |
 | [0087](0087-setup-notice-follows-the-permissions.md) | After setup, the permission notice follows the permissions: a new one on the missing list raises the row again, `granted` clears it silently, an unknown state clears nothing (#2167) | accepted |
 | [0088](0088-summary-skips-seen-lines.md) | The ten-minute summary skips, for one parent, the flagged lines that parent had on the screen in the alert's details: the app reports lines whose whole text was in view, never visits; private to the parent, deleted after two days, separate from "Mark as reviewed"; urgent alerts and every doubt still notify; `GET /v1/alerts` leaves a skipped delivery out for that parent (#1139) | proposed |
+| [0091](0091-three-notifications-per-person.md) | Up to three different flagged messages of one person notify at once in ten minutes, the rest come in one summary that is only about them; the same words notify once, told apart by the name of the chat; a more serious message always notifies (#1430) | proposed |
 
 ## Writing a new ADR
 
