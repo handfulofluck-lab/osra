@@ -6,8 +6,10 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
+import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
@@ -204,10 +206,14 @@ const TelemetrySchema = z
     // #1729: child's local calendar date at upload time (informational/diagnostic only; Family.timezone remains
     // the single reporting calendar per ADR-0061) and optional midnight-split usage windows.
     childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD").optional(),
+    // #442: false while nobody has agreed on the phone that its app list and screen time are sent. Typed
+    // `unknown` like `osVersion`: a bad value is ignored and never costs the check-in beside it.
+    appInfoShared: z.unknown().optional(),
     usageWindows: z
       .array(
         z.object({
           windowId: z.string().min(1).max(120),
+          consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
           startedAt: z.string().datetime(),
           endedAt: z.string().datetime(),
           childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD"),
@@ -243,6 +249,8 @@ const ActivityBatchSchema = z.object({
     .array(
       z.object({
         ts: z.string().datetime().optional(),
+        // The settings period the event belongs to, as the phone got it with its rules.
+        consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
         // #830: one `lock_period` row per lock the child met (start, end, attempts), decided by Claude
         // on the issue — information, not an alert.
         type: z.enum(["url", "app_usage", "call", "sms", "lock_period"]),
@@ -317,7 +325,8 @@ function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): 
 const INSTALLED_APPS_VERSION = 1;
 const MAX_INSTALLED_APPS = 500;
 const MAX_APP_LABEL_LENGTH = 100;
-const APP_PACKAGE_ID = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+/** Android packages, and Apple bundle identifiers, which may hold a hyphen (#628). */
+const APP_PACKAGE_ID = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 /** About 9 KB of image per app; a 72 px WebP launcher icon is typically 2 to 4 KB. */
 export const MAX_APP_ICON_BASE64 = 12_000;
 /** 500 apps at the icon cap, plus labels: well inside this, and far above Fastify's 1 MiB default. */
@@ -393,7 +402,7 @@ type AuthedUser = { sub: string; familyId: string; role?: string; deviceId?: str
  * activity log, and the usage minutes. Do not drop it from those routes as redundant with
  * `requireOwnDevice()`, for the reason above.
  */
-async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const user = req.user as { role?: string } | undefined;
   if (user?.role !== "device") {
     await reply.code(403).send({ error: "device_role_required", hint: "this route accepts only the device's own token" });
@@ -894,7 +903,7 @@ export async function deviceRoutes(app: FastifyInstance) {
    * list clears the inventory. That is the honest model for "what is installed now"; a merge would
    * accumulate ghosts forever.
    */
-  app.post("/:id/apps", { bodyLimit: INSTALLED_APPS_BODY_LIMIT, preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+  app.post("/:id/apps", { bodyLimit: INSTALLED_APPS_BODY_LIMIT, onRequest: deviceLargeBodyGate(INSTALLED_APPS_BODY_LIMIT), preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const parsed = InstalledAppsSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -1311,8 +1320,16 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // #1729: validate dated usage windows before caching or mutating rollups.
     let validatedUsageWindows = null;
+    let endedWindows = 0;
     if (parsed.data.usageWindows && parsed.data.usageWindows.length > 0) {
-      const checked = validateUsageWindows(parsed.data.usageWindows, now);
+      // A window that began in an earlier settings period holds minutes from it, so it is left out whole. The list
+      // stays a list, also when it is empty, so the top-level minutes are not counted instead.
+      const period = await loadConsentPeriod(device.childId);
+      const current = parsed.data.usageWindows.filter(
+        (w) => !fromEndedPeriod(period, { reference: w.consentPeriod, capturedAt: w.startedAt }),
+      );
+      endedWindows = parsed.data.usageWindows.length - current.length;
+      const checked = validateUsageWindows(current, now);
       if (!checked.ok) {
         return reply.status(400).send({ error: "invalid_usage_window", reason: checked.reason });
       }
@@ -1410,6 +1427,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // ADR-0060 decision 7: in the write this upload already makes, so it costs no extra statement.
         ...(osVersion !== null ? { osVersion } : {}),
+        // #442: an upload without the field (older app, iPhone) leaves the stored answer alone.
+        ...(typeof parsed.data.appInfoShared === "boolean" ? { appInfoShared: parsed.data.appInfoShared } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
         // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
@@ -1559,7 +1578,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         accepted: true,
       });
     }
-    return reply.code(202).send({ accepted: true });
+    return reply.code(202).send({
+      accepted: true,
+      ...(endedWindows > 0 ? { refused: endedWindows, refusedReasons: { [CONSENT_PERIOD_ENDED]: endedWindows } } : {}),
+    });
   });
 
   // Keep the raw-body parser local. The site report is a device request that can page the
@@ -1606,7 +1628,14 @@ export async function deviceRoutes(app: FastifyInstance) {
     // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
+    let refusedEnded = 0;
+    const period = await loadConsentPeriod(device.childId);
     for (const event of parsed.data.events) {
+      // An event from an earlier settings period is never stored or counted.
+      if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
+        refusedEnded++;
+        continue;
+      }
       if (isStaleAppUsageEvent(event, at)) {
         refusedStaleAppUsage++;
         continue;
@@ -1706,10 +1735,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage > 0
+      ...(refusedStaleAppUsage + refusedEnded > 0
         ? {
-            refused: refusedStaleAppUsage,
-            refusedReasons: { stale_app_usage_timestamp: refusedStaleAppUsage },
+            refused: refusedStaleAppUsage + refusedEnded,
+            refusedReasons: {
+              ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
+              ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+            },
           }
         : {}),
     });

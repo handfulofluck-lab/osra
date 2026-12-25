@@ -435,6 +435,7 @@
     }
   },
   "mapPreview": "Aperçu de la carte",
+  "mapLoadFailed": "Impossible de charger la carte.",
   "locationHistoryLoadFailed": "Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.",
   "noLocationHistoryToday": "Pas d’historique de localisation pour aujourd’hui",
   "todaysRoute": "Trajet du jour",
@@ -805,6 +806,9 @@
   "essentialAppRow": "Toujours autorisé (nécessaire pour les appels et la sécurité)",
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
+  "appInfoOffTitle": "Applications et temps d’écran non reçus",
+  "appInfoOffBody": "Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.",
+  "appInfoOffOlderList": "Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
   "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
@@ -1993,6 +1997,7 @@
   "grantUsbDebugging": "Débogage USB désactivé",
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
+  "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",
   "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
@@ -3054,8 +3059,8 @@
     }
   },
   "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
-  "insightsNoDailyLimit": "Pas de limite journalière",
+  "insightsDailyBudgetLabel": "Budget quotidien",
+  "insightsNoDailyLimit": "Pas de limite quotidienne",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
     "placeholders": {
@@ -3117,7 +3122,7 @@
   "insightsSortTime": "Par durée",
   "insightsSortCategory": "Par catégorie",
   "insightsTrendTitle": "Tendance quotidienne",
-  "insightsTrendLimitLine": "Limite journalière",
+  "insightsTrendLimitLine": "Limite quotidienne",
   "insightsTrendPeakAndAvg": "Max. {peak} · Moyenne {avg} par jour",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
@@ -3371,7 +3376,7 @@
   "alertMarkReviewed": "Marquer comme examinée",
   "alertMarkAllReviewed": "Tout marquer comme examiné",
   "alertReviewed": "Examinée",
-  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "durationMinutes": "{minutes, plural, =0{0 minute} =1{1 minute} other{{minutes} minutes}}",
   "@durationMinutes": {
     "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
     "placeholders": {
@@ -3401,7 +3406,7 @@
       }
     }
   },
-  "dailyLimitDuration": "Limite journalière: {duration}",
+  "dailyLimitDuration": "Limite quotidienne de {duration}",
   "@dailyLimitDuration": {
     "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3410,7 +3415,7 @@
       }
     }
   },
-  "weekendLimitDuration": "Limite week-end: {duration}",
+  "weekendLimitDuration": "Limite week-end de {duration}",
   "@weekendLimitDuration": {
     "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
