@@ -116,7 +116,8 @@ internal sealed class WebFilterService : BackgroundService
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
             if (!tampered) _bypassed.SendAgainIfLost(now);
-            else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
+            // As in Fail: a pause can begin during this check, and then nobody hears it.
+            else if (!_store.ServicePaused && _bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
         catch (Exception ex)
         {
@@ -144,6 +145,7 @@ internal sealed class WebFilterService : BackgroundService
         private readonly object _gate = new();
         private DateTime _lastUtc = DateTime.MinValue;
         private bool _lost;
+        private bool _arrived;
         private int _attempt;
 
         public bool Raise(DateTime now)
@@ -154,6 +156,7 @@ internal sealed class WebFilterService : BackgroundService
                 if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
                 _lastUtc = now;
                 _lost = false;
+                _arrived = false;
                 attempt = ++_attempt;
             }
             _ = Send(attempt);
@@ -169,12 +172,14 @@ internal sealed class WebFilterService : BackgroundService
 
         /// <summary>
         /// #2024: what happened before a pause of the plan is not told after it. That includes an alert that is still on
-        /// its way: its attempt ends here, so an answer that comes later changes nothing.
+        /// its way: its attempt ends here, so an answer that comes later changes nothing. An alert that has not arrived told
+        /// nobody, so it does not use up the hour for what happens after the pause.
         /// </summary>
         public void Forget()
         {
             lock (_gate)
             {
+                if (!_arrived) _lastUtc = DateTime.MinValue;
                 _lost = false;
                 _attempt++;
             }
@@ -182,10 +187,12 @@ internal sealed class WebFilterService : BackgroundService
 
         private async Task Send(int attempt)
         {
-            if (await send()) return;
+            var arrived = await send();
             lock (_gate)
             {
-                if (attempt == _attempt) _lost = true;
+                if (attempt != _attempt) return;
+                _arrived = arrived;
+                _lost = !arrived;
             }
         }
     }
