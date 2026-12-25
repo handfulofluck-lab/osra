@@ -1,6 +1,7 @@
 package com.familyshield.agent
 
 import com.familyshield.agent.social.TextRedaction
+import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +133,32 @@ class TextRedactionTest {
             assertEquals("only whole dates differ: $text", now, TextRedaction.redactPreview(near, nothingIsNear))
         }
     }
+
+    @Test
+    fun `preview - a day without a year is no clear date and stays, a birthday included`() {
+        assertPreview("my birthday is 03/09", "my birthday is 03/09")
+        assertPreview("born on 3 September", "born on 3 September")
+    }
+
+    /** The evaluation scores the text the phone sends, so its files must hold what this rule makes of each message. */
+    @Test
+    fun `preview - the messages of the evaluation leave the phone as its files say`() {
+        var unchanged = 0
+        for ((file, count) in listOf("fixtures.json" to 22, "dates.json" to 12)) {
+            val json = repoFile("services/ai-engine/eval/preview_redaction/$file").readText()
+            fun all(key: String) = Regex("\"$key\":\\s*\"([^\"\\\\]*)\"").findAll(json).map { it.groupValues[1] }.toList()
+            val originals = all("original")
+            val sent = all("redacted")
+            assertEquals(file, listOf(count, count), listOf(originals.size, sent.size))
+            assertEquals(file, sent, originals.map { TextRedaction.redactPreview(it, today) })
+            unchanged += originals.zip(sent).count { (written, leaves) -> written == leaves }
+        }
+        assertEquals("messages that leave as written", 24, unchanged)
+    }
+
+    private fun repoFile(relative: String): File =
+        generateSequence(File(System.getProperty("user.dir") ?: ".").absoluteFile) { it.parentFile }
+            .map { File(it, relative) }.first { it.isFile }
 
     @Test
     fun `the rule for every other source has no word for a date`() {
