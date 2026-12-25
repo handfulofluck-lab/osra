@@ -80,6 +80,7 @@ void main() {
     expect(find.byType(LoginScreen), findsNothing);
     expect(reason(en.onboardingNoNetwork), findsOneWidget);
     expect(reason(en.noConnectionStaysSignedIn), findsOneWidget);
+    expect(find.text(en.settingsSignOut), findsNothing, reason: 'the server could not end the session');
     expect(await storage.read(key: 'jwt'), 'saved-token');
     expect(await storage.read(key: 'refresh'), 'saved-refresh');
     final state = ProviderScope.containerOf(tester.element(find.byType(NoConnectionScreen))).read(authProvider);
@@ -137,6 +138,7 @@ void main() {
     familyAnswer = () => const FakeHttpError(503);
     await openApp(tester);
     expect(reason(en.errorServerUnavailable), findsOneWidget);
+    expect(find.text(en.settingsSignOut), findsOneWidget);
     expect(await storage.read(key: 'jwt'), 'saved-token');
 
     for (var i = 0; i < 600; i++) {
@@ -180,7 +182,9 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('"Sign out" works offline, and a late answer does not sign the parent in again', (tester) async {
+  testWidgets('"Sign out" works while the server is busy, and a late answer does not sign the parent in again',
+      (tester) async {
+    familyAnswer = () => const FakeHttpError(503);
     await openApp(tester);
     final late = Completer<Object?>();
     familyAnswer = () => FakeDeferred(late.future);

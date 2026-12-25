@@ -138,14 +138,17 @@ class _NoConnectionScreenState extends ConsumerState<NoConnectionScreen> with Wi
                     ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : Text(l10n.tryAgain),
               ),
-              const SizedBox(height: AppSpace.sm),
-              TextButton(
-                key: const ValueKey('noConnectionSignOut'),
-                onPressed: _signingOut ? null : _signOut,
-                child: _signingOut
-                    ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(l10n.settingsSignOut),
-              ),
+              // Signing out needs the server: it ends the session there. Without internet the button stays away.
+              if (serverUnavailable) ...[
+                const SizedBox(height: AppSpace.sm),
+                TextButton(
+                  key: const ValueKey('noConnectionSignOut'),
+                  onPressed: _signingOut ? null : _signOut,
+                  child: _signingOut
+                      ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(l10n.settingsSignOut),
+                ),
+              ],
             ],
           ),
         ),
