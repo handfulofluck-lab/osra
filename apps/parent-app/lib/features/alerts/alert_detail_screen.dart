@@ -19,6 +19,7 @@ import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
@@ -141,9 +142,13 @@ String formatGeneralAlertBody(
     if (site.isNotEmpty) return l10n.alertBodyWebThreatNamed(ltrIsolate(site));
     // The server marks an alert whose site name it had and deleted. Age alone would not tell it apart from an old
     // alert of a server that never kept names.
+    // It marks separately that this parent's access doesn't include the name. A deleted name comes first, because
+    // more access would not bring it back.
     final missing = alert.metadata['siteNameDeleted'] == true
         ? l10n.blockedSiteNameDeleted
-        : l10n.blockedSiteNamesNotCollected;
+        : alert.metadata[siteNameWithheldKey] == true
+            ? l10n.blockedSiteNameWithheld
+            : l10n.blockedSiteNamesNotCollected;
     return '${l10n.alertBodyWebThreat}\n$missing';
   }
   if (alert.category == 'device_restarted') {
@@ -1051,9 +1056,9 @@ class _SocialAlertDetailBodyState
             ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('alertDetailTitle'),
+                textKey: const ValueKey('alertDetailTitle'),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1504,9 +1509,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: Text(
+              child: WholeWordText(
                 title,
-                key: const ValueKey('alertDetailTitle'),
+                textKey: const ValueKey('alertDetailTitle'),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),

@@ -231,4 +231,36 @@ void main() {
       });
     }
   });
+
+  group('WholeWordText', () {
+    const bold = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    const inner = ValueKey('inner');
+    Widget page(String text) => Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: WholeWordText(text, textKey: inner, style: bold),
+          ),
+        );
+    double? size(WidgetTester tester) => tester.widget<Text>(find.byKey(inner)).style?.fontSize;
+
+    testWidgets('keeps the size of a long text whose words fit', (tester) async {
+      await show(tester, (_) => page('Visited a website that may not suit their age'), width: 320, scale: 2);
+      // Breaks when the whole text is measured instead of its words.
+      expect(size(tester), 22);
+    });
+
+    for (final text in [
+      'Mengunjungi situs web yang mungkin tidak sesuai usianya',
+      'Yaşına uygun olmayabilecek bir web sitesini ziyaret etti',
+      // Breaks when a no-break space counts as the end of a word.
+      'Uygulamada 12\u00A0endişelendirici mesaj',
+    ]) {
+      testWidgets('breaks no word of "$text"', (tester) async {
+        await show(tester, (_) => page(text), width: 320, scale: 2);
+        // Breaks with a plain Text, or when the reader's text size is not measured.
+        expect(cut(tester), isEmpty);
+        expect(size(tester), inInclusiveRange(15, 21.9));
+      });
+    }
+  });
 }

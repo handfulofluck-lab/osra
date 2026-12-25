@@ -95,6 +95,34 @@ void main() {
         formatGeneralAlertBody(invalid, l10n: ar, localeName: 'ar'), isEmpty);
   });
 
+  testWidgets('a withheld site name leaves a full sentence and no block button',
+      (tester) async {
+    // Mutants: return an empty text without a site; show the sentence without the
+    // server's mark; offer the button for a site the parent cannot see.
+    final withheld = _alert.copyWith(metadata: {
+      'siteNameWithheld': true,
+      'bodyKey': 'alertBodySuggestiveSite',
+      'bodyParams': {'childName': 'Alex'},
+    });
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l10n = lookupAppLocalizations(locale);
+      String body(Alert alert) => formatGeneralAlertBody(alert,
+          l10n: l10n, localeName: locale.languageCode);
+      expect(body(withheld),
+          l10n.alertBodySuggestiveSiteNoName(firstStrongIsolate('Alex')));
+      expect(body(withheld.copyWith(metadata: {'siteNameWithheld': 'no'})),
+          isEmpty);
+      expect(
+          body(_alert.copyWith(
+              metadata: {..._alert.metadata, 'siteNameWithheld': true})),
+          body(_alert));
+    }
+    final api = FakeApiClient(standardRoutes());
+    await _pump(
+        tester, api, Scaffold(body: SuggestiveSiteAction(alert: withheld)));
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
   testWidgets('waits for commit and follows the rule after removal',
       (tester) async {
     final response = Completer<Object?>();

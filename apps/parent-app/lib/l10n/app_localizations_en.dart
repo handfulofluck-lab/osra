@@ -3407,6 +3407,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'The site\'s name is deleted after 90 days.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'Your family owner can give you access to site names.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName opened a site that may not suit their age.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Daily limit reached';
 
   @override

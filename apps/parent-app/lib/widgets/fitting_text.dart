@@ -155,3 +155,33 @@ class FittingDropdown<T> extends StatelessWidget {
     );
   }
 }
+
+/// A [Text] that wraps between words, never inside one.
+///
+/// With large text on a narrow phone the longest word can need more room than a line has, and Flutter then breaks
+/// it in the middle. Here the whole text gets just small enough for that word. [textKey] goes to the [Text].
+class WholeWordText extends StatelessWidget {
+  const WholeWordText(this.text, {super.key, this.textKey, this.style});
+
+  final String text;
+  final Key? textKey;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final full = DefaultTextStyle.of(context).style.merge(style);
+        var widest = 0.0;
+        // Words joined by a no-break space stay on one line, so they count as one.
+        for (final word in text.split(RegExp(r'[ \n]+'))) {
+          final painter = _layOut(context, word, full);
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final size = full.fontSize;
+        // One percent less, because the width of letters does not shrink exactly in step with their size.
+        final fitted = size == null || widest <= constraints.maxWidth
+            ? style
+            : full.copyWith(fontSize: size * constraints.maxWidth / widest * 0.99);
+        return Text(text, key: textKey, style: fitted);
+      });
+}
