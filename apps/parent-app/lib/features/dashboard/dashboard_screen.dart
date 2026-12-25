@@ -26,6 +26,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../auth/sign_out.dart';
 import '../children/add_child_p04_screen.dart';
 import '../children/child_apps_list.dart' show formatAppLimit;
 import '../children/child_platform.dart';
@@ -125,8 +126,7 @@ class DashboardScreen extends ConsumerWidget {
             icon: const Icon(Icons.logout),
             tooltip: l10n.signOutTooltip,
             onPressed: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
         ],

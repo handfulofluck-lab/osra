@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/sign_out.dart';
 import '../children/awaiting_restart_notice.dart';
 import '../children/command_messages.dart';
 import '../../api/models.dart';
@@ -465,8 +466,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         2 => const FamilyScreen(),
         _ => _HomeSettingsTab(
             onSignOut: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
+              if (await signOutOrExplain(context, ref) && context.mounted) context.go('/login');
             },
           ),
       },
@@ -2844,7 +2844,7 @@ class _ChildActionGroup extends StatelessWidget {
 }
 
 class _HomeSettingsTab extends ConsumerWidget {
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   const _HomeSettingsTab({required this.onSignOut});
 

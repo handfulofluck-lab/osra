@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/api/phone_mfa_api.dart';
 import 'package:familyshield_parent/features/auth/forgot_password_screen.dart';
@@ -64,6 +65,10 @@ Future<void> _submitLogin(ScreenDriver d) async {
 
 final _signIn = [
   const ScreenCase('starting', route: '/starting', auth: _signedOut),
+  ScreenCase('no-connection',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.noConnection)),
+  ScreenCase('no-connection.server-unavailable',
+      route: '/no-connection', auth: (_) => const AuthState(waiting: SessionWait.serverUnavailable)),
   const ScreenCase('verify-email', route: '/verify-email', auth: _unverified),
   const ScreenCase('welcome', route: '/welcome', auth: _signedOut),
   // A debug build also shows the server address; parents get the store build, which does not.
@@ -435,6 +440,17 @@ final _settings = [
   const ScreenCase('settings', route: '/settings'),
   ScreenCase('settings.sign-out-everywhere-dialog',
       route: '/settings', open: (d) => d.tap('settingsRow-signOutAll')),
+  ScreenCase('settings.sign-out-failed',
+      route: '/settings',
+      secure: const {'jwt': 'made-up', 'refresh': 'made-up'},
+      routes: (_) => {
+            'POST /v1/auth/logout': (request) => throw DioException(
+                requestOptions: RequestOptions(path: request.path), type: DioExceptionType.connectionTimeout),
+          },
+      open: (d) async {
+        await d.tap('settingsRow-signOut');
+        await d.holdSnackBar();
+      }),
   ScreenCase('settings.time-zone-sheet', route: '/settings', open: (d) => d.tap('settingsRow-timeZone')),
   // The chosen zone would end OSRA for a child, so the server asks first.
   ScreenCase('settings.time-zone-ends-osra',

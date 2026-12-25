@@ -6835,6 +6835,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
+
+  @override
+  String get signOutFailed =>
+      'Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get quotedMaskDate => '[tarih]';
 
   @override

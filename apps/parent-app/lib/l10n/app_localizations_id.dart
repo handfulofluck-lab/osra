@@ -6853,6 +6853,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.';
+
+  @override
   String get quotedMaskDate => '[tanggal]';
 
   @override

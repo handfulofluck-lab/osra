@@ -50,6 +50,15 @@ const String kRegisterCheckInbox = 'register_check_inbox';
 /// #1259: [AuthState.error] when the server answered a sign-in with `401 mfa_required`.
 const String kAuthMfaRequired = 'mfa_required';
 
+/// Why the saved sign-in could not be used yet (osra#2243).
+enum SessionWait {
+  /// The phone could not reach the server.
+  noConnection,
+
+  /// The server answered, but not with the family.
+  serverUnavailable,
+}
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -63,6 +72,10 @@ class AuthState {
   /// until this is false so a resumed session does not flash the login step.
   final bool restoring;
 
+  /// osra#2243: a sign-in is saved on this phone and nobody has refused it, but the family could not be read.
+  /// The router shows the waiting page, not the sign-in page. No parent or family is known in this state.
+  final SessionWait? waiting;
+
   /// #1305 item 13 / ADR-0052: a sign-in that answered `mfa_sms_required`. The login screen asks for the
   /// texted code and completes it with [AuthNotifier.verifySmsLogin]; null otherwise.
   final PhoneChallenge? smsChallenge;
@@ -74,6 +87,7 @@ class AuthState {
     this.error,
     this.loading = false,
     this.restoring = false,
+    this.waiting,
     this.smsChallenge,
   });
 
@@ -93,6 +107,7 @@ class AuthState {
       error: identical(error, _sentinel) ? this.error : error as String?,
       loading: loading ?? this.loading,
       restoring: restoring ?? this.restoring,
+      waiting: waiting,
       smsChallenge:
           identical(smsChallenge, _sentinel) ? this.smsChallenge : smsChallenge as PhoneChallenge?,
     );
@@ -415,10 +430,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _restoreSession(silentOn401: silentOn401);
   }
 
+  Future<void>? _waitingRetry;
+
+  /// osra#2243: tries the saved sign-in again from the waiting page. One attempt at a time: a tap while the page
+  /// is already trying waits for that attempt.
+  Future<void> retrySavedSession() {
+    if (_disposed || _loggingOut || state.waiting == null) return Future<void>.value();
+    return _waitingRetry ??= bootstrap().whenComplete(() => _waitingRetry = null);
+  }
+
+  /// The attempt to open the saved sign-in that may still change the state. Signing out from the waiting page
+  /// ends it, so a late answer cannot sign the parent in again.
+  int _restoreAttempt = 0;
+
   Future<bool> _restoreSession({AuthState? confirmationSession, bool silentOn401 = false}) async {
     final generation = _api.sessionTokenStore.generation;
+    final attempt = confirmationSession == null ? ++_restoreAttempt : _restoreAttempt;
     bool superseded() =>
         _disposed ||
+        attempt != _restoreAttempt ||
         !_api.sessionTokenStore.isCurrent(generation) ||
         (confirmationSession != null && (_loggingOut || !identical(state, confirmationSession)));
     try {
@@ -442,8 +472,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     try {
       final res = await _api.raw.get('/v1/family/me');
-      final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
       if (superseded()) return false;
+      final FamilyOverview overview;
+      try {
+        overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
+      } catch (e) {
+        // Not our server's answer, e.g. the sign-in page of a hotel's Wi-Fi.
+        logParentError(e);
+        if (confirmationSession == null) _setState(const AuthState(waiting: SessionWait.serverUnavailable));
+        return false;
+      }
       _loggingOut = false;
       final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
       final identity = '${_api.raw.options.baseUrl}|${session.parent?.id}|${session.family?.id}';
@@ -534,7 +572,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
           _setState(silentOn401 ? const AuthState() : AuthState(error: error));
         }
       } else if (confirmationSession == null) {
-        _setState(AuthState(error: error));
+        _setState(isUnansweredDioError(e)
+            ? AuthState(
+                waiting: e.response == null ? SessionWait.noConnection : SessionWait.serverUnavailable,
+              )
+            : AuthState(error: error));
       }
     } catch (e) {
       logParentError(e);
@@ -587,10 +629,65 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Deletes the stored tokens and resets to the logged-out state.
+  Future<bool>? _signOut;
+
+  /// The parent's own "Sign out" (osra-security#110). False when the server could not be reached for it: the
+  /// parent then stays signed in, because a phone that only looks signed out would go on showing the family's
+  /// alerts. One sign-out at a time.
+  Future<bool> signOut() => _signOut ??= _finishSignOut().whenComplete(() => _signOut = null);
+
+  Future<bool> _finishSignOut() async {
+    final generation = _api.sessionTokenStore.generation;
+    bool sessionEnded() => _disposed || !_api.sessionTokenStore.isCurrent(generation);
+    _loggingOut = true;
+    _restoreAttempt++;
+    final push = _pushRegistration;
+    var wasListed = false;
+    var stays = false;
+    try {
+      // First the push list, which needs the session, then the session itself (see [logout]).
+      final removal = await push.removeFromServer();
+      wasListed = removal.wasListed;
+      stays = !removal.certain;
+      if (sessionEnded()) return true;
+      if (!stays) stays = !await _endSession(generation);
+      if (sessionEnded()) return true;
+      if (stays) return false;
+      final cleared = await _api.sessionTokenStore.clear(generation);
+      if (cleared) {
+        await clearCachedNotificationLevels();
+        _setState(const AuthState());
+      }
+      return true;
+    } finally {
+      _loggingOut = false;
+      // Still signed in, so the alerts must go on. Only where a token was sent before: no prompt can appear.
+      if (stays && wasListed && !sessionEnded()) unawaited(push.ensureRegistered());
+    }
+  }
+
+  /// Ends the session on the server. False only when the request surely never got there. After any other failure
+  /// the server may have used the renewal token up, and sending it once more would sign out every phone of this
+  /// parent, so the session counts as ended.
+  Future<bool> _endSession(int generation) async {
+    try {
+      final refresh = await _api.sessionTokenStore.readRefresh(generation);
+      if (refresh != null) await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+    } on DioException catch (e) {
+      return !ApiClient.leftTokenUnused(e);
+    } catch (e) {
+      logParentError(e);
+    }
+    return true;
+  }
+
+  /// Deletes the stored tokens and resets to the logged-out state, whatever the server says. For a session that
+  /// the server has already ended (account deleted, two-step sign-in changed); a parent who taps "Sign out"
+  /// gets [signOut].
   Future<void> logout() async {
     final generation = _api.sessionTokenStore.generation;
     _loggingOut = true;
+    _restoreAttempt++;
     try {
       // Before logout: `/v1/auth/logout` revokes the access token issued with this
       // refresh token (`services/api/src/routes/auth.ts:1442`, ADR-0014), and

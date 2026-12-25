@@ -1850,6 +1850,8 @@
   "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
   "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
   "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
+  "noConnectionStaysSignedIn": "Ponsel ini tetap masuk. OSRA terus mencoba terhubung.",
+  "signOutFailed": "Tidak dapat keluar. Periksa koneksi Anda dan coba lagi.",
   "quotedMaskDate": "[tanggal]",
   "quotedMaskNumber": "[nomor]",
   "quotedMaskPhone": "[nomor telepon]",

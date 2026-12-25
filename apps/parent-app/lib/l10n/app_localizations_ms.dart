@@ -6851,6 +6851,14 @@ class AppLocalizationsMs extends AppLocalizations {
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
 
   @override
+  String get noConnectionStaysSignedIn =>
+      'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
+
+  @override
+  String get signOutFailed =>
+      'Tidak dapat log keluar. Semak sambungan anda dan cuba lagi.';
+
+  @override
   String get quotedMaskDate => '[tarikh]';
 
   @override

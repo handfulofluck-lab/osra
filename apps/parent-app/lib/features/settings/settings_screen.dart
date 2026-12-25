@@ -16,6 +16,7 @@ import '../../widgets/error_retry_view.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
 import 'timezone_question.dart';
+import '../auth/sign_out.dart';
 
 /// Feature switch for UX Final Decisions **P-22 Settings** (#1179).
 ///
@@ -51,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
 /// the P-07 Home Settings tab (U103) so switching to Settings never requires a
 /// second "Settings → Settings" tap.
 class SettingsP22Body extends ConsumerStatefulWidget {
-  final VoidCallback? onSignOut;
+  final Future<void> Function()? onSignOut;
   final bool includePrivacyRow;
 
   const SettingsP22Body({
@@ -65,16 +66,19 @@ class SettingsP22Body extends ConsumerStatefulWidget {
 }
 
 class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
+  bool _signingOut = false;
   bool _signingOutAll = false;
   bool _savingTimeZone = false;
 
   Future<void> _signOut() async {
+    setState(() => _signingOut = true);
     final override = widget.onSignOut;
     if (override != null) {
-      override();
-      return;
+      await override();
+    } else {
+      await signOutOrExplain(context, ref);
     }
-    await ref.read(authProvider.notifier).logout();
+    if (mounted) setState(() => _signingOut = false);
   }
 
   /// `/v1/auth/logout-all` revokes every refresh token of this parent, this device included; the app then signs
@@ -393,7 +397,7 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             key: const ValueKey('settingsRow-signOut'),
             label: l10n.settingsSignOut,
             icon: Icons.logout,
-            onTap: _signOut,
+            onTap: _signingOut ? null : _signOut,
           ),
           row(
             key: const ValueKey('settingsRow-signOutAll'),
