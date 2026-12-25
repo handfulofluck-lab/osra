@@ -67,6 +67,10 @@ public static class Ui {
 # The windows of the tray that the service talks to: those that a person can type into.
 function Get-TypingWindows { return @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { @([Ui]::Parts($_, 'EDIT')).Count -gt 0 }) }
 function Get-Words($Window) { return (@([Ui]::Parts($Window, 'STATIC')) | ForEach-Object { [Ui]::Read($_) }) -join ' | ' }
+# When, which programs and which windows: for the day a page is not where it should be.
+function Show-Look([string]$What) {
+    Write-Host "  $([DateTime]::UtcNow.ToString('HH:mm:ss.f')) ${What}: $(@(Get-Trays | ForEach-Object { "OSRA.exe $($_.ProcessId) since $($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss')) with windows [$(@([Ui]::Windows([uint32]$_.ProcessId) | Where-Object { @([Ui]::Parts($_, 'EDIT')).Count -gt 0 }) -join ', ')]" }) -join '; ')"
+}
 function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
     $boxes = @([Ui]::Parts($Window, 'EDIT'))
     for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
@@ -137,6 +141,9 @@ try {
         parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
     $pairingHash = (Get-FileHash $pairing).Hash
     Assert-Ok 'the check itself: before the service has seen the file, the standard account gets a yes' ((Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()") -eq 'yes')
+    # A family's tray has rules. These have no time limit, and they take away what the test before has left in this account.
+    & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'ci-tray' '' ''
+    if ($LASTEXITCODE -ne 0) { throw "The tray's rules were not written ($LASTEXITCODE)" }
     Start-Service 'OSRA Service'
     Assert-Ok 'the service starts the tray of a paired computer' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
     Start-SecondTray 'before the update'
@@ -159,6 +166,9 @@ try {
     Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     $page = @(Get-TypingWindows)[0]
+    # Mutant: let the screen time's check, once a minute, close a page that is not its own.
+    Show-Look 'the lock page has come'; Start-Sleep 65; Show-Look 'a minute later'
+    Assert-Ok 'after the screen time has been checked, the lock page is still the same window' (@(Get-TypingWindows) -contains $page)
     # Mutants: open for any PIN; open when nobody answers; say nothing.
     Send-Entry $page 'Unlock' @(-join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ }))
     Assert-Ok 'a wrong PIN empties the field, and the page stays' ((Wait-Until 20 { [Ui]::Read(@([Ui]::Parts($page, 'EDIT'))[0]) -eq '' }) -and @(Get-TypingWindows) -contains $page)
@@ -178,7 +188,8 @@ try {
     # Mutants: leave CloseTray out; close it only for the person who removes OSRA; let Windows look for open files.
     Invoke-WithWindow @('/x', $msi) 'removal'
     Assert-Ok 'after the removal no tray runs for anybody' (@(Get-Trays).Count -eq 0)
-    $left = @(Get-ChildItem $installDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object Name)
+    # Without the first question PowerShell looks for this name in all of Program Files, for minutes.
+    $left = @(if (Test-Path $installDir) { Get-ChildItem $installDir -Recurse -Force | ForEach-Object Name })
     # Mutant: leave the pairing file behind.
     Assert-Ok "after the removal nothing is left, not even the folder ($($left -join ', '))" (-not (Test-Path $installDir))
     Assert-Ok 'another program with the same name still runs' (-not $stranger.HasExited)

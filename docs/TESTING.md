@@ -1035,7 +1035,8 @@ The two accounts share one desktop there; two people signed in at once are part 
 
 The same script checks who owns the pairing file (#1133, ADR-0093). It types into the real windows: the window that connects the
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
-stays for a wrong PIN and without the service, and opens for the PIN from before the update. A standard account tries to read,
+stays for a wrong PIN and without the service, and opens for the PIN from before the update.
+It is still the same window after the screen time has been checked, once a minute. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:

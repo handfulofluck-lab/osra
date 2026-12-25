@@ -27,6 +27,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
     {
         public List<string> Shown { get; } = [];
         public int Hidden { get; set; }
+        public int OwnHidden { get; set; }
         public int WorkstationLocks { get; set; }
     }
 
@@ -36,6 +37,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
             NullLogger<ScreenTimeEnforcer>.Instance, _store, ServiceLinks.Told(pinSet));
         enforcer.ShowOverlay = (_, message) => observed.Shown.Add(message);
         enforcer.HideOverlay = () => observed.Hidden++;
+        enforcer.HideOwnPage = () => observed.OwnHidden++;
         // The real LockWorkStation would lock the developer's Windows session.
         enforcer.LockWorkstationAction = () => observed.WorkstationLocks++;
         return enforcer;
@@ -61,6 +63,19 @@ public sealed class ScreenTimePinGateTests : IDisposable
             },
             BonusMinutesToday = bonusMinutesToday,
         });
+
+    // Mutants: close every page when there is no limit, or while time is left.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public void WithoutAReachedLimitOnlyItsOwnPageGoes(int limit)
+    {
+        SyncRules(dailyLimitMinutes: limit);
+        var observed = new Observed();
+        Enforcer(true, observed).Evaluate(DaytimeNow);
+        Assert.Empty(observed.Shown);
+        Assert.Equal((0, 1), (observed.Hidden, observed.OwnHidden));
+    }
 
     // #2024. Mutant: drop the ServicePaused check.
     [Fact]
@@ -158,7 +173,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
         var satDayObs = new Observed();
         Enforcer(true, satDayObs).Evaluate(saturdayDay);
         Assert.Empty(satDayObs.Shown);
-        Assert.True(satDayObs.Hidden >= 1);
+        Assert.Equal((0, 1), (satDayObs.Hidden, satDayObs.OwnHidden));
 
         var satBedObs = new Observed();
         Enforcer(true, satBedObs).Evaluate(saturdayBedtime);
@@ -189,7 +204,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
         var extended = new Observed();
         Enforcer(true, extended).Evaluate(today.AddHours(12));
         Assert.Empty(extended.Shown);
-        Assert.True(extended.Hidden >= 1);
+        Assert.Equal((0, 1), (extended.Hidden, extended.OwnHidden));
         var bedtime = new Observed();
         Enforcer(true, bedtime).Evaluate(today.AddHours(22));
         Assert.Single(bedtime.Shown);

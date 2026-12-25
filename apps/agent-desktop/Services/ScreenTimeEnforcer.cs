@@ -15,7 +15,8 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     // Test seams: production shows/hides the real overlay; tests capture the calls instead of
     // starting the WinForms message loop.
     internal Action<string, string> ShowOverlay;
-    internal Action HideOverlay = LockOverlay.Hide;
+    internal Action HideOverlay = LockOverlay.HideAll;
+    internal Action HideOwnPage = () => LockOverlay.Hide(LockReason.ScreenTime);
 
     // Test seam: tests must never lock the developer's real Windows session.
     internal Action LockWorkstationAction = () => LockWorkStation();
@@ -29,7 +30,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         _log = log;
         _store = store;
         _service = service;
-        ShowOverlay = (title, message) => LockOverlay.Show(title, message, service.CheckPinAsync);
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.ScreenTime, title, message, service.CheckPinAsync);
     }
 
     /// <summary>Evaluates the rule set every 60 s until the worker stops; failures are logged, never thrown.</summary>
@@ -101,7 +102,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         var limit = EffectiveLimit(rules, now.DayOfWeek, _store.BonusMinutesOn(now));
         if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
-            HideOverlay();
+            HideOwnPage();
             return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
         }
 
@@ -113,7 +114,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         }
         else
         {
-            HideOverlay();
+            HideOwnPage();
         }
     }
 

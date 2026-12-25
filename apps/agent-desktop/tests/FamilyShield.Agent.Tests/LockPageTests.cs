@@ -28,6 +28,46 @@ public sealed class LockPageTests
         Assert.True(failed is null, failed?.ToString());
     }
 
+    // Mutants: one reason for all pages; close the page with the first reason that ends; leave the page when the last one ends.
+    [Fact]
+    public void ThePageStaysUntilItsLastReasonIsOver()
+    {
+        static Task<PinAnswer> Check(string _) => Task.FromResult(PinAnswer.Wrong);
+        try
+        {
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            Assert.All(Open(), title => Assert.Equal("time", title));
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            Assert.All(Open(), title => Assert.Equal("parent", title));
+
+            LockOverlay.Hide(LockReason.ScreenTime);
+            Assert.All(Open(), title => Assert.Equal("parent", title));
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            Assert.All(Open(), title => Assert.Equal("parent", title));
+
+            LockOverlay.Hide(LockReason.Parent);
+            Assert.All(Open(), title => Assert.Equal("time", title));
+            LockOverlay.Hide(LockReason.ScreenTime);
+            Assert.Empty(LockOverlay.OpenTitles());
+
+            LockOverlay.Show(LockReason.Parent, "parent", "m", Check);
+            LockOverlay.Show(LockReason.ScreenTime, "time", "m", Check);
+            LockOverlay.HideAll();
+            Assert.Empty(LockOverlay.OpenTitles());
+        }
+        finally
+        {
+            LockOverlay.HideAll();
+        }
+
+        static string[] Open()
+        {
+            var titles = LockOverlay.OpenTitles();
+            Assert.Equal(Screen.AllScreens.Length, titles.Length);
+            return titles;
+        }
+    }
+
     private static void Try(string language)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
