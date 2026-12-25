@@ -42,3 +42,10 @@ cors_origin = ""
 #   origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
 #   email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:<account-id>:secret:osra-staging/sms-email-mirror-Z95MQV"
 # }
+
+# Lets production's hourly check read this server's state, nothing else (hourly_check.tf). The boundary is
+# org-audit's: this account refuses to create a role without it.
+# hourly_check_reader = {
+#   production_account_id    = "<production-account-id>"
+#   permissions_boundary_arn = "arn:aws:iam::<account-id>:policy/osra-management-role-boundary"
+# }

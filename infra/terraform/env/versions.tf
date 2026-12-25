@@ -11,6 +11,11 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.6"
     }
+    # Packs functions/hourly_check.py (hourly_check.tf); the same pin as org-audit's.
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.0"
+    }
   }
 
   # Separate key from base: `down` destroys this stack and must leave base's state untouched.

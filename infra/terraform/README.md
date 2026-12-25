@@ -899,6 +899,31 @@ suite uses mocked AWS/archive providers; its plan-only checks and `terraform val
 configuration evidence, not cloud enforcement or an independent security sign-off. Keep provider
 lock-file changes reviewable with the code. No production plan/apply is part of these local checks.
 
+### The hourly server check
+
+`env/hourly_check.tf` runs one small function in the production account at seven minutes past every hour. It
+looks at both servers and only reads: does each server answer behind its load balancer, did an update fail or
+hang for more than an hour, is the database up with at least 10 % of its room free, is the month's cost above
+its budget or forecast to be. Its role holds no action that changes, restarts or deletes anything.
+
+- **Mail:** when the list of problems changes, when the last one is gone, and once a day at 09:00 UAE time
+  either way. A problem is looked at a second time after 90 seconds before it counts. The same problem is not
+  mailed every hour.
+- **What cannot be read is a problem**, never "fine". Mails and the log hold AWS's short error code only.
+- **The check has its own two alarms:** no run for three hours, and a run that ended in an error. They go to
+  both alarm addresses, not through the check's own mail topic.
+- **It does not see** whether signing in works, whether a push message arrives, or a slow server.
+- **Switching it on:** staging first (`hourly_check_reader`), then production (`hourly_check`), each through
+  its own reviewed plan. AWS then mails `alarm_email` one link that must be confirmed, or no mail arrives.
+- **Switching it off:** remove the two settings and apply; nothing else depends on them.
+
+It costs under US$3 a month (estimate: about US$0.20 for two alarms, the rest is far below the free amounts
+at 720 short runs a month).
+
+```sh
+python3 -B -m unittest discover -s infra/terraform/env/tests -p 'test_*.py'
+```
+
 ### Production cost (estimate, on-demand list prices in `eu-central-1`, 730 h/month)
 
 | Item | Basis | US$/month |
