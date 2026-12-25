@@ -526,7 +526,7 @@
     <string name="disclosure_location_intro">OSRA Kids mengumpul lokasi telefon ini supaya ibu bapa anda dapat melihat kedudukannya dan menerima amaran apabila telefon tiba di atau meninggalkan tempat disimpan, walaupun semasa apl ditutup atau tidak digunakan. Lokasi dihantar ke pelayan OSRA. OSRA tidak menggunakannya untuk iklan dan tidak menjualnya.</string>
     <string name="disclosure_web_filter_title">Cara OSRA Kids menggunakan penapis web</string>
     <string name="disclosure_web_filter_intro">OSRA Kids menyediakan VPN pada telefon ini untuk menyemak nama laman web dan menyekat laman yang tidak selamat. Semakan dilakukan pada telefon ini. Trafik web anda tidak melalui pelayan OSRA. OSRA boleh memaklumkan ibu bapa anda apabila telefon ini cuba mencapai laman yang disekat atau perkhidmatan bantuan mahupun krisis. Bagi perkhidmatan bantuan atau krisis, amaran menyertakan namanya.</string>
-    <string name="pin_gate_unverifiable_title">OSRA tidak dapat menyemak PIN ibu bapa buat masa ini</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids tidak dapat menyemak PIN ibu bapa buat masa ini</string>
     <string name="pin_gate_unverifiable_message">Anda tidak dapat meneruskan buat masa ini. Cuba lagi, atau hubungi ibu bapa.</string>
-    <string name="setup_retry_temporarily_unavailable">OSRA tidak dapat meneruskan pada telefon ini buat masa ini. Cuba lagi sebentar lagi. Jika ini berterusan, hubungi support@osratech.com.</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids buat masa ini tidak dapat meneruskan pada telefon ini. Cuba semula sebentar lagi. Jika ini berterusan, hubungi support@osratech.com.</string>
 </resources>

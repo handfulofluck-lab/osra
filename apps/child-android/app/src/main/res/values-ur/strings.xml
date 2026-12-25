@@ -572,7 +572,7 @@
     <string name="disclosure_location_intro">OSRA Kids اس فون کا مقام جمع کرتی ہے تاکہ آپ کے والدین دیکھ سکیں کہ یہ کہاں ہے، اور محفوظ کی گئی جگہوں پر پہنچنے یا وہاں سے نکلنے پر انہیں الرٹ ملے، چاہے ایپ بند ہو یا استعمال میں نہ ہو۔ مقام OSRA کے سرورز کو بھیجا جاتا ہے۔ OSRA اسے اشتہارات کے لیے استعمال نہیں کرتا اور نہ ہی فروخت کرتا ہے۔</string>
     <string name="disclosure_web_filter_title">OSRA Kids ویب فلٹر کیسے استعمال کرتی ہے</string>
     <string name="disclosure_web_filter_intro">OSRA Kids ویب سائٹس کے نام چیک کرنے اور غیر محفوظ سائٹس بلاک کرنے کے لیے اس فون پر VPN سیٹ اپ کرتی ہے۔ یہ جانچ اسی فون پر ہوتی ہے۔ آپ کا ویب ٹریفک OSRA کے سرورز سے نہیں گزرتا۔ جب یہ فون کسی بلاک شدہ سائٹ یا مدد یا بحران کی کسی سروس تک پہنچنے کی کوشش کرے تو OSRA آپ کے والدین کو بتا سکتا ہے۔ مدد یا بحران کی سروس کے الرٹ میں اس سروس کا نام شامل ہوتا ہے۔</string>
-    <string name="pin_gate_unverifiable_title">OSRA ابھی والدین کے پِن کی جانچ نہیں کر سکتا</string>
+    <string name="pin_gate_unverifiable_title">OSRA Kids ابھی والدین کے پِن کی جانچ نہیں کر سکتی</string>
     <string name="pin_gate_unverifiable_message">آپ ابھی آگے نہیں بڑھ سکتے۔ دوبارہ کوشش کریں یا والدین کو کال کریں۔</string>
-    <string name="setup_retry_temporarily_unavailable">OSRA ابھی اس فون پر آگے نہیں بڑھ سکتا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔ اگر یہ مسئلہ بار بار آئے تو support@osratech.com پر لکھیں۔</string>
+    <string name="setup_retry_temporarily_unavailable">OSRA Kids ابھی اس فون پر آگے نہیں بڑھ سکتی۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔ اگر یہ مسئلہ بار بار آئے تو support@osratech.com پر لکھیں۔</string>
 </resources>
