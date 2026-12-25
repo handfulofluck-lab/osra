@@ -48,6 +48,7 @@ case "${1:-fix}" in
   hold*) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen,$E#aBlockedAppDuringTheCountdownDoesNotStopTheAlert,$E#aBlockHeldBackForTheCountdownComesByItself,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aRemovedSosScreenComesBackOnce; max=12 ;;
   end*|noend) rows=$E#thePanelOverTheDialerHasAnEnd,$E#thePanelOverTheDialerHasAnEndWithoutUsageAccess; max=8; [ $1 = noend ] && max=2 ;;
   keepold*) x=1 ;;
+  keepold*) x=1 ;;
   keep*) rows=$E#aRunningCallBehindThePanelHasNoEnd,$E#aRunningCallBehindThePanelKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#aSilentDialerBehindThePanelKeepsLockAway,$E#emergencyCallStaysInFront; max=10 ;;
   nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=4 ;;
   wait*) rows=$E#howLongThePanelHoldsTheWait; max=3 ;;

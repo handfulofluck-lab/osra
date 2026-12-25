@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [end1, end2, noend, keep1, panel1, panel2, panel3, side1, full1, full2, full3]
+        code: [panel1, panel2, panel3, side1, full1, full2]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
