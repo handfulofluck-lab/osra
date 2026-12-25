@@ -2644,7 +2644,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 heldNow = { specialAccessHeld() },
             )
         }
-        if (!settings.isPairedSync()) {
+        // After a final end the app may be removed like any other, so nothing guards these screens.
+        if (!settings.isPairedSync() || consentState.removalReleased()) {
             clearGuardBackstop()
             return
         }
