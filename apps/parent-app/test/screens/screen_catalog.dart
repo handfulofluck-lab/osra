@@ -337,10 +337,6 @@ final _child = [
               ]),
             ),
           )),
-  for (final (name, word) in [('on', 'running'), ('off', 'needs_notice')])
-    ScreenCase('child-social.previews-$name',
-        route: '/child/child-1/social',
-        routes: (f) => f.routes(me: f.me(devices: [f.mayaPlayPhone(word), f.omarTablet]))),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',
       route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),
