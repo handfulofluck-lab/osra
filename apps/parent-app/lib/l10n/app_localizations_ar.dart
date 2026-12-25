@@ -4896,6 +4896,27 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String webFilterIphoneCan(String device) {
+    return 'على $device، يمكن لأسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'غير متاح على آيفون';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'على $device، تُحتسب أول $countString من مواقع هذه القائمة فقط.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن والوضع المحظور في يوتيوب فلا يتوفران بعد على آيفون.';
+
+  @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
 
   @override

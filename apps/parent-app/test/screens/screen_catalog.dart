@@ -367,6 +367,22 @@ final _rules = [
   }),
   const ScreenCase('child-web-filter', route: '/child/child-1/web-filter'),
   const ScreenCase('child-web-filter.iphone', route: '/child/child-2/web-filter'),
+  const ScreenCase('child-web-filter.iphone-only', route: '/child/child-2/web-filter', routes: _iphoneOnly),
+  // One allowed site more than the iPhone takes.
+  ScreenCase('child-web-filter.iphone-too-many-sites',
+      route: '/child/child-2/web-filter',
+      routes: (f) => {
+            ..._iphoneOnly(f),
+            'GET /v1/rules/child-2': (_) => ruleSetPayload('child-2',
+                    webFilter: {
+                      'enabled': true,
+                      'blockedCategories': ['pornography', 'gambling'],
+                      'allowedDomains': [for (var i = 1; i <= 28; i++) 'site$i.example'],
+                      'blockedDomains': <String>[],
+                      'enforceSafeSearch': true,
+                      'youtubeRestrictedMode': 'strict',
+                    }),
+          }),
   ScreenCase('child-web-filter.site-dialog',
       route: '/child/child-1/web-filter', open: (d) => d.tapText(d.l10n.p12AllowSite)),
   ScreenCase('child-web-filter.turn-off-dialog', route: '/child/child-1/web-filter', open: (d) async {

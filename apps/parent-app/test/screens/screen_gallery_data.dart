@@ -156,10 +156,12 @@ class GalleryFamily {
           'features': {
             'app_blocking': 'ready',
             'screen_time': 'ready',
-            'web_filter': 'ready',
+            // What every iPhone says: one category only (#2288).
+            'web_filter': 'degraded',
             'location': 'degraded',
           },
           'missing': <String>[],
+          'webFilter': {'adultFilter': true, 'maxBlockedSites': 50, 'maxAllowedSites': 27},
           'groups': [
             {'id': 'g1', 'label': 'Games', 'apps': 4, 'categories': 1, 'sites': 0},
           ],

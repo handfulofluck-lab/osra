@@ -70,10 +70,8 @@ en | 320-200 | child-rules.time-dialog | shortened | Minute
 en | 320-200 | child-social | shortened | Unknown number
 en | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 en | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
-en | 320-200 | child-web-filter | wordBroken | Pornography
 en | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 en | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
-en | 320-200 | child-web-filter.iphone | wordBroken | Pornography
 en | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Recommended protection
 en | 320-200 | child.alerts-tab | shortened | Maya asks to use roblox
 en | 320-200 | child.alerts-tab | shortened | New app used for the first time
@@ -160,17 +158,9 @@ fr | 320-200 | child-social.app-list-off | shortened | Numéro de téléphone
 fr | 320-200 | child-social.message-sheet | boxTooSmall | Sollicitation à des fins sexuelles
 fr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 fr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
-fr | 320-200 | child-web-filter | wordBroken | Automutilation
-fr | 320-200 | child-web-filter | wordBroken | Discussion aléatoire
-fr | 320-200 | child-web-filter | wordBroken | Pornographie
-fr | 320-200 | child-web-filter | wordBroken | Rencontres
 fr | 320-200 | child-web-filter | wordBroken | Sécurité des recherches
 fr | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 fr | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
-fr | 320-200 | child-web-filter.iphone | wordBroken | Automutilation
-fr | 320-200 | child-web-filter.iphone | wordBroken | Discussion aléatoire
-fr | 320-200 | child-web-filter.iphone | wordBroken | Pornographie
-fr | 320-200 | child-web-filter.iphone | wordBroken | Rencontres
 fr | 320-200 | child-web-filter.iphone | wordBroken | Sécurité des recherches
 fr | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Protection recommandée
 fr | 320-200 | child.alerts-tab | shortened | Demande d’installation d’application
@@ -310,14 +300,8 @@ id | 320-200 | child-social | wordBroken | Tidak mengkhawatirkan
 id | 320-200 | child-social.message-sheet | boxTooSmall | Pendekatan manipulatif
 id | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 id | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
-id | 320-200 | child-web-filter | wordBroken | Menyakiti diri sendiri
-id | 320-200 | child-web-filter | wordBroken | Pembajakan
-id | 320-200 | child-web-filter | wordBroken | Ujaran kebencian
 id | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 id | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
-id | 320-200 | child-web-filter.iphone | wordBroken | Menyakiti diri sendiri
-id | 320-200 | child-web-filter.iphone | wordBroken | Pembajakan
-id | 320-200 | child-web-filter.iphone | wordBroken | Ujaran kebencian
 id | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Perlindungan yang disarankan
 id | 320-200 | child.alerts-tab | shortened | Aplikasi baru digunakan untuk pertama kali
 id | 320-200 | child.alerts-tab | shortened | Kemungkinan risiko menyakiti diri
@@ -428,26 +412,12 @@ ms | 320-200 | child-social.app-list-off | shortened | Nombor telefon
 ms | 320-200 | child-social.message-sheet | wordBroken | Cara membincangkan perkara ini
 ms | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 ms | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
-ms | 320-200 | child-web-filter | wordBroken | Bot sembang AI
-ms | 320-200 | child-web-filter | wordBroken | Cetak rompak
-ms | 320-200 | child-web-filter | wordBroken | Keganasan
 ms | 320-200 | child-web-filter | wordBroken | Keselamatan carian
 ms | 320-200 | child-web-filter | wordBroken | Kuatkuasakan SafeSearch
-ms | 320-200 | child-web-filter | wordBroken | Mencederakan diri
-ms | 320-200 | child-web-filter | wordBroken | Sembang
-ms | 320-200 | child-web-filter | wordBroken | Sembang rawak
-ms | 320-200 | child-web-filter | wordBroken | Ucapan kebencian
 ms | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 ms | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
-ms | 320-200 | child-web-filter.iphone | wordBroken | Bot sembang AI
-ms | 320-200 | child-web-filter.iphone | wordBroken | Cetak rompak
-ms | 320-200 | child-web-filter.iphone | wordBroken | Keganasan
 ms | 320-200 | child-web-filter.iphone | wordBroken | Keselamatan carian
 ms | 320-200 | child-web-filter.iphone | wordBroken | Kuatkuasakan SafeSearch
-ms | 320-200 | child-web-filter.iphone | wordBroken | Mencederakan diri
-ms | 320-200 | child-web-filter.iphone | wordBroken | Sembang
-ms | 320-200 | child-web-filter.iphone | wordBroken | Sembang rawak
-ms | 320-200 | child-web-filter.iphone | wordBroken | Ucapan kebencian
 ms | 320-200 | child-web-filter.turn-off-dialog | wordBroken | Perlindungan disyorkan
 ms | 320-200 | child.alerts-tab | shortened | Apl baharu digunakan buat kali pertama
 ms | 320-200 | child.alerts-tab | shortened | Cubaan mengakses laman disekat
@@ -552,16 +522,8 @@ tr | 320-200 | child-social.app-list-off | shortened | Telefon numarası
 tr | 320-200 | child-social.app-list-off | wordBroken | Diğer uygulamalardaki aramalar
 tr | 320-200 | child-web-filter | boxTooSmall | casino.example.com
 tr | 320-200 | child-web-filter | boxTooSmall | khanacademy.org
-tr | 320-200 | child-web-filter | wordBroken | Pornografi
-tr | 320-200 | child-web-filter | wordBroken | Rastgele sohbet
-tr | 320-200 | child-web-filter | wordBroken | Uygunsuz sosyal medya
-tr | 320-200 | child-web-filter | wordBroken | Uyuşturucu
 tr | 320-200 | child-web-filter.iphone | boxTooSmall | casino.example.com
 tr | 320-200 | child-web-filter.iphone | boxTooSmall | khanacademy.org
-tr | 320-200 | child-web-filter.iphone | wordBroken | Pornografi
-tr | 320-200 | child-web-filter.iphone | wordBroken | Rastgele sohbet
-tr | 320-200 | child-web-filter.iphone | wordBroken | Uygunsuz sosyal medya
-tr | 320-200 | child-web-filter.iphone | wordBroken | Uyuşturucu
 tr | 320-200 | child.alerts-tab | shortened | Bir yardım veya kriz hizmeti ziyaret edildi
 tr | 320-200 | child.alerts-tab | shortened | Engelli siteye erişim denemesi
 tr | 320-200 | child.alerts-tab | shortened | Maya, roblox uygulamasını kullanmak istiyor
