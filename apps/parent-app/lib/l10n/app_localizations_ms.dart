@@ -5807,8 +5807,8 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA Kids telah dikemas kini pada sebuah telefon.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return '$newModel yang baru digandingkan menggantikan pendaftaran $replacedModel sebelumnya dan membatalkan aksesnya. Jika anda tidak menggandingkan semula telefon ini, semak peranti anak anda.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel telah disambungkan semula ke OSRA, dan entri lamanya telah dialih keluar. Jika bukan anda yang melakukannya, semak peranti anak anda.';
   }
 
   @override
@@ -6016,6 +6016,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get playProtectAnimDone => 'Dikemas kini';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device telah dibuka dengan PIN ibu bapa. Jika bukan ibu bapa yang melakukannya, tukar PIN itu.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
 
   @override
@@ -6206,6 +6214,48 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Telefon ini tidak membenarkan OSRA Kids berjalan di latar belakang, jadi perlindungan mungkin terhenti. Pada telefon itu, buka OSRA Kids dan tetapkan bateri kepada \"Tiada sekatan\".';
+
+  @override
+  String get alertTitlePermissionMissing =>
+      'Ada kebenaran yang belum diberikan';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA memerlukan ini pada telefon $childName: $steps. Buka OSRA Kids pada telefon tersebut untuk membenarkannya.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'Telefon menyekat skrin OSRA';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Telefon anak anda menghalang skrin OSRA daripada dibuka, jadi OSRA menutupi skrin dengan cara lain. Pada telefon tersebut, buka tetapan OSRA Kids dan benarkan \"Papar tetingkap timbul semasa berjalan di latar belakang\".';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Sebuah peranti disambungkan semula';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Sebahagian OSRA tidak dapat dimulakan pada komputer';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Sebahagian OSRA tidak dapat dimulakan pada komputer. Jika kunci atau had sedang aktif dan keadaan ini berterusan, OSRA akan mengunci komputer supaya kekal dilindungi.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA telah mengunci komputer';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Sebahagian OSRA berhenti berjalan pada komputer semasa kunci atau had sedang aktif, jadi OSRA mengunci komputer. Ini boleh berlaku dengan sendirinya atau jika seseorang menutupnya.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Kunci atau had tidak dapat disimpan pada komputer';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA tidak dapat menyimpan kunci atau had semasa pada komputer. Kunci atau had itu masih digunakan, dan OSRA terus cuba menyimpannya.';
 
   @override
   String get changePasswordMenu => 'Tukar kata laluan';
