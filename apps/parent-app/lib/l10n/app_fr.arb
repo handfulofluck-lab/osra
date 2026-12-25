@@ -1832,20 +1832,12 @@
   "mfaResetStageWitnessBodyResumed": "Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.",
   "digestPrefsSendHourLabel": "Heure d’envoi",
   "alertTitleSos": "Alerte SOS déclenchée",
-  "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "alertTitleBlockedSite": "Site bloqué",
   "alertTitleSuggestiveSite": "A consulté un site qui pourrait ne pas convenir à son âge",
   "alertBodySuggestiveSite": "{childName} a ouvert {site}.",
   "alertActionBlockSite": "Bloquer ce site",
   "alertActionBlockSiteDone": "Bloqué pour {childName}",
   "alertActionBlockSiteFailed": "Impossible de bloquer ce site. Réessayez.",
-  "blockedSiteDomainLine": "Site : {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
@@ -3615,7 +3607,8 @@
   "alertTitleFilterBypassed": "Le filtre web a été contourné",
   "alertTitleOverlayRevoked": "L’autorisation de l’écran de blocage a été retirée",
   "alertBodyDeviceRestarted": "{model} a redémarré.",
-  "alertBodyWebThreat": "Votre enfant a essayé d’ouvrir un site bloqué.",
+  "alertBodyWebThreat": "Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
+  "alertBodyWebThreatNamed": "Cet appareil a essayé de se connecter à {site}, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.",
   "alertBodyAppBlocked": "Votre enfant a essayé d’ouvrir une application bloquée.",
   "alertBodyScreenTimeExceeded": "Votre enfant a atteint sa limite de temps d’écran.",
   "alertBodyGeofenceGeneric": "La position de votre enfant a changé près d’un lieu enregistré.",
@@ -3626,7 +3619,7 @@
   "alertBodyGrooming": "Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.",
   "alertBodyTamper": "La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.",
   "alertBodyAgentUpdated": "OSRA Kids a été mis à jour sur un téléphone.",
-  "alertBodyDeviceReplaced": "Un nouvel appareil {newModel} associé a remplacé l’enregistrement précédent de {replacedModel} et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.",
+  "alertBodyDeviceReplaced": "{newModel} a été reconnecté à OSRA et son ancienne entrée a été supprimée. Si ce n’est pas vous, vérifiez les appareils de votre enfant.",
   "alertBodyVpnDetected": "Un VPN susceptible de contourner la protection OSRA a été détecté.",
   "alertBodyAppFirstUsed": "L’application {app} a été ouverte pour la première fois sur le téléphone de {child}.",
   "alertBodyAppFirstUsedNoName": "Une nouvelle application a été ouverte pour la première fois sur le téléphone de votre enfant.",
@@ -3727,6 +3720,8 @@
   "playProtectAnimScan": "Analyse Play Protect",
   "playProtectAnimInstallAnyway": "Installer quand même",
   "playProtectAnimDone": "Mis à jour",
+  "alertTitleUnlockedByParentPin": "Déverrouillé avec le code parental",
+  "alertBodyUnlockedByParentPin": "{device} a été déverrouillé avec le code parental. Si aucun parent ne l’a fait, changez le code.",
   "alertTitleUnpairedByParentPin": "Téléphone déconnecté",
   "alertBodyUnpairedByParentPin": "Le téléphone de {childName} a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.",
   "socialAppSecondCopy": "{app} (deuxième copie)",
@@ -3786,6 +3781,17 @@
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
   "alertTitleBatteryExemptionLost": "Paramètre de batterie à vérifier",
   "alertBodyBatteryExemptionLost": "Ce téléphone ne laisse pas OSRA Kids fonctionner en arrière-plan : la protection peut s’arrêter. Sur le téléphone, ouvrez OSRA Kids et réglez la batterie sur « Aucune restriction ».",
+  "alertTitlePermissionMissing": "Une autorisation est manquante",
+  "alertBodyPermissionMissing": "OSRA a besoin de ceci sur le téléphone de {childName} : {steps}. Ouvrez OSRA Kids sur ce téléphone pour l’autoriser.",
+  "alertTitlePhoneBlockedScreen": "Le téléphone a bloqué un écran d’OSRA",
+  "alertBodyPhoneBlockedScreen": "Le téléphone de votre enfant a empêché un écran d’OSRA de s’ouvrir ; OSRA a donc couvert l’écran d’une autre façon. Sur ce téléphone, ouvrez les paramètres d’OSRA Kids et autorisez « Afficher les fenêtres pop-up en cours d’exécution en arrière-plan ».",
+  "alertTitleDeviceReplaced": "Un appareil a été reconnecté",
+  "alertTitleComputerPartNotStarted": "Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur",
+  "alertBodyComputerPartNotStarted": "Une partie d’OSRA n’a pas pu démarrer sur l’ordinateur. Si un verrouillage ou une limite est actif et que cela continue, OSRA verrouillera l’ordinateur pour qu’il reste protégé.",
+  "alertTitleComputerLocked": "OSRA a verrouillé l’ordinateur",
+  "alertBodyComputerLocked": "Une partie d’OSRA s’est arrêtée sur l’ordinateur alors qu’un verrouillage ou une limite était actif ; OSRA a donc verrouillé l’ordinateur. Cela peut arriver tout seul ou si quelqu’un l’a fermée.",
+  "alertTitleRestrictionNotSaved": "Un verrouillage ou une limite n’a pas pu être enregistré sur l’ordinateur",
+  "alertBodyRestrictionNotSaved": "OSRA n’a pas pu enregistrer le verrouillage ou la limite en cours sur l’ordinateur. Ce verrouillage ou cette limite s’applique toujours, et OSRA continue d’essayer de l’enregistrer.",
   "childLocationAtPlace": "À {place}",
   "childLocationNearPlace": "Près de {place}",
   "changePasswordMenu": "Modifier le mot de passe",
@@ -3966,5 +3972,9 @@
   "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
-  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "quotedMaskDate": "[date]",
+  "quotedMaskNumber": "[numéro]",
+  "quotedMaskPhone": "[numéro de téléphone]",
+  "quotedMaskEmail": "[adresse e-mail]"
 }

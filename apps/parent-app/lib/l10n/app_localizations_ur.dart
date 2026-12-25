@@ -3408,7 +3408,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleSos => 'SOS دبایا گیا';
 
   @override
-  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ کھولنے کی کوشش';
+  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3430,11 +3430,6 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'سائٹ: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5772,7 +5767,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'آپ کے بچے نے ایک بلاک شدہ سائٹ کھولنے کی کوشش کی۔';
+      'اس ڈیوائس نے ایک بلاک شدہ سائٹ سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'اس ڈیوائس نے $site سے منسلک ہونے کی کوشش کی اور OSRA نے اسے روک دیا۔ ایسا پس منظر میں بھی ہو سکتا ہے، چاہے کسی نے صفحہ نہ کھولا ہو۔';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -5814,8 +5814,8 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertBodyAgentUpdated => 'ایک فون پر OSRA Kids اپ ڈیٹ ہوا۔';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'نئے جوڑے گئے $newModel نے پچھلے $replacedModel کی رجسٹریشن کی جگہ لے لی ہے اور اس کی رسائی منسوخ کر دی ہے۔ اگر آپ نے یہ فون دوبارہ نہیں جوڑا تو اپنے بچے کی ڈیوائسز چیک کریں۔';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel دوبارہ OSRA سے منسلک ہوا اور اس کا پرانا اندراج ہٹا دیا گیا۔ اگر یہ آپ نے نہیں کیا تو اپنے بچے کی ڈیوائسز چیک کریں۔';
   }
 
   @override
@@ -6021,6 +6021,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'والدین کے PIN سے کھولا گیا';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device والدین کے PIN سے کھولا گیا۔ اگر یہ والدین میں سے کسی نے نہیں کیا تو PIN تبدیل کریں۔';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
 
   @override
@@ -6212,6 +6220,47 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'یہ فون OSRA Kids کو پسِ منظر میں چلنے نہیں دے رہا، اس لیے تحفظ رک سکتا ہے۔ فون پر OSRA Kids کھولیں اور بیٹری کو \"کوئی پابندی نہیں\" پر سیٹ کریں۔';
+
+  @override
+  String get alertTitlePermissionMissing => 'ایک اجازت موجود نہیں';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA کو $childName کے فون پر اس کی ضرورت ہے: $steps۔ اجازت دینے کے لیے اس فون پر OSRA Kids کھولیں۔';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'فون نے OSRA کی ایک اسکرین روک دی';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'آپ کے بچے کے فون نے OSRA کی ایک اسکرین کو کھلنے سے روک دیا، اس لیے OSRA نے اسکرین کو دوسرے طریقے سے ڈھانپ دیا۔ اس فون پر OSRA Kids کی ترتیبات کھولیں اور \"پسِ منظر میں چلتے ہوئے پاپ اپ ونڈوز دکھائیں\" کی اجازت دیں۔';
+
+  @override
+  String get alertTitleDeviceReplaced => 'ایک ڈیوائس دوبارہ منسلک ہوئی';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'کمپیوٹر پر OSRA کا ایک حصہ شروع نہیں ہو سکا';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'کمپیوٹر پر OSRA کا ایک حصہ شروع نہیں ہو سکا۔ اگر کوئی لاک یا حد فعال ہو اور یہ مسئلہ جاری رہے تو OSRA کمپیوٹر کو محفوظ رکھنے کے لیے اسے لاک کر دے گا۔';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA نے کمپیوٹر لاک کر دیا';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'کوئی لاک یا حد فعال ہونے کے دوران کمپیوٹر پر OSRA کا ایک حصہ چلنا بند ہو گیا، اس لیے OSRA نے کمپیوٹر لاک کر دیا۔ یہ خود بخود بھی ہو سکتا ہے یا کسی کے بند کرنے سے بھی۔';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'لاک یا حد کمپیوٹر پر محفوظ نہیں ہو سکی';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA کمپیوٹر پر موجودہ لاک یا حد محفوظ نہیں کر سکا۔ وہ اب بھی لاگو ہے، اور OSRA اسے محفوظ کرنے کی کوشش جاری رکھے ہوئے ہے۔';
 
   @override
   String get changePasswordMenu => 'پاس ورڈ تبدیل کریں';
@@ -6850,4 +6899,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get quotedMaskDate => '[تاریخ]';
+
+  @override
+  String get quotedMaskNumber => '[نمبر]';
+
+  @override
+  String get quotedMaskPhone => '[فون نمبر]';
+
+  @override
+  String get quotedMaskEmail => '[ای میل ایڈریس]';
 }
