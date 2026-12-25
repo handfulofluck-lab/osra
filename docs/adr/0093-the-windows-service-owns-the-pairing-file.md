@@ -38,9 +38,8 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    it, and keeps the last answer while the service is away. It gets no rules, sites or apps, because each person can read and
    change their own account's folder; a store that lies there is deleted at the next start.
 9. **The file has a copy beside it, never older than the pairing.** Each change first deletes the copy, then writes the file, then
-   the copy. The first file counts; a damaged or missing one is written again from the other. When both are damaged, only a new
-   installation helps: a window says so. A lock that stands keeps its page, except in an administrator's account, which could
-   not repair anything behind it. The service asks Windows' own list who is an administrator, at that moment.
+   the copy. The first file counts; a damaged or missing one is written again from the other. A parent is told when neither
+   can be read.
 10. **A removal deletes the file and its copy, an update keeps them.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives

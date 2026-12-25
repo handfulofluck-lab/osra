@@ -248,7 +248,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         if (pairing.State() is not { } state)
         {
             if (!pairing.NeedsParent) return null;
-            // A lock stays, but not for whoever can remove OSRA and install it again: nothing else ends this.
+            // Only a new installation ends this, and only an administrator can do it.
             return _restrictions.Stands(session.SessionId) && !IsAdministrator(session)
                 ? [TrayMessages.State(paired: true, pinSet: true)]
                 : [new TrayMessage(TrayMessageKind.needs_parent)];

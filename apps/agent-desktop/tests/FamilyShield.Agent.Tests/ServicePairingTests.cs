@@ -134,14 +134,13 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal(damaged, File.ReadAllText(FilePath));
     }
 
-    // Mutants: show the page to an administrator, who then cannot repair anything; take the child's lock away; ask nobody for
-    // a parent; say it while another program only holds the files; lock Windows itself for the administrator.
+    // Mutants: turn any one of the answers below round; say it while another program only holds the files.
     [Theory]
     [InlineData(false, false, "needs_parent")]
     [InlineData(true, false, "state")]
     [InlineData(false, true, "needs_parent")]
     [InlineData(true, true, "needs_parent")]
-    public async Task WithBothFilesDamagedALockStaysOnlyForWhoeverCannotRepairIt(bool locked, bool administrator, string expected)
+    public async Task AParentIsToldWhenNeitherFileCanBeRead(bool locked, bool administrator, string expected)
     {
         using var process = Process.GetCurrentProcess();
         using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));

@@ -88,7 +88,7 @@
     <value>OSRA Kids memerlukan orang tua</value>
   </data>
   <data name="NeedsParentText" xml:space="preserve">
-    <value>OSRA Kids tidak dapat membaca pengaturannya di komputer ini. Minta orang tua untuk menghapus OSRA Kids dan memasangnya lagi.</value>
+    <value>OSRA Kids tidak dapat membaca pengaturannya di komputer ini. Minta orang tua menghapus OSRA Kids dan memasangnya lagi.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>

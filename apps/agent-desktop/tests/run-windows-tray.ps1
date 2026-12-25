@@ -229,15 +229,14 @@ try {
     Stop-Service 'OSRA Service'; Set-Content $pairing '{ "deviceJwt": "ci-' ; Start-Service 'OSRA Service'
     Assert-Ok 'a damaged pairing file is written again from its copy' (Wait-Until 30 { (Get-FileHash $pairing).Hash -eq $pairingHash })
     Assert-OnlyTheService 'written again'
-    # Both damaged, and the lock is on. This desktop belongs to an administrator, so it gets a window and no page.
-    # Mutants: say nothing; show the page here too; let Windows' own lock screen come.
+    # Mutants: say nothing when neither can be read; cover the desktop.
     $good = [IO.File]::ReadAllBytes($pairing)
     Stop-Service 'OSRA Service'; Set-Content $pairing '{'; Set-Content $copy ''
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Start-Service 'OSRA Service'
-    Assert-Ok 'with both damaged, a window asks for a parent' (Wait-Until 60 { @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { [Ui]::Read($_) -eq 'OSRA Kids needs a parent' }).Count -eq 1 })
+    Assert-Ok 'when neither can be read, a window asks for a parent' (Wait-Until 60 { @(Get-Trays | ForEach-Object { [Ui]::Windows([uint32]$_.ProcessId) } | Where-Object { [Ui]::Read($_) -eq 'OSRA Kids needs a parent' }).Count -eq 1 })
     Start-Sleep 30
-    Assert-Ok "and no page is over an administrator's desktop" (@(Get-TypingWindows).Count -eq 0)
+    Assert-Ok 'and nothing covers this desktop' (@(Get-TypingWindows).Count -eq 0)
     Stop-Service 'OSRA Service'; [IO.File]::WriteAllBytes($pairing, $good); [IO.File]::WriteAllBytes($copy, $good)
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     # The PIN pages share one count. The right PIN above has cleared it.

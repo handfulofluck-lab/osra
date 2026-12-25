@@ -1042,8 +1042,7 @@ pages share one count: the fifth wrong PIN has a wait of a minute, which a resta
 store in the account's own folder must go, and must not decide about a page. A used-up daily limit
 must show the page until a parent gives more time, and again when that is used too; also for a program that starts in a
 time zone where it is another day. The run writes down whether a standard account may change the time zone. One damaged
-pairing file is written again from its copy; with both damaged, a window asks for a parent and no page covers the
-administrator's desktop. The page that stays in a child's account then is a unit test. The removal
+pairing file is written again from its copy; when neither can be read, a window asks for a parent. The removal
 must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
 Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
