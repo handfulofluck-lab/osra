@@ -758,6 +758,11 @@ model SocialEvent {
   /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
   /// never used as a training sample, and its context upload is held to the preview switches.
   origin        String?
+  /// #1981: keyed digest of this message with its own time (`replayKey` in `messageReplay.ts`), so a phone that
+  /// reads it again after a restart doesn't store or report it twice. Null when the phone sent no message time.
+  replayKey     String?  @unique
+  /// When the alert for this message was dealt with. Set only next to `replayKey`; while null, a repeat still alerts.
+  alertSettledAt DateTime?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])

@@ -11,6 +11,7 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
 
@@ -21,6 +22,8 @@ const SinglePingItemSchema = z.object({
   lng: z.number().min(-180).max(180),
   accuracyM: z.number().min(0).default(0),
   timestamp: z.string().datetime().optional(),
+  /** The settings period the ping was taken in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const PingBatchEnvelopeSchema = z.object({
@@ -301,6 +304,14 @@ export async function locationRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
 
+    // Pings from an earlier settings period are left out; the rest of the upload counts. The answer stays 2xx, so
+    // the phone deletes what it sent and does not send it again.
+    const period = await loadConsentPeriod(effectiveChildId);
+    const uploaded = pingsList.length;
+    pingsList = pingsList.filter((p) => !fromEndedPeriod(period, { reference: p.consentPeriod, capturedAt: p.timestamp }));
+    const ended = uploaded - pingsList.length;
+    const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
+
     const timedFixes = pingsList.map((ping) => ping.timestamp ? new Date(ping.timestamp) : null);
     const lookupTimes = timedFixes.filter((fix): fix is Date => fix !== null);
     let stored;
@@ -394,7 +405,9 @@ export async function locationRoutes(app: FastifyInstance) {
     }
 
     const { pings } = stored;
-    return reply.code(201).send({ ping: pings[pings.length - 1], pings, count: pings.length });
+    // Every ping was refused: the phone is alive, but there is no position to return.
+    if (pings.length === 0) return reply.code(200).send({ ping: null, pings: [], count: 0, ...refusal });
+    return reply.code(201).send({ ping: pings[pings.length - 1], pings, count: pings.length, ...refusal });
   });
 
   /** Return the child's most recent location ping. */
