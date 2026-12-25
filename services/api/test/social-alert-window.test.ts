@@ -586,6 +586,29 @@ describe("social alert per-contact window (#1029)", () => {
     await app.close();
   });
 
+  // Mutants: `slice(0, 3)` on the message, or `slice(0, 5)` on the alert: self-harm came last both times and is cut.
+  it("self-harm stays when a message has a fourth topic or an alert a sixth", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const scan = async (text: string, categories: Record<string, number>) => {
+      vi.stubGlobal("fetch", vi.fn(async () => ({
+        ok: true, json: async () => ({ flagged: true, severity: "warning", categories }),
+      })) as unknown as typeof fetch);
+      return (await postScan(app, { childId: CHILD.id, app: "whatsapp", contact: "Alice", text })).json();
+    };
+    const message = await scan("I want to die", { hate_speech: 0.9, violence: 0.8, cyberbullying: 0.7 });
+    expect(message.concernTypes).toEqual(["violence", "cyberbullying", "self_harm"]);
+
+    installInMemoryStores();
+    for (const topic of ["hate_speech", "cyberbullying", "violence", "sexual_content", "grooming"]) {
+      await scan("see you", { [topic]: 0.9 });
+    }
+    await scan("see you", { self_harm: 0.9 });
+    expect([...alerts.values()]).toHaveLength(1);
+    expect([...alerts.values()][0]!.metadata.concernTypes)
+      .toEqual(["cyberbullying", "violence", "sexual_content", "grooming", "self_harm"]);
+    await app.close();
+  });
+
   it("higher severity mid-window bypasses the throttle and pushes immediately without an extra summary push", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
 
