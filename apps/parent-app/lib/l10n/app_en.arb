@@ -472,6 +472,7 @@
     }
   },
   "mapPreview": "Map preview",
+  "mapLoadFailed": "Couldn't load the map.",
   "locationHistoryLoadFailed": "Couldn't load location history. Check your connection and try again.",
   "noLocationHistoryToday": "No location history for today",
   "todaysRoute": "Today's route",
@@ -854,6 +855,18 @@
   "essentialAppRow": "Always allowed (needed for calls and safety)",
   "installedAppsEmpty": "No apps reported yet",
   "installedAppsEmptyHint": "The list appears after the child device's next check-in (up to 15 minutes).",
+  "appInfoOffTitle": "Not receiving apps and screen time",
+  "@appInfoOffTitle": {
+    "description": "#442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone."
+  },
+  "appInfoOffBody": "Your child's phone isn't sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.",
+  "@appInfoOffBody": {
+    "description": "#442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language."
+  },
+  "appInfoOffOlderList": "The apps shown here are from the last time the list was sent, so it may be out of date.",
+  "@appInfoOffOlderList": {
+    "description": "#442: added under appInfoOffBody when an earlier list is still shown."
+  },
   "appPickerIosEmptyTitle": "No apps chosen yet",
   "appPickerIosEmptyBody": "Open OSRA Kids on {child}'s iPhone and choose the apps you want to manage. They'll appear here.",
   "installedAppsNoMatch": "No apps match your search.",
@@ -1104,7 +1117,7 @@
   "pairCreateError": "Could not create a pairing code. Check the connection and try again.",
   "pairConsentError": "The server needs parental consent for this child before it can create a pairing code. Go back and add the child again, then retry.",
   "pairClaimTitle": "A device is asking to join",
-  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the phone in front of you.",
+  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the device in front of you.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -2062,6 +2075,7 @@
   "grantUsbDebugging": "USB debugging off",
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
+  "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",
   "grantFullScreenIntent": "Full-screen alerts",
   "grantMiuiPopup": "Background pop-up windows",
@@ -2773,17 +2787,6 @@
     }
   },
   "pairP05WaitingGeneric": "Waiting for the child's phone…",
-  "pairP05ConfirmDeviceTitle": "Confirm this device?",
-  "pairP05ConfirmDeviceBody": "{model} wants to connect. Confirm to link it.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirm and link",
-  "pairP05Decline": "Decline",
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",
@@ -4600,5 +4603,21 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "quotedMaskDate": "[date]",
+  "@quotedMaskDate": {
+    "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."
+  },
+  "quotedMaskNumber": "[number]",
+  "@quotedMaskNumber": {
+    "description": "Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets."
+  },
+  "quotedMaskPhone": "[phone number]",
+  "@quotedMaskPhone": {
+    "description": "Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets."
+  },
+  "quotedMaskEmail": "[email address]",
+  "@quotedMaskEmail": {
+    "description": "Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets."
   }
 }

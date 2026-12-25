@@ -104,6 +104,12 @@ class InsightsV2View extends StatefulWidget {
   /// device list is pending or failed (a progress indicator or an inline retry).
   final Widget? usagePlaceholder;
 
+  /// #442: says which phone doesn't send its screen time, above the numbers that miss it.
+  final Widget? appInfoOffNotice;
+
+  /// #442: no device sends minutes, so a zero is not a measurement and isn't shown.
+  final bool noMinutesSent;
+
   const InsightsV2View({
     super.key,
     required this.insights,
@@ -114,6 +120,8 @@ class InsightsV2View extends StatefulWidget {
     this.scrollController,
     this.onTimelineItemTap,
     this.usagePlaceholder,
+    this.appInfoOffNotice,
+    this.noMinutesSent = false,
   });
 
   @override
@@ -151,6 +159,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
     final l10n = context.l10n;
     final insights = widget.insights;
     final isIos = isCupertinoInsights(context);
+    final noMinutesSent = widget.noMinutesSent;
 
     final filteredApps = _selectedCategory == null
         ? insights.apps
@@ -207,51 +216,65 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             const SizedBox(height: AppSpace.lg),
             widget.webAndSocialFooter!,
           ],
+        ] else if (insights.isEmpty && widget.appInfoOffNotice != null) ...[
+          const SizedBox(height: AppSpace.md),
+          widget.appInfoOffNotice!,
+          if (!noMinutesSent) ...[
+            const SizedBox(height: AppSpace.lg),
+            Center(child: Text(l10n.noActivityDays(widget.days))),
+          ],
         ] else if (insights.isEmpty) ...[
           const SizedBox(height: AppSpace.xxl),
           Center(child: Text(l10n.noActivityDays(widget.days))),
         ] else ...[
-          const SizedBox(height: AppSpace.md),
-          _InsightsSurfaceCard(
-            isIos: isIos,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.insightsRecordedScreenTime,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpace.xs),
-                Text(
-                  formatInsightsDuration(l10n, insights.totalAppMinutes),
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  l10n.insightsRecordedMayBeIncomplete,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: context.tokens.onSurfaceVariant),
-                ),
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  l10n.daysShort(widget.days),
-                  semanticsLabel: l10n.reportWindowDays(widget.days),
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: context.tokens.onSurfaceVariant),
-                ),
-              ],
+          if (widget.appInfoOffNotice != null) ...[
+            const SizedBox(height: AppSpace.md),
+            widget.appInfoOffNotice!,
+          ],
+          if (!(noMinutesSent && insights.totalAppMinutes == 0)) ...[
+            const SizedBox(height: AppSpace.md),
+            _InsightsSurfaceCard(
+              isIos: isIos,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.insightsRecordedScreenTime,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(
+                    formatInsightsDuration(l10n, insights.totalAppMinutes),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    l10n.insightsRecordedMayBeIncomplete,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: context.tokens.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    l10n.daysShort(widget.days),
+                    semanticsLabel: l10n.reportWindowDays(widget.days),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: context.tokens.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpace.md),
           _InsightsLimitRingsSection(
             daily: insights.dailyRing,
+            hideRecorded: noMinutesSent && insights.dailyRing.usedMinutes == 0,
             appRings: insights.appRings,
             isIos: isIos,
           ),
@@ -324,7 +347,8 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
               ),
             ],
           ],
-          if (insights.trend.isNotEmpty) ...[
+          if (insights.trend.isNotEmpty &&
+              !(noMinutesSent && insights.totalAppMinutes == 0)) ...[
             const SizedBox(height: AppSpace.md),
             _InsightsTrendCard(
               trend: insights.trend,
@@ -582,11 +606,15 @@ int limitRingPercent(int used, int limit) {
 
 class _InsightsLimitRingsSection extends StatelessWidget {
   final InsightsDailyLimitRing daily;
+
+  /// #442: no device sent minutes today, so there is no recorded time to show.
+  final bool hideRecorded;
   final List<InsightsAppLimitRing> appRings;
   final bool isIos;
 
   const _InsightsLimitRingsSection({
     required this.daily,
+    required this.hideRecorded,
     required this.appRings,
     required this.isIos,
   });
@@ -627,12 +655,14 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: AppSpace.xs),
-                  Text(
-                    recordedOnly,
-                    key: const ValueKey('insightsRingRecordedOnly'),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpace.xxs),
+                  if (!hideRecorded) ...[
+                    Text(
+                      recordedOnly,
+                      key: const ValueKey('insightsRingRecordedOnly'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                  ],
                   if (hasFiniteLimit) ...[
                     Text(
                       l10n.insightsRingLimitOnly(
@@ -667,7 +697,7 @@ class _InsightsLimitRingsSection extends StatelessWidget {
               // measure, so both the ring and its spacer go (#1968). At or over
               // the limit it would be a full neutral circle, which reads as
               // "fine" beside the red app rings, so the text stands alone (#2122).
-              if (!hasFiniteLimit || daily.usedMinutes >= effectiveLimit) {
+              if (!hasFiniteLimit || hideRecorded || daily.usedMinutes >= effectiveLimit) {
                 return details;
               }
 

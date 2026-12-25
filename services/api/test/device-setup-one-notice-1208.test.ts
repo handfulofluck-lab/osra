@@ -39,6 +39,10 @@ function caps(grants: Record<string, string>, flavour: "full" | "play" = "full")
   return { client: { app: "child-android", version: "0.2.0", build: 42, flavour }, grants, features: {} };
 }
 
+/** The family and child rows a writer locks before the device. */
+const ownerRow = (strings: TemplateStringsArray) =>
+  Array.from(strings ?? []).join("").includes("FOR KEY SHARE") ? [{ id: "locked" }] : [];
+
 type Row = Record<string, unknown> & { id: string };
 
 describe("#1208 / osra-security#82: one setup notice per pairing, protection only at the last grant", () => {
@@ -118,7 +122,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
             protectionRemovedAt: deviceRow.protectionRemovedAt ?? null,
             pairedAt: deviceRow.pairedAt ?? null,
           }]
-        : []);
+        : ownerRow(strings));
     prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
       alerts.find((a) =>
         (typeof where.dedupeKey === "object" && where.dedupeKey !== null
@@ -411,14 +415,15 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(setupNotices()).toHaveLength(1);
     expect(setupNotices()[0]).toEqual(expect.objectContaining({
       dedupeKey: incompleteDedupeKey("dev-1"),
+      // The names are the Parent app's. Mutant: the raw key, "notification listener".
       // #2167: setup was completed, so nothing here speaks of setup or of 30 minutes. Mutant: the phone's own title.
       title: "A permission is missing",
-      body: "OSRA needs this on Child One's phone: notification listener. Open OSRA Kids on that phone to allow it.",
+      body: "OSRA needs this on Child One's phone: Notification access. Open OSRA Kids on that phone to allow it.",
       metadata: expect.objectContaining({
         type: "permission_missing",
         missing: ["notification_listener"],
         bodyKey: "alertBodyPermissionMissing",
-        bodyParams: { childName: "Child One", steps: "notification listener" },
+        bodyParams: { childName: "Child One", steps: "Notification access" },
         missingGrants: "notification_listener",
         pushDeliveryId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         pushDeliverySeq: 1,
@@ -463,7 +468,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       type: "permission_missing",
       missing: ["notification_listener"],
       bodyKey: "alertBodyPermissionMissing",
-      bodyParams: { childName: "Child One", steps: "notification listener" },
+      bodyParams: { childName: "Child One", steps: "Notification access" },
     });
     expect(meta.pushDeliveryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(meta.pushDeliverySeq).toBe(1);
@@ -597,7 +602,9 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // The family, the child and the device, in that order, before anything is read or written.
+    const locks = tx.$queryRaw.mock.calls.map(([sql]) => /FROM "(\w+)"/.exec(Array.from(sql as TemplateStringsArray).join(""))?.[1]);
+    expect(locks).toEqual(["Family", "Child", "Device"]);
     expect(tx.alert.findFirst).toHaveBeenCalled();
     expect(tx.alert.create).toHaveBeenCalledTimes(1);
     // Every durable read and write went through tx: the shared client's alert methods were only reached via tx.

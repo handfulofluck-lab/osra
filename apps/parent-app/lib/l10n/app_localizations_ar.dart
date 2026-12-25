@@ -824,6 +824,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mapPreview => 'معاينة الخريطة';
 
   @override
+  String get mapLoadFailed => 'تعذّر تحميل الخريطة.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 
@@ -1580,6 +1583,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).';
 
   @override
+  String get appInfoOffTitle => 'لا تصل قائمة التطبيقات ولا وقت الشاشة';
+
+  @override
+  String get appInfoOffBody =>
+      'لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.';
+
+  @override
   String get appPickerIosEmptyTitle => 'لم تُختر أي تطبيقات بعد';
 
   @override
@@ -2036,7 +2050,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.';
+    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.';
   }
 
   @override
@@ -3874,6 +3888,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
+
+  @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override
@@ -4630,20 +4648,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'بانتظار هاتف الطفل…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'تأكيد هذا الجهاز؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return 'يطلب $model الاتصال. أكّد الربط للمتابعة.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'التأكيد والربط';
-
-  @override
-  String get pairP05Decline => 'رفض';
 
   @override
   String get pairP05Connected => 'تم ربط الهاتف.';
@@ -6111,7 +6115,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyDeviceReplaced(String newModel) {
-    return 'أُعيد إقران $newModel بتطبيق أسرة، وحُذف سجله السابق. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
+    return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
 
   @override
@@ -6518,7 +6522,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitlePhoneBlockedScreen =>
-      'منع الهاتف فتح إحدى شاشات تطبيق أسرة';
+      'منع الهاتف فتح شاشة لتطبيق أسرة للأطفال';
 
   @override
   String get alertBodyPhoneBlockedScreen =>
@@ -6529,18 +6533,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleComputerPartNotStarted =>
-      'تعذّر تشغيل جزء من تطبيق أسرة على الكمبيوتر';
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال';
 
   @override
   String get alertBodyComputerPartNotStarted =>
       'تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.';
 
   @override
-  String get alertTitleComputerLocked => 'أقفل تطبيق أسرة الكمبيوتر';
+  String get alertTitleComputerLocked => 'أُقفل كمبيوتر طفلك تلقائيًا';
 
   @override
   String get alertBodyComputerLocked =>
-      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يحدث هذا تلقائيًا أو إذا أغلقه شخص ما.';
+      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.';
 
   @override
   String get alertTitleRestrictionNotSaved =>
@@ -7170,4 +7174,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get quotedMaskDate => '[تاريخ]';
+
+  @override
+  String get quotedMaskNumber => '[رقم]';
+
+  @override
+  String get quotedMaskPhone => '[رقم هاتف]';
+
+  @override
+  String get quotedMaskEmail => '[بريد إلكتروني]';
 }

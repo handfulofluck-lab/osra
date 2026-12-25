@@ -758,6 +758,7 @@ final installedAppsByDeviceProvider =
           ? device.platform
           : device.effectiveName.trim(),
       report: report,
+      appInfoOff: device.appInfoOff,
     ));
   }
   return groups;

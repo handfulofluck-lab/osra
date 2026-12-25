@@ -224,6 +224,7 @@
   "accuracyLabel": "الدقة ±{meters} م · {time}",
   "accuracyShort": "الدقة ±{meters} م",
   "mapPreview": "معاينة الخريطة",
+  "mapLoadFailed": "تعذّر تحميل الخريطة.",
   "locationHistoryLoadFailed": "تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "noLocationHistoryToday": "لا يوجد سجل مواقع لليوم",
   "todaysRoute": "مسار اليوم",
@@ -435,6 +436,9 @@
   "essentialAppRow": "مسموح دائمًا (ضروري للمكالمات والسلامة)",
   "installedAppsEmpty": "لم يُرسل جهاز الطفل قائمة تطبيقاته بعد",
   "installedAppsEmptyHint": "تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).",
+  "appInfoOffTitle": "لا تصل قائمة التطبيقات ولا وقت الشاشة",
+  "appInfoOffBody": "لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.",
+  "appInfoOffOlderList": "التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.",
   "appPickerIosEmptyTitle": "لم تُختر أي تطبيقات بعد",
   "appPickerIosEmptyBody": "افتح تطبيق أسرة للأطفال على آيفون {child} واختر التطبيقات التي تريد إدارتها، وستظهر هنا.",
   "installedAppsNoMatch": "لا توجد تطبيقات تطابق بحثك.",
@@ -509,7 +513,7 @@
   "pairCreateError": "تعذّر إنشاء رمز الإقران. تحقّق من الاتصال وحاول مرة أخرى.",
   "pairConsentError": "يتطلب إنشاء رمز الإقران موافقة الوالدين لهذا الطفل. ارجع وأضف الطفل مرة أخرى ثم حاول مرة أخرى.",
   "pairClaimTitle": "جهاز يطلب الانضمام",
-  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.",
+  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.",
   "pairClaimDeny": "رفض",
   "pairClaimAllowed": "تم السماح. يُكمل الهاتف الإقران الآن…",
   "pairClaimPaired": "تم إقران {device}.",
@@ -1236,6 +1240,7 @@
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
+  "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantMiuiPopup": "النوافذ المنبثقة في الخلفية",
@@ -1493,17 +1498,6 @@
     }
   },
   "pairP05WaitingGeneric": "بانتظار هاتف الطفل…",
-  "pairP05ConfirmDeviceTitle": "تأكيد هذا الجهاز؟",
-  "pairP05ConfirmDeviceBody": "يطلب {model} الاتصال. أكّد الربط للمتابعة.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "التأكيد والربط",
-  "pairP05Decline": "رفض",
   "pairP05Connected": "تم ربط الهاتف.",
   "pairP05SendInstallLink": "إرسال رابط التثبيت",
   "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",
@@ -2058,7 +2052,7 @@
   "alertBodyGrooming": "تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.",
   "alertBodyTamper": "تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.",
   "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
-  "alertBodyDeviceReplaced": "أُعيد إقران {newModel} بتطبيق أسرة، وحُذف سجله السابق. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.",
+  "alertBodyDeviceReplaced": "أُعيد إقران {newModel} بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.",
   "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
   "alertBodyAppFirstUsed": "فُتح {app} لأول مرة على هاتف {child}.",
   "alertBodyAppFirstUsedNoName": "فُتح تطبيق جديد لأول مرة على هاتف طفلك.",
@@ -2282,13 +2276,13 @@
   "alertBodyBatteryExemptionLost": "هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».",
   "alertTitlePermissionMissing": "أحد الأذونات ناقص",
   "alertBodyPermissionMissing": "يحتاج تطبيق أسرة إلى ما يلي على هاتف {childName}: {steps}. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.",
-  "alertTitlePhoneBlockedScreen": "منع الهاتف فتح إحدى شاشات تطبيق أسرة",
+  "alertTitlePhoneBlockedScreen": "منع الهاتف فتح شاشة لتطبيق أسرة للأطفال",
   "alertBodyPhoneBlockedScreen": "منع هاتف طفلك فتح إحدى شاشات تطبيق أسرة للأطفال، فغطّى التطبيق الشاشة بطريقة أخرى. على ذلك الهاتف، افتح إعدادات تطبيق أسرة للأطفال واسمح بخيار «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية».",
   "alertTitleDeviceReplaced": "أُعيد إقران أحد الأجهزة",
-  "alertTitleComputerPartNotStarted": "تعذّر تشغيل جزء من تطبيق أسرة على الكمبيوتر",
+  "alertTitleComputerPartNotStarted": "تعذّر تشغيل جزء من تطبيق أسرة للأطفال",
   "alertBodyComputerPartNotStarted": "تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.",
-  "alertTitleComputerLocked": "أقفل تطبيق أسرة الكمبيوتر",
-  "alertBodyComputerLocked": "توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يحدث هذا تلقائيًا أو إذا أغلقه شخص ما.",
+  "alertTitleComputerLocked": "أُقفل كمبيوتر طفلك تلقائيًا",
+  "alertBodyComputerLocked": "توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.",
   "alertTitleRestrictionNotSaved": "تعذّر حفظ قفل أو حد على الكمبيوتر",
   "alertBodyRestrictionNotSaved": "تعذّر على تطبيق أسرة للأطفال حفظ القفل أو الحد الحالي على الكمبيوتر. ما زال مطبّقًا، وسيواصل التطبيق محاولة حفظه.",
   "changePasswordMenu": "تغيير كلمة المرور",
@@ -2469,5 +2463,9 @@
   "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
   "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
-  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى."
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
+  "quotedMaskDate": "[تاريخ]",
+  "quotedMaskNumber": "[رقم]",
+  "quotedMaskPhone": "[رقم هاتف]",
+  "quotedMaskEmail": "[بريد إلكتروني]"
 }
