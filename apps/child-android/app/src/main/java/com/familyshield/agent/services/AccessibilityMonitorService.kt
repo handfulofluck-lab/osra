@@ -361,8 +361,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
     private val lookAfterRaise = Runnable { lookForBlockedApp() }
-    private var looksLeft = 0
-    private val lookAfterBlockScreen = Runnable { lookAfterBlockScreenLeft() }
+    private var looks = 0
+    private var raisedForLookMs = 0L
 
     /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
     private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
@@ -1270,6 +1270,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     private fun lookWhenSpacingIsOver() {
+        looks = 0
+        raisedForLookMs = SystemClock.elapsedRealtime()
         main.removeCallbacks(lookAfterRaise)
         main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AFTER_RAISE_MS)
     }
@@ -1277,36 +1279,33 @@ class AccessibilityMonitorService : AccessibilityService() {
     /**
      * #741 AB01: events that came while the spacing between two raises still ran led to nothing, and a quiet app sends no
      * more of them. So one look when the spacing is over: a blocked app that is in front by then is left like any other.
+     * That can be too early by a moment: our block screen is already on its way out and the app not there yet. Then it is
+     * looked at again, at most [BlockRaisePolicy.MAX_LOOKS] times in all, until something is in front that is not blocked.
      */
     private fun lookForBlockedApp() {
+        looks += 1
         if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) return
         // Lock, a ring and the PIN page have the screen first, as with any event.
         if (isEffectiveLockActive() || Ringer.isRinging || GuardGateState.showing) return
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
         val snapshot = windowSnapshot()
-        val active = snapshot.activePackage ?: return
-        if (active == packageName || rules.verdict(active).decision == RuleRepository.Decision.ALLOW) return
-        Log.i(BLOCK_TRACE_TAG, "look after raise: blocked app in front")
-        enforceVisibleBlocks(snapshot, active, windowsReadAgain = true)
-    }
-
-    /**
-     * #741 AB01: something came over the block screen, and the child did not leave it by its own button or Back. The one
-     * look can be too early for that: the app is on its way, and a quiet one sends nothing once it is there.
-     */
-    private fun lookAfterBlockScreenLeft() {
-        if (looksLeft <= 0) return
-        looksLeft -= 1
-        lookForBlockedApp()
-        if (looksLeft > 0) main.postDelayed(lookAfterBlockScreen, BlockRaisePolicy.LOOK_AGAIN_MS)
+        val active = snapshot.activePackage
+        if (active != null && active != packageName && rules.verdict(active).decision != RuleRepository.Decision.ALLOW) {
+            Log.i(BLOCK_TRACE_TAG, "look after raise: blocked app in front, look $looks")
+            enforceVisibleBlocks(snapshot, active, windowsReadAgain = true)
+            return
+        }
+        // Android tells our screen that it is paused only after the next app was started, so the second look asks for itself.
+        val onItsWayOut = looks == 1 || !BlockScreenExit.inFront
+        val somethingElse = active != null && active != packageName && active !in packageFacts.homePackages() && active != "com.android.systemui"
+        if (looks >= BlockRaisePolicy.MAX_LOOKS || !onItsWayOut || somethingElse || BlockScreenExit.leftAtMs >= raisedForLookMs) return
+        main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AGAIN_MS)
     }
 
     private fun cancelRaiseCheck() {
         main.removeCallbacks(raiseCheck)
         main.removeCallbacks(lookAfterRaise)
-        main.removeCallbacks(lookAfterBlockScreen)
-        looksLeft = 0
         raiseToCheck = null
     }
 
@@ -3378,14 +3377,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     companion object {
-        /** The block screen is paused and not closed. On the main thread, as every look. */
-        internal fun blockScreenPaused() {
-            val service = activeInstance ?: return
-            service.looksLeft = BlockRaisePolicy.LOOKS_AFTER_BLOCK_SCREEN
-            service.main.removeCallbacks(service.lookAfterBlockScreen)
-            service.main.postDelayed(service.lookAfterBlockScreen, BlockRaisePolicy.LOOK_AGAIN_MS)
-        }
-
         private const val TAG = "AccessibilityMonitor"
 
         /** osra-security#186: our own Home and raise decisions, read by the emulator tests on failure. */
