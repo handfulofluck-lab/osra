@@ -507,6 +507,7 @@
     <string name="device_admin_disable_warning">Menghapus admin OSRA akan mematikan perlindungan kontrol orang tua di perangkat ini. Orang tuamu akan diberi tahu.</string>
     <string name="child_notice_title">Tentang OSRA dan privasimu</string>
     <string name="child_notice_subtitle">Yang dilakukan aplikasi di ponsel ini</string>
+    <string name="child_notice_next">Berikutnya</string>
     <string name="child_notice_draft">Terjemahan ini masih berupa draf. Teks yang disetujui berbahasa Inggris.</string>
     <!-- #442: the disclosure before Accessibility, location and the web filter. -->
     <string name="disclosure_agree">Setuju dan lanjutkan</string>

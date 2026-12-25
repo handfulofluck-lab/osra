@@ -70,7 +70,7 @@ class ChildNoticeActivity : ComponentActivity() {
                             points = emptyList(),
                             closing = pages[page].drop(1).joinToString("\n\n").ifEmpty { null },
                             whoAgrees = null,
-                            agree = getString(if (last) R.string.c01_close else R.string.c01_next_label),
+                            agree = getString(if (last) R.string.c01_close else R.string.child_notice_next),
                             notNow = getString(if (page == 0) R.string.c01_close else R.string.setup_back),
                             // English words run left to right also on a right-to-left phone.
                             wordsDirection = if (pages === approved) TextDirection.Ltr else TextDirection.Unspecified,
