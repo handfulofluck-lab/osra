@@ -2548,6 +2548,17 @@ run "loadtest_runner_and_deadline_guard" {
     ])
     error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
+
+  # The failover drill (#1501): the runner asks the API through this stack's load balancer, and may force a failover
+  # of this stack's database and of no other. Mutant: Resource = "*" on the FailoverDrill statement.
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "API_URL"]) == "http://${aws_lb.main.dns_name}",
+      one([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : s.Resource if contains(flatten([s.Action]), "rds:RebootDBInstance")]) == aws_db_instance.main.arn,
+      alltrue([for s in jsondecode(aws_iam_role_policy.loadtest_runner[0].policy).Statement : length([for a in flatten([s.Action]) : a if startswith(a, "rds:") && !contains(["rds:RebootDBInstance", "rds:DescribeDBInstances"], a)]) == 0]),
+    ])
+    error_message = "the runner measures the drill through this stack's load balancer and can fail over only this stack's database"
+  }
 }
 
 run "production_refuses_loadtest_mode" {
@@ -2889,6 +2900,35 @@ run "device_hostname_serves_only_device_routes_without_waf" {
     condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
     error_message = "the API must advertise the device hostname"
   }
+}
+
+# A deployment may start fewer extra tasks, so that the database's connections suffice (production.tfvars.example).
+run "api_deployment_ceiling" {
+  command = apply
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 150
+  }
+
+  assert {
+    condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
+    error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
+  }
+}
+
+# With two tasks and 100% kept healthy, anything below 150% rounds down to no new task: the deployment would hang.
+run "api_deployment_ceiling_leaves_room_for_one_task" {
+  command = plan
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 140
+  }
+
+  expect_failures = [var.api_deployment_maximum_percent]
 }
 
 # 10 Dec: real sandbox SMS from Frankfurt to verified destination numbers, no simulator or mirror.

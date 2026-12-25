@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGateWith, isUsUnder13, STORED_CONSENT_SELECT } from "./marketGate.js";
+import { childGateWith, isUsUnder13, lastNewStart, STORED_CONSENT_SELECT } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -47,7 +47,7 @@ export async function updateChildProfile(input: {
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, consentDueAt: true, consents: { select: STORED_CONSENT_SELECT }, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, consentDueAt: true, protectionRestartedAt: true, consents: { select: STORED_CONSENT_SELECT }, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
@@ -94,9 +94,10 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
-        ...(opened ? { protectionRestartedAt: new Date() } : {}),
         // Not a US child under 13 with this date: no consent is awaited, so the child is not deleted for it.
         ...(before.consentDueAt && !isUsUnder13(newDate, signals) ? { consentDueAt: null } : {}),
+        // The new date can hide that a birthday opened the child: that start is written down here.
+        ...(dateChanged ? { protectionRestartedAt: opened ? new Date() : lastNewStart(before) } : {}),
       },
     });
     return { ok: true as const, child, dateChanged, ended, opened };

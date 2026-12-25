@@ -224,6 +224,7 @@
   "accuracyLabel": "الدقة ±{meters} م · {time}",
   "accuracyShort": "الدقة ±{meters} م",
   "mapPreview": "معاينة الخريطة",
+  "mapLoadFailed": "تعذّر تحميل الخريطة.",
   "locationHistoryLoadFailed": "تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "noLocationHistoryToday": "لا يوجد سجل مواقع لليوم",
   "todaysRoute": "مسار اليوم",
@@ -435,6 +436,9 @@
   "essentialAppRow": "مسموح دائمًا (ضروري للمكالمات والسلامة)",
   "installedAppsEmpty": "لم يُرسل جهاز الطفل قائمة تطبيقاته بعد",
   "installedAppsEmptyHint": "تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).",
+  "appInfoOffTitle": "لا تصل قائمة التطبيقات ولا وقت الشاشة",
+  "appInfoOffBody": "لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.",
+  "appInfoOffOlderList": "التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.",
   "appPickerIosEmptyTitle": "لم تُختر أي تطبيقات بعد",
   "appPickerIosEmptyBody": "افتح تطبيق أسرة للأطفال على آيفون {child} واختر التطبيقات التي تريد إدارتها، وستظهر هنا.",
   "installedAppsNoMatch": "لا توجد تطبيقات تطابق بحثك.",
@@ -509,7 +513,7 @@
   "pairCreateError": "تعذّر إنشاء رمز الإقران. تحقّق من الاتصال وحاول مرة أخرى.",
   "pairConsentError": "يتطلب إنشاء رمز الإقران موافقة الوالدين لهذا الطفل. ارجع وأضف الطفل مرة أخرى ثم حاول مرة أخرى.",
   "pairClaimTitle": "جهاز يطلب الانضمام",
-  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.",
+  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.",
   "pairClaimDeny": "رفض",
   "pairClaimAllowed": "تم السماح. يُكمل الهاتف الإقران الآن…",
   "pairClaimPaired": "تم إقران {device}.",
@@ -1093,13 +1097,12 @@
   "mfaResetStageWitnessBodyResumed": "إذا ظهر رمز من 8 أرقام على هاتف طفلك، فأدخله أدناه. وإذا كان مدير آخر للعائلة أو والد مشارك هو من يوافق بدلًا من ذلك، فعليه الموافقة من تطبيقه؛ ويتابع هذا الطلب عندما يحدث ذلك.",
   "digestPrefsSendHourLabel": "ساعة الإرسال",
   "alertTitleSos": "تم الضغط على زر الاستغاثة",
-  "alertTitleBlockedSite": "تمت محاولة زيارة موقع محظور",
+  "alertTitleBlockedSite": "موقع محظور",
   "alertTitleSuggestiveSite": "تمت زيارة موقع قد لا يناسب عمر طفلك",
   "alertBodySuggestiveSite": "فُتح الموقع {site} على جهاز {childName}.",
   "alertActionBlockSite": "حظر هذا الموقع",
   "alertActionBlockSiteDone": "تم حظر الموقع على {childName}",
   "alertActionBlockSiteFailed": "تعذّر حظر هذا الموقع. حاول مرة أخرى.",
-  "blockedSiteDomainLine": "الموقع: {domain}",
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
@@ -1237,6 +1240,7 @@
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
+  "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantMiuiPopup": "النوافذ المنبثقة في الخلفية",
@@ -1494,17 +1498,6 @@
     }
   },
   "pairP05WaitingGeneric": "بانتظار هاتف الطفل…",
-  "pairP05ConfirmDeviceTitle": "تأكيد هذا الجهاز؟",
-  "pairP05ConfirmDeviceBody": "يطلب {model} الاتصال. أكّد الربط للمتابعة.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "التأكيد والربط",
-  "pairP05Decline": "رفض",
   "pairP05Connected": "تم ربط الهاتف.",
   "pairP05SendInstallLink": "إرسال رابط التثبيت",
   "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",
@@ -2047,7 +2040,8 @@
   "alertTitleFilterBypassed": "تم تجاوز تصفية الويب",
   "alertTitleOverlayRevoked": "تم سحب إذن شاشة الحظر",
   "alertBodyDeviceRestarted": "أُعيد تشغيل {model}.",
-  "alertBodyWebThreat": "حاول طفلك فتح موقع محظور.",
+  "alertBodyWebThreat": "حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.",
+  "alertBodyWebThreatNamed": "حاول هذا الجهاز الوصول إلى {site}، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.",
   "alertBodyAppBlocked": "حاول طفلك فتح تطبيق محظور.",
   "alertBodyScreenTimeExceeded": "بلغ طفلك الحد المسموح لوقت الشاشة.",
   "alertBodyGeofenceGeneric": "تغيّر موقع طفلك بالقرب من مكان محفوظ.",
@@ -2432,8 +2426,8 @@
   "socialAlertLatestContentAt": "آخر محتوى {time}",
   "socialContextFlaggedContentLabel": "المحتوى الذي أثار التنبيه",
   "alertCategoryHelplineVisit": "خدمات المساعدة والطوارئ",
-  "alertTitleHelplineVisit": "تمت زيارة خدمة مساعدة أو طوارئ",
-  "alertBodyHelplineVisit": "تمت زيارة {service}. تبقى هذه الخدمة متاحة دائمًا.",
+  "alertTitleHelplineVisit": "محاولة الوصول إلى خدمة مساعدة أو طوارئ",
+  "alertBodyHelplineVisit": "حاول هذا الجهاز الوصول إلى {service}. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -2442,7 +2436,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.",
+  "alertBodyHelplineVisitNoName": "حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.",
   "usageArchiveTailLabel": "قبل تحديث المنطقة الزمنية",
   "setupMonitoringInAppSearchOnNote": "مفعّل لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
   "setupMonitoringInAppSearchOffNote": "متوقف لهذا الطفل. يمكنك تغيير ذلك في أي وقت من «مراقبة التواصل».",
@@ -2488,5 +2482,18 @@
   "planOtherFamily": "عملية الشراء هذه تخص حساب عائلة أخرى.",
   "planLoadFailed": "تعذّر تحميل باقتك.",
   "childNotAvailableYet": "تطبيق أسرة غير متاح لهذا الطفل بعد.",
-  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل."
+  "childNoLongerAvailable": "لم يعد تطبيق أسرة متاحًا لهذا الطفل.",
+  "alertReviewPending": "جارٍ تأكيد المراجعة…",
+  "alertReviewNewMessage": "تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.",
+  "alertReviewSeeMessage": "عرض الرسالة",
+  "alertReviewUpdated": "تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.",
+  "alertReviewNotAllowed": "حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.",
+  "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
+  "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
+  "quotedMaskDate": "[تاريخ]",
+  "quotedMaskNumber": "[رقم]",
+  "quotedMaskPhone": "[رقم هاتف]",
+  "quotedMaskEmail": "[بريد إلكتروني]"
 }
