@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -77,6 +78,9 @@ public sealed class LocalRuleStore : IDisposable
         );
         """;
 
+    private const string ServicePausedStateKey = "servicePaused";
+    private const string ServiceVersionStateKey = "serviceVersion";
+
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
 
@@ -88,6 +92,11 @@ public sealed class LocalRuleStore : IDisposable
     private SqliteConnection? _db;
     private RuleSetSnapshot? _current;
     private bool _paused;
+    private bool _servicePaused;
+    /// <summary>The highest version that came with "running". A "paused" answer needs a higher one.</summary>
+    private int _serviceVersion;
+
+    internal Func<bool> HttpsInspectConfigured = () => HttpsInterception.IsActive;
 
     /// <summary>Latest synced rule set snapshot; null before the first successful sync.</summary>
     public RuleSetSnapshot? Current
@@ -102,15 +111,28 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>
+    /// #2024: true while the family's plan is paused. Nothing is blocked and nothing about the child is collected.
+    /// SOS, the check-in and the parent PIN never ask this.
+    /// </summary>
+    public bool ServicePaused
+    {
+        get { lock (_gate) return _servicePaused; }
+    }
+
+    /// <summary>
     /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the proxy gate and
     /// persisted in the agent_state table (NOT the ruleset JSON blob) so a rule re-sync cannot
     /// wipe a parent's pause decision and a restart keeps it. Also refreshes status.json.
+    /// #2024: does not set it while the family's plan is paused; a command that waited must not block then.
     /// </summary>
     public void SetPaused(bool paused)
     {
         EnsureOpen();
+        bool inspect;
         lock (_gate)
         {
+            if (paused && _servicePaused) return;
+            inspect = !_servicePaused;
             _paused = paused;
             using var cmd = _db!.CreateCommand();
             cmd.CommandText = """
@@ -120,7 +142,7 @@ public sealed class LocalRuleStore : IDisposable
             cmd.Parameters.AddWithValue("$v", paused ? "1" : "0");
             cmd.ExecuteNonQuery();
         }
-        AgentStatus.Write(paused, HttpsInterception.IsActive, _statusPath);
+        AgentStatus.Write(paused, inspect && HttpsInspectConfigured(), _statusPath);
     }
 
     /// <summary>Opens the database, creates tables and reloads the last synced rule set.</summary>
@@ -167,6 +189,8 @@ public sealed class LocalRuleStore : IDisposable
                     stateCmd.CommandText = "SELECT value FROM agent_state WHERE key = 'paused'";
                     _paused = stateCmd.ExecuteScalar() as string == "1";
                 }
+                _servicePaused = ReadAgentState(ServicePausedStateKey) == "1";
+                _serviceVersion = int.TryParse(ReadAgentState(ServiceVersionStateKey), out var version) ? version : 0;
                 using var cmd = _db.CreateCommand();
                 cmd.CommandText = "SELECT json FROM ruleset WHERE id = 1";
                 var json = cmd.ExecuteScalar() as string;
@@ -205,14 +229,25 @@ public sealed class LocalRuleStore : IDisposable
     /// ('custom' blocked domains; built-in starter domains are re-seeded idempotently).
     /// Rows downloaded from the blocklist pack are left untouched — <see cref="SyncBlocklists"/>
     /// owns those.
+    /// #2024: false, with nothing stored, for a "paused" answer that is not newer than every "running" one so far.
+    /// Its rules are empty, so keeping them would switch protection off. "running" always counts, but an older one
+    /// does not lower the version. A missing or unknown value leaves the service as it is.
     /// </summary>
-    public void Sync(RuleSetDto dto)
+    public bool Sync(RuleSetDto dto)
     {
         var snapshot = RuleSetMapper.FromDto(dto);
         EnsureOpen();
+        bool serviceChanged, internetPaused;
         lock (_gate)
         {
+            var servicePaused = dto.Service switch { "paused" => true, "running" => false, _ => _servicePaused };
+            if (servicePaused && !_servicePaused && !(dto.ServiceVersion > _serviceVersion)) return false;
+            var serviceVersion = dto.Service == "running" ? Math.Max(_serviceVersion, dto.ServiceVersion ?? 0) : _serviceVersion;
             using var tx = _db!.BeginTransaction();
+            WriteAgentState(ServicePausedStateKey, servicePaused ? "1" : "0", tx);
+            WriteAgentState(ServiceVersionStateKey, serviceVersion.ToString(CultureInfo.InvariantCulture), tx);
+            // An internet pause does not outlast the service that set it.
+            if (servicePaused && _paused) WriteAgentState("paused", "0", tx);
             Exec("DELETE FROM ruleset");
             // NOTE: only 'custom' rows belong to the rule set; pack-downloaded domains
             // (category <> 'custom') survive a rule re-sync so a failed pack fetch on a later
@@ -256,7 +291,14 @@ public sealed class LocalRuleStore : IDisposable
             }
             tx.Commit();
             _current = snapshot;
+            serviceChanged = _servicePaused != servicePaused;
+            _servicePaused = servicePaused;
+            _serviceVersion = serviceVersion;
+            if (servicePaused) _paused = false;
+            internetPaused = _paused;
         }
+        if (serviceChanged) AgentStatus.Write(internetPaused, !ServicePaused && HttpsInspectConfigured(), _statusPath);
+        return true;
     }
 
     /// <summary>
@@ -356,7 +398,7 @@ public sealed class LocalRuleStore : IDisposable
     public bool ShouldBlock(string host, string url)
     {
         var rs = Current;
-        if (rs is null || string.IsNullOrWhiteSpace(host)) return false;
+        if (rs is null || string.IsNullOrWhiteSpace(host) || ServicePaused) return false;
         // #1811: alert-only helplines are never blocked, even if listed in blockedDomains or a category.
         if (MatchHelpline(host, url) is not null) return false;
         if (rs.AllowedDomains.Any(d => DomainMatches(host, d))) return false;
@@ -372,6 +414,7 @@ public sealed class LocalRuleStore : IDisposable
     public string? MatchHelpline(string? host, string? url)
     {
         if (string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(url)) return null;
+        if (ServicePaused) return null; // a match raises an alert about the child
         EnsureOpen();
         Dictionary<string, string> domains;
         Dictionary<string, string> paths;
@@ -559,6 +602,7 @@ public sealed class LocalRuleStore : IDisposable
     /// <summary>Appends a request to the local URL log.</summary>
     public void LogUrl(string host, string url, string? category, bool blocked)
     {
+        if (ServicePaused) return;
         EnsureOpen();
         lock (_gate)
         {
@@ -606,7 +650,7 @@ public sealed class LocalRuleStore : IDisposable
         DateTime startedAtUtc,
         DateTime endedAtUtc)
     {
-        if (minutes <= 0 || string.IsNullOrWhiteSpace(process)) return;
+        if (minutes <= 0 || string.IsNullOrWhiteSpace(process) || ServicePaused) return;
         var startUtc = UsageWindowSplitter.EnsureUtc(startedAtUtc);
         var endUtc = UsageWindowSplitter.EnsureUtc(endedAtUtc);
         if (endUtc <= startUtc) endUtc = startUtc.AddSeconds(1);
@@ -755,6 +799,9 @@ public sealed class LocalRuleStore : IDisposable
                 Run("UPDATE bonus_command_receipts SET pending = 0");
                 DeleteAgentState(ReportedBuildKey, tx);
                 WriteAgentState("paused", "0", tx);
+                // #2024: another family's plan says nothing about this one.
+                DeleteAgentState(ServicePausedStateKey, tx);
+                DeleteAgentState(ServiceVersionStateKey, tx);
             }
             WriteAgentState(CommittedEnrollmentIdStateKey, configEnrollmentId, tx);
             WriteAgentState(EnrollmentCutoverStateKey, outcome, tx);
@@ -765,6 +812,8 @@ public sealed class LocalRuleStore : IDisposable
             {
                 _current = null;
                 _paused = false;
+                _servicePaused = false;
+                _serviceVersion = 0;
                 AgentStatus.Write(false, HttpsInterception.IsActive, _statusPath);
             }
             return new EnrollmentBoundaryResult(kind, outcome);

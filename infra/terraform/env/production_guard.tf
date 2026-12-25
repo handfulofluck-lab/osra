@@ -73,12 +73,20 @@ resource "terraform_data" "production_guard" {
       error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
+      condition     = var.signup_allowed != ""
+      error_message = "production: signup_allowed must say who may create an account: the digests of the allowed addresses, or \"open\"."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }
     precondition {
       condition     = local.https_enabled && local.dns_record_enabled
       error_message = "production: base must provide a certificate and a hosted zone (HTTPS only)."
+    }
+    precondition {
+      condition     = !var.api_service_enabled || timecmp(var.test_plan_time != "" ? var.test_plan_time : plantimestamp(), local.team_proof_ends_at) < 0
+      error_message = "production: the team's proof ended on 2 January 2027 (#637, 7987766708). The API may run again only behind the closed exit, or after a new ruling."
     }
     precondition {
       condition     = startswith(var.region, "eu-")

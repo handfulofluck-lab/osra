@@ -372,7 +372,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -479,7 +479,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: 'Alex',
-          birthYear: 2013,
           screenTimeTodayMinutes: 45,
         );
         await pumpMatrix(
@@ -1091,7 +1090,7 @@ void main() {
                 'id': 'child-1',
                 'familyId': 'fam-1',
                 'displayName': 'Alex',
-                'birthYear': 2013,
+                'birthDate': '2013-06-15',
                 'screenTimeTodayMinutes': 45,
               },
             ],
@@ -1258,7 +1257,7 @@ void main() {
             familyMe: {
               'parent': {'id': 'p-1', 'email': 'parent@example.com', 'role': 'owner', 'mfaEnabled': false},
               'children': [
-                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+                {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
               ],
               'devices': [
                 {
@@ -1321,7 +1320,7 @@ void main() {
             'id': 'child-${i + 1}',
             'familyId': 'fam-1',
             'displayName': i == 0 ? longName : 'Nadia $i',
-            'birthYear': 2013,
+            'birthDate': '2013-06-15',
             'screenTimeTodayMinutes': 45,
           },
       ];
@@ -1615,7 +1614,6 @@ void main() {
           id: 'child-1',
           familyId: 'fam-1',
           displayName: matrix.locale.languageCode == 'ar' ? 'ليلى' : 'Layla',
-          birthYear: 2014,
           screenTimeTodayMinutes: 30,
         );
         final device = Device(

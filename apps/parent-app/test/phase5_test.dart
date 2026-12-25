@@ -246,7 +246,7 @@ void main() {
   });
 
   group('Map sheet battery line (Feature #15)', () {
-    const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+    const child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
     final ping = LocationPing(deviceId: 'dev-1', lat: 30.0, lng: 31.0, accuracyM: 10, timestamp: DateTime(2026, 9, 16, 12));
 
     Future<void> pumpSheet(WidgetTester tester, Device? device) async {

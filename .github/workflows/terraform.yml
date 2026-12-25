@@ -8,6 +8,7 @@ on:
     paths:
       - "infra/terraform/**"
       - "infra/scripts/**"
+      - "loadtest/runner/**"
       - ".github/workflows/terraform.yml"
 
 jobs:
@@ -40,6 +41,11 @@ jobs:
       # loadtest.sh refuses staging/production state, runs only after the Sat 28 Nov test, and works with BSD date (#1281).
       - name: loadtest guards
         run: bash tests/loadtest-guards.sh
+
+      # The runner's failover drill says passed only when it saw the database go and the API come back (#1501).
+      # Fake clock and stand-ins for AWS: no AWS call.
+      - name: load-test runner outcomes
+        run: node --test ../../loadtest/runner/run-plan.test.mjs
 
       # -backend=false skips the S3 backend, so this needs no AWS credentials and no base state.
       # `terraform test` runs each stack's tests/*.tftest.hcl against a MOCKED AWS provider (#714): no

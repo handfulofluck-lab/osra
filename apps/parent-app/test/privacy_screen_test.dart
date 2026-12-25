@@ -227,7 +227,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api())],
       child: MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+        data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(2.0)),
         child: localizedTestApp(const PrivacyScreen(), locale: const Locale('ar')),
       ),
     ));

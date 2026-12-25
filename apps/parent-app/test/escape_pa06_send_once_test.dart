@@ -154,7 +154,7 @@ void main() {
       overrides: [apiClientProvider.overrideWithValue(api)],
       child: localizedTestApp(Scaffold(
         body: ChildMapSheet(
-          child: const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013),
+          child: const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex'),
           ping: LocationPing(deviceId: 'dev-1', lat: 25.3, lng: 51.5, timestamp: DateTime.utc(2026, 11, 22, 9)),
           device: const Device(
             id: 'dev-1',
