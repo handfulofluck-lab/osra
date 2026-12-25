@@ -176,7 +176,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       // Removing the server telemetry trigger leaves no alert. Narrowing fan-out to the first parent
       // drops the co-parent wake, and dropping the family scope would expose the notice to another family.
       expect(setupNotices()).toHaveLength(1);
-      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "permission_missing", missingGrants: "accessibility", missing: ["accessibility"] });
       expect(prismaMock.parent.findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: expect.objectContaining({ familyId: CHILD.familyId }),
       }));
@@ -242,7 +242,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       expect(res.statusCode).toBe(202);
       // Only the admin grant is excused; the phone still needs attention for the other one.
       expect(setupNotices()).toHaveLength(1);
-      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "permission_missing", missingGrants: "accessibility", missing: ["accessibility"] });
       expect(send).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
@@ -317,9 +317,15 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(setupNotices()).toHaveLength(1);
     expect(setupNotices()[0]).toEqual(expect.objectContaining({
       dedupeKey: incompleteDedupeKey("dev-1"),
-      title: "Setup is not finished yet",
+      // The names are the Parent app's. Mutant: the raw key, "notification listener".
+      // #2167: setup was completed, so nothing here speaks of setup or of 30 minutes. Mutant: the phone's own title.
+      title: "A permission is missing",
+      body: "OSRA needs this on Child One's phone: Notification access. Open OSRA Kids on that phone to allow it.",
       metadata: expect.objectContaining({
-        type: "setup_incomplete_permissions",
+        type: "permission_missing",
+        missing: ["notification_listener"],
+        bodyKey: "alertBodyPermissionMissing",
+        bodyParams: { childName: "Child One", steps: "Notification access" },
         missingGrants: "notification_listener",
         pushDeliveryId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         pushDeliverySeq: 1,
@@ -352,7 +358,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
     expect(setupNotices()).toHaveLength(1);
-    expect(setupNotices()[0]).toEqual(expect.objectContaining({ id: "first-setup", acknowledged: false, title: "Setup is not finished yet" }));
+    expect(setupNotices()[0]).toEqual(expect.objectContaining({ id: "first-setup", acknowledged: false, title: "A permission is missing" }));
     // #1973: the list and the bell go by the activity time. Mutant: leaving it at the first notice.
     const raised = setupNotices()[0] as unknown as { createdAt: Date; lastActivityAt?: Date };
     expect(raised.lastActivityAt).toEqual(raised.createdAt);
@@ -360,8 +366,11 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     // Codex 7204850059 point 2: the re-raised row carries its own server-issued delivery identity.
     const meta = setupNotices()[0].metadata as Record<string, unknown>;
     expect(meta).toMatchObject({
-      bodyKey: "alertBodySetupIncomplete",
-      bodyParams: { childName: "Child One", count: 1, steps: "notification_listener" },
+      // The re-raised row takes the new type too, or the Parent app would keep the setup title.
+      type: "permission_missing",
+      missing: ["notification_listener"],
+      bodyKey: "alertBodyPermissionMissing",
+      bodyParams: { childName: "Child One", steps: "Notification access" },
     });
     expect(meta.pushDeliveryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(meta.pushDeliverySeq).toBe(1);
@@ -391,7 +400,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       id: "legacy-first",
       dedupeKey: legacyIncompleteDedupeKey("dev-1", START),
       acknowledged: false,
-      title: "Setup is not finished yet",
+      title: "A permission is missing",
     }));
     expect((setupNotices()[0].metadata as Record<string, unknown>).pushDeliverySeq).toBe(1);
     expect(prismaMock.alert.create).not.toHaveBeenCalled();

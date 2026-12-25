@@ -79,9 +79,11 @@ describe("helpline_visit alerts (#1811)", () => {
       serviceName: "988 Suicide & Crisis Lifeline",
       topic: "crisis",
     });
-    expect(resolved.body).toBe("988 Suicide & Crisis Lifeline was visited. This service always stays open.");
+    expect(resolved.body).toBe("This device tried to connect to 988 Suicide & Crisis Lifeline. This can happen in the background, even if nobody opened the page. This service always stays open.");
     expect(resolved.bodyKey).toBe("alertBodyHelplineVisit");
     expect(resolved.params).toEqual({ service: "988 Suicide & Crisis Lifeline" });
+    // Mutant: words that say the child opened the page. The phone reports a name lookup only.
+    expect(resolved.title).toBe("Connection to a help or crisis service");
     expect(resolved.dedupeKey).toBe("helpline:988lifeline:2026-12-13");
   });
 
@@ -92,7 +94,7 @@ describe("helpline_visit alerts (#1811)", () => {
       fixed,
     );
     expect(resolved.metadata).toEqual({});
-    expect(resolved.body).toBe("A help or crisis service was visited. This service always stays open.");
+    expect(resolved.body).toBe("This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.");
     expect(resolved.bodyKey).toBe("alertBodyHelplineVisitNoName");
     expect(resolved.params).toEqual({});
     expect(resolved.dedupeKey).toBe("helpline:unknown:2026-12-13");
@@ -127,8 +129,8 @@ describe("helpline_visit alerts (#1811)", () => {
       deviceId: "dev-1",
       severity: "warning",
       category: "helpline_visit",
-      title: "Help or crisis service visited",
-      body: "Childline was visited. This service always stays open.",
+      title: "Connection to a help or crisis service",
+      body: "This device tried to connect to Childline. This can happen in the background, even if nobody opened the page. This service always stays open.",
       metadata: {
         serviceId: "childline_uk",
         serviceName: "Childline",
@@ -168,7 +170,7 @@ describe("helpline_visit alerts (#1811)", () => {
     expect(first.statusCode).toBe(201);
     const createCall = prismaMock.alert.create.mock.calls[0]?.[0]?.data;
     expect(createCall.severity).toBe("warning");
-    expect(createCall.title).toBe("Help or crisis service visited");
+    expect(createCall.title).toBe("Connection to a help or crisis service");
     expect(createCall.metadata).toEqual({
       serviceId: "childline_uk",
       serviceName: "Childline",
@@ -258,7 +260,7 @@ describe("helpline_visit alerts (#1811)", () => {
       deviceId: "dev-1",
       severity: "warning",
       category: "helpline_visit",
-      title: "Help or crisis service visited",
+      title: "Connection to a help or crisis service",
       body: "Fallback",
       metadata: { serviceId: "988lifeline" },
     });
@@ -384,7 +386,7 @@ describe("helpline_visit alerts (#1811)", () => {
         bodyKey: "alertBodyHelplineVisitNoName",
         bodyParams: {},
       });
-      expect(missingCreate.body).toBe("A help or crisis service was visited. This service always stays open.");
+      expect(missingCreate.body).toBe("This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.");
     } finally {
       vi.useRealTimers();
       await app.close();
