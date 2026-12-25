@@ -6865,4 +6865,8 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get noConnectionStaysSignedIn =>
+      'Ponsel ini tetap masuk. OSRA terus mencoba terhubung.';
 }

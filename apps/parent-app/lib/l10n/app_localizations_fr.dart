@@ -6926,4 +6926,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get noConnectionStaysSignedIn =>
+      'Ce téléphone reste connecté à votre compte. OSRA continue d’essayer de se connecter.';
 }

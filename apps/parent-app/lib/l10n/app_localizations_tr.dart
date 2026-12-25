@@ -6847,4 +6847,8 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get noConnectionStaysSignedIn =>
+      'Bu telefonda oturum açık kalır. OSRA bağlanmayı denemeye devam ediyor.';
 }
