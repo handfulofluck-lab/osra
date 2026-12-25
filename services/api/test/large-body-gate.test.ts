@@ -104,14 +104,15 @@ describe("large-body gate on POST /v1/devices/:id/apps", () => {
     let store: () => void = () => {};
     prismaMock.$transaction.mockImplementation((() => new Promise((_, no) => (store = () => no(new Error("stop"))))) as never);
     const payload = JSON.stringify({ version: 1, apps: [{ packageId: "com.example.a", label: "a", isSystem: false }], pad: "x".repeat(ORDINARY_BODY) });
-    const send = () =>
-      fetch(`http://127.0.0.1:${port}/v1/devices/dev-1/apps`, { method: "POST", headers: { "content-type": "application/json", ...deviceHeader(app) }, body: payload });
-    const first = send();
+    const headers = { "content-length": String(payload.length), ...deviceHeader(app) };
+    const first = startUpload(headers);
+    first.req.end(payload.slice(1));
     await until(() => prismaMock.$transaction.mock.calls.length > 0);
-    expect((await send()).status).toBe(503);
+    // The refused one never sends its body, and its connection is ended after the test like all others.
+    expect((await startUpload(headers).answer).status).toBe(503);
     expect(largeBodyBytesReserved()).toBe(payload.length);
     store();
-    expect((await first).status).toBeGreaterThanOrEqual(200);
+    expect((await first.answer).status).toBe(500);
     await until(() => largeBodyBytesReserved() === 0);
   });
 
