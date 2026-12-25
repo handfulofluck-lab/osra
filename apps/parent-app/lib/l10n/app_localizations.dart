@@ -5607,7 +5607,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleBlockedSite.
   ///
   /// In en, this message translates to:
-  /// **'Blocked site attempted'**
+  /// **'Blocked site'**
   String get alertTitleBlockedSite;
 
   /// No description provided for @alertTitleSuggestiveSite.
@@ -5639,12 +5639,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t block this site. Try again.'**
   String get alertActionBlockSiteFailed;
-
-  /// No description provided for @blockedSiteDomainLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Site: {domain}'**
-  String blockedSiteDomainLine(String domain);
 
   /// No description provided for @blockedSiteNamesNotCollected.
   ///
@@ -9113,8 +9107,14 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyWebThreat.
   ///
   /// In en, this message translates to:
-  /// **'Your child tried to open a blocked site.'**
+  /// **'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
   String get alertBodyWebThreat;
+
+  /// Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.
+  ///
+  /// In en, this message translates to:
+  /// **'This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.'**
+  String alertBodyWebThreatNamed(String site);
 
   /// No description provided for @alertBodyAppBlocked.
   ///
