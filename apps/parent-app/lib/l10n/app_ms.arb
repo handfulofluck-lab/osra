@@ -996,6 +996,7 @@
   "grantUsbDebugging": "Nyahpepijat USB dimatikan",
   "grantInstallUpdates": "Benarkan OSRA Kids memasang kemas kininya",
   "phoneSetupUpdateStale": "Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.",
+  "phoneSetupRulesNotActive": "Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.",
   "grantNotificationListener": "Akses pemberitahuan",
   "grantFullScreenIntent": "Amaran skrin penuh",
   "grantMiuiPopup": "Tetingkap timbul di latar belakang",

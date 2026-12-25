@@ -996,6 +996,7 @@
   "grantUsbDebugging": "USB hata ayıklama kapalı",
   "grantInstallUpdates": "OSRA Kids'in kendi güncellemelerini yüklemesine izin ver",
   "phoneSetupUpdateStale": "Bu telefon en son OSRA Kids güncellemesini denetleyemedi.",
+  "phoneSetupRulesNotActive": "Son kurallarınız bu iPhone'da henüz etkin değil. İnternete bağlıyken bu iPhone'da OSRA Kids'i açın; uygulama yeniden deneyecektir.",
   "grantNotificationListener": "Bildirim erişimi",
   "grantFullScreenIntent": "Tam ekran uyarıları",
   "grantMiuiPopup": "Arka planda açılır pencereler",
