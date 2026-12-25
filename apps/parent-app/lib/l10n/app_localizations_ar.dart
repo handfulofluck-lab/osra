@@ -6323,7 +6323,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyParentPinSet(String childName) {
-    return 'تم تعيين رمز PIN للوالدين في OSRA Kids على هاتف $childName. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+    return 'تم تعيين رمز PIN للوالدين في تطبيق أسرة للأطفال على هاتف $childName. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
   }
 
   @override

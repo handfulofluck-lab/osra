@@ -215,7 +215,7 @@ void main() {
       final l10n = catalogs[code]!;
       final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
       expect(body, contains('Zayd'), reason: code);
-      expect(body, contains('OSRA Kids'), reason: code);
+      expect(body, contains(code == 'ar' ? 'أسرة للأطفال' : 'OSRA Kids'), reason: code);
       expect(body, isNot(contains('SERVER')), reason: code);
       bodies.add(body);
       final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'parent_pin_set');
