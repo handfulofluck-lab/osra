@@ -105,6 +105,9 @@ public sealed class RuleSetDto
 
     /// <summary>Rises with every change of <see cref="Service"/>.</summary>
     [JsonPropertyName("serviceVersion")] public int? ServiceVersion { get; set; }
+
+    /// <summary>Between the service and its tray only: protection has ended. Never taken from the server's rules.</summary>
+    [JsonPropertyName("localProtectionEnded")] public bool LocalProtectionEnded { get; set; }
 }
 
 /// <summary>Wire shape of one blocklist category entry inside the pack (SPEC-ADDENDUM Feature #1).</summary>
