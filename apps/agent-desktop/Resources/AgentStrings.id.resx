@@ -67,7 +67,7 @@
     <value>Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.</value>
   </data>
   <data name="PinCannotCheck" xml:space="preserve">
-    <value>OSRA Kids tidak bisa memeriksa PIN saat ini. Orang tua dapat membuka kunci komputer ini dari ponselnya.</value>
+    <value>OSRA Kids tidak dapat memeriksa PIN saat ini. Orang tua dapat membuka kunci komputer ini dari ponsel mereka.</value>
   </data>
   <data name="PinWaitOne" xml:space="preserve">
     <value>Terlalu banyak percobaan. Coba lagi dalam 1 menit, atau tanya orang tuamu.</value>
