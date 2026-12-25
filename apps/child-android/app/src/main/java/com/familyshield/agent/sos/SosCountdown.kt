@@ -18,7 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The SOS countdown. It belongs to the app and not to the SOS screen, so it goes on when the child leaves the screen
- * or Android removes it. Only the child ([cancel]) or a parent's clear ends it early.
+ * or Android removes it. Only the child ends it early ([cancel]).
  *
  * The press is saved at once ([SosRetryWorker.hold]). If the app itself is ended during the countdown, the saved press
  * is sent: in doubt an SOS goes out. The countdown sends the same press with the same key, so it stays one alert.
@@ -73,6 +73,7 @@ internal object SosCountdown {
     private var ticker: Job? = null
 
     /** The press is being written; the five seconds begin right after it. */
+    @Volatile
     private var starting = false
 
     val isCounting: Boolean
@@ -118,7 +119,7 @@ internal object SosCountdown {
     }
 
     /**
-     * The child, or a parent's clear, ends the countdown. Nothing is sent, and the saved press is deleted.
+     * The child ends the countdown. Nothing is sent, and the saved press is deleted.
      *
      * With [untilItLeaves] (the "Cancel" buttons) that also works in the moment after the countdown, while the alert is
      * still on the phone. Closing the screen in that moment doesn't stop it. False when there was nothing to cancel.

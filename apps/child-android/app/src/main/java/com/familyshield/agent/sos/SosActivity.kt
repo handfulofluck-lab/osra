@@ -93,7 +93,7 @@ class SosActivity : ComponentActivity() {
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
         )
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            closeSos()
+            if (isForAnEarlierSos(intent)) finish() else closeSos()
             return
         }
         // Not when Android builds the screen anew, or our service brings it back.
@@ -156,6 +156,10 @@ class SosActivity : ComponentActivity() {
         press = SosCountdown.start(applicationContext, alertFor = { alertFor(it, fix = null) }, send = ::sendSos)
     }
 
+    /** A parent's clear can't mean an SOS that still counts down: its alert has not gone out. The countdown goes on. */
+    private fun isForAnEarlierSos(dismiss: Intent): Boolean =
+        dismiss.getBooleanExtra(EXTRA_BY_PARENT, false) && SosCountdown.isCounting
+
     private fun closeSos() {
         SosCountdown.cancel(this)
         opening.closed()
@@ -213,7 +217,7 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            closeSos()
+            if (!isForAnEarlierSos(intent)) closeSos()
             return
         }
         if (intent.getBooleanExtra(EXTRA_REOPEN, false)) return
@@ -384,6 +388,9 @@ class SosActivity : ComponentActivity() {
     companion object {
         /** Intent extra: dismiss the SOS screen (parent-side sos_clear command). */
         const val EXTRA_DISMISS: String = "dismiss"
+
+        /** With [EXTRA_DISMISS]: it comes from the parent, not from the child. */
+        const val EXTRA_BY_PARENT: String = "by_parent"
 
         /** Intent extra: bring the screen back as it is. It is no new press, so it starts no countdown. */
         const val EXTRA_REOPEN: String = "reopen"
