@@ -99,14 +99,16 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             return;
         }
 
-        var limit = EffectiveLimit(rules, now.DayOfWeek, _store.BonusMinutesOn(now));
+        // The service counts for the whole computer. This account's own store has no minutes in it.
+        var counted = _service.ScreenTime is { } time && time.Day == DateOnly.FromDateTime(now) ? time : null;
+        var limit = EffectiveLimit(rules, now.DayOfWeek, counted?.Bonus ?? _store.BonusMinutesOn(now));
         if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
             HideOwnPage();
             return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
         }
 
-        var used = _store.MinutesUsedToday();
+        var used = counted?.Used ?? _store.MinutesUsedToday();
         if (used >= limit)
         {
             _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);

@@ -162,6 +162,10 @@ try {
     Assert-OnlyTheService 'after the update'
     # A parent's lock, as the service keeps it, and the PIN from before the update.
     Stop-Service 'OSRA Service'
+    # This account still holds the end of protection from an earlier pairing. Without internet, only the service's first words take it away.
+    Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    & $probe "$env:LOCALAPPDATA\OSRA\agent.db" 'an-earlier-pairing' '' '' ended 1
+    if ($LASTEXITCODE -ne 0) { throw "The tray's old rules were not written ($LASTEXITCODE)" }
     '[{"sessionId":0,"locked":true}]' | Set-Content $locks -Encoding utf8
     Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
@@ -216,7 +220,17 @@ try {
     Send-Entry $page 'Unlock' @($digits)
     Assert-Ok 'after the minute the right PIN opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
-    Stop-Service 'OSRA Service'; Remove-Item $locks -Force; Start-Service 'OSRA Service'
+    Stop-Service 'OSRA Service'; Remove-Item $locks -Force
+    # The service has counted the minutes; the tray learns them from it. Mutant: let the tray ask its own store.
+    & $probe limit $database 'ci-tray'
+    if ($LASTEXITCODE -ne 0) { throw "The daily limit was not written ($LASTEXITCODE)" }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'when the time of the day is used up, the page comes by itself' (Wait-Until 120 { @(Get-TypingWindows).Count -ge 1 })
+    Stop-Service 'OSRA Service'
+    & $probe $database 'ci-tray' '' ''
+    if ($LASTEXITCODE -ne 0) { throw "The rules without a limit were not written ($LASTEXITCODE)" }
+    Start-Service 'OSRA Service'
+    Assert-Ok 'and it goes when there is no limit any more' (Wait-Until 120 { @(Get-TypingWindows).Count -eq 0 })
     Assert-OnlyTheService 'after all that'
     Start-SecondTray 'before the removal'
 

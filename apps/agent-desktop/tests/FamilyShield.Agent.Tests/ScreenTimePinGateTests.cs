@@ -31,10 +31,12 @@ public sealed class ScreenTimePinGateTests : IDisposable
         public int WorkstationLocks { get; set; }
     }
 
-    private ScreenTimeEnforcer Enforcer(bool pinSet, Observed observed)
+    private ScreenTimeEnforcer Enforcer(bool pinSet, Observed observed) => Enforcer(ServiceLinks.Told(pinSet), observed);
+
+    private ScreenTimeEnforcer Enforcer(ServiceLink link, Observed observed)
     {
         var enforcer = new ScreenTimeEnforcer(
-            NullLogger<ScreenTimeEnforcer>.Instance, _store, ServiceLinks.Told(pinSet));
+            NullLogger<ScreenTimeEnforcer>.Instance, _store, link);
         enforcer.ShowOverlay = (_, message) => observed.Shown.Add(message);
         enforcer.HideOverlay = () => observed.Hidden++;
         enforcer.HideOwnPage = () => observed.OwnHidden++;
@@ -151,6 +153,22 @@ public sealed class ScreenTimePinGateTests : IDisposable
 
         Assert.Equal(AgentStrings.OverlayScreenTimeMessage(), Assert.Single(observed.Shown));
         Assert.Null(enforcer.LastArmRefusal);
+    }
+
+    // Mutants: ask only this account's own store, which counts nothing; take yesterday's count; leave the extra time out.
+    [Theory]
+    [InlineData(0, 60, 0, true)]
+    [InlineData(0, 59, 0, false)]
+    [InlineData(0, 70, 15, false)]
+    [InlineData(-1, 90, 0, false)]
+    public void TheServicesCountDecidesAboutTheDailyLimit(int day, int used, int bonus, bool shown)
+    {
+        SyncRules(dailyLimitMinutes: 60);
+        var observed = new Observed();
+        var link = ServiceLinks.Told(true);
+        link.Handle(TrayMessages.ScreenTime(new ScreenTimeToday(DateOnly.FromDateTime(DaytimeNow).AddDays(day), used, bonus)));
+        Enforcer(link, observed).Evaluate(DaytimeNow);
+        Assert.Equal(shown ? 1 : 0, observed.Shown.Count);
     }
 
     // Mutant (#1577): removing the `>= 1440` no-limit bypass in ScreenTimeEnforcer.Evaluate arms the

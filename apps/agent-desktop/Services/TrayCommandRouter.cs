@@ -67,7 +67,7 @@ public sealed class TrayUserActions
         {
             case TrayMessageKind.rules:
                 var rules = message.Payload!.Value.Deserialize<RuleSetDto>();
-                if (rules is not null) _store.Sync(rules);
+                if (rules is not null) _store.TakeFromService(rules);
                 break;
             case TrayMessageKind.@lock:
                 if (HasParentPin("lock"))

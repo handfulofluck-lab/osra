@@ -146,9 +146,11 @@ public sealed class RuleSyncService : BackgroundService
         OnPaused(answer.Paused);
         if (answer.Value is not { } rules) return false;
         rules.LocalProtectionEnded = false;
+        rules.LocalNoRules = false;
+        rules.LocalPairing = null;
         if (!_store.Sync(rules)) return true;
         if (_tray is not null)
-            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(_store.RulesForTray())));
         return true;
     }
 
@@ -177,7 +179,7 @@ public sealed class RuleSyncService : BackgroundService
         if (_tray is not null)
         {
             _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules,
-                JsonSerializer.SerializeToElement(new RuleSetDto { LocalProtectionEnded = true })));
+                JsonSerializer.SerializeToElement(_store.RulesForTray())));
             _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
         }
     }

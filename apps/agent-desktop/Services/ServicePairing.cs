@@ -16,6 +16,7 @@ public sealed class ServicePairing
     private readonly SemaphoreSlim _onePairing = new(1, 1);
     private readonly object _file = new();
     private volatile TrayMessage? _pairedState;
+    private volatile string? _pairing;
 
     /// <summary>Starts the paired part of the service.</summary>
     public Func<int, CancellationToken, Task> Paired { get; }
@@ -34,6 +35,9 @@ public sealed class ServicePairing
         _claim = claim ?? ((code, pin, account, onWaiting, ct) => PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code,
             parentPin: pin, onWaiting: onWaiting, ct: ct, account: account));
     }
+
+    /// <summary>The pairing that <see cref="State"/> has last spoken of; null when the computer is not paired.</summary>
+    internal string? Pairing => _pairing;
 
     /// <summary>
     /// What a tray may know. While the file cannot be read, the last known pairing stays; null when there is none, and then
@@ -56,6 +60,7 @@ public sealed class ServicePairing
     {
         var state = TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));
         _pairedState = config is null ? null : state;
+        _pairing = config?.LocalEnrollmentId;
         return state;
     }
 

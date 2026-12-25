@@ -11,6 +11,7 @@ using Microsoft.Win32;
 // #624, only for run-windows-web-filter.ps1 on a disposable runner: writes a family's rules into the service's own
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
+// "limit" <agent.db> <enrollment id> writes a daily limit that is used up.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
 // tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
 // "api" stands in for OSRA's server on the runner and writes down the alerts that it gets. "vpn" is the other end of a VPN
@@ -29,6 +30,15 @@ if (args is ["rule", var time2])
     Console.WriteLine($"rule={firewall.IsActive()}");
     Thread.Sleep(TimeSpan.FromSeconds(int.Parse(time2)));
     firewall.Release();
+    return 0;
+}
+if (args is ["limit", var path, var pairing])
+{
+    // One minute a day, and five are used.
+    using var limited = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, path, Path.Combine(Path.GetTempPath(), "osra-probe-status.json"));
+    if (limited.CommittedEnrollmentId() != pairing) return 66;
+    limited.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 1 } });
+    limited.AddAppMinutes("made-up", 5);
     return 0;
 }
 if (args.Length is not (4 or 6)) return 64;

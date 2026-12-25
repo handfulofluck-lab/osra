@@ -33,7 +33,10 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    never with the date. After a restart the wait that was left goes on. A file that is no count, or one that has gone,
    starts a new count with a wait of an hour, and the parents get a message of its own. While the file cannot be opened or
    written, no PIN is checked. An unlock from the parents' phone never asks for the count.
-8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+8. **Each connection begins with the current times and the pairing they belong to.** A tray drops what its account has kept from
+   another pairing. The service counts the screen time and tells every tray. A tray never gets the family's sites or apps,
+   because each person can read their own account's folder. A service without rules says so, and the tray invents none.
+9. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
 

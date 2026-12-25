@@ -30,6 +30,7 @@ public enum TrayMessageKind
     pin_result,
     pair,
     pair_result,
+    screen_time,
 }
 
 public sealed record TrayMessage(TrayMessageKind Kind, JsonElement? Payload = null);
@@ -102,6 +103,7 @@ public static class TrayProtocol
             ? kind is TrayMessageKind.rules or TrayMessageKind.@lock or TrayMessageKind.unlock or TrayMessageKind.pause
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result or TrayMessageKind.pair_result
+                or TrayMessageKind.screen_time
             : kind is TrayMessageKind.hello or TrayMessageKind.foreground_sample or TrayMessageKind.sos
                 or TrayMessageKind.capabilities or TrayMessageKind.pin_check or TrayMessageKind.pair;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");

@@ -190,6 +190,104 @@ public sealed class ServicePairingTests : IDisposable
         }
     }
 
+    // The real pipe, without internet. Mutants: send no rules with the connection; send them without their pairing; keep what
+    // the account has from another pairing; send no minutes, or only with the connection.
+    [Fact]
+    public async Task ANewConnectionBringsTheRulesAndTheMinutesOfThisPairing()
+    {
+        using var gate = TrayPipeTestGate.Acquire();
+        using var process = Process.GetCurrentProcess();
+        using var service = Store("service");
+        using var account = Store("account");
+        var limit = TimeSpan.FromSeconds(20);
+        Config().Save(_dir);
+        account.CommitEnrollmentBoundary("an earlier pairing", hasFractionalCarry: false);
+        account.EndProtection();
+        service.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
+        service.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45 } });
+        service.AddAppMinutes("made-up", 44);
+        var link = new ServiceLink(pairingFileExists: true);
+        var actions = new TrayUserActions(link, account, NullLogger<TrayUserActions>.Instance);
+        using var client = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), actions,
+            NullLogger<TrayPipeClientWorker>.Instance, link: link);
+        using var server = Server(new DesktopRestrictionState(), Service(), service, process);
+        await server.StartAsync(CancellationToken.None);
+        await client.StartAsync(CancellationToken.None);
+
+        await Until(() => link.ScreenTime?.Used == 44);
+        Assert.False(account.ServicePaused);
+        Assert.Equal("enrollment-1", account.CommittedEnrollmentId());
+        Assert.Equal(45, account.Current!.DailyLimitMinutes);
+
+        service.AddAppMinutes("made-up", 1);
+        service.AddBonusMinutes(10);
+        await Until(() => link.ScreenTime is { Used: 45, Bonus: 10 });
+        await client.StopAsync(CancellationToken.None);
+        await server.StopAsync(CancellationToken.None);
+
+        LocalRuleStore Store(string name) => new(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(_dir, name + ".db"), Path.Combine(_dir, name + ".json"));
+
+        async Task Until(Func<bool> done)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!done())
+            {
+                Assert.True(watch.Elapsed < limit);
+                await Task.Delay(100);
+            }
+        }
+    }
+
+    // Mutants: take "no rules yet" for "no rules"; lose the rules or the end of protection with a restart of the service.
+    [Fact]
+    public void WhatTheServiceSaysAboutItsRulesOutlastsARestart()
+    {
+        var path = Path.Combine(_dir, "rules.db");
+        LocalRuleStore Open(string file) => new(NullLogger<LocalRuleStore>.Instance, file, Path.Combine(_dir, "status.json"));
+        using var account = Open(Path.Combine(_dir, "account.db"));
+        using (var service = Open(path))
+        {
+            service.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
+            Assert.True(service.RulesForTray().LocalNoRules);
+            account.TakeFromService(service.RulesForTray());
+            Assert.Null(account.Current);
+            service.Sync(new RuleSetDto
+            {
+                Service = "running",
+                ServiceVersion = 3,
+                ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45, WeekendLimitMinutes = 90, BedtimeStart = "21:05", BedtimeEnd = "07:00" },
+                WebFilter = new WebFilterRuleDto { BlockedDomains = ["site.example"] },
+            });
+        }
+        using (var service = Open(path))
+        {
+            account.TakeFromService(service.RulesForTray());
+            var taken = account.Current!;
+            Assert.Equal((45, 90, new TimeOnly(21, 5), new TimeOnly(7, 0)),
+                (taken.DailyLimitMinutes, taken.WeekendLimitMinutes, taken.BedtimeStart, taken.BedtimeEnd));
+            // Mutant: write the family's sites into a folder that the child can read.
+            Assert.Empty(taken.BlockedDomains);
+            service.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 4 });
+            account.TakeFromService(service.RulesForTray());
+            Assert.True(account.ServicePaused);
+            service.Sync(new RuleSetDto { Service = "running", ServiceVersion = 5, ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45 } });
+            account.TakeFromService(service.RulesForTray());
+            Assert.False(account.ServicePaused);
+            account.TakeFromService(new RuleSetDto { LocalNoRules = true, LocalPairing = "enrollment-1" });
+            Assert.Equal(45, account.Current!.DailyLimitMinutes);
+            service.EndProtection();
+        }
+        using (var service = Open(path))
+        {
+            account.TakeFromService(service.RulesForTray());
+            Assert.True(account.ProtectionEnded);
+            account.TakeFromService(new RuleSetDto { LocalNoRules = true, LocalPairing = "enrollment-2" });
+            Assert.False(account.ProtectionEnded);
+            Assert.Null(account.Current);
+        }
+    }
+
     // Mutants: start before the file is written; pass the tray's own cancellation on; forget which account asked.
     [Fact]
     public async Task PairingWritesTheFileAndThenStartsTheProtection()
@@ -400,7 +498,7 @@ public sealed class ServicePairingTests : IDisposable
             new FakeSessions(process.SessionId, WindowsIdentity.GetCurrent().User!.Value), new RealServerFactory(),
             NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
             new ApiClient(new HttpClient(new SuccessHandler()) { BaseAddress = new Uri(config.ApiBase!) }, config), config,
-            new TrayServerEvents { Pairing = pairing }, new FakeRegistry(process.Id), restrictions, new FakeFallback());
+            new TrayServerEvents { Pairing = pairing }, new FakeRegistry(process.Id), restrictions, new FakeFallback(), store: store);
     }
 
     private sealed class RealServerFactory : ITrayServerFactory
