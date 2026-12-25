@@ -277,6 +277,19 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Program
 Assert-Ok 'Start menu shortcut OSRA Kids is present' (Test-Path -Path $shortcut -PathType Leaf)
 Assert-Ok 'reset-proxy.bat is not installed by the package' (-not (Test-Path -Path (Join-Path $installDir 'reset-proxy.bat')))
 
+# #2210: the app itself starts with the .NET it brings, and shows the window where a family connects the computer.
+# Mutants: leave Windows Forms out of the package; end the app before it shows its window.
+$app = Start-Process -FilePath (Join-Path $installDir 'OSRA.exe') -PassThru
+$deadline = (Get-Date).AddSeconds(30)
+do {
+    Start-Sleep -Milliseconds 500
+    $app.Refresh()
+} while (-not $app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+$appState = if ($app.HasExited) { "ended with code $($app.ExitCode)" } else { "window '$($app.MainWindowTitle)'" }
+$appWindow = -not $app.HasExited -and $app.MainWindowHandle -ne [IntPtr]::Zero
+if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+Assert-Ok "the installed OSRA.exe starts and shows its window ($appState)" $appWindow
+
 # A standard account repair (msiexec /fa) must be refused, and the recovery step must not run on repair:
 # the stored FailureActions value and sc qfailure stay exactly as installed.
 $probeUser = 'OsraMsiProbe'
