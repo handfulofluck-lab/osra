@@ -4050,6 +4050,16 @@
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
   "playProtectAnimDone": "Updated",
+  "alertTitleUnlockedByParentPin": "Unlocked with the parent PIN",
+  "alertBodyUnlockedByParentPin": "{device} was unlocked with the parent PIN. If no parent did this, change the PIN.",
+  "@alertBodyUnlockedByParentPin": {
+    "description": "Alert body when somebody opened a locked child phone with the parent PIN, perhaps earlier and offline (#2024). Every parent reads it, also the one who did it.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleUnpairedByParentPin": "Phone disconnected",
   "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
   "@alertBodyUnpairedByParentPin": {

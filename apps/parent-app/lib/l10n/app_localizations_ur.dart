@@ -6021,6 +6021,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'والدین کے PIN سے کھولا گیا';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device والدین کے PIN سے کھولا گیا۔ اگر یہ والدین میں سے کسی نے نہیں کیا تو PIN تبدیل کریں۔';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
 
   @override

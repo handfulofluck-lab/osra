@@ -1659,6 +1659,8 @@
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
   "playProtectAnimDone": "Güncellendi",
+  "alertTitleUnlockedByParentPin": "Ebeveyn PIN'iyle açıldı",
+  "alertBodyUnlockedByParentPin": "{device}, ebeveyn PIN'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN'i değiştirin.",
   "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
   "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.",
   "socialAppSecondCopy": "{app} (ikinci kopya)",

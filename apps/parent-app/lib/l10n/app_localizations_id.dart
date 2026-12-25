@@ -6012,6 +6012,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get playProtectAnimDone => 'Diperbarui';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Dibuka dengan PIN orang tua';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device dibuka dengan PIN orang tua. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
 
   @override
