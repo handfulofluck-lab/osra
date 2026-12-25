@@ -9,7 +9,7 @@ final class PinUnlockTests: XCTestCase {
     private var bedtimeRefuses = false
     private var calendar = Calendar(identifier: .gregorian)
     private let platformParts = PinUnlock.parts
-    private let platformClearBedtime = PinUnlock.clearBedtime
+    private let platformClearWindow = PinUnlock.clearWindow
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private let every: Set<String> = ["osraLock", "osraPauseInternet", "bedtime.bedtime"]
 
@@ -22,12 +22,12 @@ final class PinUnlockTests: XCTestCase {
         defaults.set("21:30", forKey: "rules.bedtimeStart")
         defaults.set("06:45", forKey: "rules.bedtimeEnd")
         PinUnlock.parts = { [unowned self] in shielded.contains($0) ? parts : [] }
-        PinUnlock.clearBedtime = { [unowned self] in if !bedtimeRefuses { shielded.remove("bedtime.bedtime") } }
+        PinUnlock.clearWindow = { [unowned self] in if !bedtimeRefuses { shielded.remove($0) } }
     }
 
     override func tearDown() {
         PinUnlock.parts = platformParts
-        PinUnlock.clearBedtime = platformClearBedtime
+        PinUnlock.clearWindow = platformClearWindow
         AgentIdentityStore.clear()
         ParentPinStore.clear()
         PinReports.holdsUnlocks = false
@@ -60,7 +60,7 @@ final class PinUnlockTests: XCTestCase {
         shielded = ["osraPauseInternet"]
         let shield = FakeShield(outcomes: [.cleared])
         let done = await PinUnlock.unlock(shield: shield, now: at(5, 22), calendar: calendar)
-        XCTAssertTrue(done)
+        XCTAssertEqual(done, .open)
         XCTAssertEqual(shield.calls, ["unshield internet"])
         XCTAssertNotEqual(bedtimePolicy(at(5, 22, 5)), .none, "no bedtime was on, so none is skipped")
     }
@@ -69,7 +69,7 @@ final class PinUnlockTests: XCTestCase {
     func testTheBedtimeStaysAwayThisNightOnly() async {
         shielded = every
         let done = await PinUnlock.unlock(shield: FakeShield(outcomes: [.cleared, .cleared]), now: at(5, 23), calendar: calendar)
-        XCTAssertTrue(done)
+        XCTAssertEqual(done, .open)
         XCTAssertFalse(shielded.contains("bedtime.bedtime"))
         XCTAssertEqual(bedtimePolicy(at(5, 23, 1)), .none)
         XCTAssertEqual(bedtimePolicy(at(6, 6, 44)), .none)
@@ -91,11 +91,11 @@ final class PinUnlockTests: XCTestCase {
     func testAShieldThatStaysIsNotASuccess() async {
         shielded = ["osraLock"]
         let lock = await PinUnlock.unlock(shield: FakeShield(outcomes: [.failed("shield_still_applied")]), now: at(5, 12), calendar: calendar)
-        XCTAssertFalse(lock)
+        XCTAssertEqual(lock, .partlyOpen)
         shielded = ["bedtime.bedtime"]
         bedtimeRefuses = true
         let bedtime = await PinUnlock.unlock(shield: FakeShield(outcomes: []), now: at(5, 23), calendar: calendar)
-        XCTAssertFalse(bedtime)
+        XCTAssertEqual(bedtime, .partlyOpen)
     }
 
     /// Mutant: look only at the apps -> the second try finds nothing to clear, calls the phone open and takes the
@@ -110,7 +110,7 @@ final class PinUnlockTests: XCTestCase {
                 for _ in 1...2 {
                     let done = await PinUnlock.unlock(shield: FakeShield(outcomes: [.failed("shield_still_applied")]),
                                                       now: at(5, 23), calendar: calendar)
-                    XCTAssertFalse(done, "\(name) \(left)")
+                    XCTAssertEqual(done, .partlyOpen, "\(name) \(left)")
                     XCTAssertTrue(PinUnlock.isOffered, "\(name) \(left)")
                 }
             }
@@ -223,17 +223,17 @@ final class PinUnlockTests: XCTestCase {
     @MainActor
     func testAFailedUnlockSaysSoAndIsReportedOnceWhenThePhoneOpens() async throws {
         pair()
-        var results = [false, true]
+        var results: [PinUnlock.Result] = [.partlyOpen, .open]
         var told = 0
-        let attempt = PinUnlockAttempt(unlock: { results.removeFirst() }, tellServer: { told += 1 })
-        let first = await attempt.rightPin()
+        let attempt = PinUnlockAttempt(unlock: { _, _ in results.removeFirst() }, tellServer: { told += 1 })
+        let first = await attempt.open(for: .untilLocked)
         XCTAssertEqual(first, L10n.tr("sos_retry"))
         XCTAssertEqual(told, 0)
         // A push wakes the app meanwhile: the report waits, and so does every Lock.
         await drain(reportStatus: 204, shield: FakeShield(outcomes: []))
         XCTAssertFalse(paths.contains { $0.hasSuffix("/pin-unlock") })
         XCTAssertFalse(paths.contains { $0.hasSuffix("/c1/ack") })
-        let second = await attempt.rightPin()
+        let second = await attempt.open(for: .untilLocked)
         XCTAssertNil(second)
         attempt.end() // the page goes away
         XCTAssertEqual(told, 1)
@@ -249,8 +249,8 @@ final class PinUnlockTests: XCTestCase {
         pair()
         XCTAssertTrue(ParentPinStore.set("4729"))
         var told = 0
-        let attempt = PinUnlockAttempt(unlock: { false }, tellServer: { told += 1 })
-        _ = await attempt.rightPin()
+        let attempt = PinUnlockAttempt(unlock: { _, _ in .partlyOpen }, tellServer: { told += 1 })
+        _ = await attempt.open(for: .untilLocked)
         attempt.end()
         attempt.end() // Close, and then the page disappears
         XCTAssertEqual(told, 1)
@@ -266,7 +266,7 @@ final class PinUnlockTests: XCTestCase {
         for _ in 0..<3 { _ = ParentPinStore.check("1357", now: at(5, 12)) }
         shielded = every
         var told = 0
-        let attempt = PinUnlockAttempt(unlock: { XCTFail("no right PIN"); return true }, tellServer: { told += 1 })
+        let attempt = PinUnlockAttempt(unlock: { _, _ in XCTFail("no right PIN"); return .open }, tellServer: { told += 1 })
         attempt.end()
         XCTAssertEqual(told, 0)
         XCTAssertTrue(PinReports.load().isEmpty)

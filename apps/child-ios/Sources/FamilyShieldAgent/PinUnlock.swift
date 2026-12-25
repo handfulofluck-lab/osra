@@ -13,8 +13,8 @@ struct ShieldParts: OptionSet {
 }
 
 /// #2024: a parent standing next to a locked iPhone opens it with the parent PIN, also without internet. It ends the
-/// parent's Lock, Pause and paused internet, and the bedtime of this night. Limits, blocked apps, routines and the web
-/// filter stay. Apple's own block screen can't take a PIN, so the button is in OSRA Kids, which no shield covers.
+/// parent's Lock, Pause and paused internet, the bedtime of this night, and the school hours and routines that hold the
+/// whole phone at this moment. Limits, blocked apps and the web filter stay. Apple's own block screen can't take a PIN, so the button is in OSRA Kids, which no shield covers.
 public enum PinUnlock {
     /// `ScreenTimeController.scheduleBedtime` names the activity, and the monitor extension its store, like this.
     static let bedtimeStore = "bedtime.bedtime"
@@ -34,32 +34,56 @@ public enum PinUnlock {
     /// Any part counts: after a clear that took only the apps, the next try must not call the phone open.
     static func isShielded(_ name: String) -> Bool { !parts(name).isEmpty }
 
-    static var clearBedtime: () -> Void = {
+    /// Ends a bedtime or a routine.
+    static var clearWindow: (String) -> Void = { name in
         #if os(iOS)
-        ManagedSettingsStore(named: ManagedSettingsStore.Name(bedtimeStore)).clearAllSettings()
+        ManagedSettingsStore(named: ManagedSettingsStore.Name(name)).clearAllSettings()
         #endif
+    }
+
+    /// The routines, school hours among them, that hold the whole phone. One that blocks single apps doesn't count.
+    static var shieldedRoutines: [String] {
+        RoutinePlan.activityNames(for: RuleStore.routineSchedules()).filter(isShielded)
     }
 
     /// Nothing to end or no PIN set: no button.
     public static var isOffered: Bool {
         ParentPinStore.isConfigured
-            && (ShieldSet.allCases.map(\.rawValue) + [bedtimeStore]).contains(where: isShielded)
+            && ((ShieldSet.allCases.map(\.rawValue) + [bedtimeStore]).contains(where: isShielded) || !shieldedRoutines.isEmpty)
     }
 
-    /// Called after the right PIN, through `PinUnlockAttempt`. False when a store kept its shield.
-    static func unlock(shield: DeviceShielding = LiveDeviceShield(), now: Date = Date(),
-                       calendar: Calendar = .current) async -> Bool {
+    enum Result { case open, partlyOpen, refused }
+
+    /// Called after the right PIN and the parent's choice, through `PinUnlockAttempt`. `partlyOpen` when a store kept
+    /// its shield, `refused` when nothing changed because the return could not be stored or scheduled (#2248).
+    static func unlock(for minutes: Int? = nil, id: UUID = UUID(), shield: DeviceShielding = LiveDeviceShield(),
+                       now: Date = Date(), clock: SosClock? = .now(), calendar: Calendar = .current) async -> Result {
+        let bedtimeAwaited = PinReturn.awaits(bedtimeStore)
+        let routinesAwaited = PinReturn.awaits(PinReturn.routines)
+        if let minutes {
+            guard PinReturn.prepare(id: id, minutes: minutes, now: now, clock: clock, calendar: calendar) else {
+                return .refused
+            }
+        }
         var cleared = true
         for set in ShieldSet.allCases where isShielded(set.rawValue) {
             if await shield.unshield(set) != .cleared { cleared = false }
         }
-        if isShielded(bedtimeStore) {
+        if bedtimeAwaited || isShielded(bedtimeStore) {
             // Remembered first: a rule sync registers the bedtime again, and iOS then starts its interval at once.
-            RuleStore.skipBedtime(from: now, calendar: calendar)
-            clearBedtime()
+            RuleStore.skipBedtime(from: now, minutes: minutes, calendar: calendar)
+            clearWindow(bedtimeStore)
             if isShielded(bedtimeStore) { cleared = false }
         }
-        return cleared
+        let routines = shieldedRoutines
+        if routinesAwaited || !routines.isEmpty {
+            RoutineSkip.begin(from: now, minutes: minutes)
+            routines.forEach(clearWindow)
+            if !shieldedRoutines.isEmpty { cleared = false }
+        }
+        // Not before: the end of a Lock that came back is scheduled there, and it is the way out of one that stays.
+        if cleared, minutes == nil { PinReturn.clear() }
+        return cleared ? .open : .partlyOpen
     }
 }
 
@@ -67,26 +91,38 @@ public enum PinUnlock {
 /// is closed, so the Parent app doesn't show an open phone that is still locked.
 @MainActor
 final class PinUnlockAttempt: ObservableObject {
-    private let unlock: () async -> Bool
+    private let id = UUID()
+    private let unlock: (Int?, UUID) async -> PinUnlock.Result
     private let tellServer: () -> Void
-    private var reported = false
+    private var changed = false
 
-    init(unlock: @escaping () async -> Bool = { await PinUnlock.unlock() },
+    init(unlock: @escaping (Int?, UUID) async -> PinUnlock.Result = { await PinUnlock.unlock(for: $0, id: $1) },
          tellServer: @escaping () -> Void = { Task { _ = await CommandDrainer.drainNow() } }) {
         self.unlock = unlock
         self.tellServer = tellServer
     }
 
-    /// Returns the line to show, or nil when the phone is open.
-    func rightPin() async -> String? {
+    /// After the right PIN, with the time the parent tapped. Returns the line to show, or nil when the phone is open.
+    func open(for length: OpenLength) async -> String? {
         PinReports.holdsUnlocks = true
-        if !reported {
-            reported = true
-            PinReports.add() // before the unlock: an app that is closed now must still tell the parents
+        // Before the unlock: an app that is closed now must still tell the parents.
+        PinReports.addUnlock(id: id, openMinutes: length.minutes)
+        switch await unlock(length.minutes, id) {
+        case .open:
+            end()
+            return nil
+        case .partlyOpen:
+            changed = true
+            return L10n.tr("sos_retry")
+        case .refused:
+            // Nothing changed now: the report says what an earlier try did, if there was one.
+            if changed {
+                PinReports.addUnlock(id: id, openMinutes: PinReturn.load()?.minutes)
+            } else {
+                PinReports.remove(id: id)
+            }
+            return L10n.tr("sos_retry")
         }
-        guard await unlock() else { return L10n.tr("sos_retry") }
-        end()
-        return nil
     }
 
     /// The phone is open, the page is closed, or the app leaves the screen.
@@ -104,7 +140,7 @@ struct PinUnlockSection: View {
 
     var body: some View {
         Section {
-            Button(L10n.tr("pin_parent"), action: open)
+            Button(L10n.tr("pin_unlock"), action: open)
                 .accessibilityIdentifier(A11yID.pinUnlock)
         }
     }
@@ -121,6 +157,7 @@ struct PinUnlockHost: ViewModifier {
             // A Lock can start or end while this screen is open.
             .task {
                 while !Task.isCancelled {
+                    PinReturn.check()
                     offered = PinUnlock.isOffered
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                 }
@@ -134,26 +171,89 @@ struct PinUnlockHost: ViewModifier {
     }
 }
 
+/// #2248: the page after the right PIN. Nothing is chosen beforehand, and the open end is the last choice (Ahmed).
+struct OpenLengthView: View {
+    let choices: [OpenLength]
+    let message: String?
+    let choose: (OpenLength) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.tr("pin_open_title"))
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(A11yID.pinOpenTitle)
+                if choices.contains(where: { $0.minutes != nil }) {
+                    Text(L10n.tr("pin_open_note"))
+                        .padding(.bottom, 12)
+                }
+                if let message {
+                    Text(message).foregroundStyle(.red).accessibilityIdentifier(A11yID.pinGateMessage)
+                }
+                ForEach(choices) { length in
+                    Button { choose(length) } label: { label(length) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(A11yID.pinOpen(length))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(18)
+        }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    }
+
+    private func label(_ length: OpenLength) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18)
+        let filled = length != .untilLocked
+        return Text(Self.title(length))
+            .font(.title3.weight(.semibold))
+            .multilineTextAlignment(.center)
+            // White on the dark teal, black on the light teal of the dark mode.
+            .foregroundStyle(filled ? Color(uiColor: .systemBackground) : BrandColors.primary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(filled ? BrandColors.primary : Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay(shape.strokeBorder(BrandColors.primary, lineWidth: 2))
+            .contentShape(shape)
+    }
+
+    static func title(_ length: OpenLength) -> String {
+        switch length {
+        case .quarterHour: return L10n.tr("pin_open_15_minutes")
+        case .hour: return L10n.tr("pin_open_1_hour")
+        case .untilLocked: return L10n.tr("pin_open_until_locked")
+        }
+    }
+}
+
 /// The PIN screen over the home screen. "Close" gives the child SOS back; a swipe alone is easy to miss.
 struct PinUnlockPage: View {
     @State private var pin = ""
     @State private var message: String?
+    /// Empty until the right PIN.
+    @State private var choices: [OpenLength]
+    @State private var opening = false
     @StateObject private var attempt = PinUnlockAttempt()
     private let close: () -> Void
 
-    init(message: String? = nil, close: @escaping () -> Void) {
+    init(message: String? = nil, choices: [OpenLength] = [], close: @escaping () -> Void) {
         _message = State(initialValue: message)
+        _choices = State(initialValue: choices)
         self.close = close
     }
 
     var body: some View {
         NavigationStack {
-            PinGateView(title: L10n.tr("pin_parent"), pin: $pin, message: $message, onUnlock: {
-                Task {
-                    message = await attempt.rightPin()
-                    if message == nil { close() }
+            Group {
+                if choices.isEmpty {
+                    PinGateView(title: L10n.tr("pin_parent"), pin: $pin, message: $message,
+                                onUnlock: { choices = PinReturn.choices() }, showsButtons: true)
+                } else {
+                    OpenLengthView(choices: choices, message: message, choose: open)
                 }
-            }, showsButtons: true)
+            }
                 // A large title is cut in Arabic at the largest text size.
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -167,6 +267,19 @@ struct PinUnlockPage: View {
         .onDisappear { attempt.end() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             attempt.end()
+            // A choice left on the screen would let the child choose.
+            choices = []
+            message = nil
+        }
+    }
+
+    private func open(_ length: OpenLength) {
+        guard !opening else { return } // a second tap while the first one works
+        opening = true
+        Task {
+            message = await attempt.open(for: length)
+            opening = false
+            if message == nil { close() }
         }
     }
 }

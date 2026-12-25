@@ -60,6 +60,7 @@
 "repair_title" = "Gandingkan semula";
 "pin_set_title" = "Tetapkan PIN ibu bapa";
 "pin_parent" = "PIN ibu bapa";
+"pin_unlock" = "Buka kunci dengan PIN ibu bapa";
 "pin_new_field" = "PIN baharu (4-8 digit)";
 "pin_repeat_field" = "Ulang PIN";
 "pin_save" = "Simpan PIN";
@@ -69,6 +70,12 @@
 "pin_save_failed" = "PIN tidak dapat disimpan. Cuba lagi.";
 "pin_continue" = "Teruskan";
 "pin_parents_only" = "Untuk ibu bapa sahaja.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "Berapa lama telefon ini perlu kekal terbuka?";
+"pin_open_note" = "Apabila masa tamat, telefon ini berkunci semula secara automatik.";
+"pin_open_15_minutes" = "15 minit";
+"pin_open_1_hour" = "1 jam";
+"pin_open_until_locked" = "Sehingga ibu bapa menguncinya semula";
 "pin_too_short" = "PIN mesti sekurang-kurangnya 4 digit.";
 "pin_too_long" = "PIN tidak boleh melebihi 8 digit.";
 "pin_not_digits" = "PIN mesti mengandungi angka sahaja.";

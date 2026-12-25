@@ -86,7 +86,7 @@ final class A11yIDTests: XCTestCase {
                      "statusPaired", "statusChildName", "statusServer", "statusLastSynced", "statusSyncNow",
                      "statusSyncFailed", "statusScreenTime", "statusScreenTimeButton", "statusLocation",
                      "statusLocationButton", "statusGroups", "statusRepair", "statusTechnicalDetails",
-                     "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "pinUnlock", "pinClose", "ringView",
+                     "pinSetReason", "pinNew", "pinRepeat", "pinSetError", "pinSave", "pinGate", "pinGateMessage", "pinContinue", "pinUnlock", "pinClose", "pinOpenTitle", "ringView",
                      "sosOpen", "sosHomeStatus", "sosTitle", "sosStart", "sosCancel", "sosRetry", "sosClose",
                      "groupsNewName", "groupsNewChoose", "groupsNewChosen", "groupsNewAdd", "groupsError"]
         XCTAssertEqual(names.count, A11yID.all.count, "every identifier in A11yID.all is listed here")

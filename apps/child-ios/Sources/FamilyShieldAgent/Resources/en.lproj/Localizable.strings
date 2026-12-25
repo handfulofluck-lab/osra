@@ -60,6 +60,7 @@
 "repair_title" = "Re-pair";
 "pin_set_title" = "Set a parent PIN";
 "pin_parent" = "Parent PIN";
+"pin_unlock" = "Unlock with parent PIN";
 "pin_new_field" = "New PIN (4-8 digits)";
 "pin_repeat_field" = "Repeat the PIN";
 "pin_save" = "Save PIN";
@@ -69,6 +70,12 @@
 "pin_save_failed" = "The PIN could not be saved. Try again.";
 "pin_continue" = "Continue";
 "pin_parents_only" = "Parents only.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "How long should this phone stay open?";
+"pin_open_note" = "When the time is up, it locks again by itself.";
+"pin_open_15_minutes" = "15 minutes";
+"pin_open_1_hour" = "1 hour";
+"pin_open_until_locked" = "Until a parent locks it again";
 "pin_too_short" = "PIN must be at least 4 digits.";
 "pin_too_long" = "PIN must be at most 8 digits.";
 "pin_not_digits" = "PIN must be digits only.";

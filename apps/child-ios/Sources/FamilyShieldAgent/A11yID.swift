@@ -44,6 +44,9 @@ public enum A11yID {
     /// #760: the keyboard's twin of `pin.continue`. It must be a different identifier: two elements answering
     /// to `pin.continue` make every `app.buttons["pin.continue"]` tap ambiguous (escape suite, 24 Nov).
     public static let pinContinueKeyboard = "pin.continue.keyboard"
+    // How long the PIN opens the phone (#2248)
+    public static let pinOpenTitle = "pin.open.title"
+    static func pinOpen(_ length: OpenLength) -> String { "pin.open.\(length.rawValue)" }
     public static let ringView = "ring.view"
 
     // SOS (#2030)
@@ -75,7 +78,7 @@ public enum A11yID {
         statusPaired, statusChildName, statusServer, statusLastSynced, statusSyncNow, statusSyncFailed,
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusGroups, statusRepair,
         statusTechnicalDetails,
-        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, pinClose,
+        pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, pinUnlock, pinClose, pinOpenTitle,
         ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
