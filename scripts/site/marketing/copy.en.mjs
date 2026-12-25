@@ -48,7 +48,7 @@ export default {
     items: [
       { icon: "clock", title: "Screen time", text: "Daily and weekend limits, bedtime and school hours, and routines that allow or block apps at set times." },
       { icon: "apps", title: "App limits", text: "Block an app or give it its own daily limit. Your child can ask for access from the block screen." },
-      { icon: "globe", title: "Web filter", text: "Block site categories and single sites, with SafeSearch and YouTube Restricted Mode. It runs on your child's phone." },
+      { icon: "globe", title: "Web filter", text: "Block site categories and single sites, with SafeSearch and YouTube Restricted Mode. It runs on your child's phone. On an iPhone, single sites can be blocked; categories and SafeSearch aren't available there yet." },
       { icon: "bolt", title: "Act right now", text: "Pause the internet or the phone, lock it, make it ring, or give bonus time, and see when the phone confirms it." },
       { icon: "pin", title: "Location and places", text: "See your child's phone on a map, ask for a fresh location, and get an alert when they arrive at or leave a place you saved." },
       { icon: "chat", title: "Chat safety alerts", text: "In the chat apps you choose, OSRA checks the text on screen for signs of self-harm, bullying or grooming, and alerts you.", note: "Checks use English phrases today. Arabic detection is in development." },
