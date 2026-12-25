@@ -209,6 +209,30 @@ struct AlertReporter {
 import DeviceActivity
 import ManagedSettings
 
+/// Puts a policy into the store of one bedtime or routine activity, replacing what that store held. Other stores keep
+/// their shields, and shields of several stores add up.
+enum RoutineShield {
+    static func apply(_ policy: ShieldPolicy, to activity: String) {
+        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity))
+        switch policy {
+        case .allExcept(let allowed):
+            // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
+            let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
+            store.shield.applicationCategories = .all(except: exceptions)
+            // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
+            if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
+            store.shield.applications = nil
+        case .only(let blocked):
+            let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: blocked)
+            store.shield.applications = tokens.isEmpty ? nil : tokens
+            store.shield.applicationCategories = nil
+            store.shield.webDomainCategories = nil
+        case .none:
+            store.clearAllSettings()
+        }
+    }
+}
+
 /// Device-activity monitor for FamilyShield (spec §6.4): applies the bedtime shield
 /// when a bedtime interval starts in a routine-specific named store, and clears only that
 /// routine store when it ends without unshielding parent rules (IOS-05).
@@ -235,28 +259,9 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
             DailyScreenTimeMonitor.intervalChanged()
             return
         }
-        Self.applyShield(of: activity.rawValue)
-    }
-
-    /// Shields what a bedtime or routine shields now. `PinReturn` brings a bedtime back with it (#2248).
-    static func applyShield(of activity: String) {
-        let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity))
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
         let weekday = Calendar.current.component(.weekday, from: Date())
-        let policy = ShieldPolicy.current(activity: activity, weekday: weekday)
-        switch policy {
-        case .allExcept(let allowed):
-            // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
-            let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
-            store.shield.applicationCategories = .all(except: exceptions)
-            // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
-            if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
-        case .only(let blocked):
-            let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: blocked)
-            store.shield.applications = tokens.isEmpty ? nil : tokens
-        case .none:
-            break
-        }
+        RoutineShield.apply(ShieldPolicy.current(activity: activity.rawValue, weekday: weekday), to: activity.rawValue)
     }
 
     /// Clears only the routine-specific named store when bedtime interval ends (IOS-05).

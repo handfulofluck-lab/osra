@@ -90,7 +90,8 @@ enum PinReturn {
         }
         var startBedtime: () -> Bool = {
             #if os(iOS)
-            FamilyShieldDeviceActivityMonitor.applyShield(of: PinUnlock.bedtimeStore)
+            // A bedtime has no weekdays.
+            RoutineShield.apply(ShieldPolicy.current(activity: PinUnlock.bedtimeStore, weekday: 1), to: PinUnlock.bedtimeStore)
             #endif
             return PinUnlock.isShielded(PinUnlock.bedtimeStore)
         }

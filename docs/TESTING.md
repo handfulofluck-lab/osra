@@ -1774,6 +1774,21 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    already active still apply after release. The Swift tests cover explicit exemptions. Verify Apple's automatic
    exemption for Kids on the handset.
 
+9. **The phone locks itself again (#2248), after the parent opened it for a time.** Every run needs the maintainer's yes for that run.
+   None of these rows has run on an iPhone yet. Write down when the phone was opened and when it locked, by a second
+   clock, and never the PIN.
+   - **RL1:** Lock, right PIN, 15 minutes, force-quit OSRA Kids, screen off. The phone locks without a tap.
+   - **RL2:** RL1 in flight mode from before the PIN. Back online, the Parent app shows the opening and the new lock.
+   - **RL3:** RL1 with a restart after five minutes. Note if the phone locks before OSRA Kids is opened, and that it
+     locks when it is opened.
+   - **RL4:** a parent sends Unlock after five minutes: the phone is still open after 20. The same with a new Lock: it
+     locks at once, and a later Unlock holds.
+   - **RL5:** a call and an SOS run at the moment the time ends: neither is cut off.
+   - **RL6:** right PIN, then force-quit OSRA Kids before a choice: the phone is still locked.
+   - **RL7:** 15 minutes, then the date set back by a day: opening OSRA Kids locks the phone.
+   - **RL8:** during bedtime, 15 minutes: bedtime is back after it and ends at its usual time.
+   - **RL9:** a Lock that came back still ends 24 hours after it began.
+
 ### iPhone ring (#750): KR01 and the §1 escape rows
 
 The Mac test bed owns these physical rows on the signed test iPhone; the author does not claim them from a simulator.
