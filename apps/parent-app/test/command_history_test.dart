@@ -184,7 +184,7 @@ void main() {
           tester, const CommandHistoryScreen(childId: 'child-1'), api);
 
       expect(
-        find.textContaining("The lock can't hold on your child's phone"),
+        find.textContaining("The lock can't hold on your child's device"),
         findsOneWidget,
       );
       expect(find.text("Couldn't run on device"), findsWidgets);

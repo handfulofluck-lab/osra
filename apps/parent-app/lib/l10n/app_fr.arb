@@ -366,7 +366,7 @@
       }
     }
   },
-  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur l’appareil ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA Kids et de l’accorder.",
   "@commandRefusedBackgroundLocation": {
     "placeholders": {
       "command": {
@@ -377,7 +377,7 @@
       }
     }
   },
-  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
+  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : l’appareil n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA Kids et d’accorder l’accès à la localisation.",
   "@commandRefusedLocationPermission": {
     "placeholders": {
       "command": {
@@ -388,13 +388,13 @@
       }
     }
   },
-  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur l’appareil de votre enfant. Activez le service d’accessibilité d’OSRA Kids sur cet appareil.",
   "commandRefusedLockScreenIos": "Ouvrez OSRA Kids sur l’iPhone de votre enfant et autorisez l’accès à « Temps d’écran ».",
   "commandRefusedLockScreenUnknownDevice": "Ouvrez OSRA Kids sur l’appareil de votre enfant et terminez les étapes d’autorisation.",
-  "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
-  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
-  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur le téléphone de votre enfant pour utiliser cette commande.",
-  "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
+  "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur l’appareil de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
+  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur l’appareil de votre enfant. Ouvrez OSRA Kids sur cet appareil et réessayez.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA Kids sur l’appareil de votre enfant pour utiliser cette commande.",
+  "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : cet appareil ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
   "@commandRefusedNotSupported": {
     "placeholders": {
       "command": {
@@ -405,7 +405,7 @@
       }
     }
   },
-  "commandRefusedInvalidPayload": "Le téléphone a rejeté les paramètres de cette commande.",
+  "commandRefusedInvalidPayload": "L’appareil a rejeté les paramètres de cette commande.",
   "rulesBehindHint": "Le téléphone n’a pas encore pris en compte cette modification.",
   "rulesWaitingFirstApply": "En attente de l’application des règles par le téléphone.",
   "rulesLoadFailed": "Impossible de charger les règles. Vérifiez votre connexion et réessayez.",
@@ -3349,7 +3349,7 @@
   "alertBodyLocationRestored": "La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.",
   "alertTitleAccessibilityRestored": "Accessibilité réactivée",
   "alertBodyAccessibilityRestored": "L’accessibilité est de nouveau activée sur cet appareil. La protection a repris.",
-  "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres du téléphone et réessayez.",
+  "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres de l’appareil et réessayez.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {
       "command": {

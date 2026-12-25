@@ -719,17 +719,17 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command کو $device پر نہیں بھیجا گیا: فون میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔';
+    return '$command کو $device پر نہیں بھیجا گیا: آلے میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر یہ اجازت دے۔';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command کو $device پر نہیں بھیجا گیا: فون میں مقام کی اجازت نہیں ہے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر مقام کی اجازت دے۔';
+    return '$command کو $device پر نہیں بھیجا گیا: آلے میں مقام کی اجازت نہیں ہے۔ اپنے بچے سے کہیں کہ OSRA Kids کھول کر مقام کی اجازت دے۔';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔';
+      'آپ کے بچے کے آلے پر لاک برقرار نہیں رہ سکتا: وہاں OSRA Kids کی رسائی کی سہولت آن کریں۔';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -741,24 +741,24 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔';
+      'آپ کے بچے کے آلے پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'آپ کے بچے کے فون پر انٹرنیٹ روکنے کا عمل شروع نہیں ہو سکا۔ وہاں OSRA Kids کھولیں اور دوبارہ کوشش کریں۔';
+      'آپ کے بچے کے آلے پر انٹرنیٹ روکنے کا عمل شروع نہیں ہو سکا۔ وہاں OSRA Kids کھولیں اور دوبارہ کوشش کریں۔';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'اس کمانڈ کے لیے آپ کے بچے کے فون پر OSRA Kids کا نیا ورژن درکار ہے۔';
+      'اس کمانڈ کے لیے آپ کے بچے کے آلے پر OSRA Kids کا نیا ورژن درکار ہے۔';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command، $device پر دستیاب نہیں ہے: یہ فون یا ایپ ورژن اسے نہیں چلا سکتا، اس لیے کچھ نہیں بھیجا گیا۔';
+    return '$command، $device پر دستیاب نہیں ہے: یہ آلہ یا ایپ ورژن اسے نہیں چلا سکتا، اس لیے کچھ نہیں بھیجا گیا۔';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'فون نے اس کمانڈ کی ترتیبات مسترد کر دیں۔';
+      'آلے نے اس کمانڈ کی ترتیبات مسترد کر دیں۔';
 
   @override
   String get rulesBehindHint => 'فون نے ابھی یہ تبدیلی وصول نہیں کی۔';
@@ -5509,7 +5509,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command نہیں چل سکا کیونکہ $device پر مقام بند ہے۔ فون کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔';
+    return '$command نہیں چل سکا کیونکہ $device پر مقام بند ہے۔ آلے کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔';
   }
 
   @override

@@ -719,17 +719,17 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedBackgroundLocation(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
+    return '$command tidak terkirim ke $device: perangkat belum memberikan izin lokasi “Izinkan sepanjang waktu”, sehingga fitur Temukan dan peringatan geofence tidak dapat menjangkaunya. Minta anak Anda membuka OSRA Kids dan memberikan izin tersebut.';
   }
 
   @override
   String commandRefusedLocationPermission(String command, String device) {
-    return '$command tidak terkirim ke $device: ponsel tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
+    return '$command tidak terkirim ke $device: perangkat tidak memiliki izin lokasi. Minta anak Anda membuka OSRA Kids dan memberikan izin lokasi.';
   }
 
   @override
   String get commandRefusedLockScreen =>
-      'Kunci tidak dapat bertahan di ponsel anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
+      'Kunci tidak dapat bertahan di perangkat anak Anda: aktifkan layanan aksesibilitas OSRA Kids di perangkat tersebut.';
 
   @override
   String get commandRefusedLockScreenIos =>
@@ -741,24 +741,24 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get commandRefusedWebFilter =>
-      'Filter web belum diatur di ponsel anak Anda, sehingga internet tidak dijeda.';
+      'Filter web belum diatur di perangkat anak Anda, sehingga internet tidak dijeda.';
 
   @override
   String get commandRefusedWebFilterStart =>
-      'Jeda internet tidak dapat dimulai di ponsel anak Anda. Buka OSRA Kids di sana dan coba lagi.';
+      'Jeda internet tidak dapat dimulai di perangkat anak Anda. Buka OSRA Kids di sana dan coba lagi.';
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di ponsel anak Anda.';
+      'Perintah ini memerlukan versi OSRA Kids yang lebih baru di perangkat anak Anda.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
-    return '$command tidak tersedia di $device: versi ponsel atau aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
+    return '$command tidak tersedia di $device: perangkat atau versi aplikasi ini tidak mendukungnya, sehingga tidak ada yang dikirim.';
   }
 
   @override
   String get commandRefusedInvalidPayload =>
-      'Ponsel menolak pengaturan perintah ini.';
+      'Perangkat menolak pengaturan perintah ini.';
 
   @override
   String get rulesBehindHint => 'Ponsel belum menerima perubahan ini.';
@@ -5495,7 +5495,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
-    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.';
+    return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan perangkat lalu coba lagi.';
   }
 
   @override
