@@ -495,6 +495,9 @@ class DeviceSetup {
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
   final bool updateStale;
+
+  /// #2287: a computer whose Windows is too old for the waiting update of OSRA Kids.
+  final bool windowsTooOld;
   final PendingUpdate? pendingUpdate;
 
   /// When OSRA Kids' own notifications went off; null while they are on or when the phone did not say.
@@ -509,6 +512,7 @@ class DeviceSetup {
     this.profiles,
     this.groups,
     this.updateStale = false,
+    this.windowsTooOld = false,
     this.pendingUpdate,
     this.notificationsOffSince,
   });
@@ -519,6 +523,7 @@ class DeviceSetup {
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        windowsTooOld: json['updateStatus'] == 'windows_too_old',
         pendingUpdate: json['pendingUpdate'] is Map
             ? PendingUpdate.tryFromJson(
                 Map<String, dynamic>.from(json['pendingUpdate'] as Map))
