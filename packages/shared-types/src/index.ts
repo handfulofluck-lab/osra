@@ -76,6 +76,7 @@ export const ALERT_BODY_KEYS = [
   // The owner put the zone right, and protection started again without a new pairing.
   "alertBodyProtectionOnAgain",
   "alertBodyUnpairedByParentPin",
+  "alertBodyParentPinSet",
   "alertBodyUnlockedByParentPin",
   "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",

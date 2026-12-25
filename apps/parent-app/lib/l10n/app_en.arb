@@ -4053,6 +4053,16 @@
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
   "playProtectAnimDone": "Updated",
+  "alertTitleParentPinSet": "A parent PIN was set",
+  "alertBodyParentPinSet": "A parent PIN was set in OSRA Kids on {childName}'s phone. If no parent did this, change the PIN.",
+  "@alertBodyParentPinSet": {
+    "description": "Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleUnpairedByParentPin": "Phone disconnected",
   "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
   "@alertBodyUnpairedByParentPin": {

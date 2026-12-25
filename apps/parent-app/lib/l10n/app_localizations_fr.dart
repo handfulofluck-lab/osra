@@ -6066,6 +6066,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playProtectAnimDone => 'Mis à jour';
 
   @override
+  String get alertTitleParentPinSet => 'Un code parental a été défini';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'Un code parental a été défini dans OSRA Kids sur le téléphone de $childName. Si aucun parent ne l’a fait, changez le code.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
 
   @override

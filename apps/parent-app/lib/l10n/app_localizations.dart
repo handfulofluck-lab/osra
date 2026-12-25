@@ -9494,6 +9494,18 @@ abstract class AppLocalizations {
   /// **'Updated'**
   String get playProtectAnimDone;
 
+  /// No description provided for @alertTitleParentPinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set'**
+  String get alertTitleParentPinSet;
+
+  /// Alert body when the first parent PIN was set on a child phone that was connected before. Every parent reads it, also the one who did it.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent PIN was set in OSRA Kids on {childName}\'s phone. If no parent did this, change the PIN.'**
+  String alertBodyParentPinSet(String childName);
+
   /// No description provided for @alertTitleUnpairedByParentPin.
   ///
   /// In en, this message translates to:

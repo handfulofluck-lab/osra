@@ -6012,6 +6012,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get playProtectAnimDone => 'Diperbarui';
 
   @override
+  String get alertTitleParentPinSet => 'PIN orang tua telah dibuat';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return 'PIN orang tua telah dibuat di OSRA Kids pada ponsel $childName. Jika bukan orang tua yang melakukannya, ganti PIN-nya.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
 
   @override

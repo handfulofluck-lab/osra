@@ -2153,6 +2153,8 @@
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
   "playProtectAnimDone": "تم التحديث",
+  "alertTitleParentPinSet": "تم تعيين رمز PIN للوالدين",
+  "alertBodyParentPinSet": "تم تعيين رمز PIN للوالدين في OSRA Kids على هاتف {childName}. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.",
   "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
   "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
   "socialAppSecondCopy": "{app} (النسخة الثانية)",

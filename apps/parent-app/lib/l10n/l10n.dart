@@ -222,6 +222,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            'parent_pin_set' => alertTitleParentPinSet,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,

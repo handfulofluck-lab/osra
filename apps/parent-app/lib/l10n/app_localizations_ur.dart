@@ -6021,6 +6021,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
 
   @override
+  String get alertTitleParentPinSet => 'والدین کا PIN مقرر کیا گیا';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName کے فون پر OSRA Kids میں والدین کا PIN مقرر کیا گیا ہے۔ اگر یہ والدین میں سے کسی نے نہیں کیا تو PIN تبدیل کریں۔';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
 
   @override
