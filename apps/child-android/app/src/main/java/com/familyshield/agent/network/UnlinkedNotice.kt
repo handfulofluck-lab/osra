@@ -28,7 +28,7 @@ object UnlinkedNotice {
             )
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(R.string.unlinked_title))
             .setContentText(context.getString(R.string.unlinked_body))
             .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.unlinked_body)))

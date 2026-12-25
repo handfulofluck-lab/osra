@@ -23,6 +23,13 @@ bool hasAndroidDevice(Iterable<Device> devices) =>
 bool isIphoneOnlyChild(Iterable<Device> devices) =>
     devices.isNotEmpty && devices.every((d) => d.platform == 'ios');
 
+/// #442: whether none of this child's devices that report minutes sends them: every one says that its app
+/// information is off. An iPhone reports no minutes, so it doesn't count. A zero is then not a measurement.
+bool noDeviceSendsMinutes(Iterable<Device> devices) {
+  final reporting = devices.where((d) => d.platform.toLowerCase() != 'ios');
+  return reporting.isNotEmpty && reporting.every((d) => d.appInfoOff);
+}
+
 /// #1787: whether the parent can answer a daily-limit time request from [device] with extra minutes.
 ///
 /// Android has always taken the grant. An iPhone takes it too (#1720: `DailyScreenTimeMonitor.grant` on the
