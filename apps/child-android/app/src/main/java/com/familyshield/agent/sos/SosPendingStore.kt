@@ -42,8 +42,8 @@ object SosPendingStore {
             if (advancing) {
                 val current = if (key in ids) read(prefs, key) else null
                 if (current == null || queued.retryIndex <= current.retryIndex) return
-            } else if (!ids.add(key)) {
-                return
+            } else if (!ids.add(key) && (read(prefs, key)?.retryIndex ?: 0) > 0) {
+                return // Its retries have begun. Before that, the alert after the countdown replaces the saved press.
             }
             val editor = prefs.edit().putStringSet(SosPendingRecord.PENDING_KEYS, ids)
             // A re-save of the same tap replaces its fields: an older record must not leave stale keys.

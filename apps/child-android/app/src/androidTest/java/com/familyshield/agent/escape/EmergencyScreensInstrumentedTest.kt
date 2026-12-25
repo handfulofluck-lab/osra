@@ -1,12 +1,17 @@
 package com.familyshield.agent.escape
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,20 +23,32 @@ import androidx.test.uiautomator.Until
 import com.familyshield.agent.R
 import com.familyshield.agent.commands.DialerOpening
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.commands.RingActivity
+import com.familyshield.agent.commands.RingPolicy
+import com.familyshield.agent.commands.Ringer
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.BlockActivity
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.VisibleWindow
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.location.LocationOffBlockActivity
+import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.PairingActivity
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.sos.SosActivity
+import com.familyshield.agent.sos.SosCountdown
+import com.familyshield.agent.sos.SosCountdownNotice
+import com.familyshield.agent.sos.SosDeliveryPolicy
 import com.familyshield.agent.sos.SosOpening
+import com.familyshield.agent.sos.SosPendingStore
+import com.familyshield.agent.sos.SosRetryWorker
+import com.familyshield.agent.sos.SosStateMachine
 import com.familyshield.agent.sos.SosTileService
 import com.familyshield.agent.vpn.UrlCategoryGuard
 import dagger.hilt.android.EntryPointAccessors
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 import kotlinx.coroutines.runBlocking
@@ -1004,10 +1021,337 @@ class EmergencyScreensInstrumentedTest {
         report("leftCountdown", "alerts=${alerts()}")
     }
 
+    @Test
+    fun anSosArrivesWhenTheChildLeavesAfterOneSecond() = leaveDuringTheCountdown(1_000L)
+
+    @Test
+    fun anSosArrivesWhenTheChildLeavesAfterThreeSeconds() = leaveDuringTheCountdown(3_000L)
+
+    @Test
+    fun anSosArrivesWhenTheChildLeavesJustBeforeTheEnd() = leaveDuringTheCountdown(4_500L)
+
+    private fun leaveDuringTheCountdown(afterMs: Long) = arrivesOnce { pressedAt ->
+        SystemClock.sleep(maxOf(0L, pressedAt + afterMs - SystemClock.elapsedRealtime()))
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+        EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+    }
+
+    @Test
+    fun anSosArrivesWhenItsScreenIsRemoved() = arrivesOnce {
+        SystemClock.sleep(1_000L)
+        app.getSystemService(ActivityManager::class.java).appTasks
+            .filter { it.taskInfo.baseActivity?.className == SosActivity::class.java.name }
+            .also { assertEquals("the SOS task", 1, it.size) }
+            .forEach { it.finishAndRemoveTask() }
+    }
+
+    @Test
+    fun anSosArrivesUnderLock() = arrivesOnce {
+        // In the first two seconds after the tap a covered SOS comes back once, and this row needs Lock to stay.
+        SystemClock.sleep(SosOpening.REOPEN_AFTER_MS)
+        lock()
+        assertTrue(inFront("Lock covers SOS"), device.wait(Until.hasObject(text(R.string.lock_locked_title)), 4_000L) == true)
+    }
+
+    /** Away from its screen the countdown can still be stopped, by a notification that doesn't mention an SOS. */
+    @Test
+    fun cancelInTheNotificationStopsTheSos() {
+        repeat(3) {
+            val before = alerts()
+            val pressed = leaveDuringTheCountdown()
+            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            val cancel = device.wait(Until.findObject(cancelInNotice()), 3_000L)
+            val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
+            val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+            // Android ignores taps on a notification that has just slid in for 0.7 seconds.
+            SystemClock.sleep(700L)
+            val tapped = SystemClock.elapsedRealtime() - pressed
+            // A tap at the very end is another test. On a slow emulator this one can come too late; that is no answer, so it is done again.
+            val inTime = at != null && shown != null && tapped < 4_500L
+            report("cancel", "tapped=$tapped measured=$inTime")
+            if (inTime) device.click(at!!.x, at.y)
+            // The saved press would go out ten seconds after it.
+            SystemClock.sleep(14_000L)
+            device.pressHome()
+            if (inTime) {
+                assertEquals("no alert, tapped $tapped ms after the press", before, alerts())
+                assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+                assertEquals("the words", app.getString(R.string.sos_countdown_notice), shown!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+                assertEquals("nothing on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+                assertTrue("Cancel asks for an unlocked phone", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || shown.actions.single().isAuthenticationRequired)
+                return
+            }
+            assertEquals("without a tap the alert goes out", before + 1, alerts())
+            closeSosAndWait()
+        }
+        throw AssertionError("not measured in three tries")
+    }
+
+    /** Back in OSRA Kids while it counts: the same countdown is there, not a new one, and its own Cancel ends it. */
+    @Test
+    fun comingBackShowsTheSameCountdown() {
+        repeat(3) {
+            val before = alerts()
+            leaveDuringTheCountdown()
+            val press = checkNotNull(SosCountdown.press)
+            val kids = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName)?.component).flattenToString()
+            EscapeTestSupport.runShell(instrumentation, "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $kids")
+            val cancel = device.wait(Until.findObject(text(R.string.sos_cancel)), 3_000L)
+            val at = cancel?.let { runCatching { it.visibleCenter }.getOrNull() }
+            val left = (SosCountdown.state.value as? SosStateMachine.State.Counting)?.remainingMs ?: 0L
+            val sincePress = System.currentTimeMillis() - press.atMs
+            // Too late on a slow emulator is no answer, so it is done again.
+            val inTime = left > 300L
+            report("comingBack", "found=${at != null} left=$left sincePress=$sincePress measured=$inTime")
+            if (inTime) {
+                checkNotNull(at) { inFront("the countdown and its Cancel are there again") }
+                assertTrue("the same press", SosCountdown.press === press)
+                assertTrue("no new five seconds: $left left, $sincePress after the press", left + sincePress <= 6_000L)
+                device.click(at.x, at.y)
+            }
+            // The saved press would go out ten seconds after it.
+            SystemClock.sleep(14_000L)
+            device.pressHome()
+            if (inTime) {
+                assertEquals("no alert", before, alerts())
+                assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+                return
+            }
+            assertEquals("without a tap the alert goes out", before + 1, alerts())
+            closeSosAndWait()
+        }
+        throw AssertionError("not measured in three tries")
+    }
+
+    /** Whoever stands next to the child must not see it: it is in the panel, but Android doesn't show it by itself. */
+    @Test
+    fun theNoticeStaysInThePanel() {
+        leaveDuringTheCountdown()
+        assertTrue("nothing at the top of the screen", device.wait(Until.findObject(cancelInNotice()), 2_500L) == null)
+        val there = app.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == SosCountdownNotice.NOTIFICATION_ID }
+        report("cancel", "byItself=false inPanel=$there")
+        assertTrue("it is in the panel", there)
+        val shown = app.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == SosCountdownNotice.NOTIFICATION_ID }.notification
+        val channel = app.getSystemService(NotificationManager::class.java).getNotificationChannel(shown.channelId)
+        assertTrue("no sound", channel.sound == null)
+        assertTrue("no vibration", !channel.shouldVibrate())
+        assertEquals("hidden on the locked screen", Notification.VISIBILITY_SECRET, shown.visibility)
+        assertTrue("the alert goes out", eventually { alerts() == 1 })
+    }
+
+    /**
+     * The child presses SOS and leaves for Home. Left within two seconds of the tap that opened it, SOS comes back once and
+     * takes its notification away, so the child stays longer here. Returns when SOS was pressed.
+     */
+    private fun leaveDuringTheCountdown(): Long {
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            SosActivity.noteOpening()
+            app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        val button = checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }.visibleCenter
+        SystemClock.sleep(2_500L)
+        val pressed = SystemClock.elapsedRealtime()
+        // Without asking UiAutomator again: that waits until everything is quiet, and seconds count here.
+        device.click(button.x, button.y)
+        SystemClock.sleep(500L)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        SystemClock.sleep(500L)
+        assertTrue("the countdown runs", SosCountdown.isCounting)
+        return pressed
+    }
+
+    private fun closeSosAndWait() {
+        app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SosActivity.EXTRA_DISMISS, true))
+        SystemClock.sleep(1_500L)
+    }
+
+    private fun cancelInNotice() = By.pkg("com.android.systemui").text(Pattern.compile(app.getString(R.string.sos_cancel), Pattern.CASE_INSENSITIVE))
+
+    @Test
+    fun anSosArrivesUnderARing() {
+        try {
+            arrivesOnce {
+                EscapeTestSupport.awaitActivityResumed(app, RingActivity::class.java) {
+                    instrumentation.runOnMainSync { Ringer.start(app) }
+                }
+            }
+        } finally {
+            Ringer.stop(app, RingPolicy.StopSource.PARENT_COMMAND)
+        }
+    }
+
+    @Test
+    fun anSosArrivesUnderThePinScreen() {
+        EscapeTestSupport.seedParentCode(app)
+        arrivesOnce {
+            EscapeTestSupport.awaitActivityResumed(app, TamperGuardActivity::class.java) {
+                app.startActivity(
+                    Intent(app, TamperGuardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(TamperGuardActivity.EXTRA_REASON, TamperGuardActivity.REASON_SETTINGS),
+                )
+            }
+        }
+    }
+
+    /** "Cancel" wins as long as the alert is still on the phone, also when the countdown has just ended. */
+    @Test
+    fun cancelAtTheEndOfTheCountdownStillWins() {
+        openSosAndPress()
+        val end = SystemClock.elapsedRealtime() + 8_000L
+        // The first moment after the countdown, on the thread that ends it.
+        var cancelled = false
+        while (!cancelled && SystemClock.elapsedRealtime() < end) {
+            instrumentation.runOnMainSync {
+                if (SosCountdown.state.value == SosStateMachine.State.Fired) {
+                    cancelled = SosCountdown.cancel(app, untilItLeaves = true)
+                    check(cancelled) { "the alert had left already" }
+                }
+            }
+        }
+        assertTrue("the countdown ended", cancelled)
+        SystemClock.sleep(8_000L)
+        assertEquals("no alert", 0, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+    }
+
+    @Test
+    fun unpairingDeletesASavedPress() {
+        openSosAndPress()
+        assertTrue("the press is saved", eventually { SosPendingStore.pending(app).size == 1 })
+        runBlocking { entry.agentSettings().clearPairing() }
+        SystemClock.sleep(14_000L)
+        assertEquals("no alert", 0, alerts())
+        assertTrue("nothing is left of the press", SosPendingStore.pending(app).isEmpty())
+    }
+
+    /**
+     * What is saved at the press is enough: without its countdown the alert goes out by itself, once.
+     *
+     * `scripts/check-sos-after-kill.sh` proves the same with the app killed or the phone restarted. It passes the
+     * address of a server that outlives this process, and the script counts what arrives there.
+     */
+    @Test
+    fun aSavedPressIsSentWithoutItsCountdown() {
+        val outside = InstrumentationRegistry.getArguments().getString("alertServer")
+        if (outside == null) {
+            val pressedAt = System.currentTimeMillis()
+            val alert = AlertDto(
+                childId = CHILD_ID, deviceId = DEVICE_ID, severity = "critical", category = "sos", title = "SOS", body = "SOS",
+                metadata = SosDeliveryPolicy.tappedAtMetadata(pressedAt),
+                dedupeKey = SosDeliveryPolicy.dedupeKey(DEVICE_ID, pressedAt),
+            )
+            assertTrue(runBlocking { SosRetryWorker.hold(app, alert, pressedAt) })
+            val end = SystemClock.elapsedRealtime() + 40_000L
+            while (alerts() == 0 && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+            assertEquals("one alert", 1, alerts())
+            assertTrue("nothing is left of the press", eventually { SosPendingStore.pending(app).isEmpty() })
+            return
+        }
+        runBlocking { assertTrue(entry.agentSettings().savePairing(outside, "test-jwt-emergency", DEVICE_ID, CHILD_ID)) }
+        openSosAndPress()
+        check(eventually { SosPendingStore.pending(app).size == 1 }) { "the press is not saved" }
+        check(SosCountdown.isCounting) { "the countdown is over" }
+        Log.i("OsraSosKill", "counting and saved")
+        if (InstrumentationRegistry.getArguments().containsKey("restart")) SystemClock.sleep(60_000L) // The script restarts the phone.
+        Process.killProcess(Process.myPid())
+    }
+
+    /** One press, one alert with the time of the press, whatever happens to the screen. */
+    private fun arrivesOnce(during: (pressedAt: Long) -> Unit) {
+        val before = System.currentTimeMillis()
+        openSosAndPress()
+        val pressedAt = SystemClock.elapsedRealtime()
+        val after = System.currentTimeMillis()
+        during(pressedAt)
+        assertTrue("the alert arrives", eventually { alerts() == 1 })
+        val arrivedMs = SystemClock.elapsedRealtime() - pressedAt
+        // The saved press would go out ten seconds after it.
+        SystemClock.sleep(maxOf(0L, 14_000L - arrivedMs))
+        assertEquals("one alert", 1, alerts())
+        val metadata = JSONObject(server.alertBodies.first { it.contains("\"sos\"") }).getJSONObject("metadata")
+        val tappedAt = Instant.parse(metadata.getString("tappedAt")).toEpochMilli()
+        assertTrue("the time of the press", tappedAt in before..after)
+        report("sosArrived", "afterMs=$arrivedMs")
+    }
+
     /** A countdown runs and the child opens another app under Lock: Lock is back as fast as over any other app. */
     @Test
     fun anotherAppDuringTheCountdownGetsLock() = lockIsBackOverAnotherApp("appInCountdown", limitMs = 1_000L) {
+        assertEverySosArrived()
         pressSosAndGoHome()
+        pressed += 1
+    }.also { assertEverySosArrived() }
+
+    private var pressed = 0
+
+    /** Lock or a block screen over the countdown cancels nothing: one press is one alert. */
+    private fun assertEverySosArrived() = assertTrue("$pressed presses, ${alerts()} alerts", eventually { alerts() == pressed })
+
+    /** Cancelled away from its screen, the countdown gives the child no time in another app: three times in a row. */
+    @Test
+    fun cancellingAgainAndAgainIsNoWayAroundLock() {
+        val notices = app.getSystemService(NotificationManager::class.java)
+        var cancelled = 0
+        var tooLate = 0
+        lockIsBackOverAnotherApp(
+            "cancelAgain", limitMs = 1_000L,
+            whileOpen = {
+                // Lock closes the panel, so the button is pressed for the child, as soon as the other app is up.
+                val notice = notices.activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+                notice?.actions?.single()?.actionIntent?.send()
+                // On a slow emulator the countdown can be over before: then the alert goes out, as it should.
+                if (notice == null) tooLate += 1 else cancelled += 1
+            },
+        ) {
+            pressSosAndGoHome()
+        }
+        SystemClock.sleep(12_000L)
+        report("cancelAgain", "cancelled=$cancelled tooLate=$tooLate alerts=${alerts()}")
+        assertTrue("cancelled three times", cancelled >= 3)
+        assertEquals("a cancelled countdown sends nothing", tooLate, alerts())
+        assertTrue("nothing is left of a press", SosPendingStore.pending(app).isEmpty())
+    }
+
+    /** SOS tapped on the Lock that came over the countdown shows that countdown: no second press and no new five seconds. */
+    @Test
+    fun sosOnTheLockOverACountdownShowsTheSameCountdown() {
+        repeat(4) {
+            val before = alerts()
+            lock()
+            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+            val button = checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }.visibleCenter
+            SystemClock.sleep(SosOpening.REOPEN_AFTER_MS)
+            // Without asking UiAutomator again: that waits until everything is quiet, and seconds count here.
+            device.click(button.x, button.y)
+            SystemClock.sleep(300L)
+            val press = checkNotNull(SosCountdown.press)
+            EscapeTestSupport.pressHomeNow(instrumentation)
+            val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component).flattenToString()
+            EscapeTestSupport.runShell(instrumentation, "am start -n $target")
+            assertTrue(inFront("Lock is back over the other app"), eventually { LockActivity.isShowing })
+            val sos = device.wait(Until.findObject(text(R.string.c02_send_sos_row)), 3_000L)
+            val counting = SosCountdown.isCounting
+            runCatching { sos?.click() }
+            val shown = device.wait(Until.hasObject(text(R.string.sos_cancel)), 2_000L) == true
+            val left = (SosCountdown.state.value as? SosStateMachine.State.Counting)?.remainingMs ?: 0L
+            val sincePress = System.currentTimeMillis() - press.atMs
+            // Too late on a slow emulator is no answer, so it is done again.
+            val inTime = counting && left > 300L
+            report("sosOnLock", "shown=$shown left=$left sincePress=$sincePress measured=$inTime")
+            if (inTime) {
+                assertTrue(inFront("the countdown and its Cancel are there"), shown)
+                assertTrue("the same press", SosCountdown.press === press)
+                assertTrue("no new five seconds: $left left, $sincePress after the press", left + sincePress <= 6_000L)
+                assertTrue("the alert goes out", eventually { alerts() == before + 1 })
+                SystemClock.sleep(12_000L)
+                assertEquals("one alert", before + 1, alerts())
+                return
+            }
+            SystemClock.sleep(14_000L)
+            closeOurScreens()
+        }
+        throw AssertionError("not measured in four tries")
     }
 
     /** The same with a blocked app and no Lock: the app is gone within a second. When its block screen comes is written down. */
@@ -1032,6 +1376,7 @@ class EmergencyScreensInstrumentedTest {
             assertTrue(inFront("the app came up and is gone"), shown != null && gone != null)
             assertTrue(inFront("the block screen is in front"), block != null && opened(app.packageName))
             goneAfter += gone!! - shown!!
+            assertTrue("one alert for each press", eventually { alerts() == round + 1 })
         }
         assertTrue("the blocked app is gone within a second: $goneAfter", goneAfter.all { it <= 1_000L })
     }

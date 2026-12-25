@@ -26,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,6 +50,7 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.services.LocationService
+import com.familyshield.agent.services.LocationStartPolicy
 import com.google.android.gms.location.LocationServices
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -78,11 +78,8 @@ class SosActivity : ComponentActivity() {
     @Inject lateinit var api: ApiService
     @Inject lateinit var settings: AgentSettings
 
-    private val machine = SosStateMachine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var cycle by mutableStateOf(0)
-    private var progress = SosDeliveryProgress()
-    private var retry: (() -> Unit)? = null
+    private var press by mutableStateOf<SosCountdown.Press?>(null)
     private var markedVisible = false
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
@@ -99,6 +96,9 @@ class SosActivity : ComponentActivity() {
             closeSos()
             return
         }
+        // Not when Android builds the screen anew, or our service brings it back.
+        if (savedInstanceState == null && !intent.getBooleanExtra(EXTRA_REOPEN, false)) SosCountdown.reset()
+        press = SosCountdown.press
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 closeSos()
@@ -107,12 +107,12 @@ class SosActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                    key(cycle) {
+                    key(press) {
                         SosScreen(
-                            machine = machine,
-                            progress = progress,
-                            onFired = ::sendSos,
-                            onRetry = { retry?.invoke() },
+                            progress = press?.progress ?: remember { SosDeliveryProgress() },
+                            onSos = ::startCountdown,
+                            onCancel = { SosCountdown.cancel(this, untilItLeaves = true) },
+                            onRetry = { press?.retry?.invoke() },
                             onClose = ::closeSos,
                         )
                     }
@@ -151,7 +151,13 @@ class SosActivity : ComponentActivity() {
         }
     }
 
+    /** The SOS button, or an SOS tapped again while this screen is open. */
+    private fun startCountdown() {
+        press = SosCountdown.start(applicationContext, alertFor = { alertFor(it, fix = null) }, send = ::sendSos)
+    }
+
     private fun closeSos() {
+        SosCountdown.cancel(this)
         opening.closed()
         returnToLockIfActive()
         finish()
@@ -160,7 +166,7 @@ class SosActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         opening.started()
-        latest = java.lang.ref.WeakReference(this)
+        SosCountdownNotice.remove(this)
         // #1852: expose live SOS visibility in-process so Lock, Bedtime, Block, Filter Recovery,
         // and Location-off overlays never re-raise over SOS during task-switch transitions.
         if (!markedVisible) {
@@ -189,6 +195,8 @@ class SosActivity : ComponentActivity() {
             markedVisible = false
             onStoppedVisible()
         }
+        val counting = SosCountdown.state.value as? SosStateMachine.State.Counting
+        if (counting != null && !isShowing) SosCountdownNotice.show(this, SosCountdown.press?.dedupeKey, counting.remainingMs)
         if (!isFinishing && getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) opening.leftInTheDark()
     }
 
@@ -203,60 +211,59 @@ class SosActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
-            opening.closed()
-            returnToLockIfActive()
-            finish()
+            closeSos()
             return
         }
         if (intent.getBooleanExtra(EXTRA_REOPEN, false)) return
-        progress = SosDeliveryProgress()
-        retry = null
-        machine.restart(SystemClock.elapsedRealtime())
-        noteCounting()
-        cycle += 1
+        startCountdown()
     }
 
     /**
      * Critical sos alert with the phone's last known fix: fast tries here, then the persistent [SosRetryWorker]
      * queue (#1507) until the server confirms or a day has passed.
      */
-    private fun sendSos() {
-        val sentAtMs = System.currentTimeMillis()
-        val delivery = progress
+    private fun sendSos(press: SosCountdown.Press) {
+        val delivery = press.progress
         scope.launch {
             // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
             // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
             // 10 s budget from the tap does not survive a longer wait.
             val fix = lastKnownFix()
             Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
-            val deviceId = settings.deviceId()
-            // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
-            // retry of this tap carries the same dedupeKey, so the server stores and pages once.
-            val alert = AlertDto(
-                childId = settings.childId(),
-                deviceId = deviceId,
-                severity = "critical",
-                category = "sos",
-                title = "SOS from ${Build.MODEL}",
-                body = "Your child pressed the SOS button",
-                // Issue #672: the five location keys join the id, and are simply absent when the phone has
-                // no fix — an SOS without a place is still an SOS.
-                metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                    SosLocationPolicy.metadata(fix, sentAtMs) +
-                    // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
-                    SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
-                dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
-            )
+            val alert = alertFor(press, fix)
+            // Cancelled in the last moment, or the phone was unpaired meanwhile.
+            if (press.dedupeKey.let { it != null && it != alert.dedupeKey } || !press.leave()) return@launch
             withContext(Dispatchers.Main.immediate) {
-                if (progress === delivery) {
-                    retry = {
-                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
-                    }
+                press.retry = {
+                    if (delivery.retry()) scope.launch { deliver(alert, press.atMs, delivery) }
                 }
             }
-            deliver(alert, sentAtMs, delivery)
+            deliver(alert, press.atMs, delivery)
         }
         requestFreshFix()
+    }
+
+    /** The alert of one press. It is built twice, saved at the press and sent after the countdown, with one key. */
+    private suspend fun alertFor(press: SosCountdown.Press, fix: SosLocationPolicy.Fix?): AlertDto {
+        val sentAtMs = press.atMs
+        val deviceId = settings.deviceId()
+        // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
+        // retry of this tap carries the same dedupeKey, so the server stores and pages once.
+        return AlertDto(
+            childId = settings.childId(),
+            deviceId = deviceId,
+            severity = "critical",
+            category = "sos",
+            title = "SOS from ${Build.MODEL}",
+            body = "Your child pressed the SOS button",
+            // Issue #672: the five location keys join the id, and are simply absent when the phone has
+            // no fix — an SOS without a place is still an SOS.
+            metadata = mapOf("deviceId" to (deviceId ?: "")) +
+                SosLocationPolicy.metadata(fix, sentAtMs) +
+                // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
+                SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
+            dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
+        )
     }
 
     private suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress) {
@@ -344,6 +351,8 @@ class SosActivity : ComponentActivity() {
      */
     private fun requestFreshFix() {
         if (!SosFreshFixPolicy.shouldRequest(settings.isPairedSync(), hasLocationPermission())) return
+        // The countdown can end outside this screen, and then the start is one from the background (#132).
+        if (!isShowing && !mayStartFromBackground()) return
         runCatching {
             ContextCompat.startForegroundService(
                 this,
@@ -351,6 +360,18 @@ class SosActivity : ComponentActivity() {
             )
         }.onFailure { Log.w(TAG, "SOS: the OS refused the location service start", it) }
     }
+
+    private fun mayStartFromBackground(): Boolean = LocationStartPolicy.shouldStart(
+        isPaired = settings.isPairedSync(),
+        hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
+        hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+        hasBackgroundLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        apiLevel = Build.VERSION.SDK_INT,
+    )
+
+    private fun granted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -376,6 +397,18 @@ class SosActivity : ComponentActivity() {
         /** True while at least one instance of [SosActivity] is visible on screen. */
         val isShowing: Boolean
             get() = visible.isShowing
+
+        /** Brings the screen of a running countdown back. It is no new press, and the countdown goes on as it is. */
+        fun showIfCounting(context: android.content.Context) {
+            // Not asked whether it is showing: Android can tell the old screen seconds late that it is gone.
+            if (!SosCountdown.isCounting) return
+            runCatching {
+                context.startActivity(
+                    Intent(context, SosActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_REOPEN, true),
+                )
+            }.onFailure { Log.w(TAG, "the countdown could not be shown again", it) }
+        }
 
         private val resumed = VisibleScreens()
 
@@ -412,14 +445,12 @@ class SosActivity : ComponentActivity() {
         internal fun comesBackWithinMs(): Long =
             if (isShowing) 0L else opening.comesBackWithinMs(SystemClock.elapsedRealtime())
 
-        /** The screen that was started last. Gone or unknown counts as pending. */
-        private var latest: java.lang.ref.WeakReference<SosActivity>? = null
-
         /** SOS is paused and nothing of it is pending. With something else in front the child has left it, also before Android stops it. */
         internal val canBeLeft: Boolean
             get() = !resumed.isShowing && opening.canBeLeft(
                 SystemClock.elapsedRealtime(),
-                pending = latest?.get()?.let { it.progress.isPending(it.machine.state) } ?: true,
+                pending = SosCountdown.isCounting ||
+                    (SosCountdown.press?.progress ?: SosDeliveryProgress()).isPending(SosCountdown.state.value),
             )
 
         /** The same while a countdown runs or its alert is on its way. That goes on, but only [canBeLeft] lets Home end it. */
@@ -451,23 +482,14 @@ class SosActivity : ComponentActivity() {
 
 @Composable
 private fun SosScreen(
-    machine: SosStateMachine,
     progress: SosDeliveryProgress,
-    onFired: () -> Unit,
+    onSos: () -> Unit,
+    onCancel: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var state by remember { mutableStateOf(machine.state) }
+    val state by SosCountdown.state.collectAsState()
     val delivery by progress.status.collectAsState()
-
-    // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
-    if (state is SosStateMachine.State.Counting) {
-        LaunchedEffect(state) {
-            delay(100)
-            state = machine.tick(SystemClock.elapsedRealtime())
-            if (state == SosStateMachine.State.Fired) onFired()
-        }
-    }
 
     // #489: drawn edge to edge at targetSdk 35; keep the content clear of the status bar and the cutout.
     Column(
@@ -490,12 +512,7 @@ private fun SosScreen(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(40.dp))
-                TextButton(
-                    onClick = {
-                        state = machine.cancel()
-                        SosActivity.noteCancelled()
-                    },
-                ) {
+                TextButton(onClick = onCancel) {
                     Text(stringResource(R.string.sos_cancel), color = Color.White)
                 }
             }
@@ -538,10 +555,7 @@ private fun SosScreen(
                 )
                 Spacer(modifier = Modifier.height(40.dp))
                 Button(
-                    onClick = {
-                        state = machine.start(SystemClock.elapsedRealtime())
-                        SosActivity.noteCounting()
-                    },
+                    onClick = onSos,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                 ) {
                     Text(stringResource(R.string.sos_button), style = MaterialTheme.typography.displaySmall)

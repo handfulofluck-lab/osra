@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [pair1, pair2, pair3, pair4, pair5, pair6, noanswer1, nocall]
+        code: [hold1, hold2, hold3, hold4, nohold, full1, full2]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
