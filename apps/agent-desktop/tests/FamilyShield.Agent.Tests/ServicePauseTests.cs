@@ -52,7 +52,7 @@ public sealed class ServicePauseTests : IDisposable
         Assert.False(store.Sync(Empty(6)));
         Assert.False(store.Sync(new RuleSetDto { Service = "paused" }));
         Assert.False(store.ServicePaused);
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class ServicePauseTests : IDisposable
         }
         using var again = Open();
         Assert.False(again.Sync(Empty(7)));
-        Assert.True(again.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(again.ShouldBlock("bad.example"));
         Assert.True(again.Sync(Empty(9)));
     }
 
@@ -94,27 +94,6 @@ public sealed class ServicePauseTests : IDisposable
         Assert.False(store.Paused);
         store.SetPaused(true);
         Assert.True(store.Paused);
-    }
-
-    // Mutants: leave the status as it was at either change; say "inspected" when the internet is resumed in a pause.
-    [Fact]
-    public void TheStatusFileSaysThatNothingIsInspectedDuringAPause()
-    {
-        using var store = Open();
-        store.HttpsInspectConfigured = () => true;
-        bool Inspected() => AgentStatus.Read(Path.Combine(_dir, "status.json"))!.HttpsInspect;
-        store.SetPaused(false);
-        Assert.True(Inspected());
-        store.Sync(Empty(1));
-        Assert.False(Inspected());
-        store.SetPaused(false);
-        Assert.False(Inspected());
-        store.Sync(Rules("running", 2));
-        Assert.True(Inspected());
-        store.HttpsInspectConfigured = () => false;
-        store.Sync(Empty(3));
-        store.Sync(Rules("running", 4));
-        Assert.False(Inspected());
     }
 
     // Mutant: keep the carried seconds, or the last sample, over a pause.
@@ -166,14 +145,14 @@ public sealed class ServicePauseTests : IDisposable
 
         store.Sync(Rules("paused", 1));
         Use();
-        Assert.False(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.False(store.ShouldBlock("bad.example"));
         Assert.Null(store.MatchHelpline("help.example", null));
         Assert.Empty(store.GetUnuploadedTelemetry().Urls);
         Assert.Equal(0, store.MinutesUsedToday());
 
         store.Sync(Rules("running", 2));
         Use();
-        Assert.True(store.ShouldBlock("bad.example", "http://bad.example/"));
+        Assert.True(store.ShouldBlock("bad.example"));
         Assert.NotNull(store.MatchHelpline("help.example", null));
         Assert.Single(store.GetUnuploadedTelemetry().Urls);
         Assert.Equal(5, store.MinutesUsedToday());

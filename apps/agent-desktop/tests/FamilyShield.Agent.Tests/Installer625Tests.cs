@@ -92,7 +92,23 @@ public sealed class Installer625Tests
         Assert.Contains("WIX_ACCOUNT_ADMINISTRATORS", wxs);
         Assert.Contains("WIX_ACCOUNT_USERS", wxs);
         Assert.Contains("Exclude Files=\"$(var.PublishDir)\\agent.config.json\"", wxs);
-        Assert.Contains("Exclude Files=\"$(var.PublishDir)\\reset-proxy.bat\"", wxs);
+        // #624: the old reset tool is gone from the build itself, so there is nothing left to leave out.
+        Assert.False(File.Exists(Path.Combine(LocateDesktopRoot(), "reset-proxy.bat")));
+    }
+
+    // #624. Mutants: run the clean-up while the service still holds the filter; after its files have gone; on a repair;
+    // as the person who removes OSRA; let a failure block the removal.
+    [Fact]
+    public void RemovalHandsDnsAndBrowserSettingsBackBeforeTheFilesGo()
+    {
+        var wxs = ReadWxs();
+        Assert.Contains("OSRA.Service.exe&quot; --uninstall-cleanup", wxs);
+        Assert.Contains("<Custom Action=\"WebFilterCleanup\" After=\"StopServices\" Condition=\"REMOVE=&quot;ALL&quot;\" />", wxs);
+        var action = wxs[wxs.IndexOf("<CustomAction Id=\"WebFilterCleanup\"", StringComparison.Ordinal)..];
+        action = action[..action.IndexOf("/>", StringComparison.Ordinal)];
+        Assert.Contains("Execute=\"deferred\"", action);
+        Assert.Contains("Impersonate=\"no\"", action);
+        Assert.Contains("Return=\"ignore\"", action);
     }
 
     [Fact]

@@ -558,8 +558,8 @@ wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/cli
 ## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
 
 DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
-Microsoft.Data.Sqlite, System.Reactive, Titanium.Web.Proxy), Program.cs (registers
-ApiClient HttpClient + hosted services WebFilterProxy, ProcessMonitor, ScreenTimeEnforcer,
+Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
+ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
 
 GENERATE THIS (all under Services/, plus ApiClient):
@@ -568,9 +568,8 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - LocalRuleStore.cs — SQLite: tables ruleset (single-row JSON), blocklist_categories,
   blocklist_domains, app_usage (per-day per-process minutes), url_log; ShouldBlock(host,url);
   MinutesUsedToday(processName); Sync(RuleSet).
-- WebFilterProxy.cs — Titanium proxy on 127.0.0.1:8877; BeforeRequest → ShouldBlock →
-  200 HTML "Blocked by FamilyShield"; SafeSearch rewrite for google/bing/youtube; log to
-  SQLite; WinINET registry proxy autoconfig.
+- WebFilter/ — a DNS resolver on 127.0.0.1 and ::1 for the whole computer, with a firewall rule and browser policies
+  (#624, ADR-0083). It replaced the first version's local proxy.
 - ProcessMonitor.cs — poll processes every 5 s; match AppRules; kill or topmost overlay;
   foreground window title via GetForegroundWindow/GetWindowText.
 - ScreenTimeEnforcer.cs — daily counters from LocalRuleStore; limit reached → topmost

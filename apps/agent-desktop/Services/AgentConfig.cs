@@ -49,17 +49,17 @@ public sealed class AgentConfig
     public string? ParentPin { get; set; }
 
     /// <summary>
-    /// Whether the legacy WinINET proxy is configured. Release always enables it; a child-writable
-    /// file cannot disable enforcement. Only Debug reads FS_SET_SYSTEM_PROXY.
+    /// Whether the service filters websites for the whole computer (#624). Release always does; a child-writable
+    /// file cannot disable enforcement. Only Debug reads FS_WEB_FILTER.
     /// </summary>
-    public bool SetSystemProxy { get; set; } = true;
+    public bool EnforceWebFilter { get; set; } = true;
 
     /// <summary>
     /// Creates an unpaired transport configuration for the service host before pairing completes.
     /// Release (<paramref name="allowEnvironmentOverrides"/> = false) stays pinned to
-    /// <see cref="ProductionApiBase"/> with <see cref="SetSystemProxy"/> enabled.
+    /// <see cref="ProductionApiBase"/> with <see cref="EnforceWebFilter"/> enabled.
     /// Debug (<paramref name="allowEnvironmentOverrides"/> = true) honors <c>API_BASE</c> and
-    /// <c>FS_SET_SYSTEM_PROXY</c> from the environment so the first paired session uses the
+    /// <c>FS_WEB_FILTER</c> from the environment so the first paired session uses the
     /// configured test endpoint without a service restart (#1782).
     /// </summary>
     public static AgentConfig CreateUnpairedTransport(bool allowEnvironmentOverrides)
@@ -68,7 +68,7 @@ public sealed class AgentConfig
         {
             AllowEnvironmentOverrides = allowEnvironmentOverrides,
             ApiBase = ProductionApiBase,
-            SetSystemProxy = true,
+            EnforceWebFilter = true,
         };
         if (allowEnvironmentOverrides)
         {
@@ -81,18 +81,18 @@ public sealed class AgentConfig
     {
         var apiBaseEnv = Environment.GetEnvironmentVariable("API_BASE");
         config.ApiBase = string.IsNullOrWhiteSpace(apiBaseEnv) ? ProductionApiBase : apiBaseEnv;
-        var setProxyEnv = Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY") ??
-                          Environment.GetEnvironmentVariable("FS_SET_SYSTEM_PROXY", EnvironmentVariableTarget.User);
-        if (!string.IsNullOrWhiteSpace(setProxyEnv))
+        var filterEnv = Environment.GetEnvironmentVariable("FS_WEB_FILTER") ??
+                          Environment.GetEnvironmentVariable("FS_WEB_FILTER", EnvironmentVariableTarget.User);
+        if (!string.IsNullOrWhiteSpace(filterEnv))
         {
-            config.SetSystemProxy = !string.Equals(setProxyEnv, "0", StringComparison.OrdinalIgnoreCase) &&
-                                    !string.Equals(setProxyEnv, "false", StringComparison.OrdinalIgnoreCase);
+            config.EnforceWebFilter = !string.Equals(filterEnv, "0", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(filterEnv, "false", StringComparison.OrdinalIgnoreCase);
         }
     }
 
     /// <summary>
     /// Reads identity claims from <paramref name="exeDir"/>/<see cref="FileName"/>. Endpoint and
-    /// proxy configuration never come from that file. Environment overrides are considered only
+    /// filter configuration never come from that file. Environment overrides are considered only
     /// when <paramref name="allowEnvironmentOverrides"/> is explicitly true (the Debug host).
     /// Returns null for a corrupt file or when no device token is available.
     /// </summary>
@@ -115,7 +115,7 @@ public sealed class AgentConfig
         config ??= new AgentConfig();
         config.AllowEnvironmentOverrides = allowEnvironmentOverrides;
         config.ApiBase = ProductionApiBase;
-        config.SetSystemProxy = true;
+        config.EnforceWebFilter = true;
         if (!allowEnvironmentOverrides)
         {
             return string.IsNullOrWhiteSpace(config.DeviceJwt) ? null : config;
@@ -164,7 +164,7 @@ public sealed class AgentConfig
         ChildId = ChildId,
         HmacSecret = HmacSecret,
         ParentPin = null,
-        SetSystemProxy = AllowEnvironmentOverrides ? SetSystemProxy : true,
+        EnforceWebFilter = AllowEnvironmentOverrides ? EnforceWebFilter : true,
         AllowEnvironmentOverrides = AllowEnvironmentOverrides,
     };
 

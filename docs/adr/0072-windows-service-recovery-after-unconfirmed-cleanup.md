@@ -85,11 +85,13 @@ A fresh process is safe only for resources that die with the old one. At startup
 | Resource | Survives exit? | Startup rule |
 |---|---|---|
 | Tray processes in interactive sessions | yes | `TraySupervisor` adopts existing tray processes and never starts duplicates. The tray holds no enforcement host. |
-| WinINET system proxy pointing at the local filter | yes | Clear it if it still points at the local filter (`ResetSystemProxyIfSet`), preserving unrelated values. Re-apply it after the paired host starts. |
+| WinINET system proxy of the first filter (removed, ADR-0083) | yes | Clear it in every signed-in account if it is exactly OSRA's old address, preserving unrelated values. |
 | Local proxy listener, named pipes | no | Opened fresh by the new process. |
 | SQLite database and WAL, `status.json` | files yes, locks no | The store opens and checkpoints normally. `status.json` is overwritten with `starting` and the new process identity. |
-| Local root certificate | yes | Idempotent by thumbprint, not enrollment-specific. No action. |
-| Firewall or WFP rules, scheduled tasks | none today | Any future change that adds one must extend this table and its startup rule. |
+| Local root certificate of the first filter (removed, ADR-0083) | yes | Remove it. |
+| DNS lists of the connections and browser policies (#624, ADR-0083) | yes | Paired: the filter recognises its own values and takes them over. Not paired: put the saved values back. |
+| WFP rules on ports 53 and 853 (#624, ADR-0083) | no | They are in a dynamic session; Windows deletes them with the process. |
+| Scheduled tasks | none today | Any future change that adds one must extend this table and its startup rule. |
 
 Clearing a stale proxy opens a short unfiltered gap until the host re-applies it. That is the same as a
 normal boot and is accepted.
