@@ -1302,7 +1302,7 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
       ORDER BY id LIMIT ${RETENTION_PAGE_SIZE}`,
     ({ id }) => prisma.$executeRaw`
       UPDATE "Alert" SET metadata = metadata - ${locationKeys}::text[]
-      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object'`,
+      WHERE id = ${id} AND jsonb_typeof(metadata) = 'object' AND metadata ?| ${locationKeys}::text[]`,
   ));
   if (failed.length > 0) throw new RetentionError(failed, reasons);
   return {

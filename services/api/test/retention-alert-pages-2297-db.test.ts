@@ -50,6 +50,7 @@ const { client, pages } = (await import("../src/db.js")) as unknown as {
 };
 const { applyRetention, RetentionError, RETENTION_PAGE_SIZE } = await import("../src/lib/usageModel.js");
 
+type Tx = import("@prisma/client").Prisma.TransactionClient;
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const NOW = new Date("2026-12-26T02:00:00.000Z");
 const DAY_MS = 86_400_000;
@@ -146,22 +147,20 @@ describeDatabase("the nightly removal of locations from old alerts (#2297)", () 
     expect(pages).toEqual([1]);
   });
 
-  // Mutant: write back the metadata that was read before the other change.
-  it("keeps a change made to the alert while the job runs, also when the alert is gone", async () => {
-    await client.alert.createMany({ data: ["a", "gone"].map((id) => alert(id, { ...PLACE, state: "open" })) });
+  /** Runs the job while another transaction holds the rows it wants, and ends that transaction once the job waits. */
+  async function runAgainst(change: (tx: Tx) => Promise<unknown>) {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     let locked!: () => void;
     const ready = new Promise<void>((resolve) => { locked = resolve; });
-    const parent = client.$transaction(async (tx) => {
-      await tx.alert.update({ where: { id: "a" }, data: { acknowledged: true, metadata: { ...PLACE, state: "answered" } } });
-      await tx.alert.delete({ where: { id: "gone" } });
+    const other = client.$transaction(async (tx) => {
+      await change(tx);
       locked();
       await held;
     }, { timeout: 20_000 });
     await ready;
     const job = run();
-    // The job has read its page and waits for the row the parent's answer holds.
+    // The job has read its page and waits for a row the other transaction holds.
     await vi.waitFor(async () => {
       const [{ n }] = await client.$queryRaw<{ n: bigint }[]>`
         SELECT count(*) AS n FROM pg_stat_activity
@@ -169,10 +168,28 @@ describeDatabase("the nightly removal of locations from old alerts (#2297)", () 
       expect(Number(n)).toBe(1);
     }, { timeout: 10_000 });
     release();
-    await parent;
-    expect((await job).alertLocations).toBe(1);
+    await other;
+    return job;
+  }
+
+  // Mutant: write back the metadata that was read before the other change.
+  it("keeps a change made to the alert while the job runs, also when the alert is gone", async () => {
+    await client.alert.createMany({ data: ["a", "gone"].map((id) => alert(id, { ...PLACE, state: "open" })) });
+    const out = await runAgainst(async (tx) => {
+      await tx.alert.update({ where: { id: "a" }, data: { acknowledged: true, metadata: { ...PLACE, state: "answered" } } });
+      await tx.alert.delete({ where: { id: "gone" } });
+    });
+    expect(out.alertLocations).toBe(1);
     const row = await client.alert.findUniqueOrThrow({ where: { id: "a" } });
     expect(row).toMatchObject({ acknowledged: true, metadata: { state: "answered" } });
     expect(await client.alert.count()).toBe(1);
+  });
+
+  // Mutant: leave the key filter out of the UPDATE.
+  it("doesn't count an alert whose location was already gone when its turn came", async () => {
+    await client.alert.create({ data: alert("a", { ...PLACE, state: "open" }) });
+    const out = await runAgainst((tx) => tx.alert.update({ where: { id: "a" }, data: { metadata: { state: "answered" } } }));
+    expect(out.alertLocations).toBe(0);
+    expect(await metadataOf("a")).toEqual({ state: "answered" });
   });
 });
