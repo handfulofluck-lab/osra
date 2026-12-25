@@ -69,6 +69,12 @@
 "pin_save_failed" = "PIN kaydedilemedi. Tekrar deneyin.";
 "pin_continue" = "Devam et";
 "pin_parents_only" = "Yalnızca ebeveynler için.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "Bu telefon ne kadar süre açık kalsın?";
+"pin_open_note" = "Süre dolduğunda telefon kendiliğinden yeniden kilitlenir.";
+"pin_open_15_minutes" = "15 dakika";
+"pin_open_1_hour" = "1 saat";
+"pin_open_until_locked" = "Bir ebeveyn yeniden kilitleyene kadar";
 "pin_too_short" = "PIN en az 4 haneli olmalıdır.";
 "pin_too_long" = "PIN en fazla 8 haneli olmalıdır.";
 "pin_not_digits" = "PIN yalnızca rakamlardan oluşmalıdır.";

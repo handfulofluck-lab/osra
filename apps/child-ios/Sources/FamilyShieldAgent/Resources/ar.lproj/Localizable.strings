@@ -69,6 +69,12 @@
 "pin_save_failed" = "تعذّر حفظ الرمز. حاول مرة أخرى.";
 "pin_continue" = "متابعة";
 "pin_parents_only" = "للوالدين فقط.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "كم من الوقت يبقى هذا الهاتف مفتوحًا؟";
+"pin_open_note" = "عند انتهاء الوقت، يُقفل الهاتف من جديد تلقائيًا.";
+"pin_open_15_minutes" = "15 دقيقة";
+"pin_open_1_hour" = "ساعة واحدة";
+"pin_open_until_locked" = "حتى يقفله أحد الوالدين من جديد";
 "pin_too_short" = "يجب ألا يقل رمز PIN عن 4 أرقام.";
 "pin_too_long" = "يجب ألا يزيد رمز PIN على 8 أرقام.";
 "pin_not_digits" = "يجب أن يتكوّن رمز PIN من أرقام فقط.";

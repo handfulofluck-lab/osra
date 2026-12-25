@@ -247,6 +247,8 @@ public enum CommandDrainer {
                                 sync: () async -> RuleSyncer.Outcome = { await RuleSyncer.syncNow() }) async -> Result {
         var result = Result()
         guard let identity = AgentIdentityStore.load() else { return result }
+        // #2248: a Lock whose time has come is back before anything else, also without internet.
+        PinReturn.check()
         // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
         let unlockUnknown = await PinReports.flush(identity, client: client)
         guard AgentIdentityStore.load() != nil else {
@@ -386,11 +388,14 @@ public enum CommandDrainer {
                     set: set
                 )
                 let outcome = await shield.shield(set, blockAllWebContent: blockAllWebContent)
+                // #2248: the parent's last word ends the time the PIN gave.
+                if outcome.isApplied { set == .lock ? PinReturn.parentLocked() : PinReturn.parentSetInternet() }
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)
             case .unshield(let set):
                 let outcome = await shield.unshield(set)
+                if outcome == .cleared { set == .lock ? PinReturn.parentUnlocked() : PinReturn.parentSetInternet() }
                 try? await client.ack(identity, commandId: command.id,
                                       ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
                 result.handled.append(command.type)

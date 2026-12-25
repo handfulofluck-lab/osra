@@ -227,6 +227,10 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// on a day it doesn't run shields nothing (5.5 PR C).
     public override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        if PinReturn.intervalStarted(activity.rawValue) {
+            PinReports.sendFromExtension()
+            return
+        }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return
@@ -234,7 +238,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
         Self.applyShield(of: activity.rawValue)
     }
 
-    /// Shields what a bedtime or routine shields now. Of its own so that a bedtime can come back after a parent PIN (#2248).
+    /// Shields what a bedtime or routine shields now. `PinReturn` brings a bedtime back with it (#2248).
     static func applyShield(of activity: String) {
         let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity))
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
@@ -259,6 +263,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Does NOT clear `parentRules` or other overlapping routines.
     public override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        if PinReturn.intervalEnded(activity.rawValue) { return }
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
             DailyScreenTimeMonitor.intervalChanged()
             return
@@ -270,6 +275,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Reports a screen-time threshold breach with category "screen_time_exceeded".
     public override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
         super.eventDidReachThreshold(event, activity: activity)
+        PinReturn.check()
         if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity,
            !DailyScreenTimeMonitor.reached(event) { return }
         reporter.report(

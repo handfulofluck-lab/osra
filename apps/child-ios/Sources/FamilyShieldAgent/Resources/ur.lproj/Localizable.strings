@@ -69,6 +69,12 @@
 "pin_save_failed" = "PIN محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔";
 "pin_continue" = "جاری رکھیں";
 "pin_parents_only" = "صرف والدین کے لیے۔";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "یہ فون کتنی دیر کھلا رہے؟";
+"pin_open_note" = "وقت ختم ہونے پر یہ خود بخود دوبارہ لاک ہو جاتا ہے۔";
+"pin_open_15_minutes" = "15 منٹ";
+"pin_open_1_hour" = "1 گھنٹہ";
+"pin_open_until_locked" = "جب تک والدین اسے دوبارہ لاک نہ کریں";
 "pin_too_short" = "⁨PIN⁩ کم از کم ⁨4⁩ ہندسوں کا ہونا چاہیے۔";
 "pin_too_long" = "⁨PIN⁩ زیادہ سے زیادہ ⁨8⁩ ہندسوں کا ہونا چاہیے۔";
 "pin_not_digits" = "PIN صرف ہندسوں پر مشتمل ہونا چاہیے۔";

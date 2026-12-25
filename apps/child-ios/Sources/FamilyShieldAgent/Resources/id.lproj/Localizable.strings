@@ -69,6 +69,12 @@
 "pin_save_failed" = "PIN tidak dapat disimpan. Coba lagi.";
 "pin_continue" = "Lanjutkan";
 "pin_parents_only" = "Khusus orang tua.";
+/* #2248: how long the parent PIN opens the phone. */
+"pin_open_title" = "Berapa lama ponsel ini tetap terbuka?";
+"pin_open_note" = "Saat waktunya habis, ponsel ini terkunci lagi secara otomatis.";
+"pin_open_15_minutes" = "15 menit";
+"pin_open_1_hour" = "1 jam";
+"pin_open_until_locked" = "Sampai orang tua menguncinya lagi";
 "pin_too_short" = "PIN minimal harus 4 digit.";
 "pin_too_long" = "PIN maksimal 8 digit.";
 "pin_not_digits" = "PIN hanya boleh berisi angka.";

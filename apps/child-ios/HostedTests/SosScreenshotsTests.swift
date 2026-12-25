@@ -62,7 +62,8 @@ final class SosScreenshotsTests: XCTestCase {
         let views = [("home", AnyView(home)), ("page", page(nil)),
                      ("wrong", page(PinGateMessage.text(for: .wrong(attemptsLeft: 4)))),
                      ("waiting", page(PinGateMessage.text(for: .locked(seconds: 30)))),
-                     ("failed", page(L10n.tr("sos_retry")))]
+                     ("failed", page(L10n.tr("sos_retry"))),
+                     ("choices", AnyView(PinUnlockPage(choices: OpenLength.allCases) {}.tint(BrandColors.primary)))]
         for (name, view) in views {
             let path = "\(directory)/pin-\(language)-\(name)"
             try await capture(view, to: "\(path)-light.png", style: .light)

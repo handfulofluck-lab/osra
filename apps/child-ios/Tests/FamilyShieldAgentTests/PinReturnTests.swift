@@ -1,0 +1,349 @@
+import XCTest
+@testable import FamilyShieldAgent
+
+/// #2248: what the parent PIN ended for a time comes back by itself. Screen Time is a fake here; that iOS really
+/// starts the extension, and what a restart does to its schedule, needs a real iPhone.
+final class PinReturnTests: XCTestCase {
+    private var shielded: [String: ShieldParts] = [:]
+    private var ends: [ShieldSet: Date] = [:]
+    private var schedules: [String: DateInterval] = [:]
+    private var refusesSchedule = false
+    private var refusesShield = false
+    private var freshLocks = 0
+    private var calendar = Calendar(identifier: .gregorian)
+    private let platformParts = PinUnlock.parts
+    private let platformClearBedtime = PinUnlock.clearBedtime
+    private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
+    private let bedtime = "bedtime.bedtime"
+    private let id = UUID()
+    private let tap = SosClock(ticks: 1000, bootedAt: 5000)
+
+    override func setUp() {
+        super.setUp()
+        calendar.timeZone = TimeZone(identifier: "Asia/Dubai")!
+        AgentIdentityStore.secrets = InMemorySecretStore()
+        AgentIdentityStore.clear()
+        StubProtocol.reset()
+        XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
+            apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
+            childId: "child-1", familyId: "fam-1", hmacSecret: "hmac")))
+        defaults.set("21:30", forKey: "rules.bedtimeStart")
+        defaults.set("06:45", forKey: "rules.bedtimeEnd")
+        PinUnlock.parts = { [unowned self] in shielded[$0] ?? [] }
+        PinUnlock.clearBedtime = { [unowned self] in shielded[bedtime] = nil }
+        var platform = PinReturn.Platform()
+        platform.end = { [unowned self] in ends[$0] }
+        platform.schedule = { [unowned self] name, from, to in
+            guard !refusesSchedule else { return false }
+            schedules[name] = DateInterval(start: from, end: to)
+            return true
+        }
+        platform.unschedule = { [unowned self] names in names.forEach { schedules[$0] = nil } }
+        platform.shield = { [unowned self] set, allWeb in
+            guard !refusesShield else { return false }
+            shielded[set.rawValue] = allWeb ? [.apps, .websites, .webFilter] : [.apps, .websites]
+            return true
+        }
+        platform.freshLock = { [unowned self] in freshLocks += 1; return true }
+        platform.startBedtime = { [unowned self] in shielded[bedtime] = [.apps, .websites]; return true }
+        platform.clear = { [unowned self] in shielded[$0.rawValue] = nil }
+        PinReturn.platform = platform
+    }
+
+    override func tearDown() {
+        AgentIdentityStore.clear()
+        PinReturn.platform = PinReturn.Platform()
+        PinUnlock.parts = platformParts
+        PinUnlock.clearBedtime = platformClearBedtime
+        PinReports.holdsUnlocks = false
+        StubProtocol.reset()
+        super.tearDown()
+    }
+
+    /// Clears the fake stores as the real one does.
+    private final class StoreShield: DeviceShielding, @unchecked Sendable {
+        let clear: (ShieldSet) -> ShieldOutcome
+        let apply: (ShieldSet) -> Void
+        init(clear: @escaping (ShieldSet) -> ShieldOutcome, apply: @escaping (ShieldSet) -> Void) {
+            self.clear = clear
+            self.apply = apply
+        }
+        func shield(_ set: ShieldSet, blockAllWebContent: Bool) async -> ShieldOutcome { apply(set); return .applied }
+        func unshield(_ set: ShieldSet) async -> ShieldOutcome { clear(set) }
+    }
+
+    private var shield: StoreShield {
+        StoreShield(clear: { [unowned self] in shielded[$0.rawValue] = nil; return .cleared },
+                    apply: { [unowned self] in shielded[$0.rawValue] = [.apps, .websites] })
+    }
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour, minute: minute))!
+    }
+
+    /// The running clock `minutes` after the tap.
+    private func clock(_ minutes: Double) -> SosClock { SosClock(ticks: 1000 + minutes * 60, bootedAt: 5000) }
+
+    private func lock(until end: Date, _ parts: ShieldParts = [.apps, .websites]) {
+        shielded["osraLock"] = parts
+        ends[.lock] = end
+    }
+
+    @discardableResult
+    private func open(_ minutes: Int?, at now: Date) async -> PinUnlock.Result {
+        await PinUnlock.unlock(for: minutes, id: id, shield: shield, now: now, clock: tap, calendar: calendar)
+    }
+
+    private func check(_ now: Date, _ clock: SosClock?) { PinReturn.check(now: now, clock: clock, calendar: calendar) }
+
+    /// Mutant: start a new 24 hours at the return -> the PIN makes a Lock longer.
+    func testALockComesBackAndEndsWhenItWouldHaveEnded() async {
+        lock(until: at(6, 12))
+        let result = await open(15, at: at(5, 16))
+        XCTAssertEqual(result, .open)
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertEqual(schedules, ["osraReturn.osraLock": DateInterval(start: at(5, 16, 15), end: at(6, 12))])
+        check(at(5, 16, 14), clock(14.9))
+        XCTAssertNil(shielded["osraLock"], "the time is not over")
+        XCTAssertTrue(PinReturn.intervalStarted("osraReturn.osraLock", now: at(5, 16, 15), clock: clock(15), calendar: calendar))
+        XCTAssertEqual(shielded["osraLock"], [.apps, .websites], "a Lock stays a Lock")
+        XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock", now: at(6, 12), clock: clock(1200), calendar: calendar))
+        XCTAssertNil(shielded["osraLock"])
+        XCTAssertNil(PinReturn.load())
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true], "told once")
+    }
+
+    func testEverythingThePinEndedComesBackWithItsWebFilter() async {
+        lock(until: at(6, 20), [.apps, .websites, .webFilter])
+        shielded["osraPauseInternet"] = [.apps, .websites, .webFilter]
+        ends[.internet] = at(6, 21)
+        shielded[bedtime] = .apps
+        await open(60, at: at(5, 22))
+        XCTAssertTrue(shielded.isEmpty)
+        XCTAssertEqual(ShieldPolicy.current(activity: bedtime, weekday: 1, now: at(5, 22, 59)), .none)
+        XCTAssertEqual(schedules.count, 3)
+        // Any one of the three schedules brings all back.
+        XCTAssertTrue(PinReturn.intervalStarted("osraReturn.bedtime.bedtime", now: at(5, 23), clock: clock(60), calendar: calendar))
+        XCTAssertEqual(Set(shielded.keys), ["osraLock", "osraPauseInternet", bedtime])
+        XCTAssertEqual(shielded["osraLock"]?.contains(.webFilter), true)
+        XCTAssertNotEqual(ShieldPolicy.current(activity: bedtime, weekday: 1, now: at(5, 23)), .none)
+    }
+
+    /// Mutant: offer every time always -> iOS refuses the schedule, or the parent waits for a Lock that never comes.
+    func testOnlyTimesAfterWhichSomethingCanComeBackAreOffered() {
+        func choices(_ now: Date) -> [OpenLength] { PinReturn.choices(now: now, calendar: calendar) }
+        XCTAssertEqual(choices(at(5, 12)), [.untilLocked], "nothing is on")
+        lock(until: at(5, 14))
+        XCTAssertEqual(choices(at(5, 12)), [.quarterHour, .hour, .untilLocked], "the open end is last")
+        XCTAssertEqual(choices(at(5, 12, 45)), [.quarterHour, .hour, .untilLocked])
+        XCTAssertEqual(choices(at(5, 12, 46)), [.quarterHour, .untilLocked])
+        XCTAssertEqual(choices(at(5, 13, 31)), [.untilLocked])
+        ends[.lock] = nil
+        XCTAssertEqual(choices(at(5, 12)), [.untilLocked], "no known end")
+        shielded = [bedtime: .apps]
+        XCTAssertEqual(choices(at(6, 6)), [.quarterHour, .untilLocked], "the bedtime is over at 06:45")
+    }
+
+    func testABedtimeThatIsOverDoesNotComeBack() async {
+        lock(until: at(6, 12))
+        shielded[bedtime] = .apps
+        await open(60, at: at(6, 6))
+        XCTAssertEqual(Array(schedules.keys), ["osraReturn.osraLock"])
+        check(at(6, 7), clock(60))
+        XCTAssertEqual(Array(shielded.keys), ["osraLock"])
+    }
+
+    /// Mutant: trust the date -> a date set back keeps the phone open. A restart looks the same and counts as over.
+    func testAChangedDateARestartOrAnUnreadableTimeEndIt() async {
+        let ends: [(String, SosClock?)] = [("date set back", SosClock(ticks: 1060, bootedAt: -80_000)),
+                                           ("restart", SosClock(ticks: 30, bootedAt: 6500)), ("no clock", nil)]
+        for (name, later) in ends {
+            lock(until: at(6, 12))
+            await open(60, at: at(5, 16))
+            check(at(5, 16, 1), clock(1))
+            XCTAssertNil(shielded["osraLock"], name)
+            check(at(5, 16, 1), later)
+            XCTAssertNotNil(shielded["osraLock"], name)
+            PinReturn.clear()
+        }
+        // Set back by an hour while the app was closed: the running clock still counts.
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        check(at(5, 15, 20), clock(20))
+        XCTAssertNotNil(shielded["osraLock"])
+        PinReturn.clear()
+        defaults.set(Data("?".utf8), forKey: "pin.return")
+        check(at(5, 16), clock(1))
+        XCTAssertEqual(freshLocks, 1)
+        XCTAssertNil(defaults.data(forKey: "pin.return"))
+    }
+
+    /// Mutant: open first -> a phone that is open and never locks again although the parent chose 15 minutes.
+    func testWithoutAScheduleThePhoneStaysLocked() async {
+        lock(until: at(6, 12))
+        refusesSchedule = true
+        let refused = await open(15, at: at(5, 16))
+        XCTAssertEqual(refused, .refused)
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertNil(PinReturn.load())
+        let untilLocked = await open(nil, at: at(5, 16))
+        XCTAssertEqual(untilLocked, .open)
+        XCTAssertNil(PinReturn.load())
+    }
+
+    func testAShieldThatDoesNotComeBackIsTriedAgain() async {
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        refusesShield = true
+        check(at(5, 16, 15), clock(15))
+        XCTAssertTrue(PinReports.load().isEmpty, "never told as locked")
+        refusesShield = false
+        check(at(5, 16, 16), clock(16))
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+    }
+
+    /// The phone was off until after the end.
+    func testALockThatWouldBeOverStaysAwayAndTheServerHearsIt() async {
+        lock(until: at(5, 18))
+        await open(15, at: at(5, 16))
+        check(at(5, 19), nil)
+        XCTAssertTrue(shielded.isEmpty)
+        XCTAssertNil(PinReturn.load())
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [false])
+    }
+
+    // MARK: - The parent's last word
+
+    private func drain(_ type: String) async {
+        StubProtocol.reset()
+        StubProtocol.responder = { request in
+            guard request.url?.path.hasSuffix("/commands") == true else { return (200, Data("{}".utf8)) }
+            return (200, Data(#"[{"id":"c1","type":"\#(type)"}]"#.utf8))
+        }
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session), shield: shield) {
+            .failed("not used")
+        }
+    }
+
+    /// The real clock, because the drain reads it.
+    private func openNow(_ minutes: Int) async {
+        lock(until: Date().addingTimeInterval(80_000))
+        shielded["osraPauseInternet"] = [.apps, .websites, .webFilter]
+        ends[.internet] = Date().addingTimeInterval(80_000)
+        let result = await PinUnlock.unlock(for: minutes, id: id, shield: shield)
+        XCTAssertEqual(result, .open)
+        XCTAssertEqual(schedules.count, 2)
+    }
+
+    /// Mutant: forget the timer on a command -> the phone closes after a parent opened it, or a new Lock ends early.
+    func testUnlockAndANewLockDeleteTheTimer() async {
+        for type in ["unlock", "resume", "lock", "pause"] {
+            await openNow(15)
+            await drain(type)
+            XCTAssertNil(PinReturn.load(), type)
+            XCTAssertTrue(schedules.isEmpty, type)
+            XCTAssertEqual(shielded["osraLock"] != nil, ["lock", "pause"].contains(type), type)
+            // iOS may still call the extension for a schedule that was stopped.
+            XCTAssertTrue(PinReturn.intervalEnded("osraReturn.osraLock"))
+            XCTAssertEqual(shielded["osraLock"] != nil, ["lock", "pause"].contains(type), type)
+            shielded = [:]
+        }
+        XCTAssertTrue(PinReports.load().isEmpty, "the server knows it from the command")
+    }
+
+    func testACommandForTheInternetLeavesTheTimerForTheRest() async {
+        for type in ["resume_internet", "pause_internet"] {
+            await openNow(15)
+            await drain(type)
+            XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraLock"], type)
+            XCTAssertEqual(Array(schedules.keys), ["osraReturn.osraLock"], type)
+            shielded = [:]
+            PinReturn.clear()
+        }
+    }
+
+    func testTheBedtimeFollowsTheParentsLastWord() async {
+        shielded[bedtime] = .apps
+        await open(15, at: at(5, 22))
+        PinReturn.parentUnlocked(now: at(5, 22, 5), calendar: calendar)
+        XCTAssertEqual(ShieldPolicy.current(activity: bedtime, weekday: 1, now: at(6, 3)), .none, "open for this night")
+        RuleStore.endBedtimeSkip()
+        shielded[bedtime] = .apps
+        await open(15, at: at(5, 22))
+        PinReturn.parentLocked(now: at(5, 22, 5), calendar: calendar)
+        XCTAssertNotNil(shielded[bedtime])
+        XCTAssertNotEqual(ShieldPolicy.current(activity: bedtime, weekday: 1, now: at(5, 22, 6)), .none)
+    }
+
+    /// Mutant: take only what is shielded now -> a bedtime that began meanwhile is all that comes back.
+    func testAnotherPinDuringTheTimeStartsItAgainForEverything() async {
+        lock(until: at(6, 12))
+        await open(60, at: at(5, 21))
+        shielded[bedtime] = .apps
+        await open(15, at: at(5, 21, 40))
+        XCTAssertEqual(PinReturn.load()?.items.map(\.name), ["osraLock", bedtime])
+        XCTAssertEqual(schedules["osraReturn.osraLock"], DateInterval(start: at(5, 21, 55), end: at(6, 12)))
+    }
+
+    /// Mutant: read the end from the first schedule, which is gone -> no time is offered after a return.
+    func testThePinOpensALockThatCameBack() async {
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        check(at(5, 16, 15), clock(15))
+        ends = [:]
+        XCTAssertEqual(PinReturn.choices(now: at(5, 17), calendar: calendar), [.quarterHour, .hour, .untilLocked])
+        await open(15, at: at(5, 17))
+        XCTAssertEqual(schedules["osraReturn.osraLock"], DateInterval(start: at(5, 17, 15), end: at(6, 12)))
+    }
+
+    /// Mutant: keep it -> a Lock of the old family closes the phone of the new one.
+    func testNothingComesBackInAnotherFamily() async {
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 16))
+        AgentIdentityStore.clear()
+        XCTAssertNil(PinReturn.load())
+        XCTAssertTrue(schedules.isEmpty)
+        XCTAssertTrue(PinReturn.intervalStarted("osraReturn.osraLock", now: at(5, 16, 15), clock: clock(15), calendar: calendar))
+        XCTAssertNil(shielded["osraLock"])
+    }
+
+    // MARK: - What the server hears
+
+    /// Mutant: send the return first -> the server doesn't know the opening, and the phone drops the report.
+    func testTheServerHearsTheTimeAndThenTheReturn() async throws {
+        PinReports.addUnlock(id: id, openMinutes: 15, clock: tap)
+        PinReports.addReturn(of: id, locked: true, at: Date(), clock: clock(15))
+        let identity = try XCTUnwrap(AgentIdentityStore.load())
+        let client = CommandClient(session: StubProtocol.session)
+        StubProtocol.responder = { _ in (500, Data()) }
+        let unknown = await PinReports.flush(identity, client: client, clock: clock(16))
+        XCTAssertTrue(unknown)
+        XCTAssertEqual(StubProtocol.requests.map { $0.request.url?.lastPathComponent }, ["pin-unlock"])
+        StubProtocol.reset()
+        StubProtocol.responder = { request in (request.url?.lastPathComponent == "pin-unlock" ? 204 : 500, Data()) }
+        let waiting = await PinReports.flush(identity, client: client, clock: clock(16))
+        XCTAssertFalse(waiting, "a return never holds back a Lock")
+        let requests = StubProtocol.requests
+        XCTAssertEqual(requests.map { $0.request.url?.path }, ["/v1/devices/dev-1/pin-unlock", "/v1/devices/dev-1/pin-relock"])
+        let bodies = try requests.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.body) as? [String: Any]) }
+        XCTAssertEqual(bodies.map { $0["id"] as? String }, [id.uuidString.lowercased(), id.uuidString.lowercased()])
+        XCTAssertEqual(bodies[0]["openMinutes"] as? Int, 15)
+        XCTAssertNil(bodies[0]["locked"])
+        XCTAssertEqual(bodies[1]["locked"] as? Bool, true)
+        XCTAssertEqual(bodies[1]["waitedMs"] as? Int, 60_000)
+        XCTAssertEqual(PinReports.load().map(\.returnOf), [id], "kept until the server has it")
+    }
+
+    /// Mutant: report before anything opened -> the parents read that a locked phone is open.
+    @MainActor
+    func testAChoiceThatChangedNothingIsNotReported() async {
+        let attempt = PinUnlockAttempt(unlock: { minutes, _ in minutes == nil ? .open : .refused }, tellServer: {})
+        let line = await attempt.open(for: .hour)
+        XCTAssertEqual(line, L10n.tr("sos_retry"))
+        XCTAssertTrue(PinReports.load().isEmpty)
+        let none = await attempt.open(for: .untilLocked)
+        XCTAssertNil(none)
+        XCTAssertEqual(PinReports.load().map(\.openMinutes), [nil])
+    }
+}
