@@ -84,6 +84,17 @@ public enum DeviceRevocation {
         }
     }
 
+    /// While the app stays open it asks the second time by itself, so nobody has to open it again. Returns at once
+    /// when no first answer waits.
+    static func confirmWhileOpen(session: URLSession = .shared,
+                                 sleep: (TimeInterval) async throws -> Void = {
+                                     try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+                                 }) async {
+        guard let wait = secondsUntilDue() else { return }
+        do { try await sleep(wait + 1) } catch { return }
+        await confirmIfDue(session: session)
+    }
+
     /// Lifts the shields the removed family's rules applied. The app's default reaches ManagedSettings; the
     /// package tests replace it.
     public static var clearShields: () -> Void = {

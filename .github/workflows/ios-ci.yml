@@ -236,6 +236,9 @@ jobs:
               "FamilyShieldAgentTests.SosTests/testNoPositionNeverDelaysTheAlert",
               "FamilyShieldAgentTests.SosTests/testOfflineItWaitsAndGoesWhenTheConnectionReturns",
               "FamilyShieldAgentTests.SosTests/testAWaitingSosNeverGoesToAnotherFamily",
+              "FamilyShieldAgentTests.HelpRequestTests/testNothingIsSentBeforeTheTapAndNothingIsSentAgainByItself",
+              "FamilyShieldAgentTests.HelpRequestTests/testOnlyTheServersStoredMessageCountsAsSent",
+              "FamilyShieldAgentTests.HelpRequestTests/testANewPairingForgetsTheOldFamily",
           }
           missing = sorted(required - tests)
           if missing:
@@ -254,10 +257,11 @@ jobs:
           # #2030 adds 23 SOS cases (502 -> 525).
           # #990 adds one case for a shield nobody confirmed (525 -> 526).
           # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
+          # #2031 adds 17 Ask-for-help cases (540 -> 557).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 540:
-              print(f"macOS test count changed: expected 540, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 540:
+          if len(tests) != 557:
+              print(f"macOS test count changed: expected 557, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 557:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -779,7 +783,8 @@ jobs:
                 -only-testing:OSRAAgentHostedTests/SosScreenshotsTests
           done
           test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'ring-*.png' | wc -l)" -eq 8
-          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 26
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'sos-*.png' | wc -l)" -eq 30
+          test "$(find "$RUNNER_TEMP/ring-screenshots" -name 'help-*.png' | wc -l)" -eq 92
       - name: Upload the hosted screenshots
         uses: actions/upload-artifact@v4
         with:
