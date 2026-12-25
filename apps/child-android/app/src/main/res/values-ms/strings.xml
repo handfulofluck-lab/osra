@@ -241,12 +241,12 @@
     <string name="sos_sending">Menghantar SOS dalam %1$d…</string>
     <string name="sos_stay_calm">Bertenang — ketik Batal jika ini tidak disengajakan.</string>
     <string name="sos_cancel">Batal</string>
-    <string name="sos_sent_title">Amaran dihantar — kekal di tempat anda</string>
+    <string name="sos_sent_title">Amaran dihantar</string>
     <string name="sos_sending_title">Menghantar SOS…</string>
     <string name="sos_queued_title">Dalam giliran. Akan dihantar apabila dalam talian.</string>
     <string name="sos_failed_title">SOS tidak dapat dihantar.</string>
     <string name="sos_retry">Cuba lagi</string>
-    <string name="sos_sent_body">OSRA telah menerima amaran tersebut.</string>
+    <string name="sos_sent_body">OSRA telah menerima amaran tersebut. Pastikan telefon sentiasa bersama anda. Jika anda dalam bahaya, pergi ke tempat yang selamat.</string>
     <string name="sos_need_help">Perlukan bantuan sekarang?</string>
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS dibatalkan.</string>

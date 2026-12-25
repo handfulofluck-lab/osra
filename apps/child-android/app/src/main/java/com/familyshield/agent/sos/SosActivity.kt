@@ -1,8 +1,8 @@
 package com.familyshield.agent.sos
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -359,6 +362,20 @@ class SosActivity : ComponentActivity() {
     }
 }
 
+/** The words after an SOS was pressed. */
+internal class SosWords(@StringRes val title: Int, @StringRes val body: Int? = null)
+
+/**
+ * "Alert sent" and "OSRA received the alert" only once the server has confirmed it (#2030). While sending or
+ * offline the screen says so. No status says that a parent has seen it, because the phone does not know that.
+ */
+internal fun sosWordsFor(status: SosDeliveryProgress.Status): SosWords = when (status) {
+    SosDeliveryProgress.Status.SENDING -> SosWords(R.string.sos_sending_title)
+    SosDeliveryProgress.Status.QUEUED -> SosWords(R.string.sos_queued_title)
+    SosDeliveryProgress.Status.DELIVERED -> SosWords(R.string.sos_sent_title, R.string.sos_sent_body)
+    SosDeliveryProgress.Status.FAILED -> SosWords(R.string.sos_failed_title)
+}
+
 @Composable
 private fun SosScreen(
     machine: SosStateMachine,
@@ -370,25 +387,32 @@ private fun SosScreen(
     var state by remember { mutableStateOf(machine.state) }
     val delivery by progress.status.collectAsState()
 
-    // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
+    // Countdown ticker, ~10 Hz. The page is drawn again only when the number on it changes: a page that scrolls
+    // tells screen readers each time it is drawn, and at 10 Hz they never came to rest during the countdown.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
-            delay(100)
-            state = machine.tick(SystemClock.elapsedRealtime())
+            val shown = (state as? SosStateMachine.State.Counting)?.secondsLeft
+            do {
+                delay(100)
+                val next = machine.tick(SystemClock.elapsedRealtime())
+            } while ((next as? SosStateMachine.State.Counting)?.secondsLeft == shown)
+            state = machine.state
             if (state == SosStateMachine.State.Fired) onFired()
         }
     }
 
     // #489: drawn edge to edge at targetSdk 35; keep the content clear of the status bar and the cutout.
+    // It scrolls, so that "Close" stays reachable with large text on a small phone.
     Column(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         when (val s = state) {
             is SosStateMachine.State.Counting -> {
                 Text(
-                    text = stringResource(R.string.sos_sending, (s.remainingMs + 999) / 1000),
+                    text = stringResource(R.string.sos_sending, s.secondsLeft),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -405,22 +429,17 @@ private fun SosScreen(
                 }
             }
             SosStateMachine.State.Fired -> {
-                val title = when (delivery) {
-                    SosDeliveryProgress.Status.SENDING -> R.string.sos_sending_title
-                    SosDeliveryProgress.Status.QUEUED -> R.string.sos_queued_title
-                    SosDeliveryProgress.Status.DELIVERED -> R.string.sos_sent_title
-                    SosDeliveryProgress.Status.FAILED -> R.string.sos_failed_title
-                }
+                val words = sosWordsFor(delivery)
                 Text(
-                    text = stringResource(title),
+                    text = stringResource(words.title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
-                if (delivery == SosDeliveryProgress.Status.DELIVERED) {
+                if (words.body != null) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = stringResource(R.string.sos_sent_body),
+                        text = stringResource(words.body),
                         color = Color(0xFFAEB0B8),
                         textAlign = TextAlign.Center,
                     )
