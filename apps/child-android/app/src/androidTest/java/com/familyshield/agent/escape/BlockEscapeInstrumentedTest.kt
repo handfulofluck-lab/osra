@@ -408,6 +408,10 @@ class BlockEscapeInstrumentedTest {
                 val opening = started!! + listOf(200L, 600L, 950L)[times.size % 3] - 50L
                 while (System.currentTimeMillis() < opening) SystemClock.sleep(10L)
                 openFromHome(target)
+                // An app that is only in front once the spacing is over is heard: its own events come as always.
+                while (System.currentTimeMillis() < started + 950L) SystemClock.sleep(10L)
+                val heard = logSince(started).none { "wm_resume_activity" in it.second && app in it.second }
+                if (heard) listen(events)
                 SystemClock.sleep(6_000L)
                 val log = logSince(from)
                 val second = log.lastOrNull { "START u0" in it.second && app in it.second }?.first
@@ -416,7 +420,7 @@ class BlockEscapeInstrumentedTest {
                 val afterBlock = second?.minus(started)
                 val goneAt = gone?.minus(started)
                 instrumentation.sendStatus(
-                    2, Bundle().apply { putString("openedRightAfter", "second=$afterBlock resumed=${lastOpen?.minus(started)} goneAt=$goneAt") },
+                    2, Bundle().apply { putString("openedRightAfter", "second=$afterBlock resumed=${lastOpen?.minus(started)} goneAt=$goneAt heard=$heard") },
                 )
                 assertTrue("the app is gone again, $goneAt ms after its block screen started", gone != null && (lastOpen == null || gone >= lastOpen))
                 assertTrue(
