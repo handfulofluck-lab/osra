@@ -41,6 +41,9 @@ public sealed class DesktopOfflineFallbackTests
             await worker.EnforceFallback();
             Assert.Equal([7], fallback.Sessions);
             Assert.Equal(1, alerts.Count);
+            // #2167: OSRA did the locking, and nobody needs to have closed anything.
+            Assert.Contains("\"title\":\"OSRA locked the computer\"", alerts.LastBody);
+            Assert.Contains("This can happen by itself or if someone closed it.", alerts.LastBody);
             await worker.EnforceFallback();
             Assert.Equal([7], fallback.Sessions);
             Assert.Equal(1, alerts.Count);
@@ -235,15 +238,17 @@ public sealed class DesktopOfflineFallbackTests
     {
         private readonly TaskCompletionSource _alertReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Count { get; private set; }
+        public string LastBody { get; private set; } = "";
         public Task AlertReceived => _alertReceived.Task;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            LastBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             Count++;
             _alertReceived.TrySetResult();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+            return new HttpResponseMessage(HttpStatusCode.Created)
             {
                 Content = new StringContent("{}", Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 
