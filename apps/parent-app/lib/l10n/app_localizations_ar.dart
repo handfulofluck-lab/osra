@@ -1519,7 +1519,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enforceSafeSearch => 'تفعيل البحث الآمن';
 
   @override
-  String get youtubeRestrictedMode => 'الوضع المحظور في يوتيوب';
+  String get youtubeRestrictedMode => 'وضع تقييد المحتوى في يوتيوب';
 
   @override
   String get youtubeRestrictedDesc =>
@@ -4894,6 +4894,27 @@ class AppLocalizationsAr extends AppLocalizations {
   String webCategoryNotBlockedOn(String device) {
     return 'غير محظور على $device';
   }
+
+  @override
+  String webFilterIphoneCan(String device) {
+    return 'على $device، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'غير متاح على آيفون';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'على $device، تُحتسب أول $countString من مواقع هذه القائمة فقط.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن ووضع تقييد المحتوى في يوتيوب فلا يتوفران بعد على آيفون.';
 
   @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';

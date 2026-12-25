@@ -4618,6 +4618,27 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String webFilterIphoneCan(String device) {
+    return 'Di $device, OSRA hanya dapat memblokir situs dewasa dan situs yang Anda tambahkan.';
+  }
+
+  @override
+  String get webCategoryNotOnIphone => 'Tidak di iPhone';
+
+  @override
+  String webSitesFirstOnly(int count, String device) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Di $device, hanya $countString situs pertama dalam daftar ini yang berlaku.';
+  }
+
+  @override
+  String get webFilterIphoneBrowsers =>
+      'Di iPhone, ini berfungsi di Safari dan browser lain. SafeSearch dan Mode Terbatas YouTube belum tersedia di iPhone.';
+
+  @override
   String get p12NotBlockingYet => 'Belum memblokir';
 
   @override
