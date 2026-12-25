@@ -106,6 +106,7 @@ interface ApiService {
     suspend fun getCommandsWithCadence(
         @Path("id") deviceId: String,
         @Query("ack") ackCapable: Int = ACK_CAPABLE,
+        @Query("release") runsReleaseCommands: Int = RUNS_RELEASE_COMMANDS,
     ): Response<List<DeviceCommandDto>>
 
     /**
@@ -150,3 +151,6 @@ interface ApiService {
 
 /** `ack=1` on the command poll: this build acks every command it is given (issue #231). */
 private const val ACK_CAPABLE = 1
+
+/** `release=1` on the command poll: this build runs the safe commands inside a 428 (ADR-0008, amendment 2026-12-24). */
+private const val RUNS_RELEASE_COMMANDS = 1

@@ -10,6 +10,7 @@ import '../alerts/search_alert_words_section.dart'
 import '../social/social_screen.dart' show formatRelativeTime;
 import 'snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
+import '../../widgets/fitting_text.dart';
 
 /// Icon for search engines or platforms.
 IconData searchEngineIcon(String engine) => switch (engine.toLowerCase()) {
@@ -58,8 +59,9 @@ class SearchSafetyScreen extends ConsumerWidget {
     final l10n = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.searchSafetyTitle),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.searchSafetyTitle,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -166,21 +168,26 @@ class _SearchEventCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.xs,
                 children: [
-                  Icon(searchEngineIcon(item.engine), color: sevColor, size: 20),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: Text(
-                      '$engineLabel · ${formatRelativeTime(item.createdAt, l10n)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(searchEngineIcon(item.engine), color: sevColor, size: 20),
+                      const SizedBox(width: AppSpace.sm),
+                      Flexible(
+                        child: Text(
+                          '$engineLabel · ${formatRelativeTime(item.createdAt, l10n)}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AppSpace.xs),
                   Chip(
                     visualDensity: VisualDensity.compact,
                     backgroundColor: sevColor.withValues(alpha: 0.15),
@@ -215,7 +222,13 @@ class _SearchEventCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(l10n.searchSafetyViewVault, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                  Flexible(
+                    child: Text(
+                      l10n.searchSafetyViewVault,
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+                    ),
+                  ),
                   const SizedBox(width: AppSpace.xs),
                   Icon(Icons.chevron_right, size: 16, color: Theme.of(context).colorScheme.primary),
                 ],

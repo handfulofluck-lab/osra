@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_reset_messages.dart';
 
 /// Step 3b of ADR-0031: another `owner` or `co-parent` approves — or declines —
@@ -155,7 +156,7 @@ class _MfaResetApprovalScreenState extends ConsumerState<MfaResetApprovalScreen>
     final theme = Theme.of(context);
     final missingId = widget.requestId.isEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaResetApproveTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaResetApproveTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -267,7 +268,7 @@ class MfaResetApprovalLink extends ConsumerWidget {
     final pending = ref.watch(mfaResetPendingProvider);
     if (pending.isLoading) {
       return Scaffold(
-        appBar: AppBar(title: Text(context.l10n.mfaResetApproveTitle)),
+        appBar: fittingAppBar(context, title: context.l10n.mfaResetApproveTitle),
         body: const Center(child: CircularProgressIndicator()),
       );
     }

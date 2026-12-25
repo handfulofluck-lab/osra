@@ -40,7 +40,7 @@ describe("#1295 explicit request reply projection and wake", () => {
 
     const emptyProjected = await filterAgentRules(CHILD_ID, { childId: CHILD_ID });
     expect(emptyProjected).toEqual({
-      childId: CHILD_ID, parentCall: { contacts: [] }, adultNames: [], suggestiveSiteAlerts: false, incomingPreviewsEnabled: false, incomingPreviewsVersion: 0,
+      childId: CHILD_ID, parentCall: { contacts: [] }, consentPeriod: expect.any(String), adultNames: [], suggestiveSiteAlerts: false, incomingPreviewsEnabled: false, incomingPreviewsVersion: 0,
     });
     expect(emptyProjected).not.toHaveProperty("recentRequestDecisions");
 

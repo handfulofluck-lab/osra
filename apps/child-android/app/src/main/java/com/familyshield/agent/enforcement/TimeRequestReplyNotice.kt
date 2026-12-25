@@ -249,7 +249,7 @@ object TimeRequestReplyNotice {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CommandDispatcher.CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

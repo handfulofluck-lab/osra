@@ -23,7 +23,6 @@ describe("POST /v1/location/ping — caller eligibility", () => {
     prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD_ID });
     prismaMock.device.update.mockResolvedValue({});
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
   });
 
   it("rejects a password-reset purpose token (401) even though it is a valid JWT", async () => {
@@ -37,7 +36,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
       payload: PING,
     });
     expect(res.statusCode).toBe(401);
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -52,7 +51,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
       payload: PING,
     });
     expect(res.statusCode).toBe(401);
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -74,7 +73,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
     expect(res.json().error).toBe("device_role_required");
     expect(prismaMock.child.findUnique).not.toHaveBeenCalled();
     expect(prismaMock.geofence.findMany).not.toHaveBeenCalled();
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -96,7 +95,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
       expect(res.statusCode).toBe(403);
       expect(res.json().error).toBe("device_role_required");
     }
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -112,7 +111,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe("forbidden");
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -126,8 +125,8 @@ describe("POST /v1/location/ping — caller eligibility", () => {
       payload: PING,
     });
     expect(res.statusCode).toBe(201);
-    expect(prismaMock.locationPing.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ childId: CHILD_ID, deviceId: DEVICE_ID }),
+    expect(prismaMock.locationPing.createManyAndReturn).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ childId: CHILD_ID, deviceId: DEVICE_ID })],
     });
     await app.close();
   });
@@ -143,7 +142,7 @@ describe("POST /v1/location/ping — caller eligibility", () => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe("device_mismatch");
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     await app.close();
   });
 });

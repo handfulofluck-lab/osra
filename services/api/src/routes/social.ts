@@ -18,7 +18,22 @@ import {
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
 import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
+import {
+  aiStatusColumns,
+  askAiEngine,
+  noteAiStatus,
+  readEngineSnapshot,
+  readEngineVerdict,
+  skipped,
+  stagingAiStatus,
+  type AiStatus,
+  type ModelSnapshot,
+  type Severity,
+  type Verdict,
+} from "../lib/aiEngine.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
+import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
   EDITION_UNCONFIRMED,
@@ -34,6 +49,7 @@ import {
   provesLegacyFull,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -60,6 +76,8 @@ const ScanSchema = z.object({
   direction: z.unknown().transform(normalizeSocialDirection),
   /** ADR-0076 (#1981): the permission a Play preview was read under. Ignored for everything else. */
   previewToken: z.string().max(128).optional(),
+  /** The settings period the line was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 /** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
@@ -94,21 +112,9 @@ const EventsQuerySchema = z.object({
 
 const FeedbackSchema = z.object({ verdict: z.enum(["concerning", "not_concerning"]) });
 
-const AI_TIMEOUT_MS = 5000;
-const PREVIEW_MAX_CHARS = 240;
 const GAMING_APPS = new Set(["discord", "roblox"]);
 
-type Severity = "info" | "warning" | "critical";
-interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
-type FlagTimeSnapshot = {
-  modelVersion: string | null;
-  lang: string | null;
-  topCategory: string | null;
-  topScore: number | null;
-  cutoff: number | null;
-  path: "own" | "hybrid_second_look" | "rules" | null;
-};
-type ScanAnalysis = { verdict: Verdict | null; attempted: boolean; providers?: ProviderReceipts; model?: FlagTimeSnapshot; ownScore?: OwnScanScoreReceipt };
+type ScanAnalysis = { verdict: Verdict | null; attempted: boolean; providers?: ProviderReceipts; model?: ModelSnapshot; ownScore?: OwnScanScoreReceipt; status?: AiStatus };
 
 // NOTE: fail-open — when the AI engine is unreachable the scan falls back to a local
 // keyword/regex check so obvious self-harm language is never silently dropped.
@@ -160,71 +166,6 @@ export function localKeywordCheck(text: string): Verdict {
   return { flagged: true, severity: concerns.includes("self_harm") ? "critical" : "warning", concernTypes: concerns };
 }
 
-/** Normalize the ai-engine /analyze response into a verdict; null when the payload is unusable. */
-function aiVerdictFrom(data: unknown): Verdict | null {
-  const d = data as { flagged?: unknown; severity?: unknown; categories?: unknown } | null;
-  if (!d || typeof d.flagged !== "boolean") return null;
-  const severity: Severity = d.severity === "info" || d.severity === "warning" || d.severity === "critical"
-    ? d.severity
-    : "warning";
-  const categories = (d.categories ?? {}) as Record<string, unknown>;
-  const concernTypes = Object.entries(categories)
-    .filter(([k, v]) => k !== "safe" && typeof v === "number" && v >= 0.5)
-    .sort((a, b) => Number(b[1]) - Number(a[1]))
-    .slice(0, 3)
-    .map(([k]) => k);
-  if (d.flagged && concernTypes.length === 0) concernTypes.push("ai_concern");
-  return { flagged: d.flagged, severity, concernTypes };
-}
-
-function analyzeModelSnapshot(data: unknown): FlagTimeSnapshot | undefined {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
-  const d = data as Record<string, unknown>;
-  const categories = d.categories && typeof d.categories === "object" && !Array.isArray(d.categories)
-    ? d.categories as Record<string, unknown>
-    : {};
-  const top = Object.entries(categories)
-    .filter(([category, score]) => category !== "safe" && typeof score === "number" && Number.isFinite(score))
-    .sort((a, b) => Number(b[1]) - Number(a[1]))[0];
-  return {
-    modelVersion: typeof d.model_version === "string" && d.model_version.length > 0 ? d.model_version : null,
-    lang: typeof d.language === "string" && d.language.length > 0 ? d.language : null,
-    topCategory: top?.[0] ?? null,
-    topScore: typeof top?.[1] === "number" ? top[1] : null,
-    cutoff: typeof d.cutoff === "number" && Number.isFinite(d.cutoff) ? d.cutoff : null,
-    path: d.path === "own" || d.path === "hybrid_second_look" || d.path === "rules" ? d.path : null,
-  };
-}
-
-/**
- * Call the AI engine /analyze with a 5 s timeout; `verdict: null` on any failure (caller falls back).
- *
- * `attempted` is whether a request left this process, not whether it was answered (#897 review, Fable's
- * point a): a call that reached the engine and timed out after five seconds was still paid for, and for a
- * cost floor under-counting is the unsafe direction.
- */
-async function analyzeWithAi(text: string, childAge?: number): Promise<ScanAnalysis> {
-  const base = process.env.AI_ENGINE_URL;
-  if (!base) return { verdict: null, attempted: false };
-  try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/analyze`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, context: "message", ...(childAge !== undefined ? { child_age: childAge } : {}) }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    });
-    if (!res.ok) return { verdict: null, attempted: true };
-    const scored = await res.json();
-    return { verdict: aiVerdictFrom(scored), attempted: true, model: analyzeModelSnapshot(scored) };
-  } catch (err) {
-    // A connection that never opened (refused, DNS) cost nothing; one that opened and then ran past the
-    // 5 s timeout was paid for. `AbortSignal.timeout` surfaces as TimeoutError, and an aborted read as
-    // AbortError, so those two count as attempts and everything else does not.
-    const name = (err as { name?: string } | null)?.name;
-    return { verdict: null, attempted: name === "TimeoutError" || name === "AbortError" };
-  }
-}
-
 async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDeadline: number): Promise<ScanAnalysis> {
   const { providerMode } = qa;
   let receivedResponse = false;
@@ -262,7 +203,7 @@ async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDead
     if (scored?.trace_id !== qa.traceId || scored.model !== STAGING_QA_MODEL || scored.region !== STAGING_QA_REGION) {
       return failure(true, "unavailable");
     }
-    return { verdict: aiVerdictFrom(scored), attempted: true, model: analyzeModelSnapshot(scored) };
+    return { verdict: readEngineVerdict(scored), attempted: true, model: readEngineSnapshot(scored) };
   } catch (err) {
     const name = (err as { name?: string } | null)?.name;
     const timedOut = name === "TimeoutError" || name === "AbortError";
@@ -346,7 +287,7 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -365,7 +306,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
-      family: { select: { timezone: true, ...(allChildren && { region: true }) } },
+      family: { select: { timezone: true, region: true, timezoneSource: true } },
       ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
     },
   });
@@ -376,6 +317,15 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // Before any analysis, counter or storage. An item carries no time, so without a reference it is accepted.
+  if (consentPeriod && fromEndedPeriod(await loadConsentPeriod(childId), { reference: consentPeriod })) {
+    return { ok: false, reason: CONSENT_PERIOD_ENDED, status: 403 };
+  }
+  // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
+  // final, so the phone deletes the queued text instead of retrying it.
+  if (!chatCheckAvailability(child.family).available) {
+    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
   // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
   // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
@@ -403,9 +353,6 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const refusedBefore = await previewRefusal();
   if (refusedBefore) return previewRefused(refusedBefore, childId);
 
-  const childAge = typeof (child as { birthYear?: number }).birthYear === "number"
-    ? new Date().getFullYear() - (child as { birthYear: number }).birthYear
-    : undefined;
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
   const timeZone = child.family?.timezone ?? "UTC";
@@ -419,9 +366,9 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   }
   const stagingOrInvalidBroadFlag = process.env.OSRA_DEPLOYMENT_SCOPE === "staging" ||
     process.env.OSRA_STAGING_AI_ALL_CHILDREN === "1";
-  const ai = qa && reservation?.allowed !== false ? await analyzeStagingFixture(text, qa, batchDeadline)
-    : stagingOrInvalidBroadFlag ? { verdict: null, attempted: false }
-      : await analyzeWithAi(text, childAge);
+  const ai: ScanAnalysis = qa && reservation?.allowed !== false ? await analyzeStagingFixture(text, qa, batchDeadline)
+    : stagingOrInvalidBroadFlag ? skipped(qa ? "quota" : "off")
+      : await askAiEngine({ text, context: "message" });
   const local = localKeywordCheck(text);
   // Union, not "model wins" (Antigravity, #938 B3): when both flag, the concern types are merged and the
   // higher severity stands. The earlier short-circuit kept the model's verdict whole, so a mixed message
@@ -443,10 +390,8 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // 9 Dec 2026: the staging AI was down ~5 h (every call "unavailable") and every scan quietly fell back to
   // keyword rules with no alarm. One warn line per scan the AI was expected to score but did not; the
   // CloudWatch metric filter in infra/terraform/env/ai_scoring_alarms.tf alarms on it. Never the text or ids.
-  const aiExpected = (qa ? reservation?.allowed !== false : !stagingOrInvalidBroadFlag);
-  if (aiExpected && ai.verdict === null) {
-    log?.warn({ aiFallback: true, attempted: ai.attempted, qa: Boolean(qa) }, AI_FALLBACK_LOG_MSG);
-  }
+  const aiStatus: AiStatus = ai.status ?? stagingAiStatus(ai);
+  noteAiStatus(log, "social", aiStatus, { attempted: ai.attempted, qa: Boolean(qa) });
   const ownReceipt = ai.providers?.own;
   const proofRegion = qa?.providerMode === "own"
     ? (ownReceipt && ownReceipt.status !== "unavailable" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
@@ -479,7 +424,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (refusedAfter) return previewRefused(refusedAfter, childId);
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
-  const previewCipher = encryptSnippet(text.slice(0, PREVIEW_MAX_CHARS));
+  const previewCipher = encryptSnippet(cutPreview(text));
   const model = ai.model;
   const rulesOnly = local.flagged && !ai.verdict?.flagged;
   const eventData = {
@@ -501,6 +446,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     topScore: rulesOnly ? null : model?.topScore ?? null,
     cutoff: model?.cutoff ?? null,
     path: rulesOnly ? "rules" : model?.path ?? null,
+    ...aiStatusColumns(aiStatus),
   };
   const event = receipt ? await prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
@@ -596,9 +542,6 @@ async function latestFeedback(socialEventId: string) {
   });
   return row ? feedbackView(row) : null;
 }
-
-/** Logged once per scan the AI should have scored but did not (metric filter: ai_scoring_alarms.tf). */
-export const AI_FALLBACK_LOG_MSG = "social AI scan fell back to rules";
 
 export async function socialRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
@@ -886,7 +829,7 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
-      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
+      child?: { id?: string; familyId?: string } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({
@@ -971,7 +914,6 @@ export async function socialRoutes(app: FastifyInstance) {
         path: event.path,
         severity: event.severity,
         origin: event.origin,
-        childBirthYear: event.child?.birthYear,
         resetExportedBatch: !verdictUnchanged,
       });
     }

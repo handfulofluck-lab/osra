@@ -805,7 +805,7 @@ describe("device JWT compatibility (spec §14.1)", () => {
       method: "POST",
       url: "/v1/family/children",
       headers: deviceHeader(app),
-      payload: { displayName: "Alex", birthYear: 2013 },
+      payload: { displayName: "Alex", birthDate: "2013-06-15" },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe("parent_role_required");
@@ -861,7 +861,6 @@ describe("device JWT compatibility (spec §14.1)", () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1" });
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockResolvedValue({ id: "ping-1" });
 
     const res = await app.inject({
       method: "POST",

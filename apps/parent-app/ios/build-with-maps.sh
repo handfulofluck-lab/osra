@@ -4,6 +4,33 @@ set -euo pipefail
 
 maps_key=${MAPS_IOS_API_KEY:-}
 unset MAPS_IOS_API_KEY
+
+# An .ipa is what goes to the App Store. The signed privacy text names Google Maps only, so it needs Google's
+# map key and may not carry the OpenStreetMap switch of the test builds (lib/features/map/map_engine.dart).
+if [[ "${1:-}" == ipa ]]; then
+  if [[ -z "$maps_key" ]]; then
+    echo "A store build needs MAPS_IOS_API_KEY: without it the app has no map" >&2
+    exit 1
+  fi
+  previous=
+  for arg in "$@"; do
+    defines_file=
+    case "$arg" in
+      *OSRA_TEST_OSM_MAPS=*)
+        echo "OSRA_TEST_OSM_MAPS is for test builds only, not for a store build" >&2
+        exit 1
+        ;;
+      --dart-define-from-file=*) defines_file=${arg#*=} ;;
+      *) if [[ "$previous" == --dart-define-from-file ]]; then defines_file=$arg; fi ;;
+    esac
+    if [[ -n "$defines_file" ]] && grep -q OSRA_TEST_OSM_MAPS "$defines_file"; then
+      echo "OSRA_TEST_OSM_MAPS is for test builds only, not for a store build" >&2
+      exit 1
+    fi
+    previous=$arg
+  done
+fi
+
 if [[ -z "$maps_key" ]]; then
   printf '%s\n' 'iOS build has no Maps key. The Family map will be unavailable in this build.' >&2
   exec flutter build "$@"

@@ -1,4 +1,4 @@
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show unawaited;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -19,13 +19,8 @@ import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
-import 'family_map_screen.dart'
-    show
-        fitCameraToChildren,
-        googleMapLoadTimeoutProvider,
-        mapAvailableProvider,
-        mapLoadFailedProvider,
-        showGeofenceCreateDialog;
+import 'family_map_screen.dart' show fitCameraToChildren, showGeofenceCreateDialog;
+import 'map_engine.dart';
 
 /// Feature switch for UX Final Decisions P-13 Location (#1179).
 ///
@@ -303,7 +298,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                       side: BorderSide(color: tokens.border),
                     ),
                     child: showAllMode && allPins.isNotEmpty
-                        ? AspectRatio(
+                        ? MapCardFrame(
                             aspectRatio: 16 / 10,
                             child: _AllChildrenP13Map(
                               pins: allPins,
@@ -311,7 +306,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                             ),
                           )
                         : ping != null
-                            ? AspectRatio(
+                            ? MapCardFrame(
                                 aspectRatio: 16 / 10,
                                 child: ChildLocationMap(
                                   ping: ping,
@@ -644,28 +639,9 @@ class _AllChildrenP13Map extends ConsumerStatefulWidget {
   ConsumerState<_AllChildrenP13Map> createState() => _AllChildrenP13MapState();
 }
 
-class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
+class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> with GoogleMapWatchdog {
   GoogleMapController? _controller;
-  Timer? _loadWatchdog;
-  bool _googleMapReady = false;
   bool _fitDone = false;
-
-  @override
-  void dispose() {
-    _loadWatchdog?.cancel();
-    super.dispose();
-  }
-
-  void _armLoadWatchdog() {
-    if (_googleMapReady || _loadWatchdog != null) return;
-    final timeout = ref.read(googleMapLoadTimeoutProvider);
-    if (timeout == null) return;
-    _loadWatchdog = Timer(timeout, () {
-      if (!mounted || _googleMapReady) return;
-      _loadWatchdog = null;
-      ref.read(mapLoadFailedProvider.notifier).state = true;
-    });
-  }
 
   void _maybeFit() {
     if (_fitDone || widget.pins.length < 2) return;
@@ -681,10 +657,20 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
     final first = widget.pins.first;
     final tokens = context.tokens;
     final platform = Theme.of(context).platform;
-    final useGoogle = ref.watch(mapAvailableProvider)(platform);
-    if (!useGoogle) {
-      _loadWatchdog?.cancel();
-      _loadWatchdog = null;
+    final engine = ref.watch(mapEngineProvider)(platform);
+    watchGoogleMapLoad(mounting: engine == MapEngine.google);
+    if (engine != MapEngine.google) _controller = null;
+    if (engine == MapEngine.unavailable) {
+      return MapUnavailable(places: [
+        for (final item in widget.pins)
+          (
+            name: widget.pins.length > 1 ? item.child.displayName : null,
+            lat: item.ping.lat,
+            lng: item.ping.lng,
+          ),
+      ]);
+    }
+    if (engine == MapEngine.osmTest) {
       final osmCoords = [
         for (final item in widget.pins) ll.LatLng(item.ping.lat, item.ping.lng),
       ];
@@ -701,10 +687,7 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
               : null,
         ),
         children: [
-          fm.TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.osratech.parent',
-          ),
+          const OsmTestTiles(),
           fm.CircleLayer(circles: [
             for (final item in widget.pins)
               if (item.ping.accuracyM > 0)
@@ -787,11 +770,10 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
           strokeWidth: 1,
         ),
     };
-    _armLoadWatchdog();
     // #1812 (Ahmed R3 review 7666379910): this widget only renders in unfocused multi-child
     // "All" mode, so do not expose an unlabelled "Open in Maps" pin for `first.ping`. Picking
-    // any child chip switches to the OpenStreetMap single-child view with that child's
-    // Directions action, and a load timeout falls back to the multi-child OpenStreetMap above.
+    // any child chip switches to the single-child view with that child's Directions action, and
+    // after a load timeout [MapUnavailable] names the child on each button.
     return GoogleMap(
       key: const ValueKey('p13AllChildrenMap'),
       initialCameraPosition: CameraPosition(
@@ -801,9 +783,7 @@ class _AllChildrenP13MapState extends ConsumerState<_AllChildrenP13Map> {
       markers: markers,
       circles: circles,
       onMapCreated: (c) {
-        _googleMapReady = true;
-        _loadWatchdog?.cancel();
-        _loadWatchdog = null;
+        googleMapIsReady();
         _controller = c;
         _maybeFit();
       },
