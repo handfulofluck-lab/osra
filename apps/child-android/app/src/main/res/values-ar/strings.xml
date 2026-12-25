@@ -55,7 +55,7 @@
     <string name="pair_error_code">أدخل رمز الإقران المكوّن من 6 أرقام.</string>
     <string name="pair_error_rescan">امسح رمز QR مرة أخرى قبل التأكيد.</string>
     <string name="pair_no_camera">الكاميرا غير متاحة على هذا الجهاز. أدخل عنوان الخادم والرمز يدويًا.</string>
-    <string name="pair_waiting">بانتظار أن يضغط والدك أو والدتك على «سماح» في هاتفه…</string>
+    <string name="pair_waiting">بانتظار أن يضغط والدك أو والدتك على «السماح» في هاتفه…</string>
     <string name="pair_denied">رفض والدك أو والدتك هذا الهاتف. إذا كان ذلك خطأ، فاطلب رمزًا جديدًا.</string>
     <string name="pair_expired">انتهت صلاحية الرمز قبل أن يسمح والدك أو والدتك بهذا الهاتف. اطلب رمزًا جديدًا.</string>
     <string name="pair_in_use">هذا الرمز مستخدم بالفعل على هاتف آخر. اطلب من والدك أو والدتك رمزًا جديدًا.</string>
@@ -140,12 +140,16 @@
     <string name="c05_checks_badge">لا شيء مخفي</string>
     <string name="c05_checks_screen_time_title">وقت شاشتك وروتينك اليومي</string>
     <string name="c05_checks_screen_time_subtitle">مثل الحد اليومي ووقت النوم</string>
+    <string name="c05_checks_apps_title">التطبيقات على هذا الهاتف</string>
+    <string name="c05_checks_apps_subtitle">التطبيقات المثبّتة، والتطبيقات التي تستخدمها ومدة استخدامها، ومتى يُضاف تطبيق جديد</string>
     <string name="c05_checks_location_title">موقع هاتفك</string>
     <string name="c05_checks_location_subtitle">ليتمكّن أهلك من الاطمئنان عليك</string>
     <string name="c05_checks_messages_title">النصوص في تطبيقات المحادثة والتواصل والفيديو</string>
     <string name="c05_checks_messages_subtitle">يفحص التطبيق الرسائل الجديدة والنصوص الأخرى الظاهرة على الشاشة، ما لم يوقف أهلك ذلك. وإذا بدا شيء ما خطرًا، يمكن لأهلك رؤية بداية ذلك النص.</string>
     <string name="c05_checks_searches_title">عمليات البحث</string>
     <string name="c05_checks_searches_subtitle">يمكن للتطبيق فحص عمليات البحث في المتصفحات وبعض التطبيقات، وفي تطبيقات أخرى إذا كان ذلك مفعّلًا لدى أهلك. لا يقرأ التطبيق أبدًا عمليات البحث داخل تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
+    <string name="c05_checks_websites_title">المواقع الإلكترونية</string>
+    <string name="c05_checks_websites_subtitle">يتحقّق التطبيق من أسماء المواقع الإلكترونية لحظر غير الآمن منها. ويمكنه أن ينبّه أهلك عندما يحاول هذا الهاتف الوصول إلى موقع محظور أو إلى خدمة مساعدة أو دعم في الأزمات. وقد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.</string>
     <string name="c05_roadmap_heading">الخطوات التالية</string>
     <string name="c05_roadmap_step_1">1 · السماح ببعض الأذونات خطوةً بخطوة، مع شرح سبب كل إذن.</string>
     <string name="c05_roadmap_step_2">2 · ربط هاتفك برمز من هاتف أهلك.</string>
@@ -317,9 +321,7 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
-    <string name="onboarding_capture_notifications">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات.</string>
-    <string name="onboarding_capture_call_sms">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة المكالمات والرسائل القصيرة.</string>
-    <string name="onboarding_capture_both">هذه النسخة تقرأ الرسائل من الشاشة فقط. النسخة الكاملة من تطبيق أسرة للأطفال تضيف قراءة الإشعارات والمكالمات والرسائل القصيرة.</string>
+    <string name="onboarding_no_call_sms">لا يقرأ تطبيق أسرة للأطفال المكالمات ولا الرسائل النصية (SMS).</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
@@ -636,7 +638,7 @@
     <string name="disclosure_accessibility_intro">يستخدم التطبيق خدمة إمكانية الوصول في أندرويد لتطبيق القواعد التي وضعها أهلك. وهي تتيح له:</string>
     <string name="disclosure_accessibility_point_apps">معرفة التطبيق المفتوح، لحظر التطبيقات وتطبيق حدود الوقت ووقت النوم. وتُرسَل أسماء التطبيقات المستخدمة ومدة استخدامها إلى خوادم تطبيق أسرة ليراها أهلك</string>
     <string name="disclosure_accessibility_point_settings">حماية الإعدادات التي قد توقف عمله</string>
-    <string name="disclosure_accessibility_point_web">قراءة عنوان الصفحة في المتصفح، لحظر الصفحات غير الآمنة</string>
+    <string name="disclosure_accessibility_point_web">قراءة عنوان الصفحة في المتصفح، لحظر الصفحات التي تنتمي إلى الفئات المفعّل حظرها. ويمكن للتطبيق أن ينبّه أهلك عند فتح صفحة كهذه أو صفحة خدمة مساعدة أو دعم في الأزمات</string>
     <string name="disclosure_accessibility_point_text">قراءة الرسائل والنصوص الأخرى الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو، ما لم يوقف أهلك ذلك. وقد يشمل ذلك المنشورات والتعليقات وعناوين الفيديوهات. وتُرسَل أجزاء من هذه النصوص إلى خوادم تطبيق أسرة لفحصها بحثًا عن علامات خطر، مثل التنمّر أو الاستدراج أو إيذاء النفس</string>
     <string name="disclosure_accessibility_point_search">قراءة عمليات البحث في المتصفحات ويوتيوب وتطبيق Google وبعض تطبيقات المحادثة والتواصل، ما لم يوقف أهلك ذلك، وفي تطبيقات أخرى إذا كان ذلك مفعّلًا لدى أهلك. وتُرسَل عمليات البحث إلى خوادم تطبيق أسرة لفحصها بحثًا عن علامات خطر</string>
     <string name="disclosure_accessibility_closing">تُخفى أرقام الهواتف وعناوين البريد الإلكتروني المكتوبة بصيغ يتعرّف عليها التطبيق داخل النصوص وعمليات البحث قبل إرسال أي شيء. وإذا ظهر في المحادثة اسم الطرف الآخر أو رقمه، يُرسَل أيضًا كما هو من دون إخفاء. وإذا بدا شيء ما خطرًا، يمكن لأهلك رؤية بداية ذلك النص. ويمكنهم أيضًا رؤية معاينة لكل عملية بحث يجمعها التطبيق، حتى العادية منها. ولا نستخدم هذه البيانات في الإعلانات ولا نبيعها.</string>

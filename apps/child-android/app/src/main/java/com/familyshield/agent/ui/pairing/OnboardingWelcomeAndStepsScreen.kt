@@ -1147,6 +1147,10 @@ internal fun transparencyCardCopy(context: Context): TransparencyCardCopy = Tran
             subtitle = context.getString(R.string.c05_checks_screen_time_subtitle),
         ),
         TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_apps_title),
+            subtitle = context.getString(R.string.c05_checks_apps_subtitle),
+        ),
+        TransparencyItemCopy(
             title = context.getString(R.string.c05_checks_location_title),
             subtitle = context.getString(R.string.c05_checks_location_subtitle),
         ),
@@ -1157,6 +1161,10 @@ internal fun transparencyCardCopy(context: Context): TransparencyCardCopy = Tran
         TransparencyItemCopy(
             title = context.getString(R.string.c05_checks_searches_title),
             subtitle = context.getString(R.string.c05_checks_searches_subtitle),
+        ),
+        TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_websites_title),
+            subtitle = context.getString(R.string.c05_checks_websites_subtitle),
         ),
     ),
 )
