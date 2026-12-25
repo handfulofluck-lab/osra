@@ -32,6 +32,7 @@ import {
   type Verdict,
 } from "../lib/aiEngine.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
@@ -75,6 +76,8 @@ const ScanSchema = z.object({
   direction: z.unknown().transform(normalizeSocialDirection),
   /** ADR-0076 (#1981): the permission a Play preview was read under. Ignored for everything else. */
   previewToken: z.string().max(128).optional(),
+  /** The settings period the line was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 /** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
@@ -284,7 +287,7 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -314,6 +317,10 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // Before any analysis, counter or storage. An item carries no time, so without a reference it is accepted.
+  if (consentPeriod && fromEndedPeriod(await loadConsentPeriod(childId), { reference: consentPeriod })) {
+    return { ok: false, reason: CONSENT_PERIOD_ENDED, status: 403 };
   }
   // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
   // final, so the phone deletes the queued text instead of retrying it.

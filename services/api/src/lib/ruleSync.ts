@@ -3,6 +3,7 @@ import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
+import { loadConsentPeriod } from "./consentPeriod.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
@@ -178,8 +179,12 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const recentRequestDecisions = await loadRecentRequestDecisions(childId);
   // F7: a names lookup that fails must not stop rules reaching the phone: the client falls back to "your parents".
   const adultNames = child?.familyId ? await agentAdultNames(child.familyId).catch(() => []) : [];
+  // The reference the phone keeps beside what it collects. Left out when it can't be read or no period is open: a
+  // phone then keeps the one it has.
+  const period = await loadConsentPeriod(childId).catch(() => null);
   const projected = {
     ...ruleSet,
+    ...(period ? { consentPeriod: period.reference } : {}),
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
