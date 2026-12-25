@@ -9,8 +9,12 @@ import '../theme/app_tokens.dart';
 bool isTightForWords(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
-/// A dialog title that grows less than the text under it where words are tight, as Flutter's app bar titles
-/// do. It is still the largest text of the dialog, and its long words stay whole.
+/// How large a title grows where words are tight: less than the text under it, as Flutter's app bar titles do.
+/// It is still the largest text, and its long words stay whole. Null keeps the phone's own text size.
+TextScaler? tightTitleScaler(BuildContext context) =>
+    isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null;
+
+/// A dialog title that takes [tightTitleScaler].
 class FittingDialogTitle extends StatelessWidget {
   const FittingDialogTitle(this.title, {super.key});
 
@@ -19,7 +23,7 @@ class FittingDialogTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         title,
-        textScaler: isTightForWords(context) ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5) : null,
+        textScaler: tightTitleScaler(context),
       );
 }
 

@@ -32,8 +32,6 @@ en | 320-200 | setup-pair.not-yet-available | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.paired | shortened | Connect Maya's phone
 en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
 en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
-fr | 320-200 | alert-search | wordBroken | Risque possible d’automutilation
-fr | 320-200 | alert-social | wordBroken | # messages préoccupants sur WhatsApp
 fr | 320-200 | child-consent | shortened | Consentement parental
 fr | 320-200 | child-consent-revoke | shortened | Retirer le consentement ?
 fr | 320-200 | child-consent-revoke | shortened | Tapez Maya pour confirmer
@@ -94,8 +92,6 @@ fr | 390-100 | setup-pair.not-yet-available | shortened | Connectez le télépho
 fr | 390-100 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.pending | shortened | Connectez le téléphone de Maya
 id | 320-200 | alert-access | wordBroken | Maya meminta izin menggunakan roblox
-id | 320-200 | alert-search | wordBroken | Kemungkinan risiko menyakiti diri
-id | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
 id | 320-200 | alert-social | wordBroken | # pesan mengkhawatirkan di WhatsApp
 id | 320-200 | child-consent-revoke | shortened | Ketik Maya untuk mengonfirmasi
 id | 320-200 | child-pair | shortened | Hubungkan ponsel Maya
@@ -127,8 +123,6 @@ id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
 id | 320-200 | verify-email | shortened | Konfirmasi email Anda
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
-ms | 320-200 | alert-search | wordBroken | Kemungkinan risiko mencederakan diri
-ms | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
 ms | 320-200 | alert-social | wordBroken | # mesej membimbangkan di WhatsApp
 ms | 320-200 | child-commands | shortened | Penghantaran perintah
 ms | 320-200 | child-consent-revoke | shortened | Taip Maya untuk mengesahkan
@@ -173,10 +167,7 @@ ms | 320-200 | setup-pair.paired | shortened | Sambungkan telefon Maya
 ms | 320-200 | setup-pair.paired | wordBroken | Telefon disambungkan.
 ms | 320-200 | setup-pair.pending | shortened | Sambungkan telefon Maya
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
-tr | 320-200 | alert-access | wordBroken | Maya, roblox uygulamasını kullanmak istiyor
 tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
-tr | 320-200 | alert-social | wordBroken | WhatsApp uygulamasında # endişe verici mesaj
-tr | 320-200 | alert-update | wordBroken | OSRA Kids güncellemesi yüklenmedi
 tr | 320-200 | child-consent-revoke | shortened | Onaylamak için Maya yazın
 tr | 320-200 | child-history | boxTooSmall | Yalnızca engellenenler
 tr | 320-200 | child-pair | shortened | Maya için telefonu bağlayın

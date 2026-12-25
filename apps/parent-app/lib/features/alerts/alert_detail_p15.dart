@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/chat_identity_uncertainty.dart';
@@ -275,6 +276,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               child: Text(
                 title,
                 key: const ValueKey('p15Title'),
+                // Grows less than the text under it where words are tight, so its long words stay whole.
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: tokens.onSurface,
                   fontWeight: FontWeight.w700,

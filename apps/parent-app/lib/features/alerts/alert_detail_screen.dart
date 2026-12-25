@@ -16,6 +16,7 @@ import '../../push/app_read_alerts.dart';
 import '../../push/restart_alert_text.dart';
 import '../../push/sos_fix_text.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/layout_helpers.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/phone_setup_section.dart';
 import '../coach/coach_card_section.dart';
@@ -1052,6 +1053,7 @@ class _SocialAlertDetailBodyState
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
@@ -1507,6 +1509,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
               child: Text(
                 title,
                 key: const ValueKey('alertDetailTitle'),
+                textScaler: tightTitleScaler(context),
                 style: theme.textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
