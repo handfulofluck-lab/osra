@@ -4564,6 +4564,10 @@
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
   },
+  "noConnectionStaysSignedIn": "This phone stays signed in. OSRA keeps trying to connect.",
+  "@noConnectionStaysSignedIn": {
+    "description": "osra#2243: page shown when the app opens with a saved sign-in but cannot reach OSRA. Under the sentence that says why; above the Try again and Sign out buttons."
+  },
   "quotedMaskDate": "[date]",
   "@quotedMaskDate": {
     "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."

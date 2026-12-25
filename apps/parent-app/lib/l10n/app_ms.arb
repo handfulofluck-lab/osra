@@ -1850,6 +1850,7 @@
   "alertReviewRateLimited": "Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.",
   "alertReviewFailed": "Tidak dapat menanda sebagai disemak. Cuba lagi.",
   "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.",
+  "noConnectionStaysSignedIn": "Telefon ini kekal log masuk. OSRA terus cuba menyambung.",
   "quotedMaskDate": "[tarikh]",
   "quotedMaskNumber": "[nombor]",
   "quotedMaskPhone": "[nombor telefon]",

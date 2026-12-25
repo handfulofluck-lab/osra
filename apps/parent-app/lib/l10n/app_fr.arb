@@ -3960,6 +3960,7 @@
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
   "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "noConnectionStaysSignedIn": "Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.",
   "quotedMaskDate": "[date]",
   "quotedMaskNumber": "[numéro]",
   "quotedMaskPhone": "[numéro de téléphone]",

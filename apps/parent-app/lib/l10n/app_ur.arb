@@ -1899,6 +1899,7 @@
   "alertReviewRateLimited": "اس وقت بہت زیادہ درخواستیں ہیں۔ تھوڑی دیر انتظار کریں اور دوبارہ کوشش کریں۔",
   "alertReviewFailed": "جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
   "alertReviewFailedAnswerSaved": "آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
+  "noConnectionStaysSignedIn": "یہ فون سائن ان رہے گا۔ OSRA رابطہ کرنے کی کوشش جاری رکھے ہوئے ہے۔",
   "quotedMaskDate": "[تاریخ]",
   "quotedMaskNumber": "[نمبر]",
   "quotedMaskPhone": "[فون نمبر]",

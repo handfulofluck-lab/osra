@@ -10826,6 +10826,12 @@ abstract class AppLocalizations {
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
 
+  /// osra#2243: page shown when the app opens with a saved sign-in but cannot reach OSRA. Under the sentence that says why; above the Try again and Sign out buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone stays signed in. OSRA keeps trying to connect.'**
+  String get noConnectionStaysSignedIn;
+
   /// Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets.
   ///
   /// In en, this message translates to:

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/no_connection_screen.dart';
 import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
@@ -58,12 +59,14 @@ import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/no-connection', '/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // osra#2243: a saved sign-in that could not be used yet, e.g. the app was opened without internet.
+  GoRoute(path: '/no-connection', builder: (_, __) => const NoConnectionScreen()),
   // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
   GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
@@ -214,6 +217,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // osra#2243: the parent is still signed in on this phone, so the sign-in page would be wrong.
+    if (auth.waiting != null) {
+      return location == '/no-connection' ? null : '/no-connection';
     }
 
     // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
