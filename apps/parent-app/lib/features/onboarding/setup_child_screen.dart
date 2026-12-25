@@ -66,6 +66,22 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     }
   }
 
+  /// #1290: a child just created on the P-04 form owes the daily routine step, exactly like one created
+  /// on the legacy form or from the dashboard. Without it the server's default daily limit would start
+  /// without the parent having seen it.
+  Future<void> _continueWithCreated(String childId) async {
+    final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
+    await setSetupRoutineOwed(
+      childId,
+      true,
+      tokenStore: tokenStore,
+      generation: tokenStore.generation,
+    );
+    if (!mounted) return;
+    await ref.read(onboardingProvider.notifier).childAdded(childId);
+    if (mounted) context.go('/setup/routine');
+  }
+
   Future<void> _createChild() async {
     final l10n = context.l10n;
     final name = _name.text.trim();
@@ -200,7 +216,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             if (ref.watch(p04AddChildEnabledProvider)) {
               return AddChildP04Form(
                 jurisdiction: overview.family.region,
-                onCreated: _continueWithExisting,
+                onCreated: _continueWithCreated,
               );
             }
             return _buildForm(context, l10n);
