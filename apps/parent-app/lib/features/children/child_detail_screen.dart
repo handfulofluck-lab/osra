@@ -420,7 +420,7 @@ class _OverviewTab extends ConsumerWidget {
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
                       // with current vs ready version directly on the device card.
-                      if (d.setup?.pendingUpdate case final pending?)
+                      if (d.setup?.pendingUpdate case final pending? when showsFullChildHelp)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
                               AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
