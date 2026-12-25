@@ -94,7 +94,14 @@ public class ApiClient
     }
 
     /// <summary>POSTs an alert to the HMAC-signed /v1/alerts/internal route; true on 2xx.</summary>
-    public virtual async Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
+    public virtual async Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default) =>
+        (await PostSosAlert(alert, ct)).Kind == SosPostKind.delivered;
+
+    /// <summary>
+    /// POSTs an alert to the HMAC-signed /v1/alerts/internal route and answers what the server said
+    /// (#2032): the HTTP status when there was an answer, null when the request never got one.
+    /// </summary>
+    public virtual async Task<SosPostResult> PostSosAlert(AlertDto alert, CancellationToken ct = default)
     {
         try
         {
@@ -115,6 +122,33 @@ public class ApiClient
                 content.Headers.Add(InternalSigner.NonceHeader, nonce);
             }
             using var res = await _http.PostAsync("/v1/alerts/internal", content, ct);
+            return new SosPostResult((int)res.StatusCode);
+        }
+        catch (Exception)
+        {
+            return SosPostResult.NoAnswer;
+        }
+    }
+
+    /// <summary>
+    /// POSTs one fresh fix to the device location route (#2032, through the device JWT, the same route
+    /// Android uses). The server (#2039) copies a newer position onto the open SOS; a failure here never
+    /// fails the SOS. The position is never logged.
+    /// </summary>
+    internal virtual async Task<bool> PostLocationPing(SosFix fix, CancellationToken ct = default)
+    {
+        try
+        {
+            if (!double.IsFinite(fix.Lat) || !double.IsFinite(fix.Lng)) return false;
+            var accuracy = fix.AccuracyM is { } a && double.IsFinite(a) && a >= 0 ? a : 0.0;
+            var payload = new
+            {
+                lat = fix.Lat,
+                lng = fix.Lng,
+                accuracyM = accuracy,
+                timestamp = fix.TakenAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            };
+            using var res = await _http.PostAsJsonAsync("/v1/location/ping", payload, JsonOptions, ct);
             return res.IsSuccessStatusCode;
         }
         catch (Exception)

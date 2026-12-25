@@ -97,15 +97,30 @@
     <value>Tamam</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>SOS ebeveyninize gönderildi</value>
+    <value>Uyarı gönderildi</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>SOS gönderilemedi. Yeniden deneniyor.</value>
+    <value>Uyarı gönderilemedi</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>Ebeveyninize SOS gönderiliyor…</value>
   </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>Henüz gönderilmedi</value>
+  </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids tarafından engellendi</value>
+  </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA uyarıyı aldı. Tehlikedeysen güvenli bir yere git.</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>Bu bilgisayar şu anda OSRA’ya ulaşamıyor ve denemeye devam ediyor. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>Ebeveynlerin yardıma ihtiyacın olduğunu bilmiyor olabilir. Tehlikedeysen güvenli bir yere git ve bir yetişkinden yardım iste ya da acil durum numarasını ara.</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>Bu bilgisayar çok uzun süre internetsiz kaldı. Hâlâ yardıma ihtiyacın varsa SOS’e tekrar bas ya da acil durum numarasını ara.</value>
   </data>
 </root>

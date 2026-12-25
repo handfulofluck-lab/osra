@@ -141,14 +141,17 @@ public sealed class TrayClientLifecycleTests
     }
 
     [Fact]
-    public async Task FailedSosIsRetriedAfterTheServiceResult()
+    public async Task WaitingSosIsNotResentByTheTrayAfterTheServiceResult()
     {
+        // #2032: the service owns a waiting SOS now (persistent queue, retries by its own number). The tray
+        // shows the outcome and clears its in-flight press; it must NOT send the same press again, which
+        // would be a second alert. Only a lost connection (no result at all) resends it.
         var stream = new DuplexStream();
         var store = NewStore(out var directory);
         try
         {
             var actions = NewActions(store);
-            var feedback = new List<bool>();
+            var feedback = new List<SosFeedback?>();
             actions.SosResult = feedback.Add;
             using var worker = new TrayPipeClientWorker(new FakeClient(stream), actions,
                 NullLogger<TrayPipeClientWorker>.Instance);
@@ -157,14 +160,14 @@ public sealed class TrayClientLifecycleTests
             await worker.SendAsync(new TrayMessage(TrayMessageKind.sos));
             Assert.Equal(TrayMessageKind.sos, (await ReadFrame(stream, index: 1)).Kind);
 
-            await WriteResult(stream, accepted: false);
-            var retry = await ReadFrame(stream, index: 2);
-            Assert.Equal(TrayMessageKind.sos, retry.Kind);
-            Assert.Equal([false], feedback);
+            await WriteResult(stream, accepted: false, outcome: "queued", offline: true);
+            for (var attempt = 0; attempt < 100 && feedback.Count < 1; attempt++) await Task.Delay(10);
+            Assert.Equal([new SosFeedback(SosOutcome.queued, Offline: true)], feedback);
 
-            await WriteResult(stream, accepted: true);
-            for (var attempt = 0; attempt < 100 && feedback.Count < 2; attempt++) await Task.Delay(10);
-            Assert.Equal([false, true], feedback);
+            await worker.SendAsync(new TrayMessage(TrayMessageKind.foreground_sample,
+                JsonSerializer.SerializeToElement(new { processName = "ordinary-app" })));
+            var next = await ReadFrame(stream, index: 2);
+            Assert.Equal(TrayMessageKind.foreground_sample, next.Kind);
         }
         finally
         {
@@ -173,11 +176,13 @@ public sealed class TrayClientLifecycleTests
         }
     }
 
-    private static async Task WriteResult(DuplexStream stream, bool accepted)
+    private static async Task WriteResult(DuplexStream stream, bool accepted, string? outcome = null, bool offline = false)
     {
         using var bytes = new MemoryStream();
-        await TrayProtocol.WriteAsync(bytes, new TrayMessage(TrayMessageKind.sos_result,
-            JsonSerializer.SerializeToElement(new { accepted })), TrayDirection.ToTray);
+        var payload = outcome is null
+            ? JsonSerializer.SerializeToElement(new { accepted })
+            : JsonSerializer.SerializeToElement(new { accepted, outcome, offline });
+        await TrayProtocol.WriteAsync(bytes, new TrayMessage(TrayMessageKind.sos_result, payload), TrayDirection.ToTray);
         await stream.WriteToClient(bytes.ToArray());
     }
 

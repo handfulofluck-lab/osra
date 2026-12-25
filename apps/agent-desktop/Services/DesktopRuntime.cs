@@ -73,6 +73,7 @@ public static class DesktopRuntime
         services.AddHttpClient<ApiClient>(client => client.BaseAddress = new Uri(config.ApiBase ?? AgentConfig.ProductionApiBase));
         services.AddSingleton<LocalRuleStore>();
         services.AddSingleton<TrayConnectionState>();
+        services.AddSingleton<ITrayLocationSource, NullTrayLocationSource>();
         services.AddSingleton<TrayUserActions>();
         services.AddSingleton<ITrayClient, TrayPipeClient>();
         services.AddSingleton<TrayPipeClientWorker>();

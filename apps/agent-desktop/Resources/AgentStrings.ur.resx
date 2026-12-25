@@ -97,15 +97,30 @@
     <value>ٹھیک ہے</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>آپ کے والدین کو SOS بھیج دیا گیا</value>
+    <value>الرٹ بھیج دیا گیا</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>SOS نہیں بھیجا جا سکا۔ دوبارہ کوشش کی جا رہی ہے۔</value>
+    <value>الرٹ نہیں بھیجا گیا</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>آپ کے والدین کو SOS بھیجا جا رہا ہے…</value>
   </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>ابھی نہیں بھیجا گیا</value>
+  </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>OSRA Kids کی طرف سے بلاک کیا گیا</value>
+  </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA کو الرٹ موصول ہو گیا ہے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>اس کمپیوٹر کا اس وقت OSRA سے رابطہ نہیں ہو پا رہا اور یہ کوشش جاری رکھے ہوئے ہے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>ہو سکتا ہے آپ کے والدین کو معلوم نہ ہو کہ آپ کو مدد چاہیے۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ جائیں اور کسی بڑے سے مدد مانگیں، یا ہنگامی نمبر پر کال کریں۔</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>یہ کمپیوٹر بہت دیر تک انٹرنیٹ کے بغیر رہا۔ اگر آپ کو اب بھی مدد چاہیے تو SOS دوبارہ دبائیں یا ہنگامی نمبر پر کال کریں۔</value>
   </data>
 </root>

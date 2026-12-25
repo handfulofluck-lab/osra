@@ -72,7 +72,7 @@ const ListQuerySchema = z.object({
   ack: z.enum(["true", "false"]).optional(),
 });
 
-const InternalAlertSchema = z.object({
+export const InternalAlertSchema = z.object({
   childId: z.string().min(1),
   deviceId: z.string().optional(),
   severity: z.enum(["info", "warning", "critical"]),

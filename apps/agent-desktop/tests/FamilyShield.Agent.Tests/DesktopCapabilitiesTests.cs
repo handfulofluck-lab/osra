@@ -28,7 +28,7 @@ public sealed class DesktopCapabilitiesTests
         Assert.Equal("degraded", report.GetProperty("features").GetProperty("pause_internet").GetString());
         Assert.Equal(4, report.EnumerateObject().Count());
         Assert.Equal("tray", report.GetProperty("source").GetString());
-        Assert.Equal(7, report.GetProperty("features").EnumerateObject().Count());
+        Assert.Equal(8, report.GetProperty("features").EnumerateObject().Count());
         Assert.DoesNotContain("not_supported", JsonSerializer.Serialize(report));
         Assert.DoesNotContain("pin", JsonSerializer.Serialize(report).ToLowerInvariant());
         Assert.DoesNotContain("secret", JsonSerializer.Serialize(report).ToLowerInvariant());
@@ -99,6 +99,22 @@ public sealed class DesktopCapabilitiesTests
 
         Assert.Throws<InvalidDataException>(() => store.Update(withoutSource));
         Assert.Throws<InvalidDataException>(() => store.Update(wrongSource));
+    }
+
+    [Fact]
+    public void LocationIsReadyWhenWindowsGivesOsraKidsThePositionAndUnavailableOtherwise()
+    {
+        var allowed = DesktopCapabilities.Create(new TestAccountIdentity(false),
+            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true, LocationAvailable: true));
+        Assert.Equal("ready", allowed.GetProperty("features").GetProperty("location").GetString());
+
+        var refused = DesktopCapabilities.Create(new TestAccountIdentity(false),
+            new RuntimeFacts(HasParentPin: true, TrayConnected: true, ProcessBlocking: true, WebFiltering: true, LocationAvailable: false));
+        Assert.Equal("unavailable", refused.GetProperty("features").GetProperty("location").GetString());
+
+        var store = new DesktopCapabilitiesStore();
+        store.Update(allowed);
+        Assert.Equal("ready", store.Current()!.Value.GetProperty("features").GetProperty("location").GetString());
     }
 
     private static RuntimeFacts Facts() => new(

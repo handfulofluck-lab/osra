@@ -24,6 +24,7 @@ public enum TrayMessageKind
     pairing_complete,
     foreground_sample,
     sos,
+    sos_location,
     sos_result,
     capabilities,
 }
@@ -94,7 +95,7 @@ public static class TrayProtocol
                 or TrayMessageKind.resume or TrayMessageKind.ring or TrayMessageKind.wind_down or TrayMessageKind.pairing_reset
                 or TrayMessageKind.sos_result
             : kind is TrayMessageKind.hello or TrayMessageKind.pairing_complete or TrayMessageKind.foreground_sample
-                or TrayMessageKind.sos or TrayMessageKind.capabilities;
+                or TrayMessageKind.sos or TrayMessageKind.sos_location or TrayMessageKind.capabilities;
         if (!valid) throw new UnauthorizedAccessException("Tray message is not allowed in this direction.");
     }
 
@@ -131,6 +132,17 @@ public static class TrayProtocol
                 if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid capabilities report.");
                 RefuseCredentials(payload);
                 break;
+            case TrayMessageKind.sos:
+                if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid SOS payload.");
+                RefuseCredentials(payload);
+                _ = payload.Deserialize<SosTapWire>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid SOS payload.");
+                break;
+            case TrayMessageKind.sos_location:
+                if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid SOS location payload.");
+                _ = payload.Deserialize<SosFixWire>(JsonOptions)
+                    ?? throw new InvalidDataException("Invalid SOS location payload.");
+                break;
             case TrayMessageKind.sos_result:
                 _ = payload.Deserialize<SosResultPayload>(JsonOptions)
                     ?? throw new InvalidDataException("Invalid SOS result.");
@@ -164,6 +176,8 @@ public static class TrayProtocol
     private sealed class SosResultPayload
     {
         [JsonRequired] public bool Accepted { get; set; }
+        public string? Outcome { get; set; }
+        public bool Offline { get; set; }
     }
 
     private sealed class WindDownPayload

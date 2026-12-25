@@ -97,15 +97,30 @@
     <value>OK</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>SOS terkirim ke orang tua Anda</value>
+    <value>Peringatan terkirim</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>Tidak dapat mengirim SOS. Mencoba lagi.</value>
+    <value>Peringatan tidak terkirim</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>Mengirim SOS ke orang tua Anda…</value>
   </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>Belum terkirim</value>
+  </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Diblokir oleh OSRA Kids</value>
+  </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA sudah menerima peringatanmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>Komputer ini tidak dapat menghubungi OSRA saat ini dan terus mencoba. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>Orang tuamu mungkin tidak tahu bahwa kamu butuh bantuan. Jika kamu dalam bahaya, pergilah ke tempat yang aman dan minta bantuan orang dewasa, atau hubungi nomor darurat.</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>Komputer ini terlalu lama tidak terhubung ke internet. Jika kamu masih butuh bantuan, tekan SOS lagi atau hubungi nomor darurat.</value>
   </data>
 </root>

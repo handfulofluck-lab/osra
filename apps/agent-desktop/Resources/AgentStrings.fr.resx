@@ -97,15 +97,30 @@
     <value>OK</value>
   </data>
   <data name="SosFeedbackSent" xml:space="preserve">
-    <value>SOS envoyé à votre parent</value>
+    <value>Alerte envoyée</value>
   </data>
   <data name="SosFeedbackFailed" xml:space="preserve">
-    <value>Impossible d’envoyer le SOS. Nouvelle tentative.</value>
+    <value>Alerte non envoyée</value>
   </data>
   <data name="SosFeedbackSending" xml:space="preserve">
     <value>Envoi du SOS à votre parent…</value>
   </data>
+  <data name="SosNotSentTitle" xml:space="preserve">
+    <value>Pas encore envoyée</value>
+  </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
     <value>Bloqué par OSRA Kids</value>
+  </data>
+  <data name="SosSentBody" xml:space="preserve">
+    <value>OSRA a reçu l’alerte. Si vous êtes en danger, allez dans un endroit sûr.</value>
+  </data>
+  <data name="SosNotSentBody" xml:space="preserve">
+    <value>Cet ordinateur ne parvient pas à joindre OSRA pour le moment et continue d’essayer. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</value>
+  </data>
+  <data name="SosFailedBody" xml:space="preserve">
+    <value>Vos parents ne savent peut-être pas que vous avez besoin d’aide. Si vous êtes en danger, allez dans un endroit sûr et demandez de l’aide à un adulte, ou appelez le numéro d’urgence.</value>
+  </data>
+  <data name="SosExpiredBody" xml:space="preserve">
+    <value>Cet ordinateur est resté trop longtemps sans Internet. Si vous avez encore besoin d’aide, appuyez de nouveau sur SOS ou appelez le numéro d’urgence.</value>
   </data>
 </root>

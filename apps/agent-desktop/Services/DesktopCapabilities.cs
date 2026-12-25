@@ -9,7 +9,7 @@ public interface IAccountIdentity
     bool IsAdministrator { get; }
 }
 
-public sealed record RuntimeFacts(bool HasParentPin, bool TrayConnected, bool ProcessBlocking, bool WebFiltering);
+public sealed record RuntimeFacts(bool HasParentPin, bool TrayConnected, bool ProcessBlocking, bool WebFiltering, bool LocationAvailable = false);
 
 internal sealed class WindowsAccountIdentity : IAccountIdentity
 {
@@ -46,22 +46,27 @@ public static class DesktopCapabilities
             ["web_filter"] = facts.WebFiltering ? "degraded" : "unavailable",
             ["pause_internet"] = facts.WebFiltering ? "degraded" : "unavailable",
             ["child_account_admin"] = user.IsAdministrator ? "degraded" : "ready",
+            // #2032: Windows location on and allowed for OSRA Kids is "ready"; refused or off is
+            // "unavailable" — the same word a phone without the permission reports.
+            ["location"] = facts.LocationAvailable ? "ready" : "unavailable",
         };
         return JsonSerializer.SerializeToElement(new { client, grants, features, source = "tray" });
     }
 
-    public static RuntimeFacts CurrentFacts(AgentConfig config, TrayConnectionState? state = null) => new(
+    public static RuntimeFacts CurrentFacts(AgentConfig config, TrayConnectionState? state = null,
+        bool locationAvailable = false) => new(
         HasParentPin: ParentPinPolicy.Normalize(config.ParentPin) is not null,
         TrayConnected: state?.IsConnected == true,
         ProcessBlocking: true,
-        WebFiltering: true);
+        WebFiltering: true,
+        LocationAvailable: locationAvailable);
 }
 
 public sealed class DesktopCapabilitiesStore
 {
     private static readonly HashSet<string> FeatureKeys = new()
     {
-        "lock_screen", "pause_screen", "app_blocking", "screen_time", "web_filter", "pause_internet", "child_account_admin",
+        "lock_screen", "pause_screen", "app_blocking", "screen_time", "web_filter", "pause_internet", "child_account_admin", "location",
     };
 
     private JsonElement? _current;
@@ -98,15 +103,17 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
     private readonly AgentConfig _config;
     private readonly IAccountIdentity _account;
     private readonly TrayConnectionState? _state;
+    private readonly ITrayLocationSource? _location;
     private readonly ILogger<DesktopCapabilitiesReporter> _log;
 
     public DesktopCapabilitiesReporter(ITrayCommandSink sink, AgentConfig config, ILogger<DesktopCapabilitiesReporter> log,
-        TrayConnectionState? state = null, IAccountIdentity? account = null)
+        TrayConnectionState? state = null, IAccountIdentity? account = null, ITrayLocationSource? location = null)
     {
         _sink = sink;
         _config = config;
         _log = log;
         _state = state;
+        _location = location;
         _account = account ?? new WindowsAccountIdentity();
     }
 
@@ -121,7 +128,8 @@ public sealed class DesktopCapabilitiesReporter : BackgroundService
     {
         try
         {
-            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_config, _state));
+            var available = _location is not null && await _location.CheckAvailableAsync(TimeSpan.FromSeconds(1), cancellationToken);
+            var report = DesktopCapabilities.Create(_account, DesktopCapabilities.CurrentFacts(_config, _state, available));
             await _sink.SendAsync(new TrayMessage(TrayMessageKind.capabilities, report), cancellationToken);
         }
         catch (OperationCanceledException)

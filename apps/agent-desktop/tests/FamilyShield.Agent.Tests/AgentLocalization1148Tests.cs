@@ -50,7 +50,7 @@ public sealed class AgentLocalization1148Tests
     {
         var resDir = Path.Combine(LocateDesktopRoot(), "Resources");
         var en = ReadResx(Path.Combine(resDir, "AgentStrings.resx"));
-        Assert.Equal(32, en.Count);
+        Assert.Equal(37, en.Count);
 
         foreach (var (key, value) in en)
         {
@@ -135,10 +135,30 @@ public sealed class AgentLocalization1148Tests
         Assert.Contains(expectedRtl ? "dir=\"rtl\"" : "dir=\"ltr\"", html);
         Assert.Contains($"<h1>{System.Net.WebUtility.HtmlEncode(AgentStrings.WebFilterBlockedHeading(regionalCulture))}</h1>", html);
 
-        // SOS feedback helper resolves localized copy cleanly.
-        Assert.Equal(AgentStrings.SosFeedbackSent(regionalCulture), SosHotkey.FeedbackText(true, regionalCulture));
-        Assert.Equal(AgentStrings.SosFeedbackFailed(regionalCulture), SosHotkey.FeedbackText(false, regionalCulture));
-        Assert.Equal(AgentStrings.SosFeedbackSending(regionalCulture), SosHotkey.FeedbackText(null, regionalCulture));
+        // SOS feedback titles resolve localized copy cleanly (#2032: sent, queued, refused, sending).
+        Assert.Equal(AgentStrings.SosFeedbackSent(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.sent), regionalCulture));
+        Assert.Equal(AgentStrings.SosFeedbackFailed(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.refused), regionalCulture));
+        Assert.Equal(AgentStrings.SosNotSentTitle(regionalCulture), SosHotkey.FeedbackTitle(new SosFeedback(SosOutcome.queued), regionalCulture));
+        Assert.Equal(AgentStrings.SosFeedbackSending(regionalCulture), SosHotkey.FeedbackTitle(null, regionalCulture));
+        if (lang == "en")
+        {
+            Assert.Equal("Alert sent", AgentStrings.SosFeedbackSent(regionalCulture));
+            Assert.Equal("Alert not sent", AgentStrings.SosFeedbackFailed(regionalCulture));
+            Assert.Equal("Not sent yet", AgentStrings.SosNotSentTitle(regionalCulture));
+            Assert.Equal("OSRA received the alert. If you are in danger, go to a safe place.", AgentStrings.SosSentBody(regionalCulture));
+            Assert.StartsWith("This computer can't reach OSRA right now", AgentStrings.SosNotSentBody(regionalCulture));
+        }
+
+        // #2032: long SOS toast bodies exist in all seven catalogs; en, fr, tr, ur, id and ms are supplied,
+        // so only ar keeps the short title (FeedbackBody empty) until the Arabic Bureau's lines arrive.
+        foreach (var key in new[] { "SosSentBody", "SosNotSentBody", "SosFailedBody", "SosExpiredBody" })
+        {
+            Assert.False(string.IsNullOrWhiteSpace(AgentStrings.Get(key, regionalCulture)), $"{regionalTag}.{key} empty");
+        }
+        var bodySupplied = lang is "en" or "fr" or "tr" or "ur" or "id" or "ms";
+        Assert.Equal(bodySupplied, AgentStrings.SosBodySupplied(regionalCulture));
+        if (bodySupplied && lang != "en")
+            Assert.NotEqual(AgentStrings.SosSentBody(new CultureInfo("en")), AgentStrings.SosSentBody(regionalCulture));
     }
 
     // Mutant: replacing `c.TwoLetterISOLanguageName is "ar" or "ur"` with `"ar"` alone fails
