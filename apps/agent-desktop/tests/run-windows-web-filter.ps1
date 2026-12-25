@@ -218,7 +218,7 @@ function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
 # The page's address and title. A browser's error page has another title.
-function Get-Page($Browser, [string]$Site) {
+function Get-Page($Browser, [string]$Site, [int]$Again = 2) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
@@ -233,7 +233,14 @@ function Get-Page($Browser, [string]$Site) {
         }
         $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
         if ($code) { return "error page: $code" }
-        return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
+        # Now and then that page stays empty. Then the browser has to try the site again; a site that opens is still seen.
+        if ($Again -gt 0) {
+            Write-Host "NOTE: the browser's error page for $Site stayed without a reason, so it tries again"
+            return Get-Page $Browser $Site ($Again - 1)
+        }
+        $html = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                script = 'return document.documentElement.outerHTML;'; args = @() })
+        return "error page without a code: $($script:text) $($html.Substring(0, [math]::Min(300, $html.Length)))"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
