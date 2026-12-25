@@ -72,7 +72,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
     {
         SyncRules(bedtimeStart: "21:00", bedtimeEnd: "07:00");
         var observed = new Observed();
-        var enforcer = Enforcer("4821", observed);
+        var enforcer = Enforcer(ParentPinPolicy.Hash("4821"), observed);
         enforcer.Evaluate(BedtimeNow);
         Assert.Single(observed.ShownPins);
 
@@ -101,7 +101,24 @@ public sealed class ScreenTimePinGateTests : IDisposable
     }
 
     [Fact]
-    public void BedtimeArmsWithTheConfiguredPin()
+    public void BedtimeArmsWithTheConfiguredPinHash()
+    {
+        SyncRules(bedtimeStart: "21:00", bedtimeEnd: "07:00");
+        var observed = new Observed();
+        var pinHash = ParentPinPolicy.Hash("4821");
+        var enforcer = Enforcer(pinHash, observed);
+
+        enforcer.Evaluate(BedtimeNow);
+
+        var shown = Assert.Single(observed.ShownPins);
+        Assert.Equal(pinHash, shown);
+        Assert.True(ParentPinPolicy.Matches(shown, "4821"));
+        Assert.Equal(1, observed.WorkstationLocks);
+        Assert.Null(enforcer.LastArmRefusal);
+    }
+
+    [Fact]
+    public void PlaintextPinDoesNotArmBedtime()
     {
         SyncRules(bedtimeStart: "21:00", bedtimeEnd: "07:00");
         var observed = new Observed();
@@ -109,9 +126,9 @@ public sealed class ScreenTimePinGateTests : IDisposable
 
         enforcer.Evaluate(BedtimeNow);
 
-        Assert.Equal("4821", Assert.Single(observed.ShownPins));
-        Assert.Equal(1, observed.WorkstationLocks);
-        Assert.Null(enforcer.LastArmRefusal);
+        Assert.Empty(observed.ShownPins);
+        Assert.Equal(0, observed.WorkstationLocks);
+        Assert.Equal("screen_time", enforcer.LastArmRefusal);
     }
 
     [Fact]
@@ -143,16 +160,19 @@ public sealed class ScreenTimePinGateTests : IDisposable
     }
 
     [Fact]
-    public void ScreenTimeCapArmsWithTheConfiguredPin()
+    public void ScreenTimeCapArmsWithTheConfiguredPinHash()
     {
         SyncRules(dailyLimitMinutes: 60);
         _store.AddAppMinutes("chrome", 90);
         var observed = new Observed();
-        var enforcer = Enforcer("4821", observed);
+        var pinHash = ParentPinPolicy.Hash("4821");
+        var enforcer = Enforcer(pinHash, observed);
 
         enforcer.Evaluate(DaytimeNow);
 
-        Assert.Equal("4821", Assert.Single(observed.ShownPins));
+        var shown = Assert.Single(observed.ShownPins);
+        Assert.Equal(pinHash, shown);
+        Assert.True(ParentPinPolicy.Matches(shown, "4821"));
         Assert.Null(enforcer.LastArmRefusal);
     }
 
@@ -165,6 +185,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
         var saturdayDay = new DateTime(2026, 10, 17, 12, 0, 0);
         var saturdayBedtime = new DateTime(2026, 10, 17, 22, 0, 0);
         var mondayDay = new DateTime(2026, 10, 19, 12, 0, 0);
+        var pinHash = ParentPinPolicy.Hash("4821");
 
         SyncRules(
             dailyLimitMinutes: 60,
@@ -174,18 +195,18 @@ public sealed class ScreenTimePinGateTests : IDisposable
         _store.AddAppMinutes("chrome", 1440);
 
         var satDayObs = new Observed();
-        Enforcer("4821", satDayObs).Evaluate(saturdayDay);
+        Enforcer(pinHash, satDayObs).Evaluate(saturdayDay);
         Assert.Empty(satDayObs.ShownPins);
         Assert.True(satDayObs.Hidden >= 1);
 
         var satBedObs = new Observed();
-        Enforcer("4821", satBedObs).Evaluate(saturdayBedtime);
-        Assert.Equal("4821", Assert.Single(satBedObs.ShownPins));
+        Enforcer(pinHash, satBedObs).Evaluate(saturdayBedtime);
+        Assert.Equal(pinHash, Assert.Single(satBedObs.ShownPins));
         Assert.Equal(1, satBedObs.WorkstationLocks);
 
         var monDayObs = new Observed();
-        Enforcer("4821", monDayObs).Evaluate(mondayDay);
-        Assert.Equal("4821", Assert.Single(monDayObs.ShownPins));
+        Enforcer(pinHash, monDayObs).Evaluate(mondayDay);
+        Assert.Equal(pinHash, Assert.Single(monDayObs.ShownPins));
     }
 
     // Mutants: reading the server total bypasses the first cap. Reading all local
@@ -195,21 +216,22 @@ public sealed class ScreenTimePinGateTests : IDisposable
     {
         var today = DateTime.Today;
         var yesterday = today.AddDays(-1);
+        var pinHash = ParentPinPolicy.Hash("4821");
         SyncRules(dailyLimitMinutes: 60, bonusMinutesToday: 1440,
             bedtimeStart: "21:00", bedtimeEnd: "07:00");
         _store.AddAppMinutes("chrome", 90);
         _store.AddBonusMinutes(1440, yesterday);
         var ordinary = new Observed();
-        Enforcer("4821", ordinary).Evaluate(today.AddHours(12));
+        Enforcer(pinHash, ordinary).Evaluate(today.AddHours(12));
         Assert.Single(ordinary.ShownPins);
 
         _store.AddBonusMinutes(1440, today);
         var extended = new Observed();
-        Enforcer("4821", extended).Evaluate(today.AddHours(12));
+        Enforcer(pinHash, extended).Evaluate(today.AddHours(12));
         Assert.Empty(extended.ShownPins);
         Assert.True(extended.Hidden >= 1);
         var bedtime = new Observed();
-        Enforcer("4821", bedtime).Evaluate(today.AddHours(22));
+        Enforcer(pinHash, bedtime).Evaluate(today.AddHours(22));
         Assert.Single(bedtime.ShownPins);
         Assert.Equal(1, bedtime.WorkstationLocks);
 
