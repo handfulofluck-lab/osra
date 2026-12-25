@@ -217,9 +217,7 @@
     <string name="onboarding_grant_notification_why">Membaca notifikasi dari aplikasi yang dipantau untuk pemeriksaan keamanan.</string>
     <string name="onboarding_progress">%1$s dari %2$s langkah selesai</string>
     <string name="onboarding_progress_complete">Semua selesai. Ponselmu sudah terlindungi.</string>
-    <string name="onboarding_capture_notifications">Versi ini hanya menangkap pesan dari layar. Versi Penuh yang dipasang langsung menambahkan pengambilan notifikasi.</string>
-    <string name="onboarding_capture_call_sms">Versi ini hanya menangkap pesan dari layar. Versi Penuh yang dipasang langsung menambahkan pengambilan panggilan dan SMS.</string>
-    <string name="onboarding_capture_both">Versi ini hanya menangkap pesan dari layar. Versi Penuh yang dipasang langsung menambahkan pengambilan notifikasi serta panggilan dan SMS.</string>
+    <string name="onboarding_capture_screen_only">Versi ini hanya menangkap pesan dari layar.</string>
     <string name="admin_parent_removal_note">Perlindungan dihapus dengan PIN orang tua. Ketuk Aktifkan admin perangkat untuk menyalakannya kembali.</string>
     <string name="admin_stale_title">Perlindungan tidak dapat diaktifkan</string>
     <string name="admin_stale_body">Layar sistem tertutup tanpa mengaktifkan apa pun. Lapisan Samsung Knox masih mencatat OSRA sebagai administrator, sehingga sistem menolak aktivasi dengan pesan \"Admin is already added\".</string>

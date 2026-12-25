@@ -550,6 +550,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contact,
     contactUncertain,
     secondCopy,
+    text,
     source,
     category,
     severity: verdict.severity,
