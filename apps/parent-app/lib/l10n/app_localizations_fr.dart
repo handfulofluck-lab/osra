@@ -6944,7 +6944,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get addComputerIfAdministrator =>
-      'Si votre enfant est administrateur aujourd’hui';
+      'Si votre enfant est actuellement administrateur';
 
   @override
   String get addComputerMakeStandardWindows =>

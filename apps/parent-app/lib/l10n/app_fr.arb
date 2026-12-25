@@ -3983,7 +3983,7 @@
   "addComputerWindows": "Windows",
   "addComputerMac": "Mac",
   "addComputerStandardAccount": "Votre enfant a besoin d’un compte standard sur cet ordinateur. Un administrateur peut désactiver OSRA.",
-  "addComputerIfAdministrator": "Si votre enfant est administrateur aujourd’hui",
+  "addComputerIfAdministrator": "Si votre enfant est actuellement administrateur",
   "addComputerMakeStandardWindows": "Ouvrez une session sur l’ordinateur avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Paramètres, puis Comptes, puis Autres utilisateurs.\nSélectionnez le compte de votre enfant, puis « Modifier le type de compte ».\nChoisissez « Utilisateur standard », puis « OK ». Redémarrez ensuite l’ordinateur.",
   "addComputerMakeStandardMac": "Ouvrez une session sur le Mac avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Réglages Système, puis Utilisateurs et groupes.\nCliquez sur le bouton Infos à côté du compte de votre enfant.\nDésactivez « Autoriser cet utilisateur à administrer cet ordinateur », puis redémarrez le Mac.",
   "addComputerShowCode": "Afficher le code",
