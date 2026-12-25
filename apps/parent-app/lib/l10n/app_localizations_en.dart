@@ -797,6 +797,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapPreview => 'Map preview';
 
   @override
+  String get mapLoadFailed => 'Couldn\'t load the map.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Couldn\'t load location history. Check your connection and try again.';
 
@@ -1528,6 +1531,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The list appears after the child device\'s next check-in (up to 15 minutes).';
 
   @override
+  String get appInfoOffTitle => 'Not receiving apps and screen time';
+
+  @override
+  String get appInfoOffBody =>
+      'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'The apps shown here are from the last time the list was sent, so it may be out of date.';
+
+  @override
   String get appPickerIosEmptyTitle => 'No apps chosen yet';
 
   @override
@@ -1884,7 +1898,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device wants to be paired. Allow it only if it is the phone in front of you.';
+    return '$device wants to be paired. Allow it only if it is the device in front of you.';
   }
 
   @override
@@ -3668,6 +3682,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+  @override
   String get grantNotificationListener => 'Notification access';
 
   @override
@@ -4383,20 +4401,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Waiting for the child\'s phone…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Confirm this device?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model wants to connect. Confirm to link it.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirm and link';
-
-  @override
-  String get pairP05Decline => 'Decline';
 
   @override
   String get pairP05Connected => 'Phone connected.';
