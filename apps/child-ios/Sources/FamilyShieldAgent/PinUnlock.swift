@@ -186,7 +186,6 @@ struct OpenLengthView: View {
                     .accessibilityIdentifier(A11yID.pinOpenTitle)
                 if choices.contains(where: { $0.minutes != nil }) {
                     Text(L10n.tr("pin_open_note"))
-                        .foregroundStyle(.secondary)
                         .padding(.bottom, 12)
                 }
                 if let message {
