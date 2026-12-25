@@ -99,14 +99,35 @@ export function redactedBlockedSiteKey(at: Date = new Date()): string {
 
 export const GENERIC_WEB_THREAT_TITLE = "Blocked site opened";
 export const GENERIC_WEB_THREAT_BODY = "Your child tried to open a blocked site.";
+export const CALM_WEB_THREAT_TITLE = "Blocked site";
+export const CALM_WEB_THREAT_BODY =
+  "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.";
 export const ACCESS_REQUEST_WEB_THREAT_TITLE = "Access requested";
 export const ACCESS_REQUEST_WEB_THREAT_BODY = "Your child asked to open a blocked site.";
 
-const SAFE_WEB_THREAT_TITLES = new Set([GENERIC_WEB_THREAT_TITLE, ACCESS_REQUEST_WEB_THREAT_TITLE]);
-const SAFE_WEB_THREAT_BODIES = new Set([GENERIC_WEB_THREAT_BODY, ACCESS_REQUEST_WEB_THREAT_BODY]);
+const SAFE_WEB_THREAT_TITLES = new Set([
+  GENERIC_WEB_THREAT_TITLE,
+  CALM_WEB_THREAT_TITLE,
+  ACCESS_REQUEST_WEB_THREAT_TITLE,
+]);
+const SAFE_WEB_THREAT_BODIES = new Set([
+  GENERIC_WEB_THREAT_BODY,
+  CALM_WEB_THREAT_BODY,
+  ACCESS_REQUEST_WEB_THREAT_BODY,
+]);
 const SITE_METADATA_KEYS = ["domain", "host", "url", "site"] as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DOMAIN_IN_TEXT_RE =
+  /(?:https?:\/\/|(?:^|[\s:(\[@"'`])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?=$|[\s:/?#,;)\]"'`]))/i;
+const NAMED_DEDUPE_KEY_RE =
+  /^(?:(?:held\|)?web:([^:]+):\d{4}-\d{2}-\d{2}|grp:web:([^:]+):\d{4}-\d{2}-\d{2}:\d+|request:[^:]+:web:([^:]+):(?:[0-9a-f-]{36}:|time:\d+))$/i;
+
+function dedupeKeyHasSiteName(key: string): boolean {
+  const m = NAMED_DEDUPE_KEY_RE.exec(key);
+  if (m && (m[1] || m[2] || m[3])) return true;
+  return DOMAIN_IN_TEXT_RE.test(key);
+}
 
 /**
  * Allowlists and reduces a `web_threat` alert's metadata to its bare domain (no path, query, scheme or
@@ -188,6 +209,7 @@ export function stripBlockedSiteAlert(alert: {
   body?: string;
 }): StrippedBlockedSiteAlert | null {
   let changed = false;
+  let removedSiteName = false;
   const update: StrippedBlockedSiteAlert = {};
   const existingMeta =
     alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)
@@ -200,13 +222,18 @@ export function stripBlockedSiteAlert(alert: {
 
     for (const key of SITE_METADATA_KEYS) {
       if (key in nextMeta) {
+        const val = nextMeta[key];
+        if (typeof val === "string" && val.trim().length > 0) removedSiteName = true;
         delete nextMeta[key];
         metaChanged = true;
       }
     }
 
     if (typeof nextMeta.reason === "string" && nextMeta.reason.includes(":")) {
-      const prefix = nextMeta.reason.split(":")[0].trim();
+      const colon = nextMeta.reason.indexOf(":");
+      const prefix = nextMeta.reason.slice(0, colon).trim();
+      const rest = nextMeta.reason.slice(colon + 1).trim();
+      if (rest.length > 0) removedSiteName = true;
       if (prefix) nextMeta.reason = prefix;
       else delete nextMeta.reason;
       metaChanged = true;
@@ -217,7 +244,11 @@ export function stripBlockedSiteAlert(alert: {
       const params = bodyParams as Record<string, unknown>;
       if (SITE_METADATA_KEYS.some((k) => k in params)) {
         const cleanedParams = { ...params };
-        for (const key of SITE_METADATA_KEYS) delete cleanedParams[key];
+        for (const key of SITE_METADATA_KEYS) {
+          const val = cleanedParams[key];
+          if (typeof val === "string" && val.trim().length > 0) removedSiteName = true;
+          delete cleanedParams[key];
+        }
         nextMeta.bodyParams = cleanedParams;
         metaChanged = true;
       }
@@ -230,6 +261,8 @@ export function stripBlockedSiteAlert(alert: {
         let attemptsChanged = false;
         const cleanedAttempts = group.attempts.map((entry) => {
           if (entry && typeof entry === "object" && !Array.isArray(entry) && "site" in entry) {
+            const rawSite = (entry as Record<string, unknown>).site;
+            if (typeof rawSite === "string" && rawSite.trim().length > 0) removedSiteName = true;
             attemptsChanged = true;
             const copy = { ...(entry as Record<string, unknown>) };
             delete copy.site;
@@ -251,23 +284,28 @@ export function stripBlockedSiteAlert(alert: {
   }
 
   if (typeof alert.dedupeKey === "string" && !isHostlessBlockedSiteKey(alert.dedupeKey)) {
+    if (dedupeKeyHasSiteName(alert.dedupeKey)) removedSiteName = true;
     update.dedupeKey = null;
     changed = true;
   }
 
   if (typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
+    if (DOMAIN_IN_TEXT_RE.test(alert.title)) removedSiteName = true;
     update.title = GENERIC_WEB_THREAT_TITLE;
     changed = true;
   }
 
   if (typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
+    if (DOMAIN_IN_TEXT_RE.test(alert.body)) removedSiteName = true;
     update.body = GENERIC_WEB_THREAT_BODY;
     changed = true;
   }
 
   if (!changed) return null;
 
-  update.metadata = { ...(update.metadata ?? existingMeta ?? {}), siteNameDeleted: true };
+  if (removedSiteName) {
+    update.metadata = { ...(update.metadata ?? existingMeta ?? {}), siteNameDeleted: true };
+  }
   return update;
 }
 

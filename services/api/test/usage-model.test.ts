@@ -305,7 +305,7 @@ describe("usage model — reads and rollup", () => {
 
     expect(prismaMock.alert.findMany).toHaveBeenNthCalledWith(2, {
       where: { category: "web_threat", createdAt: { lt: siteCutoff } },
-      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true },
+      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true, acknowledged: true },
     });
     expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
     const updateArg = prismaMock.alert.update.mock.calls[0][0] as { where: { id: string }; data: Record<string, unknown> };
@@ -327,6 +327,82 @@ describe("usage model — reads and rollup", () => {
       },
     });
     expect(out.alertSiteNames).toBe(1);
+  });
+
+  it("applyRetention atomically closes open 90-day site requests with requestExpiredAt and still strips site names if a parent answered in the gap", async () => {
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert"] as const) {
+      prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
+    }
+    const now = new Date("2026-12-24T02:00:00Z");
+    prismaMock.alert.findMany
+      .mockResolvedValueOnce([]) // alert_locations
+      .mockResolvedValueOnce([
+        {
+          id: "open-req-expires",
+          title: "Access requested",
+          body: "Your child asked to open a blocked site.",
+          dedupeKey: "request:child-1:web:bad.example:00000000-0000-4000-8000-000000000001:",
+          acknowledged: false,
+          metadata: { domain: "bad.example", requestType: "access", requestId: "00000000-0000-4000-8000-000000000001" },
+        },
+        {
+          id: "open-req-answered-in-gap",
+          title: "Access requested",
+          body: "Your child asked to open a blocked site.",
+          dedupeKey: "request:child-1:web:raced.example:time:1700000000",
+          acknowledged: false,
+          metadata: { domain: "raced.example", requestType: "time" },
+        },
+      ]);
+    // First row closes atomically; second row was answered by a parent between findMany and updateMany (count: 0).
+    prismaMock.alert.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    prismaMock.alert.update.mockResolvedValue({});
+
+    // Mutant: using unconditional alert.update for expiry overwrites a parent's concurrent answer with
+    // requestExpiredAt, or skipping fallback alert.update on count=0 leaves raced.example past 90 days.
+    const out = await applyRetention(now, { RETENTION_DAYS: "365", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+
+    expect(out.alertSiteNames).toBe(2);
+    expect(prismaMock.alert.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: "open-req-expires", acknowledged: false },
+      data: {
+        dedupeKey: null,
+        acknowledged: true,
+        metadata: {
+          requestType: "access",
+          requestId: "00000000-0000-4000-8000-000000000001",
+          siteNameDeleted: true,
+          requestExpiredAt: now.toISOString(),
+        },
+      },
+    });
+    expect(prismaMock.alert.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: "open-req-answered-in-gap", acknowledged: false },
+      data: {
+        dedupeKey: null,
+        acknowledged: true,
+        metadata: {
+          requestType: "time",
+          siteNameDeleted: true,
+          requestExpiredAt: now.toISOString(),
+        },
+      },
+    });
+    // Only the raced row falls back to alert.update — stripping its domain without setting requestExpiredAt or acknowledged.
+    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledWith({
+      where: { id: "open-req-answered-in-gap" },
+      data: {
+        dedupeKey: null,
+        metadata: {
+          requestType: "time",
+          siteNameDeleted: true,
+        },
+      },
+    });
+    expect(prismaMock.accessRequestResolution.create).not.toHaveBeenCalled();
   });
 
   it("the alert window may be lowered but never raised past 365 (Play decision 10 B)", async () => {

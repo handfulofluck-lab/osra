@@ -1292,24 +1292,62 @@ export async function applyRetention(at: Date = new Date(), env: NodeJS.ProcessE
   await attempt("alert_site_names", (async () => {
     const stale = (await prisma.alert.findMany({
       where: { category: "web_threat", createdAt: { lt: visitCutoff } },
-      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true },
+      select: { id: true, metadata: true, dedupeKey: true, title: true, body: true, acknowledged: true },
     })) ?? [];
     for (const alert of stale) {
-      const stripped = stripBlockedSiteAlert(alert as {
+      const row = alert as {
+        id: string;
         metadata?: unknown;
         dedupeKey?: string | null;
         title?: string;
         body?: string;
-      });
-      if (stripped === null) continue;
-      const data: Prisma.AlertUpdateInput = {};
-      if (stripped.metadata !== undefined) data.metadata = stripped.metadata as Prisma.InputJsonValue;
-      if (stripped.dedupeKey !== undefined) data.dedupeKey = stripped.dedupeKey;
-      if (stripped.title !== undefined) data.title = stripped.title;
-      if (stripped.body !== undefined) data.body = stripped.body;
+        acknowledged?: boolean;
+      };
+      const stripped = stripBlockedSiteAlert(row);
+      const existingMeta =
+        row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+          ? (row.metadata as Record<string, unknown>)
+          : null;
+      const keptMeta = stripped?.metadata ?? existingMeta;
+      const isOpenRequest =
+        row.acknowledged === false &&
+        (keptMeta?.requestType === "access" || keptMeta?.requestType === "time");
+
+      if (stripped === null && !isOpenRequest) continue;
+
+      const stripData: Prisma.AlertUpdateManyMutationInput = {};
+      if (stripped?.metadata !== undefined) stripData.metadata = stripped.metadata as Prisma.InputJsonValue;
+      if (stripped?.dedupeKey !== undefined) stripData.dedupeKey = stripped.dedupeKey;
+      if (stripped?.title !== undefined) stripData.title = stripped.title;
+      if (stripped?.body !== undefined) stripData.body = stripped.body;
+
+      if (isOpenRequest) {
+        // Atomic guard against a parent answering between findMany and this write: only close as
+        // expired while `acknowledged` is still false; write no AccessRequestResolution and send no push.
+        const expiredMeta: Record<string, unknown> = {
+          ...(keptMeta ?? {}),
+          requestExpiredAt: at.toISOString(),
+        };
+        const closed = await prisma.alert.updateMany({
+          where: { id: row.id, acknowledged: false },
+          data: {
+            ...stripData,
+            acknowledged: true,
+            metadata: expiredMeta as Prisma.InputJsonValue,
+          },
+        });
+        if ((closed?.count ?? 0) > 0) {
+          alertSiteNames += 1;
+          continue;
+        }
+        // A parent answered in the gap: never mark the answered request expired, but still strip
+        // any site name so it cannot outlive the 90-day window.
+        if (stripped === null) continue;
+      }
+
       await prisma.alert.update({
-        where: { id: (alert as { id: string }).id },
-        data,
+        where: { id: row.id },
+        data: stripData,
       });
       alertSiteNames += 1;
     }

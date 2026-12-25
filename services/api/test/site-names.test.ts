@@ -14,7 +14,7 @@ import {
   suggestiveSiteAlertsEnabled,
 } from "../src/lib/siteNames.js";
 import { judgeActivityEvent } from "../src/lib/activityV2.js";
-import { recordActivityUsage } from "../src/lib/usageModel.js";
+import { applyRetention, recordActivityUsage } from "../src/lib/usageModel.js";
 import { authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -495,6 +495,75 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
       title: "Blocked site opened",
       metadata: { reason: "category", siteNameDeleted: true },
     });
+
+    // Mutant: marking siteNameDeleted on a changed generic title or generic key that carried no site name
+    // falsely tells the parent a site name was deleted.
+    const genericTitleChange = stripBlockedSiteAlert({
+      title: "Blocked site attempted",
+      body: "Your child tried to open a blocked site.",
+      dedupeKey: "web:legacy-no-domain",
+      metadata: { reason: "blocked_domain" },
+    });
+    expect(genericTitleChange).toEqual({
+      title: "Blocked site opened",
+      dedupeKey: null,
+    });
+    expect(genericTitleChange?.metadata).toBeUndefined();
+    expect(
+      stripBlockedSiteAlert({
+        title: "Blocked site opened",
+        body: "Your child tried to open a blocked site.",
+        dedupeKey: null,
+        metadata: { reason: "blocked_domain" },
+      }),
+    ).toBeNull();
+
+    // Calm #2164 generic wording is already safe and must neither rewrite nor set siteNameDeleted.
+    expect(
+      stripBlockedSiteAlert({
+        title: "Blocked site",
+        body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+        dedupeKey: "web:2026-08-01",
+        metadata: { reason: "blocked_domain" },
+      }),
+    ).toBeNull();
+  });
+
+  // Mutant: enabling both switches double-counts either row or lets RETENTION_DAYS extend the 90-day cutoff.
+  it("when both BLOCKED_SITE_NAMES_ENABLED and SITE_NAMES_ENABLED are on, one visited and one blocked site each arrive once as bare domains and leave after 90 days", async () => {
+    process.env.SITE_NAMES_ENABLED = "true";
+    process.env.BLOCKED_SITE_NAMES_ENABLED = "true";
+
+    const res = await postActivity({
+      events: [
+        { ts: "2026-12-24T10:00:00Z", type: "url", payload: { url: "https://Visited.Example/secret/page?q=1", blocked: false } },
+        { ts: "2026-12-24T10:01:00Z", type: "url", payload: { url: "https://Blocked.Example/private/path?x=9", blocked: true, category: "adult" } },
+      ],
+    });
+    expect(res.statusCode).toBe(202);
+
+    const raw = prismaMock.activityEvent.createMany.mock.calls[0][0].data as Array<{ payload: Record<string, unknown> }>;
+    expect(raw.map((row) => row.payload)).toEqual([
+      { url: "visited.example", domain: "visited.example", blocked: false },
+      { url: "blocked.example", domain: "blocked.example", blocked: true, category: "adult" },
+    ]);
+
+    const visits = prismaMock.webVisit.createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
+    expect(visits).toHaveLength(2);
+    expect(visits).toEqual([
+      expect.objectContaining({ domain: "visited.example", url: "visited.example", blocked: false }),
+      expect.objectContaining({ domain: "blocked.example", url: "blocked.example", blocked: true }),
+    ]);
+
+    for (const m of ["activityEvent", "webVisit", "socialEvent", "locationPing", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "alert"] as const) {
+      prismaMock[m].deleteMany.mockResolvedValue({ count: 0 });
+    }
+    prismaMock.alert.findMany.mockResolvedValue([]);
+    const now = new Date("2027-03-26T02:00:00Z");
+    const ninetyDaysAgo = new Date(now.getTime() - 90 * 86_400_000);
+    await applyRetention(now, { RETENTION_DAYS: "365", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.ProcessEnv);
+    expect(prismaMock.webVisit.deleteMany).toHaveBeenCalledWith({ where: { ts: { lt: ninetyDaysAgo } } });
+    expect(prismaMock.activityEvent.deleteMany).toHaveBeenCalledWith({ where: { type: "url", ts: { lt: ninetyDaysAgo } } });
   });
 
   // Mutant: v2 judgeActivityEvent checks only siteNamesEnabled() and ignores blockedSiteNames, dropping blocked

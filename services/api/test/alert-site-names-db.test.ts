@@ -50,11 +50,16 @@ const ENV = { RETENTION_DAYS: "365", ROLLUP_RETENTION_DAYS: "365" } as NodeJS.Pr
 let ids: { family: string; child: string; device: string };
 
 /** One blocked attempt through the real writer, `days` old. */
-async function blocked(days: number, metadata: Record<string, unknown>, category: "web_threat" | "app_blocked" = "web_threat") {
+async function blocked(
+  days: number,
+  metadata: Record<string, unknown>,
+  category: "web_threat" | "app_blocked" = "web_threat",
+  siteNames = true,
+) {
   const { alert } = await recordBlockedAttempt({
     childId: ids.child, familyId: ids.family, deviceId: ids.device, timeZone: "UTC", category, severity: "info",
     title: "Blocked site opened", body: "Your child tried to open a blocked site.",
-    metadata, siteNames: true, now: daysAgo(days),
+    metadata, siteNames, now: daysAgo(days),
   });
   await prisma.alert.update({ where: { id: alert.id }, data: { createdAt: daysAgo(days), lastActivityAt: daysAgo(days) } });
   return alert.id;
@@ -118,7 +123,11 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
     expect(after).toMatchObject({
       category: "web_threat", title: "Blocked site opened", attemptCount: before.attemptCount, acknowledged: true,
       createdAt: before.createdAt, lastActivityAt: before.lastActivityAt,
-      metadata: { reason: "blocked_domain", blockGroup: { kind: "web", attempts: [{ at: daysAgo(91).toISOString() }] } },
+      metadata: {
+        reason: "blocked_domain",
+        siteNameDeleted: true,
+        blockGroup: { kind: "web", attempts: [{ at: daysAgo(91).toISOString() }] },
+      },
     });
     expect(await text(young)).toBe(youngBefore);
     // The next night finds nothing left to do.
@@ -138,7 +147,7 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
     await applyRetention(NOW, ENV);
     const closed = (await row(old))!;
     expect(closed.acknowledged).toBe(true);
-    expect(closed.metadata).toMatchObject({ requestType, requestExpiredAt: NOW.toISOString() });
+    expect(closed.metadata).toMatchObject({ requestType, requestExpiredAt: NOW.toISOString(), siteNameDeleted: true });
     expect(JSON.stringify(closed)).not.toContain(HOST);
     // Nobody answered, so nothing may say that a parent did.
     expect(await prisma.accessRequestResolution.count({ where: { alertId: { in: [old, young] } } })).toBe(0);
@@ -165,6 +174,15 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
       expect(after).not.toContain(HOST);
       expect(after).not.toContain("private");
     }
+  });
+
+  it("a nameless blocked-site alert older than 90 days is left untouched and gets no siteNameDeleted mark", async () => {
+    const id = await blocked(91, { reason: "blocked_domain" }, "web_threat", false);
+    const before = await text(id);
+    expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(0);
+    const after = (await row(id))!;
+    expect(after.metadata).not.toHaveProperty("siteNameDeleted");
+    expect(JSON.stringify(after)).toBe(before);
   });
 
   it("a blocked app's alert of the same age is left as it is", async () => {
