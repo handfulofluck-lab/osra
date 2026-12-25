@@ -86,6 +86,8 @@ class SosEscapeInstrumentedTest {
         device.wait(Until.gone(By.pkg(targetContext.packageName)), 3_000L)
     }
 
+    private fun sosAlerts(): Int = server.alertBodies.count { org.json.JSONObject(it).optString("category") == "sos" }
+
     /**
      * #741 row AQ01 (pocket-dial guard & cancel): tapping the SOS button starts the cancelable
      * countdown without skipping directly to firing, and tapping Cancel transitions to the
@@ -126,7 +128,7 @@ class SosEscapeInstrumentedTest {
             "SOS must enter cancelable countdown before sending (AQ01; currentPkg=${device.currentPackageName})",
             countingVisible,
         )
-        assertEquals("No SOS alert may be posted before countdown completes", 0, server.alertPostCount.get())
+        assertEquals("No SOS alert may be posted before countdown completes: ${server.alertBodies}", 0, sosAlerts())
 
         val cancelBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(cancelPattern)), 3_000L)
         assertNotNull("Cancel button must be visible during SOS countdown", cancelBtn)
@@ -134,7 +136,9 @@ class SosEscapeInstrumentedTest {
 
         val cancelledVisible = device.wait(Until.hasObject(By.pkg(ownPkg).text(cancelledText)), 4_000L)
         assertTrue("SOS cancelled confirmation must appear after Cancel (AQ01)", cancelledVisible)
-        assertEquals("Canceled SOS must never POST an alert", 0, server.alertPostCount.get())
+        assertEquals("Canceled SOS must never POST an alert: ${server.alertBodies}", 0, sosAlerts())
+        // Any other alert is written down with its text, so that nobody has to guess which one it was.
+        instrumentation.sendStatus(2, android.os.Bundle().apply { putString("otherAlerts", server.alertBodies.toString()) })
 
         EscapeTestSupport.awaitActivityDestroyed(app, SosActivity::class.java) {
             val closeBtn = device.wait(Until.findObject(By.pkg(ownPkg).text(closePattern)), 3_000L)
