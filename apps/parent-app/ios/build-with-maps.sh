@@ -6,7 +6,13 @@ maps_key=${MAPS_IOS_API_KEY:-}
 unset MAPS_IOS_API_KEY
 
 # An .ipa is what goes to the App Store. The signed privacy text names Google Maps only, so it needs Google's
-# map key and may not carry the OpenStreetMap switch of the test builds (lib/features/map/map_engine.dart).
+# map key and may not carry the switches of the test builds: OpenStreetMap (lib/features/map/map_engine.dart) and
+# the "Install anyway" help for OSRA Kids Full (lib/widgets/play_protect_update_card.dart).
+test_switches='OSRA_TEST_OSM_MAPS|OSRA_FULL_CHILD_HELP'
+refuse_test_switch() {
+  echo "$1 is for test builds only, not for a store build" >&2
+  exit 1
+}
 if [[ "${1:-}" == ipa ]]; then
   if [[ -z "$maps_key" ]]; then
     echo "A store build needs MAPS_IOS_API_KEY: without it the app has no map" >&2
@@ -16,16 +22,13 @@ if [[ "${1:-}" == ipa ]]; then
   for arg in "$@"; do
     defines_file=
     case "$arg" in
-      *OSRA_TEST_OSM_MAPS=*)
-        echo "OSRA_TEST_OSM_MAPS is for test builds only, not for a store build" >&2
-        exit 1
-        ;;
+      *OSRA_TEST_OSM_MAPS=*) refuse_test_switch OSRA_TEST_OSM_MAPS ;;
+      *OSRA_FULL_CHILD_HELP=*) refuse_test_switch OSRA_FULL_CHILD_HELP ;;
       --dart-define-from-file=*) defines_file=${arg#*=} ;;
       *) if [[ "$previous" == --dart-define-from-file ]]; then defines_file=$arg; fi ;;
     esac
-    if [[ -n "$defines_file" ]] && grep -q OSRA_TEST_OSM_MAPS "$defines_file"; then
-      echo "OSRA_TEST_OSM_MAPS is for test builds only, not for a store build" >&2
-      exit 1
+    if [[ -n "$defines_file" ]] && found=$(grep -Eom1 "$test_switches" "$defines_file"); then
+      refuse_test_switch "$found"
     fi
     previous=$arg
   done
