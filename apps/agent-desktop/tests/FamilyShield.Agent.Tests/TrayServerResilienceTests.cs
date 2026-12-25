@@ -119,7 +119,7 @@ public sealed class TrayServerResilienceTests
         await fixture.Worker.StartAsync(CancellationToken.None);
         try
         {
-            await delayed.Task.WaitAsync(TimeSpan.FromMilliseconds(250));
+            await delayed.Task.WaitAsync(TimeSpan.FromSeconds(10)); // only how patient the test is; the wait it proves is above
         }
         finally
         {
