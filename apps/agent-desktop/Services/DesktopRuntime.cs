@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>Dependency registration for the two OSRA hosts, with UI confined to the tray.</summary>
@@ -15,6 +16,7 @@ public static class DesktopRuntime
         services.AddSingleton<IEnrollmentActivityGate>(provider =>
             provider.GetRequiredService<ForegroundActivityAccumulator>());
         services.AddSingleton<DesktopCapabilitiesStore>();
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (events is not null) services.AddSingleton(events);
         services.AddSingleton<ITrayServerFactory, TrayPipeServerFactory>();
         services.AddSingleton<TrayServerWorker>();
@@ -33,14 +35,17 @@ public static class DesktopRuntime
         else services.AddSingleton(store);
         if (capabilityStore is null) services.AddSingleton<DesktopCapabilitiesStore>();
         else services.AddSingleton(capabilityStore);
+        services.TryAddSingleton<IChildAccountSource, FileChildAccountSource>();
         if (transport is null)
         {
             services.AddSingleton<ForegroundActivityAccumulator>();
             services.AddSingleton(serviceProvider => new TrayServerEvents
             {
-                Capabilities = (report, ct) =>
+                Capabilities = (userSid, report, ct) =>
                 {
-                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report);
+                    // osra-security#241: the service decides from its own read of the local Administrators group.
+                    var child = serviceProvider.GetRequiredService<IChildAccountSource>();
+                    serviceProvider.GetRequiredService<DesktopCapabilitiesStore>().Update(report, userSid, child.ChildSid, sid => AdministratorsGroup.LocalGroupContains(sid));
                     return Task.CompletedTask;
                 },
             });

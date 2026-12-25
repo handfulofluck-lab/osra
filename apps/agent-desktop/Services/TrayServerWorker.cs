@@ -15,7 +15,7 @@ public sealed class TrayPipeServerFactory : ITrayServerFactory
 public sealed class TrayServerEvents
 {
     public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
-    public Func<JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _) => Task.CompletedTask;
+    public Func<string, JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _, _) => Task.CompletedTask;
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -207,7 +207,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         Metadata = new Dictionary<string, object> { ["type"] = type },
     });
 
-    private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
+    private async Task<TrayMessage?> HandleMessage(int sessionId, string userSid, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
@@ -230,7 +230,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _events.PairingComplete(sessionId, cancellationToken);
                 break;
             case TrayMessageKind.capabilities:
-                await _events.Capabilities(message.Payload!.Value, cancellationToken);
+                await _events.Capabilities(userSid, message.Payload!.Value, cancellationToken);
                 break;
         }
         return null;
@@ -268,7 +268,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     {
         private readonly InteractiveSession _session;
         private readonly ITrayServer _server;
-        private readonly Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
+        private readonly Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> _handle;
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
@@ -285,7 +285,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         public bool IsCompleted => _completed;
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
-            Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
+            Func<int, string, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
             DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
         {
             _session = session;
@@ -372,7 +372,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 var message = await TrayProtocol.ReadAsync(connection.Stream, TrayDirection.ToService,
                     Timeout.InfiniteTimeSpan, cancellationToken);
-                if (await _handle(_session.SessionId, message, cancellationToken) is { } response)
+                if (await _handle(_session.SessionId, _session.UserSid, message, cancellationToken) is { } response)
                     Enqueue(response);
             }
         }

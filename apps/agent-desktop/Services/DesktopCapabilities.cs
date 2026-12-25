@@ -17,7 +17,9 @@ internal sealed class WindowsAccountIdentity : IAccountIdentity
     {
         using var identity = WindowsIdentity.GetCurrent();
         UserSid = identity.User!.Value;
-        IsAdministrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        // osra-security#241: the token's group list names Administrators even when UAC gives the process the
+        // filtered standard-user token, where IsInRole(Administrator) answers false.
+        IsAdministrator = AdministratorsGroup.CurrentUserIsAdministrator();
     }
 
     public string UserSid { get; }
@@ -68,7 +70,15 @@ public sealed class DesktopCapabilitiesStore
 
     public JsonElement? Current() => _current?.Clone();
 
-    public void Update(JsonElement report)
+    public void Update(JsonElement report) => Update(report, reporterSid: null, childSid: null, isAdministrator: null);
+
+    /// <summary>
+    /// Validates the tray's report and stores it. When the service knows whose account it speaks about — the named
+    /// child's SID, else the SID of the session that sent the report — and can read the local Administrators group
+    /// itself, <c>child_account_admin</c> is the service's own answer for that account, never the tray's word
+    /// (osra-security#241). A parent's later session therefore cannot change the child's answer.
+    /// </summary>
+    public void Update(JsonElement report, string? reporterSid, string? childSid, Func<string, bool>? isAdministrator)
     {
         if (report.ValueKind != JsonValueKind.Object ||
             report.EnumerateObject().Select(p => p.Name).ToHashSet() is not { Count: 4 } top ||
@@ -87,7 +97,16 @@ public sealed class DesktopCapabilitiesStore
         if (!report.GetProperty("features").TryGetProperty("child_account_admin", out var adminProp) ||
             adminProp.GetString() is not ("ready" or "degraded"))
             throw new InvalidDataException("Missing or invalid desktop account state.");
-        _current = report.Clone();
+        var subject = childSid ?? reporterSid;
+        if (subject is null || isAdministrator is null)
+        {
+            _current = report.Clone();
+            return;
+        }
+        var administrator = isAdministrator(subject);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(report.GetRawText())!.AsObject();
+        node["features"]!["child_account_admin"] = administrator ? "degraded" : "ready";
+        _current = JsonSerializer.SerializeToElement(node);
     }
 }
 

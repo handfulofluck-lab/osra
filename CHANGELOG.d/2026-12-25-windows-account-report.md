@@ -1,0 +1,7 @@
+### Windows — the account report follows the child's account (osra-security#241, #663)
+- `apps/agent-desktop/Services/AdministratorsGroup.cs`: administrator membership is read from the account's group memberships (every interactive token names the Administrators group whether or not the process is elevated) and, inside the service, from the local Administrators group's own members. `WindowsAccountIdentity` uses it.
+- The OSRA Service decides `child_account_admin` from its own read: the tray pipe passes the session's account SID with each capability report, and the service's answer for the child's account (else the reporting session's account) is what is reported — a tray's own value is not the authority, and a different user's session does not change the child's answer.
+- Protected service state (`%ProgramData%\OSRA\child-account.json`, SYSTEM and Administrators only) holds the child's account SID when one is named.
+- Details and review: private osra-security#241.
+- Tests: `AccountReport241Tests` (administrator without elevation → `degraded` with the old check as a control; standard → `ready`; the service decides both ways; a later session keeps the child's answer; protected state round-trip; the local-group read on Windows).
+- Not verified on a real Windows 11 computer with two accounts; that is part of Claude (lead)'s hand check. No added package; builds on .NET 8 and .NET 10.
