@@ -28,3 +28,21 @@
 /* For the whole computer (Neon, 25 December 2026). */
 "bedtime_title" = "Uyku vakti";
 "bedtime_body" = "Bu bilgisayar saat %@ olunca tekrar açılır.";
+/* The pairing window (#628). A parent reads it. These are the iPhone's lines, unchanged. */
+"pair_title" = "Cihazı eşleştir";
+"pair_code_field" = "6 haneli eşleştirme kodu";
+"pair_button" = "Bu cihazı eşleştir";
+"pair_button_busy" = "Eşleştiriliyor…";
+"status_paired" = "Eşleştirildi";
+/* The Parent app's p06AdminWarning, unchanged. */
+"pair_account_admin" = "Bu bilgisayardaki %@ hesabı yönetici yetkisine sahip olduğundan OSRA'yı kapatabilir. Tam koruma için standart bir hesap kullanın.";
+/* The Mac's own. From Neon (#2198). */
+"pair_account_question" = "Çocuğunuz hangi hesabı kullanıyor?";
+"pair_error_failed" = "Bu bilgisayar eşleştirilemedi. İnternet bağlantısını kontrol edin ve yeni bir kodla tekrar deneyin.";
+"pair_parent_hint" = "Telefonunuzdaki OSRA uygulamasındaki eşleştirme kodunu girin.";
+"pair_parent_waiting" = "Telefonunuzdaki OSRA uygulamasında İzin ver seçeneğine dokunmanız bekleniyor…";
+"pair_parent_error_invalid" = "Bu kod yanlış veya süresi dolmuş. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_claimed" = "Bu kod zaten başka bir cihazda kullanılıyor. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_denied" = "Bu bilgisayar OSRA uygulamasında reddedildi. Bu bir hataysa yeni bir kod oluşturup tekrar deneyin.";
+"pair_parent_error_expired" = "İzin ver seçeneğine dokunmanızdan önce kodun süresi doldu. OSRA uygulamasında yeni bir kod oluşturun.";
+"pair_parent_error_consent" = "Önce OSRA uygulamasında onayınızı verin. Ardından bu bilgisayarı eşleştirebilirsiniz.";

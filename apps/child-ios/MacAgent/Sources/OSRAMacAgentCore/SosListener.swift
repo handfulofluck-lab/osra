@@ -1,3 +1,4 @@
+import FamilyShieldAgent
 import Foundation
 import Network
 import OSRAMacMenuLink
@@ -10,15 +11,18 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
     private let apps: AppGuard
     private let usage: AppUsage
     private let watch: MenuWatch
+    private let pairing: PairingDesk
     private let listener = NSXPCListener(machServiceName: SosLink.machService)
     private let connection = NWPathMonitor()
 
-    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch) {
+    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch,
+                pairing: PairingDesk) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
         self.usage = usage
         self.watch = watch
+        self.pairing = pairing
     }
 
     public func start(team: String? = SosLink.ownTeam()) {
@@ -35,7 +39,8 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
         peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, usage: usage, watch: watch,
-                                          user: peer.effectiveUserIdentifier, pid: peer.processIdentifier)
+                                          pairing: pairing, user: peer.effectiveUserIdentifier,
+                                          pid: peer.processIdentifier)
         peer.resume()
         return true
     }
@@ -48,16 +53,18 @@ final class MenuAnswers: NSObject, MenuService {
     private let apps: AppGuard
     private let usage: AppUsage
     private let watch: MenuWatch
+    private let pairingDesk: PairingDesk
     private let user: UInt32
     private let pid: pid_t
 
-    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch, user: UInt32,
-         pid: pid_t) {
+    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch,
+         pairing: PairingDesk, user: UInt32, pid: pid_t) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
         self.usage = usage
         self.watch = watch
+        pairingDesk = pairing
         self.user = user
         self.pid = pid
     }
@@ -90,8 +97,19 @@ final class MenuAnswers: NSObject, MenuService {
     }
 
     func isOtherAccount(reply: @escaping (Bool) -> Void) {
-        reply(ChildAccount.isAnother(user: user, named: MacAgentState.childUser()))
+        // A Mac without a family has no child's account, even while it remembers the last one: any account can pair it.
+        reply(AgentIdentityStore.holdsPairingIds && ChildAccount.isAnother(user: user, named: MacAgentState.childUser()))
     }
+
+    func pairing(reply: @escaping (Data) -> Void) {
+        Task { [pairingDesk, user] in reply(Self.data(await pairingDesk.state(for: user))) }
+    }
+
+    func pair(code: String, childUser: String, reply: @escaping (Data) -> Void) {
+        Task { [pairingDesk, user] in reply(Self.data(await pairingDesk.pair(code: code, childUser: childUser, by: user))) }
+    }
+
+    private static func data(_ state: PairingState) -> Data { (try? JSONEncoder().encode(state)) ?? Data() }
 
     private func answer(_ reply: @escaping (String, Int) -> Void,
                         _ ask: @escaping (SosDesk, UInt32) async -> SosStatus) {

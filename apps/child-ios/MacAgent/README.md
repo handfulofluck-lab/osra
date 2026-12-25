@@ -13,7 +13,7 @@ Issues #775 and #988.
 | `Sources/OSRAMacAgentCore/` | Everything testable: the cycle (`AgentLoop`), the System keychain store, the secret proof, the heartbeat, the capability report, the child-account check, the commands |
 | `Sources/OSRAMacAgentFilter/` | The web filter's decisions: the rules, a connection's name, the policy file, the liveness file. No Network Extension, so all of it is unit-tested |
 | `Sources/OSRAMacAgentFilterProvider/`, `SystemExtension/`, `FilterExtension/` | The system extension: the class macOS calls, its entry point, its Info.plist and entitlements |
-| `Sources/OSRAMacMenu/` | The OSRA menu: the SOS panel, its words in seven languages, the line to the daemon |
+| `Sources/OSRAMacMenu/` | The OSRA menu: the SOS panel, the pairing window, its words in seven languages, the line to the daemon |
 | `Sources/OSRAMacMenuLink/` | What the menu and the daemon say to each other, and nothing else |
 | `Host/`, `project.yml` | The app that carries the extension, turns the filter on and shows the menu, and the Xcode project that assembles it |
 | `Sources/osra-agent/` | The binary, one line: it hands its arguments to `AgentCLI` |
@@ -168,6 +168,26 @@ the child logs out or the Mac restarts.
 | Pause the internet, then press SOS | "Alert sent" |
 | As the child: `cat "/Library/Application Support/OSRA/sos-pending.json"` | refused |
 | Signed build: `log show` after the start | `event=sos_listening peer_check=on` |
+
+## The pairing window (#628)
+
+On a Mac that belongs to no family the OSRA menu opens a window: the 6-digit code from the parent app and the child's
+account on this Mac. The daemon claims the code, waits for the parent's Allow, and proves the secret before it says
+"Paired" (above, "The secret proof").
+
+- It proposes the standard account that is on the screen, or the only one there is. An administrator can be chosen; the
+  window then says what that means.
+- The daemon never pairs a Mac that is paired. Pairing it with another family needs the parent app, or `unpair` as root.
+- After the pairing the menu leaves every account but the child's.
+- There is no parent PIN: nothing in the menu is the parent's. The parent holds the administrator's password.
+
+| Do on a signed build | Expect |
+|---|---|
+| Install in the parent's account | the window opens; the child's account is chosen |
+| Enter the code, press the button, tap Allow | "Waiting…", then "Paired"; the menu leaves the parent's account within half a minute after the window is closed |
+| Log in as the child | the OSRA menu is there and no window opens |
+| Tap Deny instead; use an old code; turn the network off | each says its own reason and takes a new code |
+| Remove the Mac in the parent app | at the next start of the menu the window is back |
 
 ## Lock and bedtime (#628)
 
@@ -332,5 +352,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the Safeguard check (v), updates that install themselves, a
+The Safeguard check (v), updates that install themselves, a
 remover for families, and push wake.

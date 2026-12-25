@@ -59,4 +59,7 @@ public struct ClosedApp: Equatable, Sendable {
     func inFront(pid: Int32, reply: @escaping () -> Void)
     /// True only when the child's account is known and the one asking is another.
     func isOtherAccount(reply: @escaping (Bool) -> Void)
+    /// Both answer with a `PairingState` as JSON.
+    func pairing(reply: @escaping (Data) -> Void)
+    func pair(code: String, childUser: String, reply: @escaping (Data) -> Void)
 }
