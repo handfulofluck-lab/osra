@@ -292,6 +292,22 @@ jobs:
           OSRA_MENU_PICTURES: ${{ runner.temp }}/mac-menu-pictures
         run: swift test
 
+      # #628: the daemon loads the OSRA menu from the installed file. This runs its steps against the real launchctl, with
+      # a stand-in for the app, and takes both away again.
+      - name: Test how the OSRA menu is started
+        working-directory: apps/child-ios/MacAgent
+        env:
+          OSRA_MENU_START_ROW: "1"
+        run: |
+          app=/Applications/OSRAMacHost.app/Contents/MacOS
+          plist=/Library/LaunchAgents/com.osratech.agent.menu.plist
+          trap 'sudo rm -rf /Applications/OSRAMacHost.app "$plist"' EXIT
+          sudo mkdir -p "$app"
+          printf '#!/bin/sh\nexec /bin/sleep 600\n' | sudo tee "$app/OSRAMacHost" > /dev/null
+          sudo chmod 755 "$app/OSRAMacHost"
+          sudo install -o root -g wheel -m 644 launchd/com.osratech.agent.menu.plist "$plist"
+          swift test --filter MenuStartTests
+
       - name: Keep the pictures of the OSRA menu
         uses: actions/upload-artifact@v4
         with:
