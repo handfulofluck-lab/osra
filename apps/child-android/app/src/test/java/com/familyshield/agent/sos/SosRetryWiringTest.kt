@@ -15,7 +15,7 @@ class SosRetryWiringTest {
 
     private val source = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosActivity.kt")
     private val sendSos = source
-        .substringAfter("private fun sendSos()", missingDelimiterValue = "")
+        .substringAfter("private fun sendSos(", missingDelimiterValue = "")
         .substringBefore("private suspend fun lastKnownFix()", missingDelimiterValue = "")
 
     private val deliver = source
@@ -29,7 +29,11 @@ class SosRetryWiringTest {
             "the AlertDto carries a stable dedupe key derived from device and tap time",
             sendSos.contains("dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs)"),
         )
-        assertTrue("one AlertDto is built before the attempt loop", sendSos.contains("val alert = AlertDto("))
+        assertTrue(
+            "one AlertDto is built before the attempt loop",
+            sendSos.indexOf("val alert = alertFor(press, fix)") in 0 until sendSos.indexOf("while (true)"),
+        )
+        assertTrue("the time is the time of the press", sendSos.contains("val sentAtMs = press.atMs"))
         assertTrue(
             "#1507: the tap time rides in the metadata, with or without a fix",
             sendSos.contains("SosDeliveryPolicy.tappedAtMetadata(sentAtMs)"),
@@ -92,14 +96,64 @@ class SosRetryWiringTest {
     @Test
     fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
         val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
-        assertTrue(resumed.contains("finish()"))
-        assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
-        assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
+        assertTrue(resumed.contains("closeSos()"))
+        assertTrue(resumed.contains("startCountdown()"))
+        val countdown = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosCountdown.kt")
+        assertTrue("every press has its own status", countdown.contains("val progress = SosDeliveryProgress()"))
+        assertTrue(countdown.contains("machine.restart(SystemClock.elapsedRealtime())"))
+        assertTrue("a press during the countdown changes nothing", countdown.contains("press?.takeIf { isCounting }?.let { return it }"))
         assertTrue(source.contains("Status.DELIVERED -> R.string.sos_sent_title"))
         assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
         assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
         assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
         assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
+    }
+
+    @Test
+    fun `the countdown belongs to the app, and the press is saved before it`() {
+        // Mutant: a countdown in the screen ends with the screen, and then nothing is sent.
+        val countdown = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosCountdown.kt")
+        assertTrue(source.contains("SosCountdown.state.collectAsState()"))
+        assertTrue("the screen has no ticker of its own", !source.contains("LaunchedEffect") && !source.contains(".tick("))
+        val start = countdown.substringAfter("fun start(").substringBefore("fun cancel(")
+        assertTrue(start.indexOf("SosRetryWorker.hold(") in 0 until start.indexOf("machine.tick("))
+        assertTrue("the press is on disk before the five seconds begin", start.indexOf("written.await()") in 0 until start.indexOf("machine.restart("))
+        val store = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosPendingStore.kt")
+        assertTrue(store.contains("editor.commit()") && !store.contains(".apply()"))
+        val cancel = countdown.substringAfter("fun cancel(").substringBefore("fun reset(")
+        assertTrue("a late save can't bring a cancelled press back", cancel.indexOf("cancelAndJoin()") in 0 until cancel.indexOf("SosRetryWorker.forget("))
+        assertTrue("a saved press waits longer than the countdown",
+            SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS > SosStateMachine.DEFAULT_COUNTDOWN_MS)
+        // Mutant: watching for a network at the press would send at once, before the child can cancel.
+        val hold = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
+            .substringAfter("suspend fun hold(").substringBefore("fun forget(")
+        assertTrue(!hold.contains("SosReconnect"))
+    }
+
+    @Test
+    fun `cancel wins until the alert leaves, and never after it`() {
+        val early = SosCountdown.Press(1L)
+        assertTrue(early.cancel())
+        assertTrue("a cancelled press is not sent", !early.leave())
+        val late = SosCountdown.Press(1L)
+        assertTrue(late.leave())
+        assertTrue("a sent press is not cancelled", !late.cancel())
+        assertTrue(sendSos.indexOf("press.leave()") in 0 until sendSos.indexOf("SosRetryWorker.enqueue("))
+        val unpair = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt").substringAfter("suspend fun clearPairing()")
+        assertTrue(unpair.indexOf("SosCountdown.unpaired(context)") in 0 until unpair.indexOf("SECURE_DEVICE_TOKEN, null"))
+    }
+
+    @Test
+    fun `the countdown notice mentions no SOS and stays off the locked screen`() {
+        val notice = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosCountdownNotice.kt")
+        assertTrue(notice.contains("VISIBILITY_SECRET"))
+        assertTrue(notice.contains("setSound(null, null)"))
+        assertTrue("Cancel only on the unlocked phone",
+            notice.contains("setAuthenticationRequired(true)") && notice.contains("isKeyguardLocked != false) return"))
+        for (dir in listOf("values", "values-ar", "values-fr", "values-tr", "values-ur", "values-in", "values-ms")) {
+            val words = Regex("name=\"sos_countdown_notice\">(.*?)<").find(sourceFile("app/src/main/res/$dir/strings.xml"))
+            assertTrue(dir, words != null && !words.groupValues[1].contains("SOS", ignoreCase = true))
+        }
     }
 
     @Test

@@ -300,6 +300,7 @@
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS منسوخ کر دیا گیا۔</string>
     <string name="sos_close">بند کریں</string>
+    <string name="sos_countdown_notice">چند سیکنڈ میں ایک پیغام بھیجا جائے گا۔</string>
 
     <!-- PairQrScanActivity: QR scanner. -->
     <string name="qr_permission_denied">کیمرے کی اجازت مسترد کر دی گئی، اس لیے QR اسکینر شروع نہیں ہو سکتا۔ نیچے سرور کا URL اور جوڑنے کا کوڈ درج کریں، یا ترتیبات میں کیمرے کی اجازت دے کر دوبارہ اسکین کریں۔</string>

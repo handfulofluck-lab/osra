@@ -661,6 +661,8 @@ class PairingActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         closeParentSettingsIfReturnIsStale()
+        // Back in the app during an SOS countdown: the child sees it again, with its own Cancel.
+        com.familyshield.agent.sos.SosActivity.showIfCounting(this)
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,

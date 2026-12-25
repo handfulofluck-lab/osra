@@ -341,6 +341,7 @@
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS cancelled.</string>
     <string name="sos_close">Close</string>
+    <string name="sos_countdown_notice">A message will be sent in a few seconds.</string>
 
     <!-- PairQrScanActivity: the QR scanner that reads the parent's code. -->
     <string name="qr_permission_denied">Camera permission was denied, so the QR scanner cannot start. Enter the server URL and pairing code below, or allow Camera in Settings and scan again.</string>

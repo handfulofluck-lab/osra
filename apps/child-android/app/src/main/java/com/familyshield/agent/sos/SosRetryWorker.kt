@@ -137,7 +137,7 @@ class SosRetryWorker(
                 val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0)
                 runCatching { SosPendingStore.save(context, request) }
                     .onFailure { Log.w(TAG, "sos pending record could not be saved") }
-                schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
+                schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS, replace = true)
                 SosReconnect.track(context, request, progress)
                 true
             } catch (c: kotlinx.coroutines.CancellationException) {
@@ -147,6 +147,37 @@ class SosRetryWorker(
                 false
             }
         }
+
+        /**
+         * Saves a press while its countdown runs. Nothing is sent before [SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS],
+         * which is longer than the countdown: by then it was cancelled ([forget]) or [enqueue] has replaced it, unless
+         * the app was ended. [onWritten] says that the press is on disk, before the work is scheduled.
+         */
+        internal suspend fun hold(
+            context: Context, alert: AlertDto, pressedAtMs: Long, onWritten: () -> Unit = {},
+        ): Boolean = try {
+            val request = SosAlertCodec.Queued(alert, pressedAtMs, retryIndex = 0)
+            val saved = runCatching { SosPendingStore.save(context, request) }.isSuccess
+            onWritten()
+            schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
+            saved
+        } catch (err: kotlinx.coroutines.CancellationException) {
+            throw err
+        } catch (err: Exception) {
+            Log.w(TAG, "sos press could not be scheduled (${err.javaClass.simpleName})")
+            false
+        }
+
+        /** The child cancelled the countdown: nothing of this press is left. */
+        internal fun forget(context: Context, dedupeKey: String?) {
+            val key = dedupeKey ?: return
+            runCatching { SosPendingStore.remove(context, key) }
+                .onFailure { Log.w(TAG, "sos cancelled press could not be cleared") }
+            runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
+        }
+
+        /** The pairing this SOS belongs to is gone. */
+        internal fun giveUp(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = false)
 
         /** A fast try delivered the SOS: stop the queue for this tap. */
         fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
@@ -187,6 +218,7 @@ class SosRetryWorker(
          */
         private suspend fun schedule(
             context: Context, queued: SosAlertCodec.Queued, delayMs: Long, reconnect: Boolean = false,
+            replace: Boolean = false,
         ) {
             val key = queued.alert.dedupeKey ?: throw IllegalArgumentException("queued SOS without a dedupe key")
             // The agent can reach its API even when Android reports all of its own VPN-bound jobs
@@ -203,7 +235,7 @@ class SosRetryWorker(
             }
             val name = if (reconnect) "${tagFor(key)}:reconnect" else uniqueNameFor(key, queued.retryIndex)
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request.build())
+                .enqueueUniqueWork(name, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request.build())
                 .await()
         }
     }

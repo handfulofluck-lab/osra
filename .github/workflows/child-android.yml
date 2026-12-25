@@ -435,8 +435,10 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
+          # The runner stops at the first failing line, so the kill check goes first.
           script: |
             set -e
+            bash ../../scripts/check-sos-after-kill.sh
             python3 ../../scripts/run-e06-2004-rows.py
       - name: Verify non-zero instrumentation test execution
         if: always()

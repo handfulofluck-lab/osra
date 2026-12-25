@@ -272,6 +272,7 @@
     <string name="sos_button">SOS</string>
     <string name="sos_cancelled">SOS annulé.</string>
     <string name="sos_close">Fermer</string>
+    <string name="sos_countdown_notice">Un message sera envoyé dans quelques secondes.</string>
     <string name="qr_permission_denied">L’autorisation d’accès à l’appareil photo a été refusée ; le lecteur de code QR ne peut donc pas démarrer. Saisissez l’adresse du serveur et le code d’association ci-dessous, ou autorisez l’appareil photo dans Paramètres et scannez à nouveau.</string>
     <string name="qr_preview_description">Aperçu de la caméra</string>
     <string name="qr_starting">Démarrage de la caméra...</string>
