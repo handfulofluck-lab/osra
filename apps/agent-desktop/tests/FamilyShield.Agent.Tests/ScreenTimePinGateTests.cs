@@ -172,8 +172,10 @@ public sealed class ScreenTimePinGateTests : IDisposable
     }
 
     // Mutants: take "nothing said yet" for "nothing due", and close the page; forget the last answer.
-    [Fact]
-    public void TheProgramInTheAccountShowsTheLastAnswerAndDecidesNothing()
+    [Theory]
+    [InlineData(PageDue.used_up)]
+    [InlineData(PageDue.bedtime)]
+    public void TheProgramInTheAccountShowsTheLastAnswerAndDecidesNothing(PageDue due)
     {
         var observed = new Observed();
         var link = ServiceLinks.Told(true);
@@ -181,7 +183,7 @@ public sealed class ScreenTimePinGateTests : IDisposable
         enforcer.Evaluate();
         Assert.Equal((0, 0, 0), (observed.Shown.Count, observed.Hidden, observed.OwnHidden));
 
-        link.Handle(TrayMessages.Page(PageDue.used_up));
+        link.Handle(TrayMessages.Page(due));
         enforcer.Evaluate();
         link.Disconnected();
         enforcer.Evaluate();

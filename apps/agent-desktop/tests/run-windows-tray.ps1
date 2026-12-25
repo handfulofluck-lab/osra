@@ -161,6 +161,10 @@ try {
         parentPin = "pbkdf2`$120000`$$([Convert]::ToBase64String($salt))`$$([Convert]::ToBase64String($hash))" } | ConvertTo-Json | Set-Content $pairing -Encoding utf8
     $pairingHash = (Get-FileHash $pairing).Hash
     Assert-Ok 'the check itself: before the service has seen the file, the standard account gets a yes' ((Test-AsChild "[IO.File]::OpenRead('$pairing').Dispose()") -eq 'yes')
+    # Whether a standard account may change the time zone of Windows. Only written down: it is a setting of this machine.
+    $answer = Test-AsChild "tzutil.exe /s 'Tokyo Standard Time'; if (`$LASTEXITCODE) { exit 13 }"
+    Write-Host "NOTE: a standard account changes the time zone of Windows: $answer; the zone was $zone and is now $(tzutil.exe /g)"
+    tzutil.exe /s $zone
     # A store in the account's own folder has to go.
     $accountData = "$env:LOCALAPPDATA\OSRA\agent.db"
     & $probe $accountData 'ci-tray' 'old-list.example' ''
@@ -259,14 +263,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "The used time was not written ($LASTEXITCODE)" }
     Assert-Ok 'when the extra time is used too, the page comes back' (Wait-Until 90 { @(Get-TypingWindows).Count -ge 1 })
     # A zone where it is another day now, for a program that starts now; the service keeps the one from its start.
-    $answer = Test-AsChild "tzutil.exe /s 'Tokyo Standard Time'; if (`$LASTEXITCODE) { exit 13 }"
-    Write-Host "NOTE: a standard account changes the time zone of Windows: $answer; the zone is now $(tzutil.exe /g)"
     tzutil.exe /s $(if ([DateTime]::UtcNow.Hour -lt 12) { 'Dateline Standard Time' } else { 'New Zealand Standard Time' })
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     # Mutant: let the program in the account ask its own clock.
     Assert-Ok "with another time zone ($(tzutil.exe /g)) the page of the used-up day comes too" (Wait-Until 150 { @(Get-TypingWindows).Count -ge 1 })
     tzutil.exe /s $zone
-    Stop-Service 'OSRA Service'
+    # Mutant: take the page away when the service is away.
+    Stop-Service 'OSRA Service'; Start-Sleep 70 # longer than from one look at the time to the next
+    Assert-Ok 'without the service the page of the used-up day stays' (@(Get-TypingWindows).Count -ge 1)
     & $probe $database 'ci-tray' '' ''
     if ($LASTEXITCODE -ne 0) { throw "The rules without a limit were not written ($LASTEXITCODE)" }
     Start-Service 'OSRA Service'
