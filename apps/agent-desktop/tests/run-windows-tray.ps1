@@ -203,6 +203,7 @@ try {
     # The PIN pages share one count. The right PIN above has cleared it.
     Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    Start-Sleep 15 # the page may be the one from before, and it needs its connection again; until then no try is counted
     $page = @(Get-TypingWindows)[0]
     $wrong = -join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ })
     foreach ($try in 1..4) {
