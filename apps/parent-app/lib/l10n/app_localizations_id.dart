@@ -5804,8 +5804,8 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids diperbarui di sebuah ponsel.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return '$newModel yang baru dipasangkan menggantikan pendaftaran $replacedModel sebelumnya dan mencabut aksesnya. Jika Anda tidak memasangkan ulang ponsel ini, periksa perangkat anak Anda.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel dihubungkan kembali ke OSRA, dan entri lamanya dihapus. Jika bukan Anda yang melakukannya, periksa perangkat anak Anda.';
   }
 
   @override
@@ -6213,6 +6213,47 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Ponsel ini tidak mengizinkan OSRA Kids berjalan di latar belakang, sehingga perlindungan bisa berhenti. Di ponsel tersebut, buka OSRA Kids dan atur baterai ke \"Tidak ada pembatasan\".';
+
+  @override
+  String get alertTitlePermissionMissing => 'Ada izin yang belum diberikan';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA memerlukan ini di ponsel $childName: $steps. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen => 'Ponsel memblokir layar OSRA';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Ponsel anak Anda mencegah layar OSRA terbuka, jadi OSRA menutupi layar dengan cara lain. Di ponsel tersebut, buka pengaturan OSRA Kids dan izinkan \"Tampilkan jendela pop-up saat berjalan di latar belakang\".';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Sebuah perangkat dihubungkan kembali';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'Sebagian OSRA tidak dapat dimulai di komputer';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'Sebagian OSRA tidak dapat dimulai di komputer. Jika kunci atau batas sedang aktif dan ini berlanjut, OSRA akan mengunci komputer agar tetap terlindungi.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA mengunci komputer';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Sebagian OSRA berhenti berjalan di komputer saat kunci atau batas sedang aktif, jadi OSRA mengunci komputer. Ini bisa terjadi dengan sendirinya atau jika seseorang menutupnya.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Kunci atau batas tidak dapat disimpan di komputer';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA tidak dapat menyimpan kunci atau batas saat ini di komputer. Kunci atau batas tersebut masih berlaku, dan OSRA terus mencoba menyimpannya.';
 
   @override
   String get changePasswordMenu => 'Ubah kata sandi';
