@@ -2616,6 +2616,18 @@ abstract class AppLocalizations {
   /// **'These apps stay open during bedtime, school time, pause and routines.'**
   String get alwaysAllowedDesc;
 
+  /// No description provided for @alwaysAllowedNotOnIphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Always-allowed apps can\'t be set for an iPhone yet.'**
+  String get alwaysAllowedNotOnIphone;
+
+  /// No description provided for @alwaysAllowedAndroidOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This applies to the Android device only.'**
+  String get alwaysAllowedAndroidOnly;
+
   /// No description provided for @addPaymentApp.
   ///
   /// In en, this message translates to:

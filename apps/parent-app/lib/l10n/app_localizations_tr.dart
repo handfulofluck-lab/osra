@@ -1496,6 +1496,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu uygulamalar uyku vakti, okul saatleri, duraklatma ve rutinler sırasında açık kalır.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'Her zaman izinli uygulamalar iPhone için henüz ayarlanamıyor.';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'Bu yalnızca Android cihaz için geçerlidir.';
+
+  @override
   String get addPaymentApp => 'Ödeme uygulaması ekle';
 
   @override

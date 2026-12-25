@@ -416,6 +416,8 @@
   "off": "بند",
   "alwaysAllowed": "ہمیشہ اجازت یافتہ",
   "alwaysAllowedDesc": "یہ ایپس سونے کے وقت، اسکول کے اوقات، وقفے اور روٹینز کے دوران کھلی رہتی ہیں۔",
+  "alwaysAllowedNotOnIphone": "iPhone کے لیے ہمیشہ اجازت یافتہ ایپس ابھی مقرر نہیں کی جا سکتیں۔",
+  "alwaysAllowedAndroidOnly": "یہ صرف Android ڈیوائس پر لاگو ہوتا ہے۔",
   "addPaymentApp": "ادائیگی کی ایپ شامل کریں",
   "bedtimeBlocksPayments": "سونے کا وقت ادائیگی کی ایپس جیسے Samsung Pay یا Google Wallet کو بھی بلاک کر دیتا ہے۔ اگر آپ کے خاندان کو رات میں کسی کی ضرورت ہو تو اسے نیچے «ہمیشہ اجازت یافتہ» میں شامل کریں۔",
   "noAlwaysAllowedApps": "ابھی کوئی ہمیشہ اجازت یافتہ ایپ نہیں ہے",

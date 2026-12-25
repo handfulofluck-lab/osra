@@ -1496,6 +1496,14 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ ایپس سونے کے وقت، اسکول کے اوقات، وقفے اور روٹینز کے دوران کھلی رہتی ہیں۔';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'iPhone کے لیے ہمیشہ اجازت یافتہ ایپس ابھی مقرر نہیں کی جا سکتیں۔';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'یہ صرف Android ڈیوائس پر لاگو ہوتا ہے۔';
+
+  @override
   String get addPaymentApp => 'ادائیگی کی ایپ شامل کریں';
 
   @override

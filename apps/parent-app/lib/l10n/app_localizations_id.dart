@@ -1499,6 +1499,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Aplikasi ini tetap dapat dibuka saat waktu tidur, jam sekolah, jeda, dan rutinitas.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'Aplikasi yang selalu diizinkan belum dapat diatur untuk iPhone.';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'Ini hanya berlaku untuk perangkat Android.';
+
+  @override
   String get addPaymentApp => 'Tambah aplikasi pembayaran';
 
   @override
