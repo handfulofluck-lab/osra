@@ -769,6 +769,8 @@ class _DeviceActionsSection extends ConsumerWidget {
             const <DeviceCommand>[];
     final internetState = resolveDeviceInternetControlState(history);
 
+    bool offers(String command) => cardOffersCommand(device, command, history);
+
     final internetWidget = _buildInternetControl(context, internetState);
     final historyButton = _deviceTonalButton(
       key: ValueKey('deviceAction-history-${device.id}'),
@@ -778,36 +780,40 @@ class _DeviceActionsSection extends ConsumerWidget {
     );
 
     final pairChildren = <Widget>[
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-ring-${device.id}'),
-        onPressed: () => onSend('ring'),
-        icon: Icons.notifications_active,
-        label: l10n.ring,
-      ),
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-stopRing-${device.id}'),
-        onPressed: () async {
-          final ringId = await ringStopTarget(ref, device.id);
-          if (!context.mounted) return;
-          onSend('stop_ring', ringId: ringId);
-        },
-        icon: Icons.notifications_off_outlined,
-        label: l10n.commandStopRing,
-      ),
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-lock-${device.id}'),
-        onPressed: () => onSend('lock'),
-        icon: Icons.lock,
-        label: l10n.lock,
-      ),
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-unlock-${device.id}'),
-        onPressed: () => onSend('unlock'),
-        icon: Icons.lock_open,
-        label: l10n.unlock,
-      ),
+      if (offers('ring'))
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-ring-${device.id}'),
+          onPressed: () => onSend('ring'),
+          icon: Icons.notifications_active,
+          label: l10n.ring,
+        ),
+      if (offers('stop_ring'))
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-stopRing-${device.id}'),
+          onPressed: () async {
+            final ringId = await ringStopTarget(ref, device.id);
+            if (!context.mounted) return;
+            onSend('stop_ring', ringId: ringId);
+          },
+          icon: Icons.notifications_off_outlined,
+          label: l10n.commandStopRing,
+        ),
+      if (offers('lock'))
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-lock-${device.id}'),
+          onPressed: () => onSend('lock'),
+          icon: Icons.lock,
+          label: l10n.lock,
+        ),
+      if (offers('unlock'))
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-unlock-${device.id}'),
+          onPressed: () => onSend('unlock'),
+          icon: Icons.lock_open,
+          label: l10n.unlock,
+        ),
       // #1305 item 2: this handset's own internet, and the only internet control on this card.
-      internetWidget,
+      if (offers(internetState.activeCommand)) internetWidget,
       historyButton,
     ];
 
