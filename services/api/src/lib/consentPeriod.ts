@@ -101,8 +101,8 @@ export function currentConsentPeriod(
 export async function loadConsentPeriod(
   childId: string,
   db: Pick<Prisma.TransactionClient, "child" | "consentRecord"> = prisma,
+  now: Date = new Date(),
 ): Promise<ConsentPeriod | null> {
-  const now = new Date();
   const [records, newStart] = await Promise.all([
     db.consentRecord.findMany({
       where: { childId },
