@@ -18,6 +18,7 @@ import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_platform.dart';
 import '../children/iphone_app_details_card.dart';
+import '../rules/app_info_off_notice.dart';
 import '../social/social_screen.dart' show CallsSmsSection;
 import 'family_calendar.dart';
 import 'insights_v2_view.dart';
@@ -272,6 +273,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         scrollController: _scrollController,
         onTimelineItemTap: _openTimelineItem,
         usagePlaceholder: placeholder,
+        appInfoOffNotice: AppInfoOffNotice.forDevices(devices),
+        noMinutesSent: noDeviceSendsMinutes(devices),
         webAndSocialFooter: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

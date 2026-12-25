@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { authHeader, buildApp, deviceHeader } from "./helpers.js";
 
 /**
@@ -37,6 +37,7 @@ const { familyRoutes } = await import("../src/routes/family.js");
 const { rulesRoutes } = await import("../src/routes/rules.js");
 const { socialRoutes } = await import("../src/routes/social.js");
 const { locationRoutes } = await import("../src/routes/location.js");
+const { alertsRoutes } = await import("../src/routes/alerts.js");
 const { deviceRoutes } = await import("../src/routes/devices.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const HOUR = 3_600_000;
@@ -74,6 +75,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
       await instance.register(rulesRoutes, { prefix: "/v1/rules" });
       await instance.register(socialRoutes, { prefix: "/v1/social" });
       await instance.register(locationRoutes, { prefix: "/v1/location" });
+      await instance.register(alertsRoutes, { prefix: "/v1/alerts" });
       await instance.register(deviceRoutes, { prefix: "/v1/devices" });
     }, "");
   });
@@ -285,5 +287,121 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect((await sendPings(ping(ago(48)), ping(ago(1000)), ping(ago(1), old))).json()).toMatchObject({ count: 3 });
     expect((await sendEvents(call(ago(48)), call(ago(1000)), call(ago(1), old))).json()).toEqual({ accepted: 3 });
     expect((await signedScan({ items: [line(old)] })).json().results).toEqual([expect.objectContaining({ ok: true })]);
+  });
+
+  describe("a pause by the age and time zone rule, with consent valid all the time", () => {
+    // Made up: 12 years old. Open in Europe, closed as soon as a zone says US.
+    const twelve = () => new Date(Date.UTC(new Date().getUTCFullYear() - 12, 0, 1));
+    const zone = async (timezone: string, confirmEndsProtection?: boolean) =>
+      expect((await app.inject({
+        method: "PATCH", url: "/v1/family/me", headers: parent(), payload: { timezone, confirmEndsProtection },
+      })).statusCode).toBe(200);
+    const close = async () => {
+      await zone("America/New_York", true);
+      expect((await app.inject({ method: "GET", url: `/v1/rules/${childId}`, headers: phone() })).statusCode).toBe(428);
+    };
+    const open = () => zone("Europe/Paris");
+    const refusedAll = (n: number) => ({ refused: n, refusedReasons: { [ENDED]: n } });
+
+    beforeEach(async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "");
+      vi.stubEnv("VAULT_KEY", "made-up-key-for-this-test-only-0123456789");
+      familyId = (await prisma.family.create({ data: { name: "Pause test", region: "EU", timezone: "Europe/Paris", timezoneSource: "parent" } })).id;
+      ownerId = (await prisma.parent.create({
+        data: { familyId, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
+      })).id;
+      ({ childId, deviceId } = await addChild(ago(72)));
+      await prisma.child.update({ where: { id: childId }, data: { birthDate: twelve() } });
+      await prisma.consentRecord.updateMany({ where: { childId }, data: { jurisdiction: "EU" } });
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.stubEnv("AI_ENGINE_URL", "");
+    });
+
+    it("refuses what was collected before and during the pause and accepts what comes after it", async () => {
+      const before = await reference();
+      await close();
+      // While the child is closed nothing is accepted, whatever it carries.
+      expect((await sendPings(ping(new Date(), before))).statusCode).toBe(428);
+      await open();
+      const after = await reference();
+      expect(after).not.toBe(before);
+      // An offline phone never heard of the pause: what it collected during it carries the reference from before.
+      for (const wrongClock of [ago(1000), ago(0), new Date(Date.now() + 1000 * HOUR)]) {
+        expect((await sendPings(ping(wrongClock, before), ping(wrongClock, before))).json()).toMatchObject({ count: 0, ...refusedAll(2) });
+        expect((await sendEvents(call(wrongClock, before))).json()).toEqual({ accepted: 0, ...refusedAll(1) });
+        expect((await sendPings(ping(wrongClock, after))).json()).toMatchObject({ count: 1 });
+        expect((await sendEvents(call(wrongClock, after))).json()).toEqual({ accepted: 1 });
+      }
+      // Without a reference the time decides, as after a withdrawal.
+      expect((await sendPings(ping(ago(24)), ping(new Date()))).json()).toMatchObject({ count: 1, ...refusedAll(1) });
+    });
+
+    it("gives three references around two pauses, and only the last one counts", async () => {
+      const seen = [await reference()];
+      for (let i = 0; i < 2; i++) {
+        await close();
+        await open();
+        seen.push(await reference());
+      }
+      expect(new Set(seen).size).toBe(3);
+      expect((await sendPings(...seen.map((r) => ping(new Date(), r)))).json()).toMatchObject({ count: 1, ...refusedAll(2) });
+    });
+
+    it("gives one new reference when consent is withdrawn and given again during the pause", async () => {
+      const before = await reference();
+      await close();
+      await withdraw();
+      await grant("EU");
+      await open();
+      const after = await reference();
+      expect(after).not.toBe(before);
+      expect(await reference()).toBe(after);
+      expect((await sendPings(ping(new Date(), before), ping(new Date(), after))).json()).toMatchObject({ count: 1, ...refusedAll(1) });
+    });
+
+    it("keeps the reference when the zone changes and the child stays open", async () => {
+      const before = await reference();
+      await zone("Europe/Berlin");
+      expect(await reference()).toBe(before);
+    });
+
+    it("doesn't bring an old reference back when a zone or a date hides the birthday that opened the child", async () => {
+      const birthday = new Date(Date.now() - 48 * HOUR);
+      const born = (years: number) => new Date(Date.UTC(birthday.getUTCFullYear() - years, birthday.getUTCMonth(), birthday.getUTCDate()));
+      const hide = {
+        zone: () => zone("Europe/Paris"),
+        date: async () => expect((await app.inject({
+          method: "PATCH", url: `/v1/family/children/${childId}`, headers: parent(), payload: { birthDate: born(15).toISOString().slice(0, 10) },
+        })).statusCode).toBe(200),
+      };
+      for (const [name, act] of Object.entries(hide)) {
+        await prisma.family.update({ where: { id: familyId }, data: { timezone: "Europe/Paris" } });
+        await prisma.child.update({ where: { id: childId }, data: { birthDate: born(13), protectionRestartedAt: null } });
+        const before = await reference();
+        // Moved to the US while 12, and turned 13 there: nobody pressed anything.
+        await prisma.family.update({ where: { id: familyId }, data: { timezone: "America/New_York" } });
+        const opened = await reference();
+        expect(opened, name).not.toBe(before);
+        await act();
+        expect(await reference(), name).toBe(opened);
+      }
+    });
+
+    it("never holds an SOS back", async () => {
+      const before = await reference();
+      await close();
+      await open();
+      const raw = JSON.stringify({
+        childId, deviceId, severity: "critical", category: "sos", title: "SOS", body: "Test", consentPeriod: before, metadata: { consentPeriod: before },
+      });
+      const res = await app.inject({
+        method: "POST", url: "/v1/alerts/internal", payload: raw, headers: { "content-type": "application/json", "x-device-id": deviceId, ...signV2(KEY, raw) },
+      });
+      expect(res.statusCode).toBeLessThan(300);
+      expect(await prisma.alert.count({ where: { childId, category: "sos" } })).toBe(1);
+    });
   });
 });
