@@ -1273,6 +1273,7 @@ class EmergencyScreensInstrumentedTest {
         val tappedAt = Instant.parse(metadata.getString("tappedAt")).toEpochMilli()
         assertTrue("the time of the press", tappedAt in before..after)
         report("sosArrived", "afterMs=$arrivedMs")
+    }
 
     /** A countdown runs and the child opens another app under Lock: Lock is back as fast as over any other app. */
     @Test
