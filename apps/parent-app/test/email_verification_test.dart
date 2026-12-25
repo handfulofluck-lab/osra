@@ -30,11 +30,12 @@ void main() {
 
   final en = lookupAppLocalizations(const Locale('en'));
 
-  Map<String, dynamic> familyMe({bool? verified, bool? required}) {
+  Map<String, dynamic> familyMe({bool? verified, bool? required, bool? sent}) {
     final base = familyMeTwoChildren();
     final parent = Map<String, dynamic>.from(base['parent'] as Map);
     if (verified != null) parent['emailVerified'] = verified;
     if (required != null) parent['emailVerificationRequired'] = required;
+    if (sent != null) parent['emailVerificationSent'] = sent;
     return {...base, 'parent': parent, if (required == true && verified == false) 'children': <dynamic>[]};
   }
 
@@ -215,7 +216,7 @@ void main() {
       expect(container.read(authProvider).parent?.needsEmailVerification, isFalse);
     });
 
-    testWidgets('resend posts once and shows the same line whatever the server did', (tester) async {
+    testWidgets('resend posts once and shows one line for sent, cooldown and daily limit', (tester) async {
       final api = await pump(tester, familyMeSequence: [familyMe(verified: false, required: true)]);
       await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
       await tester.pumpAndSettle();
@@ -231,6 +232,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
       expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('verifyEmailResend'))).onPressed, isNotNull);
+    });
+
+    testWidgets('an email that never went out is not announced, and a new link can be sent (#2251)', (tester) async {
+      await pump(tester, familyMeSequence: [familyMe(verified: false, required: true, sent: false)]);
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsNothing);
+      expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.verifyEmailNotYet), findsNothing);
+      expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsOneWidget);
+      expect(find.text(en.verifyEmailResent), findsOneWidget);
+      expect(find.text(en.verifyEmailResendFailed), findsNothing);
+    });
+
+    testWidgets('when the new link fails too, the screen still names no link (#2251)', (tester) async {
+      await pump(tester,
+          familyMeSequence: [familyMe(verified: false, required: true, sent: false)],
+          resend: const FakeHttpError(503, {'error': 'verification_unavailable'}));
+      await tester.tap(find.byKey(const ValueKey('verifyEmailResend')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('verifyEmailBody')), findsNothing);
+      expect(find.text(en.verifyEmailResendFailed), findsOneWidget);
     });
 
     for (final locale in const [Locale('en'), Locale('ar')]) {

@@ -12,8 +12,8 @@ import '../../theme/app_tokens.dart';
 /// a banner would sit on top of a family that looks empty for a reason the parent cannot see.
 ///
 /// "I've confirmed it" re-reads `/v1/family/me`; the router moves on by itself when the server says verified.
-/// "Send a new link" answers the same whatever the server did (cooldown, cap), so the line under it never says
-/// whether an email went out.
+/// "Send a new link" answers the same for cooldown, cap and sent, so the line under it never promises an email.
+/// #2251: when no email could be sent, at sign-up or here, the screen says so and doesn't name a link.
 class VerifyEmailScreen extends ConsumerStatefulWidget {
   const VerifyEmailScreen({super.key});
 
@@ -26,6 +26,7 @@ enum _Note { none, notYet, checkFailed, resent, resendFailed }
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
   bool _sending = false;
+  bool _resent = false;
   _Note _note = _Note.none;
 
   Future<void> _check() async {
@@ -51,6 +52,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     if (!mounted) return;
     setState(() {
       _sending = false;
+      _resent = _resent || ok;
       _note = ok ? _Note.resent : _Note.resendFailed;
     });
   }
@@ -59,8 +61,13 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final email = ref.watch(authProvider).parent?.email ?? '';
-    final note = switch (_note) {
+    final parent = ref.watch(authProvider).parent;
+    final email = parent?.email ?? '';
+    final sent = _resent || (parent?.emailVerificationSent ?? true);
+    // Without an email there is no link to open, so "open the link first" would be wrong too.
+    final unsent = !sent && !_sending && (_note == _Note.none || _note == _Note.notYet);
+    final shown = unsent ? _Note.resendFailed : _note;
+    final note = switch (shown) {
       _Note.notYet => l10n.verifyEmailNotYet,
       _Note.checkFailed => l10n.verifyEmailCheckFailed,
       _Note.resent => l10n.verifyEmailResent,
@@ -76,13 +83,15 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
           children: [
             Icon(Icons.mark_email_unread_outlined, size: 56, color: theme.colorScheme.primary),
             const SizedBox(height: AppSpace.lg),
-            Text(
-              // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
-              l10n.verifyEmailBody('\u2066$email\u2069'),
-              key: const ValueKey('verifyEmailBody'),
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: AppSpace.lg),
+            if (sent) ...[
+              Text(
+                // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
+                l10n.verifyEmailBody('\u2066$email\u2069'),
+                key: const ValueKey('verifyEmailBody'),
+                style: theme.textTheme.bodyLarge,
+              ),
+              const SizedBox(height: AppSpace.lg),
+            ],
             FilledButton(
               key: const ValueKey('verifyEmailCheck'),
               onPressed: _checking ? null : _check,
@@ -106,7 +115,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   note,
                   key: const ValueKey('verifyEmailNote'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _note == _Note.resendFailed || _note == _Note.checkFailed
+                    color: shown == _Note.resendFailed || shown == _Note.checkFailed
                           ? theme.colorScheme.error
                           : null,
                   ),

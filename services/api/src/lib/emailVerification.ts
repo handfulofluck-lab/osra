@@ -118,6 +118,17 @@ export async function issueEmailVerificationLinkIfUnverified(
   });
 }
 
+/**
+ * #2251: did a confirmation email go out for this account? A link whose email failed is deleted
+ * (`dropEmailVerificationLink`), so a remaining row, open or used, means that at least one was sent.
+ */
+export async function emailVerificationSent(
+  parentId: string,
+  client: EmailVerificationClient = prisma,
+): Promise<boolean> {
+  return (await client.emailVerificationToken.count({ where: { parentId } })) > 0;
+}
+
 /** Lock the parent before spending, matching reset's order, then record proof in the same transaction. */
 export async function consumeEmailVerificationToken(
   rawToken: string,

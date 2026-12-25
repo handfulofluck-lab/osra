@@ -240,8 +240,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same whether or not
-  /// one was sent (cooldown, cap, already verified), so this only reports whether the request went through.
+  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same for sent, cooldown,
+  /// cap and already verified; false means that the request failed or the server could not send (#2251).
   Future<bool> resendEmailVerification() async {
     try {
       await _api.raw.post('/v1/me/email-verification/resend');
