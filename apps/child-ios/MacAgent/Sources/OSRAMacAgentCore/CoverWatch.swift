@@ -130,10 +130,9 @@ public actor CoverWatch {
 
 extension CoverWatch.Environment {
     public static func live(screen: ScreenDesk, log: @escaping (String) -> Void = AgentLog.write) -> CoverWatch.Environment {
-        let console = MenuWatch.Environment.live(log: log)
         return CoverWatch.Environment(
             cover: { await screen.cover() },
-            isChildOnScreen: { console.childOnScreen() != nil },
+            isChildOnScreen: { MenuWatch.Environment.childAtTheScreen() != nil },
             identity: { AgentRuntime.loadIdentity() },
             send: { alert, identity in
                 guard let request = SosSender.request(payload: alert.payload, identity: identity),
