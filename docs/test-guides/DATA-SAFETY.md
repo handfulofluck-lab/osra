@@ -57,7 +57,7 @@ alerts 365 days (`:66-71`), daily rollups 365 days (`:73-76`), deleted by the jo
 | **Photos and videos** | **No** | No | `CAMERA` is declared for the pairing QR code only (`child/main/AndroidManifest.xml:45-51`); the scanner uses `ImageAnalysis` with no capture or file write (`child/main/java/com/familyshield/agent/setup/PairQrScanActivity.kt:154-155`) | — |
 | **Health, contacts, calendar, files, audio** | **No** | No | no permission for them in either manifest (`child/main/AndroidManifest.xml:32-51`, `child/full/AndroidManifest.xml:10-32`) | — |
 
-**Where the text goes to be scored.** `analyzeWithAi` posts the text to `AI_ENGINE_URL` (`api/src/routes/social.ts:187-196`).
+**Where the text goes to be scored.** `askAiEngine` posts the text to `AI_ENGINE_URL` (`api/src/lib/aiEngine.ts`).
 That service is ours (`services/ai-engine/app.py:39-40`) and loads its model from a local path
 (`services/ai-engine/model.py:154-160`); this path calls no third-party model. Under the staging scope the route
 takes a separate staging QA path instead (`api/src/routes/social.ts:375-379`).
@@ -70,7 +70,7 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 |---|---|---|---|
 | **Email address** | **Yes**, required | `Parent.email` (`api/prisma/schema.prisma:102`). Purpose: sign-in, account mail, the deletion link | Life of the account |
 | **Email verification** | **Yes** | at registration a single-use link is mailed (`api/src/routes/auth.ts:302-318`); the server keeps only a SHA-256 of the token (`schema.prisma:208-218`), valid 24 h (`api/src/lib/emailVerification.ts:5`), and the verified time (`schema.prisma:130`) | Token rows cascade with the parent |
-| **Name** | **Yes** | `Parent.displayName` (`schema.prisma:104`); the child's display name and birth year, typed by the parent (`schema.prisma:297-298`) | Life of the account |
+| **Name** | **Yes** | `Parent.displayName` (`schema.prisma:104`); the child's display name and date of birth, typed by the parent (`schema.prisma:297-298`) | Life of the account |
 | **Phone number** | **Only if** the parent turns on phone-code 2FA | `Parent.phoneNumber` (`schema.prisma:113-117`); the SMS sender is configured only under `staging_sms_enabled` in the task definition (`infra/ecs.tf:93-100`) | Life of the account |
 | **Device or other IDs: push token** | **Yes** | FCM/APNs token, platform, app version (`schema.prisma:274-292`), registered at `api/src/routes/me.ts:102` | Until the parent signs out or the account is deleted (cascade, `schema.prisma:289`) |
 | **App info: which app build the parent runs** | **Yes** | the same `X-OSRA-Client` header on a signed-in parent's requests: app name, build number and flavour are kept on that parent's push-token rows, written only on change, automatic with no switch (`api/src/middleware/clientHeader.ts:38-42,106-111`; columns `schema.prisma:283-286`). The app version a parent accepted the terms on is kept with that acceptance (`schema.prisma:872`) | Push-token rows: until sign-out or account deletion. Acceptance rows: life of the account |
