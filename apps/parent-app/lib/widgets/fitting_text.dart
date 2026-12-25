@@ -224,6 +224,8 @@ class LargeTextTheme extends StatelessWidget {
               snackBarTheme: theme.snackBarTheme.copyWith(actionOverflowThreshold: 0),
               dialogTheme: theme.dialogTheme.copyWith(
                 insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.xl),
+                // As wide as a phone allows: a dialog is otherwise as narrow as its title, and cuts longer field names.
+                constraints: const BoxConstraints(minWidth: 400),
                 // Still the largest words of the dialog, and long ones such as "Automutilation" stay whole.
                 titleTextStyle: (theme.dialogTheme.titleTextStyle ?? theme.textTheme.headlineSmall)?.copyWith(fontSize: 18),
               ),

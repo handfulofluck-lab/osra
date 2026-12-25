@@ -267,6 +267,20 @@ void main() {
       expect(field, width);
     });
 
+    testWidgets('a dialog with a short title is as wide as the others at large text', (tester) async {
+      await show(
+        tester,
+        (c) => const LargeTextTheme(
+          child: Scaffold(body: AlertDialog(title: Text('Hi'), content: SizedBox(width: 10, height: 10))),
+        ),
+        width: 320,
+        scale: 2,
+      );
+      final sheet = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first;
+      // Breaks when the theme leaves Flutter's own least width of 280: field names are cut then.
+      expect(tester.getSize(sheet).width, 320 - 2 * 12);
+    });
+
     testWidgets('normal text keeps the usual margins', (tester) async {
       // Breaks when every text size gets the wide dialog.
       expect(await dialogWidths(tester, 1), (192.0, 192.0));
