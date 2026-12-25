@@ -7,6 +7,7 @@ import '../../api/mfa_reset_api.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'mfa_reset_messages.dart';
 
 /// Step 3a of ADR-0031: the 8-digit code shown on the paired child device.
@@ -83,29 +84,32 @@ class _MfaResetWitnessScreenState extends ConsumerState<MfaResetWitnessScreen> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaResetWitnessTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaResetWitnessTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
             Text(l10n.mfaResetWitnessIntro, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppSpace.lg),
-            TextField(
-              key: const ValueKey('mfaResetWitnessCode'),
-              controller: _code,
-              keyboardType: TextInputType.number,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(anyDigitPattern),
-                LengthLimitingTextInputFormatter(8),
-              ],
-              decoration: InputDecoration(
-                labelText: l10n.mfaResetWitnessLabel,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            FittingLabel(
+              label: l10n.mfaResetWitnessLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('mfaResetWitnessCode'),
+                controller: _code,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(anyDigitPattern),
+                  LengthLimitingTextInputFormatter(8),
+                ],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
+                onSubmitted: (_) {
+                  if (!_submitting && !_terminal) _submit();
+                },
               ),
-              onSubmitted: (_) {
-                if (!_submitting && !_terminal) _submit();
-              },
             ),
             if (_failure != null) ...[
               const SizedBox(height: AppSpace.md),
