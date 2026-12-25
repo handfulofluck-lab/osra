@@ -11,6 +11,7 @@ import {
   APP_GROUP_LABEL_MAX,
   APP_GROUPS_MAX,
   APP_GROUPS_MAX_BYTES,
+  IPHONE_WEB_FILTER_MAX_SITES,
   PROFILE_KINDS,
   PROFILES_MAX_OTHERS,
   UPDATE_CHANNELS,
@@ -90,6 +91,12 @@ export const AppGroupsSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "group ids must not repeat" });
     }
   });
+
+const siteLimitSchema = z.number().int().min(0).max(IPHONE_WEB_FILTER_MAX_SITES);
+/** #2288: see `IphoneWebFilterReport`. */
+const IphoneWebFilterSchema = z
+  .object({ adultFilter: z.literal(true), maxBlockedSites: siteLimitSchema, maxAllowedSites: siteLimitSchema })
+  .strict();
 
 /** The report without its groups, which have a cap of their own (`APP_GROUPS_MAX_BYTES`). */
 function withoutGroups(value: unknown): unknown {
@@ -171,6 +178,8 @@ export const CapabilitiesSchema = z
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
     groups: AppGroupsSchema.optional(),
+    // #2288: iPhone only; a report without it clears it.
+    webFilter: IphoneWebFilterSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -179,6 +188,9 @@ export const CapabilitiesSchema = z
     }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.webFilter !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["webFilter"], message: "this web filter report is an iPhone's" });
     }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
       if (
@@ -397,7 +409,7 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, webFilter, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -417,6 +429,7 @@ export function setupFor(
     ...(confirmedUnverified.length > 0 ? { confirmedUnverified } : {}),
     profiles: profiles ?? null,
     groups: groups ?? null,
+    ...(webFilter === undefined ? {} : { webFilter }),
     ...(updateStatus === undefined ? {} : { updateStatus }),
     ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
   };
