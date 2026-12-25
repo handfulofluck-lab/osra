@@ -738,6 +738,8 @@ const kRecommendedCategories = [
 
 /// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
 /// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+///
+/// Karim, 25 Dec: not part of a store build. Screens ask `offeredOptionalCategories` (features/rules/).
 const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings

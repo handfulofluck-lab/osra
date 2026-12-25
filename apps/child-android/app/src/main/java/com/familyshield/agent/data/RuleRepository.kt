@@ -1,5 +1,6 @@
 package com.familyshield.agent.data
 
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.db.UsageEventDao
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.PackageFacts
@@ -315,7 +316,7 @@ class RuleRepository @Inject constructor(
         val childId = settings.childId() ?: return cached
         return refreshMutex.withLock {
             val updated = try {
-                api.getRules(childId)
+                OptionalWebCategories.forBuild(api.getRules(childId), fullBuild = BuildConfig.CAPTURE_CALL_SMS)
             } catch (e: CancellationException) {
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {

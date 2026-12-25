@@ -1126,6 +1126,11 @@ Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HEL
 it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
 iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
 
+**Optional web-filter category.** `OPTIONAL_BLOCK_CATEGORIES` goes with OSRA Kids Full only. The Parent app offers it
+with the same `OSRA_FULL_CHILD_HELP` switch, so no store build does; one that a family turned on before stays listed
+until the parent switches it off. OSRA Kids from Google Play drops it from the rules it receives. Run
+`flutter test test/optional_categories_test.dart` and `RuleRepositoryRefreshTest` in both Android flavours.
+
 **Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
 or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
 without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.

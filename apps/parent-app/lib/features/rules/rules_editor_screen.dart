@@ -19,6 +19,7 @@ import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'optional_categories.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
@@ -862,7 +863,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
     // Recommended categories first, then any legacy extras still editable.
-    final categories = [...kRecommendedCategories, ...kOptionalWebCategories, for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
+    final categories = [...kRecommendedCategories, ...offeredOptionalCategories(wf.blockedCategories), for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
     return ListView(
       key: const ValueKey('webFilterList'),
