@@ -55,10 +55,14 @@ async function blocked(
   metadata: Record<string, unknown>,
   category: "web_threat" | "app_blocked" = "web_threat",
   siteNames = true,
+  copy: { title: string; body: string } = {
+    title: "Blocked site",
+    body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  },
 ) {
   const { alert } = await recordBlockedAttempt({
     childId: ids.child, familyId: ids.family, deviceId: ids.device, timeZone: "UTC", category, severity: "info",
-    title: "Blocked site opened", body: "Your child tried to open a blocked site.",
+    title: copy.title, body: copy.body,
     metadata, siteNames, now: daysAgo(days),
   });
   await prisma.alert.update({ where: { id: alert.id }, data: { createdAt: daysAgo(days), lastActivityAt: daysAgo(days) } });
@@ -121,7 +125,7 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
     const after = (await row(old))!;
     expect(JSON.stringify(after)).not.toContain(HOST);
     expect(after).toMatchObject({
-      category: "web_threat", title: "Blocked site opened", attemptCount: before.attemptCount, acknowledged: true,
+      category: "web_threat", title: "Blocked site", attemptCount: before.attemptCount, acknowledged: true,
       createdAt: before.createdAt, lastActivityAt: before.lastActivityAt,
       metadata: {
         reason: "blocked_domain",
@@ -176,13 +180,38 @@ describeDatabase("site names after 90 days (real Postgres)", () => {
     }
   });
 
-  it("a nameless blocked-site alert older than 90 days is left untouched and gets no siteNameDeleted mark", async () => {
-    const id = await blocked(91, { reason: "blocked_domain" }, "web_threat", false);
-    const before = await text(id);
+  it("a nameless blocked-site alert older than 90 days (both old and new wording) is left untouched and gets no siteNameDeleted mark", async () => {
+    const calmId = await blocked(91, { reason: "blocked_domain" }, "web_threat", false);
+    const legacyId = await blocked(
+      91,
+      { reason: "blocked_domain" },
+      "web_threat",
+      false,
+      { title: "Blocked site opened", body: "Your child tried to open a blocked site." },
+    );
+    const calmBefore = await text(calmId);
+    const legacyBefore = await text(legacyId);
     expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(0);
+    for (const [id, before] of [[calmId, calmBefore], [legacyId, legacyBefore]] as const) {
+      const after = (await row(id))!;
+      expect(after.metadata).not.toHaveProperty("siteNameDeleted");
+      expect(JSON.stringify(after)).toBe(before);
+    }
+  });
+
+  it("an older 91-day blocked-site alert using pre-#2164 wording still loses its name and marks siteNameDeleted", async () => {
+    const id = await blocked(
+      91,
+      { domain: HOST, reason: `blocked_domain:${HOST}` },
+      "web_threat",
+      true,
+      { title: "Blocked site opened", body: "Your child tried to open a blocked site." },
+    );
+    expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(1);
     const after = (await row(id))!;
-    expect(after.metadata).not.toHaveProperty("siteNameDeleted");
-    expect(JSON.stringify(after)).toBe(before);
+    expect(JSON.stringify(after)).not.toContain(HOST);
+    expect(after.metadata).toMatchObject({ reason: "blocked_domain", siteNameDeleted: true });
+    expect((await applyRetention(NOW, ENV)).alertSiteNames).toBe(0);
   });
 
   it("a blocked app's alert of the same age is left as it is", async () => {

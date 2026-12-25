@@ -23,6 +23,14 @@ export function blockedSiteNamesEnabled(env: NodeJS.ProcessEnv = process.env): b
   return siteNamesEnabled(env) || String(env.BLOCKED_SITE_NAMES_ENABLED ?? "").trim().toLowerCase() === "true";
 }
 
+/**
+ * The server's own words for a blocked site. The filter sees that the device asked for the address, never
+ * whether a person opened the page: an app or an advert can ask for it alone.
+ */
+export const GENERIC_WEB_THREAT_TITLE = "Blocked site";
+export const GENERIC_WEB_THREAT_BODY =
+  "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.";
+
 export const SUGGESTIVE_SITE_CATEGORY = "suggestive_site";
 
 /** A second default-off gate for collecting names for suggestive-site alerts (#1817). */
@@ -97,22 +105,19 @@ export function redactedBlockedSiteKey(at: Date = new Date()): string {
   return `web:${at.toISOString().slice(0, 10)}`;
 }
 
-export const GENERIC_WEB_THREAT_TITLE = "Blocked site opened";
-export const GENERIC_WEB_THREAT_BODY = "Your child tried to open a blocked site.";
-export const CALM_WEB_THREAT_TITLE = "Blocked site";
-export const CALM_WEB_THREAT_BODY =
-  "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.";
+export const LEGACY_WEB_THREAT_TITLE = "Blocked site opened";
+export const LEGACY_WEB_THREAT_BODY = "Your child tried to open a blocked site.";
 export const ACCESS_REQUEST_WEB_THREAT_TITLE = "Access requested";
 export const ACCESS_REQUEST_WEB_THREAT_BODY = "Your child asked to open a blocked site.";
 
 const SAFE_WEB_THREAT_TITLES = new Set([
   GENERIC_WEB_THREAT_TITLE,
-  CALM_WEB_THREAT_TITLE,
+  LEGACY_WEB_THREAT_TITLE,
   ACCESS_REQUEST_WEB_THREAT_TITLE,
 ]);
 const SAFE_WEB_THREAT_BODIES = new Set([
   GENERIC_WEB_THREAT_BODY,
-  CALM_WEB_THREAT_BODY,
+  LEGACY_WEB_THREAT_BODY,
   ACCESS_REQUEST_WEB_THREAT_BODY,
 ]);
 const SITE_METADATA_KEYS = ["domain", "host", "url", "site"] as const;

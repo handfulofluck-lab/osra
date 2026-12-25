@@ -314,8 +314,8 @@ describe("usage model — reads and rollup", () => {
     expect(JSON.stringify(updateArg.data)).not.toContain("secret");
     expect(updateArg.data).toMatchObject({
       dedupeKey: null,
-      title: "Blocked site opened",
-      body: "Your child tried to open a blocked site.",
+      title: "Blocked site",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
       metadata: {
         reason: "blocked_domain",
         siteNameDeleted: true,

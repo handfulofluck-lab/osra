@@ -37,6 +37,7 @@ vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async (
 vi.mock("../src/lib/push/notify.js", () => ({ wakeDeviceDetached: vi.fn(), notifyParentsOfAlert: vi.fn(async () => undefined) }));
 
 const { prisma } = await import("../src/db.js");
+const { publishFamilyEvent } = await import("../src/realtime/gateway.js");
 const { notifyParentsOfAlert } = await import("../src/lib/push/notify.js");
 const { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, listDeviceCommands } = await import("../src/lib/deviceCommands.js");
 const { requestChildInternet } = await import("../src/lib/childInternet.js");
@@ -135,6 +136,56 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     await vi.waitFor(() => expect(pushes()).toHaveLength(1));
     // The family can switch pushes off; this one still arrives, like the disconnect with the PIN.
     expect(pushes()[0][3]).toEqual({ bypassPrefs: true });
+  });
+
+  /** The `command_acked` messages of this phone, in the order of `ENDS`. */
+  const acked = (deviceId: string) =>
+    vi.mocked(publishFamilyEvent).mock.calls
+      .map(([familyId, event]) => ({ familyId, ...(event as { type: string; payload: Record<string, unknown> }) }))
+      .filter((m) => m.type === "command_acked" && m.payload.deviceId === deviceId);
+
+  /** #2249. Mutants: send nothing -> an open Parent app keeps "Lock"; send it for every pair; send it again on a repeat. */
+  it("tells an open Parent app each ending once, and nothing where nothing was on", async () => {
+    const d = await device(60);
+    await command(d.id, "lock", 70, "acked");
+    await command(d.id, "pause_internet", 70, "acked");
+    const id = randomUUID();
+    await unlock(d, 30, id);
+    const endings = [await newest(d.id, ["lock", "unlock"]), await newest(d.id, ["pause_internet", "resume_internet"])];
+    expect(endings.map((c) => c.type)).toEqual(["unlock", "resume_internet"]);
+    const messages = endings.map((c) => ({
+      familyId: d.child.familyId,
+      type: "command_acked",
+      payload: { deviceId: d.id, commandId: c.id, type: c.type, status: "acked", childId: d.childId },
+    }));
+    expect(acked(d.id)).toHaveLength(2);
+    expect(acked(d.id)).toEqual(expect.arrayContaining(messages));
+    await unlock(d, 30, id);
+    expect(acked(d.id)).toHaveLength(2);
+
+    const open = await device(60);
+    await unlock(open, 30);
+    expect(acked(open.id)).toEqual([]);
+  });
+
+  /** #2249. Mutants: wait for the message -> the phone's report hangs; let its error through -> the report fails. */
+  it("a message that fails or never ends doesn't hold up the report", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const plain = vi.mocked(publishFamilyEvent).getMockImplementation()!;
+    try {
+      for (const broken of [() => Promise.reject(new Error("no redis")), () => new Promise<number>(() => undefined)]) {
+        vi.mocked(publishFamilyEvent).mockImplementation(broken);
+        const d = await device(60);
+        await command(d.id, "lock", 70, "acked");
+        expect(await unlock(d, 30)).toEqual({ deduplicated: false });
+        expect(acked(d.id)).toHaveLength(1);
+        expect(await newest(d.id, ["lock", "unlock"])).toMatchObject({ type: "unlock", status: "acked" });
+      }
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("errorKind=Error")));
+    } finally {
+      vi.mocked(publishFamilyEvent).mockImplementation(plain);
+      warn.mockRestore();
+    }
   });
 
   it("after a restart it counts from the last contact, so a Lock sent since then stays", async () => {
@@ -267,6 +318,21 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     await later(d.id);
     expect(await poll(d.id)).toEqual(["resume_internet"]);
   });
+
+  /** Mutant: leave the time to the database -> two taps in one millisecond have no order, and either can come out newest. */
+  it.each([["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]])(
+    "%s and %s sent in the same millisecond, or by a server whose clock is behind, keep the order they were sent in",
+    async (held, ending) => {
+      const d = await device(60);
+      const at = Date.now();
+      for (const [type, now] of [[held, at], [ending, at], [held, at - 5000], [ending, at - 5000]] as const) {
+        await enqueueDeviceCommand(d.id, type, {}, { now: () => now });
+        expect((await listDeviceCommands(d.id))[0].type).toBe(type);
+      }
+      const rows = await listDeviceCommands(d.id);
+      expect(rows.map((c) => c.createdAt.getTime() - at)).toEqual([3, 2, 1, 0]);
+      expect(await poll(d.id)).toEqual([ending]);
+    });
 
   /** Mutant: write the Unlock as done -> the Parent app says "open" while the phone is offline and locked. */
   it("an Unlock for a phone without internet reads as waiting", async () => {

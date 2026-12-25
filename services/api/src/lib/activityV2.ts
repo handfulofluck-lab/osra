@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { CONSENT_PERIOD_ENDED, fromEndedPeriod, loadConsentPeriod, type ConsentPeriod } from "./consentPeriod.js";
 import { recordActivityUsage } from "./usageModel.js";
 import { blockedSiteNamesEnabled, isExcludedSiteHost, siteNamesEnabled } from "./siteNames.js";
 
@@ -51,6 +52,9 @@ export const activityV2Schema = z
           ts: z.string().datetime().refine((ts) => !Number.isNaN(Date.parse(ts)), "invalid date"),
           type: z.enum(["url", "lock_period"]),
           payload: z.record(z.unknown()),
+          // The settings period the event was collected in, as the phone got it with its rules. One that isn't ours
+          // costs only this event, so its length isn't checked here.
+          consentPeriod: z.string().nullish(),
         }),
       )
       .max(ACTIVITY_V2_MAX_EVENTS)
@@ -64,7 +68,7 @@ export type ActivityV2Batch = z.infer<typeof activityV2Schema>;
 type ActivityV2Event = ActivityV2Batch["events"][number];
 type GapCounters = z.infer<typeof countersSchema>;
 
-export type DiscardReason = "stale" | "future" | "site_disabled" | "excluded" | "invalid";
+export type DiscardReason = "stale" | "future" | "site_disabled" | "excluded" | "invalid" | typeof CONSENT_PERIOD_ENDED;
 export type ActivityV2Result =
   | { eventId: string; outcome: "stored" | "duplicate"; storedTs: string }
   | { eventId: string; outcome: "discarded"; reason: DiscardReason }
@@ -104,13 +108,18 @@ const lockPayload = z
   })
   .strict();
 
-/** What happens to an event the server has not seen before, under the clock and the site-name settings of this moment. */
+/**
+ * What happens to an event the server has not seen before, under the clock, the settings period and the site-name
+ * settings of this moment. An event from an earlier period is refused before anything else in it is looked at.
+ */
 export function judgeActivityEvent(
   event: ActivityV2Event,
   now: Date,
   siteNames: boolean,
+  period: ConsentPeriod | null,
   blockedSiteNames: boolean = siteNames,
 ): Judgement {
+  if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) return { keep: false, reason: CONSENT_PERIOD_ENDED };
   const at = Date.parse(event.ts);
   if (at < now.getTime() - ACTIVITY_V2_MAX_AGE_MS) return { keep: false, reason: "stale" };
   if (at > now.getTime() + ACTIVITY_V2_MAX_AHEAD_MS) return { keep: false, reason: "future" };
@@ -174,10 +183,11 @@ export async function recordActivityV2(
 ): Promise<{ reply: ActivityV2Reply; notice?: GapOutcome["notice"] }> {
   const siteNames = siteNamesEnabled();
   const blockedSiteNames = blockedSiteNamesEnabled();
-  const judged = new Map(
-    batch.events.map((event) => [event.eventId, { event, verdict: judgeActivityEvent(event, now, siteNames, blockedSiteNames) }]),
-  );
   return prisma.$transaction(async (tx) => {
+    const period = batch.events.length > 0 ? await loadConsentPeriod(device.childId, tx, now) : null;
+    const judged = new Map(
+      batch.events.map((event) => [event.eventId, { event, verdict: judgeActivityEvent(event, now, siteNames, period, blockedSiteNames) }]),
+    );
     const results = new Map<string, ActivityV2Result>();
     if (judged.size > 0) {
       // Sorted, so two uploads that carry the same events in another order wait for each other and never deadlock.

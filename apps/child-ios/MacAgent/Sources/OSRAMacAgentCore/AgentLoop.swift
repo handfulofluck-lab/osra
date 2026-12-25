@@ -61,7 +61,14 @@ public final class AgentLoop {
         public var syncRules: () async -> Sync
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
+        /// Asks the server whether this Mac was removed, when it refuses the secret; true when this Mac let go.
+        public var confirmRemoval: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
+        /// Brings the filter in line with what the parent last asked for: after a restart, when a pause has run
+        /// out, when a confirmation arrived late (#990).
+        public var reconcilePause: () -> Void
+        /// This Mac belongs to no family: nothing may stay blocked or paused.
+        public var release: () -> Void
         public var log: (String) -> Void
 
         public init(loadIdentity: @escaping () -> AgentIdentity?,
@@ -69,14 +76,20 @@ public final class AgentLoop {
                     drain: @escaping () async -> Drain,
                     syncRules: @escaping () async -> Sync,
                     heartbeat: @escaping (AgentIdentity) async -> Int,
+                    confirmRemoval: @escaping () async -> Bool = { false },
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
+                    reconcilePause: @escaping () -> Void = {},
+                    release: @escaping () -> Void = {},
                     log: @escaping (String) -> Void) {
             self.loadIdentity = loadIdentity
             self.prove = prove
             self.drain = drain
             self.syncRules = syncRules
             self.heartbeat = heartbeat
+            self.confirmRemoval = confirmRemoval
             self.childAccount = childAccount
+            self.reconcilePause = reconcilePause
+            self.release = release
             self.log = log
         }
     }
@@ -95,10 +108,14 @@ public final class AgentLoop {
     @discardableResult
     public func tick(now: Date = Date()) async -> TimeInterval {
         guard let identity = deps.loadIdentity() else {
+            deps.release()
             forgetPairing()
             enter(.notPaired)
             return Cadence.unpaired
         }
+
+        // First, and with no network: a pause that ran out ends even when the server cannot be reached.
+        deps.reconcilePause()
 
         // The secret is proven once per pairing and per launch, before anything is sent as this device.
         if provenDeviceId != identity.deviceId {
@@ -110,6 +127,11 @@ public final class AgentLoop {
                 enter(.paired)
                 if let kind = deps.childAccount() { deps.log("child_account=\(kind.rawValue)") }
             case .refused(let reason):
+                // The server also refuses the secret of a removed Mac, and then the poll is never reached. So it is
+                // asked here, once now and once per `Cadence.refused`: two answers, minutes apart, let go.
+                // Only for a refusal that a removal can cause: otherwise the question alone would make the Mac look online
+                // in the parent app while nothing works.
+                if SecretProof.removalReasons.contains(reason), await deps.confirmRemoval() { return removedByParent() }
                 enter(.secretRefused, detail: "reason=\(reason)")
                 return Cadence.refused
             case .clockSkew:
@@ -123,11 +145,7 @@ public final class AgentLoop {
 
         let drained = await deps.drain()
         if drained.revoked {
-            // The parent removed this Mac; the shared code has already cleared the pairing.
-            deps.log("event=removed_by_parent")
-            forgetPairing()
-            enter(.notPaired)
-            return Cadence.unpaired
+            return removedByParent()
         }
         if drained.handled > 0 || drained.refused > 0 {
             deps.log("event=commands handled=\(drained.handled) refused=\(drained.refused)")
@@ -138,6 +156,7 @@ public final class AgentLoop {
             case .synced, .consentWithdrawn:
                 lastRuleSync = now
             case .notPaired:
+                deps.release()
                 forgetPairing()
                 enter(.notPaired)
                 return Cadence.unpaired
@@ -161,6 +180,15 @@ public final class AgentLoop {
         return now.timeIntervalSince(last) >= interval
     }
 
+    /// The parent removed this Mac; the shared code has already cleared the pairing.
+    private func removedByParent() -> TimeInterval {
+        deps.log("event=removed_by_parent")
+        deps.release()
+        forgetPairing()
+        enter(.notPaired)
+        return Cadence.unpaired
+    }
+
     private func forgetPairing() {
         provenDeviceId = nil
         lastHeartbeat = nil
@@ -182,11 +210,12 @@ public final class AgentLoop {
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
     public static func live(log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
-        AgentLoop.Dependencies(
+        let pause = MacInternetPause(log: log)
+        return AgentLoop.Dependencies(
             loadIdentity: { AgentRuntime.loadIdentity() },
             prove: { await SecretProof.check($0) },
             drain: {
-                let result = await CommandDrainer.drainNow(locator: NoLocation(), sync: { await AgentRuntime.syncRules(log: log).outcome })
+                let result = await CommandDrainer.drainNow(locator: NoLocation(), shield: pause, sync: { await AgentRuntime.syncRules(log: log).outcome })
                 return AgentLoop.Drain(handled: result.handled.count, refused: result.refused.count,
                                        revoked: result.deviceRevoked)
             },
@@ -199,7 +228,10 @@ extension AgentLoop.Dependencies {
                 let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
                 return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
             },
+            confirmRemoval: { await AgentRuntime.askWhetherRemoved() },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
+            reconcilePause: { pause.reconcile() },
+            release: { pause.release() },
             log: log
         )
     }
@@ -227,6 +259,33 @@ public enum AgentRuntime {
         return identity
     }
 
+    /// Forgets the pairing, then empties the filter's rules, in that order: after a crash in between, a start without
+    /// a pairing empties them. False when the rules could not be emptied.
+    static func unpair(_ pause: MacInternetPause) -> Bool {
+        AgentIdentityStore.clear()
+        AgentIdentityStore.clearOrphanedSecrets()
+        MacAgentState.clear()
+        return pause.release()
+    }
+
+    /// Asks the rules route, the only one that can confirm a removal, and leaves the pairing when it does. True when
+    /// this Mac is not paired any more.
+    ///
+    /// It asks even when no "removed" answer is waiting: a Mac that was off when the parent removed it never got a
+    /// first one. This call is then the first, and `DeviceRevocation` counts it; it takes another, at least a
+    /// minute later, to let go. The rules in a good answer are not used, because the secret is still refused.
+    static func askWhetherRemoved(client: RuleSyncClient = RuleSyncClient()) async -> Bool {
+        guard let identity = AgentIdentityStore.load() else { return true }
+        do {
+            _ = try await client.fetch(for: identity)
+        } catch RuleSyncClient.SyncError.deviceRevoked {
+            if AgentIdentityStore.load() == identity { DeviceRevocation.unpair() }
+        } catch {
+            // One "removed" answer, no connection, or another answer: asked again on the next cycle.
+        }
+        return AgentIdentityStore.load() == nil
+    }
+
     /// One rule sync through the shared `RuleSyncer`. `enforce: false`: the rules are stored for the steps that
     /// will enforce them, and no "applied" version is recorded or reported.
     static func syncRules(log: (String) -> Void) async -> (outcome: RuleSyncer.Outcome, summary: AgentLoop.Sync) {
@@ -238,7 +297,8 @@ public enum AgentRuntime {
             // Step (iii), #988: the content filter reads this file, not the server. A publish failure is logged
             // and survived — the daemon keeps the rules it has and the extension keeps the policy it read.
             do {
-                let published = try MacPolicyPublisher.publish(rules, helplines: HelplineStore.domains())
+                let published = try MacPolicyPublisher.publish(rules, helplines: HelplineStore.domains(),
+                                                               pausedUntil: PauseStateStore().read()?.pausedUntil)
                 log(published.changed
                     ? "event=policy_published version=\(published.version) rules=\(rules.effectiveRulesVersion)"
                     : "event=policy_unchanged version=\(published.version) rules=\(rules.effectiveRulesVersion)")
@@ -251,6 +311,7 @@ public enum AgentRuntime {
             // Step (iii), #988: the filter stops enforcing too. Leaving the last policy in place would keep
             // sinking domains after the family revoked consent.
             do {
+                PauseStateStore().clear()
                 let cleared = try MacPolicyPublisher.clear()
                 log(cleared.changed
                     ? "event=policy_cleared version=\(cleared.version)"

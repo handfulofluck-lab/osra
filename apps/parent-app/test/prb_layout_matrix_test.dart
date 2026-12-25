@@ -1194,7 +1194,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('iPhone 18'), findsOneWidget);
 
-        // Switch to Alerts tab and verify AlertTile allows maxLines == 2.
+        // Switch to Alerts tab: the title of an ordinary alert wraps and is never cut.
+        // Mutant: `maxLines: 2` for every title again fails here.
         final alertsTabFinder = find.text(l10n.tabAlerts);
         await tester.ensureVisible(alertsTabFinder);
         await tester.pumpAndSettle();
@@ -1207,7 +1208,7 @@ void main() {
           find.descendant(of: alertTileFinder, matching: find.byType(ListTile)),
         );
         final titleText = listTile.title! as Text;
-        expect(titleText.maxLines, 2);
+        expect(titleText.maxLines, isNull);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
       });

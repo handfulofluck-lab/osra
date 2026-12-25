@@ -79,9 +79,11 @@ class UrlCategoryGuard @Inject constructor(
                         deviceId = settings.deviceId(),
                         severity = "info",
                         category = "web_threat",
-                        title = "Blocked site opened",
-                        body = "Your child tried to open a blocked site.",
-                        // Same shape as the DNS path: the host only while blocked-site names are on,
+                        // Same words as the DNS filter: with site names off both land in one grouped alert.
+                        title = "Blocked site",
+                        body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
+                            "This can happen in the background, even if nobody opened the page.",
+                        // Same shape as the DNS path (#841 finding 5): the host only while blocked-site names are on,
                         // the coarse reason otherwise, and never the page path.
                         metadata = if (blockedSiteNames) {
                             mapOf("domain" to name, "reason" to reason)

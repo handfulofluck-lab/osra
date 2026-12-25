@@ -269,8 +269,10 @@ describe("alerts routes", () => {
     expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:\d+$/);
     expect(JSON.stringify(stored)).not.toContain("tiktok");
     // No client text either: a title or body could carry the name.
-    expect(stored.title).toBe("Blocked site opened");
-    expect(stored.body).toBe("Your child tried to open a blocked site.");
+    expect(stored.title).toBe("Blocked site");
+    expect(stored.body).toBe(
+      "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+    );
     await app.close();
   });
 
@@ -336,8 +338,10 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
     const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
     // Mutant: passing client title/body/url through or skipping hostOf leaks path/query into the alert row.
-    expect(stored.title).toBe("Blocked site opened");
-    expect(stored.body).toBe("Your child tried to open a blocked site.");
+    expect(stored.title).toBe("Blocked site");
+    expect(stored.body).toBe(
+      "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+    );
     expect(stored.dedupeKey).toMatch(/^grp:web:tiktok\.com:\d{4}-\d{2}-\d{2}:\d+$/);
     const meta = stored.metadata as Record<string, unknown>;
     expect(meta).toMatchObject({ domain: "tiktok.com", reason: "blocked_domain:tiktok.com" });

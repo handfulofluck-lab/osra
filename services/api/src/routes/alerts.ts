@@ -31,6 +31,7 @@ import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/d
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import {
@@ -51,6 +52,7 @@ import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
 import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
+import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../lib/seenLines.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
@@ -118,7 +120,15 @@ const InternalAlertSchema = z.object({
    * updates the existing row instead of inserting or dropping the information.
    */
   attemptCount: z.number().int().min(1).max(10_000).optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
+
+/**
+ * Alerts that the settings period never holds back: an SOS, and what the phone reports about itself or about a
+ * parent's Ring. Every other category tells what the child did, so one from an earlier period is refused.
+ */
+const NOT_BOUND_TO_PERIOD: ReadonlySet<string> = new Set(["sos", "ring", "tamper", "vpn_detected", "update_declined"]);
 
 type AuthedUser = { sub: string; familyId: string };
 
@@ -181,7 +191,8 @@ export async function alertsRoutes(app: FastifyInstance) {
       : undefined;
     const now = hasTimeRequests ? new Date() : undefined;
     // osra-security#123: a search alert's full URL (which can hold the query) never leaves on the list.
-    const items = located.map((item) =>
+    const announced = await withoutSkippedSummaries(user.sub, located);
+    const items = announced.map((item) =>
       withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
     );
     // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
@@ -291,6 +302,23 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (outcome === "allow_conflict") return reply.code(409).send({ error: "site_allow_rule_conflict" });
     if (outcome === "limit") return reply.code(409).send({ error: "blocked_domains_limit" });
     return { blocked: true };
+  });
+
+  /**
+   * ADR-0088 (#1139): the flagged lines of a chat alert that were on this parent's screen, in its details. The
+   * ten-minute summary skips them for this parent only. It is not a review: the alert stays as it is for everybody.
+   */
+  app.post("/:id/seen-lines", {
+    preHandler: [requireParent, requireGuardianRead("alerts"), requireGuardianRead("social"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    const parsed = SeenLinesSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+    const alert = (req as unknown as { alert?: Alert }).alert;
+    if (!alert || alert.heldDuringSetup || (alert.category !== "social_concern" && alert.category !== "gaming_chat")) {
+      return reply.code(404).send({ error: "not_found" });
+    }
+    await recordSeenLines((req.user as AuthedUser).sub, alert, parsed.data.eventIds);
+    return reply.code(204).send();
   });
 
   /** Acknowledge an alert. */
@@ -526,6 +554,9 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    if (!NOT_BOUND_TO_PERIOD.has(category) && (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod }))) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
 import { storeAlertOnce } from "./alerts.js";
 import { deviceLifecycleLockKey, ENDS, ttlFor } from "./deviceCommands.js";
 import { deviceDisplayName } from "./deviceDisplayName.js";
@@ -36,6 +37,9 @@ export interface PinUnlockDevice {
  *
  * While the server didn't know, the phone took newer Locks and ran none of them. They wait again with all their tries,
  * each at most once per report, so a phone that can't run one isn't asked for ever.
+ *
+ * #2249: an open Parent app reads the commands again only on a command message, so each ending written here sends the
+ * same `command_acked` as the phone's own answer. After the commit, and the phone doesn't wait for it.
  */
 export async function recordPinUnlock(
   device: PinUnlockDevice,
@@ -47,6 +51,8 @@ export async function recordPinUnlock(
   const shownAt = new Date(Math.max(openedAt, lastContact));
   const opened = new Date(openedAt);
   const name = deviceDisplayName(device, "The phone");
+
+  const endings: { id: string; type: string; status: string }[] = [];
 
   const stored = await prisma.$transaction(async (tx) => {
     // The same locks in the same order as `enqueueDeviceCommand`, so a Lock sent now is either before or after this.
@@ -102,7 +108,8 @@ export async function recordPinUnlock(
       });
       if (latest?.type !== type) continue;
       // The Parent app reads the state from the newest command of the pair. Already done, so never offered to the phone.
-      await tx.deviceCommand.create({
+      endings.push(await tx.deviceCommand.create({
+        select: { id: true, type: true, status: true },
         data: {
           deviceId: device.id,
           type: ending,
@@ -114,11 +121,20 @@ export async function recordPinUnlock(
           expiresAt: new Date(openedAt + ttlFor(ending) * 1000),
           result: { reason: "parent_pin" } as Prisma.InputJsonValue,
         },
-      });
+      }));
     }
     return alert;
   }, { maxWait: 5000, timeout: 10000 });
 
   void stored.dispatch().catch(() => undefined);
+  for (const { id: commandId, type, status } of endings) {
+    void publishFamilyEvent(device.child.familyId, {
+      type: "command_acked",
+      payload: { deviceId: device.id, commandId, type, status, childId: device.childId },
+    }).catch((err) => {
+      const errorKind = err instanceof Error && err.name ? err.name : "Error";
+      console.warn(`[commands] command_acked publish failed device=${device.id} commandId=${commandId} errorKind=${errorKind}`);
+    });
+  }
   return { deduplicated: stored.deduplicated };
 }

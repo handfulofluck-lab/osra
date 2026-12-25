@@ -457,8 +457,8 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
     expect(JSON.stringify(stripped)).not.toContain("bad.example");
     expect(JSON.stringify(stripped)).not.toContain("secret");
     expect(stripped).toMatchObject({
-      title: "Blocked site opened",
-      body: "Your child tried to open a blocked site.",
+      title: "Blocked site",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
       dedupeKey: null,
       metadata: {
         reason: "blocked_domain",
@@ -474,6 +474,7 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
     expect(stripBlockedSiteAlert({ ...alert, ...stripped })).toBeNull();
 
     // Mutant: setting siteNameDeleted on an alert that never stored a site name claims a deletion that never happened (#2258).
+    // Both pre-#2164 legacy wording and #2164 calm wording are recognized as nameless generic copy.
     expect(
       stripBlockedSiteAlert({
         title: "Blocked site opened",
@@ -482,6 +483,34 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
         metadata: { reason: "blocked_domain" },
       }),
     ).toBeNull();
+    expect(
+      stripBlockedSiteAlert({
+        title: "Blocked site",
+        body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+        dedupeKey: "web:2026-08-01",
+        metadata: { reason: "blocked_domain" },
+      }),
+    ).toBeNull();
+
+    // Named alerts with either old or new wording lose their domain and get siteNameDeleted: true.
+    for (const copy of [
+      { title: "Blocked site opened", body: "Your child tried to open a blocked site." },
+      {
+        title: "Blocked site",
+        body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+      },
+    ]) {
+      const cleaned = stripBlockedSiteAlert({
+        ...copy,
+        dedupeKey: "grp:web:bad.example:2026-08-01:1700000000",
+        metadata: { domain: "bad.example", reason: "blocked_domain:bad.example" },
+      });
+      expect(cleaned).toEqual({
+        dedupeKey: null,
+        metadata: { reason: "blocked_domain", siteNameDeleted: true },
+      });
+      expect(stripBlockedSiteAlert({ ...copy, dedupeKey: null, metadata: cleaned?.metadata })).toBeNull();
+    }
 
     // Also marks siteNameDeleted when the domain lived only in title/body/dedupeKey (not metadata).
     expect(
@@ -492,7 +521,7 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
         metadata: { reason: "category" },
       }),
     ).toEqual({
-      title: "Blocked site opened",
+      title: "Blocked site",
       metadata: { reason: "category", siteNameDeleted: true },
     });
 
@@ -500,30 +529,20 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
     // falsely tells the parent a site name was deleted.
     const genericTitleChange = stripBlockedSiteAlert({
       title: "Blocked site attempted",
-      body: "Your child tried to open a blocked site.",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
       dedupeKey: "web:legacy-no-domain",
       metadata: { reason: "blocked_domain" },
     });
     expect(genericTitleChange).toEqual({
-      title: "Blocked site opened",
+      title: "Blocked site",
       dedupeKey: null,
     });
     expect(genericTitleChange?.metadata).toBeUndefined();
     expect(
       stripBlockedSiteAlert({
-        title: "Blocked site opened",
-        body: "Your child tried to open a blocked site.",
-        dedupeKey: null,
-        metadata: { reason: "blocked_domain" },
-      }),
-    ).toBeNull();
-
-    // Calm #2164 generic wording is already safe and must neither rewrite nor set siteNameDeleted.
-    expect(
-      stripBlockedSiteAlert({
         title: "Blocked site",
         body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
-        dedupeKey: "web:2026-08-01",
+        dedupeKey: null,
         metadata: { reason: "blocked_domain" },
       }),
     ).toBeNull();
@@ -567,26 +586,54 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
   });
 
   // Mutant: v2 judgeActivityEvent checks only siteNamesEnabled() and ignores blockedSiteNames, dropping blocked
-  // site uploads or keeping unblocked visits when BLOCKED_SITE_NAMES_ENABLED=true and SITE_NAMES_ENABLED=false.
-  it("v2 judgeActivityEvent keeps only blocked bare hosts when blockedSiteNames=true and siteNames=false", () => {
+  // site uploads or keeping unblocked visits when BLOCKED_SITE_NAMES_ENABLED=true and SITE_NAMES_ENABLED=false,
+  // or checks blockedSiteNames before the ended-consent-period guard (#2216).
+  it("v2 judgeActivityEvent keeps only blocked bare hosts when blockedSiteNames=true and siteNames=false, and rejects ended-period blocked visits first", () => {
     const now = new Date("2026-12-25T00:00:00Z");
     const ts = "2026-12-24T23:55:00Z";
     const id = "11111111-1111-4111-8111-111111111111";
+    const period = {
+      reference: "period-current-ref",
+      startedAt: new Date("2026-12-24T20:00:00Z"),
+      hasEarlier: true,
+    };
 
     expect(
-      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "visited.example", blocked: false } }, now, false, true),
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "visited.example", blocked: false }, consentPeriod: period.reference }, now, false, period, true),
     ).toEqual({ keep: false, reason: "site_disabled" });
 
     expect(
-      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "Blocked.Example.", blocked: true } }, now, false, true),
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "Blocked.Example.", blocked: true }, consentPeriod: period.reference }, now, false, period, true),
     ).toEqual({ keep: true, payload: { url: "blocked.example", domain: "blocked.example", blocked: true } });
 
     expect(
-      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "api.osratech.com", blocked: true } }, now, false, true),
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "api.osratech.com", blocked: true }, consentPeriod: period.reference }, now, false, period, true),
     ).toEqual({ keep: false, reason: "excluded" });
 
     expect(
-      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "blocked.example", blocked: true } }, now, false, false),
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "blocked.example", blocked: true }, consentPeriod: period.reference }, now, false, period, false),
     ).toEqual({ keep: false, reason: "site_disabled" });
+
+    // #2216 consent-period interaction (Codex 8063744259): an ended-period blocked visit (or missing current period)
+    // is discarded with consent_period_ended even when blockedSiteNames=true; the same blocked visit in the current period is kept.
+    expect(
+      judgeActivityEvent(
+        { eventId: id, ts, type: "url", payload: { host: "Blocked.Example.", blocked: true }, consentPeriod: "period-ended-ref" },
+        now,
+        false,
+        period,
+        true,
+      ),
+    ).toEqual({ keep: false, reason: "consent_period_ended" });
+
+    expect(
+      judgeActivityEvent(
+        { eventId: id, ts, type: "url", payload: { host: "Blocked.Example.", blocked: true }, consentPeriod: period.reference },
+        now,
+        false,
+        null,
+        true,
+      ),
+    ).toEqual({ keep: false, reason: "consent_period_ended" });
   });
 });
