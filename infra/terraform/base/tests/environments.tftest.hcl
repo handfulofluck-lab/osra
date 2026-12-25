@@ -601,3 +601,165 @@ run "environment_must_be_staging_or_production" {
 
   expect_failures = [var.environment]
 }
+
+# Production e-mail (email.tf). The bounce domain must sit in the zone this stack owns, and the role may
+# send as this domain and do nothing else.
+run "production_email" {
+  command = plan
+
+  variables {
+    email_domain                 = "example.test"
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  override_resource {
+    target          = aws_sesv2_email_identity.domain
+    override_during = plan
+    values = {
+      dkim_signing_attributes = { tokens = ["t1", "t2", "t3"] }
+    }
+  }
+
+  assert {
+    condition = (
+      aws_sesv2_email_identity.domain[0].email_identity == "example.test" &&
+      aws_sesv2_email_identity_mail_from_attributes.domain[0].mail_from_domain == "bounce.api.example.test" &&
+      aws_route53_record.email_mail_from_mx[0].zone_id == "ZPRODUCTION" &&
+      tolist(aws_route53_record.email_mail_from_mx[0].records)[0] == "10 feedback-smtp.eu-central-1.amazonses.com"
+    )
+    error_message = "production e-mail must send as email_domain, with bounces on a name in the zone this account owns"
+  }
+  assert {
+    condition = jsondecode(aws_iam_role_policy.api_task_send_email[0].policy).Statement == [{
+      Sid       = "SendEmailAsDomain"
+      Effect    = "Allow"
+      Action    = ["ses:SendEmail"]
+      Resource  = ["arn:aws:ses:eu-central-1:000000000000:identity/example.test"]
+      Condition = { StringLike = { "ses:FromAddress" = "*@example.test" } }
+    }]
+    error_message = "the API's task role may only send e-mail as email_domain"
+  }
+  assert {
+    condition     = aws_iam_role.api_task[0].name == "osra-production-api-task" && jsondecode(aws_iam_role.api_task[0].assume_role_policy).Statement[0].Condition.StringEquals["aws:SourceAccount"] == "000000000000"
+    error_message = "the task role keeps the name check-production-taskdef.mjs accepts, and only this account's tasks may assume it"
+  }
+  assert {
+    condition     = toset(aws_sesv2_account_suppression_attributes.main[0].suppressed_reasons) == toset(["BOUNCE", "COMPLAINT"])
+    error_message = "addresses that bounced or complained must never be mailed again"
+  }
+  assert {
+    condition     = output.email_dkim_records["t1._domainkey.example.test"] == "t1.dkim.amazonses.com" && length(output.email_dkim_records) == 3
+    error_message = "base must print the three DKIM records for the parent zone"
+  }
+}
+
+run "production_email_needs_a_zone_under_the_domain" {
+  command = plan
+
+  variables {
+    email_domain                 = "other.test"
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [aws_sesv2_email_identity.domain]
+}
+
+run "no_email_resources_outside_production" {
+  command = plan
+
+  variables {
+    email_domain = "example.test"
+  }
+
+  assert {
+    condition     = length(aws_sesv2_email_identity.domain) == 0 && length(aws_iam_role.api_task) == 0 && output.api_task_role_arn == ""
+    error_message = "staging's e-mail identity lives elsewhere; email_domain must create nothing here"
+  }
+}
+
+run "production_ai_release_store" {
+  command = plan
+
+  variables {
+    ai_engine_enabled            = true
+    environment                  = "production"
+    region                       = "eu-central-1"
+    domain_name                  = "api.example.test"
+    hosted_zone_name             = "api.example.test"
+    create_hosted_zone           = true
+    github_repo                  = "owner/repo"
+    github_owner_id              = "1"
+    github_repo_id               = "2"
+    bedrock_eval_role_enabled    = false
+    log_retention_days           = 90
+    secret_recovery_window_days  = 7
+    budget_limit_usd             = 400
+    internal_hmac_secret_enabled = true
+    alarm_email                  = "alerts@example.test"
+    alarm_email_secondary        = "oncall@example.test"
+    secrets_out_of_band          = true
+    guardduty_enabled            = true
+    allowed_account_ids          = ["000000000000"]
+    assume_role_arn              = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  assert {
+    condition = (
+      aws_ecr_repository.ai_engine[0].name == "osra-production/ai-engine" &&
+      aws_ecr_repository.ai_engine[0].image_tag_mutability == "IMMUTABLE" &&
+      aws_s3_bucket.ai_releases[0].bucket == "osra-production-ai-releases-000000000000" &&
+      aws_s3_bucket_versioning.ai_releases[0].versioning_configuration[0].status == "Enabled" &&
+      aws_s3_bucket_public_access_block.ai_releases[0].restrict_public_buckets
+    )
+    error_message = "released models and images must be private and must not be replaceable"
+  }
+}
+
+run "ai_release_store_is_production_only" {
+  command = plan
+
+  variables {
+    ai_engine_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_ecr_repository.ai_engine) == 0 && length(aws_s3_bucket.ai_releases) == 0
+    error_message = "ai_engine_enabled must create nothing outside production"
+  }
+}

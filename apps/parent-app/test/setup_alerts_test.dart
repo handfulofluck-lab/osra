@@ -76,7 +76,7 @@ void main() {
     );
     expect(
       formatGeneralAlertBody(row, l10n: ar, localeName: 'ar'),
-      'مرّت 30 دقيقة، وتبقى خطوتان في إعداد هاتف ${firstStrongIsolate('Child One')}: خدمة إمكانية الوصول، العرض فوق التطبيقات الأخرى',
+      'مرّت 30 دقيقة، وتبقى خطوتان في إعداد هاتف ${firstStrongIsolate('Child One')}: ${ar.grantAccessibility}، ${ar.grantOverlay}',
     );
     expect(
         ar.alertTitleFor('tamper', row.title,
@@ -91,7 +91,7 @@ void main() {
         bodyParams: {'model': 'Pixel 7a'});
     expect(
       formatGeneralAlertBody(row, l10n: en, localeName: 'en'),
-      'OSRA was reinstalled on ${ltrIsolate('Pixel 7a')}. Its protection was off until it was paired again.',
+      'OSRA Kids was reinstalled on ${ltrIsolate('Pixel 7a')}. Its protection was off until it was paired again.',
     );
     expect(
       formatGeneralAlertBody(row, l10n: ar, localeName: 'ar'),

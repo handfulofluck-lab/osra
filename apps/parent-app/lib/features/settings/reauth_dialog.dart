@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/digits.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// The #139 proof of parentage: the account password, or a code from the
 /// current authenticator. The API accepts either; the dialog requires at least
@@ -19,15 +20,22 @@ class ReauthProof {
 
 /// Returns null when the parent cancels — the caller must then do nothing
 /// rather than retrying the privileged call without proof.
-Future<ReauthProof?> showReauthDialog(BuildContext context) {
+///
+/// [passwordOnly] is for a parent with no authenticator app: the API can then
+/// accept only the account password, so the code field is not shown and the
+/// words ask for the password alone (osra-security#150 hardening).
+Future<ReauthProof?> showReauthDialog(BuildContext context,
+    {bool passwordOnly = false}) {
   return showDialog<ReauthProof>(
     context: context,
-    builder: (_) => const ReauthDialog(),
+    builder: (_) => ReauthDialog(passwordOnly: passwordOnly),
   );
 }
 
 class ReauthDialog extends StatefulWidget {
-  const ReauthDialog({super.key});
+  const ReauthDialog({super.key, this.passwordOnly = false});
+
+  final bool passwordOnly;
 
   @override
   State<ReauthDialog> createState() => _ReauthDialogState();
@@ -49,11 +57,16 @@ class _ReauthDialogState extends State<ReauthDialog> {
   void _submit() {
     final proof = ReauthProof(
         password: _password.text, code: normalizeDigits(_code.text.trim()));
-    if (proof.isEmpty) {
-      setState(() => _error = context.l10n.mfaReauthRequired);
+    final missing =
+        widget.passwordOnly ? proof.password.trim().isEmpty : proof.isEmpty;
+    if (missing) {
+      setState(() => _error = widget.passwordOnly
+          ? context.l10n.mfaReauthPasswordRequired
+          : context.l10n.mfaReauthRequired);
       return;
     }
-    Navigator.of(context).pop(proof);
+    Navigator.of(context).pop(
+        widget.passwordOnly ? ReauthProof(password: proof.password) : proof);
   }
 
   @override
@@ -66,35 +79,49 @@ class _ReauthDialogState extends State<ReauthDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.mfaReauthExplanation),
+          Text(widget.passwordOnly
+              ? l10n.mfaReauthPasswordExplanation
+              : l10n.mfaReauthExplanation),
           const SizedBox(height: AppSpace.md),
-          TextField(
-            key: const ValueKey('reauthPassword'),
-            controller: _password,
-            obscureText: _obscured,
-            autofillHints: const [AutofillHints.password],
-            decoration: InputDecoration(
-              labelText: l10n.passwordLabel,
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _obscured = !_obscured),
+          FittingLabel(
+            label: l10n.passwordLabel,
+            iconsInField: 1,
+            width: FittingLabel.dialogFieldWidth(context),
+            builder: (context, label) => TextField(
+              key: const ValueKey('reauthPassword'),
+              controller: _password,
+              obscureText: _obscured,
+              autofillHints: const [AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: label,
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                  icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _obscured = !_obscured),
+                ),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          if (!widget.passwordOnly) ...[
+            const SizedBox(height: AppSpace.md),
+            FittingLabel(
+              label: l10n.mfaReauthCode,
+              width: FittingLabel.dialogFieldWidth(context),
+              builder: (context, label) => TextField(
+                key: const ValueKey('reauthCode'),
+                controller: _code,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: InputDecoration(
+                  labelText: label,
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _submit(),
               ),
             ),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: AppSpace.md),
-          TextField(
-            key: const ValueKey('reauthCode'),
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            decoration: InputDecoration(
-              labelText: l10n.mfaReauthCode,
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: AppSpace.md),
             Text(

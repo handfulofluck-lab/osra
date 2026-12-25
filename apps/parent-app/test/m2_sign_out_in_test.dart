@@ -12,6 +12,7 @@ import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
 import 'fake_api_client.dart';
+import 'test_app.dart';
 
 /// M2 (Claude's Wednesday table, moved to K31 at 18:23 UAE): sign out and sign back in, smoothly, on the
 /// same device. The back-button half of M2 is already merged in #1365; this file covers the round trip
@@ -21,6 +22,7 @@ import 'fake_api_client.dart';
 /// state reset and the router stays on the dashboard; drop the post-login bootstrap and the dashboard
 /// never reappears.
 void main() {
+  installNoopLocalNotifications();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const storage = FlutterSecureStorage();
@@ -31,6 +33,7 @@ void main() {
       kOnboardingCompleteKey: true,
       // The sign-in form refuses to submit without a server; the fake client answers on this one.
       kServerUrlKey: 'http://testserver',
+      'parent_last_session_identity_v1': 'http://testserver|par-1|fam-1',
     });
   });
 

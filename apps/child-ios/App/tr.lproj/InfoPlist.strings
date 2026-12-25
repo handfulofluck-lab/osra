@@ -1,0 +1,6 @@
+/* Ana ekran adı (Karim, 11 Nov). App/Info.plist ile uyumlu tutun. */
+"CFBundleDisplayName" = "OSRA Kids";
+/* Konum izni istemleri (5.5 PR E). App/Info.plist ile uyumlu tutun. */
+"NSLocationWhenInUseUsageDescription" = "OSRA, bu cihazın konumunu ebeveynlerinle paylaşır; böylece seni haritalarında görebilir ve belirledikleri yerler için bildirim alabilirler.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "OSRA, uygulama kapalıyken bile cihaz belirgin bir mesafe hareket ettiğinde konumunu ebeveynlerinle paylaşır; böylece harita ve yer bildirimleri çalışmaya devam eder.";
+"NSAlarmKitUsageDescription" = "OSRA Kids, ebeveynin çaldırdığında bu telefonu Sessiz modda, Odak modunda veya ses kısıkken bile yüksek sesle çaldırır.";

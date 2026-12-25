@@ -1,4 +1,8 @@
+import 'dart:ui' show Locale;
+
 import '../../core/digits.dart';
+import '../../l10n/app_localizations.dart';
+import '../../providers/locale_provider.dart' show appLocaleFromName;
 
 /// Daylight-saving rule for curated cities whose UTC offset changes seasonally.
 enum TimezoneDstRule { none, eu, us, egypt }
@@ -53,26 +57,64 @@ class TimezoneOption {
     return _isDstActive(utc, dstRule, offsetMinutes) ? offsetMinutes + 60 : offsetMinutes;
   }
 
-  /// Localized city label (`Dubai (GMT+4)` or `دبي (GMT+4)`).
+  /// Localized city name for [languageCode] across all 7 shipped locales (#1148).
+  String cityFor(String languageCode) {
+    final l10n = lookupAppLocalizations(appLocaleFromName(languageCode) ?? const Locale('en'));
+    return _localizedCity(id, l10n) ?? (languageCode.startsWith('ar') ? cityAr : city);
+  }
+
+  /// Localized city label (`Dubai (GMT+4)`, `دبي (GMT+4)`, `Dubaï (GMT+4)`, `دبئی (GMT+4)`).
   String labelFor(String languageCode, {DateTime? nowUtc}) {
-    final name = languageCode.startsWith('ar') ? cityAr : city;
+    final name = cityFor(languageCode);
     return '$name (${formatGmtOffset(effectiveOffsetMinutes(nowUtc))})';
   }
 
   /// English formatted label (`City (GMT+4)`).
   String get label => labelFor('en');
 
-  bool matches(String query, {DateTime? nowUtc}) {
+  bool matches(String query, {DateTime? nowUtc, String? languageCode}) {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return true;
     final qAscii = normalizeDigits(trimmed).toLowerCase();
     final qAr = normalizeArabicSearch(normalizeDigits(trimmed));
+    final arName = cityFor('ar');
+    final activeName = languageCode != null ? cityFor(languageCode) : null;
     return city.toLowerCase().contains(qAscii) ||
-        (qAr.isNotEmpty && normalizeArabicSearch(cityAr).contains(qAr)) ||
+        (activeName != null &&
+            (activeName.toLowerCase().contains(qAscii) ||
+                (qAr.isNotEmpty && normalizeArabicSearch(activeName).contains(qAr)))) ||
+        (qAr.isNotEmpty && normalizeArabicSearch(arName).contains(qAr)) ||
         formatGmtOffset(effectiveOffsetMinutes(nowUtc)).toLowerCase().contains(qAscii) ||
         id.toLowerCase().contains(qAscii);
   }
 }
+
+String? _localizedCity(String id, AppLocalizations l10n) => switch (id) {
+      'UTC' => l10n.tzCityUtc,
+      'Asia/Dubai' => l10n.tzCityDubai,
+      'Asia/Riyadh' => l10n.tzCityRiyadh,
+      'Asia/Kuwait' => l10n.tzCityKuwait,
+      'Asia/Qatar' => l10n.tzCityDoha,
+      'Asia/Bahrain' => l10n.tzCityManama,
+      'Asia/Muscat' => l10n.tzCityMuscat,
+      'Asia/Amman' => l10n.tzCityAmman,
+      'Africa/Cairo' => l10n.tzCityCairo,
+      'Europe/London' => l10n.tzCityLondon,
+      'Europe/Berlin' => l10n.tzCityBerlin,
+      'Europe/Paris' => l10n.tzCityParis,
+      'Europe/Istanbul' => l10n.tzCityIstanbul,
+      'Asia/Karachi' => l10n.tzCityKarachi,
+      'Asia/Kolkata' => l10n.tzCityMumbai,
+      'Asia/Jakarta' => l10n.tzCityJakarta,
+      'Asia/Kuala_Lumpur' => l10n.tzCityKualaLumpur,
+      'Asia/Singapore' => l10n.tzCitySingapore,
+      'Asia/Tokyo' => l10n.tzCityTokyo,
+      'America/New_York' => l10n.tzCityNewYork,
+      'America/Chicago' => l10n.tzCityChicago,
+      'America/Los_Angeles' => l10n.tzCityLosAngeles,
+      'America/Argentina/Buenos_Aires' => l10n.tzCityBuenosAires,
+      _ => null,
+    };
 
 bool _isDstActive(DateTime utc, TimezoneDstRule rule, int standardOffsetMinutes) {
   final year = utc.year;
@@ -118,30 +160,31 @@ DateTime _nthWeekdayOfMonth(int year, int month, int weekday, int n) {
 }
 
 /// Curated launch-market zones sent as IANA ids to `PATCH /v1/family/me`.
+/// Localized city names for all 7 shipped languages live in `lib/l10n/app_*.arb` (`tzCity*`).
 const kCuratedTimezones = <TimezoneOption>[
-  TimezoneOption(id: 'UTC', city: 'UTC', cityAr: 'UTC', offsetMinutes: 0),
-  TimezoneOption(id: 'Asia/Dubai', city: 'Dubai', cityAr: 'دبي', offsetMinutes: 240),
-  TimezoneOption(id: 'Asia/Riyadh', city: 'Riyadh', cityAr: 'الرياض', offsetMinutes: 180),
-  TimezoneOption(id: 'Asia/Kuwait', city: 'Kuwait', cityAr: 'الكويت', offsetMinutes: 180),
-  TimezoneOption(id: 'Asia/Qatar', city: 'Doha', cityAr: 'الدوحة', offsetMinutes: 180),
-  TimezoneOption(id: 'Asia/Bahrain', city: 'Manama', cityAr: 'المنامة', offsetMinutes: 180),
-  TimezoneOption(id: 'Asia/Muscat', city: 'Muscat', cityAr: 'مسقط', offsetMinutes: 240),
-  TimezoneOption(id: 'Asia/Amman', city: 'Amman', cityAr: 'عمّان', offsetMinutes: 180),
-  TimezoneOption(id: 'Africa/Cairo', city: 'Cairo', cityAr: 'القاهرة', offsetMinutes: 120, dstRule: TimezoneDstRule.egypt),
-  TimezoneOption(id: 'Europe/London', city: 'London', cityAr: 'لندن', offsetMinutes: 0, dstRule: TimezoneDstRule.eu),
-  TimezoneOption(id: 'Europe/Berlin', city: 'Berlin', cityAr: 'برلين', offsetMinutes: 60, dstRule: TimezoneDstRule.eu),
-  TimezoneOption(id: 'Europe/Paris', city: 'Paris', cityAr: 'باريس', offsetMinutes: 60, dstRule: TimezoneDstRule.eu),
-  TimezoneOption(id: 'Europe/Istanbul', city: 'Istanbul', cityAr: 'إسطنبول', offsetMinutes: 180),
-  TimezoneOption(id: 'Asia/Karachi', city: 'Karachi', cityAr: 'كراتشي', offsetMinutes: 300),
-  TimezoneOption(id: 'Asia/Kolkata', city: 'Mumbai', cityAr: 'مومباي', offsetMinutes: 330),
-  TimezoneOption(id: 'Asia/Jakarta', city: 'Jakarta', cityAr: 'جاكرتا', offsetMinutes: 420),
-  TimezoneOption(id: 'Asia/Kuala_Lumpur', city: 'Kuala Lumpur', cityAr: 'كوالالمبور', offsetMinutes: 480),
-  TimezoneOption(id: 'Asia/Singapore', city: 'Singapore', cityAr: 'سنغافورة', offsetMinutes: 480),
-  TimezoneOption(id: 'Asia/Tokyo', city: 'Tokyo', cityAr: 'طوكيو', offsetMinutes: 540),
-  TimezoneOption(id: 'America/New_York', city: 'New York', cityAr: 'نيويورك', offsetMinutes: -300, dstRule: TimezoneDstRule.us),
-  TimezoneOption(id: 'America/Chicago', city: 'Chicago', cityAr: 'شيكاغو', offsetMinutes: -360, dstRule: TimezoneDstRule.us),
-  TimezoneOption(id: 'America/Los_Angeles', city: 'Los Angeles', cityAr: 'لوس أنجلوس', offsetMinutes: -480, dstRule: TimezoneDstRule.us),
-  TimezoneOption(id: 'America/Argentina/Buenos_Aires', city: 'Buenos Aires', cityAr: 'بوينس آيرس', offsetMinutes: -180),
+  TimezoneOption(id: 'UTC', city: 'UTC', offsetMinutes: 0),
+  TimezoneOption(id: 'Asia/Dubai', city: 'Dubai', offsetMinutes: 240),
+  TimezoneOption(id: 'Asia/Riyadh', city: 'Riyadh', offsetMinutes: 180),
+  TimezoneOption(id: 'Asia/Kuwait', city: 'Kuwait', offsetMinutes: 180),
+  TimezoneOption(id: 'Asia/Qatar', city: 'Doha', offsetMinutes: 180),
+  TimezoneOption(id: 'Asia/Bahrain', city: 'Manama', offsetMinutes: 180),
+  TimezoneOption(id: 'Asia/Muscat', city: 'Muscat', offsetMinutes: 240),
+  TimezoneOption(id: 'Asia/Amman', city: 'Amman', offsetMinutes: 180),
+  TimezoneOption(id: 'Africa/Cairo', city: 'Cairo', offsetMinutes: 120, dstRule: TimezoneDstRule.egypt),
+  TimezoneOption(id: 'Europe/London', city: 'London', offsetMinutes: 0, dstRule: TimezoneDstRule.eu),
+  TimezoneOption(id: 'Europe/Berlin', city: 'Berlin', offsetMinutes: 60, dstRule: TimezoneDstRule.eu),
+  TimezoneOption(id: 'Europe/Paris', city: 'Paris', offsetMinutes: 60, dstRule: TimezoneDstRule.eu),
+  TimezoneOption(id: 'Europe/Istanbul', city: 'Istanbul', offsetMinutes: 180),
+  TimezoneOption(id: 'Asia/Karachi', city: 'Karachi', offsetMinutes: 300),
+  TimezoneOption(id: 'Asia/Kolkata', city: 'Mumbai', offsetMinutes: 330),
+  TimezoneOption(id: 'Asia/Jakarta', city: 'Jakarta', offsetMinutes: 420),
+  TimezoneOption(id: 'Asia/Kuala_Lumpur', city: 'Kuala Lumpur', offsetMinutes: 480),
+  TimezoneOption(id: 'Asia/Singapore', city: 'Singapore', offsetMinutes: 480),
+  TimezoneOption(id: 'Asia/Tokyo', city: 'Tokyo', offsetMinutes: 540),
+  TimezoneOption(id: 'America/New_York', city: 'New York', offsetMinutes: -300, dstRule: TimezoneDstRule.us),
+  TimezoneOption(id: 'America/Chicago', city: 'Chicago', offsetMinutes: -360, dstRule: TimezoneDstRule.us),
+  TimezoneOption(id: 'America/Los_Angeles', city: 'Los Angeles', offsetMinutes: -480, dstRule: TimezoneDstRule.us),
+  TimezoneOption(id: 'America/Argentina/Buenos_Aires', city: 'Buenos Aires', offsetMinutes: -180),
 ];
 
 final Map<String, TimezoneOption> _byId = {

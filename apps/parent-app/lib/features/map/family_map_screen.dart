@@ -17,9 +17,14 @@ import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
+import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
 import 'location_p13_screen.dart';
+import 'map_engine.dart';
+
+export 'map_engine.dart';
 
 /// Marker hue per device status.
 double _statusHue(String status) => switch (status) {
@@ -29,26 +34,7 @@ double _statusHue(String status) => switch (status) {
       _ => BitmapDescriptor.hueAzure,
     };
 
-/// Family map: one marker per child (colored by status), geofence circles,
-/// and a tap-through bottom sheet with Ring/Lock device commands. Live
-/// updates arrive over [wsProvider]. A '+' app-bar button (or a map long-press)
-/// opens the create-geofence dialog (#23).
-/// #598: on iOS the Google Maps SDK aborts in `checkServicePreconditions` when `GMSServices.provideAPIKey`
-/// was never called, and the parent app has no iOS key plumbing yet — opening the map crashed the app.
-///
-/// The key is compiled in (`--dart-define=MAPS_API_KEY=…`, which CI supplies from a secret and which the iOS
-/// `AppDelegate` reads from the same value via `Info.plist`). When it is absent there is nothing to draw, so
-/// the screen says so instead of constructing a `GoogleMap` and aborting.
-const String kMapsApiKey = String.fromEnvironment('MAPS_API_KEY');
-
-/// True when this build can draw a map on [platform]. Android gets its key from the Gradle manifest, which
-/// the Dart side cannot see, so it is assumed present there; iOS is the platform with the crash, and the
-/// platform whose key has to be compiled in.
-bool mapIsAvailable(TargetPlatform platform, {String key = kMapsApiKey}) =>
-    platform != TargetPlatform.iOS || key.isNotEmpty;
-
-/// Issue #672: a point the map was opened **for** — an SOS alert's fix. The map is the same screen the
-/// tab shows; a focus only decides where the camera starts and adds one marker, so there is no second map.
+/// A location the family map was opened for.
 @immutable
 class MapFocus {
   final LatLng position;
@@ -61,12 +47,18 @@ class MapFocus {
   /// the child pins already draw. Null means the circle is not drawn — never a guessed radius.
   final double? accuracyM;
 
-  const MapFocus({required this.position, this.label = '', this.accuracyM});
+  final bool isAlert;
+  final String? childId;
+
+  const MapFocus({required this.position, this.label = '', this.accuracyM, this.isAlert = true, this.childId});
 
   /// From the fix an alert carried. The one conversion the alerts screen needs, so it never imports
   /// `google_maps_flutter` to open the map.
   factory MapFocus.fromFix(AlertFix fix, {String label = '', double? accuracyM}) =>
       MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: accuracyM ?? fix.accuracyM);
+
+  factory MapFocus.fromPing(LocationPing fix, {required String childId, required String label}) =>
+      MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: fix.accuracyM, isAlert: false, childId: childId);
 }
 
 /// Where a map visit starts, and how close: the alert's fix when the map was opened for one, else the first
@@ -77,10 +69,14 @@ class MapFocus {
   return (target: const LatLng(0, 0), zoom: 2);
 }
 
+/// Family map: one marker per child (colored by status), geofence circles,
+/// and a tap-through bottom sheet with Ring/Lock device commands. Live
+/// updates arrive over [wsProvider]. A '+' app-bar button (or a map long-press)
+/// opens the create-geofence dialog (#23).
 class FamilyMapScreen extends ConsumerWidget {
   const FamilyMapScreen({super.key, this.focus});
 
-  /// Issue #672: set when the map was opened on an alert's fix. Absent for the tab.
+  /// Set when the map opens on a specific fix. Absent for the tab.
   final MapFocus? focus;
 
   /// Center for a new fence: the first child's latest ping, else 0,0 — a
@@ -104,8 +100,9 @@ class FamilyMapScreen extends ConsumerWidget {
     final family = ref.watch(familyProvider);
     final overview = family.valueOrNull;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.familyMapTitle),
+      appBar: fittingAppBar(
+        context,
+        title: context.l10n.familyMapTitle,
         actions: [
           IconButton(
             tooltip: context.l10n.familyMapAddGeofence,
@@ -239,24 +236,30 @@ class ChildMapSheet extends ConsumerWidget {
       ref.invalidate(deviceCommandHistoryProvider(device.id));
       if (!context.mounted) return;
       final body = response.data;
+      final label = device.effectiveName;
       if (body is Map && body['status'] == 'failed') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandRefusalText(l10n, command, device.model, body['reason']))),
+          SnackBar(content: Text(commandRefusalText(
+            l10n, command, label, body['reason'], devicePlatform: device.platform,
+          ))),
         );
         return;
       }
       final queued = switch (command) {
-        'lock' => l10n.familyMapLockQueued(device.model),
-        'ring' => l10n.familyMapRingQueued(device.model),
-        _ => l10n.commandQueued(l10n.commandType(command), device.model),
+        'lock' => l10n.familyMapLockQueued(label),
+        'ring' => l10n.familyMapRingQueued(label),
+        _ => l10n.commandQueued(l10n.commandType(command), label),
       };
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(queued)));
+      // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+      showCommandQueuedSnackBar(context, deviceId: device.id, responseBody: body, queuedText: queued);
     } on DioException catch (e) {
       if (context.mounted) {
         // #434: the keys are the shapes the routes actually send — a `permission_required` 403,
         // a Fastify 429, an agent reason, or a code nobody knows (kept verbatim).
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, command, device.model, e))),
+          SnackBar(content: Text(commandErrorText(
+            l10n, command, device.effectiveName, e, devicePlatform: device.platform,
+          ))),
         );
       }
     }
@@ -274,7 +277,7 @@ class _MapBody extends ConsumerStatefulWidget {
   ConsumerState<_MapBody> createState() => _MapBodyState();
 }
 
-class _MapBodyState extends ConsumerState<_MapBody> {
+class _MapBodyState extends ConsumerState<_MapBody> with GoogleMapWatchdog {
   GoogleMapController? _controller;
 
   /// Child marker positions from the last build; fed to [fitCameraToChildren].
@@ -302,9 +305,9 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     final fenceColor = context.tokens.primary;
     LatLng? firstPing;
     final points = <LatLng>[];
-    // Karim 22 Nov: the same pins and fences for the OpenStreetMap view an iPhone build without a Google key draws.
-    final osmPins = <({Child child, LocationPing ping})>[];
-    final osmFences = <Geofence>[];
+    // Karim 22 Nov: the same pins and fences for the OpenStreetMap view of a test build without a Google key.
+    final pins = <({Child child, LocationPing ping})>[];
+    final fences = <Geofence>[];
 
     for (final child in widget.overview.children) {
       final ping = ref.watch(locationProvider(child.id)).valueOrNull;
@@ -312,7 +315,7 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       if (ping != null && firstPing == null) firstPing = LatLng(ping.lat, ping.lng);
       if (ping != null) {
         points.add(LatLng(ping.lat, ping.lng));
-        osmPins.add((child: child, ping: ping));
+        pins.add((child: child, ping: ping));
         markers.add(Marker(
           markerId: MarkerId(child.id),
           position: LatLng(ping.lat, ping.lng),
@@ -322,7 +325,7 @@ class _MapBodyState extends ConsumerState<_MapBody> {
         ));
       }
       for (final fence in ref.watch(geofencesProvider(child.id)).valueOrNull ?? const <Geofence>[]) {
-        osmFences.add(fence);
+        fences.add(fence);
         circles.add(Circle(
           circleId: CircleId(fence.id),
           center: LatLng(fence.lat, fence.lng),
@@ -339,25 +342,31 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     // #672: the alert's fix is drawn whatever the children's pings say — the whole point of the visit is a
     // point in the past, and a child whose last ping is elsewhere must not hide it.
     final focus = widget.focus;
+    final focusColor = focus?.isAlert == false ? context.tokens.primary : context.tokens.danger;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final useExistingPin = focus != null && markers.any(
+      (marker) => marker.markerId.value == focus.childId && marker.position == focus.position,
+    );
     if (focus != null) {
-      markers.add(Marker(
-        markerId: const MarkerId('alert-fix'),
-        position: focus.position,
-        // The marker helper takes a hue, not a colour, so the `danger` token cannot be applied directly;
-        // hueRed is the same red the token carries (#672 UI/UX review, noted in the PR).
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-        infoWindow: InfoWindow(title: focus.label),
-      ));
+      final focusId = focus.isAlert ? 'alert-fix' : 'child-card-fix';
+      if (!useExistingPin) {
+        markers.add(Marker(
+          markerId: MarkerId(focusId),
+          position: focus.position,
+          icon: BitmapDescriptor.defaultMarkerWithHue(focus.isAlert ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure),
+          infoWindow: InfoWindow(title: focus.label),
+        ));
+      }
       // The accuracy circle the child pins already draw: a parent deciding whether the point is a house or
       // a street needs to know how sure the fix is (#672 UI/UX review).
       final accuracy = focus.accuracyM;
       if (accuracy != null && accuracy > 0) {
         circles.add(Circle(
-          circleId: const CircleId('alert-fix-accuracy'),
+          circleId: CircleId('$focusId-accuracy'),
           center: focus.position,
           radius: accuracy,
-          fillColor: context.tokens.danger.withValues(alpha: 0.12),
-          strokeColor: context.tokens.danger,
+          fillColor: focusColor.withValues(alpha: 0.12),
+          strokeColor: focusColor,
           strokeWidth: 1,
         ));
       }
@@ -374,18 +383,64 @@ class _MapBodyState extends ConsumerState<_MapBody> {
       ],
     ]);
 
-    // #598: an iPhone build without a Google Maps key must not construct a GoogleMap (it aborts). Karim 22 Nov:
-    // it used to say "unavailable" instead; it now draws the same pins and fences on OpenStreetMap tiles.
-    final useGoogle = mapIsAvailable(Theme.of(context).platform);
+    // #598 / #1812: without a configured key (or after a map load error), never leave a blank GoogleMap.
+    final platform = Theme.of(context).platform;
+    final engine = ref.watch(mapEngineProvider)(platform);
+    final useGoogle = engine == MapEngine.google;
+    watchGoogleMapLoad(mounting: useGoogle);
+    if (!useGoogle) _controller = null;
 
+    // #1812 (Ahmed R3 review 7666379910): never launch an arbitrary first child's pin from an
+    // unfocused multi-child map. Only expose "Open in Maps" when a child/alert is focused or
+    // the family has a single child.
+    final LatLng? externalTarget = focus?.position ??
+        (widget.overview.children.length == 1 ? firstPing : null);
+    // #1812 (UI/UX Bureau 7662502463): reserve bottom GoogleMap padding above the
+    // "Open in Maps" button so the Google logo and attribution never sit under it.
+    final openInMapsButtonHeight = math.max(
+      kMinInteractiveDimension,
+      MediaQuery.textScalerOf(context).scale(22) + AppSpace.lg,
+    );
+    final googleMapBottomPadding = externalTarget != null
+        ? MediaQuery.paddingOf(context).bottom +
+            AppSpace.xl +
+            openInMapsButtonHeight +
+            AppSpace.sm
+        : 0.0;
+    if (engine == MapEngine.unavailable && widget.overview.children.isNotEmpty) {
+      return Column(
+        children: [
+          if (refused) const _ReadRefusedBanner(),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: MapUnavailable(places: [
+                  if (focus != null)
+                    (name: null, lat: focus.position.latitude, lng: focus.position.longitude)
+                  else
+                    for (final pin in pins)
+                      (
+                        name: widget.overview.children.length > 1 ? pin.child.displayName : null,
+                        lat: pin.ping.lat,
+                        lng: pin.ping.lng,
+                      ),
+                ]),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Stack(
       children: [
         if (useGoogle)
           GoogleMap(
             initialCameraPosition: CameraPosition(target: camera.target, zoom: camera.zoom),
+            padding: EdgeInsets.only(bottom: googleMapBottomPadding),
             markers: markers,
             circles: circles,
             onMapCreated: (c) {
+              googleMapIsReady();
               _controller = c;
               _maybeFit();
             },
@@ -398,7 +453,43 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       initialCenter: latLng,
                     ),
           ),
-        if (!useGoogle)
+        // #1812 (Codex review 7660706040): on Android, GoogleMap's `onMapReady` (`onMapCreated`) can fire
+        // even when tiles never render (e.g. unauthorized/SHA-1-mismatched key). Keep an explicit >= 48 dp
+        // "Open in Maps" action reachable while GoogleMap is mounted so the parent is never stranded on a
+        // blank canvas.
+        if (useGoogle && externalTarget != null)
+          Positioned.directional(
+            textDirection: Directionality.of(context),
+            start: AppSpace.md,
+            end: AppSpace.md,
+            bottom: AppSpace.xl,
+            child: SafeArea(
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('family-map-open-external'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, kMinInteractiveDimension),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(context.l10n.alertOpenInMaps, maxLines: 1, softWrap: false),
+                  ),
+                  onPressed: () => openPinInMaps(
+                    ref.read(externalMapLauncherProvider),
+                    platform,
+                    lat: externalTarget.latitude,
+                    lng: externalTarget.longitude,
+                    label: context.l10n.mapPreview,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (engine == MapEngine.osmTest)
           fm.FlutterMap(
             options: fm.MapOptions(
               initialCenter: ll.LatLng(camera.target.latitude, camera.target.longitude),
@@ -411,12 +502,9 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                   : null,
             ),
             children: [
-              fm.TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.osratech.parent',
-              ),
+              const OsmTestTiles(),
               fm.CircleLayer(circles: [
-                for (final fence in osmFences)
+                for (final fence in fences)
                   fm.CircleMarker(
                     point: ll.LatLng(fence.lat, fence.lng),
                     radius: fence.radiusM,
@@ -430,23 +518,23 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     radius: focus.accuracyM!,
                     useRadiusInMeter: true,
-                    color: context.tokens.danger.withValues(alpha: 0.12),
-                    borderColor: context.tokens.danger,
+                    color: focusColor.withValues(alpha: 0.12),
+                    borderColor: focusColor,
                     borderStrokeWidth: 1,
                   ),
               ]),
               fm.MarkerLayer(markers: [
-                for (final pin in osmPins)
+                for (final pin in pins)
                   fm.Marker(
                     point: ll.LatLng(pin.ping.lat, pin.ping.lng),
-                    width: 140,
-                    height: 72,
+                    width: (140 * textScale).clamp(140.0, 220.0),
+                    height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
                     child: GestureDetector(
                       key: ValueKey('osmPin-${pin.child.id}'),
                       onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Material(
                             elevation: 1,
@@ -461,13 +549,13 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       ),
                     ),
                   ),
-                if (focus != null)
+                if (focus != null && !useExistingPin)
                   fm.Marker(
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     width: 40,
                     height: 40,
                     alignment: Alignment.topCenter,
-                    child: OutlinedPin(color: context.tokens.danger),
+                    child: OutlinedPin(color: focusColor),
                   ),
               ]),
               const OsmAttribution(),
@@ -479,30 +567,7 @@ class _MapBodyState extends ConsumerState<_MapBody> {
               child: Padding(padding: const EdgeInsets.all(AppSpace.lg), child: Text(context.l10n.familyMapNoChildren)),
             ),
           ),
-        if (refused)
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpace.md),
-                child: Material(
-                  elevation: 2,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.lock_outline, size: 18),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(context.l10n.readPermissionRequired)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        if (refused) const _ReadRefusedBanner(),
       ],
     );
   }
@@ -511,6 +576,37 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     final device = widget.overview.devicesFor(child.id).firstOrNull;
     showChildMapSheet(context, child: child, ping: ping, device: device);
   }
+}
+
+/// #406: one line over the map when the parent may not read locations or places.
+class _ReadRefusedBanner extends StatelessWidget {
+  const _ReadRefusedBanner();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Material(
+              elevation: 2,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock_outline, size: 18),
+                    const SizedBox(width: AppSpace.sm),
+                    Flexible(child: Text(context.l10n.readPermissionRequired)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Opens the child location marker bottom sheet using the production sheet
@@ -645,17 +741,21 @@ class _GeofenceCreateDialogState extends ConsumerState<GeofenceCreateDialog> {
           if (widget.children.length > 1)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.md),
-              child: DropdownButtonFormField<String>(
-                initialValue: _childId,
-                decoration: InputDecoration(labelText: context.l10n.familyMapChild, border: const OutlineInputBorder()),
+              child: FittingDropdown<String>(
+                label: context.l10n.familyMapChild,
+                value: _childId,
                 items: [for (final c in widget.children) DropdownMenuItem(value: c.id, child: Text(c.displayName))],
                 onChanged: (v) => setState(() => _childId = v ?? widget.children.first.id),
               ),
             ),
-          TextField(
-            controller: _label,
-            decoration:
-                InputDecoration(labelText: context.l10n.familyMapLabelField, border: const OutlineInputBorder()),
+          FittingLabel(
+            label: context.l10n.familyMapLabelField,
+            width: FittingLabel.dialogFieldWidth(context),
+            builder: (context, label) => TextField(
+              controller: _label,
+              decoration:
+                  InputDecoration(labelText: label, border: const OutlineInputBorder()),
+            ),
           ),
           const SizedBox(height: AppSpace.md),
           Align(

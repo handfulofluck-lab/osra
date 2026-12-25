@@ -16,6 +16,10 @@ variable "staging_qa_model_archives" {
     # Optional opt-in serving config filename (under services/ai-engine) + canonical LF SHA-256.
     serving_config_path   = optional(string)
     serving_config_sha256 = optional(string)
+    # Optional object key per serving slot, when a slot serves a checkpoint stored under another name
+    # (9 Dec 2026: the v11b slot serves own-model/r14b.tar.gz for en/id/tr/ur). Unset slots keep
+    # own-model/<slot>.tar.gz. The IAM read policy and the S3 key env both follow this map.
+    s3_keys = optional(map(string), {})
   })
   default     = null
   description = "Optional digest-pinned staging checkpoints. Provision storage before the upload, then enable reads for an approved analyzer window."
@@ -52,9 +56,20 @@ variable "staging_qa_model_archives" {
       ] : can(regex("^[a-f0-9]{64}$", digest)) if digest != null]) &&
       ((var.staging_qa_model_archives.serving_config_path == null) == (var.staging_qa_model_archives.serving_config_sha256 == null)) &&
       (var.staging_qa_model_archives.serving_config_path == null || can(regex("^serving-[a-z0-9-]+\\.json$", var.staging_qa_model_archives.serving_config_path))) &&
-      (var.staging_qa_model_archives.serving_config_sha256 == null || var.staging_qa_model_archives.thresholds_sha256 == null || var.staging_qa_model_archives.serving_config_sha256 == var.staging_qa_model_archives.thresholds_sha256)
+      (var.staging_qa_model_archives.serving_config_sha256 == null || var.staging_qa_model_archives.thresholds_sha256 == null || var.staging_qa_model_archives.serving_config_sha256 == var.staging_qa_model_archives.thresholds_sha256) &&
+      alltrue([for slot, key in coalesce(var.staging_qa_model_archives.s3_keys, {}) :
+        contains(["v9", "v9b", "v11", "v11b"], slot) &&
+        lookup({
+          v9   = var.staging_qa_model_archives.v9_sha256
+          v9b  = var.staging_qa_model_archives.v9b_sha256
+          v11  = var.staging_qa_model_archives.v11_sha256
+          v11b = var.staging_qa_model_archives.v11b_sha256
+        }, slot, null) != null &&
+        can(regex("^own-model/[a-z0-9]+\\.tar\\.gz$", key))
+      ]) &&
+      length(distinct(values(coalesce(var.staging_qa_model_archives.s3_keys, {})))) == length(values(coalesce(var.staging_qa_model_archives.s3_keys, {})))
     )
-    error_message = "Staging archives require a pinned Stockholm staging account, valid distinct lowercase SHA-256 archive digests (including v9b), valid 64-hex model/threshold digests, and if serving_config_path is set a matching serving-*.json filename and pinned serving_config_sha256."
+    error_message = "Staging archives require a pinned Stockholm staging account, valid distinct lowercase SHA-256 archive digests (including v9b), valid 64-hex model/threshold digests, and if serving_config_path is set a matching serving-*.json filename and pinned serving_config_sha256, and s3_keys only for pinned slots, as distinct own-model/<name>.tar.gz keys."
   }
 }
 
@@ -71,7 +86,10 @@ locals {
       v11b = try(var.staging_qa_model_archives.v11b_sha256, null)
     } : tag => digest if digest != null
   }
-  staging_model_keys = { for tag in keys(local.staging_model_pins) : tag => "own-model/${tag}.tar.gz" }
+  staging_model_keys = {
+    for tag in keys(local.staging_model_pins) :
+    tag => lookup(coalesce(try(var.staging_qa_model_archives.s3_keys, null), {}), tag, "own-model/${tag}.tar.gz")
+  }
   staging_model_weights_pins = {
     for tag, pin in {
       v9   = try(var.staging_qa_model_archives.v9_model_sha256, null)

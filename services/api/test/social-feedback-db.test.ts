@@ -95,7 +95,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     migrated = true;
 
     expect(await db.socialEvent.findUnique({ where: { id: "legacy-orphan" } })).toBeNull();
-    expect(await db.socialEvent.findUnique({ where: { id: "legacy-valid" } })).not.toBeNull();
+    expect(await db.socialEvent.findUnique({ where: { id: "legacy-valid" } })).toMatchObject({ direction: null });
     expect(await db.socialEvent.findUnique({ where: { id: "legacy-paused" } })).not.toBeNull();
     const remainingOrphans = await db.$queryRawUnsafe<Array<{ count: number }>>(
       'SELECT count(*)::int AS count FROM "SocialEvent" AS event WHERE NOT EXISTS (SELECT 1 FROM "Child" AS child WHERE child."id" = event."childId")',
@@ -113,13 +113,30 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
     expect(orphanTables).toEqual([]);
   }, 120_000);
 
+  it("stores only supported flagged line directions on PostgreSQL (#1708)", async () => {
+    // Mutants: omit the column or CHECK, introduce a direction default, or reject null.
+    const { family, parent, child, event } = await createFamilyEvent();
+    try {
+      expect(event.direction).toBeNull();
+      for (const direction of ["inbound", "outbound", null]) {
+        const updated = await db.socialEvent.update({ where: { id: event.id }, data: { direction } });
+        expect(updated.direction).toBe(direction);
+      }
+      await expect(db.socialEvent.update({
+        where: { id: event.id }, data: { direction: "unknown" },
+      })).rejects.toThrow(/SocialEvent_direction_check/);
+      expect(await db.socialEvent.findUnique({ where: { id: event.id } })).toMatchObject({ direction: null });
+    } finally {
+      await removeFamilyEvent({ family: family.id, parent: parent.id, child: child.id });
+    }
+  });
+
   it("applies different concurrent first verdicts atomically and keeps identical replay a no-op", async () => {
     const { writeSocialEventFeedback } = await import("../src/lib/socialFeedback.js");
     const { family, parent, child, event } = await createFamilyEvent();
     const input = {
       socialEventId: event.id,
       parentId: parent.id,
-      parentName: parent.displayName,
       modelVersion: "checkpoint-test",
       lang: "en",
       topCategory: "self_harm",
@@ -147,7 +164,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
   it("deletes a persisted vote when its social event is deleted", async () => {
     const { family, parent, child, event } = await createFamilyEvent();
     const vote = await db.socialEventFeedback.create({
-      data: { socialEventId: event.id, parentId: parent.id, verdict: "concerning", parentName: parent.displayName },
+      data: { socialEventId: event.id, parentId: parent.id, verdict: "concerning" },
     });
     expect(await db.socialEventFeedback.findUnique({ where: { id: vote.id } })).not.toBeNull();
 
@@ -160,7 +177,7 @@ describeDatabase("social feedback database migration and cascade (#1065)", () =>
   it("deletes a child's social events and their votes when the child is deleted", async () => {
     const { family, parent, child, event } = await createFamilyEvent();
     const vote = await db.socialEventFeedback.create({
-      data: { socialEventId: event.id, parentId: parent.id, verdict: "concerning", parentName: parent.displayName },
+      data: { socialEventId: event.id, parentId: parent.id, verdict: "concerning" },
     });
 
     await db.child.delete({ where: { id: child.id } });

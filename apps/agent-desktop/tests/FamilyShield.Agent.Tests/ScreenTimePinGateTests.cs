@@ -66,6 +66,25 @@ public sealed class ScreenTimePinGateTests : IDisposable
             BonusMinutesToday = bonusMinutesToday,
         });
 
+    // #2024. Mutant: drop the ServicePaused check.
+    [Fact]
+    public void ALimitThatIsShowingGoesAwayWhenThePlanIsPaused()
+    {
+        SyncRules(bedtimeStart: "21:00", bedtimeEnd: "07:00");
+        var observed = new Observed();
+        var enforcer = Enforcer(ParentPinPolicy.Hash("4821"), observed);
+        enforcer.Evaluate(BedtimeNow);
+        Assert.Single(observed.ShownPins);
+
+        var paused = new RuleSetDto { Service = "paused", ServiceVersion = 1, ScreenTime = new ScreenTimeRuleDto { BedtimeStart = "21:00", BedtimeEnd = "07:00" } };
+        _store.Sync(paused);
+        var hidden = observed.Hidden;
+        enforcer.Evaluate(BedtimeNow);
+        Assert.Single(observed.ShownPins);
+        Assert.Equal(1, observed.WorkstationLocks);
+        Assert.Equal(hidden + 1, observed.Hidden);
+    }
+
     [Fact]
     public void BedtimeRefusesToArmWithoutAParentPin()
     {
@@ -188,17 +207,35 @@ public sealed class ScreenTimePinGateTests : IDisposable
         var monDayObs = new Observed();
         Enforcer(pinHash, monDayObs).Evaluate(mondayDay);
         Assert.Equal(pinHash, Assert.Single(monDayObs.ShownPins));
+    }
 
-        SyncRules(
-            dailyLimitMinutes: 60,
-            weekendLimitMinutes: 1440,
-            bonusMinutesToday: 1440,
-            bedtimeStart: "21:00",
-            bedtimeEnd: "07:00");
-        var monBonusObs = new Observed();
-        Enforcer(pinHash, monBonusObs).Evaluate(mondayDay);
-        Assert.Empty(monBonusObs.ShownPins);
-        Assert.True(monBonusObs.Hidden >= 1);
+    // Mutants: reading the server total bypasses the first cap. Reading all local
+    // grants bypasses it too. Moving the daily bypass above bedtime skips the lock.
+    [Fact]
+    public void RestOfTodayUsesOnlyThatDaysLocalGrantAndPreservesBedtime()
+    {
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+        var pinHash = ParentPinPolicy.Hash("4821");
+        SyncRules(dailyLimitMinutes: 60, bonusMinutesToday: 1440,
+            bedtimeStart: "21:00", bedtimeEnd: "07:00");
+        _store.AddAppMinutes("chrome", 90);
+        _store.AddBonusMinutes(1440, yesterday);
+        var ordinary = new Observed();
+        Enforcer(pinHash, ordinary).Evaluate(today.AddHours(12));
+        Assert.Single(ordinary.ShownPins);
+
+        _store.AddBonusMinutes(1440, today);
+        var extended = new Observed();
+        Enforcer(pinHash, extended).Evaluate(today.AddHours(12));
+        Assert.Empty(extended.ShownPins);
+        Assert.True(extended.Hidden >= 1);
+        var bedtime = new Observed();
+        Enforcer(pinHash, bedtime).Evaluate(today.AddHours(22));
+        Assert.Single(bedtime.ShownPins);
+        Assert.Equal(1, bedtime.WorkstationLocks);
+
+        Assert.Equal(0, _store.BonusMinutesOn(today.AddDays(1)));
     }
 
     public void Dispose()

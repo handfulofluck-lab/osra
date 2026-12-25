@@ -188,6 +188,9 @@ class RuleRepository @Inject constructor(
     /** #830 gating: true only after the server flag went on and the phone synced that rule set. */
     fun siteNamesEnabled(): Boolean = cached?.siteNames == true
 
+    fun suggestiveSiteAlertsEnabled(): Boolean =
+        cached?.let { it.siteNames && it.suggestiveSiteAlerts } == true
+
     /** Feature #27: the parent-curated contact allowlist; empty means unknown-contact alerting is disabled. */
     fun contactAllowlist(): List<String> = cached?.contactAllowlist ?: emptyList()
 
@@ -317,10 +320,13 @@ class RuleRepository @Inject constructor(
                 throw e // NOTE: never swallow coroutine cancellation
             } catch (e: Exception) {
                 // ADR-0008 §3: a 428 here means consent was withdrawn — pause, keep the cached rules dormant.
-                consent.onPollFailure(e)
+                val refused = e as? retrofit2.HttpException
+                if (refused != null) {
+                    consent.onReadRefused(refused.code(), runCatching { refused.response()?.errorBody()?.string() }.getOrNull())
+                }
                 return@withLock cached
             }
-            consent.onPollStatus(200)
+            consent.onRulesRead()
             // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
             // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
             // the paired-empty case returns null so RulesSyncWorker retries.
@@ -356,6 +362,9 @@ class RuleRepository @Inject constructor(
     fun refreshAsync() {
         appScope.launch { refresh() }
     }
+
+    /** Open block, limit and bedtime screens check themselves again: the rules stayed, but whether they apply changed. */
+    fun recheckOpenScreens() = notifyRulesChanged()
 
     private fun notifyRulesChanged() {
         for (listener in rulesChangedListeners) {
@@ -399,6 +408,13 @@ class RuleRepository @Inject constructor(
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
 
         /**
+         * #1856: Dedicated switch for generic in-app search capture (`Target.GenericInApp` -> `in_app`).
+         * Single constant so flipping the default for existing/new families is one line across the agent.
+         */
+        const val IN_APP_SEARCH_KEY: String = "in_app_search"
+        const val DEFAULT_IN_APP_SEARCH_ENABLED: Boolean = false
+
+        /**
          * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
          * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
          * over legacy `x`).
@@ -406,9 +422,16 @@ class RuleRepository @Inject constructor(
          * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
          * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
          * or unsynced rules (`flags == null`) returns `false`.
+         *
+         * #1856: `in_app_search` uses [DEFAULT_IN_APP_SEARCH_ENABLED] when absent or unsynced so legacy
+         * profiles with only `web_search` never opt in silently.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
             if (appKey == "sms") return flags?.get("sms") == true
+            if (appKey == IN_APP_SEARCH_KEY) {
+                flags ?: return DEFAULT_IN_APP_SEARCH_ENABLED
+                return flags[IN_APP_SEARCH_KEY] ?: DEFAULT_IN_APP_SEARCH_ENABLED
+            }
             flags ?: return true
             flags[appKey]?.let { return it }
             if (appKey == "twitter") flags["x"]?.let { return it }

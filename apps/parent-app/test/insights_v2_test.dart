@@ -231,7 +231,8 @@ void main() {
         final d = req.query['days'] as int? ?? 7;
         return cannedInsights(days: d, timelineCount: timelineCount);
       },
-      if (activityOverride != null) 'GET /v1/reports/activity': activityOverride,
+      if (activityOverride != null)
+        'GET /v1/reports/activity': activityOverride,
     });
     final baseTheme =
         brightness == Brightness.dark ? AppTheme.dark : AppTheme.light;
@@ -265,7 +266,9 @@ void main() {
     expect(limitRingColor(AppTokens.light, 20, 0), AppTokens.light.primary);
   });
 
-  test('formatInsightsDuration formats minutes, exact hours, and hours+minutes in EN and AR', () {
+  test(
+      'formatInsightsDuration formats minutes, exact hours, and hours+minutes in EN and AR',
+      () {
     final en = AppLocalizationsEn();
     final ar = AppLocalizationsAr();
     expect(formatInsightsDuration(en, 45), '45 min');
@@ -283,22 +286,34 @@ void main() {
     );
   });
 
-  test('usageCategoryColor comes from AppTokens and keeps social purple (not red)', () {
-    expect(AppTokens.light.usageCategoryColor('video'), const Color(0xFF096A62));
-    expect(AppTokens.light.usageCategoryColor('social'), const Color(0xFF7A3E8E));
-    expect(AppTokens.light.usageCategoryColor('browsing'), const Color(0xFF3D5A2A));
-    expect(AppTokens.light.usageCategoryColor('communication'), const Color(0xFF8A4B00));
-    expect(AppTokens.dark.usageCategoryColor('social'), const Color(0xFFE6A8D0));
-    expect(AppTokens.dark.usageCategoryColor('browsing'), const Color(0xFF86D4BE));
-    expect(AppTokens.dark.usageCategoryColor('communication'), const Color(0xFFFFD9A0));
-    expect(AppTokens.light.usageCategoryColor('social'), isNot(AppTokens.light.danger));
+  test(
+      'usageCategoryColor comes from AppTokens and keeps social purple (not red)',
+      () {
+    expect(
+        AppTokens.light.usageCategoryColor('video'), const Color(0xFF096A62));
+    expect(
+        AppTokens.light.usageCategoryColor('social'), const Color(0xFF7A3E8E));
+    expect(AppTokens.light.usageCategoryColor('browsing'),
+        const Color(0xFF3D5A2A));
+    expect(AppTokens.light.usageCategoryColor('communication'),
+        const Color(0xFF8A4B00));
+    expect(
+        AppTokens.dark.usageCategoryColor('social'), const Color(0xFFE6A8D0));
+    expect(
+        AppTokens.dark.usageCategoryColor('browsing'), const Color(0xFF86D4BE));
+    expect(AppTokens.dark.usageCategoryColor('communication'),
+        const Color(0xFFFFD9A0));
+    expect(AppTokens.light.usageCategoryColor('social'),
+        isNot(AppTokens.light.danger));
   });
 
-  test('insightsTimelineRoute maps social, call, and sms rows to 1-tap routes', () {
+  test('insightsTimelineRoute maps social, call, and sms rows to 1-tap routes',
+      () {
     expect(
       insightsTimelineRoute(
         'child-1',
-        const InsightsTimelineItem(id: 'soc-evt-42', kind: 'social', title: 'TikTok'),
+        const InsightsTimelineItem(
+            id: 'soc-evt-42', kind: 'social', title: 'TikTok'),
       ),
       '/child/child-1/social?concernId=evt-42',
     );
@@ -319,7 +334,8 @@ void main() {
     expect(
       insightsTimelineRoute(
         'child-1',
-        const InsightsTimelineItem(id: 'app-1', kind: 'app_usage', title: 'YouTube'),
+        const InsightsTimelineItem(
+            id: 'app-1', kind: 'app_usage', title: 'YouTube'),
       ),
       isNull,
     );
@@ -330,12 +346,14 @@ void main() {
   testWidgets('Insights opens calls and texts without visiting Social',
       (tester) async {
     final api = await pumpInsights(tester);
-    final callsAndTexts = find.widgetWithText(ExpansionTile, 'Phone calls & texts');
+    final callsAndTexts =
+        find.widgetWithText(ExpansionTile, 'Phone calls & texts');
     final dailyTimeline = find.byKey(const ValueKey('insightsTimelineSection'));
 
     expect(callsAndTexts, findsOneWidget);
     expect(dailyTimeline, findsOneWidget);
-    expect(tester.getTopLeft(callsAndTexts).dy, lessThan(tester.getTopLeft(dailyTimeline).dy));
+    expect(tester.getTopLeft(callsAndTexts).dy,
+        lessThan(tester.getTopLeft(dailyTimeline).dy));
     expect(api.calls('GET', '/v1/social/events'), isEmpty);
     expect(api.calls('GET', '/v1/reports/activity'), isEmpty);
 
@@ -343,12 +361,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final activityRequests = api.calls('GET', '/v1/reports/activity');
-    expect(activityRequests.map((r) => r.query['type']), containsAll(['call', 'sms']));
-    expect(activityRequests.every((r) => r.query['childId'] == 'child-1'), isTrue);
-    expect(activityRequests.every((r) => DateTime.tryParse('${r.query['from']}') != null), isTrue);
+    expect(activityRequests.map((r) => r.query['type']),
+        containsAll(['call', 'sms']));
+    expect(
+        activityRequests.every((r) => r.query['childId'] == 'child-1'), isTrue);
+    expect(
+        activityRequests
+            .every((r) => DateTime.tryParse('${r.query['from']}') != null),
+        isTrue);
     expect(api.calls('GET', '/v1/social/events'), isEmpty);
 
-    final firstWindow = DateTime.parse(activityRequests.first.query['from'] as String);
+    final firstWindow =
+        DateTime.parse(activityRequests.first.query['from'] as String);
     await tester.tap(find.text('14d'));
     await tester.pumpAndSettle();
     final changedWindow = DateTime.parse(
@@ -371,22 +395,29 @@ void main() {
     await tester.tap(find.text('Phone calls & texts'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your family owner can give you access to this.'), findsOneWidget);
+    expect(find.text('Your family owner can give you access to this.'),
+        findsOneWidget);
     expect(find.text('No phone calls or texts yet'), findsNothing);
   });
 
-  testWidgets('renders limit rings, category donut, time/category sorting, trend line, and timeline',
+  testWidgets(
+      'renders limit rings, category donut, time/category sorting, trend line, and timeline',
       (tester) async {
     final api = await pumpInsights(tester);
     final scrollable = find.byType(Scrollable).first;
 
     // Daily + per-app limit rings (formatted via duration helper).
     expect(find.byKey(const ValueKey('dailyLimitRing')), findsOneWidget);
-    expect(find.text('1 h 45 min of 2 h 15 min'), findsOneWidget);
-    expect(find.text('30 min left'), findsOneWidget);
+    expect(find.text('1 h 45 min recorded'), findsOneWidget);
+    expect(find.text('Limit 2 h 15 min'), findsOneWidget);
+    expect(find.textContaining('left'), findsNothing);
+    expect(find.textContaining('Over by'), findsNothing);
     expect(find.text('+15 min bonus'), findsOneWidget);
-    expect(find.byKey(const ValueKey('appLimitRing-com.roblox.client')), findsOneWidget);
-    expect(find.byKey(const ValueKey('appLimitRing-com.google.android.youtube')), findsOneWidget);
+    expect(find.byKey(const ValueKey('appLimitRing-com.roblox.client')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('appLimitRing-com.google.android.youtube')),
+        findsOneWidget);
 
     // Category donut + filter chips.
     await tester.scrollUntilVisible(
@@ -405,16 +436,25 @@ void main() {
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('insightsTimeRow-com.google.android.youtube')), findsOneWidget);
-    expect(find.byKey(const ValueKey('insightsTimeRow-com.roblox.client')), findsOneWidget);
-    expect(find.byKey(const ValueKey('insightsTimeRow-org.khanacademy.android')), findsOneWidget);
+    expect(
+        find.byKey(
+            const ValueKey('insightsTimeRow-com.google.android.youtube')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('insightsTimeRow-com.roblox.client')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('insightsTimeRow-org.khanacademy.android')),
+        findsOneWidget);
 
     // Switch sort to By category: renders grouped category sections.
     await tester.tap(find.text('By category'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('insightsCategoryGroup-video')), findsOneWidget);
-    expect(find.byKey(const ValueKey('insightsCategoryGroup-games')), findsOneWidget);
-    expect(find.byKey(const ValueKey('insightsCategoryGroup-learning')), findsOneWidget);
+    expect(find.byKey(const ValueKey('insightsCategoryGroup-video')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('insightsCategoryGroup-games')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('insightsCategoryGroup-learning')),
+        findsOneWidget);
 
     // Filter to Games category via chip: only Games remains.
     await tester.scrollUntilVisible(
@@ -425,8 +465,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('categoryFilter-games')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('insightsCategoryGroup-games')), findsOneWidget);
-    expect(find.byKey(const ValueKey('insightsCategoryGroup-video')), findsNothing);
+    expect(find.byKey(const ValueKey('insightsCategoryGroup-games')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('insightsCategoryGroup-video')),
+        findsNothing);
 
     // Trend line chart & chronological timeline.
     await tester.scrollUntilVisible(
@@ -435,7 +477,8 @@ void main() {
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('insightsTrendLineChart')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('insightsTrendLineChart')), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsTimelineSection')),
@@ -444,7 +487,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('timelineItem-t-1')), findsOneWidget);
-    expect(find.text(ltrIsolateHost('blocked-site.example.co.uk')), findsWidgets);
+    expect(
+        find.text(ltrIsolateHost('blocked-site.example.co.uk')), findsWidgets);
 
     // Window switcher refetches 14d and 30d.
     await tester.scrollUntilVisible(
@@ -458,12 +502,14 @@ void main() {
     expect(api.calls('GET', '/v1/reports/insights').last.query['days'], 14);
   });
 
-  testWidgets('iPhone platform uses Cupertino sliding segmented controls and richer styling',
+  testWidgets(
+      'iPhone platform uses Cupertino sliding segmented controls and richer styling',
       (tester) async {
     final api = await pumpInsights(tester, platform: TargetPlatform.iOS);
 
     // Mutant: render Material SegmentedButton on iOS too -> Cupertino control is missing.
-    expect(find.byKey(const ValueKey('insightsWindowControlIos')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('insightsWindowControlIos')), findsOneWidget);
     expect(find.byType(CupertinoSlidingSegmentedControl<int>), findsOneWidget);
 
     final scrollable = find.byType(Scrollable).first;
@@ -473,7 +519,8 @@ void main() {
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoSlidingSegmentedControl<InsightsSortMode>), findsOneWidget);
+    expect(find.byType(CupertinoSlidingSegmentedControl<InsightsSortMode>),
+        findsOneWidget);
 
     // Tap 30d in Cupertino control and verify refetch.
     await tester.scrollUntilVisible(
@@ -504,7 +551,8 @@ void main() {
     expect(find.byKey(const ValueKey('timelineItem-t-12')), findsOneWidget);
   });
 
-  testWidgets('renders cleanly in Arabic RTL at 320 px / 200 % text scale in dark mode without overflow',
+  testWidgets(
+      'renders cleanly in Arabic RTL at 320 px / 200 % text scale in dark mode without overflow',
       (tester) async {
     final payload = cannedInsights();
     payload['limitRings'] = {
@@ -526,14 +574,33 @@ void main() {
       insightsOverride: payload,
     );
 
-    expect(find.text('حدود اليوم'), findsOneWidget);
-    expect(find.text('تجاوز الحد: ساعتان و45 دقيقة'), findsOneWidget);
-    expect(find.text('يشمل وقتًا إضافيًا: 15 دقيقة'), findsOneWidget);
+    // Calls and texts carries the Bureau wording (#857), whose longer title wraps onto more lines at
+    // 320 px / 200 % and pushes the limit rings card below the fold, so check the screen as first
+    // drawn, then scroll the card into view before reading it.
+    expect(find.text(AppLocalizationsAr().callsAndTexts), findsOneWidget);
     expect(find.textContaining('·'), findsNothing);
+    expect(tester.takeException(), isNull);
+    final ringsCard = find.byKey(const ValueKey('insightsLimitRingsSection'));
+    await tester.scrollUntilVisible(
+      ringsCard,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('حدود اليوم'), findsOneWidget);
+    expect(find.text('المسجَّل: 4 ساعات و45 دقيقة'), findsOneWidget);
+    expect(find.text('الحد: ساعتان'), findsOneWidget);
+    expect(find.text('يشمل وقتًا إضافيًا: 15 دقيقة'), findsOneWidget);
+    expect(
+      find.descendant(of: ringsCard, matching: find.textContaining('·')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('concerns link to the exact event and calls and texts expand in Insights',
+  testWidgets(
+      'concerns link to the exact event and calls and texts expand in Insights',
       (tester) async {
     final now = DateTime.utc(2026, 11, 29, 10, 0);
     final payload = cannedInsights();
@@ -635,13 +702,15 @@ void main() {
     expect(pushed, hasLength(1));
   });
 
-  testWidgets('surfaces ErrorRetryView on 500 rather than silently hiding server errors',
+  testWidgets(
+      'surfaces ErrorRetryView on 500 rather than silently hiding server errors',
       (tester) async {
     await pumpInsights(tester, insightsOverride: const FakeHttpError(500));
     expect(find.byType(ErrorRetryView), findsOneWidget);
   });
 
-  testWidgets('empty insights keeps window switcher active without nested-scroll errors',
+  testWidgets(
+      'empty insights keeps window switcher active without nested-scroll errors',
       (tester) async {
     await pumpInsights(
       tester,
@@ -667,11 +736,13 @@ void main() {
       },
     );
     expect(find.byKey(const ValueKey('insightsWindowControl')), findsOneWidget);
-    expect(find.text('No activity recorded in the last 7 days'), findsOneWidget);
+    expect(
+        find.text('No activity recorded in the last 7 days'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hides Web section when server omits topBlockedDomains (guardian without social)',
+  testWidgets(
+      'hides Web section when server omits topBlockedDomains (guardian without social)',
       (tester) async {
     final payload = cannedInsights();
     (payload['summary'] as Map<String, dynamic>).remove('topBlockedDomains');
@@ -684,7 +755,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('blocked-site.example.co.uk'), findsNothing);
-    expect(find.byKey(const ValueKey('blockedDomain-blocked-site.example.co.uk')), findsNothing);
+    expect(
+        find.byKey(const ValueKey('blockedDomain-blocked-site.example.co.uk')),
+        findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

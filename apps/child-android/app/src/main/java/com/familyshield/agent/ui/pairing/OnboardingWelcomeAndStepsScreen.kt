@@ -238,7 +238,7 @@ fun OnboardingWelcomeScreen(
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.primary,
                     )
@@ -248,7 +248,7 @@ fun OnboardingWelcomeScreen(
             Text(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
@@ -260,7 +260,7 @@ fun OnboardingWelcomeScreen(
             Text(
                 text = copy.body,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.muted,
                 textAlign = TextAlign.Center,
@@ -292,7 +292,7 @@ fun OnboardingWelcomeScreen(
                         Text(
                             text = roadmap.heading,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                             fontWeight = FontWeight.SemiBold,
@@ -301,7 +301,7 @@ fun OnboardingWelcomeScreen(
                             Text(
                                 text = line,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.ink,
                             )
@@ -322,7 +322,7 @@ fun OnboardingWelcomeScreen(
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.muted,
                     textAlign = TextAlign.Center,
@@ -343,7 +343,7 @@ fun OnboardingWelcomeScreen(
                 Text(
                     text = copy.start,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     maxLines = 2,
                     textAlign = TextAlign.Center,
@@ -473,7 +473,7 @@ fun OnboardingPermissionStepScreen(
             Text(
                 text = copy.progressLine,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.primary,
                 fontWeight = FontWeight.Medium,
@@ -509,7 +509,7 @@ fun OnboardingPermissionStepScreen(
                             Text(
                                 text = badge,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.primary,
                             )
@@ -519,7 +519,7 @@ fun OnboardingPermissionStepScreen(
                     Text(
                         text = copy.title,
                         style = MaterialTheme.typography.titleLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.ink,
                     )
@@ -527,7 +527,7 @@ fun OnboardingPermissionStepScreen(
                     Text(
                         text = copy.whyOneSentence,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                     )
@@ -546,7 +546,7 @@ fun OnboardingPermissionStepScreen(
                                 Text(
                                     text = "${index + 1}. $stepText",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.ink,
                                 )
@@ -564,7 +564,7 @@ fun OnboardingPermissionStepScreen(
                                         Text(
                                             text = guide.openAppInfoButton,
                                             style = MaterialTheme.typography.labelLarge.copy(
-                                                textDirection = TextDirection.Content,
+                                                textDirection = TextDirection.Unspecified,
                                             ),
                                             textAlign = TextAlign.Center,
                                         )
@@ -575,7 +575,7 @@ fun OnboardingPermissionStepScreen(
                             Text(
                                 text = guide.waitingLine,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.muted,
                             )
@@ -594,7 +594,7 @@ fun OnboardingPermissionStepScreen(
                             Text(
                                 text = hint,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.ink,
                             )
@@ -646,7 +646,7 @@ fun OnboardingPermissionStepScreen(
             Text(
                 text = warning,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.warn,
                 textAlign = TextAlign.Center,
@@ -682,7 +682,7 @@ private fun RenderPermissionStepActionSlot(
                     Text(
                         text = copy.grantButton,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -702,7 +702,7 @@ private fun RenderPermissionStepActionSlot(
                     Text(
                         text = copy.grantButton,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -715,7 +715,7 @@ private fun RenderPermissionStepActionSlot(
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.muted,
                     textAlign = TextAlign.Center,
@@ -741,7 +741,7 @@ private fun RenderPermissionStepActionSlot(
                         Text(
                             text = copy.confirmButton,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             textAlign = TextAlign.Center,
                         )
@@ -758,7 +758,7 @@ private fun RenderPermissionStepActionSlot(
                         Text(
                             text = copy.confirmButton,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             textAlign = TextAlign.Center,
                         )
@@ -780,7 +780,7 @@ private fun RenderPermissionStepActionSlot(
                     Text(
                         text = copy.skipLabel,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         textAlign = TextAlign.Center,
                     )
@@ -797,7 +797,7 @@ private fun RenderPermissionStepActionSlot(
                     Text(
                         text = copy.checklistLabel,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.primary,
                         textAlign = TextAlign.Center,
@@ -832,7 +832,7 @@ private fun OsraBrandMark(brandLabel: String, compact: Boolean = false) {
         Text(
             text = brandLabel,
             style = MaterialTheme.typography.labelLarge.copy(
-                textDirection = TextDirection.Content,
+                textDirection = TextDirection.Unspecified,
             ),
             color = palette.primary,
             fontWeight = FontWeight.Bold,
@@ -885,7 +885,7 @@ fun OnboardingLoadingScreen(
         Spacer(modifier = Modifier.height(OsraTokens.spaces.lg))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Unspecified),
             color = palette.ink,
             textAlign = TextAlign.Center,
         )
@@ -962,7 +962,7 @@ fun OnboardingChecklistScreen(
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
             Text(
                 text = copy.title,
-                style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Unspecified),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -970,7 +970,7 @@ fun OnboardingChecklistScreen(
             Spacer(modifier = Modifier.height(OsraTokens.spaces.xs))
             Text(
                 text = copy.progressLine,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                 color = if (copy.canComplete) palette.ok else palette.danger,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
@@ -981,7 +981,7 @@ fun OnboardingChecklistScreen(
         copy.intro?.let { intro ->
             Text(
                 text = intro,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                 color = palette.muted,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1013,7 +1013,7 @@ fun OnboardingChecklistScreen(
                     ) {
                         Text(
                             text = row.title,
-                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Unspecified),
                             color = when {
                                 row.granted -> palette.ok
                                 row.required -> palette.danger
@@ -1042,7 +1042,7 @@ fun OnboardingChecklistScreen(
                                 )
                                 Text(
                                     text = presentation.donePillLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
                                     color = palette.ok,
                                 )
                             }
@@ -1057,7 +1057,7 @@ fun OnboardingChecklistScreen(
                                 ) {
                                     Text(
                                         text = badge,
-                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Unspecified),
                                         color = palette.primary,
                                     )
                                 }
@@ -1068,7 +1068,7 @@ fun OnboardingChecklistScreen(
                     if (presentation.showReason) {
                         Text(
                             text = row.whyOneSentence,
-                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Unspecified),
                             color = palette.muted,
                         )
                     }
@@ -1084,7 +1084,7 @@ fun OnboardingChecklistScreen(
                             ) {
                                 Text(
                                     text = hint,
-                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Unspecified),
                                     color = palette.ink,
                                 )
                             }
@@ -1104,7 +1104,7 @@ fun OnboardingChecklistScreen(
                         ) {
                             Text(
                                 text = row.grantLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -1128,7 +1128,7 @@ fun OnboardingChecklistScreen(
             ) {
                 Text(
                     text = copy.footerLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -1160,29 +1160,42 @@ private fun OsraTransparencyCard(
                 .padding(OsraTokens.spaces.md),
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Beside each other at large text, the badge squeezes the title until words break in the middle.
+            val stacked = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+            val title: @Composable (Modifier) -> Unit = { titleModifier ->
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.ink,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    modifier = titleModifier,
                 )
+            }
+            val badge: @Composable (Modifier) -> Unit = { badgeModifier ->
                 Text(
                     text = card.badge,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.primary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = OsraTokens.spaces.sm),
+                    modifier = badgeModifier,
                 )
+            }
+            if (stacked) {
+                title(Modifier.fillMaxWidth())
+                badge(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    title(Modifier.weight(1f))
+                    badge(Modifier.padding(start = OsraTokens.spaces.sm))
+                }
             }
             card.items.forEach { item ->
                 Column(
@@ -1192,7 +1205,7 @@ private fun OsraTransparencyCard(
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.ink,
                         fontWeight = FontWeight.Medium,
@@ -1200,7 +1213,7 @@ private fun OsraTransparencyCard(
                     Text(
                         text = item.subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                     )
@@ -1263,7 +1276,7 @@ fun OnboardingPairingStepScreen(
                 Text(
                     text = copy.stepBadge,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.primary,
                 )
@@ -1271,7 +1284,7 @@ fun OnboardingPairingStepScreen(
             Text(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
@@ -1295,7 +1308,7 @@ fun OnboardingPairingStepScreen(
                     Text(
                         text = notice,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.danger,
                         modifier = Modifier
@@ -1327,7 +1340,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = review.title,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ok,
                             fontWeight = FontWeight.SemiBold,
@@ -1335,7 +1348,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = review.codeLine,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ink,
                             fontWeight = FontWeight.Medium,
@@ -1343,7 +1356,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = review.checkLine,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                         )
@@ -1351,7 +1364,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = copy.serverGuidance,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ink,
                             modifier = Modifier.fillMaxWidth(),
@@ -1362,7 +1375,7 @@ fun OnboardingPairingStepScreen(
                             Text(
                                 text = serverLabel,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 color = palette.ink,
                                 fontWeight = FontWeight.Medium,
@@ -1404,7 +1417,7 @@ fun OnboardingPairingStepScreen(
                                             Text(
                                                 text = copy.serverHint,
                                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                                    textDirection = TextDirection.Content,
+                                                    textDirection = TextDirection.Unspecified,
                                                 ),
                                                 color = palette.muted,
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1418,7 +1431,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = copy.codeLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.ink,
                             fontWeight = FontWeight.Medium,
@@ -1461,7 +1474,7 @@ fun OnboardingPairingStepScreen(
                                         Text(
                                             text = copy.codeHint,
                                             style = MaterialTheme.typography.bodyLarge.copy(
-                                                textDirection = TextDirection.Content,
+                                                textDirection = TextDirection.Unspecified,
                                             ),
                                             color = palette.muted,
                                             modifier = Modifier.fillMaxWidth(),
@@ -1490,7 +1503,7 @@ fun OnboardingPairingStepScreen(
                                 Text(
                                     text = msg,
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
+                                        textDirection = TextDirection.Unspecified,
                                     ),
                                     color = palette.muted,
                                     modifier = Modifier.weight(1f),
@@ -1503,7 +1516,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.danger,
                             modifier = Modifier.fillMaxWidth(),
@@ -1536,7 +1549,7 @@ fun OnboardingPairingStepScreen(
                     Text(
                         text = copy.scanQrButton,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         maxLines = 2,
                         textAlign = TextAlign.Center,
@@ -1558,7 +1571,7 @@ fun OnboardingPairingStepScreen(
                     Text(
                         text = review?.confirmButton ?: copy.connectButton,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         maxLines = 2,
                         textAlign = TextAlign.Center,
@@ -1578,7 +1591,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = review.cancelButton,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             maxLines = 2,
                             textAlign = TextAlign.Center,
@@ -1597,7 +1610,7 @@ fun OnboardingPairingStepScreen(
                         Text(
                             text = copy.scanQrButton,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             maxLines = 2,
                             textAlign = TextAlign.Center,
@@ -1641,14 +1654,14 @@ private fun OsraFamilyRulesCard(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.muted,
                     )
                     Text(
                         text = item.value,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            textDirection = TextDirection.Content,
+                            textDirection = TextDirection.Unspecified,
                         ),
                         color = palette.ink,
                         fontWeight = FontWeight.Medium,
@@ -1687,7 +1700,7 @@ fun OnboardingFamilyAgreementScreen(
             Text(
                 text = done,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 modifier = Modifier.fillMaxWidth(),
@@ -1709,7 +1722,7 @@ fun OnboardingFamilyAgreementScreen(
             Text(
                 text = copy.finishButton,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 textAlign = TextAlign.Center,
             )
@@ -1742,7 +1755,7 @@ fun OnboardingFamilyAgreementScreen(
                 Text(
                     text = copy.stepBadge,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.primary,
                 )
@@ -1750,7 +1763,7 @@ fun OnboardingFamilyAgreementScreen(
             Text(
                 text = copy.title,
                 style = MaterialTheme.typography.headlineSmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ink,
                 textAlign = TextAlign.Center,
@@ -1759,7 +1772,7 @@ fun OnboardingFamilyAgreementScreen(
             Text(
                 text = copy.body,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.muted,
                 textAlign = TextAlign.Center,
@@ -1768,7 +1781,7 @@ fun OnboardingFamilyAgreementScreen(
             Text(
                 text = copy.progressLine,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
+                    textDirection = TextDirection.Unspecified,
                 ),
                 color = palette.ok,
                 fontWeight = FontWeight.Medium,
@@ -1782,7 +1795,7 @@ fun OnboardingFamilyAgreementScreen(
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        textDirection = TextDirection.Content,
+                        textDirection = TextDirection.Unspecified,
                     ),
                     color = palette.muted,
                     modifier = Modifier.fillMaxWidth(),
@@ -1809,7 +1822,7 @@ fun OnboardingFamilyAgreementScreen(
                         Text(
                             text = copy.optionalCallSmsPrompt,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                textDirection = TextDirection.Content,
+                                textDirection = TextDirection.Unspecified,
                             ),
                             color = palette.muted,
                         )
@@ -1824,7 +1837,7 @@ fun OnboardingFamilyAgreementScreen(
                             Text(
                                 text = copy.optionalCallSmsButton,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    textDirection = TextDirection.Content,
+                                    textDirection = TextDirection.Unspecified,
                                 ),
                                 textAlign = TextAlign.Center,
                             )

@@ -36,6 +36,10 @@ void main() {
     );
     final router = GoRouter(initialLocation: '/settings', routes: appRoutes);
     addTearDown(router.dispose);
+    // #716 added a row to Settings; a tall surface keeps every row of the lazy list built.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),

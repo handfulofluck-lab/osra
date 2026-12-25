@@ -1,5 +1,5 @@
 ### API — AI-training opt-in at sign-up behind a switch, and the `checkbox_attestation` consent method (#1305 F1/F2)
-- **F1.** ADR-0043 box 2 (`ai_improvement`) can now be offered, behind the server switch
+- **F1.** ADR-0059 box 2 (`ai_improvement`) can now be offered, behind the server switch
   `CONSENT_AI_IMPROVEMENT_VISIBLE` (off unless exactly `true`; forbidden in production by
   `scripts/check-production-taskdef.mjs` while counsel's amendment keeps it parked). With the switch on,
   `GET /v1/consent-copy` serves a second, optional box with the legal pack's English text and its own hash;

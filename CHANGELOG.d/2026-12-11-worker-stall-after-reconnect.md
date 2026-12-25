@@ -1,0 +1,3 @@
+### Android child — background work no longer stalls for hours after Wi-Fi or mobile data reconnects (#1658)
+- After a network change with OSRA's filter VPN up, Android could keep every network-constrained OSRA job (command poll, telemetry, rules sync, scan flush, tamper alerts, update checks) waiting on CONNECTIVITY for hours while the phone was online. No child job carries a network constraint now: each one tries the real call and retries with backoff, as the SOS retry has done since #1521.
+- Periodic jobs are re-registered with `UPDATE`, and old one-time work is cancelled and runs under new names, so a phone that updates sheds the stuck jobs it already had. A tamper alert that fails for lack of network now never gives up (linear 60 s backoff).

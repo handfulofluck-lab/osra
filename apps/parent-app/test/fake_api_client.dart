@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/api/session_token_store.dart';
 
 /// One HTTP request recorded by [FakeApiClient].
 class RecordedRequest {
@@ -49,10 +50,15 @@ typedef FakeRoute = Object? Function(RecordedRequest request);
 /// Network-free [ApiClient]: the Dio interceptor short-circuits every request
 /// against a route table keyed `'METHOD /path'` and records it in [requests].
 class FakeApiClient extends ApiClient {
-  FakeApiClient(Map<String, FakeRoute> routes) : _routes = Map.of(routes);
+  FakeApiClient(Map<String, FakeRoute> routes, {SessionTokenStore? tokenStore})
+      : _routes = Map.of(routes),
+        super(sessionTokenStore: tokenStore);
 
   final Map<String, FakeRoute> _routes;
   final List<RecordedRequest> requests = [];
+
+  /// Whether somebody wrote an answer for this request; without one it fails as `no_fake_route`.
+  bool hasRoute(String method, String path) => _routes.containsKey('$method $path');
 
   late final Dio _dio = _buildDio();
 
@@ -168,6 +174,8 @@ Map<String, dynamic> familyMeTwoChildren({
   // #643: an iOS child never reports an app list, so a screen that offers the Android picker is a dead end.
   String alexPlatform = 'android',
   Duration samLastSeen = const Duration(hours: 2),
+  // #442: what Alex's phone says about its app list and screen time; null is a phone that never said.
+  bool? alexAppInfoShared,
 }) {
   final now = DateTime.now().toUtc();
   return {
@@ -190,14 +198,14 @@ Map<String, dynamic> familyMeTwoChildren({
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': alexName,
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'screenTimeTodayMinutes': 45
       },
       {
         'id': 'child-2',
         'familyId': 'fam-1',
         'displayName': 'Sam',
-        'birthYear': 2016,
+        'birthDate': '2016-06-15',
         'screenTimeTodayMinutes': 10
       },
     ],
@@ -207,6 +215,7 @@ Map<String, dynamic> familyMeTwoChildren({
         'childId': 'child-1',
         'platform': alexPlatform,
         'model': alexModel,
+        if (alexAppInfoShared != null) 'appInfoShared': alexAppInfoShared,
         'osVersion': '14',
         'status': 'online',
         'batteryPct': 55,

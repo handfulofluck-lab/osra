@@ -480,6 +480,21 @@ describe("how the pages read the JSON routes' answers", () => {
     expect(blocked.body).toContain("Too many attempts");
     expect((await submit("203.0.113.8")).statusCode).toBe(200);
   });
+
+  it("L13 the rate-limited page says it in the parent app's own words, in English and Arabic", async () => {
+    // Mutant: reword either language of COMMON.too_many / RESET_ERRORS.too_many away from the app's
+    // `mfaTooManyAttempts` (Arabic Language Bureau: the same message reads the same everywhere).
+    const arb = (lang: string) =>
+      JSON.parse(readFileSync(fileURLToPath(new URL(`../../../apps/parent-app/lib/l10n/app_${lang}.arb`, import.meta.url)), "utf8")) as Record<string, string>;
+    const en = arb("en").mfaTooManyAttempts;
+    const ar = arb("ar").mfaTooManyAttempts;
+    expect(ar).toBe("محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.");
+    const app = await stubApp({ status: 429, body: { error: "rate_limited" } });
+    const res = await app.inject({ method: "POST", url: "/mfa/reset/confirm", ...form({ token: confirmToken(app) }) });
+    expect(res.statusCode).toBe(429);
+    expect(res.body).toContain(en);
+    expect(res.body).toContain(ar);
+  });
 });
 
 describe("family invite page", () => {
@@ -582,6 +597,24 @@ describe("family invite page", () => {
     expect(verifyTotpFresh).toHaveBeenLastCalledWith(PARENT.id, "enc:secret", "123456");
     expect(invite.status).toBe("accepted");
   });
+
+  it.each([["Arabic", "١٢٣ ٤٥٦"], ["Persian and Urdu", "۱۲۳۴۵۶"]])(
+    "L17b a code typed with %s digits is the same code (#771)",
+    async (_name, mfaCode) => {
+      // Mutants: test `typed` with /^\d{6}$/ before normalising; put `pattern="[0-9 ]{6,7}"` back.
+      withMfa();
+      vi.mocked(verifyTotpFresh).mockResolvedValue(true);
+      const a = await app();
+      const page = (await a.inject({ method: "GET", url: `/invite/accept?token=${SECRET}` })).body;
+      const pattern = /name="mfaCode"[^>]*pattern="([^"]+)"/.exec(page)![1]!;
+      const allowed = new RegExp(`^(?:${pattern})$`, "u");
+      for (const good of [mfaCode, "123456", "123 456"]) expect(allowed.test(good)).toBe(true);
+      for (const bad of ["12345", "abcdef", "½23456"]) expect(allowed.test(bad)).toBe(false);
+      const ok = await a.inject({ method: "POST", url: "/invite/accept", ...form({ token: SECRET, password: PASSWORD, mfaCode }) });
+      expect(ok.statusCode).toBe(200);
+      expect(verifyTotpFresh).toHaveBeenLastCalledWith(PARENT.id, "enc:secret", "123456");
+    },
+  );
 
   it("L18 unknown, revoked and malformed links get one page; the POST carries the auth rate limit", async () => {
     // Mutants: render for a non-pending invite; drop `config: { rateLimit: AUTH_RATE_LIMIT }`.

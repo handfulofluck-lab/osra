@@ -92,6 +92,39 @@ void main() {
       expect(coachCardFor('screen_time').title, contains('screen-time'));
       expect(coachCardFor('screen_time_exceeded').title, coachCardFor('screen_time').title);
     });
+
+    // #1297 (UI/UX Bureau): an alert is coached only when its category has a dedicated card.
+    // Mutant: `return coachCardFor(cat, concernTypes)` without the containsKey guard hands every row
+    // below the generic card and the first test goes red.
+    test('#1297 coachCardForAlert is null for routine and unknown alerts', () {
+      for (final cat in const [
+        'web_blocked',
+        'web_threat',
+        'app_blocked',
+        'app_request',
+        'tamper',
+        'data_cleared',
+        'ring',
+        'totally_new_category',
+        '',
+      ]) {
+        expect(coachCardForAlert(cat), isNull, reason: cat);
+      }
+    });
+
+    // Mutant: returning null for everything fails here.
+    test('#1297 coachCardForAlert equals coachCardFor for every mapped category', () {
+      for (final cat in mappedCategories) {
+        expect(coachCardForAlert(cat), same(coachCardFor(cat)), reason: cat);
+        expect(coachCardForAlert('  ${cat.toUpperCase()} '), same(coachCardFor(cat)), reason: 'trimmed $cat');
+      }
+    });
+
+    // Mutant: dropping concernTypes on the way through returns the generic social card.
+    test('#1297 social_concern with grooming_risk still gets the grooming card', () {
+      expect(coachCardForAlert('social_concern', const ['grooming_risk'])!.title, contains('grooming'));
+      expect(coachCardForAlert('social_concern', const ['late_night']), same(coachCardFor('social_concern')));
+    });
   });
 
   group('CoachCardSection widget', () {
@@ -172,16 +205,31 @@ void main() {
       expect(find.textContaining('collaboration, not punishment'), findsOneWidget);
     });
 
-    testWidgets('an unknown category shows the generic card', (tester) async {
+    // #1297: this row used to expect the generic card; the Bureau's rule is now no card at all.
+    // Mutant: `coachCardFor` back at the AlertsScreen call site shows the section again.
+    testWidgets('#1297 an unknown category shows no coach section', (tester) async {
       final now = DateTime.now();
       final api = FakeApiClient(standardRoutes(alerts: [
         alertJson('c1', 'info', 'brand_new_alert_type', 'Something unusual', now),
       ]));
       // An unknown category: English keeps the server's own title (#344 review).
       await openDetail(tester, api, 'Something unusual');
-      await expandCoachSection(tester);
 
-      expect(find.text('A calm first conversation'), findsOneWidget);
+      expect(find.text('How to talk about this'), findsNothing);
+      expect(find.text('A calm first conversation'), findsNothing);
+    });
+
+    testWidgets('#1297 a blocked-site alert shows no coach section', (tester) async {
+      final now = DateTime.now();
+      final api = FakeApiClient(standardRoutes(alerts: [
+        alertJson('c1', 'info', 'web_threat', 'Blocked site attempted', now),
+      ]));
+      await pumpApp(tester, const AlertsScreen(), api);
+      await flushFakeHttp(tester);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('How to talk about this'), findsNothing);
     });
   });
 

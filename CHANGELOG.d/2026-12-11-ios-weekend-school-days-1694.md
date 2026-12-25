@@ -1,0 +1,1 @@
+- **iOS Kids — weekday and weekend limits follow the family’s school week (#1694).** Daily limits and their Screen Time shields use the school days selected in OSRA, including when the school-hours blocking window is off and the server supplies those days separately. Older rules without any valid school days retain the Saturday/Sunday weekend. Device verification is pending.

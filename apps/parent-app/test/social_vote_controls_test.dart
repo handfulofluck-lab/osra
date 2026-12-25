@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -385,6 +387,9 @@ void main() {
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snackBar.duration, const Duration(seconds: 4));
 
+    // The confirmation now waits for the response, so let its entrance animation finish
+    // before the Undo tap; a mid-slide snackbar sits below the viewport.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/v1/social/events/event-1/feedback'),
@@ -403,6 +408,117 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('Thanks, noted'), findsNothing);
+  });
+
+  testWidgets(
+      'a not-concerning vote names the sender mute the response reports',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'sender_muted'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a not-concerning vote names the seven-day template mute it created',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'template_suppressed'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Alerts for messages matching this one from this sender are muted for 7 days.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('no_mute says nothing was muted, never the generic thanks',
+      (tester) async {
+    // Mutant: mapping no_mute to flagVoteThanks hides the server's default case (Kimi-Mac's 17:28 read).
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'no_mute'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, your answer was saved. No alerts were muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a superseded vote never shows its confirmation while a newer one is pending',
+      (tester) async {
+    // Codex review, 19:32: two POSTs overlap, the first resolves after the second started. Mutant:
+    // showing each response as it lands puts the older vote's line on screen for the newer vote.
+    final first = Completer<Object?>();
+    var posts = 0;
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) {
+        posts++;
+        if (posts == 1) return FakeDeferred(first.future);
+        return {'feedback': feedback(request.body['verdict'] as String)};
+      },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pump();
+    await tester.tap(find.text('Concerning'));
+    await tester.pump();
+
+    first.complete({
+      'feedback': feedback('not_concerning'),
+      'mute': {'kind': 'sender_muted'},
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsNothing,
+        reason: 'the superseded vote must not claim a mute under the newer vote');
+    expect(find.text('Thanks, noted'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a failed save shows no confirmation at all', (tester) async {
+    // Mutant: keeping the immediate "thanks" would claim a mute after a POST that never landed.
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (_) =>
+          const FakeHttpError(500, {'error': 'boom'}),
+    });
+
+    await tester.tap(find.text('Concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, noted'), findsNothing);
+    expect(find.text('Saving…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('failed optimistic vote keeps its pill, shows Saving and retries',
