@@ -63,6 +63,7 @@ function Install-Paired {
         ConvertTo-Json | Set-Content "$installDir\agent.config.json" -Encoding utf8
     Invoke-Msi @('/i', $msi, '/qn', '/norestart', '/l*v', "$LogDir\install.log")
     if (-not (Wait-Until 90 { Test-Blocked })) { throw 'The filter did not come on, so the rest would prove nothing' }
+    Assert-Ok 'installed: the tray program runs' (Wait-Until 40 { @(Get-Process OSRA -ErrorAction SilentlyContinue).Count -gt 0 })
 }
 
 $hostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"; $hostsBefore = [IO.File]::ReadAllBytes($hostsFile)
@@ -96,7 +97,7 @@ try {
     $null = Invoke-Block 2 'A: section 1, internet back at once'
     $null = Invoke-Block 2 'A: section 1 once more, with OSRA already dead'
     $out = Invoke-Block 3 'A: section 1, did it work?'
-    Assert-Ok 'A, after 1: the page''s own check finds no OSRA.Service and no 127.0.0.1 or ::1' ($out -match 'IPv4' -and $out -notmatch 'OSRA\.Service|127\.0\.0\.1|\{::1')
+    Assert-Ok 'A, after 1: the page''s own check finds no OSRA.Service and no 127.0.0.1 or ::1' ($out -match 'IPv4' -and $out -notmatch '\bOSRA\b|127\.0\.0\.1|\{::1')
     Assert-Ok 'A, after 1: both sites resolve' (Test-Both)
     Assert-Ok 'A, after 1: DNS is as before, typed-in servers too' ((Get-Dns) -eq $typed)
     Assert-Ok 'A, after 1: the browser policies are as before' ((Get-Policies) -eq $policiesBefore)
@@ -106,15 +107,7 @@ try {
     Assert-Ok 'A, after 1 and the wait: both sites resolve' (Test-Both)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\remove-a.log")
     Assert-Ok 'A, after 2: the service is gone, both sites resolve, DNS and policies as before' ($null -eq (Get-Service4) -and (Test-Both) -and (Get-Dns) -eq $typed -and (Get-Policies) -eq $policiesBefore)
-    $out = Invoke-Block 6 'A: at the very end, without the restart that the page asks for'
-    if ($out -match 'True') {
-        Get-Process | Where-Object { $_.ProcessName -match 'msiexec|OSRA|WebFilterProbe' } | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host
-        Stop-Service msiserver -Force -ErrorAction SilentlyContinue
-        Get-Process msiexec -ErrorAction SilentlyContinue | Stop-Process -Force
-        Start-Sleep 3
-        $out = Invoke-Block 6 'A: at the very end, once Windows Installer has ended, as after a restart'
-        Write-Host "NOTE: Windows Installer held the folder: $($out -notmatch 'True')"
-    }
+    $out = Invoke-Block 6 'A: at the very end'
     Assert-Ok 'A, at the end: nothing of OSRA is left, five times False' ([regex]::Matches($out, '(?m)^False\s*$').Count -eq 5 -and $out -notmatch 'True')
     Assert-Ok 'A, at the end: both sites resolve' (Test-Both)
 
@@ -136,8 +129,26 @@ try {
     if ((Get-Policies) -ne $policiesBefore) { Write-Host "Before:`n$policiesBefore`nNow:`n$(Get-Policies)" }
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\remove-b.log")
     Assert-Ok 'B, removed afterwards: both sites resolve, DNS and policies as before, no rule left' ((Test-Both) -and (Get-Dns) -eq $dhcp -and (Get-Policies) -eq $policiesBefore -and (Get-PortRules) -eq 0)
-    $null = Invoke-Block 6 'B: at the very end'
+    $out = Invoke-Block 6 'B: at the very end'
+    Assert-Ok 'B, at the end: nothing of OSRA is left, five times False' ([regex]::Matches($out, '(?m)^False\s*$').Count -eq 5 -and $out -notmatch 'True')
     Assert-Ok 'B, at the end: both sites resolve' (Test-Both)
+
+    # --- C. An ordinary removal, nothing killed first. Quiet, and with Windows Installer's own small window as in Settings.
+    foreach ($ui in '/qn', '/qb') {
+        Install-Paired
+        $p = Start-Process msiexec.exe -ArgumentList '/x', $msi, $ui, '/norestart', '/l*v', "$LogDir\remove-c$($ui.Trim('/')).log" -PassThru
+        $done = $p.WaitForExit(180000)
+        Write-Host "C ${ui}: finished = $done, exit code = $(if ($done) { $p.ExitCode })"
+        if (-not $done) { Get-Process msiexec | Stop-Process -Force }
+        Get-Process OSRA -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host
+        $files = @(Get-ChildItem $installDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object Name -ne 'agent.config.json')
+        Write-Host "C ${ui}: files left = $($files.Count): $(@($files | Select-Object -First 8 -ExpandProperty Name) -join ', ')"
+        Select-String -Path "$LogDir\remove-c$($ui.Trim('/')).log" -Pattern 'RestartManager|in use|reboot|1306|1307|1603' | Select-Object -First 25 | ForEach-Object { Write-Host "  $($_.Line.Substring(0, [math]::Min(230, $_.Line.Length)))" }
+        Assert-Ok "C ${ui}: both sites resolve, DNS and policies as before" ((Test-Both) -and (Get-Dns) -eq $dhcp -and (Get-Policies) -eq $policiesBefore)
+        Assert-Ok "C ${ui}: the tray program is closed" (@(Get-Process OSRA -ErrorAction SilentlyContinue).Count -eq 0)
+        Assert-Ok "C ${ui}: only the pairing file is left in the folder" ($done -and $files.Count -eq 0)
+        $null = Invoke-Block 6 "C ${ui}: at the very end"
+    }
 }
 finally { [IO.File]::WriteAllBytes($hostsFile, $hostsBefore) }
 if ($failures.Count) { throw "$($failures.Count) rows failed:`n$($failures -join "`n")" }

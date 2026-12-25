@@ -22,11 +22,11 @@ New-Item C:\osra-before -ItemType Directory -Force | Out-Null
 <h2>1. Internet back at once</h2>
 <p>This stops OSRA, keeps it from starting again, and puts DNS and the browser settings back. If a line turns red, go on with the next one: "Did it work?" decides.</p>
 <pre>Set-Service 'OSRA Service' -StartupType Disabled
-Get-Process OSRA.Service -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process OSRA.Service, OSRA -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Process "$env:ProgramFiles\OSRA\OSRA.Service.exe" '--uninstall-cleanup' -Wait
 ipconfig /flushdns</pre>
 <p>Did it work? The first command finds nothing, and the second shows neither <code>127.0.0.1</code> nor <code>::1</code>:</p>
-<pre>Get-Process OSRA.Service -ErrorAction SilentlyContinue
+<pre>Get-Process OSRA.Service, OSRA -ErrorAction SilentlyContinue
 Get-DnsClientServerAddress</pre>
 <h2>2. Remove OSRA Kids</h2>
 <p>Settings, Apps, Installed apps, OSRA Kids, Uninstall. Restart the laptop. Open two websites. Compare <code>Get-DnsClientServerAddress</code> with the photo, on the same Wi-Fi.</p>
@@ -47,9 +47,10 @@ Get-ChildItem C:\osra-before\*.reg | ForEach-Object { reg import $_.FullName }</
 <ul><li>Remove the laptop from the test family in OSRA Parent.</li>
 <li>Settings, Accounts, Other users: remove the account "child" that was made for this check, with its data.</li>
 <li>Only when OSRA Kids is removed, the laptop was <b>restarted after that</b>, and websites open: delete what it leaves behind (pairing and test data) and the copy of the settings. Paste the lines exactly as they are. The last line must answer <b>False</b> five times. If not, restart and paste them once more.
-<pre>$left = "$env:ProgramFiles\OSRA", "$env:ProgramData\OSRA",
+<pre>Get-Process OSRA -ErrorAction SilentlyContinue | Stop-Process -Force
+$left = "$env:ProgramFiles\OSRA", "$env:ProgramData\OSRA",
   "$env:windir\System32\config\systemprofile\AppData\Local\OSRA", 'HKLM:\SOFTWARE\OSRA', 'C:\osra-before'
-Remove-Item $left -Recurse -Force -ErrorAction SilentlyContinue
+Start-Sleep 3; Remove-Item $left -Recurse -Force -ErrorAction SilentlyContinue
 Test-Path $left</pre></li>
 <li>Mobile hotspot off, both Wi-Fi networks as before. Keep the restore point for a week.</li></ul>
 <p>Date <span class="line" style="min-width:28mm"></span> Name <span class="line"></span> Windows version (<code>winver</code>) <span class="line" style="min-width:30mm"></span></p>
