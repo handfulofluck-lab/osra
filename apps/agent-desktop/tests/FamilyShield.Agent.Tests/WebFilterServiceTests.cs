@@ -204,6 +204,51 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.All(_api.Alerts, alert => Assert.Equal("proxy_disabled", alert.Metadata!["type"]));
     }
 
+    // The same alert, but the server's answer comes late (#2024). The last row shows that a held answer does reach the
+    // filter. Mutants: let an answer from before the pause count after it, or count it as a failure;
+    // keep a failure from before the pause; never send again.
+    [Theory]
+    [InlineData("pause, failed", 1)]
+    [InlineData("failed, pause", 1)]
+    [InlineData("pause, arrived", 1)]
+    [InlineData("failed", 2)]
+    public void AnAnswerThatComesAfterAPauseChangesNothing(string order, int attempts)
+    {
+        var context = SynchronizationContext.Current;
+        // Without a context the filter's own code runs inside SetResult, so it is done when SetResult returns.
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            _service.Tick(Now);
+            var answer = _api.Held = new TaskCompletionSource<bool>();
+            _filter.Firewall.Active = false;
+            _service.Tick(Now.AddMinutes(1));
+            Assert.Single(_api.Alerts);
+            _api.Held = null;
+            foreach (var step in order.Split(", "))
+            {
+                if (step != "pause")
+                {
+                    answer.SetResult(step == "arrived");
+                    continue;
+                }
+                _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+                _service.Tick(Now.AddMinutes(2));
+                Assert.True(_filter.Off);
+            }
+            _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+            _service.Tick(Now.AddMinutes(3));
+            _service.Tick(Now.AddMinutes(5));
+            Assert.True(_filter.On);
+            Assert.Equal(attempts, _api.Alerts.Count);
+            Assert.All(_api.Alerts, alert => Assert.Equal("proxy_disabled", alert.Metadata!["type"]));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
     [Fact]
     public void AComputerWithTheFilterSwitchedOffForTestsIsNotTouched()
     {
@@ -324,10 +369,13 @@ public sealed class WebFilterServiceTests : IDisposable
         public List<AlertDto> Alerts { get; } = [];
         public bool Offline { get; set; }
 
+        /// <summary>While set, the answer waits until the test gives it.</summary>
+        public TaskCompletionSource<bool>? Held { get; set; }
+
         public override Task<bool> PostAlert(AlertDto alert, CancellationToken ct = default)
         {
             Alerts.Add(alert);
-            return Task.FromResult(!Offline);
+            return Held?.Task ?? Task.FromResult(!Offline);
         }
     }
 }

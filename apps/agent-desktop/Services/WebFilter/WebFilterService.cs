@@ -141,29 +141,52 @@ internal sealed class WebFilterService : BackgroundService
     /// </summary>
     private sealed class HourlyAlert(Func<Task<bool>> send)
     {
+        private readonly object _gate = new();
         private DateTime _lastUtc = DateTime.MinValue;
-        private volatile bool _lost;
+        private bool _lost;
+        private int _attempt;
 
         public bool Raise(DateTime now)
         {
-            if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
-            _lastUtc = now;
-            _lost = false;
-            _ = Send();
+            int attempt;
+            lock (_gate)
+            {
+                if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
+                _lastUtc = now;
+                _lost = false;
+                attempt = ++_attempt;
+            }
+            _ = Send(attempt);
             return true;
         }
 
         public void SendAgainIfLost(DateTime now)
         {
-            if (_lost) Raise(now);
+            bool lost;
+            lock (_gate) lost = _lost;
+            if (lost) Raise(now);
         }
 
-        /// <summary>#2024: what happened before a pause of the plan is not told after it.</summary>
-        public void Forget() => _lost = false;
-
-        private async Task Send()
+        /// <summary>
+        /// #2024: what happened before a pause of the plan is not told after it. That includes an alert that is still on
+        /// its way: its attempt ends here, so an answer that comes later changes nothing.
+        /// </summary>
+        public void Forget()
         {
-            if (!await send()) _lost = true;
+            lock (_gate)
+            {
+                _lost = false;
+                _attempt++;
+            }
+        }
+
+        private async Task Send(int attempt)
+        {
+            if (await send()) return;
+            lock (_gate)
+            {
+                if (attempt == _attempt) _lost = true;
+            }
         }
     }
 
