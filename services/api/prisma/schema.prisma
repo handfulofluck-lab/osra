@@ -543,11 +543,8 @@ model DeviceApp {
   @@index([deviceId])
 }
 
-/// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
-/// phone": pending → delivered (claimed by the device's drain) → acked | failed (device ack), or
-/// expired (never claimed before `expiresAt`). Redis pub/sub remains the wake-up signal only.
-/// #2248: this phone was opened with the parent PIN. The row goes when a parent's later Lock, Unlock, Pause or Resume is
-/// confirmed, when protection ends, and with the device.
+/// #2248: the newest time this phone was opened with the parent PIN. The row goes when protection ends and with the
+/// device. Once the opening is over it stays, closed, so that a late report of an older one can't take its place.
 model PinOpening {
   deviceId String @id
   /// The phone's own id of this opening; its `pin-relock` carries the same one.
@@ -561,11 +558,17 @@ model PinOpening {
   wokenAt DateTime? @db.Timestamptz(3)
   /// When the phone locked again by itself, as it reported.
   lockedAgainAt DateTime? @db.Timestamptz(3)
+  /// When it stopped counting: a parent's later Lock, Unlock, Pause or Resume was confirmed, or nothing was left to
+  /// lock again. The Parent app shows nothing for it.
+  closedAt DateTime? @db.Timestamptz(3)
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([openUntil])
 }
 
+/// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
+/// phone": pending → delivered (claimed by the device's drain) → acked | failed (device ack), or
+/// expired (never claimed before `expiresAt`). Redis pub/sub remains the wake-up signal only.
 model DeviceCommand {
   id          String    @id @default(uuid())
   deviceId    String

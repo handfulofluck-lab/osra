@@ -14,7 +14,7 @@ export async function runPinReturnWake(now: Date = new Date()): Promise<string[]
     UPDATE "PinOpening" SET "wokenAt" = ${now}
     WHERE "wokenAt" IS NULL AND "deviceId" IN (
       SELECT "deviceId" FROM "PinOpening"
-      WHERE "openUntil" <= ${now} AND "wokenAt" IS NULL AND "lockedAgainAt" IS NULL
+      WHERE "openUntil" <= ${now} AND "wokenAt" IS NULL AND "lockedAgainAt" IS NULL AND "closedAt" IS NULL
       ORDER BY "openUntil" LIMIT ${BATCH} FOR UPDATE SKIP LOCKED
     )
     RETURNING "deviceId"`;

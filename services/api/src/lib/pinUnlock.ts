@@ -64,6 +64,25 @@ export async function recordPinUnlock(
     // The same locks in the same order as `enqueueDeviceCommand`, so a Lock sent now is either before or after this.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(device.id)}))`;
     await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${device.childId} FOR UPDATE`;
+    // What the PIN ended, read before the alert is written: the alert says until when only if something locks again.
+    const ended: string[] = [];
+    for (const [ending, type] of Object.entries(ENDS)) {
+      const latest = await tx.deviceCommand.findFirst({
+        // `expiresAt` only ends the waiting: a Lock the phone confirmed goes on after it. One that ran out unconfirmed
+        // never reached the phone, and must not hide the confirmed one before it.
+        where: {
+          deviceId: device.id,
+          type: { in: [type, ending] },
+          createdAt: { lt: opened },
+          OR: [{ status: "acked" }, { expiresAt: { gt: opened } }],
+        },
+        orderBy: { createdAt: "desc" },
+        select: { type: true },
+      });
+      if (latest?.type === type) ended.push(type);
+    }
+    // Without a time, a bedtime alone or nothing leaves nothing for a parent to lock again.
+    const counts = openUntil !== null || ended.length > 0;
     const alert = await storeAlertOnce(
       {
         childId: device.childId,
@@ -75,7 +94,11 @@ export async function recordPinUnlock(
         body: `${name} was unlocked with the parent PIN. If no parent did this, change the PIN.`,
         bodyKey: "alertBodyUnlockedByParentPin",
         params: { model: name },
-        metadata: { type: UNLOCKED_BY_PARENT_PIN, unlockedAt: shownAt.toISOString(), openUntil: openUntil?.toISOString() ?? null },
+        metadata: {
+          type: UNLOCKED_BY_PARENT_PIN,
+          unlockedAt: shownAt.toISOString(),
+          ...(counts ? { openUntil: openUntil?.toISOString() ?? null } : {}),
+        },
         dedupeKey: `pin_unlock:${report.id}`,
       },
       tx,
@@ -95,20 +118,7 @@ export async function recordPinUnlock(
     }
     if (alert.deduplicated) return alert;
 
-    const ended: string[] = [];
     for (const [ending, type] of Object.entries(ENDS)) {
-      const latest = await tx.deviceCommand.findFirst({
-        // `expiresAt` only ends the waiting: a Lock the phone confirmed goes on after it. One that ran out unconfirmed
-        // never reached the phone, and must not hide the confirmed one before it.
-        where: {
-          deviceId: device.id,
-          type: { in: [type, ending] },
-          createdAt: { lt: opened },
-          OR: [{ status: "acked" }, { expiresAt: { gt: opened } }],
-        },
-        orderBy: { createdAt: "desc" },
-        select: { type: true },
-      });
       await tx.deviceCommand.updateMany({
         where: { deviceId: device.id, type, status: { in: ["pending", "delivered"] }, createdAt: { lt: opened } },
         data: { status: "expired" },
@@ -120,20 +130,17 @@ export async function recordPinUnlock(
           data: { status: "expired", result: { reason: SUPERSEDED } },
         });
       }
-      if (latest?.type !== type) continue;
-      ended.push(type);
+      if (!ended.includes(type)) continue;
       // The Parent app reads the state from the newest command of the pair. Already done, so never offered to the phone.
       endings.push(await writeDone(tx, device.id, ending, opened, now, "parent_pin"));
     }
+    // The report of an older opening can arrive after that of a newer one, which stays the current one.
+    const current = await tx.pinOpening.findUnique({ where: { deviceId: device.id }, select: { openedAt: true } });
+    if (current && current.openedAt > opened) return alert;
     // A phone that reports after its time was up is awake already: it needs no push.
-    // Without a time, a bedtime alone or nothing leaves nothing for a parent to lock again.
-    if (!openUntil && ended.length === 0) {
-      await tx.pinOpening.deleteMany({ where: { deviceId: device.id } });
-      return alert;
-    }
     const opening = {
       reportId: report.id, openedAt: opened, openUntil, ended,
-      wokenAt: openUntil && openUntil <= now ? now : null, lockedAgainAt: null,
+      wokenAt: openUntil && openUntil <= now ? now : null, lockedAgainAt: null, closedAt: counts ? null : now,
     };
     await tx.pinOpening.upsert({ where: { deviceId: device.id }, create: { deviceId: device.id, ...opening }, update: opening });
     return alert;
@@ -183,7 +190,7 @@ function announce(device: PinUnlockDevice, commands: WrittenCommand[]): void {
  * come back, for instance because the Lock's own 24 hours were over.
  *
  * It counts only for the opening the server knows as the current one: a parent's later Lock or Unlock that the phone
- * confirmed has removed it, and a late report must not undo that.
+ * confirmed has closed it, and a late report must not undo that.
  *
  * `waitedMs` as in `recordPinUnlock`; the time is never before the opening.
  */
@@ -200,13 +207,13 @@ export async function recordPinRelock(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(device.id)}))`;
     await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${device.childId} FOR UPDATE`;
     const opening = await tx.pinOpening.findUnique({ where: { deviceId: device.id } });
-    if (!opening || opening.reportId !== report.id || opening.lockedAgainAt) return null;
+    if (!opening || opening.reportId !== report.id || opening.lockedAgainAt || opening.closedAt) return null;
     const lockedAgainAt = new Date(Math.max(reportedAt, opening.openedAt.getTime() + 1));
     if (report.locked && opening.ended.some((type) => type !== "pause_internet")) {
       await tx.pinOpening.update({ where: { deviceId: device.id }, data: { lockedAgainAt } });
     } else {
       // A bedtime or a paused internet has a line of its own in the Parent app; "locked again" would outlive it.
-      await tx.pinOpening.delete({ where: { deviceId: device.id } });
+      await tx.pinOpening.update({ where: { deviceId: device.id }, data: { closedAt: now } });
     }
     if (!report.locked) return [];
 

@@ -64,7 +64,8 @@ async function open(d: Phone, opened: number, arrives = opened, openMinutes: num
 }
 const relock = (d: Phone, id: string, minute: number, arrives = minute, locked = true) =>
   recordPinRelock(d, { id, locked, waitedMs: (arrives - minute) * 60_000 }, at(arrives));
-const opening = (d: Phone) => prisma.pinOpening.findUnique({ where: { deviceId: d.id } });
+/** The opening the Parent app shows; a closed one is none. */
+const opening = (d: Phone) => prisma.pinOpening.findFirst({ where: { deviceId: d.id, closedAt: null } });
 /** The state the Parent app reads: the newest confirmed command of the pair. */
 const state = async (d: Phone, pair: string[]) =>
   prisma.deviceCommand.findFirst({ where: { deviceId: d.id, type: { in: pair }, status: "acked" }, orderBy: { createdAt: "desc" } });
@@ -107,6 +108,9 @@ describeDatabase("a phone opened with the parent PIN for a chosen time, on real 
     const bedtime = await phone([]);
     await open(bedtime, 0, 0, 0);
     expect(await opening(bedtime)).toBeNull();
+    // Mutant: say `openUntil: null` here too -> the alert reads "Open until a parent locks it again" after a bedtime.
+    expect((await prisma.alert.findFirstOrThrow({ where: { deviceId: bedtime.id } })).metadata).not.toHaveProperty("openUntil");
+    expect((await prisma.alert.findFirstOrThrow({ where: { deviceId: d.id } })).metadata).toMatchObject({ openUntil: null });
     await open(bedtime, 1);
     expect(await opening(bedtime)).toMatchObject({ openUntil: at(16), ended: [] });
   });
@@ -127,6 +131,31 @@ describeDatabase("a phone opened with the parent PIN for a chosen time, on real 
     expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(2);
     await vi.waitFor(() => expect(vi.mocked(notifyParentsOfAlert).mock.calls.filter(([, a]) => a.deviceId === d.id)).toHaveLength(2));
     expect(await opening(d)).toMatchObject({ openUntil: at(31), lockedAgainAt: null, ended: ["lock"] });
+  });
+
+  /** Ahmed on #2268. Mutant: write the row without looking -> the older one takes over, and the newer return is dropped. */
+  it("the late report of an older opening never replaces a newer one", async () => {
+    const d = await phone(["lock"], 60);
+    const newer = await open(d, -10, 0, 60);
+    await open(d, -40, 1, 15);
+    expect(await opening(d)).toMatchObject({ reportId: newer, openedAt: at(-10), openUntil: at(50) });
+    expect(await prisma.alert.count({ where: { deviceId: d.id } })).toBe(2);
+    expect(await state(d, LOCK)).toMatchObject({ type: "unlock", createdAt: at(-10) });
+    await relock(d, newer, 50);
+    expect((await opening(d))!.lockedAgainAt).toEqual(at(50));
+    expect(await state(d, LOCK)).toMatchObject({ type: "lock", createdAt: at(50) });
+  });
+
+  /** Mutant: delete the row of an opening that is over -> the older one stands as "Not confirmed yet" for ever. */
+  it("nor does it come back after the newer one is over", async () => {
+    const d = await phone([], 60);
+    const newer = await open(d, -20, -20);
+    await relock(d, newer, -5);
+    expect(await opening(d)).toBeNull();
+    await open(d, -50, 0);
+    expect(await opening(d)).toBeNull();
+    await prisma.pinOpening.updateMany({ where: { deviceId: d.id }, data: { openUntil: at(-5), wokenAt: null } });
+    expect(await runPinReturnWake(at(0))).not.toContain(d.id);
   });
 
   it("everything the PIN ended is on again, once, and open Parent apps hear it", async () => {

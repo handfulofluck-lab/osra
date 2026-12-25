@@ -319,6 +319,21 @@ describeDatabase("a parent PIN on a locked phone, on real Postgres (#2024)", () 
     expect(await poll(d.id)).toEqual(["resume_internet"]);
   });
 
+  /** Mutant: leave the time to the database -> two taps in one millisecond have no order, and either can come out newest. */
+  it.each([["lock", "unlock"], ["pause", "resume"], ["pause_internet", "resume_internet"]])(
+    "%s and %s sent in the same millisecond, or by a server whose clock is behind, keep the order they were sent in",
+    async (held, ending) => {
+      const d = await device(60);
+      const at = Date.now();
+      for (const [type, now] of [[held, at], [ending, at], [held, at - 5000], [ending, at - 5000]] as const) {
+        await enqueueDeviceCommand(d.id, type, {}, { now: () => now });
+        expect((await listDeviceCommands(d.id))[0].type).toBe(type);
+      }
+      const rows = await listDeviceCommands(d.id);
+      expect(rows.map((c) => c.createdAt.getTime() - at)).toEqual([3, 2, 1, 0]);
+      expect(await poll(d.id)).toEqual([ending]);
+    });
+
   /** Mutant: write the Unlock as done -> the Parent app says "open" while the phone is offline and locked. */
   it("an Unlock for a phone without internet reads as waiting", async () => {
     const d = await device(60);
