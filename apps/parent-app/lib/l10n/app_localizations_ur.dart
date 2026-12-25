@@ -1508,14 +1508,14 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get schoolHoursIphoneOn =>
-      'اسکول کے اوقات میں iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔ فون اور SOS والی OSRA Kids کھلی رہتی ہیں۔';
+      'اسکول کے اوقات میں iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔ فون اور SOS کے ساتھ OSRA Kids کھلے رہتے ہیں۔';
 
   @override
   String get schoolHoursIphoneOff => 'اسکول کے اوقات iPhone کو بلاک نہیں کرتے۔';
 
   @override
   String get routineIphoneOn =>
-      'اس روٹین کے دوران iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔ فون اور SOS والی OSRA Kids کھلی رہتی ہیں۔';
+      'اس روٹین کے دوران iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔ فون اور SOS کے ساتھ OSRA Kids کھلے رہتے ہیں۔';
 
   @override
   String get routineIphoneOff => 'یہ روٹین iPhone کو بلاک نہیں کرتی۔';
