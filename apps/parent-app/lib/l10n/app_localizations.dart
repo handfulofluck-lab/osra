@@ -2616,11 +2616,29 @@ abstract class AppLocalizations {
   /// **'These apps stay open during bedtime, school time, pause and routines.'**
   String get alwaysAllowedDesc;
 
-  /// No description provided for @alwaysAllowedNotOnIphone.
+  /// No description provided for @alwaysOpenHow.
   ///
   /// In en, this message translates to:
-  /// **'Always-allowed apps can\'t be set for an iPhone yet.'**
-  String get alwaysAllowedNotOnIphone;
+  /// **'Set always-open apps in OSRA Kids on your child\'s iPhone.'**
+  String get alwaysOpenHow;
+
+  /// #1627, beside a locked or blocked iPhone
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 app you chose stays open} other{{count} apps you chose stay open}}'**
+  String alwaysOpenNow(int count);
+
+  /// #1627
+  ///
+  /// In en, this message translates to:
+  /// **'{device}: {count} of up to 20 apps always open. Last changed: {date}'**
+  String alwaysOpenCount(String device, int count, String date);
+
+  /// No description provided for @alwaysOpenStayToo.
+  ///
+  /// In en, this message translates to:
+  /// **'The always-open apps stay open too.'**
+  String get alwaysOpenStayToo;
 
   /// No description provided for @alwaysAllowedAndroidOnly.
   ///

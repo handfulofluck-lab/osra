@@ -57,3 +57,19 @@ DeviceControlLine deviceControlLine(Iterable<DeviceCommand> history) {
       return DeviceControlLine.none;
   }
 }
+
+/// Whether the newest lock or unlock that [history] shows as confirmed by the phone was a lock.
+bool deviceAckedLocked(List<DeviceCommand> history) {
+  DeviceCommand? newestAcked;
+  for (final c in history) {
+    if (c.type != 'lock' && c.type != 'unlock') continue;
+    if (c.status != 'acked') continue;
+    final after = newestAcked?.createdAt;
+    if (newestAcked == null ||
+        after == null ||
+        (c.createdAt?.isAfter(after) ?? false)) {
+      newestAcked = c;
+    }
+  }
+  return newestAcked?.type == 'lock';
+}

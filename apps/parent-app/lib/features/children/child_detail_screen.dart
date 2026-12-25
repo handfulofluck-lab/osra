@@ -36,6 +36,7 @@ import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
 import '../alerts/suggestive_site_action.dart';
 import '../rules/active_window.dart';
+import '../rules/iphone_window.dart' show AlwaysOpenNow;
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
 import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
@@ -440,6 +441,10 @@ class _OverviewTab extends ConsumerWidget {
                           alignment: AlignmentDirectional.centerStart,
                           child: _DeviceDeliverySummary(device: d),
                         ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.lg),
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: AlwaysOpenNow(device: d)),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(

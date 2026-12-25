@@ -1496,8 +1496,43 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ ایپس سونے کے وقت، اسکول کے اوقات، وقفے اور روٹینز کے دوران کھلی رہتی ہیں۔';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'iPhone کے لیے ہمیشہ اجازت یافتہ ایپس ابھی مقرر نہیں کی جا سکتیں۔';
+  String get alwaysOpenHow =>
+      'ہمیشہ کھلی ایپس اپنے بچے کے iPhone پر OSRA Kids میں سیٹ کریں۔';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'آپ کی منتخب کردہ $countString ایپس کھلی رہتی ہیں',
+      one: 'آپ کی منتخب کردہ 1 ایپ کھلی رہتی ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$device: زیادہ سے زیادہ 20 میں سے $countString ایپس ہمیشہ کھلی ہیں۔ آخری تبدیلی: $date',
+      one:
+          '$device: زیادہ سے زیادہ 20 میں سے 1 ایپ ہمیشہ کھلی ہے۔ آخری تبدیلی: $date',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alwaysOpenStayToo => 'ہمیشہ کھلی ایپس بھی کھلی رہتی ہیں۔';
 
   @override
   String get alwaysAllowedAndroidOnly =>

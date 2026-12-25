@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../children/awaiting_restart_notice.dart';
 import '../children/command_messages.dart';
+import '../children/device_control_state.dart' show deviceAckedLocked;
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
@@ -1935,21 +1936,6 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     }
   }
 
-  bool _isDeviceAckedLocked(List<DeviceCommand> history) {
-    DeviceCommand? newestAcked;
-    for (final c in history) {
-      if (c.type != 'lock' && c.type != 'unlock') continue;
-      if (c.status != 'acked') continue;
-      final after = newestAcked?.createdAt;
-      if (newestAcked == null ||
-          after == null ||
-          (c.createdAt?.isAfter(after) ?? false)) {
-        newestAcked = c;
-      }
-    }
-    return newestAcked?.type == 'lock';
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -2011,7 +1997,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const <DeviceCommand>[],
     ];
     // "Paused" under the child's name is a fact: every device has confirmed the lock.
-    final isLocked = lockHistories.isNotEmpty && lockHistories.every(_isDeviceAckedLocked);
+    final isLocked = lockHistories.isNotEmpty && lockHistories.every(deviceAckedLocked);
     // The button offers the way back as soon as a lock is on its way. A device that refused it doesn't count.
     final standing = lockHistories.map(standingLock).toList();
     final offersUnlock = _optimisticLocked ??
@@ -2092,6 +2078,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                                     : tokens.onSurfaceVariant,
                               ),
                             ),
+                            for (final d in devices)
+                              if (!d.awaitingRestart) AlwaysOpenNow(device: d, showName: devices.length > 1),
                           ],
                           if (seenLine != null) ...[
                             const SizedBox(height: AppSpace.xxs),

@@ -1512,8 +1512,44 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'Il n’est pas encore possible de définir des applications toujours autorisées sur un iPhone.';
+  String get alwaysOpenHow =>
+      'Définissez les apps toujours ouvertes dans OSRA Kids, sur l’iPhone de votre enfant.';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString apps que vous avez choisies restent ouvertes',
+      one: '$countString app que vous avez choisie reste ouverte',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$device : $countString apps toujours ouvertes sur 20 au maximum. Dernière modification : $date',
+      one:
+          '$device : $countString app toujours ouverte sur 20 au maximum. Dernière modification : $date',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alwaysOpenStayToo =>
+      'Les apps toujours ouvertes restent aussi accessibles.';
 
   @override
   String get alwaysAllowedAndroidOnly =>

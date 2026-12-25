@@ -23,6 +23,7 @@ import 'app_info_off_notice.dart';
 import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
 import 'rules_behind_banner.dart';
 // #1677 finding 1: one definition of "no limit", the editor's.
+import 'iphone_window.dart';
 import 'rules_editor_screen.dart' show kNoLimitMinutes;
 
 /// "1 h 20 min", "40 min", "2 h": the way people say a length of screen time.
@@ -521,11 +522,11 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
             child: Text(l10n.stView),
           );
           final platforms = {for (final d in overview?.devicesFor(_childId) ?? const <Device>[]) d.platform};
-          // #1627: no always-allowed app works on an iPhone, so there is nothing to count for one.
+          // #1627: an iPhone has no apps from this list; its own are picked on the phone.
           final iphoneOnly = platforms.contains('ios') && !platforms.contains('android');
-          final detail = Text(iphoneOnly
-              ? l10n.alwaysAllowedNotOnIphone
-              : rules.alwaysAllowedApps.isEmpty
+          final detail = iphoneOnly
+              ? AlwaysOpenOnIphone(childId: _childId)
+              : Text(rules.alwaysAllowedApps.isEmpty
                   ? l10n.stNeverCountedNone
                   : l10n.stNeverCountedCount(rules.alwaysAllowedApps.length));
           return ListTile(

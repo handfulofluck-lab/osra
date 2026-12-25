@@ -501,6 +501,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
                 padding: const EdgeInsetsDirectional.only(start: AppSpace.xxl + AppSpace.lg, bottom: AppSpace.xs),
                 child: IphoneWindowSwitch(
                   key: const ValueKey('setupRoutineSchoolIphoneSwitch'),
+                  childId: childId,
                   value: draft.schoolHoursOnIphone,
                   onChanged: _busy ? null : (on) => _update(_with(draft, schoolHoursOnIphone: on)),
                   onText: l10n.schoolHoursIphoneOn,

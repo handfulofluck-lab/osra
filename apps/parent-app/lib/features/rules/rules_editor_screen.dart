@@ -814,6 +814,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         if (st.schoolHoursEnabled && maybeIphone)
           IphoneWindowSwitch(
             key: const ValueKey('schoolHoursIphoneSwitch'),
+            childId: widget.childId,
             value: st.schoolHoursOnIphone,
             onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
             onText: l10n.schoolHoursIphoneOn,
@@ -982,11 +983,12 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         // pause and routines.
         Text(l10n.alwaysAllowed, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: AppSpace.xs),
-        Text(
-          iphoneOnly ? l10n.alwaysAllowedNotOnIphone : l10n.alwaysAllowedDesc,
-          key: const ValueKey('always-allowed-desc'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        if (!iphoneOnly)
+          Text(
+            l10n.alwaysAllowedDesc,
+            key: const ValueKey('always-allowed-desc'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (iphone && android) ...[
           const SizedBox(height: AppSpace.xs),
           Text(
@@ -994,7 +996,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             key: const ValueKey('always-allowed-android-only'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          const SizedBox(height: AppSpace.xs),
         ],
+        if (iphone) AlwaysOpenOnIphone(childId: widget.childId),
         // The saved list stays in the draft untouched, so it is back when an Android device joins.
         if (!iphoneOnly) ...[
           const SizedBox(height: AppSpace.sm),
@@ -1531,6 +1535,7 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
           if (iphone || none) ...[
             IphoneWindowSwitch(
               key: const ValueKey('routineIphoneSwitch'),
+              childId: widget.childId,
               value: blocksIphone,
               onChanged: (on) => setState(() => _blocksIphone = on),
               onText: l10n.routineIphoneOn,

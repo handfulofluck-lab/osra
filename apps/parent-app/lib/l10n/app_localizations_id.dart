@@ -1499,8 +1499,35 @@ class AppLocalizationsId extends AppLocalizations {
       'Aplikasi ini tetap dapat dibuka saat waktu tidur, jam sekolah, jeda, dan rutinitas.';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'Aplikasi yang selalu diizinkan belum dapat diatur untuk iPhone.';
+  String get alwaysOpenHow =>
+      'Atur aplikasi yang selalu terbuka di OSRA Kids pada iPhone anak Anda.';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString aplikasi pilihan Anda tetap terbuka',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device: $countString dari maksimal 20 aplikasi selalu terbuka. Terakhir diubah: $date';
+  }
+
+  @override
+  String get alwaysOpenStayToo =>
+      'Aplikasi yang selalu terbuka juga tetap terbuka.';
 
   @override
   String get alwaysAllowedAndroidOnly =>
