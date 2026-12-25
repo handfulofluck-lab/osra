@@ -1,0 +1,36 @@
+import { createHmac } from "node:crypto";
+import { getContactKeySalt } from "./socialAlertWindow.js";
+
+export interface ReplayKeyInput {
+  childId: string;
+  app: string;
+  contact: string;
+  contactUncertain?: boolean;
+  secondCopy?: boolean;
+  text: string;
+  /** The message's own time in epoch milliseconds, as the messaging app wrote it. */
+  messageAt?: number | null;
+  /** Its place among lines of the same time, sender and words in what the phone read, from 0. */
+  messageIndex?: number | null;
+}
+
+/**
+ * The mark of one message (#1981). A phone forgets which messages it has checked when it restarts, so it sends an
+ * unread one again. Same child, app, copy of the app, sender, words, time and place means the same message.
+ *
+ * The device is left out on purpose: the message stays the same after "Remove device" and a new pairing.
+ * Null when the phone sent no time, or when the chat isn't certain: then the message is stored and told as before,
+ * because a doubled alert is better than a lost one.
+ *
+ * A keyed digest, and only flagged messages get one, like `templateHash` (S1).
+ */
+export function replayKey(input: ReplayKeyInput, env: NodeJS.ProcessEnv = process.env): string | null {
+  const contact = input.contact.trim();
+  if (input.messageAt == null || input.messageIndex == null || input.contactUncertain || contact.length === 0) return null;
+  return createHmac("sha256", getContactKeySalt(env))
+    .update(JSON.stringify([
+      "osra:message-replay:v1", input.childId, input.app.trim().toLowerCase(), input.secondCopy === true,
+      contact, input.text, input.messageAt, input.messageIndex,
+    ]))
+    .digest("hex");
+}
