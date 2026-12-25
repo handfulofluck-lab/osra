@@ -369,8 +369,8 @@ class BlockEscapeInstrumentedTest {
     }
 
     /**
-     * The app is opened again right after its block screen started, at about 0.2, 0.6 and 0.95 seconds, four times each. The
-     * service looks once the spacing between two block screens is over: a second after that the app is gone, and the block
+     * The app is opened again right after its block screen started, at about 0.2, 0.6, 0.95 and 1.04 seconds, three times each. The
+     * service looks once the spacing between two block screens is over, and again when something came over the block screen: a second after that the app is gone, and the block
      * screen is in front and stays there. The app is a quiet one: it opens and then stands still, so only the look finds it.
      * It has a second from the look, or from the moment it is in front when that is later. Rounds in which the second
      * opening came after the look are done again and counted.
@@ -396,7 +396,7 @@ class BlockEscapeInstrumentedTest {
                 started = logSince(from).firstOrNull { "START u0" in it.second && block in it.second }?.first
             }
             assertTrue("the block screen starts", started != null)
-            val opening = started!! + listOf(200L, 600L, 950L)[times.size % 3] - 50L
+            val opening = started!! + listOf(200L, 600L, 950L, 1_040L)[times.size % 4] - 50L
             while (System.currentTimeMillis() < opening) SystemClock.sleep(10L)
             open()
             SystemClock.sleep(6_000L)
