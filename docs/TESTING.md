@@ -1810,6 +1810,11 @@ its count and has a later activity time: it rings once, a resent notification do
 more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
 first 50 stay on the bell until the next visit.
 
+**One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
+`TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
+
 **What became of a review (#1908).** Run
 `flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
 its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.

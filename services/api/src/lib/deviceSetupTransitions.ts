@@ -1,10 +1,11 @@
-import type { Prisma } from "@prisma/client";
+import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { getRedis } from "../redis.js";
 import { lockDeviceWithOwner, type DeviceOwner, type LockedDevice } from "./deviceOwnerLock.js";
 import { nextPushDelivery } from "./socialAlertWindow.js";
 import {
+  isCriticalPrefsBypassAlert,
   isUniqueViolation,
   newAlertDispatch,
   raiseAlertOnce,
@@ -332,6 +333,65 @@ function withoutGivenBack(reported: readonly string[], capabilities: unknown): s
   return reported.filter((grant) => !granted.has(grant));
 }
 
+/** A permission the notice named first, whose alert about the act has not come yet. */
+interface AwaitedAct {
+  /** When the notice was raised. */
+  at: string;
+  /** The notice's delivery, so the result of an earlier sending can't count for a later one. */
+  delivery: string;
+  /** A push of that delivery was accepted. Until then the parent counts as not told. */
+  rang?: true;
+}
+
+function awaitingAct(raw: unknown): Record<string, AwaitedAct> {
+  return metadataObject(metadataObject(raw).awaitingAct) as Record<string, AwaitedAct>;
+}
+
+/**
+ * #2299: the alerts of this pairing about a permission that was turned off, while the server has not seen it back.
+ * `rang` says that the parent was told: a push was accepted. Both marks come from `raisePermissionAct` alone.
+ * `restoredAt` closes an alert as well: its writer replaces the whole metadata from an earlier read and could bring a
+ * removed `openGrant` back.
+ */
+async function openPermissionActs(
+  db: AlertStore,
+  deviceId: string,
+  pairedAt: Date | null | undefined,
+): Promise<{ id: string; grant: string; rang: boolean }[]> {
+  const rows = await db.alert.findMany({
+    where: {
+      deviceId,
+      category: "tamper",
+      // The index on (deviceId, category, dedupeKey) holds only rows with a key. The phone's acts carry one; an act
+      // without a key silences nothing.
+      dedupeKey: { not: null },
+      heldDuringSetup: false,
+      ...(pairedAt ? { createdAt: { gte: pairedAt } } : {}),
+      metadata: { path: ["openGrant"], string_starts_with: "" },
+    },
+    select: { id: true, metadata: true },
+  });
+  return rows.flatMap(({ id, metadata }) => {
+    const { openGrant, openGrantRang, restoredAt } = metadataObject(metadata);
+    return typeof openGrant === "string" && !restoredAt ? [{ id, grant: openGrant, rang: openGrantRang === true }] : [];
+  });
+}
+
+/** Closes the acts whose permission the phone has again. Returns those still open. */
+async function closeGivenBackActs(
+  tx: Prisma.TransactionClient,
+  deviceId: string,
+  pairedAt: Date | null,
+  capabilities: unknown,
+): Promise<{ grant: string; rang: boolean }[]> {
+  const acts = await openPermissionActs(tx, deviceId, pairedAt);
+  const open = withoutGivenBack(acts.map(({ grant }) => grant), capabilities);
+  const back = acts.filter(({ grant }) => !open.includes(grant)).map(({ id }) => id);
+  // One key out in one statement, so a `restoredAt` written at the same moment stays.
+  if (back.length) await tx.$executeRaw`UPDATE "Alert" SET "metadata" = "metadata" - 'openGrant' WHERE "id" = ANY(${back})`;
+  return acts.filter(({ grant }) => open.includes(grant));
+}
+
 /** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
 export async function alertMissingPermissionsFromReport(
   device: SetupTransitionDevice,
@@ -343,11 +403,11 @@ export async function alertMissingPermissionsFromReport(
   const missing = withoutParentRemovedAdmin(reportedMissingAndroidGrants(capabilities), device.protectionRemovedAt);
   if (!device.setupCompletedAt || !device.child?.familyId) return;
   if (!missing.length) {
-    // Nothing is missing: only a notice that still lists a permission the phone has again needs the lock. This runs on
-    // every report, so a write that failed is made up by the next one.
+    // Nothing is missing: only a notice or an act that still lists a permission the phone has again needs the lock.
+    // This runs on every report, so a write that failed is made up by the next one.
     const notice = await findSetupNotice(prisma, device.id, device.pairedAt);
-    if (!notice) return;
-    const reported = reportedStillMissing(notice.metadata);
+    const acts = await openPermissionActs(prisma, device.id, device.pairedAt);
+    const reported = [...(notice ? reportedStillMissing(notice.metadata) : []), ...acts.map(({ grant }) => grant)];
     if (withoutGivenBack(reported, capabilities).length === reported.length) return;
   }
   // Only the family, the device and the child's name count here: `permissionMissingNotice` sets type, title and text.
@@ -442,6 +502,7 @@ export async function raisePhoneSetupNotice(
         if (source === "capability-report") {
           const notice = await findSetupNotice(tx, deviceId, state.pairedAt);
           if (notice) await recordGivenBack(tx, notice, state.capabilities);
+          await closeGivenBackActs(tx, deviceId, state.pairedAt, state.capabilities);
           return null;
         }
         const firstSeen = await noticeFirstSeen(deviceId, now);
@@ -458,19 +519,34 @@ export async function raisePhoneSetupNotice(
       const noticeMetadata = reportedMissing
         ? { ...input.metadata, missingGrants: missing.join(", ") }
         : input.metadata;
-      const localizedInput = permissionMissingNotice(input, noticeMetadata, missing);
+      const notice = permissionMissingNotice(input, noticeMetadata, missing);
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
       const existing = await findSetupNotice(tx, deviceId, state.pairedAt);
-      if (existing && new Date(existing.createdAt).getTime() >= new Date(state.setupCompletedAt).getTime()) {
-        // This episode's notice. It speaks again only for a permission the parent has not been told about, or one that
-        // was given back since; the same ones staying missing repeat nothing.
-        const open = await recordGivenBack(tx, existing, state.capabilities);
-        if (missing.every((grant) => open.includes(grant))) {
-          return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: true };
-        }
+      const thisEpisode = existing !== null &&
+        new Date(existing.createdAt).getTime() >= new Date(state.setupCompletedAt).getTime();
+      // It speaks again only for a permission the parent has not been told about, or one that was given back since; the
+      // same ones staying missing repeat nothing. #2299: the alert about the act itself counts as told once a push of it was accepted.
+      const open = thisEpisode ? await recordGivenBack(tx, existing, state.capabilities) : [];
+      const acts = await closeGivenBackActs(tx, deviceId, state.pairedAt, state.capabilities);
+      const unheard = missing.filter((grant) => !open.includes(grant) && !acts.some((act) => act.rang && act.grant === grant));
+      if (unheard.length === 0) {
+        return thisEpisode ? { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: true } : null;
       }
+      const stillAwaited = thisEpisode
+        ? Object.entries(awaitingAct(existing.metadata)).filter(([grant]) => open.includes(grant))
+        : [];
+      const push = nextPushDelivery(existing ? metadataObject(existing.metadata) : null, nowIso);
+      // An act that is stored already, but was not heard, has come: the notice waits for no other one.
+      const awaited = unheard
+        .filter((grant) => !acts.some((act) => act.grant === grant))
+        .map((grant): [string, AwaitedAct] => [grant, { at: nowIso, delivery: push.pushDeliveryId }]);
+      const localizedInput: RaiseAlertInput = {
+        ...notice,
+        metadata: { ...notice.metadata, awaitingAct: Object.fromEntries([...stillAwaited, ...awaited]) },
+        onPushed: (sent) => recordNoticeRang({ ...target, pairedAt: state.pairedAt }, sent),
+      };
       if (existing) {
         const reraised = await tx.alert.update({
           where: { id: existing.id },
@@ -482,7 +558,7 @@ export async function raisePhoneSetupNotice(
               ...localizedInput.metadata,
               bodyKey: localizedInput.bodyKey,
               bodyParams: localizedInput.params,
-              ...nextPushDelivery(metadataObject(existing.metadata), nowIso),
+              ...push,
             } as Prisma.InputJsonValue,
             acknowledged: false,
             heldDuringSetup: false,
@@ -498,7 +574,7 @@ export async function raisePhoneSetupNotice(
         ...localizedInput,
         dedupeKey: sharedKey,
         heldDuringSetup: false,
-        metadata: { ...localizedInput.metadata, ...nextPushDelivery(null, nowIso) },
+        metadata: { ...localizedInput.metadata, ...push },
       }, tx);
       return { ...stored, upgrade: true };
     });
@@ -512,6 +588,101 @@ export async function raisePhoneSetupNotice(
   if (clearWait) await clearNoticeWait(deviceId);
   if (outcome && typeof outcome !== "string") await outcome.dispatch();
   return outcome;
+}
+
+/**
+ * #2299: a push of this delivery of the notice was accepted, so it may silence the acts it still waits for. Written after
+ * the sending, under the lock and from the row as it is now. If this fails, the act rings.
+ */
+async function recordNoticeRang(target: SetupLockTarget, sent: Alert): Promise<void> {
+  const delivery = metadataObject(sent.metadata).pushDeliveryId;
+  await withSetupLock(target, async (tx) => {
+    const notice = await tx.alert.findUnique({ where: { id: sent.id } });
+    const awaited = Object.entries(awaitingAct(notice?.metadata));
+    if (!notice || !awaited.some(([, act]) => act.delivery === delivery)) return;
+    const now = awaited.map(([grant, act]) => [grant, act.delivery === delivery ? { ...act, rang: true } : act]);
+    await tx.alert.update({
+      where: { id: notice.id },
+      data: { metadata: { ...metadataObject(notice.metadata), awaitingAct: Object.fromEntries(now) } as Prisma.InputJsonValue },
+    });
+  }).catch(warnUnrecorded);
+}
+
+/** The same for an act. One statement, and only while the act is open: a permission given back meanwhile stays closed. */
+async function recordActRang(sent: Alert): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "Alert" SET "metadata" = "metadata" || '{"openGrantRang": true}'::jsonb
+    WHERE "id" = ${sent.id} AND "metadata" ->> 'openGrant' IS NOT NULL`.catch(warnUnrecorded);
+}
+
+function warnUnrecorded(err: unknown): void {
+  console.warn("[setup] the result of a push was not recorded", err instanceof Error ? err.name : "error");
+}
+
+/**
+ * #2299: how long after the notice about a missing permission the alert about the act still belongs to it. The phone
+ * sends the act at once and tries again after 1, 3, 6, 10, 15, 21 and 28 minutes. An act that comes later rings.
+ */
+export const ACT_AFTER_NOTICE_MS = 30 * 60_000;
+
+/**
+ * #2299: stores the alert about one permission that was turned off on the phone, under the Device row lock that also
+ * orders the notice about missing permissions. One act is one notification:
+ * - The act first: it rings, and `openGrant` keeps the notice quiet about this permission until the phone has it again.
+ * - The notice first: the act is stored and shown in the list without a push. A notice covers the first act of each
+ *   permission, so a second act rings. An alert that rings for families with notifications off always rings, because
+ *   the notice did not reach them.
+ * The first one silences the other only after a push of it was accepted. Nothing sent, or a server that stopped in
+ * between, counts as not told, and the other one rings.
+ * Before the setup is complete nothing changes. If the lock can't be had, the alert goes out as it always did: a second
+ * notification is better than none.
+ */
+export async function raisePermissionAct(
+  device: { id: string; pairedAt: Date | null | undefined },
+  grant: string,
+  input: RaiseAlertInput,
+  now: Date = new Date(),
+): Promise<{ alert: Alert; deduplicated: boolean }> {
+  let stored: StoredAlert | null = null;
+  if (input.childId) {
+    const target = { deviceId: device.id, childId: input.childId, familyId: input.familyId, pairedAt: device.pairedAt };
+    stored = await withSetupLock(target, async (tx, state): Promise<StoredAlert> => {
+      if (!state.setupCompletedAt) return storeAlertOnce(input, tx);
+      const notice = await findSetupNotice(tx, device.id, state.pairedAt);
+      const awaited = awaitingAct(notice?.metadata);
+      const awaitedAct = awaited[grant];
+      const isAwaited = notice !== null && awaitedAct !== undefined &&
+        now.getTime() - Date.parse(awaitedAct.at) < ACT_AFTER_NOTICE_MS &&
+        reportedStillMissing(notice.metadata).includes(grant);
+      const told = isAwaited && awaitedAct.rang === true &&
+        !isCriticalPrefsBypassAlert({ category: input.category, metadata: (input.metadata ?? {}) as Prisma.JsonObject });
+      const act = await storeAlertOnce(
+        {
+          ...input,
+          // Sequence 0 tells the Parent app that this row was never pushed. Without it, the next push for any other alert
+          // would show it as a notification.
+          metadata: { ...input.metadata, openGrant: grant, ...(told ? { pushDeliverySeq: 0 } : {}) },
+          skipPush: told,
+          onPushed: recordActRang,
+        },
+        tx,
+      );
+      if (isAwaited && !act.deduplicated) {
+        const { [grant]: _heard, ...rest } = awaited;
+        await tx.alert.update({
+          where: { id: notice.id },
+          data: { metadata: { ...metadataObject(notice.metadata), awaitingAct: rest } as unknown as Prisma.InputJsonValue },
+        });
+      }
+      return act;
+    }).catch((err: unknown) => {
+      console.warn("[setup] permission alert stored without the device lock", err instanceof Error ? err.name : "error");
+      return null;
+    });
+  }
+  if (!stored) return raiseAlertOnce(input);
+  await stored.dispatch();
+  return { alert: stored.alert, deduplicated: stored.deduplicated };
 }
 
 export interface SetupRun {

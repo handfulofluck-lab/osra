@@ -51,6 +51,8 @@ export interface RaiseAlertInput {
    * first-N budget is spent; its summary sweep pushes later.
    */
   skipPush?: boolean;
+  /** Runs after a stored alert's dispatch if the push service accepted the push for at least one parent phone. Must not throw. */
+  onPushed?: (alert: Alert) => Promise<void>;
   /** Optional acting parent id to exclude from push notifications (e.g. #1129 co-parent notice). */
   excludeParentId?: string;
 }
@@ -185,7 +187,8 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
  */
 const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as const;
 
-function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+/** An alert that rings even when the family switched notifications off. */
+export function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
   if (alert.category === "sos") return true;
   if (alert.category !== "tamper") return false;
@@ -397,10 +400,11 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
             ...(input.excludeParentId ? { excludeParentId: input.excludeParentId } : {}),
           }
         : undefined;
-    await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
+    const outcome = await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
     if (isSos) {
       await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
     }
+    if (outcome?.delivered > 0) await input.onPushed?.(alert);
   };
 }
 

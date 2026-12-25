@@ -87,6 +87,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0087](0087-setup-notice-follows-the-permissions.md) | After setup, the permission notice follows the permissions: a new one on the missing list raises the row again, `granted` clears it silently, an unknown state clears nothing (#2167) | accepted |
 | [0088](0088-summary-skips-seen-lines.md) | The ten-minute summary skips, for one parent, the flagged lines that parent had on the screen in the alert's details: the app reports lines whose whole text was in view, never visits; private to the parent, deleted after two days, separate from "Mark as reviewed"; urgent alerts and every doubt still notify; `GET /v1/alerts` leaves a skipped delivery out for that parent (#1139) | proposed |
 | [0091](0091-three-notifications-per-person.md) | Up to three different flagged messages of one person notify at once in ten minutes, the rest come in one summary that is only about them; the same words notify once, told apart by the name of the chat; a more serious message always notifies (#1430) | proposed |
+| [0092](0092-one-act-one-notification.md) | A permission turned off on the phone gives one notification: the alert about the act counts as told for the notice about missing permissions until the phone has it again; if the notice was first, the act is in the list without a push, once for each permission and within 30 minutes; only a push that was accepted counts, and every doubt rings (#2299) | proposed |
 
 ## Writing a new ADR
 

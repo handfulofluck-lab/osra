@@ -40,6 +40,17 @@ const TAMPER_GRANT: Readonly<Record<string, GrantKey>> = {
   location_disabled: "location",
 };
 
+/**
+ * #2299: the required permission an alert of this type says went off, as the phone's reports name it. Null when the
+ * two are not the same thing: `location_disabled` is the phone's Location switch, while the `location` permission can
+ * still be there.
+ */
+export function permissionTurnedOff(category: string, type: unknown): GrantKey | null {
+  if (category !== "tamper" || typeof type !== "string" || type === "location_disabled") return null;
+  if (type === "private_dns_bypass") return "private_dns";
+  return Object.hasOwn(TAMPER_GRANT, type) ? TAMPER_GRANT[type]! : null;
+}
+
 export interface SetupDevice {
   pairedAt: Date | null;
   setupCompletedAt: Date | null;
