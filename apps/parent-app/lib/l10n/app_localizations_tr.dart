@@ -3460,6 +3460,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids kaldırıldı';
 
   @override
+  String get alertTitleLockScreenMissing => 'Kilit ekranı gösterilmiyor';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'OSRA koruması kapatıldı';
 
@@ -4286,6 +4289,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return '$childName için kullanılan $model cihazından OSRA Kids kaldırıldı.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA şu anda $model cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
   }
 
   @override

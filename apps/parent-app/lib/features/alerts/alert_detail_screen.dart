@@ -175,6 +175,7 @@ String formatGeneralAlertBody(
     'alertBodyPermissionMissing',
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
+    'alertBodyLockScreenMissing',
     'alertBodyChildDeleted',
     'alertBodyProtectionEnded',
     'alertBodyTimeZoneEnded',
@@ -262,6 +263,9 @@ String formatGeneralAlertBody(
     case 'alertBodyAppUninstalled':
       final formatted = formatAppUninstalledBody(alert, l10n: l10n);
       if (formatted != null) return formatted;
+    case 'alertBodyLockScreenMissing':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyLockScreenMissing(isolateDeviceLabel(model));
     case 'alertBodyProtectionRemovedForUninstall':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':

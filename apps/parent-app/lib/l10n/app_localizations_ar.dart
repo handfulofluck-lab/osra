@@ -3638,6 +3638,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'أُزيل تطبيق أسرة';
 
   @override
+  String get alertTitleLockScreenMissing => 'شاشة القفل لا تظهر';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'أُوقفت حماية تطبيق أسرة';
 
@@ -4510,6 +4513,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'أُزيل تطبيق أسرة من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'يتعذّر على تطبيق أسرة الآن إظهار شاشة القفل على $model، وهو يواصل المحاولة. وقد يكون السبب أيضًا خطأ تقنيًا. يُرجى التحقّق من الكمبيوتر بنفسك.';
   }
 
   @override

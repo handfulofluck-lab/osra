@@ -3500,6 +3500,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'OSRA Kids a été désinstallé';
 
   @override
+  String get alertTitleLockScreenMissing =>
+      'L’écran de verrouillage ne s’affiche pas';
+
+  @override
   String get alertTitleProtectionRemovedForUninstall =>
       'Protection OSRA désactivée';
 
@@ -4334,6 +4338,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String alertBodyAppUninstalled(String childName, String model) {
     return 'OSRA Kids a été désinstallé de l’appareil $model de $childName.';
+  }
+
+  @override
+  String alertBodyLockScreenMissing(String model) {
+    return 'OSRA ne peut pas afficher l’écran de verrouillage sur $model pour le moment et continue d’essayer. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
   }
 
   @override
