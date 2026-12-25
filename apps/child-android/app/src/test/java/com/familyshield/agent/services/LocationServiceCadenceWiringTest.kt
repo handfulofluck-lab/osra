@@ -119,7 +119,7 @@ class LocationServiceCadenceWiringTest {
         val rule = body("private suspend fun shouldFlushNow()")
         assertTrue(rule.contains("IdleCadence.shouldFlushPings("))
         assertTrue("a pause must still reach flushPings, which discards", rule.contains("paused = consentState.isPaused()"))
-        assertTrue("moving is the 30 s interval", rule.contains("moving = intervalMs == MOVING_INTERVAL_MS"))
+        assertTrue("moving is the 30 s interval", rule.contains("moving = updates.intervalMs == MOVING_INTERVAL_MS"))
         assertTrue("a failed batch in Room is retried", rule.contains("hasStoredBatch = stored"))
     }
 
@@ -152,20 +152,24 @@ class LocationServiceCadenceWiringTest {
             val at = text.indexOf(note)
             assertTrue("`$note` before `$ask`", at >= 0 && at < text.indexOf(ask))
         }
-        val note = "val askedIn = positions.periodForRequest()"
+        // With the return: no period, no request (Codex, #2166 review).
+        val note = "val askedIn = positions.periodForRequest() ?: return\n"
         before(body("private suspend fun locateNowOnce("), note, "fused.getCurrentLocation(")
         before(body("private fun askForFreshFixIfStale()"), note, "freshBalancedFix()")
-        before(body("private fun startUpdates("), "Updates(positions.periodForRequest())", "fused.requestLocationUpdates(request, next,")
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationFallbackWorker.kt").readText()
         before(worker, "val askedIn = deps.positionUploads().periodForRequest()", "{ currentLocation() }")
     }
 
-    /** Mutant: keep the old subscription, and after a pause or a new pairing every position it brings is refused. */
+    /** The rules are in [PositionUpdatesTest]. Mutants: drop the check from the loop; end the updates without `stop`; ask past the object. */
     @Test
-    fun `a new period asks for the updates anew`() {
-        assertTrue(onStart.contains("runCatching { renewUpdatesIfPeriodChanged() }"))
-        assertTrue(source.contains("for (location in result.locations) onLocation(askedIn, location)\n            renewUpdatesIfPeriodChanged()"))
-        assertTrue(body("private fun renewUpdatesIfPeriodChanged()").contains("if (updates?.askedIn != now) startUpdates(intervalMs)"))
+    fun `the updates run only through PositionUpdates`() {
+        assertTrue(source.contains("period = { positions.periodForRequest() }"))
+        assertTrue(onStart.contains("runCatching { updates.check() }"))
+        assertTrue(source.contains("for (location in result.locations) onLocation(askedIn, location)\n            updates.check()"))
+        val destroy = body("override fun onDestroy()")
+        assertTrue(destroy.indexOf("updates.stop()") in 0 until destroy.indexOf("serviceScope.cancel()"))
+        assertEquals(2, source.split("fused.requestLocationUpdates(").size)
+        assertEquals("only PositionUpdates calls it", 2, Regex("requestUpdates\\b").findAll(source).count())
     }
 
     /** #1867 mutant: drop the call from the loop and nothing on the phone ever asks for a newer fix. */
@@ -178,11 +182,11 @@ class LocationServiceCadenceWiringTest {
         assertTrue(body("private suspend fun freshBalancedFix()").contains(".setMaxUpdateAgeMillis(LocationFreshnessPolicy.MAX_UPDATE_AGE_MS)"))
     }
 
-    /** #1867 mutant: put back `startUpdates(STATIONARY_INTERVAL_MS)` and every command slows a walking phone to 5 minutes. */
+    /** #1867 mutant: put `updates.start(STATIONARY_INTERVAL_MS)` there and every command slows a walking phone to 5 minutes. */
     @Test
     fun `a start command keeps the interval of a phone on the move`() {
-        assertTrue(onStart.contains("startUpdates(intervalMs)"))
-        assertFalse(onStart.contains("startUpdates(STATIONARY_INTERVAL_MS)"))
+        assertTrue(onStart.contains("updates.start()\n"))
+        assertFalse(onStart.contains("updates.start(STATIONARY_INTERVAL_MS)"))
     }
 
     /** #1867: a cached fix the server already has is not queued again, so an empty flush must not read as a failed one. */
@@ -191,7 +195,7 @@ class LocationServiceCadenceWiringTest {
         val locate = body("private suspend fun locateNowOnce(")
         assertTrue(locate.contains("val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)"))
         // Mutant: skip this, and a command of the earlier pairing gets its ok from a position of the new one.
-        assertTrue(locate.contains("val samePeriod = askedIn != null && askedIn == positions.periodForRequest()"))
+        assertTrue(locate.contains("val samePeriod = askedIn == positions.periodForRequest()"))
     }
 
     /** #1867: the log says when and how exact, never where. */

@@ -133,7 +133,6 @@ class LocationService : Service() {
         }
     }
 
-    @Volatile private var intervalMs = STATIONARY_INTERVAL_MS
     @Volatile private var flushLoopStarted = false
     @Volatile private var commandLoopStarted = false
     @Volatile private var explicitStopRequested = false
@@ -146,18 +145,19 @@ class LocationService : Service() {
     @Volatile private var failedFreshAsks = 0
     @Volatile private var freshAskRunning = false
 
-    /**
-     * The running subscription and the period it was asked for in. It has no single moment of asking, so a new period
-     * asks anew ([renewUpdatesIfPeriodChanged]) and what the old one still delivers is refused.
-     */
-    private inner class Updates(val askedIn: CollectionPeriod?) : LocationCallback() {
+    /** A position of a subscription that was asked for in [askedIn]. */
+    private inner class UpdatesCallback(private val askedIn: CollectionPeriod) : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             for (location in result.locations) onLocation(askedIn, location)
-            renewUpdatesIfPeriodChanged()
+            updates.check()
         }
     }
 
-    @Volatile private var updates: Updates? = null
+    private val updates = PositionUpdates(
+        period = { positions.periodForRequest() },
+        request = ::requestUpdates,
+        intervalMs = STATIONARY_INTERVAL_MS,
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -237,7 +237,7 @@ class LocationService : Service() {
         WorkScheduler.syncNowAtStartup(this)
         // #1867: keep the current interval. Every command and every revival comes through here, and going back
         // to 5 minutes each time slowed down a phone that is on the move.
-        startUpdates(intervalMs)
+        updates.start()
         if (!flushLoopStarted) {
             flushLoopStarted = true
             serviceStartedElapsedMs = SystemClock.elapsedRealtime()
@@ -246,7 +246,7 @@ class LocationService : Service() {
                 while (isActive) {
                     delay(FLUSH_INTERVAL_MS)
                     val interactive = isInteractive()
-                    runCatching { renewUpdatesIfPeriodChanged() }
+                    runCatching { updates.check() }
                     // #1867: in its own coroutine, because a fix may take 30 s and the checks below must not wait.
                     runCatching { askForFreshFixIfStale() }
                     // #353: a stationary batch waits until its oldest ping or the last upload is 10 minutes old.
@@ -334,7 +334,7 @@ class LocationService : Service() {
                 explicitlyStopping = wasExplicitStop,
             )
         }.onFailure { Log.w(TAG, "could not schedule revival on location service destroy", it) }
-        stopUpdates()
+        updates.stop()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -357,7 +357,8 @@ class LocationService : Service() {
             dispatcher.ackLocateNow(commandId, null, uploaded = false, locationServicesEnabled = false)
             return
         }
-        val askedIn = positions.periodForRequest()
+        // While paused nothing is asked for. No ack, so the command is offered again.
+        val askedIn = positions.periodForRequest() ?: return
         val fresh: Location? = try {
             kotlinx.coroutines.withTimeoutOrNull(com.familyshield.agent.commands.LocatePolicy.FRESH_FIX_TIMEOUT_MS) {
                 kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -406,7 +407,7 @@ class LocationService : Service() {
         // #1867: a fix the server already has (a cached one we sent before) is not sent twice, and counts.
         val flushed = runCatching { flushPings() }.getOrDefault(false)
         // A command from before a pause or another pairing gets no ok: its position was refused.
-        val samePeriod = askedIn != null && askedIn == positions.periodForRequest()
+        val samePeriod = askedIn == positions.periodForRequest()
         val uploaded = samePeriod && (flushed || (fresh ?: cached)?.let(::isOnServer) == true)
         if (fix != null && !uploaded) {
             Log.w(TAG, "locate_now: fix obtained but not uploaded; no ack, the command is re-offered at 120 s")
@@ -457,7 +458,7 @@ class LocationService : Service() {
         )
         if (!queued) return false
         val desired = if (moving) MOVING_INTERVAL_MS else STATIONARY_INTERVAL_MS
-        if (desired != intervalMs) startUpdates(desired)
+        if (desired != updates.intervalMs) updates.start(desired)
         return true
     }
 
@@ -505,38 +506,20 @@ class LocationService : Service() {
             }
         }
 
-    /** Not while paused: there is no period to ask in until consent is back. */
-    private fun renewUpdatesIfPeriodChanged() {
-        val now = positions.periodForRequest() ?: return
-        if (updates?.askedIn != now) startUpdates(intervalMs)
-    }
-
-    @Synchronized
-    private fun stopUpdates() {
-        updates?.let { fused.removeLocationUpdates(it) }
-        updates = null
-    }
-
-    /** (Re)starts location updates with the given [interval]; no-op without location permission. */
-    @Synchronized
-    private fun startUpdates(interval: Long) {
-        intervalMs = interval
+    /** For [PositionUpdates]: null without location permission. */
+    private fun requestUpdates(askedIn: CollectionPeriod, interval: Long): (() -> Unit)? {
+        if (!hasLocationPermission()) return null
         val request = LocationRequest.create()
             .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
             .setInterval(interval)
             .setFastestInterval(FASTEST_INTERVAL_MS)
-        stopUpdates()
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) return
-        try {
-            val next = Updates(positions.periodForRequest())
-            updates = next
-            fused.requestLocationUpdates(request, next, Looper.getMainLooper())
+        val callback = UpdatesCallback(askedIn)
+        return try {
+            fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            val end: () -> Unit = { fused.removeLocationUpdates(callback) }
+            end
         } catch (e: SecurityException) {
-            // Permission revoked between check and request; the next boot/command retries.
+            null // Permission revoked between check and request; the next check retries.
         }
     }
 
@@ -564,7 +547,7 @@ class LocationService : Service() {
     private suspend fun shouldFlushNow(): Boolean {
         val stored = runCatching { positions.hasStored() }.getOrDefault(false)
         return IdleCadence.shouldFlushPings(
-            moving = intervalMs == MOVING_INTERVAL_MS,
+            moving = updates.intervalMs == MOVING_INTERVAL_MS,
             paused = consentState.isPaused(),
             bufferedSinceMs = positions.bufferedSinceMs(),
             hasStoredBatch = stored,
