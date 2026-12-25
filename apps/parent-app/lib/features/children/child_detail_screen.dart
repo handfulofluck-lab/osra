@@ -779,15 +779,15 @@ class _DeviceActionsSection extends ConsumerWidget {
       label: l10n.deliveryStatus,
     );
 
+    final ringButton = _deviceTonalButton(
+      key: ValueKey('deviceAction-ring-${device.id}'),
+      onPressed: () => onSend('ring'),
+      icon: Icons.notifications_active,
+      label: l10n.ring,
+    );
     final pairChildren = <Widget>[
-      if (offers('ring'))
-        _deviceTonalButton(
-          key: ValueKey('deviceAction-ring-${device.id}'),
-          onPressed: () => onSend('ring'),
-          icon: Icons.notifications_active,
-          label: l10n.ring,
-        ),
-      if (offers('stop_ring'))
+      if (offers('stop_ring')) ...[
+        ringButton,
         _deviceTonalButton(
           key: ValueKey('deviceAction-stopRing-${device.id}'),
           onPressed: () async {
@@ -798,6 +798,7 @@ class _DeviceActionsSection extends ConsumerWidget {
           icon: Icons.notifications_off_outlined,
           label: l10n.commandStopRing,
         ),
+      ],
       if (offers('lock'))
         _deviceTonalButton(
           key: ValueKey('deviceAction-lock-${device.id}'),
@@ -812,6 +813,8 @@ class _DeviceActionsSection extends ConsumerWidget {
           icon: Icons.lock_open,
           label: l10n.unlock,
         ),
+      // Without Stop ringing beside it, Ring comes here, so Lock and Unlock stay side by side.
+      if (offers('ring') && !offers('stop_ring')) ringButton,
       // #1305 item 2: this handset's own internet, and the only internet control on this card.
       if (offers(internetState.activeCommand)) internetWidget,
       historyButton,
