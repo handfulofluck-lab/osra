@@ -44,6 +44,10 @@ basis is the parent's consent.
   default" would have changed connected children.
 - **Let the phone alone decide whether the notice was passed.** The server could then not refuse a phone without it, and
   the parent could not be told.
+- **Read notification access from the phone's capability report.** Google Play phones send "not applicable" there on
+  purpose, and the report arrives apart from the permission check. Access taken away and given back between two reports
+  would go unseen, and a preview from before the stop would count as current. The notice and the access are therefore kept
+  together on the device record, with one counter that changes in the same write.
 - **Treat a missing "Social monitoring" value as off.** The Parent app shows a missing value as on, and the phone acts on
   it as on. Previews would have been off next to a switch that reads on.
 
