@@ -1,13 +1,13 @@
 # Production AI releases
 
-One `release-<id>.json` per approved model set (ADR-0077 D2). None is committed yet, so a production engine
-stays at `503` on `/health/ready`.
+One `release-<id>.json` per model set (ADR-0077 D2). `release-2026-12-23.json` is a **candidate**: no approval file
+names it yet, so the engine does not serve it.
 
 | Field | Content |
 |---|---|
 | `schema`, `release_id` | `osra-ai-release.v1` and the release's name |
 | `serving_config` | `{file, sha256}`. Lists the served languages, their model and cut-offs. No hybrid language |
-| `models.<tag>` | `archive_key` (`own-model/<tag>-<archive_sha256>.tar.gz`), `archive_sha256`, and `manifest` with all six checkpoint files |
+| `models.<tag>` | `archive_key` (`own-model/<tag>-<archive_sha256>.tar.gz`), `archive_sha256`, and `manifest` with all six checkpoint files as `sha256sum` lines (`<digest>  <file>`) |
 | `controls` | `{file, sha256}`. Per language: `model_positive`, `model_negative`, `plain_negative`, all synthetic |
 
 A `model_positive` must be harmful text the keyword rules miss, and a `model_negative` harmless text they
@@ -32,8 +32,11 @@ there is no override.
 
 Order: freeze the record, build the image, write the subject, prove it, collect the four reviews, store the approval,
 deploy. The engine checks the record and that four different reviews are named.
-`scripts/check-production-taskdef.mjs` compares the image. Neither reads the comments themselves: until a
-script does, the person who deploys opens all four and checks author, role and subject digest.
+`scripts/check-ai-approval.mjs` reads the four comments before every production apply, and compares the image that runs.
+
+A review is a comment on #1963, never edited afterwards. It holds this line, outside quotes and code, and ends with the
+signer: `AI-release-approved: <role> <subject_sha256>`, then `— <Name>`. The record's author cannot give one, and no
+member gives two. `AI-release-withdrawn: <subject_sha256>` stops the release.
 
 **Proof before approval:** run `python -m production_scoring` in a one-off task with the same image, role and
 settings. It loads the real models, runs the record's synthetic controls, prints one JSON line and exits. It opens no

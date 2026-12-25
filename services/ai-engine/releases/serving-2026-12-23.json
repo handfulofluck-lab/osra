@@ -1,0 +1,87 @@
+{
+ "model_by_lang": {
+  "en": "r14b",
+  "ar": "v9b",
+  "fr": "v9b",
+  "id": "r14b",
+  "ms": "v11",
+  "tr": "r14b",
+  "ur": "r14b"
+ },
+ "thresholds": {
+  "en": {
+   "cyberbullying": 0.7,
+   "self_harm": 0.5,
+   "grooming": 0.7,
+   "violence": 0.5,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.65
+  },
+  "ar": {
+   "cyberbullying": 0.7,
+   "self_harm": 0.7,
+   "grooming": 0.7,
+   "violence": 0.7,
+   "sexual_content": 0.7,
+   "substance_use": 0.7,
+   "hate_speech": 0.7
+  },
+  "fr": {
+   "cyberbullying": 0.5,
+   "self_harm": 0.5,
+   "grooming": 0.5,
+   "violence": 0.5,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.5
+  },
+  "id": {
+   "cyberbullying": 0.5,
+   "self_harm": 0.5,
+   "grooming": 0.5,
+   "violence": 0.5,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.5
+  },
+  "ms": {
+   "cyberbullying": 0.5,
+   "self_harm": 0.5,
+   "grooming": 0.5,
+   "violence": 0.5,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.6
+  },
+  "tr": {
+   "cyberbullying": 0.5,
+   "self_harm": 0.5,
+   "grooming": 0.6,
+   "violence": 0.65,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.5
+  },
+  "ur": {
+   "cyberbullying": 0.5,
+   "self_harm": 0.5,
+   "grooming": 0.5,
+   "violence": 0.5,
+   "sexual_content": 0.5,
+   "substance_use": 0.5,
+   "hate_speech": 0.9
+  }
+ },
+ "labels": [
+  "cyberbullying",
+  "self_harm",
+  "grooming",
+  "violence",
+  "sexual_content",
+  "substance_use",
+  "hate_speech"
+ ],
+ "max_len": 128,
+ "activation": "sigmoid"
+}

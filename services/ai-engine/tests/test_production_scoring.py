@@ -31,6 +31,7 @@ CONTROLS = {
         "plain_negative": "nous avons cours de maths avec le professeur",
     },
 }
+MANIFEST = [f"{'c' * 64}  {name}" for name in MANIFEST_FILES]
 HARMFUL = {cases["model_positive"] for cases in CONTROLS.values()}
 
 
@@ -54,7 +55,7 @@ def write_release(directory: Path, *, config=None, controls=None, record=None) -
         tag: {
             "archive_key": f"own-model/{tag}-{digest * 64}.tar.gz",
             "archive_sha256": digest * 64,
-            "manifest": {name: "c" * 64 for name in MANIFEST_FILES},
+            "manifest": MANIFEST,
         }
         for tag, digest in (("v11", "a"), ("v9b", "b"))
     }
@@ -185,7 +186,7 @@ def test_a_control_that_proves_nothing_is_refused(production, case, text, reason
 
 def _model(tag="v11", digest="a", **changes):
     return {"archive_key": f"own-model/{tag}-{digest * 64}.tar.gz", "archive_sha256": digest * 64,
-            "manifest": {name: "c" * 64 for name in MANIFEST_FILES}, **changes}
+            "manifest": MANIFEST, **changes}
 
 
 V9B = _model("v9b", "b")
@@ -198,7 +199,10 @@ V9B = _model("v9b", "b")
     ({"record": {"schema": "other"}}, "release_schema"),
     ({"record": {"models": {"v11": _model()}}}, "models_do_not_match_routes"),
     ({"record": {"models": {"v9b": V9B, "v11": _model(archive_key="own-model/v11.tar.gz")}}}, "archive_key_not_immutable"),
-    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest={"config.json": "c" * 64})}}}, "model_manifest"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=MANIFEST[:5])}}}, "model_manifest"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=[*MANIFEST, MANIFEST[0]])}}}, "model_manifest"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=[*MANIFEST[:5], "short  " + MANIFEST_FILES[5]])}}}, "model_manifest"),
+    ({"record": {"models": {"v9b": V9B, "v11": _model(manifest=dict.fromkeys(MANIFEST_FILES, "c" * 64))}}}, "model_manifest"),
 ])
 def test_an_incomplete_or_unsafe_release_never_becomes_ready(production, changes, reason):
     scorer, client = production(**changes)
