@@ -670,9 +670,10 @@ class EmergencyScreensInstrumentedTest {
                 assertTrue("no time, and the other app was up: $seen", seen.isEmpty() && log.any { "START u0" in it.second && otherApp in it.second })
             } else {
                 times += visible
-                assertTrue("Lock is back at once, not only when the wait is over: $visible ms", visible <= limitMs)
             }
             if (times.size == MEASURED_ROUNDS) {
+                // Judged after the last round, so that a slow phone is measured as often as a fast one.
+                assertTrue("Lock is back at once, not only when the wait is over: $times ms", times.all { it <= limitMs })
                 assertTrue("at least half within a second: $times", times.count { it <= 1_000L } * 2 >= times.size)
                 return
             }
