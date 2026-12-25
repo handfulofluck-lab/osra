@@ -282,6 +282,33 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.All(_api.Alerts, alert => Assert.Equal(cannotRun ? "proxy_failed" : "proxy_disabled", alert.Metadata!["type"]));
     });
 
+    // #2024. An alert waits to be sent again, and a pause begins during the very check that would send it. Mutants: take the
+    // skipped one for one that arrived, and the hour is used up; take it for one that failed, and it goes after the pause.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAlertThatIsSkippedForAPauseNeitherUsesUpTheHourNorGoesLater(bool checkedDuringThePause)
+    {
+        _service.Tick(Now.AddMinutes(-1));
+        _api.Offline = true;
+        Trouble(cannotRun: false, Now);
+        Assert.Single(_api.Alerts);
+        _api.Offline = false;
+
+        _filter.Firewall.Checked = () => _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        _service.Tick(Now.AddMinutes(1));
+        _filter.Firewall.Checked = null;
+        Assert.True(_store.ServicePaused);
+        Assert.Single(_api.Alerts);
+
+        if (checkedDuringThePause) Pause(Now.AddMinutes(2));
+        Resume(Now.AddMinutes(3));
+        Assert.Single(_api.Alerts);
+        Trouble(cannotRun: false, Now.AddMinutes(3).AddSeconds(10));
+        Assert.Equal(2, _api.Alerts.Count);
+        Assert.All(_api.Alerts, alert => Assert.Equal("proxy_disabled", alert.Metadata!["type"]));
+    }
+
     // #2024. Mutant: keep the hour for the alert that never arrived, and the parent does not hear of it after the pause.
     [Fact]
     public void AFilterThatStillCannotRunAfterAPauseIsToldAtOnce()

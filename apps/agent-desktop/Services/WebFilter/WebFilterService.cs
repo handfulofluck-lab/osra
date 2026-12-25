@@ -132,15 +132,22 @@ internal sealed class WebFilterService : BackgroundService
         Quietly(_controller.Suspend);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        // #2024: a pause can begin while the filter starts. An alert that nobody hears then must not use up the hour.
-        if (!_store.ServicePaused) _cannotRun.Raise(now);
+        _cannotRun.Raise(now);
+    }
+
+    /// <summary>What became of an alert. Skipped: the family's plan was paused at that moment, so it was not sent (#2024).</summary>
+    private enum Sent
+    {
+        Arrived,
+        Failed,
+        Skipped,
     }
 
     /// <summary>
     /// At most once an hour. One that did not arrive does not count, and goes again after a minute: right after a start
     /// there may be no network yet.
     /// </summary>
-    private sealed class HourlyAlert(Func<Task<bool>> send)
+    private sealed class HourlyAlert(Func<Task<Sent>> send)
     {
         private readonly object _gate = new();
         private DateTime _lastUtc = DateTime.MinValue;
@@ -187,12 +194,14 @@ internal sealed class WebFilterService : BackgroundService
 
         private async Task Send(int attempt)
         {
-            var arrived = await send();
+            var sent = await send();
             lock (_gate)
             {
                 if (attempt != _attempt) return;
-                _arrived = arrived;
-                _lost = !arrived;
+                _arrived = sent == Sent.Arrived;
+                _lost = sent == Sent.Failed;
+                // Nobody was told, so the next one goes at once. This one does not go again: it is from before the pause.
+                if (sent == Sent.Skipped) _lastUtc = DateTime.MinValue;
             }
         }
     }
@@ -310,12 +319,11 @@ internal sealed class WebFilterService : BackgroundService
         };
     }
 
-    /// <summary>False when it did not reach the server.</summary>
-    private async Task<bool> PostTamper(string severity, string title, string body, string type)
+    private async Task<Sent> PostTamper(string severity, string title, string body, string type)
     {
-        if (_store.ServicePaused) return true; // #2024: the pause can begin while a check runs, and then there is no filter to miss
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return true;
-        return await _api.PostAlert(new AlertDto
+        if (_store.ServicePaused) return Sent.Skipped; // #2024: the pause can begin while a check runs
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Sent.Arrived; // nobody to tell
+        var arrived = await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,
@@ -325,6 +333,7 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
+        return arrived ? Sent.Arrived : Sent.Failed;
     }
 
     private void Wake()

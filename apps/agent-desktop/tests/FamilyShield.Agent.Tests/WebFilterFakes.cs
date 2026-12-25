@@ -115,7 +115,14 @@ internal sealed class FakeFirewall(List<string> log) : IFirewallBackend
         Active = true;
     }
 
-    public bool IsActive() => Active;
+    /// <summary>Runs in the middle of a check, after the DNS settings.</summary>
+    public Action? Checked { get; set; }
+
+    public bool IsActive()
+    {
+        Checked?.Invoke();
+        return Active;
+    }
 
     public void Release()
     {
