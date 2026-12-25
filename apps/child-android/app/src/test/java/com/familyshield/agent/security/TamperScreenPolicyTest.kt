@@ -531,6 +531,36 @@ class TamperScreenPolicyTest {
         assertEquals(TamperScreen.SPACE_SETUP, classifySpace("com.samsung.knox.securefolder", cls, "Secure Folder", "Agree"))
     }
 
+    // Xiaomi's screens, by package and class from a Redmi (MIUI V140, Android 13).
+    private val xiaomiSpaceScreens = listOf(
+        "com.miui.xspace.ui.activity.XSpaceSettingActivity",
+        "com.miui.securityspace.ui.activity.PrivateSpaceMainActivity",
+    )
+
+    @Test
+    fun `Xiaomi's Dual apps and Second space screens are SPACE_SETUP, whatever is written on them`() {
+        for (cls in xiaomiSpaceScreens) {
+            assertEquals(cls, TamperScreen.SPACE_SETUP, classifySpace("com.miui.securitycore", cls, "any text"))
+            assertEquals("$cls, no text on screen yet", TamperScreen.SPACE_SETUP, classifySpace("com.miui.securitycore", cls))
+        }
+        assertTrue("the guard has to read this package's windows", TamperScreenPolicy.mayHostProtectionScreen("com.miui.securitycore"))
+    }
+
+    @Test
+    fun `other Xiaomi screens, Settings and the Security app stay free`() {
+        for ((host, cls) in listOf(
+            "com.miui.securitycore" to "com.miui.securitycore.OtherActivity",
+            "com.miui.securitycore" to null,
+            "com.miui.securitycenter" to "com.miui.securityscan.MainActivity",
+            "com.android.settings" to "com.android.settings.MainSettings",
+        )) {
+            assertEquals("$host/$cls", TamperScreen.NONE, classifySpace(host, cls, "Dual apps", "Second space"))
+        }
+        for (cls in xiaomiSpaceScreens) {
+            assertEquals("same class, another package", TamperScreen.NONE, classifySpace("com.example.app", cls, "Second space"))
+        }
+    }
+
     @Test
     fun `a same-named class in another package is not a space screen`() {
         assertEquals(TamperScreen.NONE, classifySpace("com.example.app", "com.example.app.WelcomeActivity", "Welcome"))
