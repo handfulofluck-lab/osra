@@ -77,8 +77,8 @@ class Aws:
 
 
 class Logs:
-    def __init__(self, before=None, broken=False, unsettled=()):
-        self.before, self.broken, self.unsettled = before, broken, list(unsettled)
+    def __init__(self, before=None, broken=False, unsettled=(), unclear=False):
+        self.before, self.broken, self.unsettled, self.unclear = before, broken, list(unsettled), unclear
 
     def filter_log_events(self, **kwargs):
         if self.broken:
@@ -87,17 +87,17 @@ class Logs:
             return {"events": []}
         if "nextToken" not in kwargs:
             return {"events": [{"timestamp": 1, "message": json.dumps({"hourly_check": "done", "problems": ["old"]})}], "nextToken": "n"}
-        return {"events": [{"timestamp": 2, "message": json.dumps({"hourly_check": "done", "problems": self.before, "unsettled": self.unsettled})}]}
+        return {"events": [{"timestamp": 2, "message": json.dumps({"hourly_check": "done", "problems": self.before, "unsettled": self.unsettled, "unclear": self.unclear})}]}
 
 
 class HourlyCheck(unittest.TestCase):
-    def go(self, *looks, before=(), now=NOW, target=TARGET, broken_log=False, publish=None, unsettled=()):
+    def go(self, *looks, before=(), now=NOW, target=TARGET, broken_log=False, publish=None, unsettled=(), unclear=False):
         looks = list(looks) or [Aws()]
         mails, waits, lines = [], [], []
         used = iter(looks + [looks[-1]])
         result = check.run(
             [target], lambda _t: (lambda a: {k: a for k in ("ecs", "elbv2", "rds", "cloudwatch", "budgets")})(next(used)),
-            Logs(None if before is None else list(before), broken_log, unsettled), "group", publish or (lambda *m: mails.append(m)),
+            Logs(None if before is None else list(before), broken_log, unsettled, unclear), "group", publish or (lambda *m: mails.append(m)),
             daily_hour=5, now=now, sleep=waits.append, emit=lines.append,
         )
         self.assertEqual(json.loads(lines[-1]), result)
@@ -227,7 +227,12 @@ class HourlyCheck(unittest.TestCase):
         looks = (Aws(free_gb=1), Aws(deny={"list_services"}))
         for elsewhere in ("test server:unread:the cost", "test server:unread:the servers", "live server:unread:the cost"):
             result, mails, _ = self.go(*looks, unsettled=[elsewhere])
-            self.assertEqual((result["problems"], result["unsettled"], mails), ([], ["live server:unread:the servers"], []))
+            self.assertEqual((result["problems"], result["unsettled"]), ([], ["live server:unread:the servers"]))
+            # The warning about two unclear hours is a mail of its own, and calls nothing a problem.
+            self.assertEqual([m[0] for m in mails], ["OSRA servers: the checks have been unclear for two hours"])
+            self.assertIn("Seen once, not confirmed: live server: the servers could not be read (AccessDenied).", mails[0][1])
+            self.assertTrue(result["unclear"])
+            self.assertEqual(self.go(*looks, unsettled=[elsewhere], unclear=True)[1], [])
         for here in ("live server:unread:all", "live server:down:api"):
             self.assertEqual(self.go(*looks, unsettled=[here])[0]["problems"], ["live server:unread:the servers"])
 

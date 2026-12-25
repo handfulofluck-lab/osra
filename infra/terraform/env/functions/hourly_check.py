@@ -11,6 +11,8 @@ It only reads, and sends one kind of thing: a mail through an SNS topic.
 - "Fine again" needs a last look that found nothing wrong there. A server that fails in a new way, or can no longer
   be read, stays an open problem. A problem seen only in the last look is "not settled": it is written down, and
   counts as a problem if the next hour is not settled at the same place either.
+- If two hours in a row are not settled at different places, one mail of its own says that the checks are unclear.
+  It names each finding as seen once, and none of them counts as a problem.
 
 What the last run saw comes from this function's own log, so the function needs no right to write anywhere.
 """
@@ -219,6 +221,13 @@ def compose(problems, unsettled, before, facts, now, daily):
     return subject, "\n".join(lines)
 
 
+def unclear_mail(unsettled, now):
+    lines = [now.astimezone(UAE).strftime("%a %d %b %Y, %H:%M UAE time"), ""]
+    lines += ["Two hours in a row the check found something that it could not confirm. This hour:", ""]
+    lines += [f"- Seen once, not confirmed: {unsettled[n]}" for n in sorted(unsettled)]
+    return "OSRA servers: the checks have been unclear for two hours", "\n".join(lines)
+
+
 def run(targets, clients_for, logs, group, publish, daily_hour, now=None, sleep=time.sleep, emit=print):
     now = now or datetime.now(timezone.utc)
     first, facts = look(targets, clients_for, now)
@@ -244,17 +253,23 @@ def run(targets, clients_for, logs, group, publish, daily_hour, now=None, sleep=
     unsettled = {name: text for name, text in unsettled.items() if name not in counts}
 
     mail = compose(problems, unsettled, before, facts, now, daily=now.hour == daily_hour)
-    if mail:
+    unclear = bool(unsettled and earlier and earlier.get("unsettled"))
+    mails = [mail] if mail else []
+    if unclear and not earlier.get("unclear"):
+        mails.append(unclear_mail(unsettled, now))
+    for each in mails:
         # Before the log line: if the mail fails, the next run still sees a change and tries again.
         refused = None
         try:
-            publish(*mail)
+            publish(*each)
         except Exception as exc:  # noqa: BLE001
             refused = _name(exc)
         if refused:
             # Outside the `except`, so that the provider's own text is not carried along into the log.
             raise RuntimeError(f"the mail was not sent ({refused})")
-    result = {"hourly_check": "done", "problems": sorted(problems), "unsettled": sorted(unsettled), "mailed": bool(mail)}
+    result = {"hourly_check": "done", "problems": sorted(problems), "unsettled": sorted(unsettled), "mailed": bool(mails)}
+    if unclear:
+        result["unclear"] = True
     if unread:
         result["last_run_unread"] = unread
     emit(json.dumps(result))
