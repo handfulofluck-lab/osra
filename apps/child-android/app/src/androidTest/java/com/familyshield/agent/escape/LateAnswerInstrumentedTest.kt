@@ -14,6 +14,7 @@ import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
+import com.familyshield.agent.setup.AppInfoSharing
 import com.familyshield.agent.setup.SetupCompletionStore
 import com.familyshield.agent.telemetry.UsageReporter
 import dagger.hilt.android.EntryPointAccessors
@@ -284,6 +285,8 @@ class LateAnswerInstrumentedTest {
             server.telemetryBodies.any { USED_APP in it }
         }
 
+        // #442: screen time is sent only after somebody agreed, and never from before that.
+        AppInfoSharing.agree(app, minutesToday = 0, nowMs = System.currentTimeMillis() - 60 * 60_000L)
         try {
             runBlocking { states.set(AgentStateEntity(CONSENT_EPOCH, epoch)) }
             assertTrue("without a pause it is sent", uploadNames())
