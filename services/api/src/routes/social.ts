@@ -692,7 +692,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken } = parsed.data;
+    const { deviceId, receipt, before, after, previewToken, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -755,6 +755,11 @@ export async function socialRoutes(app: FastifyInstance) {
       const consent = await checkActiveConsent(childId, lockedChild.region ?? undefined, tx);
       if (!consent.active) {
         return { status: 428, error: consent.reason ?? "parental_consent_required", childId };
+      }
+      // Both must belong to the current settings period: the message itself and the lines around it.
+      const period = await loadConsentPeriod(childId, tx);
+      if (fromEndedPeriod(period, { capturedAt: event.createdAt }) || fromEndedPeriod(period, { reference: consentPeriod })) {
+        return { status: 403, error: CONSENT_PERIOD_ENDED };
       }
 
       const ruleSet = await tx.ruleSet.findUnique({
