@@ -39,6 +39,9 @@ const { socialRoutes } = await import("../src/routes/social.js");
 const { locationRoutes } = await import("../src/routes/location.js");
 const { alertsRoutes } = await import("../src/routes/alerts.js");
 const { deviceRoutes } = await import("../src/routes/devices.js");
+const { contentRoutes } = await import("../src/routes/content.js");
+const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
+const { issueContextReceipt } = await import("../src/lib/socialMessageContext.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
@@ -77,6 +80,7 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
       await instance.register(locationRoutes, { prefix: "/v1/location" });
       await instance.register(alertsRoutes, { prefix: "/v1/alerts" });
       await instance.register(deviceRoutes, { prefix: "/v1/devices" });
+      await instance.register(contentRoutes, { prefix: "/v1/content" });
     }, "");
   });
   afterAll(async () => {
@@ -287,6 +291,128 @@ describeDatabase("uploads and the settings period on real PostgreSQL", () => {
     expect((await sendPings(ping(ago(48)), ping(ago(1000)), ping(ago(1), old))).json()).toMatchObject({ count: 3 });
     expect((await sendEvents(call(ago(48)), call(ago(1000)), call(ago(1), old))).json()).toEqual({ accepted: 3 });
     expect((await signedScan({ items: [line(old)] })).json().results).toEqual([expect.objectContaining({ ok: true })]);
+  });
+
+  describe("searches, videos, site visits, alerts and message context", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.stubEnv("AI_ENGINE_URL", "");
+    });
+    const signed = (url: string, body: Record<string, unknown>) => {
+      const raw = JSON.stringify(body);
+      return app.inject({
+        method: "POST", url, payload: raw,
+        headers: { "content-type": "application/json", ...phone(), "x-device-id": deviceId, ...signV2(KEY, raw) },
+      });
+    };
+    const search = (extra: object = {}) => signed("/v1/content/search-event", { childId, deviceId, engine: "google", query: "how to kill myself", ...extra });
+    const video = (extra: object = {}) =>
+      signed("/v1/content/youtube-watch", { childId, deviceId, videoId: "test-video", title: "how to kill myself", channel: "Test", ...extra });
+    const alert = (category: string, extra: object = {}) =>
+      signed("/v1/alerts/internal", { childId, deviceId, severity: "warning", category, title: "Test", body: "Test", ...extra });
+    const stored = async () => [
+      await prisma.socialEvent.count({ where: { childId } }), await prisma.alert.count({ where: { childId } }), await prisma.aiScanUsage.count({ where: { familyId } }),
+    ];
+    const breakConsent = async () => {
+      const before = await reference();
+      await withdraw();
+      await grant();
+      const now = await reference();
+      expect(now).not.toBe(before);
+      return { before, now };
+    };
+
+    it.each([["a search", search], ["a video", video]])("refuses %s from the earlier period before it is looked at", async (_name, send) => {
+      const { before, now } = await breakConsent();
+      const old = await send({ consentPeriod: before });
+      expect([old.statusCode, old.json()]).toEqual([403, { error: ENDED }]);
+      expect(await stored()).toEqual([0, 0, 0]);
+
+      expect((await send({ consentPeriod: now })).statusCode).toBe(201);
+      expect((await stored()).slice(0, 2)).toEqual([1, 1]);
+    });
+
+    it.each([["a search", search], ["a video", video]])("judges %s without a reference by its own time, and accepts it with neither", async (_name, send) => {
+      await breakConsent();
+      expect((await send({ timestamp: ago(3).toISOString() })).json()).toEqual({ error: ENDED });
+      expect(await stored()).toEqual([0, 0, 0]);
+      expect((await send({ timestamp: new Date(Date.now() + 1000).toISOString() })).statusCode).toBe(201);
+      expect((await send({ timestamp: "not a time" })).statusCode).toBe(201);
+      expect((await send({ consentPeriod: null })).statusCode).toBe(201);
+      expect((await send()).statusCode).toBe(201);
+    });
+
+    it("lets the reference decide alone, whatever the phone's clock says", async () => {
+      const { before, now } = await breakConsent();
+      expect((await search({ consentPeriod: now, timestamp: ago(1000).toISOString() })).statusCode).toBe(201);
+      expect((await search({ consentPeriod: before, timestamp: new Date().toISOString() })).statusCode).toBe(403);
+    });
+
+    it("answers that consent is missing first", async () => {
+      const before = await reference();
+      await withdraw();
+      for (const res of [await search({ consentPeriod: before }), await video({ consentPeriod: before }), await alert("web_threat", { consentPeriod: before })]) {
+        expect(res.statusCode).toBe(428);
+      }
+    });
+
+    it.each(["web_threat", "app_blocked", "helpline_visit", "geofence", "screen_time_exceeded", "app_first_used", "install_request", "unknown_contact"])(
+      "refuses a %s alert from the earlier period and raises a fresh one", async (category) => {
+        const { before, now } = await breakConsent();
+        const old = await alert(category, { consentPeriod: before, dedupeKey: "same-key" });
+        expect([old.statusCode, old.json()]).toEqual([403, { error: ENDED }]);
+        expect(await prisma.alert.count({ where: { childId } })).toBe(0);
+        expect((await alert(category, { consentPeriod: now, dedupeKey: "same-key" })).statusCode).toBeLessThan(300);
+        expect((await alert(category)).statusCode).toBeLessThan(300);
+        expect(await prisma.alert.count({ where: { childId } })).toBeGreaterThan(0);
+      });
+
+    it.each(["sos", "tamper", "vpn_detected", "update_declined"])("never holds back a %s alert, which is about safety or the phone itself", async (category) => {
+      const { before } = await breakConsent();
+      expect((await alert(category, { consentPeriod: before })).statusCode).toBe(201);
+      expect(await prisma.alert.count({ where: { childId, category: category as "sos" } })).toBe(1);
+    });
+
+    it("doesn't let the reference hold back a ring report", async () => {
+      const { before } = await breakConsent();
+      const ring = await prisma.deviceCommand.create({ data: { deviceId, type: "ring", expiresAt: new Date(Date.now() + HOUR) } });
+      expect((await alert("ring", { consentPeriod: before, metadata: { ringId: ring.id, state: "timed_out" } })).statusCode).toBe(201);
+    });
+
+    it("refuses a visit to a suggestive site from the earlier period", async () => {
+      vi.stubEnv("SITE_NAMES_ENABLED", "true");
+      vi.stubEnv("SUGGESTIVE_SITE_ALERTS_ENABLED", "true");
+      const { before, now } = await breakConsent();
+      const visit = (consentPeriod?: string | null) => signed(`/v1/devices/${deviceId}/suggestive-site-visit`, { domain: "example.com", consentPeriod });
+      const old = await visit(before);
+      expect([old.statusCode, old.json()]).toEqual([403, { error: ENDED }]);
+      for (const ok of [now, null, undefined]) expect((await visit(ok)).statusCode).toBe(202);
+      await withdraw();
+      expect((await visit(before)).statusCode).toBe(428);
+    });
+
+    it("adds no lines around a message to an event from the earlier period", async () => {
+      vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "staging");
+      vi.stubEnv("SOCIAL_MESSAGE_CONTEXT_ENABLED", "true");
+      const flagged = () => prisma.socialEvent.create({ data: { childId, app: "whatsapp", contact: "Test", severity: "warning", previewCipher: "", concernTypes: [] } });
+      const context = (eventId: string, consentPeriod?: string) => signed("/v1/social/context", {
+        deviceId, receipt: issueContextReceipt({ eventId, childId, deviceId }), before: [{ direction: "inbound", text: "made-up line" }], consentPeriod,
+      });
+      const hasLines = async (id: string) => (await prisma.socialEvent.findUniqueOrThrow({ where: { id } })).contextCipher !== null;
+      await prisma.ruleSet.create({ data: { ...defaultRuleSetRow(childId), socialMonitoring: { whatsapp: true } } });
+      const old = await flagged();
+      const { before, now } = await breakConsent();
+      const fresh = await flagged();
+
+      for (const [id, ref] of [[old.id, before], [old.id, undefined], [old.id, now], [fresh.id, before]] as const) {
+        const res = await context(id, ref);
+        expect([res.statusCode, res.json()]).toEqual([403, { error: ENDED }]);
+      }
+      expect([await hasLines(old.id), await hasLines(fresh.id)]).toEqual([false, false]);
+      expect((await context(fresh.id, now)).json()).toMatchObject({ ok: true });
+      expect((await context(fresh.id)).statusCode).toBe(200);
+      expect(await hasLines(fresh.id)).toBe(true);
+    });
   });
 
   describe("a pause by the age and time zone rule, with consent valid all the time", () => {

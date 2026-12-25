@@ -182,10 +182,10 @@ jobs:
             MAPS_DEFINE="--dart-define=MAPS_API_KEY_CONFIGURED=true"
           fi
           flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
-          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true --dart-define=OSRA_FULL_CHILD_HELP=true $MAPS_DEFINE
       # The signed privacy text names Google Maps only. `help` configures the project and builds nothing, so
       # the made-up keystore and key names are never opened.
-      - name: A store build stops without Google's map key or with the OpenStreetMap switch
+      - name: A store build stops without Google's map key or with a switch of the test builds
         working-directory: apps/parent-app/android
         env:
           OSRA_UPLOAD_KEYSTORE: not-a-real-file.jks
@@ -200,9 +200,17 @@ jobs:
           }
           configured=$(define MAPS_API_KEY_CONFIGURED=true)
           osm=$(define OSRA_TEST_OSM_MAPS=true)
+          full=$(define OSRA_FULL_CHILD_HELP=true)
           MAPS_API_KEY="" refused "needs Google's map" "-Pdart-defines=$configured"
           MAPS_API_KEY=made-up refused "needs Google's map"
           MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
+          MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
+          # Our own staging APK is signed the same way with the lab key and may carry the help for OSRA Kids Full.
+          if ! MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
+            > "$RUNNER_TEMP/staging-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/staging-guard.log"
+            echo "::error::the staging APK was refused"; exit 1
+          fi
       - name: Debug APK has the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
