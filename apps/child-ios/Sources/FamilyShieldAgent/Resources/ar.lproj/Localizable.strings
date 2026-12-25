@@ -40,8 +40,8 @@
 "status_technical_details" = "التفاصيل التقنية";
 "status_device" = "الجهاز";
 "screen_time" = "مدة استخدام الجهاز";
-"screen_time_on" = "مفعّلة";
-"screen_time_off" = "غير مفعّلة";
+"screen_time_on" = "تم السماح";
+"screen_time_off" = "لم يتم السماح";
 "screen_time_not_allowed" = "غير مسموح بها";
 "screen_time_button" = "تشغيل مدة استخدام الجهاز";
 "screen_time_footer_off" = "يحتاج تطبيق أسرة للأطفال إلى «مدة استخدام الجهاز» لتطبيق حدود التطبيقات وقواعد الحظر التي يضعها والدك أو والدتك. اضغط «تشغيل مدة استخدام الجهاز» ثم اسمح بذلك.";
