@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -114,8 +115,16 @@ void main() {
     expect(find.textContaining("Sam's phone"), findsOneWidget);
     expect(find.textContaining('Pixel 8'), findsNothing);
     expect(find.byKey(const ValueKey('pairClaimDataCleared')), findsOneWidget);
+    // The guide and the install page say: tap "Allow". Same words as Home's card.
+    final l10n = AppLocalizations.of(tester.element(find.byKey(const ValueKey('p05ConfirmDeviceCard'))));
+    Finder inside(String key, String text) =>
+        find.descendant(of: find.byKey(ValueKey(key)), matching: find.text(text));
+    expect(inside('p05ConfirmDeviceCard', l10n.pairClaimTitle), findsOneWidget);
+    expect(inside('p05ConfirmDeviceCard', l10n.pairClaimBody(firstStrongIsolate("Sam's phone"))), findsOneWidget);
+    expect(inside('p05ConfirmLinkButton', 'Allow'), findsOneWidget);
+    expect(inside('p05DeclineButton', 'Deny'), findsOneWidget);
 
-    // Tap Confirm -> B1: status is `approved`, NOT connected yet, Continue NOT shown.
+    // Tap Allow -> B1: status is `approved`, NOT connected yet, Continue NOT shown.
     stage = 'approved';
     await tester.scrollUntilVisible(find.byKey(const ValueKey('p05ConfirmLinkButton')), 200);
     await tester.pump();

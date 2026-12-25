@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import fastifyWebsocket from "@fastify/websocket";
-import { registerRealtime } from "../src/realtime/gateway.js";
+import { registerRealtime, WEBSOCKET_OPTIONS } from "../src/realtime/gateway.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -25,7 +25,7 @@ const WebSocket = require(require.resolve("ws", { paths: [require.resolve("@fast
 async function listen(): Promise<{ app: FastifyInstance; base: string }> {
   const app = Fastify({ logger: false });
   await app.register(fastifyJwt, { secret: "test-secret" });
-  await app.register(fastifyWebsocket);
+  await app.register(fastifyWebsocket, WEBSOCKET_OPTIONS);
   registerRealtime(app);
   await app.listen({ port: 0, host: "127.0.0.1" });
   const addr = app.server.address() as { port: number };
@@ -563,6 +563,24 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     }
     expect(c.frames.map((f) => f.type)).toEqual(["ready"]);
     expect(c.close()).toBe(4001);
+  });
+
+  it("closes only the connection that sends more than 1 KB, and the server keeps serving the others", async () => {
+    prismaMock.parent.findUnique.mockResolvedValue({ role: "owner", familyId: "fam-1" });
+    const c = await subscribe("parent-7");
+    const other = await subscribe("parent-8");
+
+    c.ws.send("x".repeat(1024));
+    await settle();
+    expect(c.close()).toBeNull();
+    c.ws.send("x".repeat(1025));
+    await c.waitFor(() => c.close() !== null);
+    expect(c.close()).toBe(1009);
+
+    subscriberPmessageHandler()("family:*:events", "family:fam-1:events", JSON.stringify({ type: "alert", payload: { title: "after" } }));
+    await other.waitFor(() => other.frames.length >= 2);
+    expect(other.close()).toBeNull();
+    other.ws.close();
   });
 
   it("refuses a bare familyId ticket (decision 1: the ticket must carry the session)", async () => {

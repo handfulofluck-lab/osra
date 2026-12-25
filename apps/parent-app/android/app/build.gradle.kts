@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -33,6 +34,35 @@ if (anyCiTestEnv && !hasCiTestKey) {
     if (ciTestKeyPassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_PASSWORD")
     if (missing.isEmpty()) missing.add("a keystore file at ${ciTestKeystoreFile?.absolutePath ?: "?"} (not found)")
     throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
+}
+
+// The signed privacy text names Google Maps only. A build signed with the upload key therefore needs Google's
+// map key, and may not carry the OpenStreetMap switch of the test builds (lib/features/map/map_engine.dart).
+// Flutter hands its --dart-define values over as a comma-separated list of base64 "NAME=value" entries.
+if (releaseStoreFile != null) {
+    val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
+        .filter { it.isNotBlank() }
+        .map { String(Base64.getDecoder().decode(it)) }
+    if (dartDefines.any { it.startsWith("OSRA_TEST_OSM_MAPS=") && it != "OSRA_TEST_OSM_MAPS=false" }) {
+        throw GradleException(
+            "OSRA_TEST_OSM_MAPS is for test builds only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
+        )
+    }
+    // "Install anyway" help for OSRA Kids Full (lib/widgets/play_protect_update_card.dart). Our own staging APK is
+    // signed through the same OSRA_UPLOAD_KEYSTORE with the lab key and may carry it, so only an APK build passes.
+    val onlyApks = gradle.startParameter.taskNames
+        .let { tasks -> tasks.isNotEmpty() && tasks.all { it.substringAfterLast(':').startsWith("assemble") } }
+    if (!onlyApks && dartDefines.any { it.startsWith("OSRA_FULL_CHILD_HELP=") && it != "OSRA_FULL_CHILD_HELP=false" }) {
+        throw GradleException(
+            "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
+        )
+    }
+    if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
+        throw GradleException(
+            "A store build (OSRA_UPLOAD_KEYSTORE is set) needs Google's map: set MAPS_API_KEY and pass " +
+                "--dart-define=MAPS_API_KEY_CONFIGURED=true.",
+        )
+    }
 }
 
 // #400 / #317: Firebase config is never committed. Without google-services.json the plugin must not be
