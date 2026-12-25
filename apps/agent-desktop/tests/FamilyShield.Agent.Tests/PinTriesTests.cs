@@ -24,7 +24,7 @@ public sealed class PinTriesTests : IDisposable
     private PinTries Tries(Action<string, string>? replace = null) => new(
         new ProtectedDataFile(FilePath, replace, directoryIsTrusted: _ => true), () => _running, () => _start, NullLogger.Instance);
 
-    private void Pass(double minutes) => _running += (long)(minutes * 60_000);
+    private void Pass(double minutes) => _running += (long)Math.Round(minutes * 60_000);
 
     private static PinReply Wait(int minutes) => new(PinAnswer.Wait, minutes);
 
@@ -208,5 +208,5 @@ public sealed class PinTriesTests : IDisposable
     }
 
     private static string AndroidSource([CallerFilePath] string sourceFile = "") => Path.GetFullPath(Path.Combine(
-        Path.GetDirectoryName(sourceFile)!, "..", "..", "..", "child-android", "app", "src", "main", "java", "com", "familyshield", "agent", "security", "PinLockout.kt"));
+        Path.GetDirectoryName(sourceFile)!, "../../../child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"));
 }

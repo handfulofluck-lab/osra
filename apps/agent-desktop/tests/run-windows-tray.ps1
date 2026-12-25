@@ -170,7 +170,7 @@ try {
         foreach ($open in @(Get-TypingWindows)) { Send-Entry $open 'Unlock' @($digits) }
         Start-Sleep 3
         @(Get-TypingWindows).Count -eq 0 })
-    # The PIN pages share one count. The first of the five here is the one above only when no right PIN came between.
+    # The PIN pages share one count. The right PIN above has cleared it.
     Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     $page = @(Get-TypingWindows)[0]
@@ -184,7 +184,8 @@ try {
     Send-Entry $page 'Unlock' @($wrong)
     Assert-Ok "the fifth has one minute ($(Get-Words $page))" (Wait-Until 20 { (Get-Words $page) -like '*Too many tries. Try again in 1 minute*' })
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'; Start-Sleep 8
+    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'; Start-Sleep 15 # the page needs its connection again
+    $page = @(Get-TypingWindows)[0]
     # Mutant: keep the count in memory only.
     Send-Entry $page 'Unlock' @($digits); Start-Sleep 3
     Assert-Ok "after a restart of the service the right PIN has to wait too ($(Get-Words $page))" ((Get-Words $page) -like '*Too many tries*' -and @(Get-TypingWindows) -contains $page)

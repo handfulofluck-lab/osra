@@ -5,18 +5,22 @@ name: Agent desktop
 # 2026 rates); now it runs when the
 # agent changes, on main when it changes, and weekly on main whatever changed. The job reads
 # `apps/agent-desktop/` and runs the made-up-helper test of `scripts/windows-release/sign-msi.ps1`;
-# nothing else. `scripts/check-ci-paths.mjs` keeps the two lists identical and makes sure they name this file.
+# a unit test compares the PIN rule with the two Android files below (#1133); nothing else. `scripts/check-ci-paths.mjs` keeps the two lists identical and makes sure they name this file.
 on:
   push:
     branches: [main]
     paths:
       - "apps/agent-desktop/**"
       - "scripts/windows-release/**"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
   pull_request:
     paths:
       - "apps/agent-desktop/**"
       - "scripts/windows-release/**"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/PinLockout.kt"
+      - "apps/child-android/app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt"
       - ".github/workflows/agent-desktop.yml"
   schedule:
     - cron: "11 2 * * 1"
