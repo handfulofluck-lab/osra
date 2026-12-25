@@ -62,6 +62,11 @@ void main() {
     'tray_pipe_create_failed': {'bodyKey': 'alertBodyComputerPartNotStarted'},
     'tray_offline_fallback': {'bodyKey': 'alertBodyComputerLocked'},
     'restriction_store_write_failed': {'bodyKey': 'alertBodyRestrictionNotSaved'},
+    // #628
+    'lock_screen_missing': {
+      'bodyKey': 'alertBodyLockScreenMissing',
+      'bodyParams': {'model': 'Mac'},
+    },
   };
 
   Alert alertFor(String type) => Alert(
