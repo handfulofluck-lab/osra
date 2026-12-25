@@ -10842,7 +10842,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.'**
-  String get messagePreviewsNeedsAgreement;
+  String get messagePreviewsNeedsNotice;
 
   /// ADR-0090 (#1981), message preview check on one child phone: Android's notification access is off for OSRA Kids.
   ///

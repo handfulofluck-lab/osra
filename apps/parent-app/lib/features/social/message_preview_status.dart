@@ -24,7 +24,7 @@ class MessagePreviewStatusLine extends StatelessWidget {
     final tokens = context.tokens;
     final (icon, color, text) = switch (device.messagePreviews) {
       'running' => (Icons.check_circle_outline, tokens.ok, l10n.messagePreviewsRunning),
-      'needs_agreement' => (Icons.priority_high, tokens.warn, l10n.messagePreviewsNeedsAgreement),
+      'needs_notice' => (Icons.priority_high, tokens.warn, l10n.messagePreviewsNeedsNotice),
       'needs_access' => (Icons.priority_high, tokens.warn, l10n.messagePreviewsNeedsAccess),
       'not_available' => (Icons.block, tokens.onSurfaceVariant, l10n.messagePreviewsNotAvailable),
       // Also a word this version doesn't know: it must never read as "running".

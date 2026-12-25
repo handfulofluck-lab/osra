@@ -7139,7 +7139,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'يفحص تطبيق أسرة معاينات الرسائل الواردة على هذا الهاتف.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'الفحص لا يعمل على هذا الهاتف. افتح تطبيق أسرة للأطفال عليه وأكمل الإعداد، ثم اضغط «أوافق وأتابع» في صفحة معاينات الرسائل.';
 
   @override

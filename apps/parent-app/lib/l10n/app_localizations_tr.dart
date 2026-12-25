@@ -6842,7 +6842,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA bu telefonda gelen mesaj önizlemelerini kontrol ediyor.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'Kontrol bu telefonda çalışmıyor. O telefonda OSRA Kids’i açın, kurulumu tamamlayın ve mesaj önizlemeleri sayfasında “Kabul et ve devam et” düğmesine dokunun.';
 
   @override

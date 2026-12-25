@@ -11,7 +11,7 @@ import 'test_app.dart';
 
 /// ADR-0090 (#1981): the line that says whether a child's phone checks incoming message previews.
 void main() {
-  const words = ['running', 'needs_agreement', 'needs_access', 'not_confirmed', 'not_available'];
+  const words = ['running', 'needs_notice', 'needs_access', 'not_confirmed', 'not_available'];
 
   Device phone(Object? word, {bool awaitingRestart = false}) => Device.fromJson({
         'id': 'dev-1',
@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets('the steps name the place and the button on the child\'s phone', (tester) async {
-    await pump(tester, MessagePreviewStatusLine(device: phone('needs_agreement')));
+    await pump(tester, MessagePreviewStatusLine(device: phone('needs_notice')));
     expect(find.textContaining('Open OSRA Kids there'), findsOneWidget);
     expect(find.textContaining('“Agree and continue”'), findsOneWidget);
     await pump(tester, MessagePreviewStatusLine(device: phone('needs_access')));
@@ -78,7 +78,7 @@ void main() {
   });
 
   testWidgets('"Phone setup" shows it too', (tester) async {
-    await pump(tester, PhoneSetupSection(device: phone('needs_agreement')));
+    await pump(tester, PhoneSetupSection(device: phone('needs_notice')));
     expect(line, findsOneWidget);
     await pump(tester, PhoneSetupSection(device: phone(null)));
     expect(line, findsNothing);

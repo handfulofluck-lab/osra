@@ -4575,8 +4575,8 @@
   "@messagePreviewsRunning": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: this phone is checking."
   },
-  "messagePreviewsNeedsAgreement": "Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.",
-  "@messagePreviewsNeedsAgreement": {
+  "messagePreviewsNeedsNotice": "Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.",
+  "@messagePreviewsNeedsNotice": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: nobody tapped the button in this pairing. The quoted words are the button 'disclosure_agree' in OSRA Kids; keep them the same."
   },
   "messagePreviewsNeedsAccess": "Not running on this phone, because notification access is off. Open OSRA Kids there to allow it.",

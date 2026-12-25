@@ -6858,7 +6858,7 @@ class AppLocalizationsMs extends AppLocalizations {
       'OSRA menyemak pratonton mesej masuk pada telefon ini.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'Semakan tidak berjalan pada telefon ini. Buka OSRA Kids pada telefon itu, selesaikan persediaan, kemudian ketik “Setuju dan teruskan” pada halaman tentang pratonton mesej.';
 
   @override

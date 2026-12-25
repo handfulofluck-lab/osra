@@ -6921,7 +6921,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA vérifie les aperçus des messages entrants sur ce téléphone.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'La vérification ne fonctionne pas sur ce téléphone. Ouvrez-y OSRA Kids, terminez la configuration et touchez « Accepter et continuer » sur la page des aperçus de messages.';
 
   @override

@@ -6860,7 +6860,7 @@ class AppLocalizationsId extends AppLocalizations {
       'OSRA memeriksa pratinjau pesan masuk di ponsel ini.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'Pemeriksaan tidak berjalan di ponsel ini. Buka OSRA Kids di ponsel tersebut, selesaikan penyiapan, lalu ketuk “Setuju dan lanjutkan” di halaman tentang pratinjau pesan.';
 
   @override

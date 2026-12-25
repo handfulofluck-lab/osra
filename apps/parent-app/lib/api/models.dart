@@ -317,7 +317,7 @@ class Device {
   final bool awaitingRestart;
 
   /// ADR-0090 (#1981): the server's word on whether this phone checks incoming message previews: `running`,
-  /// `needs_agreement`, `needs_access`, `not_confirmed` or `not_available`. Null when there is nothing to say.
+  /// `needs_notice`, `needs_access`, `not_confirmed` or `not_available`. Null when there is nothing to say.
   final String? messagePreviews;
 
   const Device({

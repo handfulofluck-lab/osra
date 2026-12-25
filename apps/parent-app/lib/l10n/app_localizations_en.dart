@@ -6795,7 +6795,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'OSRA checks incoming message previews on this phone.';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.';
 
   @override

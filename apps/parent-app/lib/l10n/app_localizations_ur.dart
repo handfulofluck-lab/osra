@@ -6859,7 +6859,7 @@ class AppLocalizationsUr extends AppLocalizations {
       'OSRA اس فون پر آنے والے پیغامات کے پیش نظارے چیک کرتا ہے۔';
 
   @override
-  String get messagePreviewsNeedsAgreement =>
+  String get messagePreviewsNeedsNotice =>
       'جانچ اس فون پر نہیں چل رہی۔ اس فون پر OSRA Kids کھولیں، سیٹ اپ مکمل کریں اور پیغامات کے پیش نظارے والے صفحے پر ”اتفاق کریں اور جاری رکھیں“ پر ٹیپ کریں۔';
 
   @override

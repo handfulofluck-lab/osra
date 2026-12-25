@@ -325,7 +325,7 @@ final _child = [
       screen: (_) => Scaffold(
             body: SafeArea(
               child: ListView(padding: const EdgeInsets.all(16), children: [
-                for (final word in ['running', 'needs_agreement', 'needs_access', 'not_confirmed', 'not_available'])
+                for (final word in ['running', 'needs_notice', 'needs_access', 'not_confirmed', 'not_available'])
                   MessagePreviewStatusLine(
                     device: models.Device.fromJson({'id': word, 'platform': 'android', 'messagePreviews': word}),
                     deviceName: 'Living room tablet',
