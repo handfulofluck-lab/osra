@@ -8,6 +8,7 @@ import '../../theme/app_tokens.dart';
 import '../alerts/search_alert_words_section.dart'
     show formatSearchEngineLabel;
 import '../social/social_screen.dart' show formatRelativeTime;
+import '../social/quoted_message_text.dart';
 import 'snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/fitting_text.dart';
@@ -158,7 +159,7 @@ class _SearchEventCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () => SnippetVaultModal.show(
           context,
-          title: l10n.searchSafetyVaultTitle(item.query),
+          title: l10n.searchSafetyVaultTitle(quotedMessageInline(l10n, item.query)),
           snippet: item.query,
           severity: item.severity,
           concernTypes: item.concernTypes,
@@ -200,7 +201,7 @@ class _SearchEventCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpace.sm),
-              Text(
+              QuotedMessageText(
                 item.query.isEmpty ? l10n.searchSafetyEmptyQuery : item.query,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),

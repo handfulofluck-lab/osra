@@ -329,7 +329,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
@@ -1113,11 +1113,31 @@ on the packaged app and confirm it prints `false`.
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**"Install anyway" help.** Google Play Protect asks about OSRA Kids Full, because it is installed outside the Play
+Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HELP=true`
+(`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
+it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
+iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
+**Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
+or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
+without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
+A store build stops with that switch on or without a Google key: on Android a build signed with the upload key
+(`android/app/build.gradle.kts`, proved in `parent-app.yml`), on iPhone an `ipa` (`ios/build-with-maps-test.sh`).
+Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which costs money per load. A test can't
+draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
+with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
+accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and
@@ -1752,11 +1772,24 @@ delivery to a signed phone.
 
 On a dedicated staging family, use the signed Parent cut paired with the matching server cut and
 agree on the synthetic input and timing in the test record. Send five flagged events from one
-app to one child within two minutes. Count three immediate Parent notifications and one summary
-after the configured window. Repeat with a critical fourth event and record its immediate
+app to one child within two minutes, with different words. Count three immediate Parent notifications and
+one summary after the configured window, also when all five come from one person (ADR-0091). Repeat with a critical fourth event and record its immediate
 notification. Check an existing contact and a separate contact so their cards and the shared
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
+
+**Three per person, each message once (ADR-0091).** On the server run `test/three-per-person-1430-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`) and `test/social-alert-window.test.ts`. On phones: five different messages of one person within
+two minutes give three notifications and, after ten minutes, one summary. The same message twice, or read from the
+notification and then in the open chat, gives one. In the ten minutes after the summary two more messages notify.
+
+**The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
+`OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
+`SUMMARY_SKIPS_SEEN_LINES_ENABLED` is off, which it is unless a test server sets it to `true`. In
+`apps/parent-app` run `flutter test test/seen_lines_1139_test.dart`: what counts as seen, and what is reported.
+On phones, with two parents A and B and a build with the final screens: send four messages that get flagged within two
+minutes. A opens the alert and reads all of them, B does nothing. After the window B gets one summary and A none, also
+not when a later alert wakes A's phone. Repeat with A leaving before the last message: both get the summary.
 
 ### Parent client identity header (#1305 item 16)
 
@@ -1783,6 +1816,16 @@ its own sentence in the footer, and Retry only where it can help. "Reviewed" sho
 After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
 write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
 long previews.
+
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
+alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2483,6 +2526,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
+- **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 

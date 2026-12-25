@@ -1,0 +1,125 @@
+import Foundation
+import NetworkExtension
+import SystemExtensions
+
+/// The app that carries the Mac content filter (roadmap 5.9, step (iii), #988).
+///
+/// The system accepts a system extension only from an app bundle that has it in
+/// `Contents/Library/SystemExtensions/`, and a filter runs only once an app has saved a filter configuration
+/// that is switched on. This does both, prints what the system said and exits. It has no window: the OSRA menu
+/// is build step (iv).
+///
+///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost activate     install the extension, turn it on
+///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost status       what the system has saved
+///     /Applications/OSRAMacHost.app/Contents/MacOS/OSRAMacHost deactivate   turn it off, remove the extension
+///
+/// macOS asks a person twice during `activate`: to allow the extension in System Settings, and to allow the
+/// filter. Nothing here can answer for them. The printed words are for the test bed and the installer.
+private let extensionIdentifier = "com.osratech.agent.filter"
+
+private func finish(_ message: String, code: Int32) -> Never {
+    print(message)
+    exit(code)
+}
+
+private func describe(_ error: Error) -> String {
+    let error = error as NSError
+    return "\(error.domain) \(error.code): \(error.localizedDescription)"
+}
+
+/// The saved configuration, which is what actually starts and stops the filter.
+private enum FilterSwitch {
+    static func turnOn(then done: @escaping () -> Void) {
+        load { manager in
+            let configuration = NEFilterProviderConfiguration()
+            configuration.filterSockets = true
+            configuration.filterPackets = false
+            configuration.filterDataProviderBundleIdentifier = extensionIdentifier
+            manager.providerConfiguration = configuration
+            manager.localizedDescription = "OSRA"
+            manager.isEnabled = true
+            save(manager, then: done)
+        }
+    }
+
+    static func turnOff(then done: @escaping () -> Void) {
+        load { manager in
+            guard manager.providerConfiguration != nil else { return done() }
+            manager.isEnabled = false
+            save(manager, then: done)
+        }
+    }
+
+    static func load(then use: @escaping (NEFilterManager) -> Void) {
+        let manager = NEFilterManager.shared()
+        manager.loadFromPreferences { error in
+            if let error { finish("failed: load filter configuration: \(describe(error))", code: 1) }
+            use(manager)
+        }
+    }
+
+    private static func save(_ manager: NEFilterManager, then done: @escaping () -> Void) {
+        manager.saveToPreferences { error in
+            if let error { finish("failed: save filter configuration: \(describe(error))", code: 1) }
+            done()
+        }
+    }
+}
+
+private final class ExtensionRequest: NSObject, OSSystemExtensionRequestDelegate {
+    private let completed: () -> Void
+
+    init(completed: @escaping () -> Void) { self.completed = completed }
+
+    func submit(_ request: OSSystemExtensionRequest) {
+        request.delegate = self
+        OSSystemExtensionManager.shared.submitRequest(request)
+    }
+
+    func request(_ request: OSSystemExtensionRequest,
+                 actionForReplacingExtension existing: OSSystemExtensionProperties,
+                 withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction {
+        // The daemon owns the policy file, so replacing a running extension loses nothing.
+        print("replacing: \(existing.bundleVersion) with \(ext.bundleVersion)")
+        return .replace
+    }
+
+    func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        print("needs_approval: allow \(extensionIdentifier) in System Settings")
+    }
+
+    func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
+        guard result == .completed else { finish("result: will_complete_after_reboot", code: 3) }
+        completed()
+    }
+
+    func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        finish("failed: \(describe(error))", code: 1)
+    }
+}
+
+// Kept for the life of the process: the request holds its delegate weakly.
+private var pending: ExtensionRequest?
+
+switch CommandLine.arguments.dropFirst().first {
+case "activate":
+    pending = ExtensionRequest {
+        print("result: extension_active")
+        FilterSwitch.turnOn { finish("result: filter_on", code: 0) }
+    }
+    pending?.submit(.activationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
+case "deactivate":
+    // Off first: removing the extension under a filter that is still on would leave the configuration behind.
+    FilterSwitch.turnOff {
+        pending = ExtensionRequest { finish("result: extension_removed", code: 0) }
+        pending?.submit(.deactivationRequest(forExtensionWithIdentifier: extensionIdentifier, queue: .main))
+    }
+case "status":
+    FilterSwitch.load { manager in
+        let state = manager.providerConfiguration == nil ? "not_configured" : (manager.isEnabled ? "on" : "off")
+        finish("filter: \(state)", code: 0)
+    }
+default:
+    finish("usage: OSRAMacHost activate | status | deactivate", code: 2)
+}
+RunLoop.main.run()

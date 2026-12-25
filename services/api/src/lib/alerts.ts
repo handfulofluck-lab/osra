@@ -102,10 +102,15 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyAgentUpdated: [],
   alertBodyLocationDisabled: [],
   alertBodyLocationRestored: [],
-  alertBodyDeviceReplaced: ["replacedModel", "newModel"],
+  alertBodyDeviceReplaced: ["newModel"],
   alertBodyVpnDetected: [],
   alertBodyAccessibilityRestored: [],
   alertBodyBatteryExemptionLost: [],
+  alertBodyPermissionMissing: ["childName", "steps"],
+  alertBodyPhoneBlockedScreen: [],
+  alertBodyComputerPartNotStarted: [],
+  alertBodyComputerLocked: [],
+  alertBodyRestrictionNotSaved: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
@@ -147,6 +152,10 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
     const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
     if (type === "accessibility_restored") return { bodyKey: "alertBodyAccessibilityRestored", params: {} };
     if (type === "battery_exemption_lost") return { bodyKey: "alertBodyBatteryExemptionLost", params: {} };
+    if (type === "miui_launch_blocked") return { bodyKey: "alertBodyPhoneBlockedScreen", params: {} };
+    if (type === "tray_pipe_create_failed") return { bodyKey: "alertBodyComputerPartNotStarted", params: {} };
+    if (type === "tray_offline_fallback") return { bodyKey: "alertBodyComputerLocked", params: {} };
+    if (type === "restriction_store_write_failed") return { bodyKey: "alertBodyRestrictionNotSaved", params: {} };
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
