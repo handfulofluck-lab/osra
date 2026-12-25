@@ -64,6 +64,8 @@ class SosEscapeInstrumentedTest {
                 childId = TEST_CHILD_ID,
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
+            // Until the first rules are here every app is blocked, and once setup is complete that sends a notice.
+            assertNotNull("the first rules arrive", entry.ruleRepository().refresh())
         }
         SetupCompletionStore.markCompleted(app, TEST_DEVICE_ID)
     }
@@ -108,6 +110,7 @@ class SosEscapeInstrumentedTest {
         val closePattern = Pattern.compile(Pattern.quote(closeText), Pattern.CASE_INSENSITIVE)
 
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+            SosActivity.noteOpening() // as every SOS button does right before its start
             app.startActivity(
                 Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
@@ -264,7 +267,7 @@ class SosEscapeInstrumentedTest {
                 "LockActivity must still block Home after returning from SOS",
                 device.wait(Until.hasObject(By.pkg(ownPkg).text(lockTitle)), 5_000L),
             )
-            assertEquals("Opening and closing SOS must never POST an alert", 0, server.alertPostCount.get())
+            assertEquals("Opening and closing SOS must never POST an alert: ${server.alertBodies}", 0, server.alertPostCount.get())
             assertEquals("Agent PID must remain unchanged (E18)", pidBefore, Process.myPid())
         } finally {
             app.unregisterActivityLifecycleCallbacks(tracker)

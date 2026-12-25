@@ -62,6 +62,8 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.setup.DisclosureActivity
+import com.familyshield.agent.setup.DisclosureTopic
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.block.BlockedAppCopy
 import com.familyshield.agent.ui.brand.OsraBrandBlock
@@ -143,6 +145,11 @@ class BlockActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK && VpnState.isFilterLost(this, settings, consent)) {
             FilterVpnService.start(this)
         }
+    }
+
+    /** ADR-0021 decision 6 (#442): Reconnect shows the web filter disclosure first; only Agree reconnects. */
+    private val disclosure = registerForActivityResult(DisclosureActivity.Contract()) { agreed ->
+        if (agreed == DisclosureTopic.WEB_FILTER) reconnectFilter()
     }
 
     private fun reconnectFilter() {
@@ -273,7 +280,7 @@ class BlockActivity : ComponentActivity() {
                         // instance: a second block starts with a fresh button.
                         key(request.packageId, request.reason) {
                             if (request.reason == REASON_FILTER_LOST) {
-                                FilterRecoveryScreen(onReconnect = ::reconnectFilter, onExit = ::goHome)
+                                FilterRecoveryScreen(onReconnect = { disclosure.launch(DisclosureTopic.WEB_FILTER) }, onExit = ::goHome)
                             } else BlockScreen(
                                 appLabel = appLabel,
                                 timeLimit = request.timeLimit,
@@ -456,6 +463,8 @@ class BlockActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        // #741 AB01/AB05: the child chose to leave, so the service must not raise this screen again.
+        BlockScreenExit.leftAtMs = android.os.SystemClock.elapsedRealtime()
         session.clearDebouncePackage()?.let { pkg ->
             runCatching { appBlocker.clearDebounce(pkg) }
         }
@@ -481,6 +490,8 @@ class BlockActivity : ComponentActivity() {
             com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(this, deviceId)
             if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)) return
         }
+        // #741 AB01/AB05: a repeated raise is the same attempt.
+        if (!attemptOnce.firstTime(intent.getStringExtra(EXTRA_RAISE_ID))) return
         val day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
         val attempts = AttemptCounter.next(this, "app", pkg, day)
         val appLabelSnapshot = appLabel
@@ -799,6 +810,12 @@ class BlockActivity : ComponentActivity() {
         const val EXTRA_WINDOW_KIND: String = "window_kind"
         const val EXTRA_WINDOW_NAME: String = "window_name"
         const val EXTRA_WINDOW_ENDS: String = "window_ends"
+
+        /** #741 AB01/AB05: names one raise; its repeat carries the same id ([BlockAttemptOnce]). */
+        const val EXTRA_RAISE_ID: String = "raise_id"
+
+        /** Process-scoped: the repeat may start a new instance of this screen. */
+        private val attemptOnce = BlockAttemptOnce()
 
         /** Reason value: the app is blocked by a parent rule. */
         const val REASON_BLOCKED: String = "blocked"

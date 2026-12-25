@@ -239,32 +239,32 @@ class SosOverLock1852Test {
 
         val enforceLockFn = svcSrc.substringAfter("private fun enforceLockState(").substringBefore("private fun ")
         assertTrue(
-            "enforceLockState must include SosActivity.holdsLock (visible or opening) in protectedOwnScreenShowing",
-            enforceLockFn.contains("GuardGateState.showing || SosActivity.holdsLock"),
+            "enforceLockState must include SosActivity.isOpenOrOpening (visible or opening) in protectedOwnScreenShowing",
+            enforceLockFn.contains("GuardGateState.showing || SosActivity.isOpenOrOpening"),
         )
 
         val userPresentFn = svcSrc.substringAfter("private fun onUserPresentLockCheck()").substringBefore("private fun enforceLockState(")
         assertTrue(
-            "onUserPresentLockCheck must include SosActivity.holdsLock (visible or opening) in protectedOwnScreenShowing",
-            userPresentFn.contains("GuardGateState.showing || SosActivity.holdsLock"),
+            "onUserPresentLockCheck must include SosActivity.isOpenOrOpening (visible or opening) in protectedOwnScreenShowing",
+            userPresentFn.contains("GuardGateState.showing || SosActivity.isOpenOrOpening"),
         )
 
         val locOffFn = svcSrc.substringAfter("private fun enforceLocationOffBlock(").substringBefore("private fun raiseBlockOrTimeLimit(")
         assertTrue(
             "enforceLocationOffBlock must include SosActivity.isShowing in protectedOwnScreenShowing",
-            locOffFn.contains("GuardGateState.showing || SosActivity.isShowing"),
+            locOffFn.contains("GuardGateState.showing || SosActivity.isOpenOrOpening"),
         )
 
         val resolveOwnFn = svcSrc.substringAfter("private fun resolveOwnLockWindowClass()").substringBefore("private fun onUserPresentLockCheck()")
         assertTrue(
             "resolveOwnLockWindowClass must exempt SosActivity.isShowing",
-            resolveOwnFn.contains("!SosActivity.isShowing"),
+            resolveOwnFn.contains("!SosActivity.isOpenOrOpening"),
         )
 
         val filterRecoveryFn = svcSrc.substringAfter("private fun enforceFilterRecovery(").substringBefore("private fun updateFilterRecoveryCovers(")
         assertTrue(
             "enforceFilterRecovery must exempt SosActivity.isShowing",
-            filterRecoveryFn.contains("SosActivity.isShowing"),
+            filterRecoveryFn.contains("SosActivity.isOpenOrOpening"),
         )
 
         val visibleBlocksFn = svcSrc.substringAfter("private fun enforceVisibleBlocks(").substringBefore("private fun ")
@@ -282,13 +282,13 @@ class SosOverLock1852Test {
         val deferredRaiseFn = svcSrc.substringAfter("private fun raiseDeferredIfDue()").substringBefore("private fun cancelDeferredRaise()")
         assertTrue(
             "raiseDeferredIfDue must cancel and stand down when SosActivity.isShowing is true",
-            deferredRaiseFn.contains("SosActivity.isShowing"),
+            deferredRaiseFn.contains("emergencyScreenOpen()"),
         )
 
         val launchLocBlockFn = locCtrlSrc.substringAfter("fun launchBlockScreenIfAllowed(").substringBefore("private fun notifyRestored()")
         assertTrue(
             "LocationOffController.launchBlockScreenIfAllowed must exempt SosActivity.isShowing",
-            launchLocBlockFn.contains("SosActivity.isShowing"),
+            launchLocBlockFn.contains("SosActivity.isOpenOrOpening"),
         )
     }
 

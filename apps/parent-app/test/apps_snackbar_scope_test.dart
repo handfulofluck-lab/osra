@@ -79,6 +79,9 @@ void main() {
   });
 
   testWidgets('the Allow snackbar does not follow the parent into the Web filter editor', (tester) async {
+    // A phone's height: the button and the app row are on screen together under the taller top bar (Karim 24 Dec).
+    tester.view.physicalSize = const Size(800, 900) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.reset);
     await pumpAppsTab(tester, FakeApiClient(standardRoutes()));
     await allowGame(tester);
     expect(find.byType(SnackBar), findsOneWidget);
