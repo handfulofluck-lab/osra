@@ -290,7 +290,7 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
     for (const row of commands) {
       if (where.id && row.id !== where.id) continue;
       if (where.deviceId && row.deviceId !== where.deviceId) continue;
-      if (where.type && row.type !== where.type) continue;
+      if (where.type && !(where.type.in ? where.type.in.includes(row.type) : row.type === where.type)) continue;
       Object.assign(row, data);
       count += 1;
     }

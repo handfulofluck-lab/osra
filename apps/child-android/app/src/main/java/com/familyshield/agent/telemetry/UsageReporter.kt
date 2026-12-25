@@ -526,13 +526,24 @@ class UsageReporter @Inject constructor(
      * A resume with nothing changed costs nothing: the fingerprint of the report is compared with the one the
      * server last accepted, and only a difference uploads. The fingerprint is recorded after a successful POST
      * for the same reason the location grant is: a failed request must be retried, not remembered as covered.
+     *
+     * #1108: an unchanged report is sent again only when the last accepted one is about to be too old for the server
+     * to act on ([CapabilityUploadPolicy.REFRESH_AFTER_MS]).
      */
     suspend fun reportCapabilitiesIfChanged() {
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no telemetry while consent is withdrawn
         val report = capabilities.report() ?: return
         val fingerprint = CapabilityUploadPolicy.fingerprint(report)
-        if (settings.reportedCapabilities() == fingerprint) return
+        if (!CapabilityUploadPolicy.shouldUploadOnResume(
+                fingerprint = fingerprint,
+                lastFingerprint = settings.reportedCapabilities(),
+                lastAcceptedAtMs = settings.reportedCapabilitiesAtMs(),
+                nowMs = System.currentTimeMillis(),
+            )
+        ) {
+            return
+        }
         try {
             api.postTelemetry(
                 deviceId,

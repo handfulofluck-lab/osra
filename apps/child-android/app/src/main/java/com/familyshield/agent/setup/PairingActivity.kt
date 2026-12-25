@@ -2330,6 +2330,7 @@ class PairingActivity : ComponentActivity() {
             // Captured once: the claim body and the fingerprint recorded after Allow must describe the
             // same report, or a resume would re-send one the server already stored.
             val capabilityReport = capabilityReporter.report()
+                ?.let(com.familyshield.agent.capabilities.CapabilitiesPolicy::forPairingClaim)
             val deviceFingerprint = DeviceInstallationFingerprint.forContext(applicationContext)
             val body = JSONObject()
                 .put("code", code)

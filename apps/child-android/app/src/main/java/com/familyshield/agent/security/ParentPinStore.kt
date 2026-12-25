@@ -22,6 +22,49 @@ class ParentPinStore @Inject constructor(
     }
 
     /**
+     * #1108: store a PIN reset from the parent app, which arrives as the API-derived hash.
+     *
+     * - The value must be exactly the shape [ParentPin.hash] writes ([ParentPin.isPrehashed]), or nothing changes
+     *   and the old PIN keeps working.
+     * - The same [commandId] again (its ack was lost) is [SetPrehashedResult.ALREADY_APPLIED]: nothing is rewritten,
+     *   so a PIN set on the phone since then survives the repeat.
+     * - A command issued before the last one applied is [SetPrehashedResult.OUTDATED], so a late or replayed reset
+     *   cannot bring an older PIN back.
+     * - The wrong-try debt is cleared only once the new value is written to disk **and read back**; a write that did
+     *   not land leaves the old PIN and its count as they were.
+     *
+     * Synchronized because two pollers can hold the same command at once.
+     */
+    @Synchronized
+    fun setPrehashed(pinHash: String?, commandId: String, issuedAtMs: Long): SetPrehashedResult {
+        if (pinHash == null || !ParentPin.isPrehashed(pinHash)) return SetPrehashedResult.INVALID_SHAPE
+        val keys = listOf(SecureStore.KEY_PARENT_PIN, SecureStore.KEY_PIN_RESET_ID, SecureStore.KEY_PIN_RESET_ISSUED_AT)
+        val previous = keys.associateWith { secureStore.getString(it) }
+        if (previous[SecureStore.KEY_PIN_RESET_ID] == commandId) return SetPrehashedResult.ALREADY_APPLIED
+        val lastIssuedAtMs = previous[SecureStore.KEY_PIN_RESET_ISSUED_AT]?.toLongOrNull()
+        if (lastIssuedAtMs != null && issuedAtMs <= lastIssuedAtMs) return SetPrehashedResult.OUTDATED
+
+        val landed = runCatching {
+            secureStore.putAllNow(
+                mapOf(
+                    SecureStore.KEY_PARENT_PIN to pinHash,
+                    SecureStore.KEY_PIN_RESET_ID to commandId,
+                    SecureStore.KEY_PIN_RESET_ISSUED_AT to issuedAtMs.toString(),
+                ),
+            ) && secureStore.getString(SecureStore.KEY_PARENT_PIN) == pinHash
+        }.getOrDefault(false)
+        if (!landed) {
+            // Put back what was there, so a half-applied change can never lock the parent out.
+            runCatching { secureStore.putAllNow(previous) }
+            return SetPrehashedResult.WRITE_FAILED
+        }
+        clearAttempts(secureStore)
+        return SetPrehashedResult.STORED
+    }
+
+    enum class SetPrehashedResult { STORED, ALREADY_APPLIED, OUTDATED, INVALID_SHAPE, WRITE_FAILED }
+
+    /**
      * Constant-time check of [pin] against the stored hash. A PIN stored before #771 from an Arabic
      * keyboard still opens, and is re-hashed in its normalised form the first time it does.
      */
@@ -37,6 +80,8 @@ class ParentPinStore @Inject constructor(
     /** Clears the PIN (used only when the server authorises an unpair), and the debt that belonged to it. */
     fun clear() {
         secureStore.putString(SecureStore.KEY_PARENT_PIN, null)
+        secureStore.putString(SecureStore.KEY_PIN_RESET_ID, null)
+        secureStore.putString(SecureStore.KEY_PIN_RESET_ISSUED_AT, null)
         clearAttempts(secureStore)
     }
 

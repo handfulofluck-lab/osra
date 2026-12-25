@@ -252,7 +252,7 @@ describe("password reset page", () => {
     const ok = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(ok.statusCode).toBe(200);
     expect(ok.body).toContain("Password changed");
-    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash" } });
+    expect(prismaMock.parent.update).toHaveBeenCalledWith({ where: { id: PARENT.id }, data: { passwordHash: "argon2$new-hash", lastSecurityChangeAt: expect.any(Date) } });
     const again = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(again.statusCode).toBe(404);
     expect(again.body).toContain("expired or was already used");

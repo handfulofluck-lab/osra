@@ -155,6 +155,10 @@ model Parent {
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// #894 finding 3: when this account's password was last changed or reset, or its second factor was
+  /// cleared or turned off. A child PIN reset is refused for 24 hours after it. Null means "not since this
+  /// column exists".
+  lastSecurityChangeAt DateTime? @db.Timestamptz(3)
   /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
   /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
   notificationLevels Json      @default("{}")
@@ -558,6 +562,9 @@ model DeviceCommand {
   expiresAt   DateTime  @db.Timestamptz(3)
   deliveredAt DateTime? @db.Timestamptz(3)
   ackedAt     DateTime? @db.Timestamptz(3)
+  /// #1108: when a newer `reset_pin` replaced this one. Separate from `status`, which keeps saying what
+  /// happened to this row: a replaced row that was already delivered must not read as "not delivered".
+  supersededAt DateTime? @db.Timestamptz(3)
   result      Json?
   device      Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 

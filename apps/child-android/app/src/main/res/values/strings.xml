@@ -33,6 +33,7 @@
     <!-- Notification: a lock-screen hint for a locked phone or a device with no background launch.
          It must never carry the code. -->
     <string name="reset_code_notification_text">Tap to see it. Show it only to your parent, in person.</string>
+    <string name="pin_reset_notice">Your parent reset the PIN</string>
     <string name="reset_code_close">Close</string>
 
     <!-- Plan 2.7 (#433, #439): the pairing screen and the parent-PIN step after it. -->

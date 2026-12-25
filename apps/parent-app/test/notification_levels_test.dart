@@ -216,6 +216,36 @@ void main() {
     });
   }
 
+  for (final lang in ['en', 'ar', 'tr', 'ms']) {
+    testWidgets('the whole question can be read at 320 x 568 with 200% text ($lang)', (tester) async {
+      tester.view.physicalSize = const Size(640, 1136);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, locale: Locale(lang));
+      final sw = find.byKey(const ValueKey('notifyLevelsSwitch-self_harm'));
+      await scrollTo(tester, sw);
+      await tester.ensureVisible(sw);
+      await tester.pumpAndSettle();
+      await tester.tap(sw);
+      await tester.pumpAndSettle();
+      final dialog = find.byKey(const ValueKey('notifyLevelsOffDialog-self_harm'));
+      expect(dialog, findsOneWidget);
+      // Mutant: without `scrollable: true` the text is cut off and nothing in the dialog scrolls.
+      final view = find.descendant(of: dialog, matching: find.byType(SingleChildScrollView));
+      expect(view, findsOneWidget);
+      final l10n = tester.element(dialog).l10n;
+      final body = find.descendant(of: dialog, matching: find.text(l10n.notifyLevelsOffConfirmBody));
+      await tester.drag(view, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(body).bottom, lessThanOrEqualTo(tester.getRect(view).bottom + 0.5));
+      expect(find.byKey(const ValueKey('notifyLevelsOffConfirm')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsOffCancel')).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a failed save puts the row back and says so', (tester) async {
     await pump(tester, failSave: true);
     final sw = find.byKey(const ValueKey('notifyLevelsSwitch-geofence'));

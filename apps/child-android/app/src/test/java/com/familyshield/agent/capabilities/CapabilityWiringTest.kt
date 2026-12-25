@@ -40,6 +40,16 @@ class CapabilityWiringTest {
     }
 
     @Test
+    fun `the claim sends and fingerprints one report, without the PIN reset (#1108)`() {
+        assertTrue(
+            pairing.contains(
+                Regex("val capabilityReport = capabilityReporter\\.report\\(\\)\\s+\\?\\.let\\([\\w.]*CapabilitiesPolicy::forPairingClaim\\)"),
+            ),
+        )
+        assertTrue("the report is read once", pairing.split("capabilityReporter.report()").size == 2)
+    }
+
+    @Test
     fun `every other upload that carries the report records it, and only after its POST`() {
         // #535 review point 5 (fault f14): the periodic upload and the location-grant report carry the report
         // too, so each records the fingerprint once its POST has returned, or the next resume sends it again.

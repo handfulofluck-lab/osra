@@ -939,7 +939,7 @@ export async function authRoutes(app: FastifyInstance) {
       });
       // #183 + ADR-0052: clear the bound factor(s) (`mfaSecret` and `mfaSmsEnabled`), leaving `mfaEnabled`
       // on so `/login` refuses password-only sign-in until deliberate re-enrolment; verified phone stays.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null, mfaSmsEnabled: false } });
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null, mfaSmsEnabled: false, lastSecurityChangeAt: usedAt } });
       return true;
     });
     if (!consumed) {
@@ -1413,7 +1413,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (claimed.count !== 1) return false;
       await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
       // #183 + ADR-0052: clear TOTP secret and SMS login factor alike while retaining verified phone.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null, mfaSmsEnabled: false } });
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null, mfaSmsEnabled: false, lastSecurityChangeAt: completedAt } });
       return true;
     });
     if (!consumed) {
@@ -1733,7 +1733,7 @@ export async function authRoutes(app: FastifyInstance) {
     let committed: number | null;
     try {
       committed = await revokeAllRefreshTokens(payload.sub, async (tx) => {
-        await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash } });
+        await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash, lastSecurityChangeAt: new Date() } });
         await verifyEmailFromRecovery(payload.sub, tx);
         await tx.phoneVerificationChallenge.updateMany({
           where: { parentId: payload.sub, purpose: "login", usedAt: null, invalidatedAt: null },
@@ -1921,7 +1921,7 @@ export async function authRoutes(app: FastifyInstance) {
           });
           if (claimed.count !== 1) throw codeSpent;
         }
-        await tx.parent.update({ where: { id: parent.id }, data: { passwordHash } });
+        await tx.parent.update({ where: { id: parent.id }, data: { passwordHash, lastSecurityChangeAt: new Date() } });
         await tx.phoneVerificationChallenge.updateMany({
           where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
           data: { invalidatedAt: new Date() },
@@ -2416,6 +2416,7 @@ export async function authRoutes(app: FastifyInstance) {
           data: {
             mfaSmsEnabled: false,
             mfaEnabled: keepMfaEnabled,
+            lastSecurityChangeAt: new Date(),
             sessionVersion: { increment: 1 },
           },
         });

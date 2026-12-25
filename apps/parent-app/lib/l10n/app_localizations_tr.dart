@@ -6794,6 +6794,127 @@ class AppLocalizationsTr extends AppLocalizations {
       'Mevcut arama ayarı yüklenemedi.';
 
   @override
+  String get commandResetPin => 'PIN\'i sıfırla';
+
+  @override
+  String get statusUnconfirmed => 'Cihaz onaylamadı';
+
+  @override
+  String resetPinTitle(String device) {
+    return '$device cihazında PIN sıfırlama';
+  }
+
+  @override
+  String get resetPinIntro =>
+      'Çocuğunuzun telefonu için yeni bir ebeveyn PIN\'i seçin. Çocuğunuza PIN\'in sıfırlandığı bildirilir ancak PIN gösterilmez.';
+
+  @override
+  String get resetPinNew => 'Yeni PIN';
+
+  @override
+  String get showPin => 'PIN\'i göster';
+
+  @override
+  String get hidePin => 'PIN\'i gizle';
+
+  @override
+  String get resetPinRepeat => 'Yeni PIN\'i tekrar girin';
+
+  @override
+  String get resetPinRule => '4 ila 8 rakam kullanın.';
+
+  @override
+  String get resetPinWeak =>
+      'Bu PIN çok kolay tahmin edilir. Başka bir PIN seçin.';
+
+  @override
+  String get resetPinMismatch => 'İki PIN eşleşmiyor.';
+
+  @override
+  String get resetPinProof => 'Kimliğinizi doğrulayın';
+
+  @override
+  String get resetPinWrongProof => 'Şifre veya kod yanlış. PIN değiştirilmedi.';
+
+  @override
+  String get resetPinWaiting => 'Gönderildi. Çocuğunuzun telefonu bekleniyor';
+
+  @override
+  String get resetPinWaitingDetail =>
+      'Telefon açık ve internete bağlı olmalıdır. İstek 15 dakika sonra sona erer.';
+
+  @override
+  String get resetPinChanged => 'PIN değiştirildi';
+
+  @override
+  String get resetPinNotDelivered => 'Teslim edilmedi';
+
+  @override
+  String get resetPinNotDeliveredDetail =>
+      'Çocuğunuzun telefonu yeni PIN\'i zamanında almadı. Eski PIN hâlâ geçerli.';
+
+  @override
+  String get resetPinUnconfirmed => 'PIN\'in değişip değişmediği doğrulanamadı';
+
+  @override
+  String get resetPinUnconfirmedDetail =>
+      'Çocuğunuzun telefonu isteği aldı ancak yanıt vermedi. Önce telefonda yeni PIN\'i deneyin. Çalışmazsa eskisini kullanın.';
+
+  @override
+  String get resetPinReplaced => 'Daha yeni bir sıfırlamayla değiştirildi';
+
+  @override
+  String get resetPinUnknown => 'Sonuç kontrol edilemedi';
+
+  @override
+  String get resetPinCheckAgain => 'Yeniden kontrol et';
+
+  @override
+  String get resetPinNotSupported => 'Bu cihazda henüz desteklenmiyor';
+
+  @override
+  String get resetPinCannotCheck =>
+      'Çocuğunuzun telefonu kontrol edilemedi. O telefonda OSRA Kids uygulamasını açıp tekrar deneyin.';
+
+  @override
+  String get resetPinNotPaired =>
+      'Çocuğunuzun telefonu artık bağlı değil. Önce yeniden eşleştirin.';
+
+  @override
+  String resetPinRecentChange(String time) {
+    return 'Şifreniz veya giriş kodlarınız yakın zamanda değişti. Ailenizi korumak için PIN\'i şu zamandan sonra sıfırlayabilirsiniz: $time.';
+  }
+
+  @override
+  String resetPinLimit(String time) {
+    return 'Bu cihazda çok fazla PIN sıfırlama yapıldı. Şu zamandan sonra tekrar deneyin: $time.';
+  }
+
+  @override
+  String get commandRefusedPinNotChanged =>
+      'Çocuğunuzun telefonundaki PIN değişmedi. Mevcut PIN hâlâ geçerli.';
+
+  @override
+  String get commandRefusedPinExpired =>
+      'PIN değiştirilmedi. Çocuğunuzun telefonundaki tarih ve saati kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertTitleDevicePinReset => 'PIN sıfırlama gönderildi';
+
+  @override
+  String get alertTitleDevicePinResetRefused => 'PIN sıfırlama reddedildi';
+
+  @override
+  String alertBodyDevicePinReset(String who, String device) {
+    return '$who, $device cihazına yeni bir PIN gönderdi. Telefon bunu aldığında eski PIN geçersiz olur.';
+  }
+
+  @override
+  String alertBodyDevicePinResetRefused(String who, String device) {
+    return '$who, $device cihazındaki PIN\'i sıfırlamaya çalıştı. Bu hesabın şifresi veya giriş kodları son 24 saat içinde değiştiği için OSRA isteği reddetti.';
+  }
+
+  @override
   String get childNotAvailableYet => 'OSRA bu çocuk için henüz kullanılamıyor.';
 
   @override

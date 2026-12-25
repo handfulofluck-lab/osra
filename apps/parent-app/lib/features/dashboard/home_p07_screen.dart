@@ -1532,6 +1532,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         'cyberbullying' => l10n.alertCategoryCyberbullying,
         'self_harm' => l10n.alertCategorySelfHarm,
         'helpline_visit' => l10n.alertCategoryHelplineVisit,
+        'device_pin_reset' => l10n.commandResetPin,
         'grooming' => l10n.alertCategoryGrooming,
         'web_threat' => l10n.alertCategoryWebThreat,
         'suggestive_site' => l10n.alertTitleSuggestiveSite,

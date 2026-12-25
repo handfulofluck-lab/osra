@@ -37,6 +37,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
   static IconData iconFor(String category) => switch (category) {
         'sos' => Icons.sos_outlined,
         'tamper' => Icons.shield_outlined,
+        'device_pin_reset' => Icons.pin_outlined,
         'self_harm' => Icons.health_and_safety_outlined,
         'helpline_visit' => Icons.support_outlined,
         'grooming' => Icons.report_outlined,
@@ -173,6 +174,8 @@ class _CategoryRow extends ConsumerWidget {
         context: context,
         builder: (ctx) => AlertDialog(
           key: ValueKey(off ? 'notifyLevelsOffDialog-$category' : 'notifyLevelsQuietDialog-$category'),
+          // Large text on a small phone doesn't fit: the title and the text scroll together above the buttons.
+          scrollable: true,
           title: Text(off ? l10n.notifyLevelsOffConfirmTitle(name) : l10n.notifyLevelsQuietConfirmTitle(name)),
           content: Text(off ? l10n.notifyLevelsOffConfirmBody : l10n.notifyLevelsQuietConfirmBody),
           actions: [

@@ -163,6 +163,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'gaming_chat' => alertCategoryGamingChat,
         'child_deleted' => alertCategoryChildDeleted,
         'helpline_visit' => alertCategoryHelplineVisit,
+        'device_pin_reset' => commandResetPin,
         _ => category,
       };
 
@@ -245,6 +246,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         'helpline_visit' => alertTitleHelplineVisit,
+        'device_pin_reset' => tamperType == 'device_pin_reset_refused'
+            ? alertTitleDevicePinResetRefused
+            : alertTitleDevicePinReset,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
@@ -292,6 +296,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'rules_updated' => commandRulesUpdated,
         'consent_granted' => commandConsentGranted,
         'consent_revoked' => commandConsentRevoked,
+        'reset_pin' => commandResetPin,
         _ => type.replaceAll('_', ' '),
       };
 
@@ -300,6 +305,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'delivered' => statusDelivered,
         'failed' => statusFailed,
         'expired' => statusExpired,
+        'unconfirmed' => statusUnconfirmed,
         _ => statusPending,
       };
 }

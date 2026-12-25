@@ -120,6 +120,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyUpdateBlocked: ["childName"],
   alertBodyHelplineVisit: ["service"],
   alertBodyHelplineVisitNoName: [],
+  alertBodyDevicePinReset: ["who", "device"],
+  alertBodyDevicePinResetRefused: ["who", "device"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
@@ -178,7 +180,9 @@ const RESERVED_ALERT_BODY_FIELDS = ["titleKey", "bodyKey", "bodyParams"] as cons
 
 function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
   if (!alert) return false;
-  if (alert.category === "sos") return true;
+  // #1108 (P7): the notice to every parent is what catches a misused parent phone, so whoever holds that
+  // phone cannot switch it off for the family first.
+  if (alert.category === "sos" || alert.category === "device_pin_reset") return true;
   if (alert.category !== "tamper") return false;
   const meta = alert.metadata;
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;

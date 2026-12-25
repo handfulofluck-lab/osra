@@ -45,6 +45,7 @@ import 'child_platform.dart';
 import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
+import 'reset_pin_screen.dart';
 import 'device_control_state.dart';
 import 'edit_birth_date_sheet.dart';
 import 'command_queued_snack.dart';
@@ -326,6 +327,8 @@ class _OverviewTab extends ConsumerWidget {
                                     showAboutDeviceSheet(context, d);
                                   } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
+                                  } else if (value == 'resetPin') {
+                                    openResetPin(context, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
@@ -357,6 +360,19 @@ class _OverviewTab extends ConsumerWidget {
                                           const Icon(Icons.info_outline, size: 20),
                                           const SizedBox(width: AppSpace.sm),
                                           Flexible(child: Text(l10n.aboutDeviceMenu)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (canManageDevices)
+                                    PopupMenuItem(
+                                      key: ValueKey('resetPinMenuItem-${d.id}'),
+                                      value: 'resetPin',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.pin_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.commandResetPin)),
                                         ],
                                       ),
                                     ),
@@ -863,7 +879,7 @@ class _DeviceDeliverySummary extends ConsumerWidget {
             Text(
               l10n.latestCommand(
                 l10n.commandType(latest.type),
-                l10n.commandStatus(latest.status),
+                commandStatusText(l10n, latest),
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,

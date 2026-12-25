@@ -171,6 +171,30 @@ class CapabilitiesPolicyTest {
     }
 
     @Test
+    fun `both editions report a PIN reset, ready only while the PIN can be stored (#1108)`() {
+        for (full in listOf(true, false)) {
+            val writable = facts(fullBuild = full).copy(pinStoreWritable = true)
+            assertEquals("ready", CapabilitiesPolicy.features(writable)["reset_pin"])
+            assertEquals("unavailable", CapabilitiesPolicy.features(facts(fullBuild = full))["reset_pin"])
+        }
+    }
+
+    @Test
+    fun `the pairing claim leaves the PIN reset out and changes nothing else (#1108)`() {
+        val report = CapabilitiesPolicy.report("0.2.0", 2, "play", facts(fullBuild = false).copy(pinStoreWritable = true))!!
+        val claim = CapabilitiesPolicy.forPairingClaim(report)
+
+        @Suppress("UNCHECKED_CAST")
+        val features = report["features"] as Map<String, Any?>
+        assertEquals("ready", features["reset_pin"])
+        assertEquals(report + ("features" to (features - "reset_pin")), claim)
+        assertTrue(
+            "the first regular report must read as a change, or the reset stays unknown to the server",
+            CapabilityUploadPolicy.fingerprint(claim) != CapabilityUploadPolicy.fingerprint(report),
+        )
+    }
+
+    @Test
     fun `the Play build says nothing about the two features it cannot do`() {
         // `not_supported` is the server's word from its static table (A1). A device that claimed it would be
         // shown as `unavailable`, so the Play artefact omits the keys instead of reporting a state it cannot
