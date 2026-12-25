@@ -996,6 +996,8 @@
   "grantUsbDebugging": "USB ڈیبگنگ بند",
   "grantInstallUpdates": "OSRA Kids کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں",
   "phoneSetupUpdateStale": "یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔",
+  "updateWindowsFirstTitle": "پہلے Windows اپ ڈیٹ کریں",
+  "updateWindowsFirstBody": "جب تک Windows کی تمام اپ ڈیٹس انسٹال نہ ہوں، اس کمپیوٹر پر OSRA Kids اپ ڈیٹ نہیں ہو سکتا۔",
   "phoneSetupRulesNotActive": "آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔",
   "grantNotificationListener": "اطلاعات تک رسائی",
   "grantFullScreenIntent": "فل اسکرین الرٹس",

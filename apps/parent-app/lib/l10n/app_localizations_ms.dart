@@ -3717,6 +3717,13 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
+  String get updateWindowsFirstTitle => 'Kemas kini Windows dahulu';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids tidak dapat dikemas kini pada komputer ini sehingga semua kemas kini Windows dipasang.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
 

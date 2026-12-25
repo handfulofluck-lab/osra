@@ -399,7 +399,10 @@ export function setupFor(
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
+  const { client, grants, features, profiles, groups, update } = parsed.data;
+  // #2287: of all the updater's failures, only this one is something the parent can put right.
+  const windowsTooOld = client.app === "agent-desktop" && update?.failureCode === "windows_too_old";
+  const updateStatus = windowsTooOld ? "windows_too_old" : parsed.data.updateStatus;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);

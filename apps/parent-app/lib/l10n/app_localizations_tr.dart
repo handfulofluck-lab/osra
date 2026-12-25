@@ -3706,6 +3706,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 
   @override
+  String get updateWindowsFirstTitle => 'Önce Windows\'u güncelleyin';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'Windows\'un tüm güncellemeleri yüklenene kadar OSRA Kids bu bilgisayarda güncellenemez.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
 
