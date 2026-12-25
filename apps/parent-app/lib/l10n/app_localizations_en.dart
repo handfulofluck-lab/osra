@@ -5196,6 +5196,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t send that. Check your connection and try again.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'We couldn\'t send the email to $email. Try again in a few minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override

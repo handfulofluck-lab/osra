@@ -1,4 +1,5 @@
 ### Fixed
-- **The Parent app no longer says that a confirmation email was sent when sending it failed.** "Send a new link" now says
-  that it couldn't be sent, and the step after sign-up no longer names a link that never left. Signing up itself works as
-  before and gives every address the same answer (issue #2251).
+- **The Parent app no longer says that a confirmation email was sent when sending it failed.** After sign-up and after
+  "Send a new link" it now says "We couldn't send the email to …. Try again in a few minutes." in all seven languages,
+  and names no link. "Check your connection" stays for a request that failed. Signing up itself works as before and
+  gives every address the same answer (issue #2251).

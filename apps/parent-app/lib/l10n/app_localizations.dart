@@ -8318,6 +8318,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t send that. Check your connection and try again.'**
   String get verifyEmailResendFailed;
 
+  /// #2251: our server could not send the confirmation email. The address stands in the sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the email to {email}. Try again in a few minutes.'**
+  String verifyEmailSendFailed(String email);
+
   /// No description provided for @phoneSectionTitle.
   ///
   /// In en, this message translates to:

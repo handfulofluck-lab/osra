@@ -251,7 +251,6 @@ fr | 320-200 | setup-pair.no-longer-available | shortened | Connectez le télép
 fr | 320-200 | setup-pair.not-yet-available | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 320-200 | setup-pair.pending | shortened | Connectez le téléphone de Maya
-fr | 320-200 | verify-email | shortened | Confirmez votre e-mail
 fr | 390-100 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
 fr | 390-100 | alerts | shortened | Le téléphone de Omar utilise une ancienne version d’OSRA Kids. La protection reste active entre-temps.
 fr | 390-100 | settings-delete-account | shortened | Saisissez votre adresse e-mail pour confirmer : parent@example.com
@@ -372,7 +371,6 @@ id | 320-200 | setup-pair.not-yet-available | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.paired | shortened | Hubungkan ponsel Maya
 id | 320-200 | setup-pair.pending | shortened | Hubungkan ponsel Maya
 id | 320-200 | sign-in | boxTooSmall | Masuk atau buat akun
-id | 320-200 | verify-email | shortened | Konfirmasi email Anda
 id | 390-100 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
@@ -655,6 +653,5 @@ ur | 320-200 | setup-done.how-dialog | boxTooSmall | Maya کی ڈیوائس پر
 ur | 320-200 | setup-monitoring | shortened | Facebook Lite
 ur | 320-200 | setup-monitoring | shortened | Messenger
 ur | 320-200 | sign-in | boxTooSmall | سائن ان کریں یا اکاؤنٹ بنائیں
-ur | 320-200 | verify-email | shortened | اپنے ای میل کی تصدیق کریں
 ur | 390-100 | create-account | boxTooSmall | ریاستہائے متحدہ امریکہ
 ur | 390-100 | settings-delete-account | shortened | تصدیق کے لیے اپنا ای میل لکھیں: parent@example.com

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,7 +15,8 @@ import '../../theme/app_tokens.dart';
 ///
 /// "I've confirmed it" re-reads `/v1/family/me`; the router moves on by itself when the server says verified.
 /// "Send a new link" answers the same for cooldown, cap and sent, so the line under it never promises an email.
-/// #2251: when no email could be sent, at sign-up or here, the screen says so and doesn't name a link.
+/// #2251: when our server could not send the email, at sign-up or here, the screen says that and names no link.
+/// "Check your connection" stays for a request that failed.
 class VerifyEmailScreen extends ConsumerStatefulWidget {
   const VerifyEmailScreen({super.key});
 
@@ -21,12 +24,15 @@ class VerifyEmailScreen extends ConsumerStatefulWidget {
   ConsumerState<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
 }
 
-enum _Note { none, notYet, checkFailed, resent, resendFailed }
+enum _Note { none, notYet, checkFailed, resent, resendFailed, sendFailed }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
   bool _sending = false;
-  bool _resent = false;
+
+  /// What "Send a new link" led to; until then the server's answer counts. A failed email also ends the earlier link.
+  bool? _sent;
+
   _Note _note = _Note.none;
 
   Future<void> _check() async {
@@ -48,12 +54,20 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       _sending = true;
       _note = _Note.none;
     });
-    final ok = await ref.read(authProvider.notifier).resendEmailVerification();
+    final outcome = await ref.read(authProvider.notifier).resendEmailVerification();
     if (!mounted) return;
     setState(() {
       _sending = false;
-      _resent = _resent || ok;
-      _note = ok ? _Note.resent : _Note.resendFailed;
+      switch (outcome) {
+        case ResendOutcome.accepted:
+          _sent = true;
+          _note = _Note.resent;
+        case ResendOutcome.notSent:
+          _sent = false;
+          _note = _Note.sendFailed;
+        case ResendOutcome.requestFailed:
+          _note = _Note.resendFailed;
+      }
     });
   }
 
@@ -63,19 +77,29 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     final theme = Theme.of(context);
     final parent = ref.watch(authProvider).parent;
     final email = parent?.email ?? '';
-    final sent = _resent || (parent?.emailVerificationSent ?? true);
+    // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
+    final address = '\u2066$email\u2069';
+    final sent = _sent ?? parent?.emailVerificationSent ?? true;
     // Without an email there is no link to open, so "open the link first" would be wrong too.
     final unsent = !sent && !_sending && (_note == _Note.none || _note == _Note.notYet);
-    final shown = unsent ? _Note.resendFailed : _note;
+    final shown = unsent ? _Note.sendFailed : _note;
     final note = switch (shown) {
       _Note.notYet => l10n.verifyEmailNotYet,
       _Note.checkFailed => l10n.verifyEmailCheckFailed,
       _Note.resent => l10n.verifyEmailResent,
       _Note.resendFailed => l10n.verifyEmailResendFailed,
+      _Note.sendFailed => l10n.verifyEmailSendFailed(address),
       _Note.none => null,
     };
+    // The title may take two lines at large text, so the bar grows with it.
+    final titleSize = theme.textTheme.titleLarge?.fontSize ?? 22;
+    final titleScale = MediaQuery.textScalerOf(context).scale(titleSize) / titleSize;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.verifyEmailTitle), automaticallyImplyLeading: false),
+      appBar: AppBar(
+        toolbarHeight: kToolbarHeight * math.max(1.0, titleScale),
+        title: Text(l10n.verifyEmailTitle, maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis),
+        automaticallyImplyLeading: false,
+      ),
       body: SafeArea(
         child: ListView(
           key: const ValueKey('verifyEmailList'),
@@ -85,8 +109,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const SizedBox(height: AppSpace.lg),
             if (sent) ...[
               Text(
-                // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
-                l10n.verifyEmailBody('\u2066$email\u2069'),
+                l10n.verifyEmailBody(address),
                 key: const ValueKey('verifyEmailBody'),
                 style: theme.textTheme.bodyLarge,
               ),
@@ -115,9 +138,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   note,
                   key: const ValueKey('verifyEmailNote'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: shown == _Note.resendFailed || shown == _Note.checkFailed
-                          ? theme.colorScheme.error
-                          : null,
+                    color: switch (shown) {
+                      _Note.resendFailed || _Note.sendFailed || _Note.checkFailed => theme.colorScheme.error,
+                      _ => null,
+                    },
                   ),
                 ),
               ),

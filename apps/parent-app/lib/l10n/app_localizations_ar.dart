@@ -5536,6 +5536,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'تعذّر علينا إرسال الرسالة إلى $email. حاول مرة أخرى بعد بضع دقائق.';
+  }
+
+  @override
   String get phoneSectionTitle => 'رموز الرسائل النصية';
 
   @override

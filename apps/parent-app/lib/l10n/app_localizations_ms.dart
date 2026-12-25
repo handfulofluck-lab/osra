@@ -5233,6 +5233,11 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat menghantarnya. Semak sambungan anda dan cuba lagi.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat menghantar e-mel ke $email. Cuba lagi dalam beberapa minit.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Kod mesej teks';
 
   @override
