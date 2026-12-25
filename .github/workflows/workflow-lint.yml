@@ -327,6 +327,13 @@ jobs:
         run: |
           node scripts/verified-gate-policy.mjs --selftest | tee /dev/stderr | grep -q '^verified-gate policy self-test: [0-9]* cases pass$'
 
+      - name: Every tamper alert has a title of its own in the Parent app (#2167)
+        # A parent who was finishing the setup read "Protection tampered with": the phone sent a type the app had no
+        # title for. The senders and the titles live in different suites, so the check runs here, on every PR.
+        run: |
+          node scripts/check-alert-titles.mjs --selftest
+          node scripts/check-alert-titles.mjs
+
       - name: Check documentation links resolve
         # A documentation set is only navigable if its links work; a moved guide rots the index
         # silently. Also catches links to files that were never committed.
