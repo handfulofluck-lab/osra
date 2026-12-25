@@ -6851,4 +6851,27 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get messagePreviewsTitle => 'Pratinjau pesan masuk';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA memeriksa pratinjau pesan masuk di ponsel ini.';
+
+  @override
+  String get messagePreviewsNeedsAgreement =>
+      'Pemeriksaan tidak berjalan di ponsel ini. Buka OSRA Kids di ponsel tersebut, selesaikan penyiapan, lalu ketuk “Setuju dan lanjutkan” di halaman tentang pratinjau pesan.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'Pemeriksaan tidak berjalan di ponsel ini karena akses notifikasi nonaktif. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'Ponsel ini belum mengonfirmasi bahwa pemeriksaan berjalan. Buka OSRA Kids di ponsel tersebut, lalu periksa apakah aplikasinya versi terbaru dan terhubung ke internet.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Tidak tersedia untuk keluarga Anda. OSRA tidak memeriksa pratinjau pesan di Amerika Serikat, atau jika negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan.';
 }

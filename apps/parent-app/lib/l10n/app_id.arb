@@ -1849,5 +1849,11 @@
   "alertReviewOffline": "Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.",
   "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
   "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
-  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi."
+  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
+  "messagePreviewsTitle": "Pratinjau pesan masuk",
+  "messagePreviewsRunning": "OSRA memeriksa pratinjau pesan masuk di ponsel ini.",
+  "messagePreviewsNeedsAgreement": "Pemeriksaan tidak berjalan di ponsel ini. Buka OSRA Kids di ponsel tersebut, selesaikan penyiapan, lalu ketuk “Setuju dan lanjutkan” di halaman tentang pratinjau pesan.",
+  "messagePreviewsNeedsAccess": "Pemeriksaan tidak berjalan di ponsel ini karena akses notifikasi nonaktif. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.",
+  "messagePreviewsNotConfirmed": "Ponsel ini belum mengonfirmasi bahwa pemeriksaan berjalan. Buka OSRA Kids di ponsel tersebut, lalu periksa apakah aplikasinya versi terbaru dan terhubung ke internet.",
+  "messagePreviewsNotAvailable": "Tidak tersedia untuk keluarga Anda. OSRA tidak memeriksa pratinjau pesan di Amerika Serikat, atau jika negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan."
 }

@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
+import '../social/message_preview_status.dart';
 import 'awaiting_restart_notice.dart';
 
 /// ADR-0034 decision 3 — "Phone setup": what this phone says it can do, and what is missing.
@@ -161,6 +162,7 @@ class PhoneSetupSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
+          MessagePreviewStatusLine(device: device),
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
           if (setup.pendingUpdate case final pending? when showsFullChildHelp) ...[

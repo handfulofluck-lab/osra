@@ -1849,5 +1849,11 @@
   "alertReviewOffline": "Tidak dapat menanda sebagai disemak. Semak sambungan anda dan cuba lagi.",
   "alertReviewRateLimited": "Terlalu banyak permintaan buat masa ini. Tunggu sebentar dan cuba lagi.",
   "alertReviewFailed": "Tidak dapat menanda sebagai disemak. Cuba lagi.",
-  "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi."
+  "alertReviewFailedAnswerSaved": "Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.",
+  "messagePreviewsTitle": "Pratonton mesej masuk",
+  "messagePreviewsRunning": "OSRA menyemak pratonton mesej masuk pada telefon ini.",
+  "messagePreviewsNeedsAgreement": "Semakan tidak berjalan pada telefon ini. Buka OSRA Kids pada telefon itu, selesaikan persediaan, kemudian ketik “Setuju dan teruskan” pada halaman tentang pratonton mesej.",
+  "messagePreviewsNeedsAccess": "Semakan tidak berjalan pada telefon ini kerana akses pemberitahuan dimatikan. Buka OSRA Kids pada telefon itu untuk membenarkannya.",
+  "messagePreviewsNotConfirmed": "Telefon ini belum mengesahkan bahawa semakan berjalan. Buka OSRA Kids pada telefon itu, kemudian semak sama ada apl itu versi terkini dan disambungkan ke internet.",
+  "messagePreviewsNotAvailable": "Tidak tersedia untuk keluarga anda. OSRA tidak menyemak pratonton mesej di Amerika Syarikat, atau apabila negara anda tidak dapat ditentukan. Anda boleh menyemak zon masa dalam Tetapan."
 }

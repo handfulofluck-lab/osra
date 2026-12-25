@@ -6912,4 +6912,27 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get messagePreviewsTitle => 'Aperçus des messages entrants';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA vérifie les aperçus des messages entrants sur ce téléphone.';
+
+  @override
+  String get messagePreviewsNeedsAgreement =>
+      'La vérification ne fonctionne pas sur ce téléphone. Ouvrez-y OSRA Kids, terminez la configuration et touchez « Accepter et continuer » sur la page des aperçus de messages.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'La vérification ne fonctionne pas sur ce téléphone, car l’accès aux notifications est désactivé. Ouvrez-y OSRA Kids pour l’autoriser.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'Ce téléphone n’a pas confirmé que la vérification fonctionne. Ouvrez-y OSRA Kids et vérifiez que l’application est à jour et connectée à Internet.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Non disponible pour votre famille. OSRA ne vérifie pas les aperçus de messages aux États-Unis, ni lorsque votre pays ne peut pas être déterminé. Vous pouvez vérifier le fuseau horaire dans les Paramètres.';
 }

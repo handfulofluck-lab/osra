@@ -7130,4 +7130,27 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get messagePreviewsTitle => 'معاينات الرسائل الواردة';
+
+  @override
+  String get messagePreviewsRunning =>
+      'يفحص تطبيق أسرة معاينات الرسائل الواردة على هذا الهاتف.';
+
+  @override
+  String get messagePreviewsNeedsAgreement =>
+      'الفحص لا يعمل على هذا الهاتف. افتح تطبيق أسرة للأطفال عليه وأكمل الإعداد، ثم اضغط «أوافق وأتابع» في صفحة معاينات الرسائل.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'الفحص لا يعمل على هذا الهاتف لأن الوصول إلى الإشعارات متوقف. افتح تطبيق أسرة للأطفال عليه للسماح به.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'لم يؤكّد هذا الهاتف أن الفحص يعمل. افتح تطبيق أسرة للأطفال عليه، وتأكد من أنه محدَّث ومتصل بالإنترنت.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'غير متاح لعائلتك. لا يفحص تطبيق أسرة معاينات الرسائل في الولايات المتحدة، أو عندما يتعذّر عليه تحديد بلدك. يمكنك مراجعة المنطقة الزمنية في الإعدادات.';
 }

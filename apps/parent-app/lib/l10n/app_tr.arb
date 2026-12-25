@@ -1898,5 +1898,11 @@
   "alertReviewOffline": "İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "alertReviewRateLimited": "Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.",
   "alertReviewFailed": "İncelendi olarak işaretlenemedi. Tekrar deneyin.",
-  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin."
+  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.",
+  "messagePreviewsTitle": "Gelen mesaj önizlemeleri",
+  "messagePreviewsRunning": "OSRA bu telefonda gelen mesaj önizlemelerini kontrol ediyor.",
+  "messagePreviewsNeedsAgreement": "Kontrol bu telefonda çalışmıyor. O telefonda OSRA Kids’i açın, kurulumu tamamlayın ve mesaj önizlemeleri sayfasında “Kabul et ve devam et” düğmesine dokunun.",
+  "messagePreviewsNeedsAccess": "Bildirim erişimi kapalı olduğu için kontrol bu telefonda çalışmıyor. İzin vermek için o telefonda OSRA Kids’i açın.",
+  "messagePreviewsNotConfirmed": "Bu telefon, kontrolün çalıştığını doğrulamadı. O telefonda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.",
+  "messagePreviewsNotAvailable": "Aileniz için kullanılamıyor. OSRA, Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediğinde mesaj önizlemelerini kontrol etmez. Saat dilimini Ayarlar’dan kontrol edebilirsiniz."
 }

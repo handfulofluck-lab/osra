@@ -6833,4 +6833,27 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get messagePreviewsTitle => 'Gelen mesaj önizlemeleri';
+
+  @override
+  String get messagePreviewsRunning =>
+      'OSRA bu telefonda gelen mesaj önizlemelerini kontrol ediyor.';
+
+  @override
+  String get messagePreviewsNeedsAgreement =>
+      'Kontrol bu telefonda çalışmıyor. O telefonda OSRA Kids’i açın, kurulumu tamamlayın ve mesaj önizlemeleri sayfasında “Kabul et ve devam et” düğmesine dokunun.';
+
+  @override
+  String get messagePreviewsNeedsAccess =>
+      'Bildirim erişimi kapalı olduğu için kontrol bu telefonda çalışmıyor. İzin vermek için o telefonda OSRA Kids’i açın.';
+
+  @override
+  String get messagePreviewsNotConfirmed =>
+      'Bu telefon, kontrolün çalıştığını doğrulamadı. O telefonda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.';
+
+  @override
+  String get messagePreviewsNotAvailable =>
+      'Aileniz için kullanılamıyor. OSRA, Amerika Birleşik Devletleri’nde veya bulunduğunuz ülke belirlenemediğinde mesaj önizlemelerini kontrol etmez. Saat dilimini Ayarlar’dan kontrol edebilirsiniz.';
 }

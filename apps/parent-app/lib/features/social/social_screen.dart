@@ -26,6 +26,7 @@ import '../content/search_safety_screen.dart' show searchEngineIcon;
 import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import 'message_preview_status.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
 import 'social_context_thread.dart';
@@ -467,6 +468,9 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
+          // ADR-0090: above the apps, because it says whether the choices below reach the notifications.
+          for (final d in devices.where(MessagePreviewStatusLine.appliesTo))
+            MessagePreviewStatusLine(device: d, deviceName: devices.length > 1 ? d.effectiveName : null),
           if (AppInfoOffNotice.forDevices(devices, olderListShown: report.apps.isNotEmpty) case final notice?)
             notice
           else if (inventoryPending)
