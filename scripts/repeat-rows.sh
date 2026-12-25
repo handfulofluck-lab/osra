@@ -36,6 +36,10 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
+case "${1:-fix}" in fast*)
+  sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
+  grep -q 'MAX_FALLBACK_WAITS: Int = 1$' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;;
+esac
 ./gradlew :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest --console=plain -q || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" || exit 1
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
@@ -47,8 +51,8 @@ rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
-  soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain,$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce; max=12; [ $1 = nosoon ] && max=4 ;;
-  again*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=12 ;;
+  soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=12; [ $1 = nosoon ] && max=4 ;;
+  again*|fast*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=12 ;;
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway; max=20 ;;
   panel*) rows=$E#homeDuringTheWaitForTheDialerEndsWithLock,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#thePanelDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
