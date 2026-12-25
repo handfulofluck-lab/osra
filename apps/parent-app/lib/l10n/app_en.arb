@@ -4577,5 +4577,49 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
-  }
+  },
+  "addComputer": "Add a computer",
+  "@addComputer": {
+    "description": "Button on a child's page and title of the pages it opens (#627)."
+  },
+  "addComputerWhich": "Which computer does your child use?",
+  "addComputerWindows": "Windows",
+  "addComputerMac": "Mac",
+  "addComputerStandardAccount": "Your child needs a standard account on this computer. An administrator can turn OSRA off.",
+  "@addComputerStandardAccount": {
+    "description": "Every parent reads this before the pairing code, for Windows and Mac (#627)."
+  },
+  "addComputerIfAdministrator": "If your child is an administrator today",
+  "@addComputerIfAdministrator": {
+    "description": "Heading above the steps in addComputerMakeStandardWindows or ...Mac."
+  },
+  "addComputerMakeStandardWindows": "Sign in to the computer with your own administrator account. If you don't have one, add it first.\nOpen Settings, then Accounts, then Other users.\nSelect your child's account, then “Change account type”.\nChoose “Standard User”, then “OK”.",
+  "@addComputerMakeStandardWindows": {
+    "description": "One step on each line (\\n). Names in Windows 11 as Windows itself shows them in this language: Settings > Accounts > Other users > Change account type > Standard User."
+  },
+  "addComputerMakeStandardMac": "Sign in to the Mac with your own administrator account. If you don't have one, add it first.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child's account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.",
+  "@addComputerMakeStandardMac": {
+    "description": "One step on each line (\\n). Names in macOS 27 as the Mac itself shows them in this language: System Settings > Users & Groups > info button > Allow this user to administer this computer."
+  },
+  "addComputerShowCode": "Show the code",
+  "addComputerInstallThenType": "On the computer, open this address and install OSRA Kids. Then type the code there.",
+  "@addComputerInstallThenType": {
+    "description": "Stands under the pairing code and the download address, such as osratech.com/windows."
+  },
+  "addComputerWaiting": "Waiting for the computer…",
+  "addComputerAllowed": "Allowed. The computer is finishing pairing…",
+  "addComputerDenied": "Declined. Make a new code to pair a computer.",
+  "addComputerConnected": "Computer connected.",
+  "computerSetupTitle": "Computer setup",
+  "computerSetupNeverReported": "This computer has not reported what it can do yet.",
+  "computerSetupStale": "Last reported {age} — the computer may not have caught up yet.",
+  "@computerSetupStale": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "computerSetupFixList": "What to fix on the computer",
+  "computerSetupNothingMissing": "Every permission this computer needs is in place."
 }

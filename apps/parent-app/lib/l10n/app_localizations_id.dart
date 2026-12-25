@@ -6865,4 +6865,72 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String get addComputer => 'Tambahkan komputer';
+
+  @override
+  String get addComputerWhich => 'Komputer apa yang digunakan anak Anda?';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'Anak Anda memerlukan akun standar di komputer ini. Administrator dapat menonaktifkan OSRA.';
+
+  @override
+  String get addComputerIfAdministrator =>
+      'Jika saat ini anak Anda adalah administrator';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'Masuk ke komputer dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu.\nBuka Pengaturan, lalu Akun, lalu Pengguna lain.\nPilih akun anak Anda, lalu “Ubah tipe akun”.\nPilih “Pengguna Standar”, lalu “OK”.';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Masuk ke Mac dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu.\nBuka Pengaturan Sistem, lalu Pengguna & Grup.\nKlik tombol info di samping akun anak Anda.\nMatikan “Izinkan pengguna ini untuk mengatur komputer ini”, lalu mulai ulang Mac.';
+
+  @override
+  String get addComputerShowCode => 'Tampilkan kode';
+
+  @override
+  String get addComputerInstallThenType =>
+      'Di komputer, buka alamat ini dan pasang OSRA Kids. Lalu ketik kodenya di sana.';
+
+  @override
+  String get addComputerWaiting => 'Menunggu komputer…';
+
+  @override
+  String get addComputerAllowed =>
+      'Diizinkan. Komputer sedang menyelesaikan pemasangan…';
+
+  @override
+  String get addComputerDenied =>
+      'Ditolak. Buat kode baru untuk memasangkan komputer.';
+
+  @override
+  String get addComputerConnected => 'Komputer terhubung.';
+
+  @override
+  String get computerSetupTitle => 'Penyiapan komputer';
+
+  @override
+  String get computerSetupNeverReported =>
+      'Komputer ini belum melaporkan kemampuannya.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'Terakhir dilaporkan $age — komputer mungkin belum selesai menyinkronkan.';
+  }
+
+  @override
+  String get computerSetupFixList => 'Yang perlu diperbaiki di komputer';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'Semua izin yang diperlukan komputer ini sudah aktif.';
 }

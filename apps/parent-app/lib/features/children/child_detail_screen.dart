@@ -28,6 +28,8 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
+import '../pairing/add_computer_screen.dart';
+import '../pairing/computer_target.dart';
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
 import '../alerts/alert_acknowledge_button.dart';
@@ -51,6 +53,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'phone_setup_section.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -282,6 +285,14 @@ class _OverviewTab extends ConsumerWidget {
                   icon: const Icon(Icons.phonelink_setup, size: 18),
                   label: Text(l10n.pairADevice),
                 ),
+                if (ref.watch(computersOnOfferProvider) case final computers when computers.isNotEmpty)
+                  TextButton.icon(
+                    key: const ValueKey('addComputerButton'),
+                    onPressed: () => _pairDevice(context, ref, childId,
+                        screen: AddComputerScreen(childId: childId, computers: computers)),
+                    icon: const Icon(Icons.computer, size: 18),
+                    label: Text(l10n.addComputer),
+                  ),
               ],
             ),
             const SizedBox(height: AppSpace.xs),
@@ -417,6 +428,22 @@ class _OverviewTab extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      if (PhoneSetupSection.childIsAdministrator(d))
+                        Padding(
+                          key: ValueKey('deviceAdminWarning-${d.id}'),
+                          padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.admin_panel_settings_outlined, size: 18, color: context.tokens.warn),
+                              const SizedBox(width: AppSpace.xs),
+                              Expanded(
+                                child: Text(l10n.p06AdminWarning(firstStrongIsolate(child?.displayName ?? '')),
+                                    style: Theme.of(context).textTheme.bodyMedium),
+                              ),
+                            ],
+                          ),
+                        ),
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
                       // with current vs ready version directly on the device card.
@@ -2839,11 +2866,11 @@ class _NonBreakingTitle extends StatelessWidget {
 /// Opens the pairing screen for [childId]; refreshes the family on return so a
 /// newly claimed device shows up in the Overview tab.
 Future<void> _pairDevice(
-    BuildContext context, WidgetRef ref, String childId) async {
+    BuildContext context, WidgetRef ref, String childId, {Widget? screen}) async {
   // #1290: a child still owed the "Daily routine" step gets it first; no pairing with an unconfirmed limit.
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => RoutineBeforePairing(childId: childId, child: PairingQrScreen(childId: childId)),
+      builder: (_) => RoutineBeforePairing(childId: childId, child: screen ?? PairingQrScreen(childId: childId)),
     ),
   );
   ref.invalidate(familyProvider);

@@ -68,9 +68,17 @@ class PhoneSetupSection extends StatelessWidget {
   /// #1454 item 5: retired feature keys hidden even when still reported by older child APKs.
   static const _retiredFeatureKeys = {'pause_screen'};
 
+  static const _computers = {'windows', 'macos'};
+
+  /// The child's own account on this computer can turn OSRA off, and the computer says so itself.
+  static bool childIsAdministrator(Device device) =>
+      _computers.contains(device.platform.toLowerCase()) &&
+      device.setup?.features['child_account_admin'] == 'degraded';
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isComputer = _computers.contains(device.platform.toLowerCase());
     // The last report is from before protection stopped, so "This phone is protected" would not be true.
     if (device.awaitingRestart) {
       return Padding(
@@ -88,7 +96,7 @@ class PhoneSetupSection extends StatelessWidget {
       return Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
-        child: Text(l10n.phoneSetupNeverReported,
+        child: Text(isComputer ? l10n.computerSetupNeverReported : l10n.phoneSetupNeverReported,
             style: Theme.of(context).textTheme.bodySmall),
       );
     }
@@ -116,12 +124,12 @@ class PhoneSetupSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.phoneSetupTitle,
+          Text(isComputer ? l10n.computerSetupTitle : l10n.phoneSetupTitle,
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: AppSpace.xxs),
           Text(
             setup.stale
-                ? l10n.phoneSetupStale(age)
+                ? (isComputer ? l10n.computerSetupStale(age) : l10n.phoneSetupStale(age))
                 : l10n.phoneSetupReported(age),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -139,7 +147,9 @@ class PhoneSetupSection extends StatelessWidget {
                       device.setupCompletedAt != null &&
                       !rulesNotInForce
                   ? l10n.phoneSetupProtected
-                  : l10n.phoneSetupNothingMissing,
+                  : isComputer
+                      ? l10n.computerSetupNothingMissing
+                      : l10n.phoneSetupNothingMissing,
             )
           else ...[
             _line(
@@ -151,7 +161,9 @@ class PhoneSetupSection extends StatelessWidget {
                       ? l10n.phoneSetupStepsLeftThisPhone(setup.missing.length)
                       : l10n.phoneSetupStepsLeft(
                           firstStrongIsolate(childName!), setup.missing.length))
-                  : l10n.phoneSetupFixList,
+                  : isComputer
+                      ? l10n.computerSetupFixList
+                      : l10n.phoneSetupFixList,
             ),
             for (final grant in setup.missing)
               Padding(
@@ -170,9 +182,7 @@ class PhoneSetupSection extends StatelessWidget {
               pendingUpdate: pending,
             ),
           ],
-          if (const {'windows', 'macos'}
-                  .contains(device.platform.toLowerCase()) &&
-              setup.features['child_account_admin'] == 'degraded')
+          if (childIsAdministrator(device))
             _line(
               context,
               Icons.admin_panel_settings_outlined,

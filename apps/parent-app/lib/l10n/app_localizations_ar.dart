@@ -7144,4 +7144,69 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get addComputer => 'إضافة كمبيوتر';
+
+  @override
+  String get addComputerWhich => 'أي كمبيوتر يستخدمه طفلك؟';
+
+  @override
+  String get addComputerWindows => 'ويندوز';
+
+  @override
+  String get addComputerMac => 'ماك';
+
+  @override
+  String get addComputerStandardAccount =>
+      'يحتاج طفلك إلى حساب قياسي على هذا الكمبيوتر. فحساب المسؤول يمكنه إيقاف تطبيق أسرة للأطفال.';
+
+  @override
+  String get addComputerIfAdministrator => 'إذا كان حساب طفلك اليوم حساب مسؤول';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'سجّل الدخول إلى الكمبيوتر بحساب المسؤول الخاص بك. إذا لم يكن لديك حساب، فأضفه أولًا.\nافتح «الإعدادات»، ثم «الحسابات»، ثم «مستخدمون آخرون».\nاختر حساب طفلك، ثم «تغيير نوع الحساب».\nاختر «مستخدم قياسي»، ثم «موافق».';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'سجّل الدخول إلى جهاز ماك بحساب المسؤول الخاص بك. إذا لم يكن لديك حساب، فأضفه أولًا.\nافتح «إعدادات النظام»، ثم «المستخدمون والمجموعات».\nانقر على زر المعلومات بجانب حساب طفلك.\nأوقف «السماح لهذا المستخدم بإدارة هذا الكمبيوتر»، ثم أعد تشغيل جهاز ماك.';
+
+  @override
+  String get addComputerShowCode => 'عرض الرمز';
+
+  @override
+  String get addComputerInstallThenType =>
+      'افتح هذا العنوان على الكمبيوتر وثبّت تطبيق أسرة للأطفال، ثم أدخل الرمز هناك.';
+
+  @override
+  String get addComputerWaiting => 'بانتظار الكمبيوتر…';
+
+  @override
+  String get addComputerAllowed => 'تم السماح. يُكمل الكمبيوتر الإقران الآن…';
+
+  @override
+  String get addComputerDenied => 'تم الرفض. أنشئ رمزًا جديدًا لإقران كمبيوتر.';
+
+  @override
+  String get addComputerConnected => 'تم ربط الكمبيوتر.';
+
+  @override
+  String get computerSetupTitle => 'إعداد الكمبيوتر';
+
+  @override
+  String get computerSetupNeverReported =>
+      'لم يرسل هذا الكمبيوتر بيانات إعداده بعد.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'آخر تحديث $age — قد لا تكون بيانات الكمبيوتر محدَّثة بعد.';
+  }
+
+  @override
+  String get computerSetupFixList => 'ما يجب إصلاحه على الكمبيوتر';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'كل الأذونات التي يحتاجها هذا الكمبيوتر ممنوحة.';
 }

@@ -6864,4 +6864,71 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get addComputer => 'کمپیوٹر شامل کریں';
+
+  @override
+  String get addComputerWhich => 'آپ کا بچہ کون سا کمپیوٹر استعمال کرتا ہے؟';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'آپ کے بچے کو اس کمپیوٹر پر معیاری اکاؤنٹ کی ضرورت ہے۔ ایڈمنسٹریٹر OSRA کو بند کر سکتا ہے۔';
+
+  @override
+  String get addComputerIfAdministrator => 'اگر آپ کا بچہ ابھی ایڈمنسٹریٹر ہے';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'کمپیوٹر پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا اکاؤنٹ نہیں ہے تو پہلے اسے شامل کریں۔\nSettings کھولیں، پھر Accounts، پھر Other users۔\nاپنے بچے کا اکاؤنٹ منتخب کریں، پھر “Change account type”۔\n“Standard User” منتخب کریں، پھر “OK”۔';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Mac پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا اکاؤنٹ نہیں ہے تو پہلے اسے شامل کریں۔\nSystem Settings کھولیں، پھر Users & Groups۔\nاپنے بچے کے اکاؤنٹ کے ساتھ معلومات کے بٹن پر کلک کریں۔\n“Allow this user to administer this computer” بند کریں، پھر Mac کو دوبارہ شروع کریں۔';
+
+  @override
+  String get addComputerShowCode => 'کوڈ دکھائیں';
+
+  @override
+  String get addComputerInstallThenType =>
+      'کمپیوٹر پر یہ پتہ کھولیں اور OSRA Kids انسٹال کریں۔ پھر وہاں کوڈ درج کریں۔';
+
+  @override
+  String get addComputerWaiting => 'کمپیوٹر کا انتظار ہے…';
+
+  @override
+  String get addComputerAllowed =>
+      'اجازت دے دی گئی۔ کمپیوٹر جڑنے کا عمل مکمل کر رہا ہے…';
+
+  @override
+  String get addComputerDenied =>
+      'انکار کر دیا گیا۔ کمپیوٹر جوڑنے کے لیے نیا کوڈ بنائیں۔';
+
+  @override
+  String get addComputerConnected => 'کمپیوٹر جڑ گیا۔';
+
+  @override
+  String get computerSetupTitle => 'کمپیوٹر کا سیٹ اپ';
+
+  @override
+  String get computerSetupNeverReported =>
+      'اس کمپیوٹر نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'آخری رپورٹ $age — ہو سکتا ہے کمپیوٹر ابھی تک اپ ڈیٹ نہ ہوا ہو۔';
+  }
+
+  @override
+  String get computerSetupFixList => 'کمپیوٹر پر کیا درست کرنا ہے';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'اس کمپیوٹر کو درکار تمام اجازتیں موجود ہیں۔';
 }

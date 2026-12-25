@@ -6847,4 +6847,71 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get addComputer => 'Bilgisayar ekle';
+
+  @override
+  String get addComputerWhich => 'Çocuğunuz hangi bilgisayarı kullanıyor?';
+
+  @override
+  String get addComputerWindows => 'Windows';
+
+  @override
+  String get addComputerMac => 'Mac';
+
+  @override
+  String get addComputerStandardAccount =>
+      'Çocuğunuzun bu bilgisayarda standart bir hesaba ihtiyacı var. Yönetici olan biri OSRA\'yı kapatabilir.';
+
+  @override
+  String get addComputerIfAdministrator => 'Çocuğunuz şu anda yöneticiyse';
+
+  @override
+  String get addComputerMakeStandardWindows =>
+      'Bilgisayarda kendi yönetici hesabınızla oturum açın. Hesabınız yoksa önce ekleyin.\nAyarlar\'ı, ardından Hesaplar\'ı ve Diğer kullanıcılar\'ı açın.\nÇocuğunuzun hesabını, ardından “Hesap türünü değiştir” seçeneğini seçin.\n“Standart Kullanıcı”yı, ardından “Tamam”ı seçin.';
+
+  @override
+  String get addComputerMakeStandardMac =>
+      'Mac\'te kendi yönetici hesabınızla oturum açın. Hesabınız yoksa önce ekleyin.\nSistem Ayarları\'nı, ardından Kullanıcılar ve Gruplar\'ı açın.\nÇocuğunuzun hesabının yanındaki bilgi düğmesini tıklayın.\n“Bu kullanıcının bu bilgisayarı yönetmesine izin ver” seçeneğini kapatın, ardından Mac\'i yeniden başlatın.';
+
+  @override
+  String get addComputerShowCode => 'Kodu göster';
+
+  @override
+  String get addComputerInstallThenType =>
+      'Bilgisayarda bu adresi açın ve OSRA Kids\'i yükleyin. Ardından kodu orada girin.';
+
+  @override
+  String get addComputerWaiting => 'Bilgisayar bekleniyor…';
+
+  @override
+  String get addComputerAllowed =>
+      'İzin verildi. Bilgisayar eşleştirmeyi tamamlıyor…';
+
+  @override
+  String get addComputerDenied =>
+      'Reddedildi. Bir bilgisayarı eşleştirmek için yeni bir kod oluşturun.';
+
+  @override
+  String get addComputerConnected => 'Bilgisayar bağlandı.';
+
+  @override
+  String get computerSetupTitle => 'Bilgisayar kurulumu';
+
+  @override
+  String get computerSetupNeverReported =>
+      'Bu bilgisayar henüz neler yapabildiğini bildirmedi.';
+
+  @override
+  String computerSetupStale(String age) {
+    return 'Son bildirim: $age — bilgisayar henüz güncellenmemiş olabilir.';
+  }
+
+  @override
+  String get computerSetupFixList => 'Bilgisayarda düzeltilmesi gerekenler';
+
+  @override
+  String get computerSetupNothingMissing =>
+      'Bu bilgisayarın ihtiyaç duyduğu tüm izinler tamam.';
 }
