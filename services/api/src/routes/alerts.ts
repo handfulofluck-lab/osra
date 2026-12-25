@@ -16,10 +16,11 @@ import {
   shouldHoldTamperDuringSetup,
   type SetupDevice,
 } from "../lib/deviceSetup.js";
-import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
+import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import {
@@ -107,7 +108,15 @@ const InternalAlertSchema = z.object({
    * updates the existing row instead of inserting or dropping the information.
    */
   attemptCount: z.number().int().min(1).max(10_000).optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
+
+/**
+ * Alerts that the settings period never holds back: an SOS, and what the phone reports about itself or about a
+ * parent's Ring. Every other category tells what the child did, so one from an earlier period is refused.
+ */
+const NOT_BOUND_TO_PERIOD: ReadonlySet<string> = new Set(["sos", "ring", "tamper", "vpn_detected", "update_declined"]);
 
 type AuthedUser = { sub: string; familyId: string };
 
@@ -515,6 +524,9 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    if (!NOT_BOUND_TO_PERIOD.has(category) && (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod }))) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
     let acceptedMetadata = metadata;
@@ -773,7 +785,7 @@ export async function alertsRoutes(app: FastifyInstance) {
 
     if (setupNoticeDevice) {
       // Decided under the Device row lock with the server-validated grants (Codex, #1230 finding 2 and
-      // osra-security#82/#87): open setup dedupes onto the pairing's one notice; a completed pairing that the
+      // osra-security#82/#87): open setup waits for the 30-minute check (#2167) or dedupes onto the pairing's one notice; a completed pairing that the
       // server sees missing a newly required grant gets one new notice with the latch kept; a completed pairing
       // with every required grant is a stale retry and writes nothing. Publish and push run after commit.
       const pairedAt = (setupNoticeDevice as unknown as SetupDevice).pairedAt;
@@ -781,6 +793,8 @@ export async function alertsRoutes(app: FastifyInstance) {
       // Codex (osra-security#82 7204850059 point 1): the report explaining this notice may not be stored yet. A non-2xx
       // answer keeps the phone's notice queued (its worker retries), where a 200 drop would mark it posted.
       if (outcome === AWAIT_REPORT) return reply.code(409).header("Retry-After", "30").send({ retry: "awaiting_report" });
+      // #2167: a 2xx, so the phone doesn't send it again. The server's own check has the notice from here.
+      if (outcome === SETUP_WINDOW_OPEN) return reply.code(200).send({ dropped: SETUP_WINDOW_OPEN });
       if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
       return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
     }

@@ -224,6 +224,7 @@
   "accuracyLabel": "الدقة ±{meters} م · {time}",
   "accuracyShort": "الدقة ±{meters} م",
   "mapPreview": "معاينة الخريطة",
+  "mapLoadFailed": "تعذّر تحميل الخريطة.",
   "locationHistoryLoadFailed": "تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "noLocationHistoryToday": "لا يوجد سجل مواقع لليوم",
   "todaysRoute": "مسار اليوم",
@@ -512,7 +513,7 @@
   "pairCreateError": "تعذّر إنشاء رمز الإقران. تحقّق من الاتصال وحاول مرة أخرى.",
   "pairConsentError": "يتطلب إنشاء رمز الإقران موافقة الوالدين لهذا الطفل. ارجع وأضف الطفل مرة أخرى ثم حاول مرة أخرى.",
   "pairClaimTitle": "جهاز يطلب الانضمام",
-  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.",
+  "pairClaimBody": "يطلب {device} الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.",
   "pairClaimDeny": "رفض",
   "pairClaimAllowed": "تم السماح. يُكمل الهاتف الإقران الآن…",
   "pairClaimPaired": "تم إقران {device}.",
@@ -1239,6 +1240,7 @@
   "grantUsbDebugging": "إيقاف تصحيح أخطاء USB",
   "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
   "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
+  "phoneSetupRulesNotActive": "لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantMiuiPopup": "النوافذ المنبثقة في الخلفية",
@@ -1496,17 +1498,6 @@
     }
   },
   "pairP05WaitingGeneric": "بانتظار هاتف الطفل…",
-  "pairP05ConfirmDeviceTitle": "تأكيد هذا الجهاز؟",
-  "pairP05ConfirmDeviceBody": "يطلب {model} الاتصال. أكّد الربط للمتابعة.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "التأكيد والربط",
-  "pairP05Decline": "رفض",
   "pairP05Connected": "تم ربط الهاتف.",
   "pairP05SendInstallLink": "إرسال رابط التثبيت",
   "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",
