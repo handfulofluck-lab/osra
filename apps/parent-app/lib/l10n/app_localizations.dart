@@ -1422,6 +1422,12 @@ abstract class AppLocalizations {
   /// **'Map preview'**
   String get mapPreview;
 
+  /// No description provided for @mapLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the map.'**
+  String get mapLoadFailed;
+
   /// No description provided for @locationHistoryLoadFailed.
   ///
   /// In en, this message translates to:
@@ -6107,6 +6113,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
+
+  /// No description provided for @phoneSetupRulesNotActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.'**
+  String get phoneSetupRulesNotActive;
 
   /// No description provided for @grantNotificationListener.
   ///

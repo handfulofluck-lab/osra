@@ -1113,11 +1113,25 @@ on the packaged app and confirm it prints `false`.
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
+or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
+without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
+A store build stops with that switch on or without a Google key: on Android a build signed with the upload key
+(`android/app/build.gradle.kts`, proved in `parent-app.yml`), on iPhone an `ipa` (`ios/build-with-maps-test.sh`).
+Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which costs money per load. A test can't
+draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
+with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
+accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and
