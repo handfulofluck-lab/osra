@@ -6836,4 +6836,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get quotedMaskDate => '[tarih]';
+
+  @override
+  String get quotedMaskNumber => '[numara]';
+
+  @override
+  String get quotedMaskPhone => '[telefon numarası]';
+
+  @override
+  String get quotedMaskEmail => '[e-posta adresi]';
 }

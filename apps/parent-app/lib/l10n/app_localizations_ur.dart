@@ -6854,4 +6854,16 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get quotedMaskDate => '[تاریخ]';
+
+  @override
+  String get quotedMaskNumber => '[نمبر]';
+
+  @override
+  String get quotedMaskPhone => '[فون نمبر]';
+
+  @override
+  String get quotedMaskEmail => '[ای میل ایڈریس]';
 }
