@@ -9,8 +9,10 @@ import { stripBlockedSiteAlert, SUGGESTIVE_SITE_CATEGORY } from "./siteNames.js"
  * The alert itself stays with its general title and body; every site-name copy leaves
  * (`metadata.domain`/`host`/`hostname`/`site`/`url`, `metadata.reason` host suffix,
  * `metadata.bodyParams` site keys, `metadata.blockGroup.attempts[].site`, and host-bearing or
- * domain-hashed `dedupeKey`). Unlike 90-day retention (`stripBlockedSiteAlert`), this never sets
- * `metadata.siteNameDeleted` because the stored name still exists for permitted family adults.
+ * domain-hashed `dedupeKey`). When a stored site name was actually removed for this reader (and
+ * `metadata.siteNameDeleted` is not already set), sets `metadata.siteNameWithheld: true` so the
+ * Parent app can show the permission notice instead of the "not collected" notice; never sets
+ * `metadata.siteNameDeleted` and leaves alerts that never carried a site name unmarked.
  *
  * Returns the original object untouched when there is nothing to remove.
  */
@@ -27,7 +29,7 @@ export function withoutAlertSiteNames<T>(alert: T): T {
       title: typeof row.title === "string" ? row.title : undefined,
       body: typeof row.body === "string" ? row.body : undefined,
     },
-    { markDeleted: false, replaceCopy: category === "web_threat" },
+    { marker: "withheld", replaceCopy: category === "web_threat" },
   );
   if (!stripped) return alert;
   return { ...row, ...stripped } as T;

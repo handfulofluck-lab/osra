@@ -252,11 +252,13 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       expect(noSocialPayload.dedupeKey).toBeNull();
       expect((noSocialPayload.metadata as Record<string, unknown>).domain).toBeUndefined();
       expect((noSocialPayload.metadata as Record<string, unknown>).reason).toBe("blocked_domain");
+      expect((noSocialPayload.metadata as Record<string, unknown>).siteNameWithheld).toBe(true);
       expect((noSocialPayload.metadata as Record<string, unknown>).siteNameDeleted).toBeUndefined();
       expect(JSON.stringify(noSocialPayload)).not.toContain(HOST1);
 
       for (const permitted of [wsWithSocial, wsCoParent, wsOwner]) {
         expect(JSON.stringify(permitted.frames[idx].payload)).toContain(HOST1);
+        expect(((permitted.frames[idx].payload as Record<string, unknown>).metadata as Record<string, unknown>).siteNameWithheld).toBeUndefined();
       }
     }
     expect(((wsNoSocial.frames[2].payload as any).metadata.blockGroup.attempts as unknown[]).length).toBe(2);
@@ -280,12 +282,14 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       expect(item.attemptCount).toBe(2);
       if (expectSite) {
         expect(JSON.stringify(item)).toContain(HOST1);
+        expect(item.metadata.siteNameWithheld).toBeUndefined();
         expect(item.metadata.blockGroup.attempts).toHaveLength(2);
         expect(item.metadata.blockGroup.attempts[1].site).toBe(HOST1);
       } else {
         expect(item.dedupeKey).toBeNull();
         expect(item.metadata.domain).toBeUndefined();
         expect(item.metadata.reason).toBe("blocked_domain");
+        expect(item.metadata.siteNameWithheld).toBe(true);
         expect(item.metadata.siteNameDeleted).toBeUndefined();
         expect(item.metadata.blockGroup.attempts).toHaveLength(2);
         expect(JSON.stringify(item)).not.toContain(HOST1);
@@ -302,6 +306,8 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
     expect(ackNoSocial.statusCode).toBe(200);
     expect(ackNoSocial.json().alert.acknowledged).toBe(true);
     expect(ackNoSocial.json().alert.dedupeKey).toBeNull();
+    expect(ackNoSocial.json().alert.metadata.siteNameWithheld).toBe(true);
+    expect(ackNoSocial.json().alert.metadata.siteNameDeleted).toBeUndefined();
     expect(JSON.stringify(ackNoSocial.json().alert)).not.toContain(HOST1);
 
     const replayWithSocial = await app.inject({
@@ -310,6 +316,7 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
       headers: { authorization: `Bearer ${tokenFor(ids.guardianWithSocial)}` },
     });
     expect(replayWithSocial.statusCode).toBe(200);
+    expect(replayWithSocial.json().alert.metadata.siteNameWithheld).toBeUndefined();
     expect(JSON.stringify(replayWithSocial.json().alert)).toContain(HOST1);
 
     // 4. Revoking `social` while the helper's WebSocket stays open: next live event has no site name.
@@ -338,8 +345,10 @@ describeDatabase("site names in alerts follow helper permissions (real Postgres)
     expect(JSON.stringify(revokedFrame.payload)).not.toContain(HOST2);
     expect((revokedFrame.payload as any).dedupeKey).toBeNull();
     expect((revokedFrame.payload as any).metadata.reason).toBe("blocked_domain");
+    expect((revokedFrame.payload as any).metadata.siteNameWithheld).toBe(true);
     expect((revokedFrame.payload as any).metadata.siteNameDeleted).toBeUndefined();
     expect(JSON.stringify(ownerFrame.payload)).toContain(HOST2);
+    expect((ownerFrame.payload as any).metadata.siteNameWithheld).toBeUndefined();
 
     wsNoSocial.ws.close();
     wsWithSocial.ws.close();

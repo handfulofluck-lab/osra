@@ -85,6 +85,7 @@ describe("withoutAlertSiteNames & redactAlertForPermissions", () => {
     expect(meta.domain).toBeUndefined();
     expect(meta.reason).toBe("blocked_domain");
     expect(meta.category).toBe("adult");
+    expect(meta.siteNameWithheld).toBe(true);
     expect(meta.siteNameDeleted).toBeUndefined();
     expect((meta.bodyParams as Record<string, unknown>).site).toBeUndefined();
     const attempts = ((meta.blockGroup as Record<string, unknown>).attempts as Array<Record<string, unknown>>);
@@ -118,9 +119,50 @@ describe("withoutAlertSiteNames & redactAlertForPermissions", () => {
     expect(out.dedupeKey).toBeNull();
     const meta = out.metadata as Record<string, unknown>;
     expect(meta.domain).toBeUndefined();
+    expect(meta.siteNameWithheld).toBe(true);
     expect(meta.siteNameDeleted).toBeUndefined();
     expect(meta.bodyParams).toEqual({ childName: "Sam" });
     expect(JSON.stringify(out)).not.toContain(HOST);
+  });
+
+  // Mutant: omitting `hostname` from `SITE_METADATA_KEYS` leaves `metadata.hostname` intact and skips `siteNameWithheld`.
+  it("strips metadata.hostname and marks siteNameWithheld: true, while leaving nameless and 90-day-deleted alerts unmarked", () => {
+    const withHostname = {
+      id: "alert-host-1",
+      category: "web_threat",
+      title: "Blocked site",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+      dedupeKey: "web:2026-12-25",
+      metadata: { hostname: HOST, reason: "blocked_domain" },
+    };
+    const stripped = withoutAlertSiteNames(withHostname);
+    expect((stripped.metadata as Record<string, unknown>).hostname).toBeUndefined();
+    expect((stripped.metadata as Record<string, unknown>).siteNameWithheld).toBe(true);
+    expect((stripped.metadata as Record<string, unknown>).siteNameDeleted).toBeUndefined();
+    expect(JSON.stringify(stripped)).not.toContain(HOST);
+
+    const nameless = {
+      id: "alert-nameless-1",
+      category: "web_threat",
+      title: "Blocked site",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+      dedupeKey: "web:2026-12-25",
+      metadata: { reason: "blocked_domain", day: "2026-12-25" },
+    };
+    expect(withoutAlertSiteNames(nameless)).toBe(nameless);
+    expect((withoutAlertSiteNames(nameless).metadata as Record<string, unknown>).siteNameWithheld).toBeUndefined();
+
+    const deletedAfter90Days = {
+      id: "alert-deleted-1",
+      category: "web_threat",
+      title: "Blocked site",
+      body: "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+      dedupeKey: null,
+      metadata: { reason: "blocked_domain", siteNameDeleted: true },
+    };
+    expect(withoutAlertSiteNames(deletedAfter90Days)).toBe(deletedAfter90Days);
+    expect((withoutAlertSiteNames(deletedAfter90Days).metadata as Record<string, unknown>).siteNameWithheld).toBeUndefined();
+    expect((withoutAlertSiteNames(deletedAfter90Days).metadata as Record<string, unknown>).siteNameDeleted).toBe(true);
   });
 
   // Mutant: running `stripBlockedSiteAlert` without a category guard would strip `:com.game` from `app_blocked`.
@@ -247,11 +289,13 @@ describe("alerts routes & realtime gateway follow the helper's social permission
       expect(item.title).toBe("Blocked site");
       if (c.expectSite) {
         expect(item.metadata.domain).toBe(HOST);
+        expect(item.metadata.siteNameWithheld).toBeUndefined();
         expect(item.dedupeKey).toContain(HOST);
         expect(item.metadata.blockGroup.attempts[0].site).toBe(HOST);
       } else {
         expect(item.metadata.domain).toBeUndefined();
         expect(item.metadata.reason).toBe("blocked_domain");
+        expect(item.metadata.siteNameWithheld).toBe(true);
         expect(item.metadata.siteNameDeleted).toBeUndefined();
         expect(item.dedupeKey).toBeNull();
         expect(item.metadata.blockGroup.attempts).toHaveLength(2);
@@ -345,14 +389,17 @@ describe("alerts routes & realtime gateway follow the helper's social permission
     expect(guardianPayload.title).toBe("Blocked site");
     expect((guardianPayload.metadata as Record<string, unknown>).domain).toBeUndefined();
     expect((guardianPayload.metadata as Record<string, unknown>).reason).toBe("blocked_domain");
+    expect((guardianPayload.metadata as Record<string, unknown>).siteNameWithheld).toBe(true);
     expect((guardianPayload.metadata as Record<string, unknown>).siteNameDeleted).toBeUndefined();
     expect(guardianPayload.dedupeKey).toBeNull();
     expect(JSON.stringify(guardianPayload)).not.toContain(HOST);
     expect(JSON.stringify(guardianPayload)).not.toContain(HOST2);
 
-    // Owner and co-parent still see the full site name on the same broadcast.
+    // Owner and co-parent still see the full site name on the same broadcast, with no withheld mark.
     expect((owner.frames[2].payload as any).metadata.domain).toBe(HOST);
+    expect((owner.frames[2].payload as any).metadata.siteNameWithheld).toBeUndefined();
     expect((coparent.frames[2].payload as any).metadata.domain).toBe(HOST);
+    expect((coparent.frames[2].payload as any).metadata.siteNameWithheld).toBeUndefined();
 
     guardian.ws.close();
     owner.ws.close();
