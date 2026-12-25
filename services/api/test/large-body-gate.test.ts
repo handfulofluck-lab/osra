@@ -73,18 +73,46 @@ describe("large-body gate on POST /v1/devices/:id/apps", () => {
   });
 
   it("holds large bodies to the budget, and gives the room back when a caller hangs up", async () => {
-    const headers = { "content-length": String(8 * MB), ...deviceHeader(app) };
+    const upload = (id: string) =>
+      startUpload({ "content-length": String(8 * MB), ...deviceHeader(app, { deviceId: id, childId: "child-1", familyId: "fam-1" }) }, `/v1/devices/${id}/apps`);
     const fits = LARGE_BODY_BUDGET / (8 * MB);
-    const held = Array.from({ length: fits }, () => startUpload(headers));
+    const held = Array.from({ length: fits }, (_, i) => upload(`dev-held-${i}`));
     await until(() => largeBodyBytesReserved() === LARGE_BODY_BUDGET);
 
-    expect(await startUpload(headers).answer).toMatchObject({ status: 503, body: '{"error":"overloaded"}', retryAfter: "2" });
+    expect(await upload("dev-late").answer).toMatchObject({ status: 503, body: '{"error":"overloaded"}', retryAfter: "2" });
     // An ordinary report still gets through while the budget is full.
     const small = await app.inject({ method: "POST", url: "/v1/devices/dev-1/apps", headers: deviceHeader(app), payload: { version: 1, apps: [] } });
     expect(small.statusCode).toBe(202);
 
     held[0].req.destroy();
     await until(() => largeBodyBytesReserved() === LARGE_BODY_BUDGET - 8 * MB);
+  });
+
+  it("lets a phone's repeated report take the place of its own unfinished one", async () => {
+    // Mutant: drop `earlier.end()`. The phone that lost its connection is then refused until the old one times out.
+    const headers = { "content-length": String(8 * MB), ...deviceHeader(app) };
+    const first = startUpload(headers);
+    await until(() => largeBodyBytesReserved() === 8 * MB);
+    const second = startUpload({ ...headers, "content-length": String(6 * MB) });
+    await expect(first.answer).rejects.toThrow();
+    await until(() => largeBodyBytesReserved() === 6 * MB);
+    second.req.destroy();
+    await until(() => largeBodyBytesReserved() === 0);
+  });
+
+  it("does not end a report that has arrived and is being stored", async () => {
+    let store: () => void = () => {};
+    prismaMock.$transaction.mockImplementation((() => new Promise((_, no) => (store = () => no(new Error("stop"))))) as never);
+    const payload = JSON.stringify({ version: 1, apps: [{ packageId: "com.example.a", label: "a", isSystem: false }], pad: "x".repeat(ORDINARY_BODY) });
+    const send = () =>
+      fetch(`http://127.0.0.1:${port}/v1/devices/dev-1/apps`, { method: "POST", headers: { "content-type": "application/json", ...deviceHeader(app) }, body: payload });
+    const first = send();
+    await until(() => prismaMock.$transaction.mock.calls.length > 0);
+    expect((await send()).status).toBe(503);
+    expect(largeBodyBytesReserved()).toBe(payload.length);
+    store();
+    expect((await first).status).toBeGreaterThanOrEqual(200);
+    await until(() => largeBodyBytesReserved() === 0);
   });
 
   it("reserves nothing for a caller that hung up while its token was checked", async () => {

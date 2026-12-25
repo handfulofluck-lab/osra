@@ -11,7 +11,10 @@ import { sessionGuardHook } from "./sessionGuard.js";
  *
  *  1. the caller is a paired device, not revoked, and asks for its own id;
  *  2. the large bodies this task is reading together stay within `LARGE_BODY_BUDGET`. Past it the answer is
- *     `503 overloaded` with `Retry-After`, the same answer as `loadShedding.ts`, which every agent retries.
+ *     `503 overloaded` with `Retry-After`, the same answer as `loadShedding.ts`, which every agent retries;
+ *  3. one device has one large body at a time on this task, so one phone can never take the room of all others. A
+ *     phone that lost its connection sends the report again while the first upload still looks open here: the new
+ *     one takes its place. If the first has fully arrived and is being stored, the second gets the same `503`.
  *
  * It adds to the route's `preHandler` list and replaces nothing there.
  */
@@ -20,6 +23,8 @@ export const LARGE_BODY_BUDGET = 32 * 1024 * 1024;
 export const ORDINARY_BODY = 1024 * 1024;
 
 let reserved = 0;
+/** The large body each device has on this task now: whether it has fully arrived, and how to end it. */
+const sending = new Map<string, { arrived: () => boolean; end: () => void }>();
 /** Bytes reserved now. For tests. */
 export const largeBodyBytesReserved = (): number => reserved;
 
@@ -47,14 +52,31 @@ export function deviceLargeBodyGate(bodyLimit: number): onRequestAsyncHookHandle
     const bytes = bytesToReserve(req.headers["content-length"], bodyLimit);
     // A caller that hung up while its token was checked: `close` has already fired and would never release.
     if (bytes === 0 || reply.raw.destroyed) return;
-    if (reserved + bytes > LARGE_BODY_BUDGET) {
-      req.log.warn({ reserved, budget: LARGE_BODY_BUDGET }, "large body refused: answered 503 overloaded");
+    // `ownDevice` above matched the id in the address with the token's.
+    const device = (req.params as { id: string }).id;
+    const earlier = sending.get(device);
+    if (earlier && !earlier.arrived()) earlier.end();
+    const repeated = sending.has(device);
+    if (repeated || reserved + bytes > LARGE_BODY_BUDGET) {
+      req.log.warn({ reserved, budget: LARGE_BODY_BUDGET, repeated }, "large body refused: answered 503 overloaded");
       return reply.code(503).header("Retry-After", String(RETRY_AFTER_SECONDS)).send({ error: "overloaded" });
     }
-    reserved += bytes;
-    // `close` on the response fires once, after a reply and also when the caller hangs up first.
-    reply.raw.once("close", () => {
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
       reserved -= bytes;
+      sending.delete(device);
+    };
+    reserved += bytes;
+    sending.set(device, {
+      arrived: () => req.raw.complete,
+      end: () => {
+        release();
+        req.raw.destroy();
+      },
     });
+    // `close` on the response fires once, after a reply and also when the caller hangs up first.
+    reply.raw.once("close", release);
   };
 }
