@@ -911,13 +911,12 @@
   "mfaResetStageWitnessBodyResumed": "Jika kode 8 digit muncul di ponsel anak Anda, masukkan di bawah ini. Jika pemilik atau sesama orang tua lain yang menyetujui, mereka harus melakukannya dari aplikasi mereka; permintaan ini akan berlanjut setelah itu.",
   "digestPrefsSendHourLabel": "Jam kirim",
   "alertTitleSos": "SOS ditekan",
-  "alertTitleBlockedSite": "Percobaan buka situs diblokir",
+  "alertTitleBlockedSite": "Situs diblokir",
   "alertTitleSuggestiveSite": "Mengunjungi situs web yang mungkin tidak sesuai usianya",
   "alertBodySuggestiveSite": "{childName} membuka {site}.",
   "alertActionBlockSite": "Blokir situs ini",
   "alertActionBlockSiteDone": "Diblokir untuk {childName}",
   "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
-  "blockedSiteDomainLine": "Situs: {domain}",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",
   "alertTitleDailyLimit": "Batas harian tercapai",
   "alertTitleAppBlocked": "Aplikasi diblokir",
@@ -1499,7 +1498,8 @@
   "alertTitleFilterBypassed": "Filter web dilewati",
   "alertTitleOverlayRevoked": "Izin layar pemblokiran dicabut",
   "alertBodyDeviceRestarted": "{model} dimulai ulang.",
-  "alertBodyWebThreat": "Anak Anda mencoba membuka situs yang diblokir.",
+  "alertBodyWebThreat": "Perangkat ini mencoba terhubung ke situs yang diblokir, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.",
+  "alertBodyWebThreatNamed": "Perangkat ini mencoba terhubung ke {site}, dan OSRA menghentikannya. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya.",
   "alertBodyAppBlocked": "Anak Anda mencoba membuka aplikasi yang diblokir.",
   "alertBodyScreenTimeExceeded": "Anak Anda telah mencapai batas waktu layar.",
   "alertBodyGeofenceGeneric": "Lokasi anak Anda berubah di sekitar tempat tersimpan.",
@@ -1824,8 +1824,8 @@
   "socialAlertLatestContentAt": "Terbaru {time}",
   "socialContextFlaggedContentLabel": "Konten ditandai",
   "alertCategoryHelplineVisit": "Layanan bantuan dan krisis",
-  "alertTitleHelplineVisit": "Layanan bantuan atau krisis dikunjungi",
-  "alertBodyHelplineVisit": "{service} dikunjungi. Layanan ini selalu dapat diakses.",
+  "alertTitleHelplineVisit": "Koneksi ke layanan bantuan atau krisis",
+  "alertBodyHelplineVisit": "Perangkat ini mencoba terhubung ke {service}. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1834,7 +1834,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Layanan bantuan atau krisis telah dikunjungi. Layanan ini selalu dapat diakses.",
+  "alertBodyHelplineVisitNoName": "Perangkat ini mencoba terhubung ke layanan bantuan atau krisis. Ini bisa terjadi di latar belakang, meskipun tidak ada yang membuka halamannya. Layanan ini selalu dapat diakses.",
   "usageArchiveTailLabel": "Sebelum pembaruan zona waktu",
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Nonaktif untuk profil ini. Anda dapat mengubahnya kapan saja di Pemantauan sosial.",
@@ -1850,5 +1850,9 @@
   "alertReviewOffline": "Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.",
   "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
   "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
-  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi."
+  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
+  "quotedMaskDate": "[tanggal]",
+  "quotedMaskNumber": "[nomor]",
+  "quotedMaskPhone": "[nomor telepon]",
+  "quotedMaskEmail": "[alamat email]"
 }

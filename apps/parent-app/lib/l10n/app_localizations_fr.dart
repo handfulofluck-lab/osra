@@ -3430,7 +3430,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleSos => 'Alerte SOS déclenchée';
 
   @override
-  String get alertTitleBlockedSite => 'Tentative d’accès à un site bloqué';
+  String get alertTitleBlockedSite => 'Site bloqué';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3452,11 +3452,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Impossible de bloquer ce site. Réessayez.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site : $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5814,7 +5809,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Votre enfant a essayé d’ouvrir un site bloqué.';
+      'Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Cet appareil a essayé de se connecter à $site, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6846,16 +6846,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'Services d’aide et d’urgence';
 
   @override
-  String get alertTitleHelplineVisit => 'Service d’aide ou d’urgence consulté';
+  String get alertTitleHelplineVisit =>
+      'Connexion à un service d’aide ou d’urgence';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'Consultation de $service. Ce service reste toujours accessible.';
+    return 'Cet appareil a essayé de se connecter à $service. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.';
+      'Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.';
 
   @override
   String get usageArchiveTailLabel => 'Avant la mise à jour du fuseau horaire';
@@ -6917,4 +6918,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[numéro]';
+
+  @override
+  String get quotedMaskPhone => '[numéro de téléphone]';
+
+  @override
+  String get quotedMaskEmail => '[adresse e-mail]';
 }
