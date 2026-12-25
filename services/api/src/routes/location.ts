@@ -10,6 +10,7 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { withoutStoredPings } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
@@ -315,6 +316,7 @@ export async function locationRoutes(app: FastifyInstance) {
     let geofences: GeofenceContext | null;
     let createdPings: LocationPing[];
     try {
+      pingsList = await withoutStoredPings(effectiveChildId, effectiveDeviceId, pingsList);
       geofences = await loadGeofenceContext(effectiveChildId, effectiveDeviceId);
       // One statement, so the upload is saved whole or not at all: after a 503 the phone sends all of it again.
       createdPings = await prisma.locationPing.createManyAndReturn({
@@ -368,7 +370,7 @@ export async function locationRoutes(app: FastifyInstance) {
       // best-effort: never flip status when the write fails
     }
 
-    // Every ping was refused: the phone is alive, but there is no position to announce or return.
+    // Every ping was refused or stored before: the phone is alive, but there is no position to announce or return.
     if (createdPings.length === 0) return reply.code(200).send({ ping: null, pings: [], count: 0, ...refusal });
 
     const last = createdPings[createdPings.length - 1];

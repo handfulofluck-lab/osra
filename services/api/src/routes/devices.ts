@@ -9,6 +9,7 @@ import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnD
 import { deviceLargeBodyGate } from "../middleware/largeBody.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { withoutStoredCallsAndTexts } from "../lib/repeatedUpload.js";
 import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
@@ -1673,12 +1674,12 @@ export async function deviceRoutes(app: FastifyInstance) {
     // the site-name gate before anything is stored: a `url` event that may not be kept is dropped here,
     // and a kept one carries only its host, so the raw log never holds a path or query (#841 Fable B1).
     const siteNames = siteNamesEnabled();
-    const persistentEvents = gateActivityEvents(
+    const persistentEvents = await withoutStoredCallsAndTexts(device.childId, id, gateActivityEvents(
       acceptedInputEvents.filter(
         (e) => !(e.type === "app_usage" && (e.payload as Record<string, unknown>)?.live === true),
       ) as Array<{ ts?: string; type: string; payload: Record<string, unknown> }>,
       siteNames,
-    );
+    ));
     if (persistentEvents.length > 0) {
       const calendar = await readFamilyUsageCalendar(device.childId);
       const datedEvents = persistentEvents.map((event) => ({
