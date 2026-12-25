@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * ADR-0088 (#1139) on a real Postgres: the ten-minute summary skips the lines a parent had on the screen, for that
@@ -57,6 +57,7 @@ const { authHeader, buildApp } = await import("./helpers.js");
 const { runSocialAlertSummarySweep } = await import("../src/jobs/socialAlertSummary.js");
 const { setPushProviders } = await import("../src/lib/push/notify.js");
 const { applyRetention } = await import("../src/lib/usageModel.js");
+const { summarySkipsSeenLines } = await import("../src/lib/seenLines.js");
 const { alertsRoutes } = await import("../src/routes/alerts.js");
 
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
@@ -78,6 +79,7 @@ describeDatabase("the summary skips what a parent saw (ADR-0088)", () => {
     );
     app = await buildApp(alertsRoutes, "/v1/alerts");
   }, 120_000);
+  afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => {
     setPushProviders(null);
     await app?.close();
@@ -86,6 +88,7 @@ describeDatabase("the summary skips what a parent saw (ADR-0088)", () => {
   });
 
   beforeEach(async () => {
+    vi.stubEnv("SUMMARY_SKIPS_SEEN_LINES_ENABLED", "true");
     store.clear();
     live.length = 0;
     pushed.length = 0;
@@ -130,7 +133,9 @@ describeDatabase("the summary skips what a parent saw (ADR-0088)", () => {
   const as = (sub: string) => authHeader(app, "fam", sub);
   const saw = async (who: string, alertId: string, ...eventIds: string[]) =>
     (await app.inject({ method: "POST", url: `/v1/alerts/${alertId}/seen-lines`, headers: as(who), payload: { eventIds } })).statusCode;
-  const sweep = (minutes = 0) => runSocialAlertSummarySweep(new Date(NOW.getTime() + minutes * 60_000), {} as NodeJS.ProcessEnv);
+  const sweep = (minutes = 0) => runSocialAlertSummarySweep(new Date(NOW.getTime() + minutes * 60_000), {
+    SUMMARY_SKIPS_SEEN_LINES_ENABLED: process.env.SUMMARY_SKIPS_SEEN_LINES_ENABLED,
+  } as NodeJS.ProcessEnv);
   const meta = async (id: string) => (await prisma.alert.findUniqueOrThrow({ where: { id } })).metadata as Record<string, any>;
   const listed = async (who: string, id: string) => {
     const res = await app.inject({ method: "GET", url: "/v1/alerts?ack=false", headers: as(who) });
@@ -254,6 +259,36 @@ describeDatabase("the summary skips what a parent saw (ADR-0088)", () => {
     const empty = await app.inject({ method: "POST", url: "/v1/alerts/n/seen-lines", headers: as("a"), payload: { eventIds: [] } });
     expect(empty.statusCode).toBe(400);
     expect(await prisma.socialLineSeen.count()).toBe(1);
+  });
+
+  // Mutants: on by default; any value turns it on; the switch only stops the marks, or only the sweep; the list
+  // announces an old skipped summary once the switch is off.
+  it("nothing is recorded and everybody is notified while the switch is off", async () => {
+    for (const value of [undefined, "", "false", "1", "TRUE"]) {
+      vi.stubEnv("SUMMARY_SKIPS_SEEN_LINES_ENABLED", value);
+      expect(summarySkipsSeenLines()).toBe(false);
+    }
+    vi.stubEnv("SUMMARY_SKIPS_SEEN_LINES_ENABLED", undefined);
+    await chat("n", ["n1", "n2"]);
+    expect(await saw("a", "n", "n1", "n2")).toBe(204);
+    expect(await prisma.socialLineSeen.count()).toBe(0);
+    // Marks from a time when it was on have no effect either.
+    await prisma.socialLineSeen.createMany({ data: ["n1", "n2"].map((socialEventId) => ({ parentId: "a", socialEventId })) });
+    await sweep();
+    expect(pushed.sort()).toEqual(["a", "b"]);
+    expect(await prisma.alertSummarySkip.count()).toBe(0);
+  });
+
+  it("a summary skipped before the switch was turned off is not announced later", async () => {
+    await chat("n", ["n1", "n2"]);
+    await saw("a", "n", "n1", "n2");
+    await sweep();
+    expect(pushed).toEqual(["b"]);
+    const sent = (await listed("b", "n")).pushDeliveryId;
+    vi.stubEnv("SUMMARY_SKIPS_SEEN_LINES_ENABLED", undefined);
+    const mine = await listed("a", "n");
+    expect(mine.pushDeliveryId).not.toBe(sent);
+    expect(mine.pushDeliveries.map((d: { id: string }) => d.id)).not.toContain(sent);
   });
 
   // Mutants: no retention; no cascade.

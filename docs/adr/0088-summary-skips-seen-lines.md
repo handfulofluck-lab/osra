@@ -32,7 +32,12 @@ version the family had *reviewed*, for all parents together. It could not tell w
    parent. This also holds for Parent apps from before this change. The note holds only the parent, the alert
    and the delivery, no message and no time. It goes with the alert, after up to a year, or with the parent. It can't
    go after two days like the marks: the app would then announce the old summary.
-7. **When everybody saw everything** there is no push, and no new ten-minute window either: the next line is announced
+7. **Off by default.** Only `SUMMARY_SKIPS_SEEN_LINES_ENABLED=true` on the server turns this on. While it is off,
+   neither record is written and every summary goes to everybody. It is off on every server, staging included, until
+   the legal texts that name both records (version 4) are signed and online; the production check refuses the switch
+   until then. The app still sends the ids, and the server drops them. Summaries skipped earlier stay skipped after
+   turning it off.
+8. **When everybody saw everything** there is no push, and no new ten-minute window either: the next line is announced
    at once instead of waiting for a summary.
 
 ## Alternatives

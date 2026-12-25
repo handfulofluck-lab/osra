@@ -10,6 +10,15 @@ import { MAX_GROUPED_SOURCE_EVENT_IDS } from "./socialAlertWindow.js";
  * server can't tell, the parent is notified.
  */
 
+/**
+ * Off unless a server says `true`: the legal texts a family agreed to must name the two records first (legal pack,
+ * version 4). While off, nothing is written about a parent and everybody gets every summary. Summaries that were
+ * skipped before it was turned off stay skipped (`withoutSkippedSummaries`), or old ones would be announced late.
+ */
+export function summarySkipsSeenLines(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SUMMARY_SKIPS_SEEN_LINES_ENABLED === "true";
+}
+
 /** Only alerts of the last day can still send a summary, so older marks have no use (`applyRetention`). */
 export const SEEN_LINES_RETENTION_MS = 2 * 24 * 60 * 60_000;
 
@@ -33,7 +42,7 @@ export async function recordSeenLines(
   alert: { childId: string | null; metadata: unknown },
   eventIds: readonly string[],
 ): Promise<void> {
-  if (!alert.childId) return;
+  if (!summarySkipsSeenLines() || !alert.childId) return;
   const own = new Set(lineIds(alert.metadata));
   const wanted = [...new Set(eventIds)].filter((id) => own.has(id));
   if (wanted.length === 0) return;

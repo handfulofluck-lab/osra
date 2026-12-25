@@ -1773,7 +1773,8 @@ per-app budget are both covered. Record visible notifications and tap destinatio
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
 
 **The summary skips what a parent saw (ADR-0088).** On the server run `test/summary-seen-lines-1139-db.test.ts` (needs
-`OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list. In
+`OSRA_TEST_DATABASE_URL`): the six cases of #1139 through the route, the sweep, the push and the alert list, and that nothing is recorded while
+`SUMMARY_SKIPS_SEEN_LINES_ENABLED` is off, which it is unless a test server sets it to `true`. In
 `apps/parent-app` run `flutter test test/seen_lines_1139_test.dart`: what counts as seen, and what is reported.
 On phones, with two parents A and B and a build with the final screens: send four messages that get flagged within two
 minutes. A opens the alert and reads all of them, B does nothing. After the window B gets one summary and A none, also

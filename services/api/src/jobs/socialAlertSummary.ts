@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { MAY_READ_ALERTS, notifyParentsOfAlert } from "../lib/push/notify.js";
-import { parentsWhoSawAll, pendingLineIds } from "../lib/seenLines.js";
+import { parentsWhoSawAll, pendingLineIds, summarySkipsSeenLines } from "../lib/seenLines.js";
 import {
   formatSocialAlertBody,
   holdSocialPushBudget,
@@ -38,6 +38,7 @@ import {
  * - ADR-0088 (#1139): a parent who had every line of the summary on the screen gets no push for it. When that is
  *   true for all of them, the row is closed without a push and without a new window, so the next message is
  *   announced at once.
+ *   Only with `SUMMARY_SKIPS_SEEN_LINES_ENABLED=true`.
  * - Honors `JOBS_ENABLED=0` and `NODE_ENV=test`; exports `runSocialAlertSummarySweep()` for tests.
  */
 
@@ -90,8 +91,12 @@ interface DueRow {
  * ADR-0088 (#1139): who needs no push because every line of this summary, over all its alerts, was on their screen.
  * Any doubt (an unknown line, an urgent alert, a failed read) means nobody is skipped.
  */
-async function whoSawTheGroup(group: readonly DueRow[]): Promise<{ skipParentIds: string[]; nobodyLeft: boolean }> {
+async function whoSawTheGroup(
+  group: readonly DueRow[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ skipParentIds: string[]; nobodyLeft: boolean }> {
   const nobody = { skipParentIds: [], nobodyLeft: false };
+  if (!summarySkipsSeenLines(env)) return nobody;
   const lines: string[] = [];
   for (const { pendingLines } of group) {
     if (!pendingLines) return nobody;
@@ -191,7 +196,7 @@ export async function runSocialAlertSummarySweep(
       .catch(() => null);
     if (groupClaim !== "OK") continue;
     claimedGroups.add(groupKey);
-    const { skipParentIds, nobodyLeft } = await whoSawTheGroup(group);
+    const { skipParentIds, nobodyLeft } = await whoSawTheGroup(group, env);
 
     for (const { row, rawMeta, meta, delta, familyId, childId, childName } of group) {
       const claimKey = `jobs:social-summary:${row.id}:${meta.windowEndsAt}`;
