@@ -133,6 +133,7 @@ the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the
 | Play a video, then pause the internet in the parent app | the video stops within about a minute (one poll); `event=pause_applied`; new pages do not load in any browser; a helpline does |
 | Resume | pages load again; `event=resume_applied` |
 | Restart the Mac during a pause | still paused, and Resume still works |
+| Damage the policy file (`echo x \| sudo tee "/Library/Application Support/OSRA/filter-policy.json"`), then remove the Mac in the parent app | within about ten minutes `state=not_paired`, and the blocked site opens again |
 | With no pause: a video call, a large download, a copy to a network drive | all work at normal speed (every internet connection now stays under the filter) |
 | Read the next heartbeat in the parent app | web filter `degraded` |
 | Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |
