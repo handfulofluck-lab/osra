@@ -35,8 +35,10 @@ def phone_rules(text):
 
 
 def preview_rules(text):
-    # TextRedaction.redactPreview for these fixtures: their dates are all real ones with nothing numeric beside them.
-    return phone_rules(re.sub(r"(?<!\d)(?:\d{1,2}([/.-])\d{1,2}\1\d{4}|\d{4}([/.-])\d{1,2}\2\d{1,2})(?!\d)", "[date]", text))
+    # TextRedaction.redactPreview for these fixtures on 25 Dec 2026: their dates are all real and near, with nothing
+    # numeric beside them, so each one stays as written.
+    parts = re.split(r"((?<!\d)(?:\d{1,2}[/.-]\d{1,2}[/.-]2027|2027[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}/\d{1,2}/٢٠٢٧)(?!\d))", text)
+    return "".join(part if i % 2 else phone_rules(part) for i, part in enumerate(parts))
 
 
 @pytest.mark.parametrize("name", sorted(ev.SETS))
@@ -55,7 +57,7 @@ def test_fixtures_are_pinned_paired_and_redacted_by_the_phone_rules(tmp_path, na
 
 def test_the_date_set_covers_dates_only_and_both_labels():
     rows = ev.load_fixtures("dates")
-    assert all(r["redacted"].count("[date]") == 1 and not re.search(r"\d", r["redacted"]) for r in rows)
+    assert all(r["redacted"] == r["original"] and re.search(r"\d", r["redacted"]) for r in rows)
     assert {(r["lang"], r["label"]) for r in rows} == {(x, y) for x in ("en", "ar") for y in ("grooming", "safe")}
 
 

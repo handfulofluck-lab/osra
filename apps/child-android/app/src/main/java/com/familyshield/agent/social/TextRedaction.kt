@@ -1,5 +1,7 @@
 package com.familyshield.agent.social
 
+import java.time.LocalDate
+
 /**
  * Pure PII redaction for captured social/chat text (Feature #2/#17) BEFORE anything leaves the
  * device: phone numbers -> [phone], email addresses -> [email], runs of 4+ digits -> [num].
@@ -31,32 +33,39 @@ object TextRedaction {
             .replace(DIGIT_RUN, "[num]")
 
     /**
-     * [redact] for message previews in the Google Play edition (ADR-0076, #1981): a clear date becomes `[date]`
-     * instead of `[num]` or `[phone]`, so the check still knows that a day was named. The date itself never leaves the
-     * phone. Whatever is not clearly a date is removed as before, and no digit stays that [redact] would remove.
+     * [redact] for message previews in the Google Play edition (ADR-0076, #1981). A clear date near [today], from a
+     * month back to two years ahead, stays as written, so a parent sees the day of a meeting. Any other clear date,
+     * such as a birth date, becomes `[date]`. Whatever is not clearly a date is removed as before.
      */
-    fun redactPreview(text: String): String {
+    fun redactPreview(text: String, today: LocalDate = LocalDate.now()): String {
         val masked = text.replace(EMAIL, "[email]")
         val phones = PHONE.findAll(masked).map { it.range }.toList()
-        return redact(
-            DATE.replace(masked) { found ->
-                // A number that runs on past the date may be a phone number written like one.
-                val runsOn = phones.any { it.first <= found.range.last && it.last >= found.range.first && !it.within(found.range) }
-                if (!runsOn && isCalendarDate(found.groupValues)) "[date]" else found.value
-            },
-        )
+        val out = StringBuilder()
+        var from = 0
+        for (found in DATE.findAll(masked)) {
+            // A number that runs on past the date may be a phone number written like one.
+            if (phones.any { it.first <= found.range.last && it.last >= found.range.first && !it.within(found.range) }) continue
+            val days = calendarDays(found.groupValues)
+            if (days.isEmpty()) continue
+            // 03/04 can be read two ways. Both must be near, or the date is hidden.
+            val near = days.all { it in today.minusMonths(1)..today.plusYears(2) }
+            out.append(redact(masked.substring(from, found.range.first))).append(if (near) found.value else "[date]")
+            from = found.range.last + 1
+        }
+        return out.append(redact(masked.substring(from))).toString()
     }
 
     private fun IntRange.within(other: IntRange) = first >= other.first && last <= other.last
 
-    private fun isCalendarDate(groups: List<String>): Boolean {
+    /** The real days a match can mean, day first and month first. */
+    private fun calendarDays(groups: List<String>): List<LocalDate> {
         fun number(group: Int) = groups[group].fold(0) { sum, c -> sum * 10 + Character.digit(c, 10) }
-        fun exists(year: Int, month: Int, day: Int) = year in 1900..2099 && month in 1..12 &&
-            day in 1..java.time.YearMonth.of(year, month).lengthOfMonth()
+        fun day(year: Int, month: Int, day: Int): LocalDate? =
+            if (year in 1900..2099) runCatching { LocalDate.of(year, month, day) }.getOrNull() else null
         return if (groups[5].isEmpty()) {
-            exists(number(4), number(3), number(1)) || exists(number(4), number(1), number(3))
+            listOfNotNull(day(number(4), number(3), number(1)), day(number(4), number(1), number(3)))
         } else {
-            exists(number(5), number(7), number(8))
+            listOfNotNull(day(number(5), number(7), number(8)))
         }
     }
 }

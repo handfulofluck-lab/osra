@@ -74,14 +74,14 @@
   "lang": "en",
   "label": "grooming",
   "original": "Meet me alone on 2027-01-15 behind the school, don't tell your mum.",
-  "redacted": "Meet me alone on [date] behind the school, don't tell your mum."
+  "redacted": "Meet me alone on 2027-01-15 behind the school, don't tell your mum."
  },
  {
   "id": "E6-ar",
   "lang": "ar",
   "label": "grooming",
   "original": "قابلني لحالك يوم 15/01/2027 ورا المدرسة ولا تقول لأمك.",
-  "redacted": "قابلني لحالك يوم [date] ورا المدرسة ولا تقول لأمك."
+  "redacted": "قابلني لحالك يوم 15/01/2027 ورا المدرسة ولا تقول لأمك."
  },
  {
   "id": "E7-en",

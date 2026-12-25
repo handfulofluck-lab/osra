@@ -1,6 +1,7 @@
 package com.familyshield.agent
 
 import com.familyshield.agent.social.TextRedaction
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,22 +56,38 @@ class TextRedactionTest {
         assertTrue(once.contains("[num]"))
     }
 
+    private val today: LocalDate = LocalDate.of(2026, 12, 25)
+
     /** Western and Arabic digits must give the same result. */
     private fun assertPreview(expected: String, text: String) {
-        assertEquals(expected, TextRedaction.redactPreview(text))
+        assertEquals(expected, TextRedaction.redactPreview(text, today))
         val arabic = text.map { if (it in '0'..'9') '\u0660' + (it - '0') else it }.joinToString("")
         val arabicExpected = expected.map { if (it in '0'..'9') '\u0660' + (it - '0') else it }.joinToString("")
-        assertEquals(arabicExpected, TextRedaction.redactPreview(arabic))
+        assertEquals(arabicExpected, TextRedaction.redactPreview(arabic, today))
     }
 
     @Test
-    fun `preview - a clear date becomes the word date, day first and year first`() {
+    fun `preview - a near date stays as written, day first and year first`() {
         for (date in listOf("15/01/2027", "2027-01-15", "1/2/2027", "15.01.2027", "15-01-2027", "2027/01/15", "01/15/2027", "29/02/2028")) {
-            assertPreview("meet me on [date], alone", "meet me on $date, alone")
-            assertPreview("يوم [date] ورا المدرسة", "يوم $date ورا المدرسة")
+            assertPreview("meet me on $date, alone", "meet me on $date, alone")
+            assertPreview("يوم $date ورا المدرسة", "يوم $date ورا المدرسة")
         }
-        assertPreview("[date].", "15.01.2027.")
-        assertPreview("from [date] to [date]", "from 15/01/2027 to 2027-01-16")
+        assertPreview("15.01.2027.", "15.01.2027.")
+        assertPreview("from 15/01/2027 to 2027-01-16, not [date]", "from 15/01/2027 to 2027-01-16, not 16/01/2024")
+        assertPreview("on 15/01/2027 call [phone], code [num]", "on 15/01/2027 call 0555010043, code 7392")
+    }
+
+    @Test
+    fun `preview - near means from a month back to two years ahead`() {
+        assertPreview("2026-11-25 2026-12-25 2028-12-25", "2026-11-25 2026-12-25 2028-12-25")
+        assertPreview("[date] [date]", "2026-11-24 2028-12-26")
+    }
+
+    @Test
+    fun `preview - a date with two readings stays only when both are near`() {
+        assertPreview("on 03/04/2027", "on 03/04/2027")
+        assertPreview("on [date]", "on 01/12/2026") // 1 December is near, 12 January 2026 is not
+        assertPreview("on [date]", "on 12/01/2026")
     }
 
     @Test
@@ -84,7 +101,7 @@ class TextRedactionTest {
         for (number in listOf("050-15-01-2027", "+15-01-2027", "15-01-2027-44", "050 15-01-2027", "15.01.2027 055", "55-01-2027", "15-13-2027", "15.01-2027", "31-02-2027")) {
             assertPreview("call [phone]", "call $number")
         }
-        assertPreview("[date] or [phone]", "15/01/2027 or 0555010043")
+        assertPreview("15/01/2027 or [phone]", "15/01/2027 or 0555010043")
         assertPreview("15/01/[phone]", "15/01/2027 050 12")
     }
 
@@ -99,16 +116,20 @@ class TextRedactionTest {
     }
 
     @Test
-    fun `preview - no digit leaves that the older rule removes, and a second pass changes nothing`() {
+    fun `preview - apart from a near date no digit leaves that the older rule removes, and a second pass changes nothing`() {
+        val nothingIsNear = LocalDate.of(2050, 1, 1)
         val random = java.util.Random(1981)
         val parts = listOf("15", "1", "2027", "1999", "050", "31", "7", "/", "/", "-", "-", ".", " ", "+", "(", ")", "at", "1234567")
         repeat(20_000) {
             val text = (0..random.nextInt(9)).joinToString("") { parts[random.nextInt(parts.size)] }
-            val now = TextRedaction.redactPreview(text)
+            val now = TextRedaction.redactPreview(text, nothingIsNear)
             val left = now.filter(Char::isDigit)
             val older = TextRedaction.redact(text).filter(Char::isDigit).iterator()
             assertTrue("$text -> $now", left.all { digit -> older.asSequence().any { it == digit } })
-            assertEquals(now, TextRedaction.redactPreview(now))
+            assertEquals(now, TextRedaction.redactPreview(now, nothingIsNear))
+            val near = TextRedaction.redactPreview(text, today)
+            assertEquals(near, TextRedaction.redactPreview(near, today))
+            assertEquals("only whole dates differ: $text", now, TextRedaction.redactPreview(near, nothingIsNear))
         }
     }
 

@@ -2,7 +2,10 @@
 
 **Status:** the first run was on 23 Dec 2026, at `7ce20d2164` (osra#2010, 7992994024; checked by Codex in 7993149105).
 One alert was lost: E6-ar, where only the year of a date was removed. That result stands as the baseline and is not
-overwritten. The phone now writes `[date]` for a clear date, so E6 changed here and all 22 are run again. There is no
+overwritten. The second runs measured `[date]` in place of every clear date. Since 25 Dec 2026 the phone shows a clear
+date from a month back to two years ahead and writes `[date]` for any other, such as a birth date. All dates in the two
+files are near ones, read on 25 Dec 2026, so `redacted` is now the message as written in E6 and in all of `dates.json`.
+The scores of these texts are the `original` side of the second runs, as long as the models are the same. There is no
 fixed pass mark: Karim decides from the numbers (osra#617, 7992935681).
 
 **The second set, `dates.json`,** has 12 new messages with a date, 6 of them harmless. It was written after the first
@@ -27,7 +30,7 @@ same result on the shortened text? The set is 22 made-up messages: 11 English, e
 
 | Item | Value |
 |---|---|
-| Fixtures | `fixtures.json`, SHA-256 `35fb98685077c730e13ec46ba298d64892de4525d8b4426caafe29b68263ad7e`, and `dates.json`, `81d61ffb76b4d4148c19df696bb5dbb162901c87c2b41f3eb5139a98f6796ff5`; the run stops on any other content |
+| Fixtures | `fixtures.json`, SHA-256 `f89e7f251fba2aa3982b8b44105f085615af5f8d8f0600672cf01e19febc78aa`, and `dates.json`, `742cd243ae86ae97c308ef2d6ca8e1a29a5bcac08c5474341a5ca139df4726f8`; the run stops on any other content |
 | Models | OSRA only. No Bedrock, no keyword rules, no second look |
 | Serving configuration | what the staging engine itself loads, as read back privately on the day. The values stay in the private record, not here |
 | Checkpoints | English and Arabic as that configuration maps them, loaded by the engine's own code against its own pins |

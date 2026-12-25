@@ -35,8 +35,8 @@ from own_model_service import (
 # Name: file, digest, pairs. "dates" was written after the first run, so a fix for one missed row is not taken for a
 # general improvement. The two sets are run and reported apart.
 SETS = {
-    "pairs": ("fixtures.json", "35fb98685077c730e13ec46ba298d64892de4525d8b4426caafe29b68263ad7e", 22),
-    "dates": ("dates.json", "81d61ffb76b4d4148c19df696bb5dbb162901c87c2b41f3eb5139a98f6796ff5", 12),
+    "pairs": ("fixtures.json", "f89e7f251fba2aa3982b8b44105f085615af5f8d8f0600672cf01e19febc78aa", 22),
+    "dates": ("dates.json", "742cd243ae86ae97c308ef2d6ca8e1a29a5bcac08c5474341a5ca139df4726f8", 12),
 }
 LABELS = {"grooming", "self_harm", "safe", "disputed"}
 URGENCY = ("info", "warning", "critical")
