@@ -3059,8 +3059,8 @@
     }
   },
   "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
-  "insightsNoDailyLimit": "Pas de limite journalière",
+  "insightsDailyBudgetLabel": "Budget quotidien",
+  "insightsNoDailyLimit": "Pas de limite quotidienne",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
     "placeholders": {
@@ -3122,7 +3122,7 @@
   "insightsSortTime": "Par durée",
   "insightsSortCategory": "Par catégorie",
   "insightsTrendTitle": "Tendance quotidienne",
-  "insightsTrendLimitLine": "Limite journalière",
+  "insightsTrendLimitLine": "Limite quotidienne",
   "insightsTrendPeakAndAvg": "Max. {peak} · Moyenne {avg} par jour",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
@@ -3406,7 +3406,7 @@
       }
     }
   },
-  "dailyLimitDuration": "Limite journalière: {duration}",
+  "dailyLimitDuration": "Limite quotidienne de {duration}",
   "@dailyLimitDuration": {
     "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3415,7 +3415,7 @@
       }
     }
   },
-  "weekendLimitDuration": "Limite week-end: {duration}",
+  "weekendLimitDuration": "Limite week-end de {duration}",
   "@weekendLimitDuration": {
     "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
