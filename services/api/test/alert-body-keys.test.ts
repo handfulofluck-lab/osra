@@ -47,8 +47,9 @@ describe("alert body keys (#711)", () => {
       visit(source);
     }
     // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
-    // asserted in search-alert-words-1517.test.ts.
-    expect(producers).toHaveLength(4);
+    // asserted in search-alert-words-1517.test.ts. The silence alert moved there too (one transaction with the
+    // device's status); its bodyKey is required by the type KeyedRaiseAlertInput and asserted in device-silence.test.ts.
+    expect(producers).toHaveLength(3);
     expect(missing).toEqual([]);
   });
 
