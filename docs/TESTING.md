@@ -1827,6 +1827,15 @@ alert is left behind, no error is logged. Rule for new code: call `lockDeviceWit
 (`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
 a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
+### Nightly removal of locations from old alerts (#2297)
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/retention-alert-pages-2297-db.test.ts`. On a real Postgres, with a session time zone that
+isn't UTC: more than two pages of old alerts are all cleaned with at most 500 rows held at once, a second run reads
+none of them, one row that fails doesn't stop the others and the run still fails, and an alert changed meanwhile keeps
+the change. Rule for new steps of `applyRetention` that read rows: use `cleanInPages`, and let the read select only
+rows that still need work.
+
 ### Parent session identity boundary (ADR-0067)
 
 From `apps/parent-app`, run:
