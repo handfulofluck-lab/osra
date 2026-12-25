@@ -43,6 +43,9 @@ class DialerOpening {
         return nowElapsedMs - since in 0 until PANEL_LIMIT_MS
     }
 
+    /** What is left of that time, or null when the panel was not seen. */
+    fun panelRemainingMs(nowElapsedMs: Long): Long? = panelSinceMs?.let { (PANEL_LIMIT_MS - (nowElapsedMs - it)).coerceAtLeast(0L) }
+
     /** The child went on from the dialer to something else. */
     fun left() {
         openedAtMs = null
