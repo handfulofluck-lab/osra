@@ -101,19 +101,25 @@ class SnippetVaultModal extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 32),
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.lock_open, color: sevColor, size: 24),
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.md),
+                child: Icon(Icons.lock_open, color: sevColor, size: 24),
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  title.isEmpty ? l10n.decryptedVaultContent : title,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.md),
+                  child: Text(
+                    title.isEmpty ? l10n.decryptedVaultContent : title,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               IconButton(
+                tooltip: l10n.close,
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -121,17 +127,26 @@ class SnippetVaultModal extends StatelessWidget {
           ),
           if (sourceLabel != null || formattedTime != null) ...[
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.sm,
               children: [
-                if (sourceLabel != null)
-                  Text(sourceLabel!,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(fontWeight: FontWeight.bold)),
-                if (sourceLabel != null && formattedTime != null)
-                  Text(' · ', style: theme.textTheme.bodySmall),
-                if (formattedTime != null)
-                  Text(formattedTime, style: theme.textTheme.bodySmall),
-                const Spacer(),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (sourceLabel != null)
+                        TextSpan(
+                          text: sourceLabel,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      if (sourceLabel != null && formattedTime != null)
+                        const TextSpan(text: ' · '),
+                      if (formattedTime != null) TextSpan(text: formattedTime),
+                    ],
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
                 Chip(
                   visualDensity: VisualDensity.compact,
                   backgroundColor: sevColor.withValues(alpha: 0.15),
@@ -186,10 +201,13 @@ class SnippetVaultModal extends StatelessWidget {
               border: Border.all(color: sevColor.withValues(alpha: 0.3)),
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
                   children: [
                     Text(l10n.decryptedContent,
                         style: theme.textTheme.labelMedium?.copyWith(

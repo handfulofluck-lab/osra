@@ -187,7 +187,10 @@ public struct AgentRootView: View {
                             }
                             Section {
                                 Button(syncing ? L10n.tr("status_syncing") : L10n.tr("status_sync_now")) {
-                                    Task { await syncNow() }
+                                    Task {
+                                        await syncNow()
+                                        await confirmRemovalWhileOpen()
+                                    }
                                 }
                                 .disabled(syncing)
                                 .accessibilityIdentifier(A11yID.statusSyncNow)
@@ -341,7 +344,8 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
-            await help.refresh()
+            Task { await help.refresh() } // its own task: the line below can wait a minute
+            await confirmRemovalWhileOpen()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -365,6 +369,17 @@ public struct AgentRootView: View {
         guard ResumeRefresh.shouldRefresh(paired: identity != nil, syncing: syncing, last: lastRefresh, now: Date()) else { return }
         lastRefresh = Date()
         await syncNow()
+        await confirmRemovalWhileOpen()
+    }
+
+    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`). While the app stays open,
+    /// it asks by itself, so nobody has to open it again.
+    private func confirmRemovalWhileOpen() async {
+        guard let wait = DeviceRevocation.secondsUntilDue() else { return }
+        try? await Task.sleep(nanoseconds: UInt64((wait + 1) * 1_000_000_000))
+        guard !Task.isCancelled else { return }
+        await DeviceRevocation.confirmIfDue()
+        leaveIfUnpaired()
     }
 
     /// #602 item 4: what an app open does, on demand (a push wake can take minutes in the background).
@@ -388,6 +403,8 @@ public struct AgentRootView: View {
         identity = nil
         syncFailed = false
         pinConfigured = ParentPinStore.isConfigured
+        help.forget() // #2031: nothing of the old family waits for the next one
+        showHelp = false
     }
 
     private func stale(_ state: SyncStatus.State) -> Bool {

@@ -83,13 +83,13 @@ void main() {
     required String displayName,
     int screenTimeTodayMinutes = 0,
     String? screenTimeUsageDay,
-    int birthYear = 2015,
+    String birthDate = '2015-06-15',
   }) =>
       {
         'id': id,
         'familyId': 'fam-1',
         'displayName': displayName,
-        'birthYear': birthYear,
+        'birthDate': birthDate,
         'screenTimeTodayMinutes': screenTimeTodayMinutes,
         if (screenTimeUsageDay != null) 'screenTimeUsageDay': screenTimeUsageDay,
       };

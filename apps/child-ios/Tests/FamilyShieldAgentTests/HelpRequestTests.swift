@@ -288,14 +288,32 @@ final class HelpRequestTests: XCTestCase {
         XCTAssertEqual(help.message, "")
     }
 
+    /// #690: one "removed" answer to this route changes nothing; the rules route confirms it a minute later.
+    /// Mutants: forgetting at the first answer -> one wrong answer loses the child's text; not noting it.
     func testARemovedPhoneUnpairsAndForgets() async {
         let clearShields = DeviceRevocation.clearShields
         DeviceRevocation.clearShields = {}
-        defer { DeviceRevocation.clearShields = clearShields }
+        let first = now
+        DeviceRevocation.now = { first }
+        defer {
+            DeviceRevocation.clearShields = clearShields
+            DeviceRevocation.now = { Date() }
+            DeviceRevocation.forgetPending()
+            StubProtocol.reset()
+        }
         let help = await ready("for the old family")
         info = (401, #"{"error":"device_revoked"}"#)
         await help.refresh()
+        XCTAssertNotNil(AgentIdentityStore.load())
+        XCTAssertTrue(help.isOffered)
+        XCTAssertEqual(help.message, "for the old family")
+        XCTAssertEqual(DeviceRevocation.secondsUntilDue(), 60)
+
+        DeviceRevocation.now = { first + 60 }
+        StubProtocol.response = (401, Data(#"{"error":"device_revoked"}"#.utf8))
+        await DeviceRevocation.confirmIfDue(session: StubProtocol.session)
         XCTAssertNil(AgentIdentityStore.load())
+        await help.refresh()
         XCTAssertFalse(help.isOffered)
         XCTAssertEqual(help.message, "")
     }
