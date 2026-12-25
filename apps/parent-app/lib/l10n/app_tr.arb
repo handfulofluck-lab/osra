@@ -911,13 +911,12 @@
   "mfaResetStageWitnessBodyResumed": "Çocuğunuzun telefonunda 8 haneli bir kod görünüyorsa aşağıya girin. Bunun yerine başka bir aile sahibi veya ortak ebeveyn onaylıyorsa işlemi kendi uygulamasından yapmalıdır; onay verildiğinde bu istek ilerler.",
   "digestPrefsSendHourLabel": "Gönderim saati",
   "alertTitleSos": "SOS düğmesine basıldı",
-  "alertTitleBlockedSite": "Engelli siteye erişim denemesi",
+  "alertTitleBlockedSite": "Engellenen site",
   "alertTitleSuggestiveSite": "Yaşına uygun olmayabilecek bir web sitesini ziyaret etti",
   "alertBodySuggestiveSite": "{childName}, {site} sitesini açtı.",
   "alertActionBlockSite": "Bu siteyi engelle",
   "alertActionBlockSiteDone": "{childName} için engellendi",
   "alertActionBlockSiteFailed": "Site engellenemedi. Tekrar dene.",
-  "blockedSiteDomainLine": "Site: {domain}",
   "blockedSiteNamesNotCollected": "Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.",
   "alertTitleDailyLimit": "Günlük sınıra ulaşıldı",
   "alertTitleAppBlocked": "Uygulama engellendi",
@@ -1547,7 +1546,8 @@
   "alertTitleFilterBypassed": "Web filtresi atlatıldı",
   "alertTitleOverlayRevoked": "Engelleme ekranı izni kaldırıldı",
   "alertBodyDeviceRestarted": "{model} yeniden başlatıldı.",
-  "alertBodyWebThreat": "Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.",
+  "alertBodyWebThreat": "Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.",
+  "alertBodyWebThreatNamed": "Bu cihaz {site} sitesine bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.",
   "alertBodyAppBlocked": "Çocuğunuz engellenmiş bir uygulamayı açmaya çalıştı.",
   "alertBodyScreenTimeExceeded": "Çocuğunuz ekran süresi sınırına ulaştı.",
   "alertBodyGeofenceGeneric": "Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.",
@@ -1872,8 +1872,8 @@
   "socialAlertLatestContentAt": "Son: {time}",
   "socialContextFlaggedContentLabel": "İşaretlenen içerik",
   "alertCategoryHelplineVisit": "Yardım ve kriz hizmetleri",
-  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmeti ziyaret edildi",
-  "alertBodyHelplineVisit": "{service} ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "alertTitleHelplineVisit": "Bir yardım veya kriz hizmetine bağlantı",
+  "alertBodyHelplineVisit": "Bu cihaz {service} hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1882,7 +1882,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.",
+  "alertBodyHelplineVisitNoName": "Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.",
   "usageArchiveTailLabel": "Saat dilimi güncellemesinden önce",
   "setupMonitoringInAppSearchOnNote": "Bu profil için açık. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
   "setupMonitoringInAppSearchOffNote": "Bu profil için kapalı. Bunu istediğin zaman Sosyal izleme bölümünden değiştirebilirsin.",
@@ -1937,5 +1937,9 @@
   "alertReviewOffline": "İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "alertReviewRateLimited": "Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.",
   "alertReviewFailed": "İncelendi olarak işaretlenemedi. Tekrar deneyin.",
-  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin."
+  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.",
+  "quotedMaskDate": "[tarih]",
+  "quotedMaskNumber": "[numara]",
+  "quotedMaskPhone": "[telefon numarası]",
+  "quotedMaskEmail": "[e-posta adresi]"
 }

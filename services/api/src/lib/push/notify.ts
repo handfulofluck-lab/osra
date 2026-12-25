@@ -232,11 +232,18 @@ function logParentAlertOutcome(summary: {
  * strings, message ids, database ids, or exception objects) and every per-recipient send writes
  * one closed-classification line (platform, provider, status, errorClass).
  */
+/** The parents an alert may reach: a guardian needs the `alerts` permission (ADR-0014 amendment, decision 3). */
+export const MAY_READ_ALERTS = {
+  OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+} satisfies Prisma.ParentWhereInput;
+
 export interface NotifyOptions {
   /** True for emergency SOS pushes (#1305 Item 10) that must bypass routine DigestPrefs push mute. */
   bypassPrefs?: boolean;
   /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
   excludeParentId?: string;
+  /** Parents who need no push because they saw every line of this summary (#1139). Never for a critical alert. */
+  skipParentIds?: readonly string[];
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
   /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
@@ -322,13 +329,17 @@ export async function notifyParentsOfAlert(
     // screen. Owners and co-parents are unaffected, which is why only guardians are filtered.
     const { parents, rawTokens } = await prisma.$transaction(
       async (tx) => {
+        const without = [
+          ...(options?.excludeParentId ? [options.excludeParentId] : []),
+          ...(options?.skipParentIds ?? []),
+        ];
         const eligibleParents = await tx.parent.findMany({
           where: {
             familyId,
-            ...(options?.excludeParentId ? { id: { not: options.excludeParentId } } : {}),
+            ...(without.length === 1 ? { id: { not: without[0] } } : without.length > 1 ? { id: { notIn: without } } : {}),
             ...(options?.onlyParentIds
               ? { AND: [{ id: { in: [...options.onlyParentIds] } }], role: { in: ["owner", "co-parent"] } }
-              : { OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }),
+              : MAY_READ_ALERTS),
           },
           select: { id: true, sessionVersion: true, notificationLevels: true },
         });
