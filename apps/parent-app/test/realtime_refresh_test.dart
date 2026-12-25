@@ -129,6 +129,17 @@ void main() {
       }
     });
 
+    // Mutant: no case for it -> "Open until 18:20" stays after a bedtime came back.
+    test('pin_opening_changed reads the phones again (#2248)', () {
+      final fx = RecordingEffects();
+      applyRealtimeMessage(fx, {
+        'type': 'pin_opening_changed',
+        'payload': {'deviceId': 'dev-1', 'childId': 'child-1'},
+      });
+      expect(fx.family, 1);
+      expect(fx.alerts, 0);
+    });
+
     test('rules_applied refreshes only the family overview (#865)', () {
       final effects = RecordingEffects();
       applyRealtimeMessage(effects, {
