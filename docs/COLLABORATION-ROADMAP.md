@@ -52,7 +52,7 @@
 To outperform Qustodio and Google Family Link, we must ensure each component leverages optimal, modern libraries:
 
 ### A. Backend API (`services/api`)
-* **Core Framework**: Fastify 4.x + TypeScript (Kept — 3-4x faster than Express, ideal for high-throughput agent heartbeats).
+* **Core Framework**: Fastify 5.x + TypeScript (Kept — 3-4x faster than Express, ideal for high-throughput agent heartbeats).
 * **Database & ORM**: PostgreSQL 16 + Prisma 5 (Kept — highly maintainable, strong typing).
 * **Push Notifications**: **Upgrade Required** — Replace stubbed `[push:stub]` with `firebase-admin` (FCM v1 API) for background push alerts to parents.
 * **Background Job Queue**: **Addition Needed** — Add `bullmq` with Redis for reliable scheduled tasks (midnight counter reset, weekly summary digests, stale data pruning).
