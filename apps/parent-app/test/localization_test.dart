@@ -829,7 +829,7 @@ void main() {
       final ar = await arabic();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(ar.alertTitleFor('sos', 'SOS pressed', isEnglish: false), 'تم الضغط على زر الاستغاثة');
-      expect(ar.alertTitleFor('web_threat', 'Blocked site attempted', isEnglish: false), 'تمت محاولة زيارة موقع محظور');
+      expect(ar.alertTitleFor('web_threat', 'Blocked site', isEnglish: false), 'موقع محظور');
       expect(ar.alertTitleFor('screen_time_exceeded', 'Daily limit reached', isEnglish: false), 'تم بلوغ الحد اليومي');
       // An unknown category: English keeps the server's own title (it is already
       // English and says more than "Alert"), any other locale shows the generic one.
@@ -864,6 +864,13 @@ void main() {
         'protection_ended',
         'setup_complete',
         'setup_incomplete',
+        'setup_incomplete_permissions',
+        'permission_missing',
+        'miui_launch_blocked',
+        'device_replaced',
+        'tray_pipe_create_failed',
+        'tray_offline_fallback',
+        'restriction_store_write_failed',
         'location_disabled',
         'location_restored',
         'accessibility_restored',
@@ -875,6 +882,7 @@ void main() {
         'device_admin_removed',
         'protection_screen_opened',
         'parent_pin_locked',
+        'unlocked_by_parent_pin',
         'content_filter_disconnected',
         'proxy_failed',
         'private_dns_bypass',
@@ -884,6 +892,13 @@ void main() {
       for (final t in types) {
         expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
         expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      // #2167: a parent who was finishing the setup read "Protection tampered with". Mutant: the type without a title.
+      for (final l10n in [en, ar]) {
+        expect(
+          l10n.alertTitleFor('tamper', 'x', isEnglish: l10n == en, tamperType: 'setup_incomplete_permissions'),
+          l10n.alertTitleSetupIncomplete,
+        );
       }
       expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA Kids was updated on a phone');
       expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');

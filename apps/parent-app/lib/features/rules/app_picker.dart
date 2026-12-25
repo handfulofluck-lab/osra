@@ -8,7 +8,6 @@ import '../../l10n/l10n.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/fitting_text.dart';
-import '../../widgets/layout_helpers.dart';
 import 'app_info_off_notice.dart';
 
 /// U33 (#868): the one picker every app choice in the parent app opens.
@@ -129,21 +128,13 @@ class _AppPickerState extends ConsumerState<AppPicker> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final groups = ref.watch(installedAppsByDeviceProvider(widget.childId));
-    final childName = widget.childName?.trim() ?? '';
-    final child = childName.isEmpty ? null : Text(childName, style: Theme.of(context).textTheme.bodySmall);
-    // The bar has no room for the child's name under a large title, so there it opens the page instead.
-    final large = isLargeText(context);
-    final tight = isTightForWords(context);
     return Scaffold(
       key: const ValueKey('appPicker'),
-      appBar: large
-          ? fittingAppBar(context, title: l10n.installedAppsTitle)
-          : AppBar(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [Text(l10n.installedAppsTitle), if (child != null) child],
-              ),
-            ),
+      appBar: fittingAppBar(
+        context,
+        title: l10n.installedAppsTitle,
+        subtitle: widget.childName == null || widget.childName!.trim().isEmpty ? null : widget.childName!.trim(),
+      ),
       body: groups.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
@@ -169,50 +160,7 @@ class _AppPickerState extends ConsumerState<AppPicker> {
         ),
         data: (data) => Column(
           children: [
-            if (large && child != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg), child: child),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xs),
-              child: FittingLabel(
-                label: l10n.searchApps,
-                iconsInField: 1,
-                builder: (context, label) => TextField(
-                  key: const ValueKey('appPickerSearch'),
-                  controller: _search,
-                  decoration: InputDecoration(
-                    labelText: label,
-                    prefixIcon: const Icon(Icons.search),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  onChanged: (v) => setState(() => _query = v),
-                ),
-              ),
-            ),
-            // A chip has one line for its words; a row takes as many as they need.
-            if (tight)
-              CheckboxListTile(
-                key: const ValueKey('appPickerSystemFilter'),
-                title: Text(l10n.showSystemApps),
-                value: _showSystem,
-                onChanged: (v) => setState(() => _showSystem = v ?? false),
-              )
-            else
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                  child: FilterChip(
-                    key: const ValueKey('appPickerSystemFilter'),
-                    label: Text(l10n.showSystemApps),
-                    selected: _showSystem,
-                    onSelected: (v) => setState(() => _showSystem = v),
-                  ),
-                ),
-              ),
+            if (!isLargeText(context)) _searchAndFilter(),
             Expanded(child: _body(data)),
             _ConfirmBar(
               // The count waits for the Arabic Bureau's plural line ("Add {n} apps"); until then the
@@ -221,6 +169,76 @@ class _AppPickerState extends ConsumerState<AppPicker> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _searchAndFilter() {
+    final l10n = context.l10n;
+    void show(bool v) => setState(() => _showSystem = v);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xs),
+          child: FittingLabel(
+            label: l10n.searchApps,
+            iconsInField: 1,
+            builder: (context, label) => TextField(
+              key: const ValueKey('appPickerSearch'),
+              controller: _search,
+              decoration: InputDecoration(
+                labelText: label,
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+        ),
+        LayoutBuilder(builder: (context, constraints) {
+          // What a chip needs beside its words: the margins around it, its own padding and its check mark.
+          final room = constraints.maxWidth - 2 * AppSpace.lg - 2 * AppSpace.lg - AppSpace.xl;
+          // A chip keeps its words on one line and cuts the rest, so a longer name gets a row with a switch: the check boxes below choose apps.
+          if (!fitsOnOneLine(context, l10n.showSystemApps, Theme.of(context).textTheme.labelLarge, room)) {
+            return SwitchListTile(
+              contentPadding: const EdgeInsetsDirectional.only(start: AppSpace.lg, end: AppSpace.sm),
+              key: const ValueKey('appPickerSystemFilter'),
+              title: Text(l10n.showSystemApps),
+              value: _showSystem,
+              onChanged: show,
+            );
+          }
+          return Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              child: FilterChip(
+                key: const ValueKey('appPickerSystemFilter'),
+                label: Text(l10n.showSystemApps),
+                selected: _showSystem,
+                onSelected: show,
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  /// The apps. At large text the search field scrolls away with them: above a keyboard on a small phone it
+  /// would leave no room for the list. The field stays the same one whatever the list shows, so it keeps its
+  /// keyboard while a parent types.
+  Widget _list({required Key key, required EdgeInsets padding, required List<Widget> children}) {
+    if (!isLargeText(context)) return ListView(key: key, padding: padding, children: children);
+    return ListTileTheme.merge(
+      horizontalTitleGap: AppSpace.sm,
+      contentPadding: const EdgeInsetsDirectional.only(start: AppSpace.lg),
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: _searchAndFilter()),
+          SliverPadding(key: key, padding: padding, sliver: SliverList.list(children: children)),
+        ],
       ),
     );
   }
@@ -234,7 +252,7 @@ class _AppPickerState extends ConsumerState<AppPicker> {
     // the next check-in"): there is no second phone to lose, and that is the sentence a parent needs.
     // Condition 4 is about the multi-device list, where skipping an empty group made a phone vanish.
     if (groups.isEmpty || (groups.length == 1 && groups.single.report.apps.isEmpty)) {
-      return ListView(
+      return _list(
         key: const ValueKey('appPickerEmpty'),
         padding: const EdgeInsets.all(AppSpace.lg),
         children: groups.isNotEmpty && groups.single.appInfoOff
@@ -290,13 +308,13 @@ class _AppPickerState extends ConsumerState<AppPicker> {
       }
     }
     if (rows.isEmpty) {
-      return ListView(
+      return _list(
         key: const ValueKey('appPickerNoMatch'),
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [Text(l10n.installedAppsNoMatch)],
       );
     }
-    return ListView(
+    return _list(
       key: const ValueKey('appPickerList'),
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
       children: rows,
@@ -311,15 +329,11 @@ class _AppPickerState extends ConsumerState<AppPicker> {
     final reason = widget.disabled[app.packageId];
     final locked = essential || reason != null;
     final checked = _chosen.contains(app.packageId);
-    final tight = isTightForWords(context);
     // One stop for a screen reader: the app's name together with its check box.
     return MergeSemantics(
       child: ListTile(
         key: ValueKey('appPickerRow-${app.packageId}'),
         enabled: !locked,
-        // Room for a few letters more, so that a name such as "messenger" stays whole.
-        contentPadding: tight ? const EdgeInsetsDirectional.only(start: AppSpace.md, end: AppSpace.xs) : null,
-        horizontalTitleGap: tight ? AppSpace.sm : null,
         // It is a check box, not also a button.
         internalAddSemanticForOnTap: false,
         leading: AppIconBadge(app: app, size: 40),

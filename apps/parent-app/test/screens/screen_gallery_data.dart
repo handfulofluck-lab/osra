@@ -242,7 +242,7 @@ class GalleryFamily {
       alert('al-social', 'critical', 'social_concern', const Duration(minutes: 20), metadata: {
         'app': 'whatsapp',
         'contact': 'Unknown number',
-        'concernTypes': ['bullying', 'grooming'],
+        'concernTypes': ['cyberbullying', 'grooming'],
         'primarySocialEventId': 'soc-1',
         'latestSourceEventId': 'soc-1',
         'socialMessageCount': 7,
@@ -420,7 +420,7 @@ class GalleryFamily {
         'contextAfter': [
           {'text': 'why are you saying that', 'direction': 'outbound'},
         ],
-        'concernTypes': ['bullying'],
+        'concernTypes': ['cyberbullying'],
         'createdAt': at(ago),
       };
 
@@ -540,6 +540,7 @@ class GalleryFamily {
         'GET /v1/alerts/${a['id']}': (_) => a,
         'GET /v1/alerts/${a['id']}/searches': (_) => {'items': [searches.first]},
         'POST /v1/alerts/${a['id']}/ack': (_) => {'ok': true},
+        'POST /v1/alerts/${a['id']}/seen-lines': (_) => const <String, dynamic>{},
       },
       for (final child in ['child-1', 'child-2']) ...{
         'GET /v1/rules/$child': (_) => rules(child),
