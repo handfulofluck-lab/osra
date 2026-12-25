@@ -249,6 +249,10 @@ function Disconnect-Vpn($Process) {
     New-Item -Force "$share\hang-up" | Out-Null
     if (-not $Process.WaitForExit(60000)) { throw 'The VPN did not hang up' }
 }
+function Get-Answer([string]$Name, [string]$Server) {
+    return @(Resolve-DnsName $Name -Type A -Server $Server -DnsOnly -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value) -join ','
+}
 function Get-Why([string]$Server, [string]$Name) {
     $ask = Start-AsChild "$share\probe\WebFilterProbe.exe" @('why', $Server, $blocked) $Name
     if (-not $ask.WaitForExit(60000)) { throw "$Name did not finish" }
@@ -347,7 +351,7 @@ try {
         # Mutant of the test itself: a tunnel that carries nothing. Then the rows with the filter would prove nothing.
         $why = Get-Why $vpnServer 'why-vpn-before'
         Assert-Ok "before, child: the VPN's own DNS server answers ($why)" ($why -eq 'why=Answered')
-        Assert-Ok 'before, child: and it opens the site that will be blocked' ((Resolve-DnsName $blocked -Type A -Server $vpnServer -DnsOnly -ErrorAction SilentlyContinue).IPAddress -contains $vpnAnswer)
+        Assert-Ok 'before, child: and it opens the site that will be blocked' ((Get-Answer $blocked $vpnServer) -eq $vpnAnswer)
         Disconnect-Vpn $vpn
     }
 
@@ -438,7 +442,7 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $ipv6
     $took = Wait-Until 40 { (Get-Dns6) -like "::1,$ipv6,*" }
     Assert-Ok "IPv6: Windows asks the filter first, then the network's server ($took s; $(Get-Dns6))" ($took -gt 0)
-    $answer = (Resolve-DnsName $blocked -Type A -Server '::1' -DnsOnly -ErrorAction SilentlyContinue).IPAddress -join ','
+    $answer = Get-Answer $blocked '::1'
     Assert-Ok "IPv6: the filter answers there too ($answer)" ($answer -eq '0.0.0.0')
     $why = Get-Why $ipv6 'why6-on'
     Assert-Ok "IPv6, child: Windows refuses a question to that server ($why)" ($why -eq 'why=AccessDenied')
@@ -678,7 +682,10 @@ finally {
     if ($ipv6) { Remove-NetIPAddress -IPAddress 'fd00:624::10' -Confirm:$false -ErrorAction SilentlyContinue }
     if ($vpnCertificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($vpnCertificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
-    [IO.File]::WriteAllBytes($hostsFile, $hostsBefore)
+    foreach ($try in 1..20) { # another program, such as the virus scanner, may be reading it at this moment
+        try { [IO.File]::WriteAllBytes($hostsFile, $hostsBefore); break }
+        catch { if ($try -eq 20) { Write-Host "The hosts file was not put back: $_" } else { Start-Sleep -Milliseconds 500 } }
+    }
     if ($certificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     Remove-Item 'HKLM:\SOFTWARE\OsraLinkTarget' -Recurse -ErrorAction SilentlyContinue
     Remove-LocalUser $childName -ErrorAction SilentlyContinue

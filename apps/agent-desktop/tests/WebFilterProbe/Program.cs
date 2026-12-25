@@ -377,7 +377,12 @@ internal static class Vpn
             await Ppp(stream, Password, Accept, id, [0]);
             await Ppp(stream, Ipcp, Request, 1, [3, 6, .. Here]);
         }
-        else if (protocol != Password && code == Request) await AnswerOptions(stream, protocol, id, rest);
+        else if (protocol != Password && code == Request)
+        {
+            await AnswerOptions(stream, protocol, id, rest);
+            // Windows throws away what comes before it has opened its own side, so our request goes out again with each of its.
+            await Ppp(stream, protocol, Request, 1, protocol == Lcp ? [3, 4, 0xC0, 0x23] : [3, 6, .. Here]);
+        }
         else if (protocol == Lcp && code == 5) await Ppp(stream, Lcp, 6, id, []);
         else if (protocol == Lcp && code == 9) await Ppp(stream, Lcp, 10, id, [0, 0, 0, 0]);
     }
