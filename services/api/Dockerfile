@@ -5,7 +5,7 @@
 #   docker build -f services/api/Dockerfile .
 
 # ── build ────────────────────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 # Prisma's query engine links libssl, which the Node Alpine image does not guarantee.
 RUN apk add --no-cache openssl
@@ -42,10 +42,13 @@ RUN pnpm --filter @familyshield/api exec prisma generate
 RUN pnpm --filter @familyshield/api run build
 
 # ── runtime ─────────────────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 
 # Same reason as the build stage: the Prisma engine needs libssl at run time too.
-RUN apk add --no-cache openssl
+# busybox (Alpine's sh, wget and awk) is raised to the release that repairs CVE-2026-38753, CVE-2026-38755,
+# CVE-2026-124747 and CVE-2025-60876; the base image still ships 1.38.0-r9. A minimum version, not `apk upgrade`:
+# the build fails if it is missing, and a cached layer cannot hide an old one.
+RUN apk add --no-cache openssl 'busybox>=1.38.0-r13'
 
 WORKDIR /app
 ENV NODE_ENV=production
