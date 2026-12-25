@@ -1543,27 +1543,28 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alwaysAllowedNotOnIphone =>
-      'لا يمكن تحديد تطبيقات مسموح بها دائمًا على آيفون بعد.';
+      'لا يمكن حاليًا تحديد تطبيقات مسموح بها دائمًا على آيفون.';
 
   @override
   String get alwaysAllowedAndroidOnly => 'ينطبق هذا على أجهزة أندرويد فقط.';
 
   @override
-  String get iphoneWindowTitle => 'حظر آيفون';
+  String get iphoneWindowTitle => 'حظر استخدام آيفون';
 
   @override
   String get schoolHoursIphoneOn =>
-      'خلال الساعات المدرسية، تُحظر جميع التطبيقات والمواقع على آيفون. ويبقى تطبيق الهاتف وتطبيق أسرة للأطفال مع زر الاستغاثة متاحين.';
+      'خلال الساعات المدرسية، تُحظر جميع التطبيقات والمواقع على آيفون. ويبقى تطبيق «الهاتف» متاحًا، وكذلك تطبيق أسرة للأطفال مع زر الاستغاثة.';
 
   @override
-  String get schoolHoursIphoneOff => 'الساعات المدرسية لا تحظر آيفون.';
+  String get schoolHoursIphoneOff =>
+      'لا يُحظر استخدام آيفون خلال الساعات المدرسية.';
 
   @override
   String get routineIphoneOn =>
-      'أثناء هذا الروتين، تُحظر جميع التطبيقات والمواقع على آيفون. ويبقى تطبيق الهاتف وتطبيق أسرة للأطفال مع زر الاستغاثة متاحين.';
+      'أثناء هذا الروتين، تُحظر جميع التطبيقات والمواقع على آيفون. ويبقى تطبيق «الهاتف» متاحًا، وكذلك تطبيق أسرة للأطفال مع زر الاستغاثة.';
 
   @override
-  String get routineIphoneOff => 'هذا الروتين لا يحظر آيفون.';
+  String get routineIphoneOff => 'لا يُحظر استخدام آيفون أثناء هذا الروتين.';
 
   @override
   String get iphoneWindowTooShort =>

@@ -43,15 +43,32 @@ class IphoneWindowSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final error = value && tooShort;
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(context.l10n.iphoneWindowTitle),
-      subtitle: Text(
-        error ? context.l10n.iphoneWindowTooShort : (value ? onText : offText),
-        style: error ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
+    // The sentence stands below the row, at full width: beside the switch, large text broke its long words. A screen
+    // reader still hears title and sentence together.
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(context.l10n.iphoneWindowTitle),
+            value: value,
+            onChanged: onChanged,
+          ),
+          // A tap on the sentence turns the switch too, as in any other row.
+          InkWell(
+            excludeFromSemantics: true,
+            onTap: onChanged == null ? null : () => onChanged!(!value),
+            child: Text(
+              error ? context.l10n.iphoneWindowTooShort : (value ? onText : offText),
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: error ? Theme.of(context).colorScheme.error : null),
+            ),
+          ),
+        ],
       ),
-      value: value,
-      onChanged: onChanged,
     );
   }
 }

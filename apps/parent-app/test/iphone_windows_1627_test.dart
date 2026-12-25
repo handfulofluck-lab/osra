@@ -7,6 +7,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,17 @@ import 'test_app.dart';
 /// #1627: school hours and routines block an iPhone only after the parent's yes. Mutants: the switch on by itself for
 /// rules saved earlier; the switch missing for an iPhone or shown for a child with only Android; a time iOS refuses
 /// sent anyway; the answer lost when something else in the routine changes.
+/// No word of [sentence] runs over the end of a line.
+void expectNoBrokenWord(WidgetTester tester, String sentence) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(sentence).last, matching: find.byType(RichText)));
+  for (final word in RegExp(r'\S+').allMatches(sentence)) {
+    final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
+    final middles = [for (final b in boxes) (b.top + b.bottom) / 2]..sort();
+    expect(middles.last - middles.first, lessThan(10), reason: 'broken: ${word[0]}');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);
@@ -263,10 +275,12 @@ void main() {
       await maybeCaptureFrame(tester, 'win-$code-school-off.png');
       await tap(tester, find.byKey(schoolIphone));
       expect(tester.takeException(), isNull);
+      expectNoBrokenWord(tester, l10n.schoolHoursIphoneOn);
       await maybeCaptureFrame(tester, 'win-$code-school-on.png');
       await openRoutines(tester, l10n);
       await tap(tester, find.text(l10n.addRoutine));
       expect(tester.takeException(), isNull);
+      expectNoBrokenWord(tester, l10n.routineIphoneOn);
       await maybeCaptureFrame(tester, 'win-$code-routine.png');
     });
     testWidgets('frame: setup-$code at 320 px and 200 % text', (tester) async {
@@ -277,6 +291,7 @@ void main() {
           textScale: 2);
       await tap(tester, find.byKey(const ValueKey('setupRoutineSchoolSwitch')));
       expect(tester.takeException(), isNull);
+      expectNoBrokenWord(tester, l10n.schoolHoursIphoneOn);
       await maybeCaptureFrame(tester, 'win-$code-setup.png');
     });
   }
