@@ -435,6 +435,7 @@
     }
   },
   "mapPreview": "Aperçu de la carte",
+  "mapLoadFailed": "Impossible de charger la carte.",
   "locationHistoryLoadFailed": "Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.",
   "noLocationHistoryToday": "Pas d’historique de localisation pour aujourd’hui",
   "todaysRoute": "Trajet du jour",
@@ -805,6 +806,9 @@
   "essentialAppRow": "Toujours autorisé (nécessaire pour les appels et la sécurité)",
   "installedAppsEmpty": "Aucune application transmise pour le moment",
   "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
+  "appInfoOffTitle": "Applications et temps d’écran non reçus",
+  "appInfoOffBody": "Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.",
+  "appInfoOffOlderList": "Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.",
   "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
   "appPickerIosEmptyBody": "Ouvrez OSRA Kids sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
   "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
@@ -1055,7 +1059,7 @@
   "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
   "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
   "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
-  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1993,6 +1997,7 @@
   "grantUsbDebugging": "Débogage USB désactivé",
   "grantInstallUpdates": "Autoriser OSRA Kids à installer ses mises à jour",
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.",
+  "phoneSetupRulesNotActive": "Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",
   "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
@@ -2648,17 +2653,6 @@
     }
   },
   "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
-  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
-  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirmer et lier",
-  "pairP05Decline": "Refuser",
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
@@ -3054,8 +3048,8 @@
     }
   },
   "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
-  "insightsDailyBudgetLabel": "Budget journalier",
-  "insightsNoDailyLimit": "Pas de limite journalière",
+  "insightsDailyBudgetLabel": "Budget quotidien",
+  "insightsNoDailyLimit": "Pas de limite quotidienne",
   "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
     "placeholders": {
@@ -3117,7 +3111,7 @@
   "insightsSortTime": "Par durée",
   "insightsSortCategory": "Par catégorie",
   "insightsTrendTitle": "Tendance quotidienne",
-  "insightsTrendLimitLine": "Limite journalière",
+  "insightsTrendLimitLine": "Limite quotidienne",
   "insightsTrendPeakAndAvg": "Max. {peak} · Moyenne {avg} par jour",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
@@ -3371,7 +3365,7 @@
   "alertMarkReviewed": "Marquer comme examinée",
   "alertMarkAllReviewed": "Tout marquer comme examiné",
   "alertReviewed": "Examinée",
-  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "durationMinutes": "{minutes, plural, =0{0 minute} =1{1 minute} other{{minutes} minutes}}",
   "@durationMinutes": {
     "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
     "placeholders": {
@@ -3401,7 +3395,7 @@
       }
     }
   },
-  "dailyLimitDuration": "Limite journalière: {duration}",
+  "dailyLimitDuration": "Limite quotidienne de {duration}",
   "@dailyLimitDuration": {
     "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3410,7 +3404,7 @@
       }
     }
   },
-  "weekendLimitDuration": "Limite week-end: {duration}",
+  "weekendLimitDuration": "Limite week-end de {duration}",
   "@weekendLimitDuration": {
     "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
     "placeholders": {
@@ -3946,8 +3940,8 @@
   "socialAlertLatestContentAt": "Dernier à {time}",
   "socialContextFlaggedContentLabel": "Contenu signalé",
   "alertCategoryHelplineVisit": "Services d’aide et d’urgence",
-  "alertTitleHelplineVisit": "Service d’aide ou d’urgence consulté",
-  "alertBodyHelplineVisit": "Consultation de {service}. Ce service reste toujours accessible.",
+  "alertTitleHelplineVisit": "Connexion à un service d’aide ou d’urgence",
+  "alertBodyHelplineVisit": "Cet appareil a essayé de se connecter à {service}. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -3956,12 +3950,21 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Un service d’aide ou d’urgence a été consulté. Ce service reste toujours accessible.",
+  "alertBodyHelplineVisitNoName": "Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.",
   "usageArchiveTailLabel": "Avant la mise à jour du fuseau horaire",
   "setupMonitoringInAppSearchOnNote": "Activé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchOffNote": "Désactivé pour ce profil. Vous pouvez le modifier à tout moment dans « Suivi social ».",
   "setupMonitoringInAppSearchLoading": "Vérification du réglage actuel…",
   "setupMonitoringInAppSearchLoadFailed": "Impossible de charger le réglage de recherche actuel.",
   "childNotAvailableYet": "OSRA n’est pas encore disponible pour cet enfant.",
-  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant."
+  "childNoLongerAvailable": "OSRA n’est plus disponible pour cet enfant.",
+  "alertReviewPending": "Marquage comme examinée…",
+  "alertReviewNewMessage": "Un autre message a été signalé. Examinez-le pour retirer cette alerte.",
+  "alertReviewSeeMessage": "Voir le message",
+  "alertReviewUpdated": "Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.",
+  "alertReviewNotAllowed": "Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.",
+  "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
+  "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
+  "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
 }

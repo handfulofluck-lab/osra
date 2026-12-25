@@ -7,7 +7,10 @@ import { remoteProviders } from "./remote.js";
 import type { PushMessage, PushPlatform, PushProvider, PushResult } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 import { deviceDisplayName } from "../deviceDisplayName.js";
+import { lockDeviceWithOwner } from "../deviceOwnerLock.js";
+import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
+import { planSecondRemovalWake } from "./second-removal-wake.js";
 
 export * from "./messages.js";
 
@@ -229,13 +232,22 @@ function logParentAlertOutcome(summary: {
  * strings, message ids, database ids, or exception objects) and every per-recipient send writes
  * one closed-classification line (platform, provider, status, errorClass).
  */
+/** The parents an alert may reach: a guardian needs the `alerts` permission (ADR-0014 amendment, decision 3). */
+export const MAY_READ_ALERTS = {
+  OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+} satisfies Prisma.ParentWhereInput;
+
 export interface NotifyOptions {
   /** True for emergency SOS pushes (#1305 Item 10) that must bypass routine DigestPrefs push mute. */
   bypassPrefs?: boolean;
   /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
   excludeParentId?: string;
+  /** Parents who need no push because they saw every line of this summary (#1139). Never for a critical alert. */
+  skipParentIds?: readonly string[];
   /** Send to these parents only, never to a guardian (#2031: the people the child saw named on the screen). */
   onlyParentIds?: readonly string[];
+  /** #2088: a repeat of an alert no phone has fetched (`jobs/criticalRepush.ts`), to Android phones only. */
+  repeat?: boolean;
 }
 
 export async function notifyParentsOfAlert(
@@ -317,13 +329,17 @@ export async function notifyParentsOfAlert(
     // screen. Owners and co-parents are unaffected, which is why only guardians are filtered.
     const { parents, rawTokens } = await prisma.$transaction(
       async (tx) => {
+        const without = [
+          ...(options?.excludeParentId ? [options.excludeParentId] : []),
+          ...(options?.skipParentIds ?? []),
+        ];
         const eligibleParents = await tx.parent.findMany({
           where: {
             familyId,
-            ...(options?.excludeParentId ? { id: { not: options.excludeParentId } } : {}),
+            ...(without.length === 1 ? { id: { not: without[0] } } : without.length > 1 ? { id: { notIn: without } } : {}),
             ...(options?.onlyParentIds
               ? { AND: [{ id: { in: [...options.onlyParentIds] } }], role: { in: ["owner", "co-parent"] } }
-              : { OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }] }),
+              : MAY_READ_ALERTS),
           },
           select: { id: true, sessionVersion: true, notificationLevels: true },
         });
@@ -363,6 +379,7 @@ export async function notifyParentsOfAlert(
         retired.push({ id: row.id, parentId: row.parentId, minVersion });
         return false;
       }
+      if (options?.repeat && row.platform !== "android") return false;
       if (levelByParent.get(row.parentId) === "app_only") {
         appOnlyTokens += 1;
         return false;
@@ -413,6 +430,14 @@ export async function notifyParentsOfAlert(
         severity: alert.severity,
       });
       return { ...outcome, skipped: "coalesced" };
+    }
+    if (!options?.repeat) {
+      await rememberUnreadCritical(alert, {
+        familyId,
+        bypassPrefs: options?.bypassPrefs,
+        excludeParentId: options?.excludeParentId,
+        onlyParentIds: options?.onlyParentIds,
+      });
     }
     const dead: string[] = [];
     let failed = 0;
@@ -613,7 +638,12 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
         // transiently, the transaction rolls back so `pushToken` stays intact and the next wake or
         // probe retries cleanly without silently dropping the alert.
         const { storeAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
+        const owner = { deviceId, childId: device.childId, familyId: device.child!.familyId };
         const txResult = await prisma.$transaction(async (tx) => {
+          // The device's family and child first, as every writer does. Gone meanwhile: nothing to clear or tell.
+          if (!(await lockDeviceWithOwner(tx, owner))) {
+            return { cleared: false, dispatch: null as null | (() => Promise<void>) };
+          }
           const cleared = await tx.device.updateMany({
             where: { id: deviceId, pushToken: device.pushToken },
             data: { pushToken: null, status: "offline" },
@@ -756,4 +786,6 @@ export function wakeRevokedDeviceDetached(target: RevokedDeviceWakeTarget): void
   } catch {
     /* best-effort wake must never fail a completed revocation */
   }
+  void planSecondRemovalWake(target).catch((err) =>
+    console.warn("[push] second removal wake not planned", err instanceof Error ? err.name : "unknown"));
 }

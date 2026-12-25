@@ -73,6 +73,10 @@ resource "terraform_data" "production_guard" {
       error_message = "production: email_provider must be exactly \"ses\", and it needs the API's task role. Set email_domain in base and apply base first; without the role every e-mail fails."
     }
     precondition {
+      condition     = var.signup_allowed != ""
+      error_message = "production: signup_allowed must say who may create an account: the digests of the allowed addresses, or \"open\"."
+    }
+    precondition {
       condition     = var.alb_deletion_protection
       error_message = "production: alb_deletion_protection must be true."
     }
