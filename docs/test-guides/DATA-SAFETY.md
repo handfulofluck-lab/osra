@@ -57,7 +57,7 @@ alerts 365 days (`:66-71`), daily rollups 365 days (`:73-76`), deleted by the jo
 | **Photos and videos** | **No** | No | `CAMERA` is declared for the pairing QR code only (`child/main/AndroidManifest.xml:45-51`); the scanner uses `ImageAnalysis` with no capture or file write (`child/main/java/com/familyshield/agent/setup/PairQrScanActivity.kt:154-155`) | — |
 | **Health, contacts, calendar, files, audio** | **No** | No | no permission for them in either manifest (`child/main/AndroidManifest.xml:32-51`, `child/full/AndroidManifest.xml:10-32`) | — |
 
-**Where the text goes to be scored.** `analyzeWithAi` posts the text to `AI_ENGINE_URL` (`api/src/routes/social.ts:187-196`).
+**Where the text goes to be scored.** `askAiEngine` posts the text to `AI_ENGINE_URL` (`api/src/lib/aiEngine.ts`).
 That service is ours (`services/ai-engine/app.py:39-40`) and loads its model from a local path
 (`services/ai-engine/model.py:154-160`); this path calls no third-party model. Under the staging scope the route
 takes a separate staging QA path instead (`api/src/routes/social.ts:375-379`).

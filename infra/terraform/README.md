@@ -680,6 +680,29 @@ role, and only after the parent wrote to support from another address or confirm
    parent to request the message again. If it bounces again, do not repeat this: change the account's address.
 4. Record the date, reason and who did it in the support case. Never put the address on GitHub.
 
+### Who may create an account (`signup_allowed`)
+
+Until families may join, production accepts sign-ups only from the addresses whose digests are in `signup_allowed`
+(`env/production.tfvars`); the guard refuses to plan without it. Keep the addresses themselves in the team's private
+list of test accounts, never on GitHub. A digest of a guessable address can be guessed, so treat the value as private too.
+
+- Digest of one address, in lower case: `printf '%s' "$ADDRESS" | sha256sum | cut -d' ' -f1`.
+- Adding or removing one is an ordinary service-phase plan and apply. Removing one stops a new account only. An
+  account that exists keeps working until it is deleted.
+- An invited second parent registers too, so that address must be listed as well.
+- Proof after each apply: a listed address can register; another one gets `403 signup_closed`.
+- `"open"` lets everyone sign up. It needs Ahmed's `Security-signoff:` on #637 and Karim's separate go.
+
+`allowed_cidrs` is the second lock, in front of the whole API. The list still holds when that one has to be wide,
+for example for store reviewers.
+
+### Names production may look up (`env/dns_allow_list.tf`)
+
+Production's network resolves only the names listed there. Every other lookup fails, is logged and rings
+`osra-production-dns-blocked`. A new provider therefore needs its name added first, by a reviewed change. After an
+apply, prove it from a one-off task in the API's subnets and security group: each listed name resolves, and
+`bedrock-runtime.eu-central-1.amazonaws.com` and `example.com` do not.
+
 ### AI service (production, `base/ai_engine.tf` and `env/ai_engine.tf`)
 
 OSRA's own models run in a private service that only the API can call (ADR-0077). Its subnets have no route to
