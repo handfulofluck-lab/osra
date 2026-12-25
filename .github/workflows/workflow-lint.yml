@@ -371,6 +371,11 @@ jobs:
           node scripts/check-production-taskdef.mjs --selftest
           node scripts/check-production-taskdef.mjs --source
 
+      - name: An AI release serves families only with four real, unedited reviews (ADR-0077, #1963)
+        # The script reads the reviews on GitHub before every production apply. Here only its self-test runs: a
+        # release with everything right, and one fixture per way to get it wrong.
+        run: node scripts/check-ai-approval.mjs --selftest
+
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
         run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
 
