@@ -63,6 +63,21 @@ resource "aws_s3_bucket_lifecycle_configuration" "ml" {
       days_after_initiation = 2
     }
   }
+
+  # ADR-0050: a training set lives at most 30 days, whatever expire_after_days says for model files.
+  # Where two rules match, S3 applies the shorter one.
+  rule {
+    id     = "expire-training-text"
+    status = "Enabled"
+
+    filter {
+      prefix = "${local.input_prefix}/"
+    }
+
+    expiration {
+      days = var.training_text_expire_after_days
+    }
+  }
 }
 
 data "aws_iam_policy_document" "bucket" {

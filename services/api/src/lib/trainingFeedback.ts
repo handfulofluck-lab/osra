@@ -6,18 +6,18 @@ import { checkActiveConsent } from "./consent.js";
 import { aiModelLearningReleased } from "./marketGate.js";
 import { PLAY_PREVIEW_ORIGIN } from "./incomingPreviews.js";
 import { currentConsents } from "./parentConsent.js";
-import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
+import { decryptSnippet } from "./snippetVault.js";
 
 /**
- * #1305 item 8 / ADR-0050: consented real-user parent feedback stored with its encrypted message for
- * monthly model-training batches.
+ * #1305 item 8 / ADR-0050: consented real-user parent feedback for monthly model-training batches.
  *
  * Hard invariants:
  * 1. A sample is stored and exported ONLY when the voting parent currently holds `ai_improvement`
  *    consent (`ParentConsentEvent`), the child has an active `ConsentRecord`, and the child is NOT
  *    US under-13 (conservative by date of birth).
- * 2. Message text is encrypted at rest via `encryptSnippet(...)` (never plaintext in Postgres, Redis
- *    or logs).
+ * 2. A sample never holds the message or a copy of it. The batch reads the text from the alert itself
+ *    (`SocialEvent.previewCipher`) and keeps it in memory only, so no raw training text waits anywhere
+ *    (signed legal text of 24 Dec 2026: raw intake is deleted within 24 hours).
  * 3. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), `ai_improvement` consent withdrawal
  *    (`PUT /v1/me/consents/ai_improvement`), child erasure, parent erasure, and family erasure all
  *    delete the corresponding `TrainingFeedbackSample` rows.
@@ -198,7 +198,6 @@ export async function syncTrainingFeedbackSample(
   }
 
   let consentTextVersion = decision.consentTextVersion;
-  const messageCipher = encryptSnippet(decision.text);
   const id = randomUUID();
   const sampleWhere = {
     socialEventId_parentId: { socialEventId: input.socialEventId, parentId: input.parentId },
@@ -217,13 +216,11 @@ export async function syncTrainingFeedbackSample(
 
     const updateData: {
       verdict: "concerning" | "not_concerning";
-      messageCipher: string;
       consentTextVersion: string;
       updatedAt: Date;
       exportedBatchId?: null;
     } = {
       verdict: input.verdict,
-      messageCipher,
       consentTextVersion,
       updatedAt: now,
     };
@@ -240,7 +237,6 @@ export async function syncTrainingFeedbackSample(
         childId: input.childId,
         familyId: input.familyId,
         verdict: input.verdict,
-        messageCipher,
         app: input.app,
         concernTypes: input.concernTypes,
         modelVersion: input.modelVersion,
@@ -346,7 +342,6 @@ export interface TrainingFeedbackSampleRow {
   childId: string;
   familyId: string;
   verdict: string;
-  messageCipher: string;
   app: string;
   concernTypes: string[];
   modelVersion: string | null;
@@ -357,6 +352,8 @@ export interface TrainingFeedbackSampleRow {
   path: string | null;
   severity: string | null;
   consentTextVersion: string;
+  /** The alert the vote is about: the only place the message text comes from. */
+  socialEvent?: { origin: string | null; previewCipher: string } | null;
 }
 
 /**
@@ -396,7 +393,7 @@ export function buildTrainingFeedbackRecord(
   batchMonth: string,
 ): TrainingFeedbackRecord | null {
   if (sample.verdict !== "concerning" && sample.verdict !== "not_concerning") return null;
-  const rawText = safeDecrypt(sample.messageCipher).trim();
+  const rawText = safeDecrypt(sample.socialEvent?.previewCipher).trim();
   if (!rawText) return null;
   const text = redactDirectIdentifiers(rawText).trim();
   if (!text) return null;

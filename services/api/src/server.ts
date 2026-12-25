@@ -42,6 +42,7 @@ import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
+import { startTrainingDataExpiryScheduler } from "./jobs/trainingDataExpiry.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
@@ -242,6 +243,8 @@ startSocialAlertSummaryScheduler();
 startBlockedAttemptSummaryScheduler();
 // #1305 item 8 / ADR-0050: monthly real-user feedback training batch (default OFF until TRAINING_BATCH_ENABLED=true).
 startTrainingFeedbackBatchScheduler();
+// #1373 / ADR-0050: training sets are deleted within 30 days, also while the export is off.
+startTrainingDataExpiryScheduler();
 // Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
 startSosReminderScheduler();
 // Issue #1646: 24-hour old-version alert backstop for Child Full Android devices.

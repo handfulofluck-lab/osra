@@ -91,6 +91,32 @@ run "only_sagemaker_in_this_account_can_assume_the_role" {
   }
 }
 
+run "training_text_is_gone_within_30_days_even_when_models_stay_longer" {
+  command = plan
+
+  variables {
+    expire_after_days = 365
+  }
+
+  assert {
+    condition = [
+      for r in aws_s3_bucket_lifecycle_configuration.ml.rule : "${r.status}|${r.filter[0].prefix}|${r.expiration[0].days}"
+      if r.id == "expire-training-text"
+    ] == ["Enabled|input/|29"]
+    error_message = "input/ must expire after at most 29 days: S3 rounds up, and the signed legal text allows 30."
+  }
+}
+
+run "training_text_can_not_be_kept_longer" {
+  command = plan
+
+  variables {
+    training_text_expire_after_days = 30
+  }
+
+  expect_failures = [var.training_text_expire_after_days]
+}
+
 run "budget_needs_someone_to_alert" {
   command = plan
 

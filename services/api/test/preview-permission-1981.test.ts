@@ -437,15 +437,15 @@ describe("training data (TF1)", () => {
     // Mutant: checking only at the vote exports a row written before the check existed.
     const sample = (id: string, origin: string | null) => ({
       id, socialEventId: `ev-${id}`, parentId: "parent-1", childId: "child-1", familyId: "fam-1", verdict: "concerning",
-      messageCipher: encryptSnippet(`made up ${id}`), app: "whatsapp", concernTypes: [], modelVersion: null, lang: null, topCategory: null,
+      app: "whatsapp", concernTypes: [], modelVersion: null, lang: null, topCategory: null,
       topScore: null, cutoff: null, path: null, severity: "warning", consentTextVersion: "v1",
-      child: { birthDate: new Date("2005-06-15T00:00:00Z"), family: { region: "US" } }, socialEvent: { origin },
+      child: { birthDate: new Date("2005-06-15T00:00:00Z"), family: { region: "US" } }, socialEvent: { origin, previewCipher: encryptSnippet(`made up ${id}`) },
     });
     prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
     prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample("a", null), sample("b", "play_preview")]);
     prismaMock.parentConsentEvent.findMany.mockResolvedValue([{ purpose: "ai_improvement", action: "granted", textVersion: "v1", createdAt: new Date() }]);
     const result = await runMonthlyTrainingBatch({ monthKey: "2026-11", now: new Date("2026-12-01T03:00:00Z"), dryRun: true });
-    expect(prismaMock.trainingFeedbackSample.findMany.mock.calls[0][0].include.socialEvent).toEqual({ select: { origin: true } });
+    expect(prismaMock.trainingFeedbackSample.findMany.mock.calls[0][0].include.socialEvent).toEqual({ select: { origin: true, previewCipher: true } });
     expect(result).toMatchObject({ eligibleCount: 1, excludedCount: 1 });
   });
 });
