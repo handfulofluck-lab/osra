@@ -12,6 +12,11 @@ export EXPECTED_XCCONFIG="$work/signing.xcconfig"
 cat > "$work/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -n "${EXPECT_IPA:-}" ]]; then
+  [[ "$#" == 4 && "$1 $2 $3" == "build ipa --release" ]]
+  grep -Fxq '{"MAPS_API_KEY":"fake-ios-maps-key"}' "${4#*=}"
+  exit 0
+fi
 [[ "$1 $2 $3" == "build ios --release" ]]
 [[ ! ${MAPS_IOS_API_KEY+x} ]]
 if [[ -n "${EXPECT_MAPS:-}" ]]; then
@@ -50,4 +55,23 @@ if MAPS_IOS_API_KEY=fake-ios-maps-key bash "$build_script" ios --release \
   echo "A second Maps Dart define unexpectedly succeeded" >&2
   exit 1
 fi
-echo "iOS Maps build wrapper passed: missing key, both build inputs, signing settings, and cleanup"
+
+# A store build (.ipa) stops without Google's key, and with the OpenStreetMap switch of the test builds.
+printf '{"OSRA_TEST_OSM_MAPS":"true"}\n' > "$work/osm.json"
+refused() {
+  local expected=$1; shift
+  if bash "$build_script" ipa --release "$@" > /dev/null 2> "$work/refused.log"; then
+    echo "A store build unexpectedly started: $*" >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$work/refused.log"
+}
+MAPS_IOS_API_KEY= refused 'needs MAPS_IOS_API_KEY'
+export MAPS_IOS_API_KEY=fake-ios-maps-key
+refused 'test builds only' --dart-define=OSRA_TEST_OSM_MAPS=true
+refused 'test builds only' --dart-define OSRA_TEST_OSM_MAPS=true
+refused 'test builds only' --dart-define-from-file="$work/osm.json"
+refused 'test builds only' --dart-define-from-file "$work/osm.json"
+EXPECT_IPA=1 bash "$build_script" ipa --release
+unset MAPS_IOS_API_KEY
+echo "iOS Maps build wrapper passed: missing key, both build inputs, signing settings, store refusals, and cleanup"
