@@ -188,6 +188,8 @@ account on this Mac. The daemon claims the code, waits for the parent's Allow, a
 | Log in as the child | the OSRA menu is there and no window opens |
 | Tap Deny instead; use an old code; turn the network off | each says its own reason and takes a new code |
 | Remove the Mac in the parent app | at the next start of the menu the window is back |
+| Turn on "Keyboard navigation" and press Tab through the window | the code, the names and the button take their turn; the button shows a ring; Return and Space press it |
+| The same with VoiceOver | the button is read as a button, and as dimmed while the code is missing |
 
 ## Lock and bedtime (#628)
 
