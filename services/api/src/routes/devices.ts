@@ -204,6 +204,9 @@ const TelemetrySchema = z
     // #1729: child's local calendar date at upload time (informational/diagnostic only; Family.timezone remains
     // the single reporting calendar per ADR-0061) and optional midnight-split usage windows.
     childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD").optional(),
+    // #442: false while nobody has agreed on the phone that its app list and screen time are sent. Typed
+    // `unknown` like `osVersion`: a bad value is ignored and never costs the check-in beside it.
+    appInfoShared: z.unknown().optional(),
     usageWindows: z
       .array(
         z.object({
@@ -393,7 +396,7 @@ type AuthedUser = { sub: string; familyId: string; role?: string; deviceId?: str
  * activity log, and the usage minutes. Do not drop it from those routes as redundant with
  * `requireOwnDevice()`, for the reason above.
  */
-async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const user = req.user as { role?: string } | undefined;
   if (user?.role !== "device") {
     await reply.code(403).send({ error: "device_role_required", hint: "this route accepts only the device's own token" });
@@ -1410,6 +1413,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // ADR-0060 decision 7: in the write this upload already makes, so it costs no extra statement.
         ...(osVersion !== null ? { osVersion } : {}),
+        // #442: an upload without the field (older app, iPhone) leaves the stored answer alone.
+        ...(typeof parsed.data.appInfoShared === "boolean" ? { appInfoShared: parsed.data.appInfoShared } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
         // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
@@ -1585,7 +1590,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log);
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
       return reply.code(202).send({ accepted: true });
