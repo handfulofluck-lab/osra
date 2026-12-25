@@ -122,9 +122,11 @@ public struct AppGroupList<Selection: AppGroupSelection>: Codable {
 
     /// ADR-0037 PR B3: the groups blocked on the phone **plus** those the parent blocked from the parent app
     /// ([serverBlocked], lowercased ids). The two add up: the phone's toggle still works offline, and the server
-    /// can only add a block, never lift one set on the phone.
+    /// can only add a block, never lift one set on the phone. #2024: while the plan is paused no group is blocked, the
+    /// phone's own included; the toggles stay as they are and hold again when the plan runs.
     public func blockedSelections(alsoBlocked serverBlocked: Set<String>) -> [Selection] {
-        groups.filter { $0.blocked || serverBlocked.contains($0.id.lowercased()) }.map(\.selection)
+        guard !RuleStore.servicePaused() else { return [] }
+        return groups.filter { $0.blocked || serverBlocked.contains($0.id.lowercased()) }.map(\.selection)
     }
 
     /// Whether the parent app blocks this group ([blockedSelections(alsoBlocked:)]).

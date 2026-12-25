@@ -287,6 +287,43 @@ final class LocationTests: XCTestCase {
         XCTAssertTrue(LocationBuffer.load().isEmpty)
     }
 
+    // #2024. Mutants: collect or upload in a pause; keep what was collected before it; not start again after it;
+    // start again although consent was withdrawn meanwhile.
+    func testThePlanDrivesCollection() async throws {
+        func answer(_ service: String, _ version: Int) throws -> RuleSet {
+            var rules = try JSONDecoder().decode(RuleSet.self, from: Data(#"{"screenTime":{"dailyLimitMinutes":0,"weekendLimitMinutes":0,"bedtimeStart":"","bedtimeEnd":"","schoolHours":{"start":"","end":"","days":[]}},"webFilter":{"blockedCategories":[],"allowedDomains":[],"blockedDomains":[],"safeSearchEnforced":false},"appRules":[],"routines":[],"alwaysAllowedApps":[]}"#.utf8))
+            rules.service = service
+            rules.serviceVersion = version
+            return rules
+        }
+        pair()
+        StubProtocol.response = (201, Data("{}".utf8))
+        controller.startIfAllowed()
+        LocationBuffer.append([ping(0)])
+
+        RuleStore.save(try answer("paused", 1))
+        await controller.flush()
+        XCTAssertFalse(source.monitoring, "a wake that brought the pause stops collecting")
+        XCTAssertTrue(LocationBuffer.load().isEmpty)
+        await controller.record([location(ageSeconds: 0)])
+        controller.startIfAllowed()
+        controller.apply(.synced(try answer("paused", 1)))
+        XCTAssertFalse(source.monitoring)
+        XCTAssertTrue(LocationBuffer.load().isEmpty)
+        XCTAssertTrue(StubProtocol.requests.isEmpty)
+
+        RuleStore.save(try answer("running", 2))
+        await controller.flush()
+        XCTAssertTrue(source.monitoring, "a wake that brought the end starts it again")
+
+        RuleStore.save(try answer("paused", 3))
+        await controller.flush()
+        RuleStore.clear()
+        controller.stopForConsent()
+        await controller.flush()
+        XCTAssertFalse(source.monitoring, "a withdrawn consent is not undone by the plan")
+    }
+
     // MARK: - locate_now
 
     func testLocateNowAcksOkFreshOnlyAfterTheServerStoredThePoint() async throws {

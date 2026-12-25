@@ -291,7 +291,17 @@ public final class LocationController {
     /// Starts significant-change monitoring when paired and allowed; at launch, after pairing, after a sync.
     public func startIfAllowed() {
         guard AgentIdentityStore.load() != nil, grant != .noAccess else { return }
+        guard !RuleStore.servicePaused() else { return stopForPause() }
+        heldByPause = false
         source.startMonitoring()
+    }
+
+    /// #2024: this launch stopped collecting because of the plan, so it also starts again with the plan.
+    private var heldByPause = false
+
+    private func stopForPause() {
+        stopForConsent()
+        heldByPause = true
     }
 
     /// What the location button does now.
@@ -328,12 +338,13 @@ public final class LocationController {
 
     /// Consent was withdrawn (a 428 from the ping or the rules): stop collecting and drop what is buffered.
     public func stopForConsent() {
+        heldByPause = false
         source.stopMonitoring()
         LocationBuffer.clear()
     }
 
     func record(_ locations: [CLLocation]) async {
-        guard !locations.isEmpty, AgentIdentityStore.load() != nil else { return }
+        guard !locations.isEmpty, AgentIdentityStore.load() != nil, !RuleStore.servicePaused() else { return }
         LocationBuffer.append(locations.map(LocationPing.init))
         await Self.backgroundTask("location-upload") { [weak self] in await self?.flush() }
     }
@@ -347,10 +358,16 @@ public final class LocationController {
         }
     }
 
-    /// Uploads the buffer: on a new fix, on the wake drain and when the app opens.
+    /// Uploads the buffer: on a new fix, on the wake drain and when the app opens. #2024: the wake drain may have
+    /// brought a pause or its end, so collection follows it here.
     @discardableResult
     public func flush() async -> LocationUploadOutcome? {
         guard let identity = AgentIdentityStore.load() else { return nil }
+        if RuleStore.servicePaused() {
+            stopForPause()
+            return nil
+        }
+        if heldByPause { startIfAllowed() }
         let batch = Array(LocationBuffer.load().prefix(LocationBuffer.capacity))
         guard !batch.isEmpty else { return nil }
         let outcome = await client.upload(identity, batch)

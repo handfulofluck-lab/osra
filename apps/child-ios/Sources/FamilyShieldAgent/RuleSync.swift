@@ -64,6 +64,10 @@ public struct RuleSet: Decodable, Equatable {
     public var appGroupRules: [AppGroupRule]?
     /// #475: the version the server bumps on every rule write. Absent from an older server, read as 1.
     public var rulesVersion: Int?
+    /// #2024: "running" or "paused" with the family's plan. Absent from a server that does not send it.
+    public var service: String?
+    /// Rises with every change of `service`.
+    public var serviceVersion: Int?
 
     /// #475: the version this rule set carries, 1 when the server sent none (its starting value).
     public var effectiveRulesVersion: Int { rulesVersion ?? 1 }
@@ -171,6 +175,8 @@ public enum RuleStore {
         static let syncedAt = "rules.syncedAt"
         static let appliedRulesVersion = "rules.appliedVersion"
         static let blockedGroupIds = "rules.blockedGroupIds"
+        static let servicePaused = "service.paused"
+        static let serviceVersion = "service.version"
     }
 
     /// One routine, with its days already in Foundation's weekday numbering.
@@ -201,7 +207,27 @@ public enum RuleStore {
         }
         defaults.set(try? JSONEncoder().encode(schedules), forKey: Keys.routineSchedules)
         defaults.set(now.timeIntervalSince1970, forKey: Keys.syncedAt)
+        // #2024: "running" always counts, "paused" only when `isLate` let it through, anything else changes nothing.
+        if rules.service == "running" || rules.service == "paused" {
+            defaults.set(rules.service == "paused", forKey: Keys.servicePaused)
+            // The highest version that came with "running": an old answer does not lower it, a pause does not raise it.
+            if rules.service == "running", let version = rules.serviceVersion {
+                defaults.set(max(version, defaults.integer(forKey: Keys.serviceVersion)), forKey: Keys.serviceVersion)
+            }
+        }
         return true
+    }
+
+    /// #2024: true while the family's plan is paused. Nothing is blocked and no location is collected. The check-in
+    /// and the parent PIN never ask this, and SOS must not either.
+    public static func servicePaused() -> Bool { defaults?.bool(forKey: Keys.servicePaused) ?? false }
+
+    /// A "paused" answer that is not newer than every "running" one so far. Its rules are empty, so all of it is
+    /// thrown away: keeping them would switch protection off.
+    static func isLate(_ rules: RuleSet) -> Bool {
+        guard rules.service == "paused", !servicePaused() else { return false }
+        guard let version = rules.serviceVersion else { return true }
+        return version <= (defaults?.integer(forKey: Keys.serviceVersion) ?? 0)
     }
 
     public static func routineSchedules() -> [RoutineSchedule] {
@@ -255,7 +281,7 @@ public enum RuleStore {
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
-                    Keys.appliedRulesVersion, Keys.blockedGroupIds] {
+                    Keys.appliedRulesVersion, Keys.blockedGroupIds, Keys.servicePaused, Keys.serviceVersion] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -416,6 +442,8 @@ public enum RuleSyncer {
             }
             // These rules were fetched before another answer ended protection. The next sync decides.
             guard ProtectionEnd.count == endings else { return .failed("protection_ended_meanwhile") }
+            if RuleStore.isLate(rules) { return .failed("late_pause") }
+            if ProtectionEnd.followPause(rules, identity) { return .synced(rules) }
             ProtectionEnd.resumed()
             RuleStore.save(rules)
             if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
