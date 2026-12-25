@@ -180,6 +180,14 @@ final class ScreenDeskTests: XCTestCase {
         XCTAssertEqual(answers, [.failed("screen"), .failed("screen"), .failed("internet"), .failed("internet")])
     }
 
+    // Mutant: the menu, and its SOS, taken from a child whose account was never named or cannot be looked up.
+    func testOnlyAKnownOtherAccountIsAnother() {
+        XCTAssertTrue(ChildAccount.isAnother(user: getuid(), named: "root"))
+        XCTAssertFalse(ChildAccount.isAnother(user: getuid(), named: NSUserName()))
+        XCTAssertFalse(ChildAccount.isAnother(user: getuid(), named: nil))
+        XCTAssertFalse(ChildAccount.isAnother(user: getuid(), named: "no-such-account-osra"))
+    }
+
     // Mutant: an administrator covered when the parent named no account, or a named child left out.
     func testWhoseAccountTheRulesApplyTo() {
         XCTAssertFalse(ChildAccount.isChild(user: 0, named: nil), "root is an administrator")

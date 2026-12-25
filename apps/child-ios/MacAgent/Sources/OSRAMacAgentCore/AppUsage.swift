@@ -64,7 +64,7 @@ public actor AppUsage {
     /// The server's limits: windows in one upload, apps in one window, and an age of 30 days.
     static let maximumWindows = 14
     static let maximumApps = 300
-    /// A window refused this often is let go. Until then it may only have been a clock that was ahead.
+    /// A window refused this often is let go.
     static let maximumRefusals = 3
     static let longestKept: TimeInterval = 29 * 24 * 60 * 60
 
@@ -162,6 +162,11 @@ public actor AppUsage {
         guard keepingRest else { return state.open = nil }
         let rest = open.seconds.mapValues { $0.truncatingRemainder(dividingBy: 60) }.filter { $0.value > 0 }
         state.open = State.Open(day: open.day, startedAt: open.endedAt, endedAt: open.endedAt, seconds: rest)
+    }
+
+    /// Without a pairing nobody may call for days, so the file isn't left to the next call.
+    func forgetUnlessAllowed() {
+        if !environment.isAllowed() { forget() }
     }
 
     private func forget() {

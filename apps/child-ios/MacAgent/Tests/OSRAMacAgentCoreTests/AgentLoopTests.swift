@@ -12,6 +12,7 @@ final class AgentLoopTests: XCTestCase {
         var drain = AgentLoop.Drain()
         var sync: AgentLoop.Sync = .synced(version: 3)
         var heartbeatStatus = 202
+        var isReportOutdated = false
         var childAccount: ChildAccount.Kind?
         var calls: [String] = []
         var lines: [String] = []
@@ -28,6 +29,7 @@ final class AgentLoopTests: XCTestCase {
                 },
                 syncRules: { self.calls.append("sync"); return self.sync },
                 heartbeat: { _ in self.calls.append("heartbeat"); return self.heartbeatStatus },
+                isReportOutdated: { self.isReportOutdated },
                 childAccount: { self.childAccount },
                 log: { self.lines.append($0) }
             )
@@ -114,6 +116,19 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(world.calls, ["drain", "drain"])
         _ = await loop.tick(now: start.addingTimeInterval(AgentLoop.Cadence.heartbeat))
         XCTAssertEqual(world.calls, ["drain", "drain", "drain", "sync", "heartbeat"])
+    }
+
+    // Mutant: the parent reading an old report for up to 15 minutes.
+    func testAnOutdatedReportIsSentWithTheNextCycle() async {
+        let world = World()
+        world.identity = identity()
+        let loop = AgentLoop(world.dependencies)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = await loop.tick(now: start)
+        world.calls = []
+        world.isReportOutdated = true
+        _ = await loop.tick(now: start.addingTimeInterval(60))
+        XCTAssertEqual(world.calls, ["drain", "heartbeat"])
     }
 
     // Mutant: recording a heartbeat the server never stored, so an offline Mac stays silent for 15 minutes.

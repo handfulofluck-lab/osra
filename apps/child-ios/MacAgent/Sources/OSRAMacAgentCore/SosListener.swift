@@ -9,14 +9,16 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
     private let screen: ScreenDesk
     private let apps: AppGuard
     private let usage: AppUsage
+    private let watch: MenuWatch
     private let listener = NSXPCListener(machServiceName: SosLink.machService)
     private let connection = NWPathMonitor()
 
-    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage) {
+    public init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
         self.usage = usage
+        self.watch = watch
     }
 
     public func start(team: String? = SosLink.ownTeam()) {
@@ -32,7 +34,7 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
-        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, usage: usage,
+        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, apps: apps, usage: usage, watch: watch,
                                           user: peer.effectiveUserIdentifier)
         peer.resume()
         return true
@@ -45,13 +47,15 @@ final class MenuAnswers: NSObject, MenuService {
     private let screen: ScreenDesk
     private let apps: AppGuard
     private let usage: AppUsage
+    private let watch: MenuWatch
     private let user: UInt32
 
-    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, user: UInt32) {
+    init(desk: SosDesk, screen: ScreenDesk, apps: AppGuard, usage: AppUsage, watch: MenuWatch, user: UInt32) {
         self.desk = desk
         self.screen = screen
         self.apps = apps
         self.usage = usage
+        self.watch = watch
         self.user = user
     }
 
@@ -61,15 +65,16 @@ final class MenuAnswers: NSObject, MenuService {
     func close(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.close(by: $1) } }
 
     func screen(showing: String, reply: @escaping (String, String) -> Void) {
-        Task { [screen, user] in
+        Task { [screen, watch, user] in
+            await watch.heard(from: user)
             let notice = await screen.screen(of: user, showing: ScreenNotice.Reason(rawValue: showing) ?? .open)
             reply(notice.reason.rawValue, notice.until)
         }
     }
 
-    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void) {
+    func closedApp(after number: Int, reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void) {
         Task { [apps, user] in
-            let app = await apps.closedApp(of: user)
+            let app = await apps.closedApp(of: user, after: number)
             reply(app.number, app.pid, app.name, app.routine, app.until, app.wasOpen, app.isLimit)
         }
     }
@@ -79,6 +84,10 @@ final class MenuAnswers: NSObject, MenuService {
             await usage.inFront(pid: pid, user: user)
             reply()
         }
+    }
+
+    func isOtherAccount(reply: @escaping (Bool) -> Void) {
+        reply(ChildAccount.isAnother(user: user, named: MacAgentState.childUser()))
     }
 
     private func answer(_ reply: @escaping (String, Int) -> Void,

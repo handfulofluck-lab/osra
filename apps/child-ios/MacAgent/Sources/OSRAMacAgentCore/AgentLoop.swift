@@ -61,6 +61,8 @@ public final class AgentLoop {
         public var syncRules: () async -> Sync
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
+        /// Something the parent was told is no longer so: the next heartbeat goes now.
+        public var isReportOutdated: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
         /// Sends the list of apps when it changed, so the parent can choose which to block.
         public var reportApps: (AgentIdentity) async -> Void
@@ -76,6 +78,7 @@ public final class AgentLoop {
                     drain: @escaping () async -> Drain,
                     syncRules: @escaping () async -> Sync,
                     heartbeat: @escaping (AgentIdentity) async -> Int,
+                    isReportOutdated: @escaping () async -> Bool = { false },
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
                     reportApps: @escaping (AgentIdentity) async -> Void = { _ in },
                     reconcilePause: @escaping () -> Void = {},
@@ -86,6 +89,7 @@ public final class AgentLoop {
             self.drain = drain
             self.syncRules = syncRules
             self.heartbeat = heartbeat
+            self.isReportOutdated = isReportOutdated
             self.childAccount = childAccount
             self.reportApps = reportApps
             self.reconcilePause = reconcilePause
@@ -167,7 +171,9 @@ public final class AgentLoop {
             }
         }
 
-        if isDue(lastHeartbeat, every: Cadence.heartbeat, now: now) {
+        var isHeartbeatDue = isDue(lastHeartbeat, every: Cadence.heartbeat, now: now)
+        if !isHeartbeatDue { isHeartbeatDue = await deps.isReportOutdated() }
+        if isHeartbeatDue {
             let status = await deps.heartbeat(identity)
             deps.log("event=heartbeat status=\(status)")
             // 202 is stored; 428 is "consent withdrawn", which the server will keep answering until the parent
@@ -203,9 +209,21 @@ public final class AgentLoop {
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
     public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil, usage: AppUsage? = nil,
+                            menu: MenuWatch? = nil,
                             log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
         let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
+        // Step (iii), #988: the report reads the extension's liveness file for "is anything filtering",
+        // and the snapshot for whether the family wants SafeSearch — which the Mac cannot enforce, so it
+        // degrades the report rather than vanishing from it.
+        let makeReport: () async -> MacCapabilityReport = {
+            let snapshot = PolicySnapshotStore().read()
+            let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
+            return MacCapabilityReport(filterStatus: status,
+                                       childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)),
+                                       isMenuSilent: await menu?.isSilent ?? false)
+        }
+        var reported: [String: String]?
         return AgentLoop.Dependencies(
             loadIdentity: { AgentRuntime.loadIdentity() },
             prove: { await SecretProof.check($0) },
@@ -216,18 +234,18 @@ extension AgentLoop.Dependencies {
             },
             syncRules: { await AgentRuntime.syncRules(log: log).summary },
             heartbeat: { identity in
-                // Step (iii), #988: the report reads the extension's liveness file for "is anything filtering",
-                // and the snapshot for whether the family wants SafeSearch — which the Mac cannot enforce, so it
-                // degrades the report rather than vanishing from it.
-                let snapshot = PolicySnapshotStore().read()
-                let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
-                let report = MacCapabilityReport(filterStatus: status,
-                                                 childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)))
-                return await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
-                                                 confirm: { await usage?.sent($0) },
-                                                 refuse: { await usage?.refused($0) }) {
+                let report = await makeReport()
+                let status = await UsageHeartbeat.send(windows: await usage?.toSend(deviceId: identity.deviceId) ?? [],
+                                                       confirm: { await usage?.sent($0) },
+                                                       refuse: { await usage?.refused($0) }) {
                     await HeartbeatClient().send(identity, report: report, usage: $0)
                 }
+                if status == 202 { reported = report.features }
+                return status
+            },
+            isReportOutdated: {
+                guard let reported else { return false }
+                return await makeReport().features != reported
             },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
             reportApps: { identity in
@@ -242,6 +260,7 @@ extension AgentLoop.Dependencies {
                     MacAgentState.setAppLimits([])
                 }
                 if let sos { Task { await sos.pairingChanged() } }
+                if let usage { Task { await usage.forgetUnlessAllowed() } }
             },
             log: log
         )

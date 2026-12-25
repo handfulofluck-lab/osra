@@ -30,9 +30,9 @@ public final class DaemonLink: @unchecked Sendable {
         }
     }
 
-    public func closedApp() async -> ClosedApp? {
+    public func closedApp(after number: Int) async -> ClosedApp? {
         await call { daemon, done in
-            daemon.closedApp { number, pid, name, routine, until, wasOpen, isLimit in
+            daemon.closedApp(after: number) { number, pid, name, routine, until, wasOpen, isLimit in
                 done(ClosedApp(number: number, pid: pid, name: name, routine: routine, until: until,
                                wasOpen: wasOpen, isLimit: isLimit))
             }
@@ -41,6 +41,10 @@ public final class DaemonLink: @unchecked Sendable {
 
     public func inFront(pid: Int32) async {
         let _: Bool? = await call { daemon, done in daemon.inFront(pid: pid) { done(true) } }
+    }
+
+    func isOtherAccount() async -> Bool? {
+        await call { daemon, done in daemon.isOtherAccount { done($0) } }
     }
 
     /// One question on its own connection; nil when the daemon does not answer in time.

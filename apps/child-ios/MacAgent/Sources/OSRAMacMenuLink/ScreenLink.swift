@@ -21,7 +21,7 @@ public struct ScreenNotice: Equatable, Sendable {
     public static let open = ScreenNotice(.open)
 }
 
-/// The last app that was closed in the child's account, and why.
+/// An app that was closed in the child's account, and why.
 public struct ClosedApp: Equatable, Sendable {
     /// Rises with every closed app; 0 when none was closed.
     public var number: Int
@@ -54,7 +54,10 @@ public struct ClosedApp: Equatable, Sendable {
     /// The menu says what covers the screen right now and hears what should. The report is the only proof the daemon
     /// has that a Lock reached the child, so it must be read from the windows and never from what was asked for.
     func screen(showing: String, reply: @escaping (String, String) -> Void)
-    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void)
+    /// The app closed next after that number, or the last one when there is none.
+    func closedApp(after number: Int, reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void)
     /// The number of the program in front, or 0. The daemon looks up what it is, and only counts it for this account.
     func inFront(pid: Int32, reply: @escaping () -> Void)
+    /// True only when the child's account is known and the one asking is another.
+    func isOtherAccount(reply: @escaping (Bool) -> Void)
 }

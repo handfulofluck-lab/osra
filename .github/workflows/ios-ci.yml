@@ -270,7 +270,7 @@ jobs:
       # Mac step (ii), #775: the OSRA Agent daemon, its own package inside this folder (`MacAgent/`). Same job,
       # same path lists (`apps/child-ios/**` covers it), same concurrency group: no new runner and no new trigger.
       - name: Check the launchd job description
-        run: plutil -lint apps/child-ios/MacAgent/launchd/com.osratech.agent.plist
+        run: plutil -lint apps/child-ios/MacAgent/launchd/*.plist
 
       # Mac step (iii), #988: the filter's bundle description and entitlements are linted here for the same reason
       # the launchd plist is — a typo in either is invisible until a signed Mac refuses to load the extension.
@@ -291,6 +291,22 @@ jobs:
           # #2032: the menu tests draw every SOS state in seven languages; the Bureaus review those pictures.
           OSRA_MENU_PICTURES: ${{ runner.temp }}/mac-menu-pictures
         run: swift test
+
+      # #628: the daemon loads the OSRA menu from the installed file. This runs its steps against the real launchctl, with
+      # a stand-in for the app, and takes both away again.
+      - name: Test how the OSRA menu is started
+        working-directory: apps/child-ios/MacAgent
+        env:
+          OSRA_MENU_START_ROW: "1"
+        run: |
+          app=/Applications/OSRAMacHost.app/Contents/MacOS
+          plist=/Library/LaunchAgents/com.osratech.agent.menu.plist
+          trap 'sudo rm -rf /Applications/OSRAMacHost.app "$plist"' EXIT
+          sudo mkdir -p "$app"
+          printf '#!/bin/sh\nexec /bin/sleep 600\n' | sudo tee "$app/OSRAMacHost" > /dev/null
+          sudo chmod 755 "$app/OSRAMacHost"
+          sudo install -o root -g wheel -m 644 launchd/com.osratech.agent.menu.plist "$plist"
+          swift test --filter MenuStartTests
 
       - name: Keep the pictures of the OSRA menu
         uses: actions/upload-artifact@v4

@@ -153,6 +153,16 @@ final class AppGuardTests: XCTestCase {
         XCTAssertEqual(same.number, 1, "told once")
     }
 
+    // Mutant: only the last of several apps kept for the menu, so the others are ended without a word.
+    func testAppsClosedTogetherAreEachHandedOut() async {
+        let guarding = makeGuard()
+        running = [process("com.example.Game", pid: 10, age: 600), process("com.example.Game", pid: 11, age: 600)]
+        await guarding.look()
+        var pids: [pid_t] = []
+        for number in [0, 1, 2, 9, -1] { pids.append(await guarding.closedApp(of: Self.child, after: number).pid) }
+        XCTAssertEqual(pids, [10, 11, 11, 10, 11], "9: a daemon that was restarted; -1: a menu that was")
+    }
+
     // Mutant: a block that the parent took back in time still ending the app.
     func testABlockTakenBackLeavesTheAppAlone() async {
         let guarding = makeGuard()
