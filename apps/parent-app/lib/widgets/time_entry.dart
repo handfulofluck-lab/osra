@@ -137,7 +137,6 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
-      insetPadding: tightDialogInset(context),
       title: FittingDialogTitle(l10n.timePickerInputHelpText),
       content: Column(
         mainAxisSize: MainAxisSize.min,

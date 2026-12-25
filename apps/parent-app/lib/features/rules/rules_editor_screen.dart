@@ -200,7 +200,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       builder: (ctx) => AlertDialog(
         key: const ValueKey('rules-discard-dialog'),
         scrollable: true,
-        insetPadding: tightDialogInset(ctx),
         title: FittingDialogTitle(l10n.mfaCodesLeaveTitle),
         // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
         // leaving is the deliberate, quieter choice.
@@ -362,7 +361,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         toolbarHeight: appBarMetrics.toolbarHeight,
         // Explicit inside a rule, so the way back to the list exists even when this screen is the first route.
         leading: _backShowsList ? BackButton(onPressed: () => _open(null)) : null,
-        title: appBarMetrics.fits ? Text(_title(l10n), maxLines: 2, overflow: TextOverflow.ellipsis) : null,
+        title: appBarMetrics.fits ? Text(_title(l10n), maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis) : null,
       ),
       body: rules.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -1474,7 +1473,6 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     };
     return AlertDialog(
       scrollable: true,
-      insetPadding: tightDialogInset(context),
       title: FittingDialogTitle(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
       content: Column(
         mainAxisSize: MainAxisSize.min,

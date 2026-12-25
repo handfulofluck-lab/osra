@@ -9,11 +9,6 @@ import '../theme/app_tokens.dart';
 bool isTightForWords(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 360 && MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
-/// The space around a dialog, smaller where words are tight, so that long words such as the Turkish
-/// "uygulamalarından" stay whole. Null keeps Flutter's own.
-EdgeInsets? tightDialogInset(BuildContext context) =>
-    isTightForWords(context) ? const EdgeInsets.all(AppSpace.xl) : null;
-
 /// A dialog title that grows less than the text under it where words are tight, as Flutter's app bar titles
 /// do. It is still the largest text of the dialog, and its long words stay whole.
 class FittingDialogTitle extends StatelessWidget {
