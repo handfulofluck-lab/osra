@@ -87,6 +87,14 @@
 "groups_error_choose" = "Choisissez au moins une app, une catégorie ou un site web.";
 "groups_error_name" = "Nommez le groupe.";
 "groups_error_max" = "Vous pouvez créer jusqu’à 20 groupes.";
+"always_open" = "Apps toujours ouvertes";
+"always_open_status_footer" = "Réservé aux parents : choisissez les apps qui restent ouvertes sur cet iPhone.";
+"always_open_count" = "%1$d sur %2$d au maximum";
+"always_open_footer" = "Ces apps restent ouvertes pendant un verrouillage, l’heure du coucher, les heures de cours et les routines, et après la limite quotidienne. Une app d’un groupe bloqué reste bloquée. La pause d’Internet les ferme aussi.";
+"always_open_remove" = "Tout retirer";
+"always_open_error_single" = "Choisissez uniquement des apps. Les catégories et les sites web ne peuvent pas rester toujours ouverts.";
+"always_open_error_max" = "Choisissez %d apps au maximum.";
+"always_open_error_save" = "Impossible d’enregistrer les apps. Réessayez.";
 "status_child_name" = "Enfant";
 "status_last_synced" = "Dernière synchronisation : %@";
 "status_never_synced" = "Pas encore synchronisé";

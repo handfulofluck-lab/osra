@@ -49,6 +49,10 @@ extension ShieldSet {
         #endif
     }
 
+    /// #1627: the apps the parent keeps always open stay open in a Lock or Pause. Not in "Pause internet", because an
+    /// open app would still be online.
+    var keepsAlwaysOpenApps: Bool { self == .lock }
+
     /// OSRA Kids' own bundle. Managed Settings exempts the controlling app from its `.all` category policy.
     public static let osraBundleIdentifier = ShieldPolicy.osraApps[0]
 
@@ -118,6 +122,7 @@ public struct LiveDeviceShield: DeviceShielding {
                 phoneMissing = true
             }
         }
+        if set.keepsAlwaysOpenApps { exceptions.formUnion(AlwaysOpenApps.tokens()) }
         // Then the safety net: a shield that cannot lift by itself is never applied (Ahmed, #1275).
         guard Self.startFailsafe(for: set) else { return .failed("failsafe_not_scheduled") }
         let store = set.store

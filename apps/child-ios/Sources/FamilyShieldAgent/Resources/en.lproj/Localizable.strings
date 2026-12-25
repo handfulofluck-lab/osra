@@ -92,6 +92,14 @@
 "groups_error_choose" = "Choose at least one app, category or website.";
 "groups_error_name" = "Give the group a name.";
 "groups_error_max" = "There can be at most 20 groups.";
+"always_open" = "Always-open apps";
+"always_open_status_footer" = "Parents only: choose apps that stay open on this iPhone.";
+"always_open_count" = "%1$d of up to %2$d";
+"always_open_footer" = "These apps stay open during a Lock, bedtime, school hours and routines, and after the daily limit. An app in a blocked group stays blocked. Pausing the internet closes them too.";
+"always_open_remove" = "Remove all";
+"always_open_error_single" = "Choose single apps only. Categories and websites can't be always open.";
+"always_open_error_max" = "Choose at most %d apps.";
+"always_open_error_save" = "The apps couldn't be saved. Try again.";
 
 /* #602 Status screen: child name, last sync, Sync now (Bureau, approved by Karim 2026-11-12 12:55Z). */
 "status_child_name" = "Child";

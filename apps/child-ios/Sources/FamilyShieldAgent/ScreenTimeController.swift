@@ -321,7 +321,10 @@ extension CapabilityReport {
         }
         return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
                                 backgroundRefreshOn: app.backgroundRefreshStatus == .available,
-                                groups: groups)
+                                groups: groups,
+                                alwaysOpen: AlwaysOpenStore.load(ApplicationToken.self).map {
+                                    AlwaysOpen(apps: $0.apps.count, revision: $0.revision)
+                                })
     }
 }
 #endif
