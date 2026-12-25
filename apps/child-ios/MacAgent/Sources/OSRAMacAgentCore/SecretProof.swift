@@ -74,6 +74,10 @@ public enum SecretProof {
     static let knownReasons: Set<String> = ["invalid_signature", "device_has_no_secret", "missing_signature",
                                             "missing_nonce", "replay", "legacy_signature_disabled"]
 
+    /// The refusals a removed Mac gets: the server has no such device, or says it in a word this client doesn't know.
+    /// Every other known word means that the server still has the device, or that the request itself was wrong.
+    static let removalReasons: Set<String> = ["device_has_no_secret", "unauthorized"]
+
     /// The test bed's planted fault, for #775's device row "a wrong HMAC key must be refused by the server". It is
     /// compiled in only by `scripts/install-dev.sh --plant-wrong-hmac-key` (`-DOSRA_PLANT_WRONG_HMAC_KEY`); no
     /// other build, and nothing at run time, can turn it on. A build that carries it says so in `version` and at

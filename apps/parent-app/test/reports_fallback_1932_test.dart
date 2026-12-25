@@ -111,7 +111,7 @@ void main() {
           'id': 'child-1',
           'familyId': 'fam-1',
           'displayName': 'Omar',
-          'birthYear': 2015,
+          'birthDate': '2015-06-15',
           'screenTimeTodayMinutes': 0,
         },
       ],

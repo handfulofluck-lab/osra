@@ -68,7 +68,8 @@ data "aws_iam_policy_document" "publish_assume" {
   }
 }
 
-# The only identity that may push images, and the policy below limits it to one repository.
+# The only identity that may push images. The policy below limits it to the API repository and, in production,
+# the AI service repository.
 resource "aws_iam_role" "publish" {
   count = local.github_oidc_enabled ? 1 : 0
 
@@ -106,7 +107,7 @@ data "aws_iam_policy_document" "publish_ecr" {
       "ecr:BatchGetImage",
       "ecr:DescribeImages",
     ]
-    resources = [aws_ecr_repository.api.arn]
+    resources = concat([aws_ecr_repository.api.arn], aws_ecr_repository.ai_engine[*].arn)
   }
 }
 

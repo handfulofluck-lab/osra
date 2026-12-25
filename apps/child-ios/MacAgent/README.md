@@ -68,7 +68,11 @@ first and reads the body second. `401` means the signature was refused (`invalid
 `400` means it was accepted and the empty batch refused; nothing is stored either way. Pairing stores the
 identity only after `accepted`. The daemon repeats the proof at every start and for every new pairing, and
 while it is refused it sends nothing as the device: no poll, no heartbeat, so the parent sees the Mac go
-offline.
+offline. If the reason is one that a removal can cause (the server knows no such device), it asks the rules route every five minutes whether the Mac was removed: a
+removal is confirmed twice before the device lets go (#690).
+
+A Mac without a pairing also ends its web filter and its internet pause, however the pairing ended: removed by the
+parent, found at start, or `unpair`. A failure is tried again on every cycle and at the next start.
 
 ## Commands (all but `version` need root)
 
@@ -76,7 +80,7 @@ offline.
 osra-agent run                      the daemon (launchd starts it)
 osra-agent pair [<code>] [--child-user <account>] [--device-name <name>]
 osra-agent status                   paired | not_paired | secret_refused …, rules version, last sync
-osra-agent unpair                   clears this Mac's side only
+osra-agent unpair                   clears this Mac's side only, with the filter's rules
 osra-agent version
 ```
 
@@ -131,6 +135,7 @@ the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the
 | Play a video, then pause the internet in the parent app | the video stops within about a minute (one poll); `event=pause_applied`; new pages do not load in any browser; a helpline does |
 | Resume | pages load again; `event=resume_applied` |
 | Restart the Mac during a pause | still paused, and Resume still works |
+| Damage the policy file (`echo x \| sudo tee "/Library/Application Support/OSRA/filter-policy.json"`), then remove the Mac in the parent app | within about ten minutes `state=not_paired`, and the blocked site opens again |
 | With no pause: a video call, a large download, a copy to a network drive | all work at normal speed (every internet connection now stays under the filter) |
 | Read the next heartbeat in the parent app | web filter `degraded` |
 | Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |

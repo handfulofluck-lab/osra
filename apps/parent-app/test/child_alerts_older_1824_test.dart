@@ -13,6 +13,7 @@ import 'package:familyshield_parent/features/alerts/alert_acknowledge_button.dar
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
@@ -717,6 +718,55 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  testWidgets('an older row takes the newer version, and only a review of that version closes it (#1908)',
+      (tester) async {
+    final first = [for (var i = 1; i <= 50; i++) alertRow(i)];
+    final second = [for (var i = 51; i <= 100; i++) alertRow(i)];
+    final grown = {
+      ...alertRow(100),
+      'attemptCount': 2,
+      'lastActivityAt': DateTime.utc(2026, 12, 13, 10, 20, 30).toIso8601String(),
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/alerts': (req) {
+        final page = (req.query['page'] as num?)?.toInt() ?? 1;
+        // New alerts arrived in between, so page 3 starts with a row that was the end of page 2.
+        return {
+          'items': switch (page) { 1 => first, 2 => second, _ => [grown, alertRow(101)] },
+          'total': 101,
+          'page': page,
+          'limit': 50,
+        };
+      },
+    });
+    await openAlertsTab(tester, api);
+    for (var i = 0; i < 2; i++) {
+      final more = find.byKey(const ValueKey('child-alerts-load-more'));
+      await tester.scrollUntilVisible(more, 600, maxScrolls: 100, scrollable: _alertsListScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(_tileById('a-child-1-100'), 600,
+        maxScrolls: 100, scrollable: _alertsListScrollable());
+    await tester.pumpAndSettle();
+    AlertTile tile() => tester.widget<AlertTile>(_tileById('a-child-1-100'));
+    // Mutant: keeping the first copy of a row shows the old count.
+    expect(tile().alert.attemptCount, 2);
+
+    final scope = ProviderScope.containerOf(tester.element(_tileById('a-child-1-100')), listen: false);
+    void reviewed(int count, int seq) => scope.read(lastAcknowledgedAlertProvider.notifier).state =
+        (alertId: 'a-child-1-100', attemptCount: count, seq: seq);
+    // A review of the first version was still on its way. Mutant: matching by id alone closes the second.
+    reviewed(1, 1);
+    await tester.pumpAndSettle();
+    expect(tile().alert.acknowledged, isFalse);
+    reviewed(2, 2);
+    await tester.pumpAndSettle();
+    expect(tile().alert.acknowledged, isTrue);
   });
 
   testWidgets(

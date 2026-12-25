@@ -155,7 +155,7 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     );
     // #1532: invalidate rules/family/alerts on the captured ProviderContainer
     // before checking `mounted` so a mid-await WS unmount never skips refresh.
-    container.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
+    container.read(alertsSeenProvider.notifier).markAcknowledged(alert.id, reviewed: alert);
     container.invalidate(alertsProvider);
     container.invalidate(unacknowledgedAlertsProvider);
     container.invalidate(unacknowledgedCountProvider);

@@ -79,7 +79,7 @@ void main() {
       'id': 'child-1',
       'familyId': 'fam-1',
       'displayName': 'Alex',
-      'birthYear': 2013,
+      'birthDate': '2013-06-15',
     };
     if (!omitMinutes) map['screenTimeTodayMinutes'] = minutes;
     if (!omitDay) map['screenTimeUsageDay'] = usageDay;
