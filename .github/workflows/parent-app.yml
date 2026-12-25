@@ -206,9 +206,9 @@ jobs:
           MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
           MAPS_API_KEY=made-up refused "OSRA_FULL_CHILD_HELP is for test APKs only" "-Pdart-defines=$configured,$full"
           # Our own staging APK is signed the same way with the lab key and may carry the help for OSRA Kids Full.
-          MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
-            > "$RUNNER_TEMP/staging-guard.log" 2>&1 || true
-          if grep -F "is for test APKs only" "$RUNNER_TEMP/staging-guard.log"; then
+          if ! MAPS_API_KEY=made-up ./gradlew -q :app:assembleRelease --dry-run "-Pdart-defines=$configured,$full" \
+            > "$RUNNER_TEMP/staging-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/staging-guard.log"
             echo "::error::the staging APK was refused"; exit 1
           fi
       - name: Debug APK has the expected CI-test signer on main
