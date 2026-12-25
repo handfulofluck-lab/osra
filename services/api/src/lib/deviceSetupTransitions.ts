@@ -271,6 +271,18 @@ export type PhoneSetupNoticeResult =
   | typeof AWAIT_REPORT
   | typeof SETUP_WINDOW_OPEN;
 
+/** The Parent app's English names (`grant*` in app_en.arb), for the server's own English text. */
+const GRANT_NAME: Readonly<Record<string, string>> = {
+  accessibility: "Accessibility service",
+  usage_access: "Usage access",
+  overlay: "Display over other apps",
+  device_admin: "Device admin",
+  web_filter: "Web filter",
+  location: "Location (allow all the time)",
+  private_dns: "Private DNS",
+  notification_listener: "Notification access",
+};
+
 /**
  * #2167 (Ahmed, 8043026597): after setup was completed the parent must not read a title about setup, nor "after 30
  * minutes". The type is the server's own, because the phone sends the same one before and after the first setup.
@@ -282,7 +294,7 @@ function permissionMissingNotice(
   missing: readonly string[],
 ): RaiseAlertInput {
   const childName = input.childName?.trim() ?? "";
-  const steps = missing.map((grant) => grant.replaceAll("_", " ")).join(", ");
+  const steps = missing.map((grant) => GRANT_NAME[grant] ?? grant.replaceAll("_", " ")).join(", ");
   const whose = childName ? `${childName}'s phone` : "your child's phone";
   return {
     ...input,
@@ -305,6 +317,7 @@ export async function alertMissingPermissionsFromReport(
   // missing grant, there is nothing to tell a parent who asked for protection to be off.
   const missing = withoutParentRemovedAdmin(reportedMissingAndroidGrants(capabilities), device.protectionRemovedAt);
   if (!device.setupCompletedAt || !device.child?.familyId || !missing.length) return;
+  // Only the family, the device and the child's name count here: `permissionMissingNotice` sets type, title and text.
   await raisePhoneSetupNotice(device.id, device.pairedAt, {
     childId: device.childId,
     familyId: device.child.familyId,

@@ -313,14 +313,15 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(setupNotices()).toHaveLength(1);
     expect(setupNotices()[0]).toEqual(expect.objectContaining({
       dedupeKey: incompleteDedupeKey("dev-1"),
+      // The names are the Parent app's. Mutant: the raw key, "notification listener".
       // #2167: setup was completed, so nothing here speaks of setup or of 30 minutes. Mutant: the phone's own title.
       title: "A permission is missing",
-      body: "OSRA needs this on Child One's phone: notification listener. Open OSRA Kids on that phone to allow it.",
+      body: "OSRA needs this on Child One's phone: Notification access. Open OSRA Kids on that phone to allow it.",
       metadata: expect.objectContaining({
         type: "permission_missing",
         missing: ["notification_listener"],
         bodyKey: "alertBodyPermissionMissing",
-        bodyParams: { childName: "Child One", steps: "notification listener" },
+        bodyParams: { childName: "Child One", steps: "Notification access" },
         missingGrants: "notification_listener",
         pushDeliveryId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         pushDeliverySeq: 1,
@@ -365,7 +366,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       type: "permission_missing",
       missing: ["notification_listener"],
       bodyKey: "alertBodyPermissionMissing",
-      bodyParams: { childName: "Child One", steps: "notification listener" },
+      bodyParams: { childName: "Child One", steps: "Notification access" },
     });
     expect(meta.pushDeliveryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(meta.pushDeliverySeq).toBe(1);
