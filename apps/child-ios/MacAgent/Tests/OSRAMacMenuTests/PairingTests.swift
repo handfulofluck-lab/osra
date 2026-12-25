@@ -50,6 +50,22 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(sent.count, 1, "one try at a time")
     }
 
+    // Mutant: Return reaches the field and the button, and the one-time code goes out twice.
+    func testASecondPressBeforeTheAnswerSendsNothing() async {
+        var sent = 0
+        var again: () async -> Void = {}
+        let model = PairingModel(ask: { Self.open }, pair: { _, _ in
+            sent += 1
+            await again()
+            return PairingState(.waiting)
+        })
+        await model.refresh()
+        model.code = "123456"
+        again = { if sent < 5 { await model.start() } }
+        await model.start()
+        XCTAssertEqual(sent, 1)
+    }
+
     // Mutant: the used code kept, the reason lost, or the window emptied because the daemon was silent once.
     func testARefusalAsksForANewCode() async {
         var answer: PairingState? = Self.open

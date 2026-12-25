@@ -15,6 +15,7 @@ final class PairingModel: ObservableObject {
     }
     @Published var childUser: String?
 
+    private var isAsking = false
     private let ask: () async -> PairingState?
     private let pair: (String, String) async -> PairingState?
 
@@ -30,7 +31,10 @@ final class PairingModel: ObservableObject {
     func refresh() async { take(await ask()) }
 
     func start() async {
-        guard isReady, let childUser else { return }
+        // Return in the code field can reach both the field and the button.
+        guard isReady, !isAsking, let childUser else { return }
+        isAsking = true
+        defer { isAsking = false }
         take(await pair(code, childUser))
     }
 
@@ -137,6 +141,8 @@ struct PairingPanel: View {
         }
         Button(text.line("pair_button") ?? "", action: start)
             .buttonStyle(PairingButton(isMain: true, textScale: textScale))
+            .focusEffectDisabled() // the style draws the ring
+            .keyboardShortcut(.defaultAction)
             .disabled(!model.isReady)
     }
 
@@ -153,6 +159,7 @@ struct PairingPanel: View {
             .font(.system(size: 17 * textScale, weight: .bold))
         Button(text.line("sos_close") ?? "", action: close)
             .buttonStyle(PairingButton(isMain: false, textScale: textScale))
+            .focusEffectDisabled()
             .keyboardShortcut(.defaultAction)
     }
 
@@ -192,6 +199,7 @@ struct PairingButton: ButtonStyle {
     let isMain: Bool
     let textScale: CGFloat
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFocused) private var isFocused
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 6 * textScale)
@@ -202,6 +210,12 @@ struct PairingButton: ButtonStyle {
             .padding(.vertical, 6 * textScale)
             .background(Color(nsColor: isMain ? .selectedContentBackgroundColor : .controlColor), in: shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: isMain ? 0 : 1))
+            .overlay {
+                // Where the keyboard is. macOS doesn't promise its own ring for a button that is drawn here.
+                if isFocused {
+                    shape.inset(by: -3).stroke(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+                }
+            }
             .contentShape(shape)
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
     }

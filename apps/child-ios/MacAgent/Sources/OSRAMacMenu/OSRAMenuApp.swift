@@ -24,7 +24,7 @@ public struct OSRAMenuApp: App {
         }
         let screen = ScreenModel(cover: ScreenCover(sos: model, text: text)) { await daemon.screen(showing: $0) }
         Task { @MainActor in await screen.run() }
-        let closed = ClosedAppModel(show: ClosedAppWindow(text: text).show, ask: { await daemon.closedApp() })
+        let closed = ClosedAppModel(show: ClosedAppWindow(text: text).show, ask: { await daemon.closedApp(after: $0) })
         Task { @MainActor in await closed.run() }
         Task { @MainActor in
             await MenuDoor.leaveWhenClosed(ask: { await daemon.isOtherAccount() },

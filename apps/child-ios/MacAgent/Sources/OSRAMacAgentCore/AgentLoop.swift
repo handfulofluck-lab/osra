@@ -264,6 +264,7 @@ extension AgentLoop.Dependencies {
                     MacAgentState.setAppLimits([])
                 }
                 if let sos { Task { await sos.pairingChanged() } }
+                if let usage { Task { await usage.forgetUnlessAllowed() } }
             },
             log: log
         )
