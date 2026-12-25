@@ -3,12 +3,15 @@ import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 /// #628: a computer that can't show the lock screen says which one it is, in the parent's own language.
 ///
 /// Mutants: the type without its title reads "Protection tampered with"; a missing case in
 /// `formatGeneralAlertBody` shows the server's English; a language without its words shows English.
 void main() {
+  setUpAll(initializeDateFormatting);
+
   test('#628: title and sentence in all 7 languages, with the computer named', () {
     final alert = Alert(
       id: 'a-lock',
