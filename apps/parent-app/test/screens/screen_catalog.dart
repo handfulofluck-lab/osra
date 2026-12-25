@@ -237,6 +237,21 @@ final _alerts = [
 
 Map<String, FakeRoute> _iphoneOnly(GalleryFamily f) => f.routes(me: f.me(devices: [f.mayaPhone, f.omarIphone]));
 
+// A computer whose Windows is too old for the waiting update (#2287).
+Map<String, FakeRoute> _oldWindows(GalleryFamily f) => f.routes(
+        me: f.me(devices: [
+      {
+        ...f.mayaPhone,
+        'platform': 'windows',
+        'model': 'Windows 10',
+        'displayName': 'Maya’s laptop',
+        'osVersion': '10.0.19045',
+        'clientApp': 'agent-desktop',
+        'clientFlavour': null,
+        'setup': {...f.mayaPhone['setup'] as Map<String, dynamic>, 'updateStatus': 'windows_too_old'},
+      },
+    ]));
+
 Future<void> _deviceMenu(ScreenDriver d, String item) async {
   await d.tap('deviceActionsMenu-dev-1');
   await d.tap('${item}DeviceMenuItem-dev-1');
@@ -275,6 +290,7 @@ final _child = [
       route: '/child/child-1', open: (d) => d.tapOn(find.widgetWithText(OutlinedButton, d.l10n.windDown))),
   ScreenCase('child.apps-tab', route: '/child/child-1', open: (d) => d.tapText(d.l10n.tabApps)),
   ScreenCase('child.apps-tab-iphone', route: '/child/child-2', open: (d) => d.tapText(d.l10n.tabApps)),
+  const ScreenCase('child.computer-update-windows', route: '/child/child-1', routes: _oldWindows),
   const ScreenCase('child.iphone-only', route: '/child/child-2', routes: _iphoneOnly),
   ScreenCase('child.iphone-how-it-works-sheet', route: '/child/child-2', routes: _iphoneOnly, open: (d) async {
     await d.tapText(d.l10n.tabApps);

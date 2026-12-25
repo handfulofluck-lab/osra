@@ -6114,6 +6114,18 @@ abstract class AppLocalizations {
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
+  /// No description provided for @updateWindowsFirstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Windows first'**
+  String get updateWindowsFirstTitle;
+
+  /// No description provided for @updateWindowsFirstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids can\'t update on this computer until Windows has all its updates.'**
+  String get updateWindowsFirstBody;
+
   /// No description provided for @phoneSetupRulesNotActive.
   ///
   /// In en, this message translates to:

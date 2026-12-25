@@ -996,6 +996,8 @@
   "grantUsbDebugging": "Debugging USB mati",
   "grantInstallUpdates": "Izinkan OSRA Kids memasang pembaruannya",
   "phoneSetupUpdateStale": "Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.",
+  "updateWindowsFirstTitle": "Perbarui Windows terlebih dahulu",
+  "updateWindowsFirstBody": "OSRA Kids tidak dapat diperbarui di komputer ini sampai semua pembaruan Windows terpasang.",
   "phoneSetupRulesNotActive": "Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.",
   "grantNotificationListener": "Akses notifikasi",
   "grantFullScreenIntent": "Peringatan layar penuh",

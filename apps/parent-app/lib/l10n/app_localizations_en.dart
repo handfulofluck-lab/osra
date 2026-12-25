@@ -3687,6 +3687,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get updateWindowsFirstTitle => 'Update Windows first';
+
+  @override
+  String get updateWindowsFirstBody =>
+      'OSRA Kids can\'t update on this computer until Windows has all its updates.';
+
+  @override
   String get phoneSetupRulesNotActive =>
       'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
 

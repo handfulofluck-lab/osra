@@ -204,6 +204,8 @@ export const UPDATE_FAILURE_CODES = [
   "gatekeeper_off",
   "wrong_contents",
   "installer_failed",
+  // #2287: Windows lacks the updates that OSRA Kids needs. The only code a parent is told about.
+  "windows_too_old",
   "not_started",
   "interrupted",
   "other",
@@ -252,6 +254,7 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
-  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
+  /** `windows_too_old` is the server's reading of a Windows report's `update` (#2287); the device never sends it here. */
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"] | "windows_too_old";
   pendingUpdate?: PendingUpdateReport;
 }
