@@ -19,18 +19,22 @@ export interface ReplayKeyInput {
  * unread one again. Same child, app, copy of the app, sender, words, time and place means the same message.
  *
  * The device is left out on purpose: the message stays the same after "Remove device" and a new pairing.
- * Null when the phone sent no time, or when the chat isn't certain: then the message is stored and told as before,
- * because a doubled alert is better than a lost one.
+ * Null when the phone sent no time: then the message is stored and told as before, because a doubled alert is better
+ * than a lost one.
+ *
+ * An uncertain chat gets a mark too. Every message preview comes with one, because a notification never proves who
+ * wrote. Same words at the same millisecond in the same app is the same message, whoever wrote it. "Uncertain" is its
+ * own part, so such a message never stands for one from a confirmed chat.
  *
  * A keyed digest, and only flagged messages get one, like `templateHash` (S1).
  */
 export function replayKey(input: ReplayKeyInput, env: NodeJS.ProcessEnv = process.env): string | null {
   const contact = input.contact.trim();
-  if (input.messageAt == null || input.messageIndex == null || input.contactUncertain || contact.length === 0) return null;
+  if (input.messageAt == null || input.messageIndex == null) return null;
   return createHmac("sha256", getContactKeySalt(env))
     .update(JSON.stringify([
       "osra:message-replay:v1", input.childId, input.app.trim().toLowerCase(), input.secondCopy === true,
-      contact, input.text, input.messageAt, input.messageIndex,
+      input.contactUncertain === true || contact.length === 0, contact, input.text, input.messageAt, input.messageIndex,
     ]))
     .digest("hex");
 }

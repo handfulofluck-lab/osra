@@ -67,9 +67,10 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
     const row = await prisma.device.create({ data: { childId, platform: "android", model: "Synthetic", osVersion: "13", internalSecret: secret, clientFlavour: "play" } });
     return { id: row.id, secret };
   };
+  /** As the phone sends a preview: the chat is always uncertain, because a notification never proves who wrote. */
   const send = async (over: Record<string, unknown> = {}, from = device) => {
     const raw = JSON.stringify({
-      childId, deviceId: from.id, app: "whatsapp", contact: "Test sender", text: FLAGGED, source: "notification",
+      childId, deviceId: from.id, app: "whatsapp", contact: "Test sender", contactUncertain: true, text: FLAGGED, source: "notification",
       previewToken: previewToken(await loadPreviewPermission(childId), from.id, childId, String(over.app ?? "whatsapp")), messageAt: AT, messageIndex: 0, ...over,
     });
     return app.inject({
@@ -166,8 +167,6 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
     ["a time that is a word", { messageAt: "09:12" }],
     ["time zero", { messageAt: 0 }],
     ["a place that isn't a number", { messageIndex: "first" }],
-    ["an uncertain chat", { contactUncertain: true }],
-    ["no sender", { contact: "" }],
   ])("in doubt (%s) checks and tells it as before", async (_label, over) => {
     // Mutant: refusing the item, or treating every message without a time as the same one.
     for (let i = 0; i < 2; i += 1) {
@@ -177,6 +176,35 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
     }
     expect(await counts()).toEqual({ entries: 2, alerts: 2 });
     expect(await prisma.socialEvent.count({ where: { childId, replayKey: null } })).toBe(2);
+  });
+
+  it.each([
+    ["an uncertain chat, as every preview is sent", { contactUncertain: true }],
+    ["a confirmed chat", { contactUncertain: false }],
+    ["no sender name", { contact: "" }],
+    ["no sender name and nothing said about the chat", { contact: "", contactUncertain: undefined }],
+  ])("knows a message from %s again", async (_label, over) => {
+    // Ahmed's phone, 25 Dec: every preview was uncertain, so a mark for confirmed chats only would have changed nothing.
+    await send(over);
+    await send(over);
+    await send(over);
+    expect(await counts()).toEqual({ entries: 1, alerts: 1 });
+    await send({ ...over, messageAt: AT + 1 });
+    expect((await counts()).entries).toBe(2);
+  });
+
+  it("never lets an uncertain message stand for one from a confirmed chat", async () => {
+    // The same message seen both ways stays two; joining them is #1721. Mutant: "uncertain" left out of the mark.
+    await send({ contactUncertain: true });
+    await send({ contactUncertain: false });
+    expect(await counts()).toMatchObject({ entries: 2 });
+  });
+
+  it("treats a missing sender as uncertain, whatever the phone says", async () => {
+    // Mutant: only the phone's word counts.
+    await send({ contact: "", contactUncertain: false });
+    await send({ contact: "  ", contactUncertain: true });
+    expect(await counts()).toEqual({ entries: 1, alerts: 1 });
   });
 
   it("counts a missing place as the first", async () => {
@@ -199,7 +227,7 @@ describeDatabase("the same message read again after a restart (#1981)", () => {
   it("keeps the first verdict for an alert that is still owed", async () => {
     // Mutant: asking again and taking today's answer; when the model is down the message would pass as harmless.
     const text = "see you at the park";
-    const key = replayKey({ childId, app: "whatsapp", contact: "Test sender", text, messageAt: AT, messageIndex: 0 });
+    const key = replayKey({ childId, app: "whatsapp", contact: "Test sender", contactUncertain: true, text, messageAt: AT, messageIndex: 0 });
     await prisma.socialEvent.create({ data: { childId, app: "whatsapp", contact: "Test sender", severity: "critical", concernTypes: ["grooming"], replayKey: key } });
     expect((await send({ text })).json()).toMatchObject({ flagged: true, severity: "critical", concernTypes: ["grooming"] });
     expect(await prisma.alert.findMany({ where: { childId }, select: { severity: true } })).toEqual([{ severity: "critical" }]);
