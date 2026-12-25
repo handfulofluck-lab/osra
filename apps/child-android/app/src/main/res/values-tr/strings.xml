@@ -115,6 +115,8 @@
     <string name="c05_checks_messages_subtitle">OSRA, ebeveynin kapatmadıysa yeni mesajları ve ekrandaki diğer metinleri kontrol eder. Bir şey riskli görünürse ebeveynin o metnin başını görebilir.</string>
     <string name="c05_checks_searches_title">Aramalar</string>
     <string name="c05_checks_searches_subtitle">OSRA, tarayıcılardaki ve bazı uygulamalardaki aramaları, ebeveyninin ayarlarında açıksa diğer uygulamalardaki aramaları da kontrol edebilir. OSRA; harita, bankacılık, sağlık ve yardım hattı uygulamalarındaki aramaları asla okumaz.</string>
+    <string name="c05_checks_websites_title">Web siteleri</string>
+    <string name="c05_checks_websites_subtitle">OSRA, güvenli olmayan siteleri engellemek için web sitesi adlarını kontrol eder. Bu telefon engellenen bir siteye veya bir yardım ya da kriz hizmetine bağlanmaya çalıştığında ebeveynine haber verebilir. Bu, sayfayı kimse açmamış olsa bile arka planda gerçekleşebilir.</string>
     <string name="c05_roadmap_heading">Sırada</string>
     <string name="c05_roadmap_step_1">1 · Birkaç şeye tek tek izin ver. Her birinde nedeni yazar.</string>
     <string name="c05_roadmap_step_2">2 · Telefonunu ebeveyninin koduyla bağla.</string>
@@ -271,6 +273,7 @@
 
     <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
     <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
+    <string name="onboarding_no_call_sms">OSRA Kids aramaları veya kısa mesajları (SMS) okumaz.</string>
 
     <!-- AdminEnrolmentMessages -->
     <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>

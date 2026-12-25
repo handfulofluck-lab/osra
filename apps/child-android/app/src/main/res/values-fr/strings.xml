@@ -101,6 +101,8 @@
     <string name="c05_checks_messages_subtitle">OSRA vérifie les nouveaux messages et d’autres textes affichés à l’écran, sauf si votre parent a désactivé cette option. Si un contenu semble risqué, votre parent peut voir le début de ce texte.</string>
     <string name="c05_checks_searches_title">Recherches</string>
     <string name="c05_checks_searches_subtitle">OSRA peut vérifier les recherches dans les navigateurs et certaines applications, et dans d’autres applications si c’est activé dans les paramètres de votre parent. OSRA ne lit jamais les recherches dans les applications de cartes, banque, santé ou aide d’urgence.</string>
+    <string name="c05_checks_websites_title">Sites web</string>
+    <string name="c05_checks_websites_subtitle">OSRA vérifie les noms des sites web pour bloquer les sites dangereux. Il peut prévenir votre parent lorsque ce téléphone essaie de se connecter à un site bloqué ou à un service d’aide ou de soutien d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page.</string>
     <string name="c05_roadmap_heading">Suivant</string>
     <string name="c05_roadmap_step_1">1 · Accordez quelques autorisations, une par une. Chacune explique pourquoi.</string>
     <string name="c05_roadmap_step_2">2 · Connectez votre téléphone avec le code de votre parent.</string>
@@ -247,6 +249,7 @@
     <string name="onboarding_grant_notification_why">Lit les notifications des applications surveillées pour l’analyse de sécurité.</string>
     <string name="onboarding_progress">%1$s étape(s) sur %2$s terminée(s)</string>
     <string name="onboarding_progress_complete">Votre téléphone est protégé.</string>
+    <string name="onboarding_no_call_sms">OSRA Kids ne lit pas les appels ni les SMS.</string>
     <string name="admin_parent_removal_note">La protection a été retirée avec le code parental. Appuyez sur « Activer l’administrateur de l’appareil » pour la réactiver.</string>
     <string name="admin_stale_title">La protection n’a pas pu être activée</string>
     <string name="admin_stale_body">La fenêtre système s’est fermée sans activer la protection. Samsung Knox considère déjà OSRA comme administrateur. Le système ne permet donc pas de l’activer à nouveau.</string>

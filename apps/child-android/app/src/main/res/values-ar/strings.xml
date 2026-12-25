@@ -149,7 +149,7 @@
     <string name="c05_checks_searches_title">عمليات البحث</string>
     <string name="c05_checks_searches_subtitle">يمكن للتطبيق فحص عمليات البحث في المتصفحات وبعض التطبيقات، وفي تطبيقات أخرى إذا كان ذلك مفعّلًا لدى أهلك. لا يقرأ التطبيق أبدًا عمليات البحث داخل تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة.</string>
     <string name="c05_checks_websites_title">المواقع الإلكترونية</string>
-    <string name="c05_checks_websites_subtitle">يتحقّق التطبيق من أسماء المواقع الإلكترونية لحظر غير الآمن منها. ويمكنه أن ينبّه أهلك عندما يحاول هذا الهاتف الاتصال بموقع محظور أو بخدمة مساعدة أو دعم في الأزمات. وقد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.</string>
+    <string name="c05_checks_websites_subtitle">يتحقّق التطبيق من أسماء المواقع الإلكترونية لحظر غير الآمن منها. ويمكنه أن ينبّه أهلك عندما يحاول هذا الهاتف الوصول إلى موقع محظور أو إلى خدمة مساعدة أو دعم في الأزمات. وقد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.</string>
     <string name="c05_roadmap_heading">الخطوات التالية</string>
     <string name="c05_roadmap_step_1">1 · السماح ببعض الأذونات خطوةً بخطوة، مع شرح سبب كل إذن.</string>
     <string name="c05_roadmap_step_2">2 · ربط هاتفك برمز من هاتف أهلك.</string>
@@ -321,6 +321,7 @@
 
     <string name="onboarding_progress">الخطوات المكتملة: %1$s من %2$s</string>
     <string name="onboarding_progress_complete">اكتمل كل شيء. هاتفك محمي الآن.</string>
+    <string name="onboarding_no_call_sms">لا يقرأ تطبيق أسرة للأطفال المكالمات ولا الرسائل النصية (SMS).</string>
 
     <string name="admin_parent_removal_note">أُزيلت الحماية برمز PIN للوالدين. اضغط «تفعيل مسؤول الجهاز» لإعادتها.</string>
     <string name="admin_stale_title">تعذّر تفعيل الحماية</string>
