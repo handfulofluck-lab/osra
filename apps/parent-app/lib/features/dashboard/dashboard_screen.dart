@@ -23,6 +23,7 @@ import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/add_child_p04_screen.dart';
@@ -978,6 +979,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
               const SizedBox(height: AppSpace.md),
               BirthDateField(
                 key: const ValueKey('addChildBirthDate'),
+                width: FittingLabel.dialogFieldWidth(context),
                 value: _birthDate,
                 enabled: !_busy,
                 errorText: _birthDateError,

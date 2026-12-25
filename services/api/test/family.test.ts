@@ -563,6 +563,23 @@ describe("family routes", () => {
     await app.close();
   });
 
+  // `lockDeviceWithOwner` relies on it: a child stays in the family it was created in. Mutant: add `familyId` to
+  // `ChildPatchSchema`, or make it `.passthrough()`, and the update below carries the other family.
+  it("an edit never moves a child to another family", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.update.mockResolvedValue({ id: CHILD_ID, displayName: "Alexandra" });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/v1/family/children/${CHILD_ID}`,
+      headers: authHeader(app),
+      payload: { displayName: "Alexandra", familyId: "fam-2" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.child.update).toHaveBeenCalledWith({ where: { id: CHILD_ID }, data: { displayName: "Alexandra" } });
+    await app.close();
+  });
+
   it("rejects a child name over 80 characters on create and on patch (roadmap 2.7)", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
     const tooLong = "N".repeat(81);
