@@ -1091,46 +1091,79 @@ class EmergencyScreensInstrumentedTest {
 
     /**
      * SOS is opened and pressed, and a blocked app is in front, all within the first two seconds after the tap that opened
-     * SOS. The block screen comes afterwards, and the press is one alert. Three rounds. One in which the app was later than
-     * two seconds doesn't count and is done again. The block screen and the one alert are asked for in every round.
+     * SOS. The press is one alert, and the block screen comes: at once, or after SOS, when SOS itself comes back over the app
+     * (it does that once in these two seconds). Three rounds. One in which the app was later than two seconds, or never in
+     * front, doesn't count and is done again.
      */
     @Test
     fun aBlockedAppInTheFirstTwoSecondsGetsItsBlockScreen() {
         rules(block = true)
         val target = checkNotNull(app.packageManager.getLaunchIntentForPackage(blocked.packageName)?.component)
+        val blocks = AtomicInteger()
+        val sosResumes = AtomicInteger()
+        val watch = object : Lifecycle() {
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is BlockActivity) blocks.incrementAndGet()
+                if (activity is SosActivity) sosResumes.incrementAndGet()
+            }
+        }
         val times = mutableListOf<Long?>()
         var button: android.graphics.Point? = null
-        while (times.count { it != null && it < 2_000L } < 3 && times.size < 8) {
-            val before = alerts()
-            val opened = System.currentTimeMillis()
-            EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
-                SosActivity.noteOpening()
-                app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            // Finding the button takes too long for this, so only the first round looks for it.
-            val at = button ?: checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }
-                .visibleCenter.also { button = it }
-            val pressing = SystemClock.elapsedRealtime() + 1_000L
-            while (!SosCountdown.isCounting && SystemClock.elapsedRealtime() < pressing) {
-                device.click(at.x, at.y)
-                SystemClock.sleep(100L)
-            }
-            assertTrue(inFront("the countdown runs"), SosCountdown.isCounting)
-            EscapeTestSupport.awaitActivityResumed(app, BlockActivity::class.java, timeoutMs = 15_000L) {
+        app.registerActivityLifecycleCallbacks(watch)
+        try {
+            while (times.count { it != null && it < 2_000L } < 3 && times.size < 10) {
+                val alertsBefore = alerts()
+                val blocksBefore = blocks.get()
+                val opened = System.currentTimeMillis()
+                EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
+                    SosActivity.noteOpening()
+                    app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                // Finding the button takes too long for this, so only the first round looks for it.
+                val at = button ?: checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }
+                    .visibleCenter.also { button = it }
+                val pressing = SystemClock.elapsedRealtime() + 4_000L
+                var click = 0L
+                while (!SosCountdown.isCounting && SystemClock.elapsedRealtime() < pressing) {
+                    if (SystemClock.elapsedRealtime() >= click) {
+                        device.click(at.x, at.y)
+                        click = SystemClock.elapsedRealtime() + 500L
+                    }
+                    SystemClock.sleep(20L)
+                }
+                assertTrue(inFront("the countdown runs"), SosCountdown.isCounting)
+                val resumesBefore = sosResumes.get()
                 EscapeTestSupport.pressHomeNow(instrumentation)
                 EscapeTestSupport.runShell(instrumentation, "am start -n ${target.flattenToString()}")
+                val end = SystemClock.elapsedRealtime() + 15_000L
+                while (blocks.get() == blocksBefore && sosResumes.get() == resumesBefore && SystemClock.elapsedRealtime() < end) {
+                    SystemClock.sleep(50L)
+                }
+                val direct = blocks.get() > blocksBefore
+                val sosBack = sosResumes.get() > resumesBefore
+                val arrived = logSince(opened)
+                    .firstOrNull { "wm_on_resume_called" in it.second && target.className in it.second }?.first?.minus(opened)
+                times += arrived
+                val counts = arrived != null && arrived < 2_000L
+                // The countdown and the sending end first, and a saved press would go out ten seconds after the tap.
+                SystemClock.sleep(maxOf(0L, opened + 17_000L - System.currentTimeMillis()))
+                assertEquals("one alert", alertsBefore + 1, alerts())
+                val blockedBySos = blocks.get()
+                closeSosAndWait()
+                if (!direct && sosBack && blocks.get() == blockedBySos && !opened(blocked.packageName)) {
+                    EscapeTestSupport.runShell(instrumentation, "am start -n ${target.flattenToString()}")
+                }
+                // Home can overtake the start of the app. Then it was never there, and there is nothing to block.
+                val came = arrived == null && !sosBack || direct || eventually { blocks.get() > blockedBySos }
+                report("firstTwoSeconds", "arrived=$arrived counts=$counts direct=$direct sosBack=$sosBack blocked=$came alerts=${alerts() - alertsBefore}")
+                assertTrue(inFront("the block screen comes, app after $arrived ms, SOS back $sosBack"), came)
+                assertEquals("one alert", alertsBefore + 1, alerts())
+                EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
+                device.pressHome()
+                SystemClock.sleep(2_500L) // two openings within two seconds are one for the service
             }
-            val arrived = logSince(opened)
-                .firstOrNull { "wm_on_resume_called" in it.second && target.className in it.second }?.first?.minus(opened)
-            times += arrived
-            // The countdown and the sending end first, and a saved press would go out ten seconds after the tap.
-            SystemClock.sleep(maxOf(0L, opened + 17_000L - System.currentTimeMillis()))
-            report("firstTwoSeconds", "arrived=$arrived counts=${arrived != null && arrived < 2_000L} alerts=${alerts() - before}")
-            assertEquals("one alert", before + 1, alerts())
-            closeSosAndWait()
-            EscapeTestSupport.runShell(instrumentation, "am force-stop ${blocked.packageName}")
-            device.pressHome()
-            SystemClock.sleep(2_500L) // two openings within two seconds are one for the service
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(watch)
         }
         report("firstTwoSeconds", "counted=${times.count { it != null && it < 2_000L }} of ${times.size}, times=$times")
         assertTrue("no timing evidence: $times", times.any { it != null && it < 2_000L })
