@@ -190,6 +190,104 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     }
   });
 
+  describe("the notice follows the permissions", () => {
+    type Grants = Record<string, string>;
+    const ALL: Grants = { ...SEVEN, notification_listener: "granted" };
+
+    /** A completed Full phone with one parent phone; `report` is one authenticated telemetry upload. */
+    async function completedPhone(run: (report: (grants: Grants) => Promise<void>) => Promise<void>) {
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      deviceRow.child = CHILD;
+      deviceRow.setupCompletedAt = START; // completed long ago: no new "Phone is protected"
+      deviceRow.capabilities = caps(ALL);
+      prismaMock.device.update.mockImplementation(async ({ data }) => {
+        Object.assign(deviceRow, data);
+        return deviceRow;
+      });
+      try {
+        await run(async (grants) => {
+          const res = await app.inject({
+            method: "POST",
+            url: "/v1/devices/dev-1/telemetry",
+            headers: deviceHeader(app),
+            payload: { capabilities: caps(grants) },
+          });
+          expect(res.statusCode).toBe(202);
+        });
+      } finally {
+        await app.close();
+      }
+    }
+    const missingNow = () => (setupNotices()[0].metadata as Record<string, unknown>).missing;
+
+    // Mutant: every permission counts as reported once the row exists.
+    it.each(["usage_access", "notification_listener"])("%s missing after another permission: a new notice that names both", async (grant) => {
+      await completedPhone(async (report) => {
+        await report({ ...ALL, overlay: "missing" });
+        expect(send).toHaveBeenCalledTimes(1);
+        setupNotices()[0].acknowledged = true;
+        await report({ ...ALL, overlay: "missing", [grant]: "missing" });
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(setupNotices()).toHaveLength(1);
+        expect(setupNotices()[0].acknowledged).toBe(false);
+        expect(missingNow()).toEqual(expect.arrayContaining(["overlay", grant]));
+        expect((setupNotices()[0].metadata as Record<string, unknown>).pushDeliverySeq).toBe(2);
+      });
+    });
+
+    // Mutant: a permission that was given back stays on the list of those already reported.
+    it.each(["usage_access", "notification_listener"])("%s given back and missing again: a new notice", async (grant) => {
+      await completedPhone(async (report) => {
+        await report({ ...ALL, [grant]: "missing" });
+        await report(ALL);
+        expect(send).toHaveBeenCalledTimes(1);
+        await report({ ...ALL, [grant]: "missing" });
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(setupNotices()).toHaveLength(1);
+        expect(missingNow()).toEqual([grant]);
+      });
+    });
+
+    // Mutant: comparing the whole list, so that giving one back sends a notice about the other again.
+    it("nothing is repeated while the same ones stay missing, nor when one of them is given back", async () => {
+      await completedPhone(async (report) => {
+        const both = { ...ALL, overlay: "missing", usage_access: "missing" };
+        await report(both);
+        await report(both);
+        setupNotices()[0].acknowledged = true;
+        await report({ ...ALL, usage_access: "missing" });
+        await report({ ...ALL, usage_access: "missing" });
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(setupNotices()[0].acknowledged).toBe(true);
+        // The one that was given back counts as new when it goes missing again.
+        await report(both);
+        expect(send).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    // Mutant: the phone's own spelling in an older row is not understood, and the same permission is sent again.
+    it("a row from an older version counts with the list it was sent with", async () => {
+      await completedPhone(async (report) => {
+        await report({ ...ALL, usage_access: "missing" });
+        setupNotices()[0].metadata = { type: "setup_incomplete_permissions", missingGrants: "USAGE_ACCESS" };
+        await report({ ...ALL, usage_access: "missing" });
+        expect(send).toHaveBeenCalledTimes(1);
+        await report({ ...ALL, usage_access: "missing", overlay: "missing" });
+        expect(send).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    // Mutant: "not reported as missing" taken for "given back".
+    it("a permission the phone could not read is not given back", async () => {
+      await completedPhone(async (report) => {
+        await report({ ...ALL, usage_access: "missing" });
+        await report({ ...ALL, usage_access: "not_applicable" });
+        await report({ ...ALL, usage_access: "missing" });
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   it("#1419 (Ahmed finding 1): a PIN removal after setup suppresses the missing Device Admin notice", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     deviceRow.child = CHILD;
