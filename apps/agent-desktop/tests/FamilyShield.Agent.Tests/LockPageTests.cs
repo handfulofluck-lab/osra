@@ -37,7 +37,7 @@ public sealed class LockPageTests
         using var page = new LockOverlay.OverlayForm(() => closed++, entered =>
         {
             asked.Add(entered);
-            return Task.FromResult(answers.Dequeue());
+            return Task.FromResult<PinReply>(answers.Dequeue());
         }, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage(), Screen.PrimaryScreen!, showPinInput: true);
         page.Show();
         try

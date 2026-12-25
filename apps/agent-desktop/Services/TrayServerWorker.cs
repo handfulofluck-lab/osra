@@ -335,7 +335,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     JsonSerializer.SerializeToElement(new { accepted }));
             case TrayMessageKind.pin_check:
                 var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
-                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) == true);
+                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) ?? PinAnswer.Wrong);
             case TrayMessageKind.pair:
                 // The parent may take minutes to decide, and the pipe goes on meanwhile.
                 _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);

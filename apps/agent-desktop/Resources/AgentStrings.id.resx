@@ -66,6 +66,21 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Kode kedaluwarsa sebelum orang tua Anda mengizinkan PC ini. Minta kode baru kepada mereka.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids tidak bisa memeriksa PIN saat ini. Orang tua dapat membuka kunci komputer ini dari ponselnya.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam 1 menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam 2 menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam {0} menit, atau tanya orang tuamu.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Terlalu banyak percobaan. Coba lagi dalam {0} menit, atau tanya orang tuamu.</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids tidak merespons. Tunggu satu menit, lalu coba lagi. Jika tidak membantu, mulai ulang komputer.</value>
   </data>

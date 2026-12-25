@@ -23,6 +23,9 @@ public sealed class ServicePairingTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (Exception) { }
     }
 
+    private PinTries Tries() => new(new ProtectedDataFile(Path.Combine(_dir, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
+        () => Environment.TickCount64, () => "this start", NullLogger.Instance);
+
     private string FilePath => Path.Combine(_dir, AgentConfig.FileName);
 
     private static AgentConfig Config(string? pin = Pin) => new()
@@ -36,7 +39,7 @@ public sealed class ServicePairingTests : IDisposable
     };
 
     private ServicePairing Service(ServicePairing.Claim? claim = null) => new(_dir, allowEnvironmentOverrides: false,
-        (session, _) => { _started.Add(session); return Task.CompletedTask; }, NullLogger.Instance,
+        (session, _) => { _started.Add(session); return Task.CompletedTask; }, Tries(), NullLogger.Instance,
         claim ?? ((_, _, _, _, _) => throw new InvalidOperationException("Nothing may be claimed here.")));
 
     private static (bool Paired, bool PinSet) Said(TrayMessage state)
@@ -51,21 +54,21 @@ public sealed class ServicePairingTests : IDisposable
     {
         var service = Service();
         Assert.Equal((false, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
 
         Config(pin: null).Save(_dir);
         Assert.Equal((true, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
 
         Config().Save(_dir);
         Assert.Equal((true, true), Said(service.State()));
-        Assert.True(service.CheckPin(Pin));
-        Assert.False(service.CheckPin("4822"));
+        Assert.Equal(PinAnswer.Right, service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin("4822"));
 
         var weak = ParentPinPolicy.HashWithSalt(Pin, new byte[16], 1000);
         File.WriteAllText(FilePath, $$"""{"deviceJwt":"made-up","parentPin":"{{weak}}"}""");
         Assert.Equal((true, false), Said(service.State()));
-        Assert.False(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Wrong, service.CheckPin(Pin));
     }
 
     // Mutant: put a field of the file into the state.
@@ -88,7 +91,7 @@ public sealed class ServicePairingTests : IDisposable
             Assert.False(ct.CanBeCanceled);
             _started.Add(session);
             return Task.CompletedTask;
-        }, NullLogger.Instance, (code, pin, account, onWaiting, _) =>
+        }, Tries(), NullLogger.Instance, (code, pin, account, onWaiting, _) =>
         {
             Assert.Equal(("123456", Pin), (code, pin));
             asked = account;
@@ -103,7 +106,7 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal([7], _started);
         Assert.Equal(1, waiting);
         Assert.True(asked!.IsAdministrator);
-        Assert.True(service.CheckPin(Pin));
+        Assert.Equal(PinAnswer.Right, service.CheckPin(Pin));
     }
 
     // Mutant: leave the look at the file out. Whoever sits at the computer could then connect it to another family.
@@ -137,6 +140,20 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal(new PairingAnswer(PairingStatus.declined), await service.PairAsync(2, "123456", Pin, false, () => { }, CancellationToken.None));
         Assert.False(File.Exists(FilePath));
         Assert.Empty(_started);
+    }
+
+    // Mutant: keep the old count for the new PIN.
+    [Fact]
+    public async Task ANewPairingBeginsWithANewCount()
+    {
+        Config().Save(_dir);
+        var service = Service((_, _, _, _, _) => Task.FromResult<AgentConfig?>(Config("7391")));
+        for (var i = 0; i < 5; i++) service.CheckPin("4822");
+        Assert.Equal(new PinReply(PinAnswer.Wait, 1), service.CheckPin(Pin));
+
+        File.Delete(FilePath);
+        Assert.Equal(PairingStatus.paired, (await service.PairAsync(1, "123456", "7391", false, () => { }, CancellationToken.None)).Status);
+        Assert.Equal(PinAnswer.Right, service.CheckPin("7391"));
     }
 
     [Fact]

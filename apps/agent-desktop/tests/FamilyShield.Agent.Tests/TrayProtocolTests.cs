@@ -129,7 +129,7 @@ public sealed class TrayProtocolTests
         TrayMessage[] toService = [TrayMessages.PinCheck(id, "4821"), TrayMessages.Pair(id, "123456", "4821", administrator: true)];
         TrayMessage[] toTray =
         [
-            TrayMessages.State(paired: true, pinSet: false), TrayMessages.PinResult(id, accepted: true),
+            TrayMessages.State(paired: true, pinSet: false), TrayMessages.PinResult(id, PinAnswer.Right), TrayMessages.PinResult(id, new PinReply(PinAnswer.Wait, 5)),
             TrayMessages.PairResult(id, new PairingAnswer(PairingStatus.failed, new string('x', 1000))),
         ];
         foreach (var (messages, there, back) in new[] { (toService, TrayDirection.ToService, TrayDirection.ToTray), (toTray, TrayDirection.ToTray, TrayDirection.ToService) })
@@ -163,6 +163,9 @@ public sealed class TrayProtocolTests
         [
             "{\"kind\":\"state\",\"payload\":{\"paired\":true}}",
             $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"NoAnswer\",\"minutes\":0}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"Right\",\"minutes\":5}}}}",
+            $"{{\"kind\":\"pin_result\",\"payload\":{{\"id\":\"{id}\",\"answer\":\"Wait\",\"minutes\":0}}}}",
             $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\"}}}}",
             $"{{\"kind\":\"pair_result\",\"payload\":{{\"id\":\"{id}\",\"status\":\"no_answer\"}}}}",
         ];

@@ -16,7 +16,7 @@ internal static class LockOverlay
     /// Shows the overlay across all screens (re-asserts when already visible). The caller has made sure that a PIN is set:
     /// a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry.
     /// </summary>
-    public static void Show(string title, string message, Func<string, Task<PinAnswer>> check) =>
+    public static void Show(string title, string message, Func<string, Task<PinReply>> check) =>
         Instance.Show(title, message, check);
 
     /// <summary>Hides the overlay when visible.</summary>
@@ -47,7 +47,7 @@ internal static class LockOverlay
             }
         }
 
-        public void Show(string title, string message, Func<string, Task<PinAnswer>> check)
+        public void Show(string title, string message, Func<string, Task<PinReply>> check)
         {
             EnsureStarted();
             if (_context is null) return;
@@ -139,7 +139,7 @@ internal static class LockOverlay
 
         private bool _allowClose;
 
-        public OverlayForm(Action closeAll, Func<string, Task<PinAnswer>> check, string title, string message, Screen screen, bool showPinInput)
+        public OverlayForm(Action closeAll, Func<string, Task<PinReply>> check, string title, string message, Screen screen, bool showPinInput)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
@@ -177,19 +177,19 @@ internal static class LockOverlay
                 {
                     unlockButton.Enabled = false; // one question at a time
                     note.Text = "";
-                    PinAnswer answer;
+                    PinReply reply;
                     try
                     {
-                        answer = await check(pinBox.Text);
+                        reply = await check(pinBox.Text);
                     }
                     catch (Exception)
                     {
-                        answer = PinAnswer.NoAnswer;
+                        reply = PinAnswer.NoAnswer;
                     }
                     // The parent may have unlocked meanwhile, and a new lock would be another window.
                     if (IsDisposed) return;
                     unlockButton.Enabled = true;
-                    switch (answer)
+                    switch (reply.Answer)
                     {
                         case PinAnswer.Right:
                             closeAll();
@@ -197,6 +197,13 @@ internal static class LockOverlay
                         case PinAnswer.Wrong:
                             pinBox.Clear();
                             System.Media.SystemSounds.Beep.Play();
+                            break;
+                        case PinAnswer.Wait:
+                            pinBox.Clear();
+                            note.Text = AgentStrings.PinWait(reply.Minutes);
+                            break;
+                        case PinAnswer.CannotCheck:
+                            note.Text = AgentStrings.PinCannotCheck();
                             break;
                         default:
                             note.Text = AgentStrings.ServiceNotAnswering();

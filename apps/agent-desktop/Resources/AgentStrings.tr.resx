@@ -66,6 +66,21 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Ebeveyniniz bu bilgisayara izin vermeden kodun süresi doldu. Yeni bir kod isteyin.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids şu anda PIN'i kontrol edemiyor. Ebeveyniniz bu bilgisayarın kilidini telefonundan açabilir.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Çok fazla deneme yapıldı. 1 dakika sonra tekrar deneyin veya ebeveyninizden yardım isteyin.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Çok fazla deneme yapıldı. 2 dakika sonra tekrar deneyin veya ebeveyninizden yardım isteyin.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Çok fazla deneme yapıldı. {0} dakika sonra tekrar deneyin veya ebeveyninizden yardım isteyin.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Çok fazla deneme yapıldı. {0} dakika sonra tekrar deneyin veya ebeveyninizden yardım isteyin.</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids yanıt vermiyor. Bir dakika bekleyip tekrar deneyin. Bu işe yaramazsa bilgisayarı yeniden başlatın.</value>
   </data>

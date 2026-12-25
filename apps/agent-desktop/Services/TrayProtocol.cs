@@ -55,6 +55,7 @@ public static class TrayProtocol
         {
             new JsonStringEnumConverter<TrayMessageKind>(allowIntegerValues: false),
             new JsonStringEnumConverter<PairingStatus>(allowIntegerValues: false),
+            new JsonStringEnumConverter<PinAnswer>(allowIntegerValues: false),
         },
     };
 

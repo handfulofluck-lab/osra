@@ -165,6 +165,27 @@ try {
         foreach ($open in @(Get-TypingWindows)) { Send-Entry $open 'Unlock' @($digits) }
         Start-Sleep 3
         @(Get-TypingWindows).Count -eq 0 })
+    # The PIN pages share one count. The first of the five here is the one above only when no right PIN came between.
+    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
+    Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
+    $page = @(Get-TypingWindows)[0]
+    $wrong = -join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ })
+    foreach ($try in 1..4) {
+        Send-Entry $page 'Unlock' @($wrong)
+        $null = Wait-Until 20 { [Ui]::Read(@([Ui]::Parts($page, 'EDIT'))[0]) -eq '' }
+        Start-Sleep -Milliseconds 300
+    }
+    Assert-Ok "four wrong PINs have no wait ($(Get-Words $page))" ((Get-Words $page) -notlike '*Too many tries*')
+    Send-Entry $page 'Unlock' @($wrong)
+    Assert-Ok "the fifth has one minute ($(Get-Words $page))" (Wait-Until 20 { (Get-Words $page) -like '*Too many tries. Try again in 1 minute*' })
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'; Start-Sleep 8
+    # Mutant: keep the count in memory only.
+    Send-Entry $page 'Unlock' @($digits); Start-Sleep 3
+    Assert-Ok "after a restart of the service the right PIN has to wait too ($(Get-Words $page))" ((Get-Words $page) -like '*Too many tries*' -and @(Get-TypingWindows) -contains $page)
+    while ($watch.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 }
+    Send-Entry $page 'Unlock' @($digits)
+    Assert-Ok 'after the minute the right PIN opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
     Stop-Service 'OSRA Service'; Remove-Item $locks -Force; Start-Service 'OSRA Service'
     Assert-OnlyTheService 'after all that'

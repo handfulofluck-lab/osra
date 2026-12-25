@@ -66,6 +66,21 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>آپ کے والدین کے اس PC کو اجازت دینے سے پہلے کوڈ کی میعاد ختم ہو گئی۔ ان سے نیا کوڈ مانگیں۔</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids ابھی PIN چیک نہیں کر سکتی۔ والدین اپنے فون سے یہ کمپیوٹر کھول سکتے ہیں۔</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>بہت زیادہ کوششیں ہو گئیں۔ 1 منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>بہت زیادہ کوششیں ہو گئیں۔ 2 منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>بہت زیادہ کوششیں ہو گئیں۔ {0} منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>بہت زیادہ کوششیں ہو گئیں۔ {0} منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids جواب نہیں دے رہی۔ ایک منٹ انتظار کریں، پھر دوبارہ کوشش کریں۔ اگر اس سے مدد نہ ملے تو کمپیوٹر دوبارہ شروع کریں۔</value>
   </data>

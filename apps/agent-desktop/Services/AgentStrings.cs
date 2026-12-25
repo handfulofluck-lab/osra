@@ -88,6 +88,15 @@ internal static class AgentStrings
     internal static string PairingRefusedConsentRequired(CultureInfo? c = null) => Get("PairingRefusedConsentRequired", c);
     internal static string PairingRefusedDeclined(CultureInfo? c = null) => Get("PairingRefusedDeclined", c);
     internal static string PairingRefusedExpired(CultureInfo? c = null) => Get("PairingRefusedExpired", c);
+    internal static string PinCannotCheck(CultureInfo? c = null) => Get("PinCannotCheck", c);
+    /// <summary>Four forms, because Arabic counts one, two, three to ten, and more in different words.</summary>
+    internal static string PinWait(int minutes, CultureInfo? c = null) => minutes switch
+    {
+        1 => Get("PinWaitOne", c),
+        2 => Get("PinWaitTwo", c),
+        >= 3 and <= 10 => Format("PinWaitFew", c, minutes),
+        _ => Format("PinWaitMany", c, minutes),
+    };
     internal static string ServiceNotAnswering(CultureInfo? c = null) => Get("ServiceNotAnswering", c);
     internal static string OverlayUnlockButton(CultureInfo? c = null) => Get("OverlayUnlockButton", c);
     internal static string OverlayLockedTitle(CultureInfo? c = null) => Get("OverlayLockedTitle", c);

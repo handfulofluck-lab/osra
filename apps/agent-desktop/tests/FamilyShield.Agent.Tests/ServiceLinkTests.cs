@@ -32,9 +32,9 @@ public sealed class ServiceLinkTests
         var late = IdOf(sent[0]);
 
         var next = link.CheckPinAsync("9999");
-        link.Handle(TrayMessages.PinResult(late, accepted: true));
+        link.Handle(TrayMessages.PinResult(late, PinAnswer.Right));
         Assert.False(next.IsCompleted);
-        link.Handle(TrayMessages.PinResult(IdOf(sent[1]), accepted: false));
+        link.Handle(TrayMessages.PinResult(IdOf(sent[1]), PinAnswer.Wrong));
         Assert.Equal(PinAnswer.Wrong, await next);
 
         var broken = link.CheckPinAsync(Pin);

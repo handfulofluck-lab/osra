@@ -66,6 +66,21 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>The code expired before your parent allowed this PC. Ask them for a new code.</value>
   </data>
+  <data name="PinCannotCheck" xml:space="preserve">
+    <value>OSRA Kids can't check the PIN right now. A parent can unlock this computer from their phone.</value>
+  </data>
+  <data name="PinWaitOne" xml:space="preserve">
+    <value>Too many tries. Try again in 1 minute, or ask your parent.</value>
+  </data>
+  <data name="PinWaitTwo" xml:space="preserve">
+    <value>Too many tries. Try again in 2 minutes, or ask your parent.</value>
+  </data>
+  <data name="PinWaitFew" xml:space="preserve">
+    <value>Too many tries. Try again in {0} minutes, or ask your parent.</value>
+  </data>
+  <data name="PinWaitMany" xml:space="preserve">
+    <value>Too many tries. Try again in {0} minutes, or ask your parent.</value>
+  </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids isn't answering. Wait a minute, then try again. If that doesn't help, restart the computer.</value>
   </data>

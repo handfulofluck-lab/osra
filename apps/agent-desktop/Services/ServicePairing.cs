@@ -11,6 +11,7 @@ public sealed class ServicePairing
     private readonly string _exeDir;
     private readonly bool _allowEnvironmentOverrides;
     private readonly ILogger _log;
+    private readonly PinTries _tries;
     private readonly Claim _claim;
     private readonly SemaphoreSlim _onePairing = new(1, 1);
     private readonly object _file = new();
@@ -19,15 +20,16 @@ public sealed class ServicePairing
     public Func<int, CancellationToken, Task> Paired { get; }
 
     public ServicePairing(string exeDir, bool allowEnvironmentOverrides, Func<int, CancellationToken, Task> paired,
-        ILogger<ServicePairing> log) : this(exeDir, allowEnvironmentOverrides, paired, log, null) { }
+        PinTries tries, ILogger<ServicePairing> log) : this(exeDir, allowEnvironmentOverrides, paired, tries, log, null) { }
 
     internal ServicePairing(string exeDir, bool allowEnvironmentOverrides, Func<int, CancellationToken, Task> paired,
-        ILogger log, Claim? claim)
+        PinTries tries, ILogger log, Claim? claim)
     {
         _exeDir = exeDir;
         _allowEnvironmentOverrides = allowEnvironmentOverrides;
         Paired = paired;
         _log = log;
+        _tries = tries;
         _claim = claim ?? ((code, pin, account, onWaiting, ct) => PairingService.ClaimAsync(AgentConfig.ProductionApiBase, code,
             parentPin: pin, onWaiting: onWaiting, ct: ct, account: account));
     }
@@ -38,7 +40,13 @@ public sealed class ServicePairing
         return TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));
     }
 
-    public bool CheckPin(string entered) => ParentPinPolicy.Matches(Read()?.ParentPin, entered);
+    /// <summary>The only way to check a PIN on this computer, so every page shares one count.</summary>
+    public PinReply CheckPin(string entered)
+    {
+        // Without a PIN there is nothing to try.
+        if (Read()?.ParentPin is not { } stored || !ParentPinPolicy.IsStoredHash(stored)) return PinAnswer.Wrong;
+        return _tries.Check(() => ParentPinPolicy.Matches(stored, entered));
+    }
 
     /// <summary>
     /// Pairs a computer that has no pairing. One that has is never paired again from here: that would take it away from its
@@ -69,6 +77,14 @@ public sealed class ServicePairing
             _onePairing.Release();
         }
 
+        try
+        {
+            _tries.Clear();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "The count of PIN tries from before this pairing could not be cleared");
+        }
         try
         {
             // Not the tray's token: closing the window must not stop what the parent has just allowed.
