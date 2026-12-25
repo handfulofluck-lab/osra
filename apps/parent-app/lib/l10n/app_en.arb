@@ -1117,7 +1117,7 @@
   "pairCreateError": "Could not create a pairing code. Check the connection and try again.",
   "pairConsentError": "The server needs parental consent for this child before it can create a pairing code. Go back and add the child again, then retry.",
   "pairClaimTitle": "A device is asking to join",
-  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the phone in front of you.",
+  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the device in front of you.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1896,7 +1896,7 @@
   "mfaResetStageWitnessBodyResumed": "If an 8-digit code is shown on your child's phone, enter it below. If another owner or co-parent is approving instead, they must do it from their app; this request moves on when that happens.",
   "digestPrefsSendHourLabel": "Send hour",
   "alertTitleSos": "SOS pressed",
-  "alertTitleBlockedSite": "Blocked site attempted",
+  "alertTitleBlockedSite": "Blocked site",
   "alertTitleSuggestiveSite": "Visited a website that may not suit their age",
   "alertBodySuggestiveSite": "{childName} opened {site}.",
   "alertActionBlockSite": "Block this site",
@@ -1917,14 +1917,6 @@
     "description": "Disabled action after the site is present in the child blocked-site rules.",
     "placeholders": {
       "childName": {
-        "type": "String"
-      }
-    }
-  },
-  "blockedSiteDomainLine": "Site: {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
         "type": "String"
       }
     }
@@ -2795,17 +2787,6 @@
     }
   },
   "pairP05WaitingGeneric": "Waiting for the child's phone…",
-  "pairP05ConfirmDeviceTitle": "Confirm this device?",
-  "pairP05ConfirmDeviceBody": "{model} wants to connect. Confirm to link it.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirm and link",
-  "pairP05Decline": "Decline",
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",
@@ -3870,7 +3851,12 @@
       }
     }
   },
-  "alertBodyWebThreat": "Your child tried to open a blocked site.",
+  "alertBodyWebThreat": "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "alertBodyWebThreatNamed": "This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "@alertBodyWebThreatNamed": {
+    "description": "Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.",
+    "placeholders": { "site": { "type": "String" } }
+  },
   "alertBodyAppBlocked": "Your child tried to open a blocked app.",
   "alertBodyScreenTimeExceeded": "Your child reached their screen-time limit.",
   "alertBodyGeofenceGeneric": "Your child's location changed around a saved place.",
@@ -3881,13 +3867,10 @@
   "alertBodyGrooming": "Possible grooming was detected. Open OSRA to review it.",
   "alertBodyTamper": "OSRA's protection needs attention. Open OSRA to review what happened.",
   "alertBodyAgentUpdated": "OSRA Kids was updated on a phone.",
-  "alertBodyDeviceReplaced": "A newly paired {newModel} replaced the previous {replacedModel} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.",
+  "alertBodyDeviceReplaced": "{newModel} was connected to OSRA again, and its older entry was removed. If you didn't do this, check your child's devices.",
   "@alertBodyDeviceReplaced": {
     "placeholders": {
       "newModel": {
-        "type": "String"
-      },
-      "replacedModel": {
         "type": "String"
       }
     }
@@ -4064,6 +4047,16 @@
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
   "playProtectAnimDone": "Updated",
+  "alertTitleUnlockedByParentPin": "Unlocked with the parent PIN",
+  "alertBodyUnlockedByParentPin": "{device} was unlocked with the parent PIN. If no parent did this, change the PIN.",
+  "@alertBodyUnlockedByParentPin": {
+    "description": "Alert body when somebody opened a locked child phone with the parent PIN, perhaps earlier and offline (#2024). Every parent reads it, also the one who did it.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "alertTitleUnpairedByParentPin": "Phone disconnected",
   "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
   "@alertBodyUnpairedByParentPin": {
@@ -4216,6 +4209,49 @@
   "aboutDeviceAppKids": "OSRA Kids",
   "alertTitleBatteryExemptionLost": "Battery setting needs attention",
   "alertBodyBatteryExemptionLost": "This phone is not letting OSRA Kids run in the background, so protection may stop. On the phone, open OSRA Kids and set battery to \"No restrictions\".",
+  "alertTitlePermissionMissing": "A permission is missing",
+  "@alertTitlePermissionMissing": {
+    "description": "Tamper alert metadata.type 'permission_missing': setup was completed before, and a permission is now off or was added by an update."
+  },
+  "alertBodyPermissionMissing": "OSRA needs this on {childName}'s phone: {steps}. Open OSRA Kids on that phone to allow it.",
+  "@alertBodyPermissionMissing": {
+    "description": "steps is one or more permission names, separated as in a list.",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitlePhoneBlockedScreen": "The phone blocked an OSRA screen",
+  "@alertTitlePhoneBlockedScreen": {
+    "description": "Tamper alert metadata.type 'miui_launch_blocked': a Xiaomi, Redmi or POCO phone did not open an OSRA screen."
+  },
+  "alertBodyPhoneBlockedScreen": "Your child's phone stopped an OSRA screen from opening, so OSRA covered the screen in another way. On that phone, open the settings for OSRA Kids and allow \"Display pop-up windows while running in the background\".",
+  "@alertBodyPhoneBlockedScreen": {
+    "description": "The quoted setting is the one Xiaomi phones show, in the same words as miui_popup_off in OSRA Kids."
+  },
+  "alertTitleDeviceReplaced": "A device was connected again",
+  "@alertTitleDeviceReplaced": {
+    "description": "Tamper alert metadata.type 'device_replaced': the same device was paired again. It is not a new device."
+  },
+  "alertTitleComputerPartNotStarted": "Part of OSRA couldn't start on the computer",
+  "@alertTitleComputerPartNotStarted": {
+    "description": "Tamper alert metadata.type 'tray_pipe_create_failed' (Windows). Nothing is locked yet."
+  },
+  "alertBodyComputerPartNotStarted": "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.",
+  "alertTitleComputerLocked": "OSRA locked the computer",
+  "@alertTitleComputerLocked": {
+    "description": "Tamper alert metadata.type 'tray_offline_fallback' (Windows): OSRA already locked the computer."
+  },
+  "alertBodyComputerLocked": "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen by itself or if someone closed it.",
+  "alertTitleRestrictionNotSaved": "A lock or limit couldn't be saved on the computer",
+  "@alertTitleRestrictionNotSaved": {
+    "description": "Tamper alert metadata.type 'restriction_store_write_failed' (Windows). The lock or limit still applies."
+  },
+  "alertBodyRestrictionNotSaved": "OSRA could not save the current lock or limit on the computer. It is still applied, and OSRA keeps trying to save it.",
   "changePasswordMenu": "Change password",
   "cpIntro": "Changing your password signs you out on every other device. This phone stays signed in.",
   "cpCurrent": "Current password",
@@ -4509,17 +4545,17 @@
     "description": "Header label inside the alert detail preview box for flagged video/watch content (#1798)."
   },
   "alertCategoryHelplineVisit": "Help and crisis services",
-  "alertTitleHelplineVisit": "Help or crisis service visited",
-  "alertBodyHelplineVisit": "{service} was visited. This service always stays open.",
+  "alertTitleHelplineVisit": "Connection to a help or crisis service",
+  "alertBodyHelplineVisit": "This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "@alertBodyHelplineVisit": {
-    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "description": "Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.",
     "placeholders": {
       "service": {
         "type": "String"
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open.",
+  "alertBodyHelplineVisitNoName": "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "usageArchiveTailLabel": "Before time zone update",
   "@usageArchiveTailLabel": {
     "description": "Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842)."
@@ -4577,5 +4613,21 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "quotedMaskDate": "[date]",
+  "@quotedMaskDate": {
+    "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."
+  },
+  "quotedMaskNumber": "[number]",
+  "@quotedMaskNumber": {
+    "description": "Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets."
+  },
+  "quotedMaskPhone": "[phone number]",
+  "@quotedMaskPhone": {
+    "description": "Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets."
+  },
+  "quotedMaskEmail": "[email address]",
+  "@quotedMaskEmail": {
+    "description": "Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets."
   }
 }
