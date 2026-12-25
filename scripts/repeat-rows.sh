@@ -77,7 +77,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherAlerts|sosBack|forced|appInCountdown|blockInCountdown|cancelAgain|sosOnLock|comingBack|cancel|sosArrived|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherAlerts|sosBack|forced|appInCountdown|blockInCountdown|cancelAgain|sosOnLock|comingBack|cancel|sosArrived|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|noticeWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   case $1 in noanswer*) true ;; *) false ;; esac && grep -E "Lock starts|the dialer is" log.txt | awk 'NR>0' | cut -c1-330 | tail -60
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
