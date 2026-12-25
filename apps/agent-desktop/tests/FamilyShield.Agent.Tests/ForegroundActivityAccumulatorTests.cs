@@ -69,9 +69,19 @@ public sealed class ForegroundActivityAccumulatorTests : IDisposable
         var start = new DateTime(2026, 7, 16, 12, 0, 0, DateTimeKind.Utc);
         _accumulator.AddSample(7, "demo", start);
         _accumulator.AddSample(7, "demo", start.AddHours(3));
-        Assert.Equal(0, _store.MinutesUsedToday("demo"));
+        Assert.Empty(_store.GetUnuploadedTelemetry().AppUsage);
         for (var i = 1; i <= 12; i++) _accumulator.AddSample(7, "demo", start.AddHours(3).AddSeconds(i * 5));
         Assert.Equal(1, Assert.Single(_store.GetUnuploadedTelemetry().AppUsage).Minutes);
+    }
+
+    // Mutants: count the hours of sleep; forget what was used before them.
+    [Fact]
+    public void TenMinutesThenSleepThenTenMinutesAreTwenty()
+    {
+        var start = new DateTime(2026, 7, 16, 12, 0, 0, DateTimeKind.Utc);
+        foreach (var from in new[] { start, start.AddHours(3) })
+            for (var i = 0; i <= 120; i++) _accumulator.AddSample(7, "demo", from.AddSeconds(i * 5));
+        Assert.Equal(20, _store.GetUnuploadedTelemetry().AppUsage.Sum(row => row.Minutes));
     }
 
     public void Dispose()
