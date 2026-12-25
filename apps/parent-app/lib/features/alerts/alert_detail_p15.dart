@@ -381,9 +381,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                     child: eventsAsync.isLoading && !eventsAsync.hasValue
                         ? const Center(child: CircularProgressIndicator())
                         : exactEvent != null
-                        ? SeenLine(
-                          eventId: exactEvent.id,
-                          child: SocialContextThread(
+                        ? SocialContextThread(
+                          flaggedEventId: exactEvent.id,
                           flaggedText: exactEvent.preview,
                           severity: exactEvent.severity,
                           flaggedDirection: exactEvent.flaggedDirection,
@@ -394,7 +393,6 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                           // too left every closed-chat alert without its context.
                           before: exactEvent.contextBefore.take(3).toList(),
                           after: exactEvent.contextAfter.take(3).toList(),
-                        ),
                         )
                         : eventsProvider != null &&
                           availability == SocialPreviewAvailability.transientError
@@ -472,10 +470,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                   ),
                                 ),
                               ),
-                            SeenLine(
+                            SocialContextThread(
                               key: ValueKey('p15Line-${sub.id}'),
-                              eventId: sub.id,
-                              child: SocialContextThread(
+                              flaggedEventId: sub.id,
                               flaggedText: sub.preview,
                               severity: sub.severity,
                               flaggedDirection: sub.flaggedDirection,
@@ -486,7 +483,6 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                               // too left every closed-chat alert without its context.
                               before: sub.contextBefore.take(3).toList(),
                               after: sub.contextAfter.take(3).toList(),
-                            ),
                             ),
                           ],
                         ],

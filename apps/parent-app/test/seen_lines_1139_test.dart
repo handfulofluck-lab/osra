@@ -4,6 +4,7 @@ import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/seen_lines.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,7 @@ void main() {
                   controller: scroll,
                   children: [
                     for (var i = 0; i < heights.length; i++)
-                      SeenLine(eventId: 'l$i', child: SizedBox(height: heights[i])),
+                      SeenLine(eventId: 'l$i', rowHeight: 40, child: SizedBox(height: heights[i])),
                   ],
                 ),
               ),
@@ -101,6 +102,60 @@ void main() {
       scroll.jumpTo(500);
       await wait(tester);
       expect(seen, isEmpty);
+    });
+
+    // Mutant: both edges are enough, whatever was between them.
+    testWidgets('a long line whose middle was skipped is not seen', (tester) async {
+      await pumpLines(tester, [1300]);
+      await wait(tester);
+      scroll.jumpTo(900);
+      await wait(tester);
+      expect(seen, isEmpty);
+      scroll.jumpTo(300);
+      await wait(tester);
+      scroll.jumpTo(600);
+      await wait(tester);
+      expect(seen, ['l0']);
+    });
+
+    // Mutant: parts that only touch are joined, although the row at the seam was cut in two both times.
+    testWidgets('the parts of a long line must overlap by a row', (tester) async {
+      await pumpLines(tester, [770]);
+      await wait(tester);
+      scroll.jumpTo(370);
+      await wait(tester);
+      expect(seen, isEmpty);
+      scroll.jumpTo(350);
+      await wait(tester);
+      expect(seen, ['l0']);
+    });
+
+    // Mutant: keep the parts of the old layout after the text has wrapped differently.
+    testWidgets('a line that changes its size starts again', (tester) async {
+      await pumpLines(tester, [700]);
+      await wait(tester);
+      await pumpLines(tester, [760]);
+      scroll.jumpTo(360);
+      await wait(tester);
+      expect(seen, isEmpty);
+    });
+
+    // Mutant: leave out the system bars or the keyboard.
+    testWidgets('a line under the system bar or the keyboard is not seen', (tester) async {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = const Size(800, 800);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 100);
+      addTearDown(tester.view.reset);
+      await pumpLines(tester, [340, 60]);
+      await wait(tester);
+      expect(seen, ['l0']);
+      tester.view.viewPadding = FakeViewPadding.zero;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 100);
+      await wait(tester);
+      expect(seen, ['l0']);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await wait(tester);
+      expect(seen, ['l0', 'l1']);
     });
 
     // Mutants: drop the route check, the lifecycle check or the ticker check.
@@ -189,6 +244,38 @@ void main() {
       await wait(tester);
       expect(reported(), contains('e1'));
     });
+
+    // Mutants: watch the whole conversation instead of the flagged text, on the newest or on the older line.
+    for (final (which, id) in [('newest', 'e2'), ('older', 'e1')]) {
+      final around = List.filled(60, 'made-up words').join(' ');
+      Map<String, dynamic> long(String e, int minute) => {
+            ...event(e, minute),
+            if (e == id) 'contextBefore': [for (var i = 0; i < 3; i++) {'text': around, 'direction': 'inbound'}],
+            if (e == id) 'contextAfter': [for (var i = 0; i < 3; i++) {'text': around, 'direction': 'inbound'}],
+          };
+      testWidgets('long messages around the $which line do not count for it', (tester) async {
+        final api = await open(tester, () => {'items': [long('e1', 40), long('e2', 41)]}, size: const Size(400, 480));
+        Set<Object?> reported() => {for (final c in api.calls('POST', path)) ...(c.body['eventIds'] as List)};
+        final line = find.text('Made-up line $id', skipOffstage: false);
+        final thread = find.ancestor(of: line, matching: find.byKey(const ValueKey('socialContextThread'), skipOffstage: false));
+        final position = Scrollable.of(tester.element(line)).position;
+        double at(Finder f, double alignment) =>
+            RenderAbstractViewport.of(tester.renderObject(f)).getOffsetToReveal(tester.renderObject(f), alignment).offset;
+        // The beginning of the conversation, then its end: the flagged line between them is never in view.
+        for (final offset in [at(thread, 0), at(thread, 1)]) {
+          position.jumpTo(offset);
+          await tester.pump();
+          expect(line.hitTestable(), findsNothing);
+          await wait(tester);
+        }
+        expect(reported(), isNot(contains(id)));
+        // The line alone in the middle, with both ends of the conversation out of view.
+        position.jumpTo(at(line, 0.5));
+        await tester.pump();
+        await wait(tester);
+        expect(reported(), contains(id));
+      });
+    }
 
     // Mutant: report on opening.
     testWidgets('a failed load reports nothing', (tester) async {

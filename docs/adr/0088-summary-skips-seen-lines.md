@@ -14,9 +14,11 @@ version the family had *reviewed*, for all parents together. It could not tell w
 
 ## Decision
 
-1. **The Parent app reports lines, not visits.** A line counts when its top and its bottom edge have each stood in the
-   visible part of the alert's details at two checks in a row, half a second apart, with that page on top and the app
-   in front. Opening the alert, the feed, a refresh in the background or a failed load report nothing.
+1. **The Parent app reports lines, not visits.** A line counts when every part of the flagged text itself has stood in
+   the visible part of the alert's details at two checks in a row, half a second apart, with that page on top and the
+   app in front. The messages shown around it are not measured. A text longer than the screen can be seen in parts;
+   the parts must overlap by a row, so a skipped middle keeps the notification. What the system bars or the keyboard
+   cover is not visible, and a new layout of the text starts again. Opening the alert, the feed, a refresh in the background or a failed load report nothing.
 2. **The mark belongs to one parent.** `SocialLineSeen` holds the parent, the message id and the time. No route returns
    it, no live event carries it, and no other parent is told. It goes after two days (the nightly run), with the
    message, or with the parent.
