@@ -7,7 +7,7 @@ $msi = (Resolve-Path $MsiPath).Path; $probe = (Resolve-Path $ProbeExe).Path
 New-Item -ItemType Directory -Force $LogDir | Out-Null; $LogDir = (Resolve-Path $LogDir).Path
 $html = [IO.File]::ReadAllText("$PSScriptRoot/page.html")
 $blocks = @([regex]::Matches($html, '(?s)<pre>(.*?)</pre>') | ForEach-Object { [Net.WebUtility]::HtmlDecode($_.Groups[1].Value).Trim() })
-if ($blocks.Count -ne 6) { throw "The page has $($blocks.Count) blocks" }
+if ($blocks.Count -ne 7) { throw "The page has $($blocks.Count) blocks" }
 $serviceName = 'OSRA Service'; $installDir = "$env:ProgramFiles\OSRA"
 $database = "$env:SystemRoot\System32\config\systemprofile\AppData\Local\OSRA\agent.db"
 $open = 'example.com'; $blocked = 'example.org'
@@ -25,6 +25,7 @@ function Invoke-Block([int]$Index, [string]$Name) {
     $code = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ProgressPreference='SilentlyContinue'`n" + $blocks[$Index]))
     $out = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -OutputFormat Text -EncodedCommand $code 2>&1 | Out-String
     Write-Host $out; Write-Host '::endgroup::'
+    if ($Index -ne 0) { Assert-Ok "nothing turns red: $Name" ($out -notmatch 'CategoryInfo|(?m)^ERROR') }
     return $out
 }
 function Invoke-Msi([string[]]$Arguments) {
@@ -77,14 +78,14 @@ try {
 
     # --- Before installing
     $out = Invoke-Block 0 'Before installing, 1: restore point, on this machine as it is'
-    Write-Host "NOTE: restore point without any preparation, in the list: $($out -match 'Before OSRA')"
-    if ($os.ProductType -eq 1 -and $out -notmatch 'Before OSRA') {
+    Write-Host "NOTE: restore point without any preparation, in the list: $($out -match '(?m)^\d+/.*Before OSRA')"
+    if ($os.ProductType -eq 1 -and $out -notmatch '(?m)^\d+/.*Before OSRA') {
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Enable-ComputerRestore -Drive 'C:\'" 2>&1 | Out-String | Write-Host
         $out = Invoke-Block 0 'Before installing, 1: restore point, with System Restore switched on'
         Write-Host "NOTE: restore point with System Restore on, in the list: $($out -match 'Before OSRA')"
     }
     $null = Invoke-Block 1 'Before installing, 2: save the settings'
-    Assert-Ok 'saved: dns-before.txt and policies-before.reg are there and not empty' ((Get-Item C:\dns-before.txt).Length -gt 100 -and (Get-Item C:\policies-before.reg).Length -gt 100)
+    Assert-Ok 'saved: dns-before.txt and the browser settings are there' ((Get-Item C:\dns-before.txt).Length -gt 100 -and (Test-Path C:\osra-before\Google.reg) -and (Test-Path C:\osra-before\Microsoft-Edge.reg))
     $dhcp = Get-Dns; $policiesBefore = Get-Policies
 
     # --- A. The normal way: 1, then 2, then the end. With a DNS list that somebody typed in.
@@ -93,6 +94,9 @@ try {
     Install-Paired
     Assert-Ok 'A, start: the filter is on, and DNS and policies are changed' ((Get-Dns) -ne $typed -and (Get-Policies) -ne $policiesBefore)
     $null = Invoke-Block 2 'A: section 1, internet back at once'
+    $null = Invoke-Block 2 'A: section 1 once more, with OSRA already dead'
+    $out = Invoke-Block 3 'A: section 1, did it work?'
+    Assert-Ok 'A, after 1: the page''s own check finds no OSRA.Service and no 127.0.0.1 or ::1' ($out -match 'IPv4' -and $out -notmatch 'OSRA\.Service|127\.0\.0\.1|\{::1')
     Assert-Ok 'A, after 1: both sites resolve' (Test-Both)
     Assert-Ok 'A, after 1: DNS is as before, typed-in servers too' ((Get-Dns) -eq $typed)
     Assert-Ok 'A, after 1: the browser policies are as before' ((Get-Policies) -eq $policiesBefore)
@@ -102,29 +106,37 @@ try {
     Assert-Ok 'A, after 1 and the wait: both sites resolve' (Test-Both)
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\remove-a.log")
     Assert-Ok 'A, after 2: the service is gone, both sites resolve, DNS and policies as before' ($null -eq (Get-Service4) -and (Test-Both) -and (Get-Dns) -eq $typed -and (Get-Policies) -eq $policiesBefore)
-    $null = Invoke-Block 5 'A: at the very end'
-    $left = @("$env:ProgramFiles\OSRA", "$env:ProgramData\OSRA", (Split-Path $database), 'HKLM:\SOFTWARE\OSRA' | Where-Object { Test-Path $_ })
-    Assert-Ok "A, at the end: nothing of OSRA is left ($($left -join ', '))" ($left.Count -eq 0)
+    $out = Invoke-Block 6 'A: at the very end, without the restart that the page asks for'
+    if ($out -match 'True') {
+        Get-Process | Where-Object { $_.ProcessName -match 'msiexec|OSRA|WebFilterProbe' } | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host
+        Stop-Service msiserver -Force -ErrorAction SilentlyContinue
+        Get-Process msiexec -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep 3
+        $out = Invoke-Block 6 'A: at the very end, once Windows Installer has ended, as after a restart'
+        Write-Host "NOTE: Windows Installer held the folder: $($out -notmatch 'True')"
+    }
+    Assert-Ok 'A, at the end: nothing of OSRA is left, five times False' ([regex]::Matches($out, '(?m)^False\s*$').Count -eq 5 -and $out -notmatch 'True')
     Assert-Ok 'A, at the end: both sites resolve' (Test-Both)
 
     # --- B. The worst case: OSRA is dead and its clean-up never ran. Only sections 3 and 4 can help.
     Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses
     Assert-Ok 'B, start: DNS is automatic again' ((Get-Dns) -eq $dhcp)
+    $null = Invoke-Block 1 'B: save the settings again'
     Install-Paired
     Set-Service $serviceName -StartupType Disabled
     & taskkill.exe /F /IM OSRA.Service.exe | Out-Null
     Start-Sleep 5
     Assert-Ok 'B: OSRA is dead, and DNS and policies are still changed' ((Get-Service4).State -eq 'Stopped' -and (Get-Dns) -match '127\.0\.0\.1' -and (Get-Policies) -ne $policiesBefore)
-    $null = Invoke-Block 3 'B: section 3, DNS by hand'
+    $null = Invoke-Block 4 'B: section 3, DNS by hand'
     Assert-Ok 'B, after 3: both sites resolve' (Test-Both)
     Write-Host "DNS lists left:`n$(Get-Dns)"
     Assert-Ok 'B, after 3: no connection has 127.0.0.1 or ::1 in its list' ((Get-Dns) -notmatch '127\.0\.0\.1|=::1')
-    $null = Invoke-Block 4 'B: section 4, browser settings'
+    $null = Invoke-Block 5 'B: section 4, browser settings'
     Assert-Ok 'B, after 4: the browser policies are as before, with the owner''s own' ((Get-Policies) -eq $policiesBefore)
     if ((Get-Policies) -ne $policiesBefore) { Write-Host "Before:`n$policiesBefore`nNow:`n$(Get-Policies)" }
     Invoke-Msi @('/x', $msi, '/qn', '/norestart', '/l*v', "$LogDir\remove-b.log")
     Assert-Ok 'B, removed afterwards: both sites resolve, DNS and policies as before, no rule left' ((Test-Both) -and (Get-Dns) -eq $dhcp -and (Get-Policies) -eq $policiesBefore -and (Get-PortRules) -eq 0)
-    $null = Invoke-Block 5 'B: at the very end'
+    $null = Invoke-Block 6 'B: at the very end'
     Assert-Ok 'B, at the end: both sites resolve' (Test-Both)
 }
 finally { [IO.File]::WriteAllBytes($hostsFile, $hostsBefore) }
