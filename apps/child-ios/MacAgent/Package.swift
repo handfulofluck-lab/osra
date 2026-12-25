@@ -8,6 +8,7 @@ import PackageDescription
 // store) comes from the package above as a dependency, not as a copy.
 let package = Package(
     name: "OSRAMacAgent",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "osra-agent", targets: ["osra-agent"]),
@@ -16,6 +17,8 @@ let package = Package(
         // Static, so the provider class is inside the system extension's own executable (`project.yml`). As a
         // dynamic library it was linked but never embedded, and the extension could not have started.
         .library(name: "OSRAFilterProvider", type: .static, targets: ["OSRAMacAgentFilterProvider"]),
+        // Static for the same reason: the OSRA menu is inside the app's own executable (#2032).
+        .library(name: "OSRAMenu", type: .static, targets: ["OSRAMacMenu"]),
     ],
     dependencies: [.package(path: "..")],
     targets: [
@@ -29,18 +32,24 @@ let package = Package(
             dependencies: ["OSRAMacAgentFilter"],
             linkerSettings: [.linkedFramework("NetworkExtension")]
         ),
+        // #2032: what the menu and the daemon say to each other, and nothing else, so the menu never carries the
+        // daemon's code.
+        .target(name: "OSRAMacMenuLink"),
+        .target(name: "OSRAMacMenu", dependencies: ["OSRAMacMenuLink"], resources: [.process("Resources")]),
         .target(
             name: "OSRAMacAgentCore",
             dependencies: [
                 .product(name: "FamilyShieldAgent", package: "child-ios"),
                 "OSRAMacAgentFilter",
+                "OSRAMacMenuLink",
             ]
         ),
         .executableTarget(name: "osra-agent", dependencies: ["OSRAMacAgentCore"]),
         .testTarget(
             name: "OSRAMacAgentCoreTests",
-            dependencies: ["OSRAMacAgentCore", "OSRAMacAgentFilter", .product(name: "FamilyShieldAgent", package: "child-ios")]
+            dependencies: ["OSRAMacAgentCore", "OSRAMacAgentFilter", "OSRAMacMenuLink", .product(name: "FamilyShieldAgent", package: "child-ios")]
         ),
         .testTarget(name: "OSRAMacAgentFilterTests", dependencies: ["OSRAMacAgentFilter"]),
+        .testTarget(name: "OSRAMacMenuTests", dependencies: ["OSRAMacMenu", "OSRAMacMenuLink"]),
     ]
 )

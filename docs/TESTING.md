@@ -1004,7 +1004,7 @@ swift test list
 swift test
 ```
 
-The discovery step requires 494 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
+The discovery step requires 495 macOS tests. Named checks include pairing, HMAC signing, rule interpretation,
 localisation, the school-week regressions from #1694, the six native shield tests from #1320, the seven
 helpline sync tests from #1828, the four Screen Time capability reporting tests from #1805 and the fourteen
 decimal-digit, PIN, pairing-code and keycap input tests from #771. Removing

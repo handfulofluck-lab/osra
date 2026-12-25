@@ -1,0 +1,139 @@
+import AppKit
+import OSRAMacMenuLink
+import SwiftUI
+
+/// The SOS in the OSRA menu: the iPhone's states, words and colours (`SosView.swift`, #2030).
+struct SosPanel: View {
+    let status: SosStatus
+    let wasCancelled: Bool
+    let text: MenuText
+    let act: (SosModel.Question) -> Void
+
+    private static let background = Color(red: 0x13 / 255, green: 0x13 / 255, blue: 0x18 / 255)
+    private static let muted = Color(red: 0xAE / 255, green: 0xB0 / 255, blue: 0xB8 / 255)
+    private static let failed = Color(red: 0xEF / 255, green: 0x9A / 255, blue: 0x9A / 255)
+    private static let sent = Color(red: 0xA5 / 255, green: 0xD6 / 255, blue: 0xA7 / 255)
+    private static let red = Color(red: 0xD3 / 255, green: 0x2F / 255, blue: 0x2F / 255)
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 28))
+                    .foregroundStyle(titleColor)
+                    .accessibilityHidden(true) // the title says it
+            }
+            Text(text.title(status))
+                .font(.title2.bold())
+                .foregroundStyle(titleColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let detail {
+                Text(detail)
+                    .font(.body)
+                    .foregroundStyle(Self.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            buttons
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+        .frame(width: 320)
+        .background(Self.background)
+        .environment(\.layoutDirection, text.isRightToLeft ? .rightToLeft : .leftToRight)
+        .onChange(of: status) { _, new in announce(new) }
+    }
+
+    private var detail: String? {
+        status.phase == .idle && wasCancelled ? text.line("sos_cancelled") : text.detail(status)
+    }
+
+    /// A sent alert and one that failed differ by more than their colour (UI/UX Bureau, 23 Dec).
+    private var icon: String? {
+        switch status.phase {
+        case .idle, .counting: return nil
+        case .sending: return "paperplane"
+        case .waiting: return "clock"
+        case .sent: return "checkmark.circle.fill"
+        case .refused, .expired: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var titleColor: Color {
+        switch status.phase {
+        case .refused, .expired: return Self.failed
+        case .sent: return Self.sent
+        case .idle, .counting, .sending, .waiting: return .white
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        switch status.phase {
+        case .idle:
+            sosButton
+        case .counting:
+            Button {
+                if CancelKeys.allow(NSApp?.currentEvent) { act(.cancel) }
+            } label: { plainLabel("sos_cancel") }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .focusable(false) // never preselected; VoiceOver still reaches it
+        case .sending:
+            EmptyView()
+        case .waiting:
+            // After a minute a new press is a second alert; before that it changes nothing (#2032).
+            sosButton
+        case .sent:
+            plain("sos_close", .close)
+        case .refused, .expired:
+            sosButton
+            plain("sos_close", .close)
+        }
+    }
+
+    private var sosButton: some View {
+        Button { act(.press) } label: {
+            Text(text.line("sos_button") ?? "")
+                .font(.title.bold())
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Self.red, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func plain(_ key: String, _ question: SosModel.Question) -> some View {
+        Button { act(question) } label: { plainLabel(key) }
+            .buttonStyle(.plain)
+    }
+
+    private func plainLabel(_ key: String) -> some View {
+        Text(text.line(key) ?? "")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            // An outline and no fill: clearly a button, and SOS stays the strongest (UI/UX Bureau, 25 Dec).
+            .overlay(Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 1))
+            .contentShape(Capsule())
+    }
+
+    /// VoiceOver hears each new state, but not every second of the countdown.
+    private func announce(_ status: SosStatus) {
+        if status.phase == .counting, status.secondsLeft != 5 { return }
+        AccessibilityNotification.Announcement(text.title(status)).post()
+    }
+}
+
+/// A frightened child hits keys. Escape cancels an SOS; Return and Space, the keys that press a selected button, never
+/// do, whatever macOS has selected (lead, UI/UX Bureau, 24 Dec).
+enum CancelKeys {
+    private static let `return`: UInt16 = 36
+    private static let space: UInt16 = 49
+    private static let enter: UInt16 = 76
+
+    static func allow(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown || event.type == .keyUp else { return true }
+        return ![`return`, space, enter].contains(event.keyCode)
+    }
+}

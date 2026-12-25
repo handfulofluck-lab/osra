@@ -295,7 +295,18 @@ jobs:
 
       - name: Test the Mac agent
         working-directory: apps/child-ios/MacAgent
+        env:
+          # #2032: the menu tests draw every SOS state in seven languages; the Bureaus review those pictures.
+          OSRA_MENU_PICTURES: ${{ runner.temp }}/mac-menu-pictures
         run: swift test
+
+      - name: Keep the pictures of the OSRA menu
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-menu-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-menu-pictures
+          if-no-files-found: error
+          retention-days: 7
 
       # Mac step (iii), #988: the signed route is a system extension inside a host app, which SwiftPM cannot
       # produce. This compiles that layout — the host's activation delegate, the extension's entry point, the
