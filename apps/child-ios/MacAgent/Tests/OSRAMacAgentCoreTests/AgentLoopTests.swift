@@ -12,6 +12,7 @@ final class AgentLoopTests: XCTestCase {
         var drain = AgentLoop.Drain()
         var sync: AgentLoop.Sync = .synced(version: 3)
         var heartbeatStatus = 202
+        var removalConfirmed = false
         var childAccount: ChildAccount.Kind?
         var calls: [String] = []
         var lines: [String] = []
@@ -28,6 +29,10 @@ final class AgentLoopTests: XCTestCase {
                 },
                 syncRules: { self.calls.append("sync"); return self.sync },
                 heartbeat: { _ in self.calls.append("heartbeat"); return self.heartbeatStatus },
+                confirmRemoval: {
+                    if self.removalConfirmed { self.identity = nil }
+                    return self.removalConfirmed
+                },
                 childAccount: { self.childAccount },
                 log: { self.lines.append($0) }
             )
@@ -82,6 +87,36 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(wait, AgentLoop.Cadence.refused)
         XCTAssertEqual(world.lines, ["state=secret_refused reason=invalid_signature"])
         XCTAssertFalse(world.lines.contains { $0.contains("state=paired") })
+    }
+
+    // A restart between the two "removed" answers: the server refuses the secret of a removed Mac, so the poll is
+    // never reached. Mutant: not asking for the second answer there, which keeps the pairing for ever.
+    func testARefusedSecretOfARemovedMacEndsThePairing() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .refused("unauthorized")
+        world.removalConfirmed = true
+        let loop = AgentLoop(world.dependencies)
+        let wait = await loop.tick(now: start)
+        XCTAssertEqual(world.calls, ["prove"])
+        XCTAssertEqual(loop.state, .notPaired)
+        XCTAssertEqual(wait, AgentLoop.Cadence.unpaired)
+        XCTAssertEqual(world.lines, ["event=removed_by_parent", "state=not_paired"])
+    }
+
+    // Mutant: asking after a wrong key or a repeated or incomplete request too. The server counts the question as a
+    // sign of life, so the parent would see the Mac online while nothing on it works. The other mutant: not asking
+    // after the word that the server has for a removed Mac.
+    func testOnlyARefusalThatARemovalCausesIsAskedAsOne() async {
+        for reason in SecretProof.knownReasons {
+            let world = World()
+            world.identity = identity()
+            world.proof = .refused(reason)
+            world.removalConfirmed = true
+            let loop = AgentLoop(world.dependencies)
+            await loop.tick(now: start)
+            XCTAssertEqual(loop.state, reason == "device_has_no_secret" ? .notPaired : .secretRefused, reason)
+        }
     }
 
     // Mutant: counting "no verdict" (offline, a server fault, a clock five minutes off) as accepted.
@@ -196,5 +231,47 @@ final class AgentLoopTests: XCTestCase {
         for line in world.lines {
             for marker in Self.markers { XCTAssertFalse(line.contains(marker), "\(marker) reached the log: \(line)") }
         }
+    }
+
+    // #990. Mutant: ending a pause only after the server answered, so a Mac that cannot reach it stays paused.
+    func testThePauseIsReconciledBeforeAnythingNeedsTheNetwork() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .inconclusive(0)
+        var dependencies = world.dependencies
+        dependencies.reconcilePause = { world.calls.append("reconcile") }
+        _ = await AgentLoop(dependencies).tick(now: start)
+        XCTAssertEqual(world.calls, ["reconcile", "prove"])
+    }
+
+    // Mutant: forgetting the pairing but not the policy: a Mac removed from the family stays blocked or paused
+    // with no parent who could end it.
+    func testAMacThatLeavesTheFamilyIsReleased() async {
+        let world = World()
+        var released = 0
+        var dependencies = world.dependencies
+        dependencies.release = { released += 1 }
+        let loop = AgentLoop(dependencies)
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 1, "not paired")
+
+        world.identity = identity()
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 1, "paired: the policy stays")
+        world.drain.revoked = true
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 2, "removed by the parent")
+    }
+
+    // Mutant: a removal that is confirmed at the proof, after a restart, leaves the Mac blocked or paused.
+    func testARemovalConfirmedAtTheProofReleasesTheMac() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .refused("device_has_no_secret")
+        world.removalConfirmed = true
+        var dependencies = world.dependencies
+        dependencies.release = { world.calls.append("release") }
+        _ = await AgentLoop(dependencies).tick(now: start)
+        XCTAssertEqual(world.calls, ["prove", "release"])
     }
 }
