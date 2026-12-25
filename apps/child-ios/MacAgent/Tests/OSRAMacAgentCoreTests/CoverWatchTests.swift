@@ -8,6 +8,7 @@ final class CoverWatchTests: XCTestCase {
     private var cover: ScreenDesk.Cover? = ScreenDesk.Cover(episode: "lock:1", isShown: false)
     private var isChildOnScreen = true
     private var deviceId = "mac-1"
+    private var moment: SosMoment? = SosMoment(ticks: 1000, boot: "a")
     private var outcome = SosRules.Outcome.delivered
     private var sent: [String] = []
     private var saved: CoverWatch.Count?
@@ -26,7 +27,8 @@ final class CoverWatchTests: XCTestCase {
             },
             load: { [unowned self] in self.saved }, save: { [unowned self] in self.saved = $0 },
             loadAlerts: { [unowned self] in self.savedAlerts }, saveAlerts: { [unowned self] in self.savedAlerts = $0 },
-            now: { [unowned self] in self.clock }, log: { _ in }))
+            now: { [unowned self] in self.clock },
+            moment: { [unowned self] in self.moment }, log: { _ in }))
     }
 
     private func pass(_ seconds: Int, _ watch: CoverWatch, isShown: Bool = false) async {
@@ -172,9 +174,35 @@ final class CoverWatchTests: XCTestCase {
 
     // Mutant: a type the server doesn't know, or a key that changes from try to try.
     func testTheAlertIsTheOneTheServerKnows() {
-        let payload = CoverWatch.Alert(childId: "child-1", deviceId: "mac-1", episode: "lock:1").payload
+        let payload = CoverWatch.Alert(childId: "child-1", deviceId: "mac-1", episode: "lock:1").payload(moment: moment)
         XCTAssertEqual(payload["category"] as? String, "tamper")
         XCTAssertEqual((payload["metadata"] as? [String: String]), ["type": "lock_screen_missing"])
         XCTAssertEqual(payload["dedupeKey"] as? String, "lock_screen_missing:mac-1:lock:1")
+    }
+
+    // Mutant: no time at all, one from the last try, a guess after a restart of the Mac, or a second alert.
+    func testAWaitingAlertSaysHowLongItWaited() async {
+        func waited(_ ticks: TimeInterval, _ boot: String) -> String? {
+            let payload = savedAlerts.first?.payload(moment: SosMoment(ticks: ticks, boot: boot))
+            return (payload?["metadata"] as? [String: String])?["waitedMs"]
+        }
+        outcome = .retry
+        let first = makeWatch()
+        await first.look()
+        await pass(120, first)
+        XCTAssertEqual(waited(1000, "a"), "0")
+        moment = SosMoment(ticks: 1500, boot: "a")
+        await pass(120, first)
+        await pass(10, makeWatch())
+        XCTAssertEqual(savedAlerts.count, 1)
+        XCTAssertEqual(waited(4600.5, "a"), "3600500")
+        XCTAssertNil(waited(4600, "b"))
+    }
+
+    // Mutant: an alert that an older version stored lost with the update.
+    func testAnAlertStoredWithoutATimeStillGoes() throws {
+        let stored = Data(#"[{"childId":"child-1","deviceId":"mac-1","episode":"lock:1"}]"#.utf8)
+        let alerts = try JSONDecoder().decode([CoverWatch.Alert].self, from: stored)
+        XCTAssertEqual(alerts.first?.payload(moment: moment)["metadata"] as? [String: String], ["type": "lock_screen_missing"])
     }
 }

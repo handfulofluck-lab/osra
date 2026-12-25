@@ -16,7 +16,7 @@ import {
   shouldHoldTamperDuringSetup,
   type SetupDevice,
 } from "../lib/deviceSetup.js";
-import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
+import { AWAIT_REPORT, raisePhoneSetupNotice, SETUP_WINDOW_OPEN } from "../lib/deviceSetupTransitions.js";
 import { updateBlockedDedupeKey, updateDeclinedDedupeKey } from "../jobs/outdatedFullUpdate.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -38,7 +38,10 @@ import {
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
+import { computerNameInSentence } from "../lib/deviceDisplayName.js";
+import { lockScreenAlertText } from "../lib/lockScreenAlert.js";
 import { resolveHelplineAlert } from "../lib/helplines.js";
+import { alertsFetchedByParent } from "../lib/push/unread-critical.js";
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
@@ -175,6 +178,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // #2031: a phone that was woken reads this list. The word spares it a second request on every wake when there
     // is no "Ask for help" message for this parent, and is absent while the feature is off.
     const helpRequests = query.ack === "false" && query.page === 1 && (await hasReadableHelpRequests(user.sub, user.familyId));
+    alertsFetchedByParent(user.sub, alerts);
     return { items, meta: { total, page: query.page, limit: query.limit, ...(helpRequests ? { helpRequests: true } : {}) } };
   });
 
@@ -667,6 +671,21 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // #628: a computer could not put up the lock screen. The server names it, so nothing the computer says
+    // about itself reaches the parent.
+    const lockScreenMissingOn =
+      category === "tamper" && acceptedMetadata.type === "lock_screen_missing" && auth.device
+        ? computerNameInSentence(auth.device as unknown as { displayName?: string | null; model?: string | null })
+        : null;
+    const lockScreenText =
+      lockScreenMissingOn === null ? null : lockScreenAlertText(lockScreenMissingOn, acceptedMetadata.waitedMs);
+    if (lockScreenText) {
+      acceptedMetadata = { type: "lock_screen_missing" };
+      effectiveTitle = "The lock screen isn't showing";
+      effectiveBody = lockScreenText.body;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -753,7 +772,9 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : lockScreenText
+                ? { bodyKey: lockScreenText.bodyKey, params: lockScreenText.params }
+                : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
@@ -771,7 +792,7 @@ export async function alertsRoutes(app: FastifyInstance) {
 
     if (setupNoticeDevice) {
       // Decided under the Device row lock with the server-validated grants (Codex, #1230 finding 2 and
-      // osra-security#82/#87): open setup dedupes onto the pairing's one notice; a completed pairing that the
+      // osra-security#82/#87): open setup waits for the 30-minute check (#2167) or dedupes onto the pairing's one notice; a completed pairing that the
       // server sees missing a newly required grant gets one new notice with the latch kept; a completed pairing
       // with every required grant is a stale retry and writes nothing. Publish and push run after commit.
       const pairedAt = (setupNoticeDevice as unknown as SetupDevice).pairedAt;
@@ -779,6 +800,8 @@ export async function alertsRoutes(app: FastifyInstance) {
       // Codex (osra-security#82 7204850059 point 1): the report explaining this notice may not be stored yet. A non-2xx
       // answer keeps the phone's notice queued (its worker retries), where a 200 drop would mark it posted.
       if (outcome === AWAIT_REPORT) return reply.code(409).header("Retry-After", "30").send({ retry: "awaiting_report" });
+      // #2167: a 2xx, so the phone doesn't send it again. The server's own check has the notice from here.
+      if (outcome === SETUP_WINDOW_OPEN) return reply.code(200).send({ dropped: SETUP_WINDOW_OPEN });
       if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
       return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
     }
