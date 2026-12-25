@@ -147,3 +147,22 @@ A new start stores `Child.protectionRestartedAt`: consent given again, the time 
 entered. A device that was paired before it and has not read anything since is answered with `awaitingRestart: true`, and the
 parent app then says that OSRA doesn't protect it yet. An iPhone keeps the mark until it reports the Screen Time permission.
 The silence watch counts from the same time.
+
+## Amendment 2026-12-24 (#1372): a US child under 13 does not stay without consent
+
+Off by default (`US_CONSENT_DELETION_ENABLED`). When a child who counts as US under 13 is added, `Child.consentDueAt` is
+set 30 days ahead. `jobs/unconfirmedChildDeletion.ts` deletes the child when that date passes. The rules are in
+`services/api/src/lib/unconfirmedChild.ts`:
+
+- **The date is the only state.** The consent step (#1477) empties it in the transaction that stores the verified consent,
+  after locking the child's row. The `ConsentRecord` written with every new child does not count, because the tick box
+  alone is not enough for these children.
+- **The whole child goes, not two emptied fields.** The date of birth is also in the change record and the name can be in
+  alerts. The tables come from the same list as the parent's own deletion (ADR-0013).
+- **Everything is checked again under a lock on the family and the child.** A child who turned 13, left the US rule, had a
+  phone or had a pairing decision is kept, and the date is emptied for good.
+- **No date while the switch is off.** Alternative rejected: always store the date and only hold the deletion back. Then
+  switching it on would at once delete children whose parents were never told. The cost: children added before the
+  switch have no date, and what happens to them is decided when it is switched on.
+- **A child who becomes US under 13 later gets no date.** The child may have used OSRA before, and that information is kept
+  for the normal periods.

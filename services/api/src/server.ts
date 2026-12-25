@@ -29,6 +29,7 @@ import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime, WEBSOCKET_OPTIONS } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
+import { startUnconfirmedChildDeletionScheduler } from "./jobs/unconfirmedChildDeletion.js";
 import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
@@ -221,6 +222,8 @@ startDigestScheduler();
 startUsageRollupScheduler();
 // #2031: "Ask for help" messages never outlive their 30 days.
 startHelpRequestPurgeScheduler();
+// #1372: a US child under 13 is deleted when the parent's consent does not come (off unless US_CONSENT_DELETION_ENABLED=1).
+startUnconfirmedChildDeletionScheduler();
 // ADR-0068 §9 (#1912): receipts of the v2 activity route go after 8 days.
 startActivityReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.

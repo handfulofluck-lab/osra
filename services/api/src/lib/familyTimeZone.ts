@@ -6,7 +6,7 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
 import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
-import { childGate, closedByTimeZone, lastNewStart, type MarketSignals } from "./marketGate.js";
+import { childGate, closedByTimeZone, isUsUnder13, lastNewStart, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -48,7 +48,7 @@ export async function chooseFamilyTimeZone(input: {
     await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id" = ${familyId} FOR UPDATE`;
     const before = await tx.family.findUnique({
       where: { id: familyId },
-      select: { region: true, timezone: true, timezoneSource: true, children: { select: CHILD_SELECT } },
+      select: { region: true, timezone: true, timezoneSource: true, children: { select: { ...CHILD_SELECT, consentDueAt: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "family_not_found" as const };
     const after = { region: before.region, timezone, timezoneSource: "parent" };
@@ -84,6 +84,9 @@ export async function chooseFamilyTimeZone(input: {
         data: { protectionEndConfirmedAt: null, protectionEndConfirmedBy: null, protectionRestartedAt: new Date() },
       });
     }
+    // A child the US rule no longer covers is not waiting for consent any more, also if the family moves back.
+    const released = before.children.filter((c) => c.consentDueAt && !isUsUnder13(c.birthDate, after)).map((c) => c.id);
+    if (released.length > 0) await tx.child.updateMany({ where: { id: { in: released } }, data: { consentDueAt: null } });
     const changed = [...closing, ...opening].map((c) => c.id);
     if (changed.length > 0) {
       await tx.ruleSet.updateMany({ where: { childId: { in: changed } }, data: { rulesVersion: { increment: 1 } } });

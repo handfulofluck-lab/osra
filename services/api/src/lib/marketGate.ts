@@ -39,7 +39,7 @@ export const US_UNDER_13_PAIRING_RELEASED: boolean = false;
 /** Protection ends on this birthday (Terms section 3). */
 export const ADULT_AGE = 18;
 /** The US under-13 block ends on this birthday. */
-const US_CONSENT_AGE = 13;
+export const US_CONSENT_AGE = 13;
 
 /**
  * Whether the gates apply. They do in every `NODE_ENV=production` stack except staging and load test, which
@@ -138,6 +138,13 @@ export function familyZone(signals: Pick<MarketSignals, "timezone" | "timezoneSo
   return set ? signals.timezone ?? null : null;
 }
 
+/** Whether this may be a US child under 13: any signal that says US counts, and the later birthday when the day is unsure. */
+export function isUsUnder13(birthDate: Date | null | undefined, signals: MarketSignals, now: Date = new Date()): boolean {
+  const mayBeUs = signals.region?.trim().toUpperCase() === "US" || zoneMarket(signals) === "US";
+  const age = ageBounds(birthDate, familyZone(signals), now);
+  return mayBeUs && age !== null && age.youngest < US_CONSENT_AGE;
+}
+
 /**
  * Whether OSRA may process this child's data at all.
  * - A child without a date of birth is closed: the date is never guessed.
@@ -156,10 +163,7 @@ export function childGate(
   const age = ageBounds(birthDate, familyZone(signals), now);
   if (age === null) return "not_yet_available";
   if (age.oldest >= ADULT_AGE) return "monitoring_ended";
-  const mayBeUs = signals.region?.trim().toUpperCase() === "US" || zoneMarket(signals) === "US";
-  if (mayBeUs && !US_UNDER_13_PAIRING_RELEASED && age.youngest < US_CONSENT_AGE) {
-    return "not_yet_available";
-  }
+  if (!US_UNDER_13_PAIRING_RELEASED && isUsUnder13(birthDate, signals, now)) return "not_yet_available";
   return null;
 }
 

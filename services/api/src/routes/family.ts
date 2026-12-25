@@ -10,6 +10,7 @@ import { familyZone } from "../lib/marketGate.js";
 import { checkActiveConsent, checkConsentRecord, protectionRunningSince } from "../lib/consent.js";
 import { awaitingRestart } from "../lib/deviceRestart.js";
 import { enqueueDeviceCommand, expireCommandsBeforeNewStart, expireEndedCommands } from "../lib/deviceCommands.js";
+import { consentDueAt } from "../lib/unconfirmedChild.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import {
   FAMILY_PREVIEW_SELECT,
@@ -334,7 +335,14 @@ export async function familyRoutes(app: FastifyInstance) {
         return reply.code(428).send({ error: "consent_jurisdiction_mismatch", jurisdiction: family.region });
       }
       const created = await prisma.$transaction(async (tx) => {
-        const child = await tx.child.create({ data: { familyId: family.id, ...childData, birthYear: childData.birthDate.getUTCFullYear() } });
+        const child = await tx.child.create({
+          data: {
+            familyId: family.id,
+            ...childData,
+            birthYear: childData.birthDate.getUTCFullYear(),
+            consentDueAt: consentDueAt(childData.birthDate, family),
+          },
+        });
         const consent = await tx.consentRecord.create({
           data: {
             childId: child.id,

@@ -347,6 +347,9 @@ model Child {
   /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
   /// it never stopped. A device that has not reported since then is shown as not protected yet.
   protectionRestartedAt    DateTime? @db.Timestamptz(3)
+  /// #1372: when a US child under 13 who was just added is deleted, unless the parent consents first
+  /// (`lib/unconfirmedChild.ts`). Null while no consent is awaited.
+  consentDueAt DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -373,6 +376,7 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+  @@index([consentDueAt])
 }
 
 /// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may

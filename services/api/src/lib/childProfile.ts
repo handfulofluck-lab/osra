@@ -4,17 +4,18 @@ import { prisma } from "../db.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { getEmailSender } from "./email/index.js";
 import { protectionEndedEmail } from "./email/templates.js";
-import { childGate, lastNewStart } from "./marketGate.js";
+import { childGate, isUsUnder13, lastNewStart } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
- * The child as a parent's app gets it. Three stored fields are the server's own: who confirmed an end and when, and
- * the last new start, which travels only as `awaitingRestart` per device.
+ * The child as a parent's app gets it. Four stored fields are the server's own: who confirmed an end and when, the
+ * last new start, which travels only as `awaitingRestart` per device, and when a child without consent is deleted.
  */
 export function childForParent<T extends object>(child: T) {
   const {
-    protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, protectionRestartedAt: _restartedAt, ...rest
-  } = child as T & Partial<Pick<Child, "protectionEndConfirmedAt" | "protectionEndConfirmedBy" | "protectionRestartedAt">>;
+    protectionEndConfirmedAt: _endConfirmedAt, protectionEndConfirmedBy: _endConfirmedBy, protectionRestartedAt: _restartedAt,
+    consentDueAt: _consentDueAt, ...rest
+  } = child as T & Partial<Pick<Child, "protectionEndConfirmedAt" | "protectionEndConfirmedBy" | "protectionRestartedAt" | "consentDueAt">>;
   return rest;
 }
 
@@ -46,15 +47,15 @@ export async function updateChildProfile(input: {
     await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
     const before = await tx.child.findUnique({
       where: { id: childId },
-      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+      select: { familyId: true, displayName: true, birthYear: true, birthDate: true, consentDueAt: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
     });
     if (!before) return { ok: false as const, status: 404 as const, error: "child_not_found" };
     const newDate = data.birthDate;
     let ended: ProtectionEnded | null = null;
     let opened = false;
     const dateChanged = newDate !== undefined && newDate.getTime() !== before.birthDate?.getTime();
+    const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
     if (dateChanged) {
-      const signals = before.family ?? { region: null, timezone: null, timezoneSource: null };
       const completesYear = before.birthDate === null && newDate.getUTCFullYear() === before.birthYear;
       if (!completesYear && childGate(before.birthDate, signals) !== null && childGate(newDate, signals) === null) {
         return { ok: false as const, status: 403 as const, error: "birth_date_locked" };
@@ -91,6 +92,8 @@ export async function updateChildProfile(input: {
         ...(dateChanged
           ? { protectionEndConfirmedAt: ended ? new Date() : null, protectionEndConfirmedBy: ended ? parentId : null }
           : {}),
+        // Not a US child under 13 with this date: no consent is awaited, so the child is not deleted for it.
+        ...(before.consentDueAt && !isUsUnder13(newDate, signals) ? { consentDueAt: null } : {}),
         // The new date can hide that a birthday opened the child: that start is written down here.
         ...(dateChanged ? { protectionRestartedAt: opened ? new Date() : lastNewStart(before) } : {}),
       },
