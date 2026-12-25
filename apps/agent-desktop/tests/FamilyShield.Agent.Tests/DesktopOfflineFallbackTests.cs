@@ -56,6 +56,40 @@ public sealed class DesktopOfflineFallbackTests
         }
     }
 
+    // Mutant: await the alert. The service then stood still until the network gave up, and a stop took 30 seconds.
+    [Fact]
+    public async Task TheAlertAboutALockDoesNotHoldUpTheService()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "osra-offline-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
+        var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            var fallback = new RecordingSessionFallback();
+            var network = new SilentNetwork();
+            var config = new AgentConfig { DeviceId = "device-test", ChildId = "child-test", HmacSecret = "unit-test-secret" };
+            using var worker = new TrayServerWorker(
+                new FakeSessions([new InteractiveSession(7, "user", true)]), new FakeServerFactory(),
+                NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+                new ApiClient(new HttpClient(network) { BaseAddress = new Uri("https://unit.test") }, config), config,
+                new TrayServerEvents(), new FakeProcessRegistry(42), new DesktopRestrictionState(), fallback, () => now);
+            await worker.SendAsync(new TrayMessage(TrayMessageKind.@lock));
+            now = now.AddSeconds(20);
+
+            await worker.EnforceFallback().WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal([7], fallback.Sessions);
+            await network.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (Exception) { }
+        }
+    }
+
     [Fact]
     public async Task FailedPipeCreateReportsTamperOnce()
     {
@@ -244,6 +278,16 @@ public sealed class DesktopOfflineFallbackTests
             {
                 Content = new StringContent("{}", Encoding.UTF8, "application/json"),
             });
+        }
+    }
+
+    private sealed class SilentNetwork : HttpMessageHandler
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            return new TaskCompletionSource<HttpResponseMessage>().Task;
         }
     }
 
