@@ -18,6 +18,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
@@ -261,6 +262,9 @@ void main() {
       expect(find.text('Child details'), findsOneWidget);
 
       await tester.enterText(fieldByLabel('Child name'), 'New Kid');
+      // #1372: the birth year has no default, so the parent has to type one.
+      final birthDate = DateTime(DateTime.now().year - 10, 1, 9);
+      await pickBirthDate(tester, const ValueKey('addChildBirthDate'), birthDate);
       final dialog = find.byType(AlertDialog);
       await tester.tap(find.descendant(of: dialog, matching: find.text('Add child')));
       await tester.pumpAndSettle();
@@ -268,6 +272,7 @@ void main() {
       final posts = api.calls('POST', '/v1/family/children');
       expect(posts, hasLength(1));
       expect(posts.single.body['displayName'], 'New Kid');
+      expect(posts.single.body['birthDate'], '${birthDate.year}-01-09');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
       expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
@@ -643,7 +648,7 @@ void main() {
       await pumpScreen(tester, const AlertsScreen(), api);
 
       expect(severityIconColor(tester, 'SOS pressed'), Colors.red);
-      expect(severityIconColor(tester, 'Blocked site attempted'), Colors.amber);
+      expect(severityIconColor(tester, 'Blocked site'), Colors.amber);
       expect(severityIconColor(tester, 'Daily limit reached'), Colors.blue);
 
       // Grouped under one header per distinct local day.
@@ -668,7 +673,7 @@ void main() {
 
       expect(api.calls('POST', '/v1/alerts/a3/ack'), hasLength(1));
       expect(find.text('SOS pressed'), findsNothing);
-      expect(find.text('Blocked site attempted'), findsOneWidget);
+      expect(find.text('Blocked site'), findsOneWidget);
     });
 
     testWidgets('shows an empty state when there are no alerts', (tester) async {
