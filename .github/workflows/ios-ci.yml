@@ -213,7 +213,7 @@ jobs:
               "FamilyShieldAgentTests.RuleSyncTests/testEmptyOrMissingListKeepsPreviousExclusions",
               "FamilyShieldAgentTests.RuleSyncTests/testOptingOutOfHelplineRefreshOnlyFetchesRules",
               "FamilyShieldAgentTests.RuleSyncTests/testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply",
-              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationUnpairsAndClearsHelplines",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationAloneKeepsPairingRulesAndHelplines",
               "FamilyShieldAgentTests.RuleSyncTests/testOldPairingCannotWriteHelplinesAfterRePair",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationStopsWithoutAlert",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationWaitsForDelayedStopWithoutAlert",
@@ -246,10 +246,11 @@ jobs:
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
+          # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 494:
-              print(f"macOS test count changed: expected 494, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 494:
+          if len(tests) != 502:
+              print(f"macOS test count changed: expected 502, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 502:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
