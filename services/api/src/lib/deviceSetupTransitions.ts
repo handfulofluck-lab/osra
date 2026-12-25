@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { getRedis } from "../redis.js";
+import { lockDeviceWithOwner, type DeviceOwner, type LockedDevice } from "./deviceOwnerLock.js";
 import { nextPushDelivery } from "./socialAlertWindow.js";
 import {
   isUniqueViolation,
@@ -79,13 +80,11 @@ export async function completeDeviceSetupIfReady(
 }
 
 /** What the locked Device row says right now: the completion latch and the server-validated grants. */
-export interface SetupLockState {
-  setupCompletedAt: Date | null;
-  capabilities: unknown;
-  capabilitiesReportedAt: Date | null;
-  /** #1419: a PIN-authorised removal excuses the missing Device Admin grant (and the setup notice). */
-  protectionRemovedAt: Date | null;
-  pairedAt: Date | null;
+export type SetupLockState = LockedDevice;
+
+/** The device a setup writer read before its transaction, and the pairing it read it in. */
+export interface SetupLockTarget extends DeviceOwner {
+  pairedAt: Date | null | undefined;
 }
 
 const SETUP_TX = { maxWait: 5_000, timeout: 20_000 } as const;
@@ -97,34 +96,38 @@ const NO_DISPATCH = async () => undefined;
  * the completion claim (an UPDATE of setupCompletedAt) waits for us, and if completion committed first we see
  * it. NO KEY UPDATE, not UPDATE, so the alert insert's foreign-key check (KEY SHARE) on the row is not blocked.
  * osra-security#87: every durable read and write in `fn` uses the `tx` it is given, and anything that
- * publishes or pushes is returned by `fn` and run by the caller after commit. Returns null when the device
- * is gone.
+ * publishes or pushes is returned by `fn` and run by the caller after commit.
+ *
+ * The family and the child are locked before the device (`lockDeviceWithOwner`), so a notice and the deletion of
+ * its child take turns. Returns null, with nothing written, when the device, its child or its family is gone or
+ * when the device is in another pairing than the caller read. A pairing the caller read as not yet proven
+ * (`pairedAt` null) may have been proven since: that is the same pairing, and `fn` gets the time now stored.
  */
 export async function withSetupLock<T>(
-  deviceId: string,
+  target: SetupLockTarget,
   fn: (tx: Prisma.TransactionClient, state: SetupLockState) => Promise<T>,
 ): Promise<T | null> {
   return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<SetupLockState[]>`
-      SELECT "setupCompletedAt", "capabilities", "capabilitiesReportedAt", "protectionRemovedAt", "pairedAt"
-      FROM "Device" WHERE "id" = ${deviceId} FOR NO KEY UPDATE`;
-    if (!rows?.[0]) return null;
+    const row = await lockDeviceWithOwner(tx, target);
+    if (!row) return null;
+    const pairedAt = row.pairedAt ?? null;
+    if (target.pairedAt && target.pairedAt.getTime() !== pairedAt?.getTime()) return null;
     return fn(tx, {
-      setupCompletedAt: rows[0].setupCompletedAt ?? null,
-      capabilities: rows[0].capabilities ?? null,
-      capabilitiesReportedAt: rows[0].capabilitiesReportedAt ?? null,
-      protectionRemovedAt: rows[0].protectionRemovedAt ?? null,
-      pairedAt: rows[0].pairedAt ?? null,
+      setupCompletedAt: row.setupCompletedAt ?? null,
+      capabilities: row.capabilities ?? null,
+      capabilitiesReportedAt: row.capabilitiesReportedAt ?? null,
+      protectionRemovedAt: row.protectionRemovedAt ?? null,
+      pairedAt,
     });
   }, SETUP_TX);
 }
 
 /** withSetupLock for writers that only act while first setup is still open; null once it is complete. */
 export async function withSetupOpen<T>(
-  deviceId: string,
+  target: SetupLockTarget,
   fn: (tx: Prisma.TransactionClient, state: SetupLockState) => Promise<T>,
 ): Promise<T | null> {
-  return withSetupLock(deviceId, async (tx, state) => (state.setupCompletedAt ? null : fn(tx, state)));
+  return withSetupLock(target, async (tx, state) => (state.setupCompletedAt ? null : fn(tx, state)));
 }
 
 /** The pairing's one setup notice, under the shared key or the pre-#1208 server key. */
@@ -158,7 +161,8 @@ export async function evaluateDeviceSetupIncomplete(
   const legacyKey = legacyIncompleteDedupeKey(device.id, device.pairedAt);
   let outcome: StoredAlert | null;
   try {
-    outcome = await withSetupOpen(device.id, async (tx): Promise<StoredAlert> => {
+    const target = { deviceId: device.id, childId: device.childId, familyId: device.child.familyId, pairedAt: device.pairedAt };
+    outcome = await withSetupOpen(target, async (tx): Promise<StoredAlert> => {
       const existing = await findSetupNotice(tx, device.id, device.pairedAt);
       if (existing) {
         const prev = (existing.metadata && typeof existing.metadata === "object" && !Array.isArray(existing.metadata)
@@ -203,7 +207,7 @@ export async function evaluateDeviceSetupIncomplete(
     if (isUniqueViolation(err)) return { due: true, deduplicated: true };
     throw err;
   }
-  // Completion committed before we could write: no reminder at all.
+  // Completion, an unpair or a deletion committed before we could write: no reminder at all.
   if (!outcome) return { due: false, deduplicated: true };
   await outcome.dispatch();
   return { due: true, deduplicated: outcome.deduplicated };
@@ -216,6 +220,9 @@ export const AWAIT_REPORT = "await_report" as const;
 /** How long a completed pairing's notice waits for a capabilities report before it is treated as stale. */
 export const SETUP_NOTICE_REPORT_WAIT_MS = 10 * 60_000;
 export const setupNoticeWaitKey = (deviceId: string) => `setup_notice_wait:${deviceId}`;
+
+/** #2167: first setup is still inside its 30 minutes; the server's own check sends the one notice if it stays open. */
+export const SETUP_WINDOW_OPEN = "setup_window_open" as const;
 
 /** When this pairing's pending notice was first seen (kept for an hour), or null when Redis cannot say. */
 async function noticeFirstSeen(deviceId: string, now: Date): Promise<number | null> {
@@ -262,6 +269,12 @@ function localizedSetupNotice(input: RaiseAlertInput, metadata: Record<string, u
   };
 }
 
+export type PhoneSetupNoticeResult =
+  | PhoneSetupNoticeOutcome
+  | null
+  | typeof AWAIT_REPORT
+  | typeof SETUP_WINDOW_OPEN;
+
 /** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
 export async function alertMissingPermissionsFromReport(
   device: SetupTransitionDevice,
@@ -287,7 +300,10 @@ export async function alertMissingPermissionsFromReport(
 
 /**
  * #1208 + Codex (osra-security#82): the phone's own setup notice, decided under the Device row lock.
- * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it; otherwise it is stored.
+ * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it. Otherwise, inside the
+ *   30-minute window it is SETUP_WINDOW_OPEN and nothing is written (#2167): the parent is in the middle of the
+ *   setup, and `evaluateDeviceSetupIncomplete` sends the one notice when the window ends. That check needs no
+ *   further report from the phone. After the window, a notice that comes before the check is stored.
  * - Setup complete and the server-validated grants show a required grant missing (an app upgrade added one):
  *   a real notice. It is stored under the shared key, pushed once, and the completion latch is left set. A row
  *   from the first-setup episode (written before completion) is re-raised in place, because the unique key
@@ -307,20 +323,27 @@ export async function raisePhoneSetupNotice(
   input: RaiseAlertInput,
   now: Date = new Date(),
   source: "phone-notice" | "capability-report" = "phone-notice",
-): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> {
-  let outcome: PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT;
+): Promise<PhoneSetupNoticeResult> {
+  let outcome: PhoneSetupNoticeResult;
   let clearWait = false;
+  // The pairing the notice belongs to, as the locked row has it: `pairedAt` may have been read before it was set.
+  let noticePairedAt = pairedAt;
   const nowIso = now.toISOString();
   try {
-    outcome = await withSetupLock(deviceId, async (tx, state): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> => {
+    if (!input.childId) return null;
+    const target = { deviceId, childId: input.childId, familyId: input.familyId, pairedAt };
+    outcome = await withSetupLock(target, async (tx, state): Promise<PhoneSetupNoticeResult> => {
+      noticePairedAt = state.pairedAt;
       if (!state.setupCompletedAt) {
         if (source === "capability-report") return null;
         // #1419 (Ahmed finding 1): a parent who removed protection with the PIN asked for protection to be
         // off; the pairing's setup-incomplete notice would be the same false alarm one layer down. Suppress
         // it while the record stands. A re-pair is a new row, and Device Admin granted again clears it.
         if (state.protectionRemovedAt) return null;
-        const existing = await findSetupNotice(tx, deviceId, pairedAt);
+        const existing = await findSetupNotice(tx, deviceId, state.pairedAt);
         if (existing) return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
+        // The locked row's pairing time, never the phone's clock: the phone cannot make this wait longer.
+        if (state.pairedAt && now.getTime() - new Date(state.pairedAt).getTime() < SETUP_WINDOW_MS) return SETUP_WINDOW_OPEN;
         return { ...(await storeAlertOnce(localizedSetupNotice(input, input.metadata), tx)), upgrade: false };
       }
       // #1419 (Ahmed finding 1): an authorised PIN removal excuses the missing Device Admin grant, which is
@@ -352,7 +375,7 @@ export async function raisePhoneSetupNotice(
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
-      const existing = await findSetupNotice(tx, deviceId, pairedAt);
+      const existing = await findSetupNotice(tx, deviceId, state.pairedAt);
       if (existing && new Date(existing.createdAt).getTime() >= new Date(state.setupCompletedAt).getTime()) {
         return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: true };
       }
@@ -390,12 +413,12 @@ export async function raisePhoneSetupNotice(
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
     // Another request stored this pairing's notice between our read and write; it is the one notice.
-    const existing = await findSetupNotice(prisma, deviceId, pairedAt);
+    const existing = await findSetupNotice(prisma, deviceId, noticePairedAt);
     if (!existing) throw err;
     return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
   }
   if (clearWait) await clearNoticeWait(deviceId);
-  if (outcome && outcome !== AWAIT_REPORT) await outcome.dispatch();
+  if (outcome && typeof outcome !== "string") await outcome.dispatch();
   return outcome;
 }
 

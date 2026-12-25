@@ -1,0 +1,289 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { authHeader, buildApp, deviceHeader } from "./helpers.js";
+
+/**
+ * Uploads carry a reference to the family's settings period: the whole way on real PostgreSQL, from the parent's own
+ * buttons to the stored rows. All data is made up. Runs in its own schema of the loopback, trust-only `osra_test_*`
+ * database CI provides.
+ */
+const databaseUrl = process.env.OSRA_TEST_DATABASE_URL;
+const SCHEMA = "consent_period";
+if (process.env.OSRA_REQUIRE_DATABASE_TESTS === "1" && !databaseUrl) {
+  throw new Error("OSRA_TEST_DATABASE_URL is required when OSRA_REQUIRE_DATABASE_TESTS=1");
+}
+const target = databaseUrl ? new URL(databaseUrl) : undefined;
+if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
+    !/^\/osra_test_[a-z0-9_]+$/.test(target.pathname) || target.password)) {
+  throw new Error("The settings period tests require a dedicated, trust-only osra_test_* database on loopback");
+}
+if (target) target.searchParams.set("schema", SCHEMA);
+const schemaUrl = target?.toString() ?? "";
+
+vi.mock("../src/db.js", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  return { prisma: new PrismaClient({ datasources: { db: { url: schemaUrl || "postgresql://postgres@127.0.0.1:5432/osra_test_unused" } } }) };
+});
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
+
+const { signV2 } = await import("../src/lib/internalAuth.js");
+const { prisma } = await import("../src/db.js");
+const { familyRoutes } = await import("../src/routes/family.js");
+const { rulesRoutes } = await import("../src/routes/rules.js");
+const { socialRoutes } = await import("../src/routes/social.js");
+const { locationRoutes } = await import("../src/routes/location.js");
+const { deviceRoutes } = await import("../src/routes/devices.js");
+const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
+const HOUR = 3_600_000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+const ENDED = "consent_period_ended";
+const KEY = "device-key-period";
+
+describeDatabase("uploads and the settings period on real PostgreSQL", () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let familyId: string;
+  let ownerId: string;
+  let childId: string;
+  let deviceId: string;
+
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    await promisify(execFile)(pnpm, ["exec", "prisma", "migrate", "deploy"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: { ...process.env, DATABASE_URL: schemaUrl },
+      shell: process.platform === "win32",
+      maxBuffer: 4 * 1024 * 1024,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  beforeAll(async () => {
+    vi.stubEnv("AI_ENGINE_URL", "");
+    app = await buildApp(async (instance) => {
+      await instance.register(familyRoutes, { prefix: "/v1/family" });
+      await instance.register(rulesRoutes, { prefix: "/v1/rules" });
+      await instance.register(socialRoutes, { prefix: "/v1/social" });
+      await instance.register(locationRoutes, { prefix: "/v1/location" });
+      await instance.register(deviceRoutes, { prefix: "/v1/devices" });
+    }, "");
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await app?.close();
+  });
+
+  beforeEach(async () => {
+    familyId = (await prisma.family.create({ data: { name: "Settings period test", region: "US", timezone: "UTC" } })).id;
+    ownerId = (await prisma.parent.create({
+      data: { familyId, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
+    })).id;
+    ({ childId, deviceId } = await addChild(ago(72)));
+  });
+
+  async function addChild(grantedAt: Date, expiresAt: Date | null = null) {
+    const child = await prisma.child.create({ data: { familyId, displayName: "Synthetic", birthYear: 2012 } });
+    await prisma.consentRecord.create({ data: { childId: child.id, parentId: ownerId, method: "sms_plus", jurisdiction: "US", grantedAt, expiresAt } });
+    const device = await prisma.device.create({
+      data: { childId: child.id, platform: "android", model: "Test phone", osVersion: "15", internalSecret: KEY, pairedAt: grantedAt },
+    });
+    return { childId: child.id, deviceId: device.id };
+  }
+
+  const parent = () => authHeader(app, familyId, ownerId);
+  const phone = () => deviceHeader(app, { deviceId, childId, familyId });
+  const withdraw = async () =>
+    expect((await app.inject({ method: "POST", url: `/v1/family/children/${childId}/consent/revoke`, headers: parent() })).statusCode).toBe(200);
+  const grant = async (jurisdiction = "US") =>
+    expect((await app.inject({
+      method: "POST", url: `/v1/family/children/${childId}/consent`, headers: parent(), payload: { method: "sms_plus", jurisdiction },
+    })).statusCode).toBe(201);
+  const reference = async () => {
+    const res = await app.inject({ method: "GET", url: `/v1/rules/${childId}`, headers: phone() });
+    expect(res.statusCode).toBe(200);
+    return res.json().consentPeriod as string;
+  };
+  const signedScan = (body: Record<string, unknown>) => {
+    const raw = JSON.stringify(body);
+    return app.inject({
+      method: "POST", url: "/v1/social/scan", payload: raw,
+      headers: { "content-type": "application/json", "x-device-id": deviceId, ...signV2(KEY, raw), "x-osra-client": "child-android/1.2.0+2132 (full)" },
+    });
+  };
+  const line = (consentPeriod?: string | null) => ({
+    childId, deviceId, app: "whatsapp", contact: "Test sender", text: "you should kill yourself", source: "screen",
+    ...(consentPeriod === undefined ? {} : { consentPeriod }),
+  });
+  const ping = (timestamp: Date | undefined, consentPeriod?: string, lat = 25) => ({ lat, lng: 55, timestamp: timestamp?.toISOString(), consentPeriod });
+  const sendPings = (...pings: object[]) =>
+    app.inject({ method: "POST", url: "/v1/location/ping", headers: phone(), payload: { childId, deviceId, pings } });
+  const call = (ts: Date | undefined, consentPeriod?: string, durationSec = 0) => ({ type: "call", ts: ts?.toISOString(), consentPeriod, payload: { direction: "in", durationSec } });
+  const sendEvents = (...events: object[]) =>
+    app.inject({ method: "POST", url: `/v1/devices/${deviceId}/activity`, headers: phone(), payload: { events } });
+  const usage = (windowId: string, start: Date, consentPeriod?: string) => ({
+    windowId, startedAt: start.toISOString(), endedAt: new Date(start.getTime() + 600_000).toISOString(),
+    childLocalDate: start.toISOString().slice(0, 10), totalMinutes: 10, consentPeriod,
+  });
+  const telemetry = (payload: object) =>
+    app.inject({ method: "POST", url: `/v1/devices/${deviceId}/telemetry`, headers: phone(), payload });
+
+  it("gives the phone a reference that a renewal keeps and a withdrawal with a new consent changes", async () => {
+    const first = await reference();
+    expect(first).toMatch(/^[\w-]{43}$/);
+    await grant();
+    expect(await reference()).toBe(first);
+    await withdraw();
+    await grant();
+    expect(await reference()).not.toBe(first);
+    // A parent's own read of the rules doesn't carry it.
+    expect((await app.inject({ method: "GET", url: `/v1/rules/${childId}`, headers: parent() })).body).not.toContain("consentPeriod");
+  });
+
+  it("refuses a line from before the withdrawal and stores the fresh one of the same upload", async () => {
+    const old = await reference();
+    await withdraw();
+    await grant();
+    // The phone has not read the new rules yet: the old reference is still what it sends.
+    const res = await signedScan({ items: [line(old), line(await reference()), line(old)] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().results).toEqual([{ ok: false, reason: ENDED }, expect.objectContaining({ ok: true, flagged: true }), { ok: false, reason: ENDED }]);
+    // Mutant: a check after the write still stores the old line.
+    expect(await prisma.socialEvent.count({ where: { childId } })).toBe(1);
+    const single = await signedScan(line(old));
+    expect(single.statusCode).toBe(403);
+    expect(single.json()).toEqual({ error: ENDED });
+  });
+
+  it("answers that consent is missing first, before it looks at the reference", async () => {
+    const old = await reference();
+    await withdraw();
+    const res = await signedScan({ items: [line(old)] });
+    expect(res.json().results).toEqual([{ ok: false, reason: "parental_consent_required" }]);
+    expect((await sendPings(ping(ago(1), old))).statusCode).toBe(428);
+    expect((await sendEvents(call(ago(1), old))).statusCode).toBe(428);
+  });
+
+  it("refuses another child's reference", async () => {
+    const mine = { childId, deviceId };
+    ({ childId, deviceId } = await addChild(ago(72)));
+    const other = await reference();
+    ({ childId, deviceId } = mine);
+    expect((await signedScan({ items: [line(other)] })).json().results).toEqual([{ ok: false, reason: ENDED }]);
+    expect(await prisma.socialEvent.count({ where: { childId } })).toBe(0);
+  });
+
+  it("starts again when consent ran out, and when the family's region changed", async () => {
+    ({ childId, deviceId } = await addChild(ago(72), new Date(Date.now() + HOUR)));
+    const first = await reference();
+    await prisma.consentRecord.updateMany({ where: { childId }, data: { expiresAt: ago(1) } });
+    await grant();
+    const second = await reference();
+    expect(second).not.toBe(first);
+    expect((await signedScan({ items: [line(first)] })).json().results).toEqual([{ ok: false, reason: ENDED }]);
+    await prisma.family.update({ where: { id: familyId }, data: { region: "EU" } });
+    await grant("EU");
+    expect(await reference()).not.toBe(second);
+    expect((await signedScan({ items: [line(second)] })).json().results).toEqual([{ ok: false, reason: ENDED }]);
+    expect(await prisma.socialEvent.count({ where: { childId } })).toBe(0);
+  });
+
+  it("gives three references to a family that moves away and back", async () => {
+    const move = async (region: string) => {
+      await prisma.family.update({ where: { id: familyId }, data: { region } });
+      await grant(region);
+      return reference();
+    };
+    const home = await reference();
+    const away = await move("EU");
+    const back = await move("US");
+    expect(new Set([home, away, back]).size).toBe(3);
+    const res = await signedScan({ items: [line(home), line(away), line(back)] });
+    expect(res.json().results).toEqual([{ ok: false, reason: ENDED }, { ok: false, reason: ENDED }, expect.objectContaining({ ok: true })]);
+    // Without a reference, the time decides: a position from home before the move is refused too.
+    expect((await sendPings(ping(ago(24)), ping(new Date()))).json()).toMatchObject({ count: 1, refused: 1 });
+  });
+
+  it("accepts a line without a reference, as before", async () => {
+    await withdraw();
+    await grant();
+    const res = await signedScan({ items: [line(), line(null)] });
+    expect(res.json().results).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+  });
+
+  it("leaves out positions from the earlier period and stores the others, with a final answer", async () => {
+    const old = await reference();
+    await withdraw();
+    await grant();
+    const now = await reference();
+    const fresh = new Date();
+    const res = await sendPings(ping(ago(2), undefined, 1), ping(fresh, undefined, 2), ping(fresh, old, 3), ping(ago(2), now, 4), ping(undefined, undefined, 5));
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ count: 3, refused: 2, refusedReasons: { [ENDED]: 2 } });
+    // Mutant: ignoring the reference stores 3 and drops 4, which the counts alone don't show.
+    const stored = await prisma.locationPing.findMany({ where: { childId }, orderBy: { lat: "asc" } });
+    expect(stored.map((p) => p.lat)).toEqual([2, 4, 5]);
+    // Mutant: a 4xx makes the phone send the same positions again.
+    const none = await sendPings(ping(ago(3)), ping(ago(2)));
+    expect(none.statusCode).toBe(200);
+    expect(none.json()).toEqual({ ping: null, pings: [], count: 0, refused: 2, refusedReasons: { [ENDED]: 2 } });
+    expect(await prisma.locationPing.count({ where: { childId } })).toBe(3);
+  });
+
+  it("sends no place alert for a position from the earlier period", async () => {
+    await prisma.geofence.create({ data: { childId, label: "Test place", lat: 25, lng: 55, radiusM: 200 } });
+    await prisma.locationPing.create({ data: { childId, deviceId, lat: 26, lng: 56, accuracyM: 5, timestamp: ago(4) } });
+    await withdraw();
+    await grant();
+    await sendPings(ping(ago(2)));
+    expect(await prisma.alert.count({ where: { childId } })).toBe(0);
+    // The same position from the current period does announce the arrival.
+    await sendPings(ping(new Date()));
+    expect(await prisma.alert.count({ where: { childId } })).toBe(1);
+  });
+
+  it("leaves out activity from the earlier period and stores the rest", async () => {
+    const old = await reference();
+    await withdraw();
+    await grant();
+    const fresh = new Date();
+    const res = await sendEvents(call(ago(2), undefined, 1), call(fresh, undefined, 2), call(fresh, old, 3), call(ago(2), await reference(), 4), call(undefined, undefined, 5));
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual({ accepted: 3, refused: 2, refusedReasons: { [ENDED]: 2 } });
+    const stored = await prisma.activityEvent.findMany({ where: { childId } });
+    expect(stored.map((e) => (e.payload as { durationSec: number }).durationSec).sort()).toEqual([2, 4, 5]);
+  });
+
+  it("leaves out usage from the earlier period, and never counts the top-level minutes in its place", async () => {
+    const old = await reference();
+    await prisma.consentRecord.updateMany({ where: { childId }, data: { revokedAt: ago(5) } });
+    await prisma.consentRecord.create({ data: { childId, parentId: ownerId, method: "sms_plus", jurisdiction: "US", grantedAt: ago(4) } });
+    const res = await telemetry({ totalMinutes: 30, usageWindows: [usage("a", ago(6)), usage("b", ago(2)), usage("c", ago(1), old)] });
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual({ accepted: true, refused: 2, refusedReasons: { [ENDED]: 2 } });
+    const stored = () => prisma.usageTelemetryWindow.findMany({ where: { deviceId }, select: { windowId: true } });
+    expect(await stored()).toEqual([{ windowId: "b" }]);
+    const minutes = async () => JSON.stringify(await prisma.appUsageDaily.findMany({ where: { childId } }));
+    const before = await minutes();
+    // Mutant: an emptied list falls back to `totalMinutes`, which holds the refused minutes.
+    expect((await telemetry({ totalMinutes: 30, usageWindows: [usage("d", ago(6))] })).json()).toMatchObject({ refused: 1 });
+    expect(await stored()).toEqual([{ windowId: "b" }]);
+    expect(await minutes()).toBe(before);
+  });
+
+  it("keeps everything after a renewal without a break, and in a first period with a slow clock", async () => {
+    const old = await reference();
+    await grant();
+    expect((await sendPings(ping(ago(48)), ping(ago(1000)), ping(ago(1), old))).json()).toMatchObject({ count: 3 });
+    expect((await sendEvents(call(ago(48)), call(ago(1000)), call(ago(1), old))).json()).toEqual({ accepted: 3 });
+    expect((await signedScan({ items: [line(old)] })).json().results).toEqual([expect.objectContaining({ ok: true })]);
+  });
+});
