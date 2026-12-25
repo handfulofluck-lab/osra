@@ -1059,7 +1059,7 @@
   "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
   "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
   "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
-  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit de l’appareil devant vous.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -2653,17 +2653,6 @@
     }
   },
   "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
-  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
-  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirmer et lier",
-  "pairP05Decline": "Refuser",
   "pairP05Connected": "Téléphone connecté.",
   "pairP05SendInstallLink": "Envoyer le lien d’installation",
   "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
