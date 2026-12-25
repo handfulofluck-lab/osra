@@ -101,6 +101,12 @@ any line is unknown or the group is mixed, including deferred observations.
 Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
+For the connection pool after a database failover (#1503), run `test/db-pool-failover-db.test.ts` with a loopback
+`OSRA_TEST_DATABASE_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`. It puts a small TCP relay between Prisma and Postgres and
+silences the open sockets, as a failover does. It only runs `SELECT`s. Its mutant (closing the client in use) is named in
+the file. It doesn't replace the drill on RDS in `docs/ops/runbook-rds-failover.md`. `test/db-pool-ceiling.test.ts` counts
+the clients a process holds when closes never finish, with a stand-in client and a fake clock. It needs no database.
+
 For the Prisma model drift reconciliation (osra-security#180), `test/prisma-drift-guard.test.ts` is an offline guard over the 19 corrected declarations in `prisma/schema.prisma` (nine `gen_random_uuid()` ID defaults, seven `onDelete: Cascade` and three `onDelete: NoAction` relations). With a dedicated, disposable loopback shadow database URL in `OSRA_SHADOW_DATABASE_URL` (database named `osra_shadow_*`, trust-only, never aliased to `OSRA_TEST_DATABASE_URL`), run `test/prisma-drift-guard-db.test.ts`: it requires `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --exit-code` to exit 0 with zero differences on all tables. With a dedicated loopback `OSRA_TEST_DATABASE_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`, run `test/prisma-erasure-and-id-defaults-db.test.ts`: synthetic `eraseChildData` leaves zero rows for the child and an unrelated family untouched, a family with a live child is refused under NO ACTION, the inline-consent transaction reuses the DB-generated child id, omitted-ID `createMany` writes get canonical UUIDv4 ids, and an explicit-ID control keeps its supplied id. The erasure suite drops its own schema afterward. Local prerequisites for both opt-in suites: pre-create the `osra_test_*` and `osra_shadow_*` databases with `createdb`, use an explicit role in the URL (for example `postgres://postgres@127.0.0.1:<port>/osra_test_180`) that holds `CREATE` on both databases, build the workspace packages and run `pnpm --filter @familyshield/api exec prisma generate` first. CI (`api.yml`) provisions `osra_shadow_ci` and sets `OSRA_SHADOW_DATABASE_URL`; under `OSRA_REQUIRE_DATABASE_TESTS=1` a missing shadow URL fails the drift guard instead of skipping it. Windows-only test-process note: under the pnpm layout, if the generated Prisma client cannot resolve `@prisma/client/runtime/library.js` when Vitest loads the erasure file, set `NODE_PATH=node_modules/.pnpm/node_modules` for that test process only — no repository file changes; CI on Linux does not need it.
 
 For server-owned social monitoring provenance (#1899, ADR-0066), run
@@ -172,6 +178,11 @@ forms for 0/1/2 minutes, zero-activity and busy children, and real English singu
 test proves missing rows never become "A parent" or "the your". Plant the raw role, the old family fallback,
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
+
+For alert titles (#2167), run `node scripts/check-alert-titles.mjs --selftest` and then without the flag; both run on
+every PR in workflow-lint. It reads each file that sends a tamper alert (server, Android, iPhone, Windows) and fails for a
+type that has no title of its own in the Parent app's `alertTitleFor` and is not on the script's short list of types
+that keep the generic title. Take `setup_incomplete_permissions` out of `alertTitleFor`: it must fail.
 
 For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
 test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
@@ -740,6 +751,10 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
 
+The API image check runs `node dist/scripts/run-training-batch.js --help` from
+`/app/services/api` with networking disabled. The command must print usage and
+exit successfully without creating a training batch.
+
 For #1418, `child-android-apks` contains only server-labelled debug APKs:
 `osra-child-<run>-play-debug-no-built-in-server.apk` and the corresponding Full filename. The parent debug
 artifact is `osra-parent-<run>-debug-no-built-in-server.apk`. Each job summary lists the artifact and its
@@ -1098,11 +1113,25 @@ on the packaged app and confirm it prints `false`.
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
+or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
+without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
+A store build stops with that switch on or without a Google key: on Android a build signed with the upload key
+(`android/app/build.gradle.kts`, proved in `parent-app.yml`), on iPhone an `ipa` (`ios/build-with-maps-test.sh`).
+Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which costs money per load. A test can't
+draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
+with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
+accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and

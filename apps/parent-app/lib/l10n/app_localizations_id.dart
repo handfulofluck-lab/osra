@@ -803,6 +803,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get mapPreview => 'Pratinjau peta';
 
   @override
+  String get mapLoadFailed => 'Tidak dapat memuat peta.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Tidak dapat memuat riwayat lokasi. Periksa koneksi Anda dan coba lagi.';
 
@@ -1536,6 +1539,17 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get installedAppsEmptyHint =>
       'Daftar akan muncul setelah perangkat anak melapor berikutnya (hingga 15 menit).';
+
+  @override
+  String get appInfoOffTitle => 'Tidak menerima aplikasi dan durasi layar';
+
+  @override
+  String get appInfoOffBody =>
+      'Ponsel anak Anda tidak mengirimkannya. Untuk mengaktifkannya, buka OSRA Kids di ponsel tersebut dan selesaikan penyiapan. Anda memerlukan PIN orang tua. Aturan yang Anda tetapkan tetap berfungsi.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Aplikasi yang ditampilkan di sini berasal dari saat daftar terakhir dikirim, jadi mungkin sudah tidak terbaru.';
 
   @override
   String get appPickerIosEmptyTitle => 'Belum ada aplikasi yang dipilih';
@@ -3700,6 +3714,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ponsel ini tidak dapat memeriksa pembaruan OSRA Kids terbaru.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Aturan terbaru Anda belum aktif di iPhone ini. Buka OSRA Kids di iPhone tersebut saat terhubung ke internet, lalu aplikasi akan mencoba lagi.';
 
   @override
   String get grantNotificationListener => 'Akses notifikasi';

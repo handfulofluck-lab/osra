@@ -810,6 +810,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mapPreview => 'Aperçu de la carte';
 
   @override
+  String get mapLoadFailed => 'Impossible de charger la carte.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.';
 
@@ -1551,6 +1554,17 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get installedAppsEmptyHint =>
       'La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).';
+
+  @override
+  String get appInfoOffTitle => 'Applications et temps d’écran non reçus';
+
+  @override
+  String get appInfoOffBody =>
+      'Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.';
 
   @override
   String get appPickerIosEmptyTitle => 'Aucune app choisie pour le moment';
@@ -3737,6 +3751,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
 
   @override
   String get grantNotificationListener => 'Accès aux notifications';

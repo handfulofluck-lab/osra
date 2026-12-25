@@ -260,4 +260,16 @@ final class AgentLoopTests: XCTestCase {
         _ = await loop.tick(now: start)
         XCTAssertEqual(released, 2, "removed by the parent")
     }
+
+    // Mutant: a removal that is confirmed at the proof, after a restart, leaves the Mac blocked or paused.
+    func testARemovalConfirmedAtTheProofReleasesTheMac() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .refused("device_revoked")
+        world.removalConfirmed = true
+        var dependencies = world.dependencies
+        dependencies.release = { world.calls.append("release") }
+        _ = await AgentLoop(dependencies).tick(now: start)
+        XCTAssertEqual(world.calls, ["prove", "release"])
+    }
 }
