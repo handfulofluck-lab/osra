@@ -172,26 +172,37 @@ class MiuiBatteryAndAccessibility1423_1359Test {
     // --- #1636: Android's battery list follows OSRA's web filter on Xiaomi, not the parent's choice ---
 
     @Test
-    fun `an exemption Android shows after the parent opened Xiaomi's page is kept as the confirmation (#1636)`() {
-        fun counts(maker: String = "Redmi", exempt: Boolean? = true, opened: Boolean = true, confirmed: Boolean = false) =
-            MiuiAutostartPolicy.observedGrantCountsAsConfirmation(maker, exempt, opened, confirmed)
-        assertTrue(counts())
-        assertFalse("the page was never opened, so nobody chose anything", counts(opened = false))
-        assertFalse(counts(exempt = false))
-        assertFalse("a missing or failing service showed nothing", counts(exempt = null))
-        assertFalse("the first confirmation keeps its time", counts(confirmed = true))
-        assertFalse("other makes keep Android's own answer", counts(maker = "samsung"))
+    fun `once Xiaomi's page was opened only the parent's own confirmation completes the step (#1636)`() {
+        fun step(exempt: Boolean, opened: Boolean, confirmed: Boolean, autostart: Int? = MiuiAutostartPolicy.MODE_ALLOWED) =
+            MiuiAutostartPolicy.evaluateBatteryStep("Redmi", exempt, autostart, batterySaverOpened = opened, batterySaverConfirmed = confirmed)
 
-        // Why it is kept: the filter connects, Android's list says no, and the finished step stays finished.
-        val afterFilterConnects = MiuiAutostartPolicy.evaluateBatteryStep(
-            manufacturer = "Redmi",
-            ignoringBatteryOptimizations = false,
-            op10008Mode = MiuiAutostartPolicy.MODE_ALLOWED,
-            batterySaverOpened = true,
-            batterySaverConfirmed = true,
-        )
-        assertTrue(afterFilterConnects.isGranted)
-        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_POWERKEEPER, afterFilterConnects.grantSource)
+        // The parent only looked at the page, and PowerKeeper put OSRA on Android's list by itself.
+        val onlyLooked = step(exempt = true, opened = true, confirmed = false)
+        assertFalse("Android's yes is no sign of the parent's choice", onlyLooked.isGranted)
+        assertTrue("the parent is asked", onlyLooked.shouldOfferConfirmation)
+        assertEquals(NextBatteryStep.OPEN_BATTERY_SAVER, onlyLooked.nextStep)
+        assertEquals(BatteryStepUiPhase.MIUI_CONFIRM_DONE, MiuiAutostartPolicy.uiPhase("Redmi", onlyLooked))
+        assertEquals(BatteryGrantSource.UNGRANTED, onlyLooked.grantSource)
+
+        // Confirmed: finished, whatever the list says when the filter comes and goes.
+        for (exempt in listOf(true, false)) {
+            val done = step(exempt, opened = true, confirmed = true)
+            assertTrue("list says $exempt", done.isGranted)
+            assertFalse(done.shouldOfferConfirmation)
+        }
+        assertFalse("a refused Autostart stays first", step(true, opened = true, confirmed = true, autostart = 1).isGranted)
+
+        // Never opened: as before.
+        assertTrue(step(exempt = true, opened = false, confirmed = false).isGranted)
+        assertFalse(step(exempt = false, opened = false, confirmed = false).isGranted)
+        // Other makes never ask.
+        val samsung = MiuiAutostartPolicy.evaluateBatteryStep("samsung", true, null, batterySaverOpened = true, batterySaverConfirmed = false)
+        assertTrue(samsung.isGranted)
+
+        val policy = sourceFile("app/src/main/java/com/familyshield/agent/setup/MiuiAutostartPolicy.kt")
+        assertEquals("only confirmByParent stores it", 1, policy.split("putBoolean(KEY_BATTERY_SAVER_CONFIRMED, true)").size - 1)
+        val log = MiuiAutostartPolicy.formatEvaluationLog("Redmi", true, MiuiAutostartPolicy.MODE_ALLOWED, false, true, false, onlyLooked)
+        assertTrue(log, log.endsWith("missing=miui_battery_saver_unconfirmed"))
     }
 
     @Test
@@ -200,15 +211,6 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         assertFalse(settings.contains("MiuiAutostartPolicy.clear"))
         val policy = sourceFile("app/src/main/java/com/familyshield/agent/setup/MiuiAutostartPolicy.kt")
         assertFalse("nothing removes the stored confirmation", policy.contains(".remove(KEY_"))
-        val kept = policy.substringAfter("fun evaluateForDevice(context: Context, ignoringBatteryOptimizations: Boolean)")
-        assertTrue(
-            "only Android's own answer is stored, never a caller's fallback for a missing service",
-            kept.substringBefore("recordObservedGrant(context)").contains("ignoringBatteryOptimizations = androidSaysExempt"),
-        )
-        assertTrue(
-            "the observed grant is stored before the step is judged",
-            kept.indexOf("recordObservedGrant(context)") in 0 until kept.indexOf("evaluateBatteryStep("),
-        )
     }
 
     @Test
