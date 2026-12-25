@@ -1037,7 +1037,8 @@ The same script checks who owns the pairing file (#1133, ADR-0093). It types int
 computer gets an answer from the service with the server out of reach, and says so when the service is stopped; the lock page
 stays for a wrong PIN and without the service, and opens for the PIN from before the update. A standard account tries to read,
 write, delete and copy the file, before the update (it must get a yes, or the check proves nothing) and after it. The removal
-must leave nothing in the folder. The desktop there belongs to an administrator, and nothing is paired with the real server:
+must leave nothing in the folder. An OSRA folder that was there before the installation stays, empty: Windows
+Installer removes only what it made. So the script begins without one. The desktop there belongs to an administrator, and nothing is paired with the real server:
 pairing and the PIN in the child's own standard account are step 2 of the check by hand.
 
 The installer accepts Windows 11, and Windows 10 22H2 with KB5066791 (build 19045.6456) or later. `run-windows-msi-lifecycle.ps1`
