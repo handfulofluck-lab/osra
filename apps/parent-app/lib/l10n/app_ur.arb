@@ -500,6 +500,8 @@
   "monitoringSaved": "نگرانی محفوظ ہو گئی",
   "saveFailed": "تبدیلیاں محفوظ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
   "saveFailedServer": "آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔",
+  "unsentChildPause": "{child} کے لیے انٹرنیٹ روکا نہیں جا سکا۔",
+  "unsentChildResume": "{child} کے لیے انٹرنیٹ بحال نہیں ہو سکا۔",
   "unsavedChildChange": "{child} کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔",
   "unsavedChildChangeOpen": "کھولیں",
   "saveMonitoring": "نگرانی محفوظ کریں",

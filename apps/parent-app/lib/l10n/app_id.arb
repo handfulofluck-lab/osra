@@ -500,6 +500,8 @@
   "monitoringSaved": "Pemantauan disimpan",
   "saveFailed": "Tidak dapat menyimpan perubahan. Periksa koneksi Anda dan coba lagi.",
   "saveFailedServer": "Tidak dapat menyimpan perubahan Anda. Perubahan masih tersimpan di layar — coba lagi.",
+  "unsentChildPause": "Tidak dapat menjeda internet untuk {child}.",
+  "unsentChildResume": "Tidak dapat melanjutkan internet untuk {child}.",
   "unsavedChildChange": "Tidak dapat menyimpan perubahan Anda untuk {child}.",
   "unsavedChildChangeOpen": "Buka",
   "saveMonitoring": "Simpan pemantauan",

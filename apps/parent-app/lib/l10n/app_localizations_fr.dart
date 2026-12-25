@@ -1903,6 +1903,16 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.';
 
   @override
+  String unsentChildPause(String child) {
+    return 'Impossible de suspendre l’accès à Internet pour $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Impossible de rétablir l’accès à Internet pour $child.';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return 'Impossible d’enregistrer votre modification pour $child.';
   }

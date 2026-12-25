@@ -1134,6 +1134,24 @@
   "monitoringSaved": "Monitoring saved",
   "saveFailed": "Couldn't save changes. Check your connection and try again.",
   "saveFailedServer": "Couldn't save your changes. Your changes are still here — try again.",
+  "unsentChildPause": "Couldn't pause the internet for {child}.",
+  "@unsentChildPause": {
+    "description": "Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "unsentChildResume": "Couldn't resume the internet for {child}.",
+  "@unsentChildResume": {
+    "description": "Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
   "unsavedChildChange": "Couldn't save your change for {child}.",
   "@unsavedChildChange": {
     "description": "Shown on another page after a save for {child} failed. {child} is the child's name.",

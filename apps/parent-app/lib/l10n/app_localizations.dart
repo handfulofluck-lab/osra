@@ -3120,6 +3120,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save your changes. Your changes are still here — try again.'**
   String get saveFailedServer;
 
+  /// Shown on another page after the request to pause the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t pause the internet for {child}.'**
+  String unsentChildPause(String child);
+
+  /// Shown on another page after the request to resume the internet for {child} failed. The button beside it is unsavedChildChangeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t resume the internet for {child}.'**
+  String unsentChildResume(String child);
+
   /// Shown on another page after a save for {child} failed. {child} is the child's name.
   ///
   /// In en, this message translates to:

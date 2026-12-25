@@ -500,6 +500,8 @@
   "monitoringSaved": "İzleme kaydedildi",
   "saveFailed": "Değişiklikler kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "saveFailedServer": "Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.",
+  "unsentChildPause": "{child} için internet duraklatılamadı.",
+  "unsentChildResume": "{child} için internet sürdürülemedi.",
   "unsavedChildChange": "{child} için yaptığınız değişiklik kaydedilemedi.",
   "unsavedChildChangeOpen": "Aç",
   "saveMonitoring": "İzlemeyi kaydet",
