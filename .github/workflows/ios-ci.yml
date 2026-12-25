@@ -252,10 +252,12 @@ jobs:
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
           # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
           # #2030 adds 23 SOS cases (502 -> 525).
+          # #990 adds one case for a shield nobody confirmed (525 -> 526).
+          # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 525:
-              print(f"macOS test count changed: expected 525, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 525:
+          if len(tests) != 540:
+              print(f"macOS test count changed: expected 540, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 540:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
