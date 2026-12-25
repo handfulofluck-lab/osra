@@ -28,7 +28,11 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
    answer that comes later counts for nothing.
 5. **A computer that is paired is not paired again from the window.** To connect it to another family, an administrator removes OSRA Kids first.
 6. **A stored PIN hash with fewer than 120,000 rounds counts as no PIN.** OSRA has never written one.
-7. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
+7. **The PIN pages share one count, with Android's numbers** (`PinLockout.kt`). The service keeps it in
+   `%ProgramData%\OSRA\pin-tries.json`, writes each try before it checks it, and measures a wait with Windows' running clock,
+   never with the date. After a restart the wait that was left goes on. Without a count no PIN is checked. An unlock from the
+   parents' phone never asks for the count.
+8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
 
