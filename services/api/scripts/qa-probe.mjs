@@ -14,6 +14,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { checkG25InstalledApps, describeInstalledAppKeys } from "./qa-probe-g25.mjs";
+import { onlyTheWinnerIsListed } from "./qa-probe-g2j.mjs";
 
 // Node 20 hides the global WebSocket behind a flag — re-exec ourselves with it (same shim as e2e.mjs).
 if (typeof globalThis.WebSocket === "undefined" && !process.env.FS_WS_FLAGGED) {
@@ -159,16 +160,26 @@ const retryAfterMs = (res) => {
 /**
  * The global limiter's window as the last response reported it (200 a minute per address, server.ts).
  * Before Q, the run sends close to 200 requests inside one minute, so `call` waits out the window when
- * it is nearly spent, as section Q's `qcall` does, instead of tripping the 429 abort. Only the global
- * bucket is read (x-ratelimit-limit 200): the auth and pairing buckets are what some checks test.
+ * it is nearly spent, as section Q's `qcall` does, instead of tripping the 429 abort. Login also has a
+ * 20/minute bucket; the verified-registration fixtures add real sign-ins, so that bucket is paced from
+ * its own response headers rather than being allowed to turn a valid run into a long-Retry-After abort.
  */
 const globalWindow = { remaining: Infinity, resetAt: 0 };
+const loginWindow = { remaining: Infinity, resetAt: 0 };
 const GLOBAL_LIMIT = "200";
+const LOGIN_LIMIT = "20";
 
 async function call(method, path, { token, body, hmac, secret, rawBody, headers } = {}) {
   if (globalWindow.remaining <= 3 && globalWindow.resetAt > Date.now()) {
     await new Promise((r) => setTimeout(r, globalWindow.resetAt - Date.now() + 300));
     globalWindow.remaining = Infinity;
+  }
+  const isLogin = method === "POST" && path === "/v1/auth/login";
+  if (isLogin && loginWindow.remaining <= 0 && loginWindow.resetAt > Date.now()) {
+    const waitMs = loginWindow.resetAt - Date.now() + 300;
+    console.log(`PACE  /v1/auth/login auth bucket exhausted; waiting ${Math.ceil(waitMs / 1000)} s for its advertised reset`);
+    await new Promise((r) => setTimeout(r, waitMs));
+    loginWindow.remaining = Infinity;
   }
   const raw = rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body);
   const send = () => fetch(`${API}${path}`, {
@@ -182,11 +193,13 @@ async function call(method, path, { token, body, hmac, secret, rawBody, headers 
     body: raw,
   });
   let res = await send();
-  if (res.headers.get("x-ratelimit-limit") === GLOBAL_LIMIT) {
+  const limit = res.headers.get("x-ratelimit-limit");
+  if (limit === GLOBAL_LIMIT || (isLogin && limit === LOGIN_LIMIT)) {
+    const window = limit === GLOBAL_LIMIT ? globalWindow : loginWindow;
     const remaining = Number(res.headers.get("x-ratelimit-remaining"));
     const reset = Number(res.headers.get("x-ratelimit-reset"));
-    if (Number.isFinite(remaining)) globalWindow.remaining = remaining;
-    if (Number.isFinite(reset)) globalWindow.resetAt = Date.now() + reset * 1000;
+    if (Number.isFinite(remaining)) window.remaining = remaining;
+    if (Number.isFinite(reset)) window.resetAt = Date.now() + reset * 1000;
   }
   // The API's own 429s are answers, not throttling: ADR-0031 decision 7 refuses a fourth reset request
   // in 30 days with `429 reset_limit_reached`. Only the codes in APP_429_ERRORS go back to the check that
@@ -264,7 +277,7 @@ if (!tokenA || !tokenB) {
 // Family A: child with inline consent, plus a device.
 const childA = await call("POST", "/v1/family/children", {
   token: tokenA,
-  body: { displayName: `QA Kid ${stamp}`, birthYear: 2014, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Kid ${stamp}`, birthDate: "2014-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 });
 const kidA = childA.data?.child?.id;
 check("setup: child A created with consent", childA.status === 201 && !!kidA, `got ${childA.status}`);
@@ -281,7 +294,7 @@ check("setup: register response exposes no internalSecret or pushToken", devA.st
 
 const childB = await call("POST", "/v1/family/children", {
   token: tokenB,
-  body: { displayName: `QA Other Kid ${stamp}`, birthYear: 2013, consent: { method: "kba", jurisdiction: "EU" } },
+  body: { displayName: `QA Other Kid ${stamp}`, birthDate: "2013-06-15", consent: { method: "kba", jurisdiction: "EU" } },
 });
 const kidB = childB.data?.child?.id;
 
@@ -384,7 +397,7 @@ check("B11b parent reads command history non-destructively (200 {items})", paren
 
 // ── C. consent gate ─────────────────────────────────────────────────────────
 console.log("\n── C. consent gate ──");
-const noConsent = await call("POST", "/v1/family/children", { token: tokenA, body: { displayName: `NoConsent ${stamp}`, birthYear: 2016 } });
+const noConsent = await call("POST", "/v1/family/children", { token: tokenA, body: { displayName: `NoConsent ${stamp}`, birthDate: "2016-06-15" } });
 check("C1 child without consent -> 428", noConsent.status === 428, `got ${noConsent.status}`);
 
 // ── D. rules / input validation contracts ───────────────────────────────────
@@ -564,7 +577,7 @@ async function pairDevice(childId, label) {
 }
 const kidA2 = (await call("POST", "/v1/family/children", {
   token: tokenA,
-  body: { displayName: `QA Sibling ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Sibling ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 })).data?.child?.id;
 const d1 = await pairDevice(kidA, "qa-dev-1");
 const d2 = await pairDevice(kidA2, "qa-dev-2");
@@ -614,8 +627,13 @@ check("G2 second device paired", !!d2.token && !!d2.deviceId, `status=${d2.statu
     if (winner?.data?.token && winnerDeviceId) {
       await call("POST", `/v1/devices/${winnerDeviceId}/telemetry`, { token: winner.data.token, body: { batteryPct: 100 } });
     }
-    const kidDevices = ((await call("GET", "/v1/devices", { token: tokenA })).data?.devices ?? []).filter((d) => d.model === "qa-unapproved");
-    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && kidDevices.length === 1, `polls=${racing.map((r) => r.status).join(",")} devices=${kidDevices.length}`);
+    // The new device is listed a moment after its first report; see `qa-probe-g2j.mjs` for what may be waited for.
+    const listed = async () => {
+      const res = await call("GET", "/v1/devices", { token: tokenA });
+      return { status: res.status, devices: (res.data?.devices ?? []).filter((d) => d.model === "qa-unapproved") };
+    };
+    const { ok: oneWinner, first: firstList, last: list } = await onlyTheWinnerIsListed(listed, winnerDeviceId);
+    check("G2j six polls of an approved claim at the same moment: exactly one token (one 201, five 404) and one device", racing.map((r) => r.status).sort().join(",") === "201,404,404,404,404,404" && winners.length === 1 && oneWinner, `polls=${racing.map((r) => r.status).join(",")} list=${firstList.status}/${firstList.devices.length} then ${list.status}/${list.devices.length} winner=${oneWinner}`);
   } else {
     target("G2b–G2e a pending claim (no 202 claim here)", `pair code=${!!code} claim=${claim.status}`);
   }
@@ -1199,7 +1217,7 @@ console.log("\n── M. usage model & erasure ──");
   // Erasure: a scratch child with a real paired device and ingested data, erased by its own parent.
   const kidC = (await call("POST", "/v1/family/children", {
     token: tokenA,
-    body: { displayName: `QA Erase ${stamp}`, birthYear: 2016, consent: { method: "sms_plus", jurisdiction: "US" } },
+    body: { displayName: `QA Erase ${stamp}`, birthDate: "2016-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
   })).data?.child?.id;
   const dC = kidC ? await pairDevice(kidC, "qa-erase-dev") : { status: 0 };
   if (kidC && dC.token && dC.deviceId) {
@@ -1335,10 +1353,10 @@ const waitForNextTotpWindow = async () => {
 
 const RECOVERY_CODE_FORMAT = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/;
 const recEmail = `qa-recovery-${stamp}@example.com`;
-const recReg = await call("POST", "/v1/auth/register", {
-  body: { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let recToken = recReg.data?.token;
+const recReg = await registerSignInVerify(
+  { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let recToken = recReg.token;
 const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: {} });
 const recSecret = recEnroll.data?.secret ?? "";
 const recVerify = await call("POST", "/v1/auth/mfa/verify", {
@@ -1348,7 +1366,7 @@ const recVerify = await call("POST", "/v1/auth/mfa/verify", {
   body: { code: recSecret ? totpCode(recSecret, Date.now() - 30_000) : "000000" },
 });
 let recCodes = Array.isArray(recVerify.data?.recoveryCodes) ? recVerify.data.recoveryCodes : [];
-check("O1 MFA verification returns ten distinct one-time codes in XXXX-XXXX-XXXX-XXXX form", recReg.status === 201 && recEnroll.status === 200 && recVerify.status === 200 && recVerify.data?.mfaEnabled === true && recCodes.length === 10 && new Set(recCodes).size === 10 && recCodes.every((c) => RECOVERY_CODE_FORMAT.test(c)), `register=${recReg.status} enroll=${recEnroll.status} verify=${recVerify.status} codes=${recCodes.length} distinct=${new Set(recCodes).size}`);
+check("O1 MFA verification returns ten distinct one-time codes in XXXX-XXXX-XXXX-XXXX form", recReg.accepted && recReg.reg.status === 202 && !!recToken && recEnroll.status === 200 && recVerify.status === 200 && recVerify.data?.mfaEnabled === true && recCodes.length === 10 && new Set(recCodes).size === 10 && recCodes.every((c) => RECOVERY_CODE_FORMAT.test(c)), `register=${recReg.reg.status} emailVerify=${recReg.verify.status} enroll=${recEnroll.status} verify=${recVerify.status} codes=${recCodes.length} distinct=${new Set(recCodes).size}`);
 
 // Enrolment verification revoked every session, so a fresh login needs the next TOTP window.
 const recLogin = await call("POST", "/v1/auth/login", {
@@ -1456,22 +1474,22 @@ const mrEmail = `qa-mfa-reset-${stamp}@example.com`;
 const mrGuardianEmail = `qa-mfa-guardian-${stamp}@example.com`;
 const mrOtherEmail = `qa-mfa-other-${stamp}@example.com`;
 const mrCoParentEmail = `qa-mfa-coparent-${stamp}@example.com`;
-const mrReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrEmail, password: PASSWORD, displayName: "QA Reset Parent", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrToken = mrReg.data?.token;
+const mrReg = await registerSignInVerify(
+  { email: mrEmail, password: PASSWORD, displayName: "QA Reset Parent", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrToken = mrReg.token;
 // The guardian: invited into the reset parent's family and moved there, so it is a real same-family
 // parent whose role is deliberately partial (ADR-0031 claim 4).
-const mrGuardianReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrGuardianEmail, password: PASSWORD, displayName: "QA Reset Guardian", familyName: "QA Guardian Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrGuardianToken = mrGuardianReg.data?.token;
+const mrGuardianReg = await registerSignInVerify(
+  { email: mrGuardianEmail, password: PASSWORD, displayName: "QA Reset Guardian", familyName: "QA Guardian Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrGuardianToken = mrGuardianReg.token;
 // A live owner of a *different* family: section N turns parent B into a co-parent of family A, so B's
 // registration token is no longer a cross-family credential by the time this block runs.
-const mrOtherReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrOtherEmail, password: PASSWORD, displayName: "QA Other Owner", familyName: "QA Other Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-const mrOtherToken = mrOtherReg.data?.token;
+const mrOtherReg = await registerSignInVerify(
+  { email: mrOtherEmail, password: PASSWORD, displayName: "QA Other Owner", familyName: "QA Other Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+const mrOtherToken = mrOtherReg.token;
 // The co-parent: a real `co-parent` of the reset family, the caller `pending` lists the requester's
 // request for (amendment 2026-10-23, claim 4) and the caller whose correct credentials must not read it
 // through `status` (claim 3). No second factor and no request of their own: the owner's open request
@@ -1479,14 +1497,14 @@ const mrOtherToken = mrOtherReg.data?.token;
 // `/login`, which this probe cannot afford — it already makes 20, and `/login` allows 20 a minute per
 // address (#313 review). Registration and the invite happen before the requester's MFA verification,
 // which revokes the owner's session the invite needs.
-const mrCoParentReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrCoParentEmail, password: PASSWORD, displayName: "QA Reset Co-Parent", familyName: "QA Co-Parent Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrCoParentToken = mrCoParentReg.data?.token;
+const mrCoParentReg = await registerSignInVerify(
+  { email: mrCoParentEmail, password: PASSWORD, displayName: "QA Reset Co-Parent", familyName: "QA Co-Parent Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrCoParentToken = mrCoParentReg.token;
 
 const mrChild = await call("POST", "/v1/family/children", {
   token: mrToken,
-  body: { displayName: `QA Reset Kid ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } },
+  body: { displayName: `QA Reset Kid ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } },
 });
 const mrKid = mrChild.data?.child?.id;
 // Paired, not merely registered: the witness code has to be readable from a real device queue.
@@ -1527,7 +1545,7 @@ const mrVerify = await call("POST", "/v1/auth/mfa/verify", { token: mrToken, bod
 // kills it (claim 2). Every session-bearing read below therefore happens before the witness passes.
 const mrLogin = await call("POST", "/v1/auth/login", { body: { email: mrEmail, password: PASSWORD, code: mrSecret ? totpCode(mrSecret) : "000000" } });
 const mrSession = mrLogin.data?.token;
-check("setup: the MFA-reset family has MFA on, one paired device and a guardian (so the flow can be walked)", mrReg.status === 201 && mrVerify.status === 200 && mrLogin.status === 200 && !!mrKid && !!mrDeviceId && !!mrDeviceToken && mrGuardianAccept.status === 200, `register=${mrReg.status} enroll=${mrEnroll.status} verify=${mrVerify.status} login=${mrLogin.status} child=${!!mrKid} device=${!!mrDeviceId} guardian=${mrGuardianAccept.status}`);
+check("setup: the MFA-reset family has MFA on, one paired device and a guardian (so the flow can be walked)", mrReg.accepted && mrReg.reg.status === 202 && !!mrToken && mrVerify.status === 200 && mrLogin.status === 200 && !!mrKid && !!mrDeviceId && !!mrDeviceToken && mrGuardianAccept.status === 200, `register=${mrReg.reg.status} emailVerify=${mrReg.verify.status} enroll=${mrEnroll.status} verify=${mrVerify.status} login=${mrLogin.status} child=${!!mrKid} device=${!!mrDeviceId} guardian=${mrGuardianAccept.status}`);
 
 // ADR-0031 claim 1a / decision 2.1: the request route must not become a password oracle distinct from
 // `/login`. Both sides are compared — a shared wrong answer would otherwise also pass.
@@ -1678,12 +1696,12 @@ if (typeof mrConfirmToken !== "string") {
 // Decision 6 / claim 7: no witness, no reset — and the refusal must store nothing. A stored `requested`
 // row would be superseded by the second request and answer 200, so the second refusal is the proof.
 const nwEmail = `qa-mfa-nowitness-${stamp}@example.com`;
-const nwReg = await call("POST", "/v1/auth/register", {
-  body: { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.data?.token, body: {} });
+const nwReg = await registerSignInVerify(
+  { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: {} });
 const nwSecret = nwEnroll.data?.secret ?? "";
-const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.data?.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
+const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
 // A second refusal alone proves nothing: `no_witness` is answered before any row is read, so it would
 // come back the same even if the first refusal had stored one. Instead: three refusals, then give the
 // family a witness and ask once more. A stored row per refusal would now hit decision 7's three per
@@ -1693,7 +1711,7 @@ for (let i = 0; i < 3; i++) nwRefusals.push(await call("POST", "/v1/auth/mfa/res
 const nwLogin = await call("POST", "/v1/auth/login", { body: { email: nwEmail, password: PASSWORD, code: nwSecret ? nextTotp(nwSecret) : "000000" } });
 const nwToken = nwLogin.data?.token;
 const nwChild = nwToken
-  ? await call("POST", "/v1/family/children", { token: nwToken, body: { displayName: `QA No Witness Kid ${stamp}`, birthYear: 2015, consent: { method: "sms_plus", jurisdiction: "US" } } })
+  ? await call("POST", "/v1/family/children", { token: nwToken, body: { displayName: `QA No Witness Kid ${stamp}`, birthDate: "2015-06-15", consent: { method: "sms_plus", jurisdiction: "US" } } })
   : { status: 0, data: {} };
 const nwPair = nwChild.data?.child?.id ? await call("POST", "/v1/devices/pair", { token: nwToken, body: { childId: nwChild.data.child.id } }) : { status: 0, data: {} };
 const nwClaim = nwPair.data?.code
@@ -1764,9 +1782,10 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ["GET", `/v1/devices/${dev}/commands/history`],
     ["POST", `/v1/devices/${Z}/push-token`, { token: "q".repeat(24) }],
     ["POST", `/v1/devices/${Z}/telemetry`, { batteryPct: 50 }], ["POST", `/v1/devices/${Z}/activity`, { events: [] }],
+    ["POST", `/v2/devices/${Z}/activity`, { events: [] }],
     ["DELETE", `/v1/devices/${Z}`],
     ["GET", "/v1/family/me"], ["PATCH", "/v1/family/me", { timezone: "UTC" }],
-    ["POST", "/v1/family/children", { displayName: "q", birthYear: 2015 }],
+    ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }],
     ["GET", `/v1/family/children/${kid}`], ["PATCH", `/v1/family/children/${Z}`, { displayName: "q" }],
     ["DELETE", `/v1/family/children/${Z}`],
     ["POST", `/v1/family/children/${Z}/consent`, { method: "sms_plus", jurisdiction: "US" }],
@@ -1860,7 +1879,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...["pause-internet", "pause", "resume-internet", "resume", "bonus", "wind-down"].map((a) => ["POST", `/v1/controls/children/${Z}/${a}`, { minutes: 5 }, 403, "permission_required"]),
     ["GET", `/v1/controls/children/${Z}/status`, undefined, 403, "permission_required"],
     ["PATCH", "/v1/family/me", { timezone: "UTC" }, 403, "owner_role_required"],
-    ["POST", "/v1/family/children", { displayName: "q", birthYear: 2015 }, 403, "owner_role_required"],
+    ["POST", "/v1/family/children", { displayName: "q", birthDate: "2015-06-15" }, 403, "owner_role_required"],
     ["DELETE", `/v1/family/children/${Z}`, undefined, 403, "owner_role_required"],
     ["POST", `/v1/family/children/${Z}/consent`, { method: "sms_plus", jurisdiction: "US" }, 403, "owner_role_required"],
     ["POST", `/v1/family/children/${Z}/consent/revoke`, {}, 403, "owner_role_required"],
@@ -1875,6 +1894,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     ...(mrDeviceId ? [
       ["POST", `/v1/devices/${mrDeviceId}/telemetry`, { batteryPct: 50 }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
+      ["POST", `/v2/devices/${mrDeviceId}/activity`, { events: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/apps`, { version: 1, apps: [] }, 403, "device_role_required"],
       ["POST", `/v1/devices/${mrDeviceId}/push-token`, { token: "q".repeat(24) }, 403, "device_role_required"],
       ["GET", `/v1/devices/${mrDeviceId}/commands`, undefined, 403, "device_role_required"],
@@ -2094,7 +2114,7 @@ console.log("\n── Q. plan 2.7 authorization matrix ──");
     const deviceAllowed = new Set([
       `GET /v1/devices/${dev}`, `POST /v1/devices/${Z}/apps`, `GET /v1/devices/${dev}/commands`,
       `POST /v1/devices/${Z}/commands/${Z}/ack`, `POST /v1/devices/${Z}/push-token`,
-      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`,
+      `POST /v1/devices/${Z}/telemetry`, `POST /v1/devices/${Z}/activity`, `POST /v2/devices/${Z}/activity`,
       `POST /v1/family/invites/${Z}/accept`,
       "POST /v1/location/ping", `GET /v1/location/${kid}/latest`, `GET /v1/location/${kid}/history`,
       `GET /v1/location/geofences/${kid}`, `GET /v1/rules/${kid}`,
@@ -2321,7 +2341,7 @@ check("H2 /health/deep reports db+redis", healthDeep.status === 200 && healthDee
   const mu = median(unknown);
   check(
     "AD1 /v1/account/deletion-request answers a known and an unknown address alike: 202 and one identical body",
-    adRegs.every((s) => s === 201) && all.every((r) => r.status === 202) && bodies.size === 1,
+    adRegs.every((s) => s === 202) && all.every((r) => r.status === 202) && bodies.size === 1,
     `register=${adRegs.join(",")} statuses=${all.map((r) => r.status).join(",")} bodies=${[...bodies].join(" | ")}`,
   );
   // 25 ms is far above local jitter for one small JSON answer and below a mail provider's round trip,

@@ -13,7 +13,7 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="FamilyShield AI Engine", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="OSRA AI Engine", version="0.1.0", lifespan=_lifespan)
 app.include_router(staging_qa_router)
 app.include_router(own_model_router)
 

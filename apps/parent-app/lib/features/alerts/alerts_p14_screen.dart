@@ -8,20 +8,22 @@ import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
+import '../social/social_screen.dart' show socialAppLabel;
 import 'alert_detail_screen.dart';
 import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
+import 'suggestive_site_action.dart';
 
 /// Feature flag for P-14 Alerts list (#1231).
 /// Enable at build time via `--dart-define=OSRA_UX_P14=true` or
@@ -63,11 +65,12 @@ bool isP14RequestAlert(Alert alert) =>
 int computeP14BadgeCount(Iterable<Alert> alerts) {
   var count = 0;
   for (final a in alerts) {
-    if (a.acknowledged) continue;
     if (isP14RequestAlert(a)) {
+      if (!isPendingParentRequest(a)) continue;
       count++;
       continue;
     }
+    if (a.acknowledged) continue;
     final level = p14LevelForSeverity(a.severity);
     if (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon) {
       count++;
@@ -228,6 +231,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
           .get('/v1/alerts', queryParameters: {'page': 1, 'limit': 20});
       if (!mounted) return;
       final pageData = AlertsPage.fromJson(res.data);
+      if (ModalRoute.of(context)?.isCurrent ?? true) noteAlertsSeen(pageData.items);
       setState(() {
         final merged = sortP14Alerts(mergeAlertsInPlace(_items, pageData.items));
         _items
@@ -270,9 +274,13 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
         final summary = ref.read(unacknowledgedAlertsProvider).valueOrNull;
         ref.read(alertsSeenProvider.notifier).markFeedViewed(
               pageData.items,
+              feedTotal: pageData.total,
               unackedTotalSnapshot: summary?.total,
               unackedItemsSnapshot: summary?.items,
             );
+      } else if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        // markFeedViewed does this for the first page.
+        noteAlertsSeen(pageData.items);
       }
     } on DioException catch (e) {
       if (!mounted) return;
@@ -455,8 +463,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     final groups = <String, List<Alert>>{};
     final dayOrder = <String>[];
     for (final a in activeItems) {
-      final ts = a.effectiveTimestamp;
-      final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
+      final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
         dayOrder.add(day);
@@ -874,10 +881,14 @@ class _P14AlertRowCard extends ConsumerWidget {
         isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
-      final appName = alert.metadata['app']?.toString().trim() ?? '';
-      title = l10n.socialAlertCountTitle(
-        alert.socialMessageCount,
-        firstStrongIsolate(appName),
+      final appKey =
+          alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
+      final isSecondCopy = alert.metadata['secondCopy'] == true;
+      final appLabel = socialAppLabel(appKey, l10n, isSecondCopy);
+      title = l10n.socialAlertCountTitleFor(
+        alert,
+        count: alert.socialMessageCount,
+        appLabel: firstStrongIsolate(appLabel),
       );
     } else {
       title = l10n.alertTitleFor(
@@ -885,6 +896,8 @@ class _P14AlertRowCard extends ConsumerWidget {
         alert.title,
         isEnglish: context.localeName.startsWith('en'),
         tamperType: alert.metadata['type']?.toString(),
+        childName: childName ??
+            (alert.metadata['bodyParams'] as Map?)?['childName']?.toString(),
       );
     }
 
@@ -904,6 +917,9 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         localeName: context.localeName,
         now: now,
+        childName: childName,
+        viewerIsOwner:
+            ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
       if (body.isNotEmpty) subtitle = body;
     }
@@ -1029,6 +1045,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (suggestiveSiteDomain(alert) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: SuggestiveSiteAction(
+                    key: ValueKey(alert.id),
+                    alert: alert,
+                  ),
+                ),
             ],
           ),
         ),

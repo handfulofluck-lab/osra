@@ -1,0 +1,1 @@
+- Added per-pairing, per-ROM-fingerprint MIUI background-install refusal memory and an in-app Child Home "Update ready" card (reusing existing #1813 strings) while still probing background install on every new build and clearing memory on successful background install, re-pair, or ROM update (#1799).

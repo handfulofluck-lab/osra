@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.security.EnforceabilityPolicy
@@ -106,6 +107,10 @@ class CommandDispatcher @Inject constructor(
         commandId: String?,
         issuedAtIso: String?,
     ): CommandOutcome {
+        // An old Lock, ring or pause that arrives after the end must not act on a phone that has let go.
+        if (!ProtectionEnd.mayRun(ended = consent.protectionEnd() != null, type = type)) {
+            return CommandOutcome.Refused(REASON_PROTECTION_ENDED)
+        }
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -371,7 +376,7 @@ class CommandDispatcher @Inject constructor(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.reset_code_title))
                 .setContentText(context.getString(R.string.reset_code_notification_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -473,7 +478,14 @@ class CommandDispatcher @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_LOCKED),
         )
-        return outcome
+        // Issue #1183 after-test follow-up (gated behind LockForceCloseFlags.enabled, Lock only):
+        // best-effort background process cleanup + honest ack detail after LockActivity takes foreground.
+        val closeDetail = com.familyshield.agent.enforcement.LockAppCloser.closeForLock(
+            context = context,
+            rules = rules,
+            devicePolicyManager = devicePolicyManager,
+        )
+        return com.familyshield.agent.enforcement.LockForceClosePolicy.mergeAckDetail(outcome, closeDetail)
     }
 
     /**
@@ -521,6 +533,30 @@ class CommandDispatcher @Inject constructor(
             )
         }
         return EnforceabilityPolicy.unlockOutcome(lockScreenShowing = showing)
+    }
+
+    /**
+     * The server said that protection has ended: let go of everything this phone holds. Bedtime, limits, blocked apps
+     * and the web filter are already off through [ConsentState.isPaused]. What stays on without this is the parent's
+     * own Lock, the paused internet and a running ring. After a final end the app gives up its removal protection too.
+     * Safe to run again on a phone that already let go.
+     */
+    fun releaseForProtectionEnd(kind: ProtectionEnd.Kind) {
+        runCatching { clearManualOverlay() }.onFailure { Log.w(TAG, "lock not released", it) }
+        runCatching {
+            if (rules.isInternetPaused() ||
+                com.familyshield.agent.vpn.FilterVpnService.tunnelMode == com.familyshield.agent.vpn.FilterVpnService.MODE_SINKHOLE_ALL
+            ) {
+                resumeInternet()
+            }
+        }.onFailure { Log.w(TAG, "internet not released", it) }
+        runCatching { if (Ringer.isRinging) Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND) }
+            .onFailure { Log.w(TAG, "ring not stopped", it) }
+        runCatching { rules.recheckOpenScreens() }.onFailure { Log.w(TAG, "open screens not rechecked", it) }
+        if (kind == ProtectionEnd.Kind.FINAL) {
+            runCatching { if (deviceAdmin.isAdminActive()) deviceAdmin.removeAdmin() }
+                .onFailure { Log.w(TAG, "removal protection not released", it) }
+        }
     }
 
     /**
@@ -599,7 +635,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.lock_paused_internet_title))
                 .setContentText(context.getString(R.string.notification_paused_internet_body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -639,7 +675,7 @@ class CommandDispatcher @Inject constructor(
                 ),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_COMMANDS)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_osra)
                 .setContentTitle(context.getString(R.string.notification_wind_down_title))
                 .setContentText(
                     context.resources.getQuantityString(R.plurals.notification_wind_down_text, minutes, minutes),
@@ -729,7 +765,10 @@ class CommandDispatcher @Inject constructor(
 
     companion object {
         private const val TAG = "CommandDispatcher"
-        private const val CHANNEL_COMMANDS = "commands"
+
+        /** A restricting command that arrived after protection had ended. */
+        internal const val REASON_PROTECTION_ENDED = "protection_ended"
+        internal const val CHANNEL_COMMANDS = "commands"
         private const val WIND_DOWN_NOTIFICATION_ID = 42
 
         /** The ADR-0031 notice's notification; [ResetCodeActivity] cancels it when the notice ends. */

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'phone_mfa_messages.dart';
 import 'reauth_dialog.dart';
 
@@ -34,18 +37,46 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
   ReauthProof? _proof;
   bool _busy = false;
   String? _error;
+  String? _errorChannel;
+  Timer? _resendTimer;
+  int _resendSecondsLeft = 0;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _phone.dispose();
     _code.dispose();
     super.dispose();
   }
 
+  void _startResendCooldown(int seconds) {
+    _resendTimer?.cancel();
+    if (seconds <= 0) {
+      _resendSecondsLeft = 0;
+      return;
+    }
+    _resendSecondsLeft = seconds;
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSecondsLeft <= 1) {
+        timer.cancel();
+        setState(() => _resendSecondsLeft = 0);
+      } else {
+        setState(() => _resendSecondsLeft -= 1);
+      }
+    });
+  }
+
   Future<void> _send() async {
     final number = normalizeDigits(_phone.text.trim()).replaceAll(RegExp(r'[\s\-().]'), '');
     if (number.length < 4) {
-      setState(() => _error = 'invalid_phone_number');
+      setState(() {
+        _error = 'invalid_phone_number';
+        _errorChannel = null;
+      });
       return;
     }
     if (widget.isChange && _proof == null) {
@@ -56,6 +87,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _errorChannel = null;
     });
     try {
       final challenge = await ref.read(phoneMfaApiProvider).startPhone(
@@ -68,6 +100,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
         _busy = false;
         _challenge = challenge;
         _code.clear();
+        _startResendCooldown(challenge.resendAfterSeconds);
       });
     } on PhoneMfaFailure catch (failure) {
       if (!mounted) return;
@@ -76,6 +109,10 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       setState(() {
         _busy = false;
         _error = failure.code;
+        _errorChannel = failure.channel;
+        if (failure.code == 'sms_cooldown_active' && _resendSecondsLeft == 0) {
+          _startResendCooldown(60);
+        }
       });
     }
   }
@@ -110,11 +147,18 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       Navigator.of(context).pop(true);
     } on PhoneMfaFailure catch (failure) {
       // A challenge that ended takes its proof with it; a new code asks for the password again.
-      if (kChallengeEndedErrors.contains(failure.code)) _proof = null;
+      if (kChallengeEndedErrors.contains(failure.code)) {
+        _proof = null;
+        if (failure.code == 'invalid_or_expired_challenge') {
+          _resendTimer?.cancel();
+          _resendSecondsLeft = 0;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
         _error = failure.code;
+        _errorChannel = failure.channel;
       });
     }
   }
@@ -125,27 +169,42 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     final theme = Theme.of(context);
     final challenge = _challenge;
     final error = _error;
+    final statusChannel = ref.watch(phoneMfaStatusProvider).valueOrNull?.otpChannel;
+    final activeChannel = challenge?.channel ?? _errorChannel ?? statusChannel ?? 'sms';
+    final isWhatsApp = activeChannel == 'whatsapp';
+    final resendDisabled = _busy || _resendSecondsLeft > 0;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.isChange ? l10n.phoneChangeTitle : l10n.phoneVerifyTitle)),
+      appBar: fittingAppBar(context, title: widget.isChange ? l10n.phoneChangeTitle : l10n.phoneVerifyTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
-            TextField(
-              key: const ValueKey('phoneNumberField'),
-              controller: _phone,
-              enabled: !_busy && challenge == null,
-              keyboardType: TextInputType.phone,
-              autofillHints: const [AutofillHints.telephoneNumber],
-              // A phone number reads left to right in an Arabic layout too.
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: l10n.phoneNumberLabel,
-                helperText: l10n.phoneNumberHelper(isolateLtr(kPhoneExample)),
-                helperMaxLines: 3,
-                hintText: kPhoneExample,
-                hintTextDirection: TextDirection.ltr,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            if (isWhatsApp && challenge == null) ...[
+              Text(
+                l10n.phoneWhatsAppIntro,
+                key: const ValueKey('phoneChannelIntro'),
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpace.md),
+            ],
+            FittingLabel(
+              label: l10n.phoneNumberLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('phoneNumberField'),
+                controller: _phone,
+                enabled: !_busy && challenge == null,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                // A phone number reads left to right in an Arabic layout too.
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: label,
+                  helperText: l10n.phoneNumberHelper(isolateLtr(kPhoneExample)),
+                  helperMaxLines: 3,
+                  hintText: kPhoneExample,
+                  hintTextDirection: TextDirection.ltr,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
               ),
             ),
             const SizedBox(height: AppSpace.md),
@@ -153,32 +212,41 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
               FilledButton.icon(
                 key: const ValueKey('phoneSendCode'),
                 onPressed: _busy ? null : _send,
-                icon: _busy ? const _Spinner() : const Icon(Icons.sms_outlined),
+                icon: _busy
+                    ? const _Spinner()
+                    : Icon(isWhatsApp ? Icons.chat_outlined : Icons.sms_outlined),
                 label: Text(l10n.phoneSendCode),
               )
             else ...[
               Text(
-                l10n.phoneCodeSent(phoneEnding(challenge.maskedPhone)),
+                isWhatsApp
+                    ? l10n.phoneWhatsAppCodeSent(phoneEnding(challenge.maskedPhone))
+                    : l10n.phoneCodeSent(phoneEnding(challenge.maskedPhone)),
                 key: const ValueKey('phoneCodeSent'),
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('phoneCodeField'),
-                controller: _code,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                maxLength: 6,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(
-                  labelText: l10n.phoneCodeLabel,
-                  counterText: '',
-                  errorText: error != null && kCodeFieldErrors.contains(error) ? phoneMfaErrorText(l10n, error) : null,
-                  errorMaxLines: 3,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+              FittingLabel(
+                label: l10n.phoneCodeLabel,
+                builder: (context, label) => TextField(
+                  key: const ValueKey('phoneCodeField'),
+                  controller: _code,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: 6,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    counterText: '',
+                    errorText: error != null && kCodeFieldErrors.contains(error)
+                        ? phoneMfaErrorText(l10n, error, channel: activeChannel)
+                        : null,
+                    errorMaxLines: 3,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  ),
+                  onSubmitted: (_) => _confirm(),
                 ),
-                onSubmitted: (_) => _confirm(),
               ),
               const SizedBox(height: AppSpace.sm),
               FilledButton(
@@ -189,16 +257,35 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
               const SizedBox(height: AppSpace.xs),
               TextButton(
                 key: const ValueKey('phoneResend'),
-                onPressed: _busy ? null : _send,
-                child: Text(l10n.phoneResend),
+                onPressed: resendDisabled ? null : _send,
+                child: Text(
+                  _resendSecondsLeft > 0 ? l10n.phoneResendIn(_resendSecondsLeft) : l10n.phoneResend,
+                ),
               ),
+              if (isWhatsApp) ...[
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  l10n.phoneWhatsAppFallback,
+                  key: const ValueKey('phoneWhatsAppFallback'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+                ),
+              ],
             ],
             if (error != null && !(challenge != null && kCodeFieldErrors.contains(error))) ...[
               const SizedBox(height: AppSpace.md),
               Text(
-                phoneMfaErrorText(l10n, error),
+                phoneMfaErrorText(l10n, error, channel: activeChannel),
                 key: const ValueKey('phoneError'),
                 style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger),
+              ),
+            ],
+            if (isWhatsApp && challenge == null) ...[
+              const SizedBox(height: AppSpace.md),
+              Text(
+                l10n.phoneWhatsAppFallback,
+                key: const ValueKey('phoneWhatsAppFallback'),
+                style: theme.textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
               ),
             ],
             if (widget.isChange) ...[

@@ -95,8 +95,10 @@ page differs from its sources.
   competitor is named; the comparison is "Questions to ask any family app" with OSRA's answer to each. No price and
   no date beyond "closed beta December 2026" and "Mac 2027".
 - **Downloads.** Store buttons are greyed "coming with the beta" until the listings are live, then the official store
-  badges replace them. No installer is linked from GitHub Pages. OSRA Kids Full has a card and no link until its
-  release security gate is signed (its page, video and pictures are in the `/android/` PR).
+  badges replace them. No installer is linked from GitHub Pages. The site names only apps a
+  family can get, so OSRA Kids Full has no card (2026-12-24): it isn't released, and Google Play lets neither a
+  monitoring app nor its listing lead to a version outside the store. Whether and where it gets a page is decided
+  before its own release, together with its security gate.
 - **Social row.** `SOCIAL` in `build.mjs` is empty until OSRA's accounts exist; an empty list renders no row.
   `--preview-social` fills it with placeholders for review screenshots only.
 - **Arabic goes live only when its Bureau has signed.** `ARABIC_PUBLISHED` in `build.mjs` controls the English pages'

@@ -7,12 +7,17 @@ import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/push/notification_history.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'fake_api_client.dart';
 
@@ -208,6 +213,40 @@ void main() {
     expect(find.byType(AlertsP14Screen), findsOneWidget);
     expect(find.byType(Dismissible), findsNothing);
   });
+
+  // osra#2088. Mutant: remember only the first page of the list as seen.
+  for (final p14 in [false, true]) {
+    testWidgets('alerts loaded further down the list are remembered as seen (P-14: $p14)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/family': (_) => _familyJson(),
+        'GET /v1/alerts': (o) {
+          final page = o.query['page'] ?? 1;
+          return {
+            'items': [
+              if (page == 1) _sampleAlert(id: 'first', severity: 'warning', category: 'tamper'),
+              if (page == 2) _sampleAlert(id: 'further-down', severity: 'warning', category: 'tamper'),
+            ],
+            'total': 2,
+            'page': page,
+            'limit': 20,
+          };
+        },
+      });
+      await tester.pumpWidget(_p14RouterHarness(api: api, p14Enabled: p14));
+      await tester.pumpAndSettle();
+      final more = find.text(lookupAppLocalizations(const Locale('en')).loadMore);
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final shown = await NotificationHistory(generation: 0).read({'first', 'further-down'});
+      expect(shown, {'first', 'further-down'});
+    });
+  }
 
   // Mutant: routing requests into Alerts (or ignoring child chips) fails the
   // segment and child-filter assertions.
@@ -741,5 +780,121 @@ void main() {
     expect(arPriorYear.startsWith('\u2068'), isTrue);
     expect(arPriorYear, contains('2025'));
     expect(RegExp(r'[\u0660-\u0669]').hasMatch(arPriorYear), isFalse);
+  });
+
+  testWidgets(
+      '#1136 opening and returning from P-14 detail keeps seen and reviewed separate',
+      (tester) async {
+    var ackCalls = 0;
+    var listReads = 0;
+    Map<String, dynamic>? lastListAlert;
+    Map<String, dynamic> alertJson() => _sampleAlert(
+          id: 'a-review',
+          childId: 'child-1',
+          severity: 'warning',
+          category: 'social_concern',
+          title: 'Synthetic social alert',
+          attemptCount: 2,
+          metadata: {
+            'app': 'whatsapp',
+            'flaggedCount': 2,
+            'latestSourceEventId': 'evt-1',
+          },
+        );
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family': (_) => _familyJson(),
+      'GET /v1/alerts': (req) {
+        if (req.query['ack'] == 'false') {
+          return {
+            'items': [alertJson()],
+            'total': 1,
+            'page': 1,
+            'limit': 50,
+          };
+        }
+        listReads++;
+        lastListAlert = alertJson();
+        return {
+          'items': [alertJson()],
+          'total': 1,
+          'page': 1,
+          'limit': 20,
+        };
+      },
+      'GET /v1/alerts/a-review': (_) => alertJson(),
+      'POST /v1/alerts/a-review/ack': (_) {
+        ackCalls++;
+        return {'ok': true};
+      },
+      'GET /v1/social/events': (_) => {
+            'items': [
+              {
+                'id': 'evt-1',
+                'childId': 'child-1',
+                'app': 'whatsapp',
+                'contact': 'Synthetic Contact',
+                'severity': 'warning',
+                'concernTypes': ['cyberbullying'],
+                'preview': 'Synthetic preview',
+                'createdAt': '2026-11-27T08:00:00Z',
+              },
+            ],
+          },
+    });
+
+    await tester.pumpWidget(_p14RouterHarness(api: api, p14Enabled: true));
+    await tester.pumpAndSettle();
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(AlertsP14Screen)));
+
+    // Seen state from opening the feed; reviewed state is still unreviewed.
+    expect(container.read(alertsSeenProvider).seenVersions['a-review'], 2,
+        reason: 'opening the feed marks the current alert version seen');
+    expect(
+        container.read(alertsSeenProvider).openedSocialCounts.containsKey('a-review'),
+        isFalse,
+        reason: 'detail has not been opened yet');
+    expect(find.byKey(const ValueKey('p14-row-a-review')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p14-unread-dot-a-review')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('p14-row-a-review')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDetailScreen), findsNothing);
+    expect(container.read(alertsSeenProvider).openedSocialCounts['a-review'], 2,
+        reason: 'opening detail records the seen/opened version only');
+    expect(ackCalls, 0, reason: 'opening detail must not call POST /ack');
+    expect(find.byKey(const ValueKey('p14-row-a-review')), findsOneWidget,
+        reason: 'returning from detail keeps the same single row');
+    expect(find.byKey(const ValueKey('p14-unread-dot-a-review')), findsOneWidget,
+        reason: 'returning from detail must not clear the unreviewed dot');
+    expect(tester.takeException(), isNull);
+
+    // Refresh the same alert with acknowledged=false from the server.
+    // Count non-ack=false list reads (the ack=false badge query is excluded).
+    final listReadsBeforeRefresh = listReads;
+    await tester.fling(
+      find.byKey(const ValueKey('p14-alerts-list')),
+      const Offset(0, 320),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(listReads, listReadsBeforeRefresh + 1,
+        reason: 'pull refresh must add exactly one /v1/alerts list read');
+    expect(lastListAlert?['id'], 'a-review');
+    expect(lastListAlert?['attemptCount'], 2);
+    expect(lastListAlert?['acknowledged'], isFalse);
+    expect(ackCalls, 0, reason: 'refresh must not acknowledge the alert');
+    expect(container.read(alertsSeenProvider).openedSocialCounts['a-review'], 2,
+        reason: 'refresh must preserve seen/opened state');
+    expect(find.byKey(const ValueKey('p14-row-a-review')), findsOneWidget,
+        reason: 'refresh acknowledged=false keeps one row for the same ID');
+    expect(find.byKey(const ValueKey('p14-unread-dot-a-review')), findsOneWidget,
+        reason: 'refresh acknowledged=false keeps the alert unreviewed');
+    expect(tester.takeException(), isNull);
   });
 }

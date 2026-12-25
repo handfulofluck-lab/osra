@@ -1,0 +1,1 @@
+- Parent Alerts keeps the same social or gaming alert reviewed when an older response arrives late. A new message in the group still reopens the alert (#1908). Validation covers simulated feed refreshes. Device verification is pending.

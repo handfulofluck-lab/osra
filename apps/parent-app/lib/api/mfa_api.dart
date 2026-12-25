@@ -82,6 +82,7 @@ class MfaApi {
   /// only time the plaintext recovery codes exist; a failed call returns no
   /// codes and leaves MFA unchanged.
   Future<RecoveryCodeBatch> verify(String code, {String? bearerToken}) async {
+    final generation = _client.sessionTokenStore.generation;
     final data = await _post(
       '/v1/auth/mfa/verify',
       {'code': code},
@@ -95,7 +96,11 @@ class MfaApi {
     if (bearerToken == null && token is String && token.isNotEmpty) {
       final refresh = data['refreshToken'];
       try {
-        await _client.storeSession(token, refresh is String ? refresh : null);
+        await _client.storeSession(
+          token,
+          refresh is String ? refresh : null,
+          generation: generation,
+        );
         return batch.withSessionKept();
       } catch (_) {
         // Storage failed: fall back to the sign-in-again path; the codes still show.

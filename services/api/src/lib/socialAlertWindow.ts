@@ -16,6 +16,12 @@ export const DEFAULT_PENDING_WAIT_MS = 5_000;
 /** #1349: maximum authoritative grouped SocialEvent IDs persisted on one Alert metadata row. */
 export const MAX_GROUPED_SOURCE_EVENT_IDS = 25;
 
+type SocialDirection = "inbound" | "outbound";
+
+export function normalizeSocialDirection(value: unknown): SocialDirection | null {
+  return value === "inbound" || value === "outbound" ? value : null;
+}
+
 function mergeSourceEventIds(
   existingMetaObj: Record<string, unknown>,
   incomingIds: Array<string | undefined>,
@@ -195,11 +201,12 @@ export function socialContactKey(
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
   contactUncertain = false,
+  secondCopy = false,
 ): string {
   const normalized = contact.trim().toLowerCase();
   const token = normalized.length > 0 ? normalized : "\u0000unknown";
   return createHmac("sha256", getContactKeySalt(env))
-    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}`)
+    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}${secondCopy ? "\u0000second_copy" : ""}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -211,9 +218,10 @@ export function socialAlertThrottleKey(
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
   contactUncertain = false,
+  secondCopy = false,
 ): string {
   const app = appName.trim().toLowerCase();
-  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain)}`;
+  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain, secondCopy)}`;
 }
 
 /** Per-window deferred observation queue key bound to the originating claimId (#1029, Codex 7119167276). */
@@ -229,10 +237,72 @@ export interface SocialWindowRedisState {
   pushedSeverity: SocialSeverity;
 }
 
+export type SocialAlertContentKind = "content" | "message";
+
+const CONTENT_APP_KEYS = new Set([
+  "youtube",
+  "youtube_kids",
+  "com.google.android.youtube",
+  "com.google.android.apps.youtube.kids",
+]);
+
+/**
+ * #1798: Classify whether a social alert describes video/content activity (YouTube,
+ * YouTube Kids, `search:*`, or explicit `contentKind`/`videoId`) vs chat messages.
+ * Falls back to known content app keys so legacy alerts written without `source` or
+ * `contentKind` metadata still render accurate content wording.
+ */
+export function socialAlertContentKind(input: {
+  appName?: string | null;
+  source?: string | null;
+  contentKind?: unknown;
+  videoId?: unknown;
+}): SocialAlertContentKind {
+  const explicit = typeof input.contentKind === "string" ? input.contentKind.trim().toLowerCase() : "";
+  if (explicit === "content") return "content";
+  if (explicit === "message") return "message";
+  if (typeof input.videoId === "string" && input.videoId.trim().length > 0) return "content";
+  const app = typeof input.appName === "string" ? input.appName.trim().toLowerCase() : "";
+  if (CONTENT_APP_KEYS.has(app) || app.startsWith("search:")) return "content";
+  return "message";
+}
+
+/** Human-readable display label for server-side English fallback alert bodies (#1798). */
+export function socialAlertDisplayApp(appName: string, secondCopy = false): string {
+  const key = appName.trim().toLowerCase();
+  const base =
+    key === "youtube" || key === "com.google.android.youtube"
+      ? "YouTube"
+      : key === "youtube_kids" || key === "com.google.android.apps.youtube.kids"
+        ? "YouTube Kids"
+        : appName;
+  return secondCopy ? `${base} (second copy)` : base;
+}
+
+/** Server-side English compatibility-floor body for initial and grouped social alerts (#1798). */
+export function formatSocialAlertBody(input: {
+  count: number;
+  displayApp: string;
+  contact?: string;
+  contentKind: SocialAlertContentKind;
+  isInitial?: boolean;
+}): string {
+  if (input.contentKind === "content") {
+    return `Concerning content on ${input.displayApp}`;
+  }
+  if (input.isInitial) {
+    return `${input.contact || "A contact"} sent a flagged message on ${input.displayApp}`;
+  }
+  return `${input.count} concerning messages on ${input.displayApp}`;
+}
+
 export interface SocialWindowMetadata {
   app: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
+  source?: string;
+  contentKind?: SocialAlertContentKind;
   windowClaimId?: string;
   concernTypes: string[];
   flaggedCount: number;
@@ -264,6 +334,9 @@ export function parseSocialWindowMetadata(raw: unknown): SocialWindowMetadata | 
     app: m.app,
     contact: typeof m.contact === "string" ? m.contact : "",
     contactKey: typeof m.contactKey === "string" ? m.contactKey : "",
+    ...(m.secondCopy === true ? { secondCopy: true } : {}),
+    ...(typeof m.source === "string" && m.source.length > 0 ? { source: m.source } : {}),
+    ...(m.contentKind === "content" || m.contentKind === "message" ? { contentKind: m.contentKind } : {}),
     ...(typeof m.windowClaimId === "string" && m.windowClaimId.length > 0 ? { windowClaimId: m.windowClaimId } : {}),
     concernTypes: Array.isArray(m.concernTypes) ? m.concernTypes.filter((x): x is string => typeof x === "string") : [],
     flaggedCount,
@@ -350,6 +423,7 @@ export interface DeferredSocialObservation {
   concernTypes: string[];
   observedAt: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   attribution?: Record<string, unknown>;
 }
 
@@ -367,6 +441,7 @@ function parseDeferredObservation(raw: unknown): DeferredSocialObservation | nul
         : [],
       observedAt: parsed.observedAt,
       ...(typeof parsed.sourceEventId === "string" ? { sourceEventId: parsed.sourceEventId } : {}),
+      flaggedDirection: normalizeSocialDirection(parsed.flaggedDirection),
       ...(parsed.attribution && typeof parsed.attribution === "object" && !Array.isArray(parsed.attribution)
         ? { attribution: parsed.attribution as Record<string, unknown> }
         : {}),
@@ -453,6 +528,7 @@ export interface RecordFlaggedSocialAlertInput {
   childId: string;
   familyId: string;
   sourceEventId?: string;
+  flaggedDirection?: SocialDirection | null;
   childName?: string | null;
   deviceId?: string | null;
   appName: string;
@@ -462,6 +538,12 @@ export interface RecordFlaggedSocialAlertInput {
   concernTypes: string[];
   /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
   contactUncertain?: boolean;
+  /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
+  secondCopy?: boolean;
+  /** #1798: capture source (`screen`, `notification`, `sms`, `watch`, `video`, `browse`, ...). */
+  source?: string;
+  /** #1798: explicit override for content vs chat message wording. */
+  contentKind?: SocialAlertContentKind;
   attribution?: Record<string, unknown>;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
@@ -486,6 +568,9 @@ interface ApplyContext {
   appName: string;
   contact: string;
   contactKey: string;
+  secondCopy?: boolean;
+  source?: string;
+  contentKind?: SocialAlertContentKind;
   throttleKey: string;
   nowMs: number;
   nowIso: string;
@@ -552,7 +637,10 @@ async function applyObservationsToAlert(
     let combinedAttribution: Record<string, unknown> | undefined;
     let latestSourceEventId = existingMeta?.latestSourceEventId;
     let latestSourceAt = existingMeta?.latestAt ?? "";
+    // Missing or mixed direction remains unknown even as the window receives more scans.
+    let flaggedDirection = normalizeSocialDirection(existingMetaObj.flaggedDirection);
     for (const obs of unapplied) {
+      if (flaggedDirection !== obs.flaggedDirection) flaggedDirection = null;
       if (SOCIAL_SEVERITY_RANK[obs.severity] > SOCIAL_SEVERITY_RANK[highestIncomingSeverity]) {
         highestIncomingSeverity = obs.severity;
       }
@@ -603,13 +691,24 @@ async function applyObservationsToAlert(
     const parsedActivityMs = Date.parse(effectiveLatestAt);
     const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
+    const resolvedSource = ctx.source ?? (typeof existingMetaObj.source === "string" ? existingMetaObj.source : undefined);
+    const contentKind = socialAlertContentKind({
+      appName: ctx.appName,
+      source: resolvedSource,
+      contentKind: existingMetaObj.contentKind ?? ctx.contentKind,
+      videoId: existingMetaObj.videoId,
+    });
+
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
       app: ctx.appName,
       contact: ctx.contact,
       contactKey: ctx.contactKey,
+      contentKind,
+      ...(resolvedSource ? { source: resolvedSource } : {}),
       concernTypes: mergedConcerns,
       flaggedCount: nextCount,
+      flaggedDirection,
       latestAt: effectiveLatestAt,
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
       ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
@@ -620,14 +719,26 @@ async function applyObservationsToAlert(
       summaryPending: nextSummaryPending,
       summaryPushed: existingMeta?.summaryPushed ?? false,
       bodyKey: "alertBodySocialConcern",
-      bodyParams: { app: ctx.appName, ...(ctx.contact ? { contact: ctx.contact } : {}) },
+      bodyParams: {
+        app: ctx.appName,
+        ...(ctx.contact ? { contact: ctx.contact } : {}),
+        ...(ctx.secondCopy ? { secondCopy: true } : {}),
+      },
+      ...(ctx.secondCopy ? { secondCopy: true } : {}),
       ...(nextAppliedIds.length > 0 ? { appliedDeferredIds: nextAppliedIds } : {}),
       ...(mergedAttribution ? { providerOutcomes: mergedAttribution } : {}),
       // #1139: a new delivery identity only when this update is pushed.
       ...(pushNow ? nextPushDelivery(existingMetaObj, ctx.nowIso) : {}),
     };
 
-    const nextBody = `${nextCount} concerning messages on ${ctx.appName}`;
+    const displayApp = socialAlertDisplayApp(ctx.appName, ctx.secondCopy === true);
+    const nextBody = formatSocialAlertBody({
+      count: nextCount,
+      displayApp,
+      contact: ctx.contact,
+      contentKind,
+      isInitial: false,
+    });
     const casData = {
       severity: nextSeverity,
       attemptCount: nextCount,
@@ -637,7 +748,14 @@ async function applyObservationsToAlert(
       metadata: nextMetadata as Prisma.InputJsonValue,
     };
     const casRes = await prisma.alert.updateMany({
-      where: { id: current.id, attemptCount: prevCount },
+      where: {
+        id: current.id,
+        attemptCount: prevCount,
+        acknowledged: current.acknowledged,
+        ...(existingMetaObj === current.metadata
+          ? { metadata: { equals: existingMetaObj as Prisma.InputJsonValue } }
+          : {}),
+      },
       data: casData,
     });
     if (casRes && typeof casRes.count === "number") {
@@ -744,6 +862,9 @@ export async function replayDeferredSocialObservations(
     appName: meta.app,
     contact: meta.contact,
     contactKey: meta.contactKey,
+    secondCopy: meta.secondCopy === true,
+    ...(meta.source ? { source: meta.source } : {}),
+    ...(meta.contentKind ? { contentKind: meta.contentKind } : {}),
     throttleKey,
     nowMs: now.getTime(),
     nowIso: now.toISOString(),
@@ -778,8 +899,10 @@ export async function recordFlaggedSocialAlert(
 ): Promise<RecordFlaggedSocialAlertResult> {
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
-  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true);
-  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true);
+  const flaggedDirection = normalizeSocialDirection(input.flaggedDirection);
+  const secondCopy = input.secondCopy === true;
+  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
+  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
@@ -797,15 +920,24 @@ export async function recordFlaggedSocialAlert(
       severity,
       concernTypes,
       observedAt: nowIso,
+      flaggedDirection,
       ...(sourceEventId ? { sourceEventId } : {}),
       ...(attribution && Object.keys(attribution).length > 0 ? { attribution } : {}),
     };
+    const contentKind = socialAlertContentKind({
+      appName,
+      source: input.source,
+      contentKind: input.contentKind,
+    });
     const applyCtx: ApplyContext = {
       familyId,
       childName,
       appName,
       contact,
       contactKey,
+      secondCopy,
+      ...(input.source ? { source: input.source } : {}),
+      contentKind,
       throttleKey,
       nowMs,
       nowIso,
@@ -830,25 +962,30 @@ export async function recordFlaggedSocialAlert(
         try {
           // Alerts never carry the message snippet; metadata holds app/contact/concernTypes and
           // #1029 per-contact window counters. Push payloads never carry text or contact names (#410, #1029).
+          const displayApp = socialAlertDisplayApp(appName, secondCopy);
           alert = await raiseAlert({
             childId,
             familyId,
             deviceId,
             severity,
             category,
-            title: `Social concern in ${appName}`,
-            body: `${contact || "A contact"} sent a flagged message on ${appName}`,
+            title: `Social concern in ${displayApp}`,
+            body: formatSocialAlertBody({ count: 1, displayApp, contact, contentKind, isInitial: true }),
             bodyKey: "alertBodySocialConcern",
-            params: { app: appName, ...(contact ? { contact } : {}) },
+            params: { app: appName, ...(contact ? { contact } : {}), ...(secondCopy ? { secondCopy: true } : {}) },
             attemptCount: 1,
             metadata: {
               app: appName,
               contact,
               contactKey,
+              contentKind,
+              ...(input.source ? { source: input.source } : {}),
               ...(input.contactUncertain === true && { contactUncertain: true }),
+              ...(secondCopy && { secondCopy: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,
+              flaggedDirection,
               latestAt: nowIso,
               // The alert link stays on its original event while feedback follows the latest event;
               // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.

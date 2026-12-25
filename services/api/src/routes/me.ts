@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
+import { SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
@@ -36,7 +37,7 @@ import {
   recordConsent,
 } from "../lib/parentConsent.js";
 
-/** ADR-0043 D2: where an app tick happened. Sign-up uses `app_signup`, written by the register route. */
+/** ADR-0059 D2: where an app tick happened. Sign-up uses `app_signup`, written by the register route. */
 const SETTINGS_SURFACE = "app_settings";
 
 /**
@@ -54,12 +55,18 @@ const PushTokenSchema = z.object({
 
 type AuthedUser = ParentSessionClaims & { sub: string; familyId: string };
 
-/** ADR-0043 D3: a write from the app. The version and locale are the wording the parent was shown. */
+/** ADR-0059 D3: a write from the app. The version and locale are the wording the parent was shown. */
 const ConsentWriteSchema = z.object({
   granted: z.boolean(),
   textVersion: z.string().min(1).max(64),
   locale: z.string().min(2).max(16),
 });
+
+function visibleNotificationCategories() {
+  return suggestiveSiteAlertsEnabled()
+    ? NOTIFICATION_CATEGORIES
+    : NOTIFICATION_CATEGORIES.filter((category) => category !== SUGGESTIVE_SITE_CATEGORY);
+}
 
 export async function meRoutes(app: FastifyInstance) {
   app.post("/email-verification/resend", {
@@ -113,7 +120,7 @@ export async function meRoutes(app: FastifyInstance) {
 
   /**
    * Settings > Notifications: this parent's level per alert category (lib/notificationLevels.ts). The
-   * answer always lists every category with its effective level, plus which ones are locked, so the app
+   * answer lists every available category with its effective level, plus which ones are locked, so the app
    * draws the screen from the server and never invents a category the server does not raise.
    */
   app.get("/notification-levels", { preHandler: requireParent }, async (req, reply) => {
@@ -125,7 +132,7 @@ export async function meRoutes(app: FastifyInstance) {
     if (!parent) return reply.code(404).send({ error: "not_found" });
     const prefs = await prisma.digestPrefs.findUnique({ where: { familyId: user.familyId } });
     return {
-      categories: NOTIFICATION_CATEGORIES,
+      categories: visibleNotificationCategories(),
       levels: effectiveLevels(parent.notificationLevels),
       // Per category, when it was last turned back on from "in the app only": the Android catch-up skips any
       // alert created before then, so an alert decided "in the app only" never pops up later (ADR-0058).
@@ -140,10 +147,13 @@ export async function meRoutes(app: FastifyInstance) {
     };
   });
 
-  /** A partial write: only the named categories change. Locked or unknown categories answer 400. */
+  /** A partial write: only the named categories change. Locked, unavailable or unknown categories answer 400. */
   app.put("/notification-levels", { preHandler: requireParent }, async (req, reply) => {
     const parsed = NotificationLevelsWriteSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    if (Object.hasOwn(parsed.data.levels, SUGGESTIVE_SITE_CATEGORY) && !suggestiveSiteAlertsEnabled()) {
+      return reply.code(400).send({ error: "invalid_category" });
+    }
     const user = req.user as AuthedUser;
     // Read and write in one Serializable transaction so two quick toggles on two rows cannot overwrite each
     // other (a concurrent writer fails and the app reverts that one row and says so).
@@ -163,7 +173,7 @@ export async function meRoutes(app: FastifyInstance) {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (stored === null) return reply.code(404).send({ error: "not_found" });
     return {
-      categories: NOTIFICATION_CATEGORIES,
+      categories: visibleNotificationCategories(),
       levels: effectiveLevels(stored.merged),
       onSince: stored.onSince,
       locked: LOCKED_NOTIFICATION_CATEGORIES,
@@ -202,7 +212,7 @@ export async function meRoutes(app: FastifyInstance) {
   });
 
   /**
-   * ADR-0043 D3/D4 / #846 part A step 3: the parent's own consent state, with the copy to show.
+   * ADR-0059 D3/D4 / #846 part A step 3: the parent's own consent state, with the copy to show.
    *
    * `requiresAcceptance` is the re-accept signal D6 asks for: an account created before step 2 — or one
    * whose `terms_privacy` row predates a wording change — has no granted row at the version served today,
@@ -248,14 +258,14 @@ export async function meRoutes(app: FastifyInstance) {
     };
   });
 
-  /** ADR-0043 D3: the parent's own rows, oldest and newest alike — a data-subject answer, not a UI feed. */
+  /** ADR-0059 D3: the parent's own rows, oldest and newest alike — a data-subject answer, not a UI feed. */
   app.get("/consents/history", { preHandler: requireParent }, async (req) => {
     const user = req.user as AuthedUser;
     return { items: await consentHistory(user.sub) };
   });
 
   /**
-   * ADR-0043 D3/D5/D8: tick a purpose from the app. Withdrawing the terms is account deletion, and the two
+   * ADR-0059 D3/D5/D8: tick a purpose from the app. Withdrawing the terms is account deletion, and the two
    * parked purposes are refused while their switches are off — both by name, so the app can say why.
    * `ai_improvement` accepts grant and withdrawal while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1).
    */

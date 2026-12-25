@@ -1,0 +1,3 @@
+### API + Parent app — Stage 1 gambling search-term bridge (#1637)
+- Added a high-precision, 7-language gambling search-term bridge (`en`, `ar`, `fr`, `id`, `ms`, `tr`, `ur` + known gambling brands aligned with the blocklist pack) to `localSearchCheck` for `/v1/content/search-event` queries (`concernTypes: ["gambling"]`, capped at `warning` severity, never `critical`), with look-alike guards for help-seeking/educational queries, sports scores, board/card games, and everyday idioms.
+- Mapped `searchRiskCategory('gambling')` to the shipped `categoryGambling` label across all 7 Parent app locales (`en`, `ar`, `fr`, `id`, `ms`, `tr`, `ur`). Zero changes to live AI model checkpoints or serving config.

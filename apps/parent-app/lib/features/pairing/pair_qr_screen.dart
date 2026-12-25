@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../api/permission_errors.dart';
 import '../../core/digits.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -13,8 +14,11 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
+import 'child_not_available_notice.dart';
 import 'pair_p05_screen.dart';
 import 'pair_qr_payload.dart';
+import 'pairing_completion.dart';
 
 /// Full-screen first-run pairing view: the six-digit code as a scannable QR,
 /// the same code in large type for the child app's keyboard, a countdown to the
@@ -65,6 +69,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
   /// Storing the kind (not a translated string) lets the copy follow a locale
   /// change while the screen is open.
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
 
@@ -117,6 +122,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       _payload = null;
       _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
       _checking = false;
       _notPairedYet = false;
       _checkFailed = false;
@@ -161,6 +167,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
@@ -352,7 +359,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         clock: widget.clock,
         childName: widget.childName,
         onBack: widget.onBack,
-        onContinue: widget.onContinue,
+        onContinue: widget.onContinue ??
+            (widget.onboarding
+                ? null
+                : () => completeStandalonePairing(context, widget.childId)),
         onSkip: widget.onSkip,
       );
     }
@@ -370,7 +380,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
           children: [
-            if (widget.onboarding) ...[
+            // A closed child (#1372) has nothing to install or scan.
+            if (_unavailableText != null)
+              const SizedBox.shrink()
+            else if (widget.onboarding) ...[
               Text(
                 l10n.onboardingPairIntro(widget.childName ?? l10n.childFallback),
                 key: const ValueKey('onboardingPairIntro'),
@@ -398,6 +411,8 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 padding: EdgeInsets.all(AppSpace.xxl),
                 child: Center(child: CircularProgressIndicator()),
               )
+            else if (_unavailableText case final text?)
+              ChildNotAvailableNotice(text: text, onBack: widget.onboarding ? widget.onBack : null)
             else if (_errorKind != null) ...[
               Text(
                 switch (_errorKind) {
@@ -443,6 +458,7 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                         ?.copyWith(color: context.tokens.danger),
                   ),
                 ),
+              if (_unavailableText == null)
               FilledButton(
                 key: const ValueKey('onboardingPairDone'),
                 onPressed: (_checking || _expired || _errorKind != null) ? null : _checkPairing,
@@ -460,6 +476,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+            ],
+            if (!_loading && _unavailableText == null) ...[
+              const SizedBox(height: AppSpace.lg),
+              PlayProtectUpdateCard.pairing(childName: widget.childName),
             ],
           ],
         ),

@@ -23,12 +23,17 @@ import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabled
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/time_entry.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
 /// Parses "HH:mm" into a [TimeOfDay]; falls back to [fallback].
+///
+/// #771: a time typed on an Arabic or Urdu keyboard arrives in Arabic-Indic or Extended Arabic-Indic
+/// digits, which `int.tryParse` does not read. Normalise first so ٢٢:٣٠ and ۲۲:۳۰ mean 22:30, exactly
+/// like 22:30; display stays Western.
 TimeOfDay parseTime(String value, TimeOfDay fallback) {
-  final parts = value.split(':');
+  final parts = normalizeDigits(value).split(':');
   if (parts.length != 2) return fallback;
   final h = int.tryParse(parts[0]);
   final m = int.tryParse(parts[1]);
@@ -37,6 +42,14 @@ TimeOfDay parseTime(String value, TimeOfDay fallback) {
 }
 
 String formatTime(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// #1613 (Claude, UI/UX Bureau, 22:05 UAE): a time is *shown* in the phone's own clock — 12-hour with
+/// AM/PM where the phone is set that way, 24-hour otherwise — and always with Western digits, because the
+/// Arabic localizations format with Arabic-Indic numerals and the product shows `0–9` everywhere.
+String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => normalizeDigits(
+      MaterialLocalizations.of(context)
+          .formatTimeOfDay(t, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
+    );
 
 /// Rules editor for one child (spec §7.9): Screen time / Web filter /
 /// Apps / Routines. Save PUTs the full RuleSet to /v1/rules/:childId.
@@ -168,10 +181,62 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     _blockedDomains.text = ruleSet.webFilter.blockedDomains.join(', ');
   }
 
+  /// #1221: the form differs from the rules last loaded or saved. Save is offered only then, and
+  /// leaving asks first. Typed domains reach [_draft] on every keystroke, so the draft is the whole form.
+  bool get _dirty {
+    final saved = _saved;
+    return saved != null && _draft.changesFrom(saved).isNotEmpty;
+  }
+
+  /// #1221: Back with unsaved edits asks once. "Leave anyway" drops the edits and leaves; "Stay" keeps
+  /// the form as it is. The wording is the app's existing leave prompt, in every language.
+  Future<void> _confirmDiscard() async {
+    final l10n = context.l10n;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('rules-discard-dialog'),
+        title: Text(l10n.mfaCodesLeaveTitle),
+        // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
+        // leaving is the deliberate, quieter choice.
+        actions: [
+          TextButton(
+            key: const ValueKey('rules-discard-leave'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.mfaCodesLeave),
+          ),
+          FilledButton(
+            key: const ValueKey('rules-discard-stay'),
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.mfaCodesStay),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return;
+    final saved = _saved;
+    setState(() {
+      if (saved != null) {
+        _draft = saved;
+        _allowedDomains.text = saved.webFilter.allowedDomains.join(', ');
+        _blockedDomains.text = saved.webFilter.blockedDomains.join(', ');
+      }
+      _error = null;
+    });
+    // The pop must wait for the rebuild that turns `canPop` back on.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
   Future<void> _save() async {
     final saved = _saved;
     if (saved == null || _saving) return;
     final submitted = _draft;
+    // #1221: nothing changed, so there is nothing to send; a needless PATCH would bump `rulesVersion`
+    // and push another `rules_updated` to the phone.
+    if (submitted.changesFrom(saved).isEmpty) return;
     final l10n = context.l10n;
     // #1532: capture ProviderContainer and childId before awaiting PATCH so
     // leaving RulesEditorScreen while Save is in flight still invalidates
@@ -219,7 +284,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     }
   }
 
-  Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showTimePicker(context: context, initialTime: initial);
+  Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showOsraTimeEntry(context, initial: initial);
 
   ({bool fits, double toolbarHeight}) _measureAppBarTitle(
     BuildContext context,
@@ -250,6 +315,23 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final rules = ref.watch(rulesProvider(widget.childId));
     ref.listen(rulesProvider(widget.childId), (_, next) => next.whenData(_applyLoaded));
     final appBarMetrics = _measureAppBarTitle(context, l10n);
+    // #1221: the system Back and the AppBar arrow both come through PopScope, so unsaved edits are never
+    // dropped silently. A save in flight is left alone: `_save` finishes whether or not the screen stays.
+    return PopScope(
+      canPop: !_dirty || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: _buildScaffold(context, l10n, rules, appBarMetrics),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context,
+    AppLocalizations l10n,
+    AsyncValue<RuleSet> rules,
+    ({bool fits, double toolbarHeight}) appBarMetrics,
+  ) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: appBarMetrics.toolbarHeight,
@@ -334,7 +416,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(double.infinity, 52),
                   ),
-                  onPressed: (_saved != null && !_saving) ? _save : null,
+                  // #1221: enabled only while the form differs from the saved rules.
+                  onPressed: (_dirty && !_saving) ? _save : null,
                   child: _saving
                       ? SizedBox(
                           width: 18,
@@ -417,7 +500,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
           child: LabelValueRow(
             label: label,
-            value: value,
+            // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
+            value: displayTimeOnPhoneClock(context, parseTime(value, const TimeOfDay(hour: 12, minute: 0))),
             labelStyle: Theme.of(context).textTheme.bodyLarge,
             onValueTap: () async {
               final t = await _pickTime(parseTime(value, const TimeOfDay(hour: 12, minute: 0)));
@@ -485,6 +569,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             weekendLimitMinutes: _draft.screenTime.weekendLimitMinutes,
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -494,6 +580,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             weekendLimitMinutes: value,
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -623,13 +711,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 kind: ScreenTimeLimitKind.daily,
                 minutes: st.dailyLimitMinutes,
                 days: st.schoolDays,
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               final weekendCard = limitColumn(
                 kind: ScreenTimeLimitKind.weekend,
                 minutes: st.weekendLimitMinutes,
                 days: otherLimitDays(st.schoolDays),
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               if (stack) {
                 return Column(
@@ -687,13 +775,30 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           );
         }),
         const Divider(height: AppSpace.xxl),
-        Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
-        timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        // #1172: Bedtime has an off switch, and a new child starts with it off. The times stay, so turning it
+        // back on restores them.
+        SwitchListTile(
+          key: const ValueKey('bedtimeEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
+          value: st.bedtimeEnabled,
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: on, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+        ),
+        if (st.bedtimeEnabled) timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.bedtimeEnabled) timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
         const Divider(height: AppSpace.xxl),
-        Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
-        timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
+        // #1172: School-hours blocking has an off switch too, and a new child starts with it off. The times
+        // stay, so turning it back on restores them. The day chips stay visible either way: they are the
+        // family's school days, which also say which daily limit covers which days (#1552, above).
+        SwitchListTile(
+          key: const ValueKey('schoolHoursEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
+          value: st.schoolHoursEnabled,
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+        ),
+        if (st.schoolHoursEnabled) timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.schoolHoursEnabled) timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
         const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: AppSpace.sm,
@@ -705,7 +810,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 onSelected: (sel) => update((s) {
                   final days = {...s.schoolDays};
                   sel ? days.add(i) : days.remove(i);
-                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
+                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
                 }),
               ),
           ],
@@ -757,7 +862,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
     // Recommended categories first, then any legacy extras still editable.
-    final categories = [...kRecommendedCategories, for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
+    final categories = [...kRecommendedCategories, ...kOptionalWebCategories, for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
     return ListView(
       key: const ValueKey('webFilterList'),

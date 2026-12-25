@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/session_scope.dart';
 import 'package:familyshield_parent/features/settings/notification_levels_screen.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
 import 'package:familyshield_parent/push/background_push.dart';
 import 'package:familyshield_parent/push/local_notifier.dart';
@@ -46,6 +48,18 @@ class FakeLevelsApi implements NotificationLevelsApi {
   }
 }
 
+class GatedLevelsApi extends FakeLevelsApi {
+  final started = Completer<void>();
+  final gate = Completer<void>();
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async {
+    if (!started.isCompleted) started.complete();
+    await gate.future;
+    return super.fetch();
+  }
+}
+
 Alert alertOf(String id, String category, {String createdAt = '2026-12-03T10:00:00.000Z'}) => Alert.fromJson({
       'id': id,
       'severity': 'warning',
@@ -61,6 +75,8 @@ class RecordingNotifier implements LocalNotifier {
   final List<VisibleAlert> shown = [];
   @override
   Future<void> show(VisibleAlert alert) async => shown.add(alert);
+  @override
+  Future<void> dismiss(VisibleAlert alert) async {}
 }
 
 void main() {
@@ -301,6 +317,28 @@ void main() {
       expect(notificationLevelFor(levels, 'x'), NotificationLevel.alert);
       expect(encodeNotificationLevels({'sos': NotificationLevel.appOnly, 'geofence': NotificationLevel.alert}), '{}');
     });
+
+    test('a delayed old cache write is suppressed after the generation changes', () async {
+      final controller = SessionScopeController();
+      final api = GatedLevelsApi();
+      final container = ProviderContainer(overrides: [
+        sessionScopeControllerProvider.overrideWithValue(controller),
+        notificationLevelsApiProvider.overrideWithValue(api),
+      ]);
+      addTearDown(container.dispose);
+      final subscription = container.listen(notificationLevelsProvider, (_, __) {});
+      addTearDown(subscription.close);
+      container.read(notificationLevelsProvider.notifier);
+      await api.started.future;
+      controller.advance();
+      api.gate.complete();
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await container.read(notificationLevelsProvider.notifier).load();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kNotificationLevelsKey), isNull);
+    });
   });
 
   group('background wake obeys the levels', () {
@@ -313,10 +351,8 @@ void main() {
             alertOf('a-sos', 'sos'),
           ]),
           notifier: notifier,
-          readShown: () async => {...store},
-          writeShown: (ids) async => store
-            ..clear()
-            ..addAll(ids),
+          readShown: (_) async => {...store},
+          writeShown: (ids) async => store.addAll(ids),
           toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
           readLevels: (_) async => WakeNotificationLevels(levels),
           claimer: AlertPresentationClaimer(),
@@ -350,10 +386,8 @@ void main() {
         readJwt: () async => 'jwt',
         fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence')]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => throw StateError('offline'),
         claimer: AlertPresentationClaimer(),
@@ -375,10 +409,8 @@ void main() {
         readJwt: () async => 'jwt',
         fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence'), alertOf('a-app', 'app_blocked')]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(levels),
         claimer: AlertPresentationClaimer(),
@@ -403,10 +435,8 @@ void main() {
           alertOf('new-wake', 'app_blocked', createdAt: '2026-12-06T10:10:00.000Z'),
         ]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(
           const {},
@@ -425,10 +455,8 @@ void main() {
         fetchAlerts: (_) async =>
             AlertFetchOk([alertOf('old-while-off', 'geofence', createdAt: '2026-12-06T10:00:00.000Z')]),
         notifier: again,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels.none,
         claimer: AlertPresentationClaimer(),
@@ -447,10 +475,8 @@ void main() {
           alertOf('old-tamper', 'tamper', createdAt: '2026-12-06T10:00:00.000Z'),
         ]),
         notifier: notifier,
-        readShown: () async => {...store},
-        writeShown: (ids) async => store
-          ..clear()
-          ..addAll(ids),
+        readShown: (_) async => {...store},
+        writeShown: (ids) async => store.addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
         readLevels: (_) async => WakeNotificationLevels(
           const {},
@@ -479,6 +505,132 @@ void main() {
       expect(parsed.decidedInAppOnly('geofence', null), isFalse);
     });
   });
+
+  group('#1646 fallback category parity', () {
+    // Mutant: dropping `update_declined`, `helpline_visit`, or `suggestive_site` from
+    // `kNotificationCategories` leaves the offline fallback missing that row and causes
+    // `notificationLevelsCustomProvider` to ignore a muted preference for it.
+    test('kNotificationCategories covers every settable serverAlertCategory and every entry has a dedicated icon', () {
+      for (final category in serverAlertCategories.where((c) => c != 'ring')) {
+        expect(
+          kNotificationCategories,
+          contains(category),
+          reason: 'offline fallback kNotificationCategories is missing settable server alert category "$category"',
+        );
+      }
+      expect(kNotificationCategories, containsAll(<String>['helpline_visit', 'suggestive_site', 'update_declined']));
+      expect(kNotificationCategories, hasLength(21));
+      for (final category in kNotificationCategories) {
+        expect(
+          NotificationLevelsScreen.iconFor(category),
+          isNot(Icons.notifications_outlined),
+          reason: 'category "$category" must have a dedicated icon rather than the generic bell fallback',
+        );
+      }
+    });
+
+    // Mutant: removing `update_declined` from `kNotificationCategories` makes
+    // `notificationLevelsCustomProvider` report "All on" (false) when only `update_declined` is silenced.
+    test('notificationLevelsCustomProvider detects muted update_declined in cached preferences', () async {
+      SharedPreferences.setMockInitialValues({
+        kNotificationLevelsKey: '{"update_declined":"quiet"}',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(await container.read(notificationLevelsCustomProvider.future), isTrue);
+    });
+
+    // Codex review (#1883#7693964061): live `GET /v1/me/notification-levels` omits `suggestive_site`
+    // (20 rows) when server-side suggestive-site alerts are off and rejects `PUT` for it with HTTP 400.
+    // Explicit server lists (20 or 21 rows) stay authoritative; missing/empty `categories` must fall back
+    // conservatively (omitting `suggestive_site`) so the UI never displays a control the server rejects.
+    Future<void> pumpParsedResponse(WidgetTester tester, Map<String, Object?> payload) async {
+      final parsed = parseNotificationLevels(payload);
+      final api = _SnapshotApi(parsed);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationLevelsApiProvider.overrideWithValue(api),
+          notificationLevelsCacheWriterProvider.overrideWithValue((_) async {}),
+        ],
+        child: localizedTestApp(const NotificationLevelsScreen()),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    // Mutant: filtering out `suggestive_site` unconditionally would hide it even when the server explicitly sends all 21.
+    testWidgets('explicit 21-category server response shows suggestive_site and update_declined', (tester) async {
+      await pumpParsedResponse(tester, {
+        'categories': kNotificationCategories,
+        'levels': {'update_declined': 'alert', 'suggestive_site': 'alert'},
+      });
+      final suggestiveRow = find.byKey(const ValueKey('notifyLevelsRow-suggestive_site'));
+      await scrollTo(tester, suggestiveRow);
+      expect(suggestiveRow, findsOneWidget);
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+    });
+
+    // Mutant: ignoring the explicit 20-row server list would still render suggestive_site.
+    testWidgets('explicit 20-category server response omits suggestive_site while showing update_declined', (tester) async {
+      final withoutSuggestive = kNotificationCategories.where((c) => c != 'suggestive_site').toList(growable: false);
+      expect(withoutSuggestive, hasLength(20));
+      await pumpParsedResponse(tester, {
+        'categories': withoutSuggestive,
+        'levels': {'update_declined': 'alert'},
+      });
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
+
+    // Mutant: falling back to the full 21-item `kNotificationCategories` when `categories` is missing
+    // renders `suggestive_site`, which the server rejects with HTTP 400 when suggestive-site alerts are off.
+    testWidgets('missing categories in server response uses conservative 20-row fallback omitting suggestive_site',
+        (tester) async {
+      final parsed = parseNotificationLevels({'levels': {'update_declined': 'quiet'}});
+      expect(parsed.categories, hasLength(20));
+      expect(parsed.categories, isNot(contains('suggestive_site')));
+      expect(parsed.categories, containsAll(<String>['helpline_visit', 'update_declined']));
+
+      await pumpParsedResponse(tester, {'levels': {'update_declined': 'quiet'}});
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
+
+    // Mutant: falling back to the full 21-item `kNotificationCategories` when `categories` is empty
+    // renders `suggestive_site`, which the server rejects with HTTP 400 when suggestive-site alerts are off.
+    testWidgets('empty categories list in server response uses conservative 20-row fallback omitting suggestive_site',
+        (tester) async {
+      final parsed = parseNotificationLevels({'categories': const <String>[], 'levels': {'update_declined': 'alert'}});
+      expect(parsed.categories, hasLength(20));
+      expect(parsed.categories, isNot(contains('suggestive_site')));
+      expect(parsed.categories, containsAll(<String>['helpline_visit', 'update_declined']));
+
+      await pumpParsedResponse(tester, {'categories': const <String>[], 'levels': {'update_declined': 'alert'}});
+      final updateDeclinedRow = find.byKey(const ValueKey('notifyLevelsRow-update_declined'));
+      await scrollTo(tester, updateDeclinedRow);
+      expect(updateDeclinedRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('notifyLevelsRow-suggestive_site')), findsNothing);
+    });
+  });
+}
+
+class _SnapshotApi implements NotificationLevelsApi {
+  _SnapshotApi(this.snapshot);
+  final NotificationLevelsSnapshot snapshot;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async => snapshot;
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async => {
+        ...snapshot.levels,
+        category: level,
+      };
 }
 
 /// Each save waits on its own gate before answering with the server's whole map, so a test decides when

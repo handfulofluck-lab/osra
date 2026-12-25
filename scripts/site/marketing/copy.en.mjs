@@ -146,11 +146,6 @@ export default {
     computers: { h2: "Computers", lede: "OSRA Kids for your child's computer, downloaded from this site." },
     windows: { title: "OSRA Kids for Windows", status: "In beta December", text: "Your rules on your child's PC." },
     mac: { title: "OSRA Kids for Mac", status: "2027", text: "OSRA Kids on your child's Mac, when it arrives." },
-    full: {
-      h2: "OSRA Kids Full for Android",
-      status: "With the first release",
-      text: "Google Play does not let any store app read SMS, the call log or other apps' notifications. OSRA Kids Full is the same child app with these extra protections, for parents who choose them. It will only ever come from osratech.com, with a step-by-step video and pictures for installing it, and its own privacy notice that says what it collects.",
-    },
     beta: { h2: "Want to be first?", lede: "Email us to join the December beta. Tell us which phones and computers your family uses.", button: "Join the December beta" },
     safe: { h2: "Only download OSRA from here", text: "Genuine OSRA apps come only from Google Play, the App Store and osratech.com. Never install OSRA from a link someone sends you." },
   },

@@ -1,0 +1,3 @@
+### Parent app — an open alert detail catches up after a push, a resume or a notification tap (#1136)
+- These three signals refreshed the concerns list but not an alert detail that was already open, so a message context that arrived while the realtime socket was down stayed missing until the detail was closed and reopened. They now also re-read the open detail's own events, with the same exact single or grouped query. A closed detail reads nothing.
+- Added `social_detail_app_wide_refresh_test.dart`: each signal on an open P-15 detail, the grouped query, the single-event preview, and a control with no detail open. No flag, API, polling or notification transport change, and no signed iPhone claim.

@@ -62,7 +62,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             val unlinkPending = settings.unlinkPendingSync()
             val setupCompleted = SetupCompletionStore.isCompletedForDevice(appContext, settings.deviceIdSync())
             val pinConfigured = entry.parentPinStore().isConfigured()
-            val consentPaused = entry.consentState().isPaused()
+            val removalReleased = entry.consentState().removalReleased()
             val nowMs = System.currentTimeMillis()
             val suppressed = GuardDebouncePolicy.suppress(
                 nowMs = nowMs,
@@ -78,7 +78,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                     unlinkPending = unlinkPending,
                     setupCompletedOnce = setupCompleted,
                     pinConfigured = pinConfigured,
-                    consentPaused = consentPaused,
+                    consentPaused = removalReleased,
                     nowMs = nowMs,
                     graceUntilMs = TamperState.graceUntil(appContext),
                     sanctionedUntilMs = TamperState.sanctionedRemovalUntil(appContext),
@@ -123,8 +123,7 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
             }
         }.onFailure { Log.w(TAG, "onDisableRequested guard handling failed", it) }
 
-        return "Removing OSRA admin turns off the parental-control protections on this device. " +
-            "Your parent will be notified."
+        return context.getString(com.familyshield.agent.R.string.device_admin_disable_warning)
     }
 
     override fun onDisabled(context: Context, intent: Intent) {

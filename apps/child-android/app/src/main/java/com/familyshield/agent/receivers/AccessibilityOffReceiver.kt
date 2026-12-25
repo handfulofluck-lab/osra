@@ -43,7 +43,22 @@ class AccessibilityOffReceiver {
             settings.recordAccessibilityEnabled(enabledNow)
             return
         }
-        val eventAtMs = AccessibilityOffPolicy.eventTimeMs(TamperState.accessibilityDisabledAtMs(context), nowMs)
+        // #1706: if the OS setting is still enabled (ENABLED_BUT_NOT_BOUND), wait through the short
+        // brief-unbind grace window so a poll ticking mid-rebind (e.g. UiAutomation 1.7 s suspend)
+        // does not fire a false positive. Real switch-offs (DISABLED) still alert immediately.
+        val stampedDisabledAtMs = TamperState.accessibilityDisabledAtMs(context)
+        if (com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldDeferPollUnbound(
+                bindingState = bindingState,
+                disabledAtMs = stampedDisabledAtMs,
+                nowMs = nowMs,
+            )
+        ) {
+            if (stampedDisabledAtMs <= 0L) {
+                TamperState.setAccessibilityDisabledAt(context, nowMs)
+            }
+            return
+        }
+        val eventAtMs = AccessibilityOffPolicy.eventTimeMs(stampedDisabledAtMs, nowMs)
         if (!AccessibilityOffPolicy.shouldTellParent(settings.isPairedSync(), TamperState.graceUntil(context), eventAtMs)) {
             settings.recordAccessibilityEnabled(false)
             return
@@ -86,6 +101,15 @@ class AccessibilityOffReceiver {
         }.onSuccess {
             settings.recordAccessibilityEnabled(false)
             settings.recordTamperAlert(AccessibilityOffPolicy.TYPE, nowMs)
+            com.familyshield.agent.security.AccessibilityRecoveryPolicy.recordOffPostedOrEmitRestored(
+                withLock = { block -> TamperState.withAccessibilityRecoveryLock(block) },
+                isServiceRunning = { com.familyshield.agent.services.AccessibilityMonitorService.isRunning },
+                consumeReportedOff = { TamperState.consumeAccessibilityOffReportedAt(context) },
+                recordOffReported = { TamperState.setAccessibilityOffReportedAt(context, eventAtMs) },
+                emitRestored = {
+                    com.familyshield.agent.security.TamperAlertWorker.emitAccessibilityRestoredNow(context, eventAtMs)
+                },
+            )
         }
     }
 }
