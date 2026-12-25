@@ -194,6 +194,28 @@ object LockEnforcementPolicy {
                 isEmergencyOrSystemExempt(pkg, facts)
         }
 
+    /**
+     * Another app is in front of SOS, also behind the notification panel. The home screen is none. This counts during a
+     * countdown too, where [isSosLeftFor] would let the home screen end it.
+     */
+    fun isAnotherAppOverSos(
+        snapshot: WindowSnapshot,
+        ownPackage: String,
+        facts: PackageFacts,
+        sosPausedAtMs: Long?,
+        lastEventMs: (String) -> Long?,
+    ): Boolean {
+        fun isApp(pkg: String) = pkg.isNotBlank() && pkg != ownPackage && pkg != EssentialPackages.FRAMEWORK_PACKAGE &&
+            pkg !in facts.homePackages() && !isEmergencyOrSystemExempt(pkg, facts)
+        val active = snapshot.activePackage ?: return false
+        if (active != "com.android.systemui") {
+            return isApp(active) && isSosLeftFor(snapshot, ownPackage, facts, sosPausedAtMs, lastEventMs)
+        }
+        val visible = snapshot.windows.mapNotNull { it.packageName }.filter { it != active }
+        return sosPausedAtMs != null && visible.any(::isApp) &&
+            visible.none { it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
+    }
+
     /** The active window is a dialer or a call. The system UI is exempt from Lock too, but it is no dialer. */
     fun isDialerInFront(snapshot: WindowSnapshot, facts: PackageFacts): Boolean {
         val active = snapshot.activePackage ?: return false
