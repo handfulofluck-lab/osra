@@ -25,7 +25,7 @@ enum OpenLength: Int, CaseIterable, Identifiable {
 /// interval from the return to that end.
 enum PinReturn {
     struct Item: Codable, Equatable {
-        /// The Screen Time store.
+        /// The Screen Time store, or `routines` for all of them.
         let name: String
         /// A Pause and a paused internet block every website as well.
         let allWeb: Bool
@@ -88,12 +88,12 @@ enum PinReturn {
             return false
             #endif
         }
-        var startBedtime: () -> Bool = {
+        /// Puts a bedtime or a routine back that started on this weekday.
+        var startWindow: (_ name: String, _ weekday: Int) -> Bool = { name, weekday in
             #if os(iOS)
-            // A bedtime has no weekdays.
-            RoutineShield.apply(ShieldPolicy.current(activity: PinUnlock.bedtimeStore, weekday: 1), to: PinUnlock.bedtimeStore)
+            RoutineShield.apply(ShieldPolicy.current(activity: name, weekday: weekday), to: name)
             #endif
-            return PinUnlock.isShielded(PinUnlock.bedtimeStore)
+            return PinUnlock.isShielded(name)
         }
         var clear: (ShieldSet) -> Void = { set in
             #if os(iOS)
@@ -104,6 +104,9 @@ enum PinReturn {
 
     static var platform = Platform()
 
+    /// School hours and routines come back together, by the rules of that moment.
+    static let routines = "routines"
+
     /// Apple refuses an interval shorter than this.
     static let shortestInterval: TimeInterval = 15 * 60
     private static let prefix = "osraReturn."
@@ -111,7 +114,7 @@ enum PinReturn {
     private static let logger = Logger(subsystem: "com.osratech.child", category: "PinReturn")
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
     private static var allSchedules: [String] {
-        (ShieldSet.allCases.map(\.rawValue) + [PinUnlock.bedtimeStore]).map { prefix + $0 }
+        (ShieldSet.allCases.map(\.rawValue) + [PinUnlock.bedtimeStore, routines]).map { prefix + $0 }
     }
 
     // MARK: - The parent's choice
@@ -141,6 +144,13 @@ enum PinReturn {
         if PinUnlock.isShielded(bedtime) || awaits(bedtime), RuleStore.isBedtime(at: back, calendar: calendar),
            let end = RuleStore.nextBedtimeEnd(after: now, calendar: calendar), end > back {
             items.append(Item(name: bedtime, allWeb: true, end: end))
+        }
+        if awaits(routines) || !PinUnlock.shieldedRoutines.isEmpty {
+            // Also one that an earlier PIN opened: this choice replaces the earlier one.
+            let ends = RoutineSkip.runs(at: now, calendar: calendar)
+                .filter { PinUnlock.isShielded($0.name) || RoutineSkip.covers($0, at: now) }
+                .map(\.time.end).filter { $0 > back }
+            if let end = ends.max() { items.append(Item(name: routines, allWeb: true, end: end)) }
         }
         return items.isEmpty ? nil : items
     }
@@ -192,10 +202,8 @@ enum PinReturn {
             if let set = ShieldSet(rawValue: item.name) {
                 guard item.end > now else { continue }
                 if platform.shield(set, item.allWeb) { opening.items[index].isBack = true } else { refused = true }
-            } else {
-                RuleStore.endBedtimeSkip()
-                guard RuleStore.isBedtime(at: now, calendar: calendar) else { continue }
-                if platform.startBedtime() { opening.items[index].isBack = true } else { refused = true }
+            } else if let isBack = startAgain(item.name, now: now, calendar: calendar) {
+                if isBack { opening.items[index].isBack = true } else { refused = true }
             }
         }
         guard !refused else {
@@ -204,11 +212,27 @@ enum PinReturn {
         }
         let locked = opening.items.contains(where: \.isBack)
         opening.isOver = true
-        // iOS ends the bedtime by its own schedule.
+        // iOS ends bedtime and routines by their own schedules.
         opening.items.removeAll { !$0.isBack || ShieldSet(rawValue: $0.name) == nil }
         PinReports.addReturn(of: opening.id, locked: locked, at: now, clock: clock)
         opening.items.isEmpty ? clear() : save(opening)
         PinReports.sendSoon()
+    }
+
+    /// The bedtime or the routines, if it is their time now. Nil when it isn't, false when a shield did not come back.
+    private static func startAgain(_ name: String, now: Date, calendar: Calendar) -> Bool? {
+        if name == PinUnlock.bedtimeStore {
+            RuleStore.endBedtimeSkip()
+            // A bedtime has no weekdays.
+            return RuleStore.isBedtime(at: now, calendar: calendar) ? platform.startWindow(name, 1) : nil
+        }
+        RoutineSkip.end()
+        let runs = RoutineSkip.runs(at: now, calendar: calendar).filter {
+            // One that blocks single apps was never opened.
+            if case .allExcept = ShieldPolicy.current(activity: $0.name, weekday: $0.weekday, now: now) { return true }
+            return false
+        }
+        return runs.isEmpty ? nil : runs.map { platform.startWindow($0.name, $0.weekday) }.allSatisfy { $0 }
     }
 
     // MARK: - The monitor extension
@@ -242,19 +266,18 @@ enum PinReturn {
 
     // MARK: - The parent's last word
 
-    /// Unlock and Resume: the phone stays open, the bedtime too for this night.
+    /// Unlock and Resume: the phone stays open, also for the rest of this bedtime and of the routines the PIN ended.
     static func parentUnlocked(now: Date = Date(), calendar: Calendar = .current) {
         if awaits(PinUnlock.bedtimeStore) { RuleStore.skipBedtime(from: now, calendar: calendar) }
+        if awaits(routines) { RoutineSkip.begin(from: now) }
         clear()
     }
 
-    /// A new Lock or Pause: the open time is over, so a bedtime the PIN ended is back too.
+    /// A new Lock or Pause: the open time is over, so a bedtime or routine the PIN ended is back too.
     static func parentLocked(now: Date = Date(), calendar: Calendar = .current) {
-        let bedtime = awaits(PinUnlock.bedtimeStore)
+        let windows = [PinUnlock.bedtimeStore, routines].filter(awaits)
         clear()
-        guard bedtime else { return }
-        RuleStore.endBedtimeSkip()
-        if RuleStore.isBedtime(at: now, calendar: calendar) { _ = platform.startBedtime() }
+        for name in windows { _ = startAgain(name, now: now, calendar: calendar) }
     }
 
     /// Pause internet and Resume internet: the parent has decided about the internet, the time goes on for the rest.

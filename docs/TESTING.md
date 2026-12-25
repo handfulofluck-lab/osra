@@ -1788,6 +1788,8 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    - **RL7:** 15 minutes, then the date set back by a day: opening OSRA Kids locks the phone.
    - **RL8:** during bedtime, 15 minutes: bedtime is back after it and ends at its usual time.
    - **RL9:** a Lock that came back still ends 24 hours after it began.
+   - **RL10:** during a routine that holds the whole phone, 15 minutes: it is back after it, a rule sync in between
+     doesn't lock the phone, and the next routine starts on time.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

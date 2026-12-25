@@ -9,7 +9,7 @@ final class PinUnlockTests: XCTestCase {
     private var bedtimeRefuses = false
     private var calendar = Calendar(identifier: .gregorian)
     private let platformParts = PinUnlock.parts
-    private let platformClearBedtime = PinUnlock.clearBedtime
+    private let platformClearWindow = PinUnlock.clearWindow
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private let every: Set<String> = ["osraLock", "osraPauseInternet", "bedtime.bedtime"]
 
@@ -22,12 +22,12 @@ final class PinUnlockTests: XCTestCase {
         defaults.set("21:30", forKey: "rules.bedtimeStart")
         defaults.set("06:45", forKey: "rules.bedtimeEnd")
         PinUnlock.parts = { [unowned self] in shielded.contains($0) ? parts : [] }
-        PinUnlock.clearBedtime = { [unowned self] in if !bedtimeRefuses { shielded.remove("bedtime.bedtime") } }
+        PinUnlock.clearWindow = { [unowned self] in if !bedtimeRefuses { shielded.remove($0) } }
     }
 
     override func tearDown() {
         PinUnlock.parts = platformParts
-        PinUnlock.clearBedtime = platformClearBedtime
+        PinUnlock.clearWindow = platformClearWindow
         AgentIdentityStore.clear()
         ParentPinStore.clear()
         PinReports.holdsUnlocks = false

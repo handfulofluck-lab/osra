@@ -285,6 +285,7 @@ public enum RuleStore {
         // withdrawn consent) must not leave either behind for the next pairing to inherit.
         DailyLimitRequestStore.clear()
         ShieldCauseStore.clear()
+        RoutineSkip.end()
         PinReturn.clear() // #2248: no Lock comes back in another family
         HelplineStore.clear()
         guard let defaults else { return }
@@ -358,6 +359,7 @@ public enum ShieldPolicy: Equatable {
     /// `decide` with the rules stored by the last sync.
     public static func current(activity: String, weekday: Int, now: Date = Date()) -> ShieldPolicy {
         if activity.hasPrefix("bedtime."), RuleStore.isBedtimeSkipped(at: now) { return .none }
+        if RoutineSkip.isSkipped(activity, at: now) { return .none }
         return decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
                allowed: RuleStore.allowedApps(), routines: RuleStore.routineSchedules())
     }

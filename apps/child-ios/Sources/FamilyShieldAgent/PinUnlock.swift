@@ -13,8 +13,8 @@ struct ShieldParts: OptionSet {
 }
 
 /// #2024: a parent standing next to a locked iPhone opens it with the parent PIN, also without internet. It ends the
-/// parent's Lock, Pause and paused internet, and the bedtime of this night. Limits, blocked apps, routines and the web
-/// filter stay. Apple's own block screen can't take a PIN, so the button is in OSRA Kids, which no shield covers.
+/// parent's Lock, Pause and paused internet, the bedtime of this night, and the school hours and routines that hold the
+/// whole phone at this moment. Limits, blocked apps and the web filter stay. Apple's own block screen can't take a PIN, so the button is in OSRA Kids, which no shield covers.
 public enum PinUnlock {
     /// `ScreenTimeController.scheduleBedtime` names the activity, and the monitor extension its store, like this.
     static let bedtimeStore = "bedtime.bedtime"
@@ -34,16 +34,22 @@ public enum PinUnlock {
     /// Any part counts: after a clear that took only the apps, the next try must not call the phone open.
     static func isShielded(_ name: String) -> Bool { !parts(name).isEmpty }
 
-    static var clearBedtime: () -> Void = {
+    /// Ends a bedtime or a routine.
+    static var clearWindow: (String) -> Void = { name in
         #if os(iOS)
-        ManagedSettingsStore(named: ManagedSettingsStore.Name(bedtimeStore)).clearAllSettings()
+        ManagedSettingsStore(named: ManagedSettingsStore.Name(name)).clearAllSettings()
         #endif
+    }
+
+    /// The routines, school hours among them, that hold the whole phone. One that blocks single apps doesn't count.
+    static var shieldedRoutines: [String] {
+        RoutinePlan.activityNames(for: RuleStore.routineSchedules()).filter(isShielded)
     }
 
     /// Nothing to end or no PIN set: no button.
     public static var isOffered: Bool {
         ParentPinStore.isConfigured
-            && (ShieldSet.allCases.map(\.rawValue) + [bedtimeStore]).contains(where: isShielded)
+            && ((ShieldSet.allCases.map(\.rawValue) + [bedtimeStore]).contains(where: isShielded) || !shieldedRoutines.isEmpty)
     }
 
     enum Result { case open, partlyOpen, refused }
@@ -53,6 +59,7 @@ public enum PinUnlock {
     static func unlock(for minutes: Int? = nil, id: UUID = UUID(), shield: DeviceShielding = LiveDeviceShield(),
                        now: Date = Date(), clock: SosClock? = .now(), calendar: Calendar = .current) async -> Result {
         let bedtimeAwaited = PinReturn.awaits(bedtimeStore)
+        let routinesAwaited = PinReturn.awaits(PinReturn.routines)
         if let minutes {
             guard PinReturn.prepare(id: id, minutes: minutes, now: now, clock: clock, calendar: calendar) else {
                 return .refused
@@ -65,8 +72,14 @@ public enum PinUnlock {
         if bedtimeAwaited || isShielded(bedtimeStore) {
             // Remembered first: a rule sync registers the bedtime again, and iOS then starts its interval at once.
             RuleStore.skipBedtime(from: now, minutes: minutes, calendar: calendar)
-            clearBedtime()
+            clearWindow(bedtimeStore)
             if isShielded(bedtimeStore) { cleared = false }
+        }
+        let routines = shieldedRoutines
+        if routinesAwaited || !routines.isEmpty {
+            RoutineSkip.begin(from: now, minutes: minutes)
+            routines.forEach(clearWindow)
+            if !shieldedRoutines.isEmpty { cleared = false }
         }
         // Not before: the end of a Lock that came back is scheduled there, and it is the way out of one that stays.
         if cleared, minutes == nil { PinReturn.clear() }

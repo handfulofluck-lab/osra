@@ -12,7 +12,7 @@ final class PinReturnTests: XCTestCase {
     private var freshLocks = 0
     private var calendar = Calendar(identifier: .gregorian)
     private let platformParts = PinUnlock.parts
-    private let platformClearBedtime = PinUnlock.clearBedtime
+    private let platformClearWindow = PinUnlock.clearWindow
     private let defaults = UserDefaults(suiteName: AgentIdentityStore.suiteName)!
     private let bedtime = "bedtime.bedtime"
     private let id = UUID()
@@ -30,7 +30,7 @@ final class PinReturnTests: XCTestCase {
         defaults.set("21:30", forKey: "rules.bedtimeStart")
         defaults.set("06:45", forKey: "rules.bedtimeEnd")
         PinUnlock.parts = { [unowned self] in shielded[$0] ?? [] }
-        PinUnlock.clearBedtime = { [unowned self] in shielded[bedtime] = nil }
+        PinUnlock.clearWindow = { [unowned self] in shielded[$0] = nil }
         var platform = PinReturn.Platform()
         platform.end = { [unowned self] in ends[$0] }
         platform.schedule = { [unowned self] name, from, to in
@@ -45,7 +45,7 @@ final class PinReturnTests: XCTestCase {
             return true
         }
         platform.freshLock = { [unowned self] in freshLocks += 1; return true }
-        platform.startBedtime = { [unowned self] in shielded[bedtime] = [.apps, .websites]; return true }
+        platform.startWindow = { [unowned self] name, _ in shielded[name] = [.apps, .websites]; return true }
         platform.clear = { [unowned self] in shielded[$0.rawValue] = nil }
         PinReturn.platform = platform
     }
@@ -54,7 +54,7 @@ final class PinReturnTests: XCTestCase {
         AgentIdentityStore.clear()
         PinReturn.platform = PinReturn.Platform()
         PinUnlock.parts = platformParts
-        PinUnlock.clearBedtime = platformClearBedtime
+        PinUnlock.clearWindow = platformClearWindow
         PinReports.holdsUnlocks = false
         StubProtocol.reset()
         super.tearDown()
@@ -274,6 +274,75 @@ final class PinReturnTests: XCTestCase {
         PinReturn.parentLocked(now: at(5, 22, 5), calendar: calendar)
         XCTAssertNotNil(shielded[bedtime])
         XCTAssertNotEqual(ShieldPolicy.current(activity: bedtime, weekday: 1, now: at(5, 22, 6)), .none)
+    }
+
+    // MARK: - School hours and routines
+
+    /// 5 January 2027 is a Tuesday, weekday 3.
+    private func routine(_ start: String, _ end: String, days: [Int] = [3], allowed: [String] = ["com.example.reader"],
+                         blocked: [String] = []) -> RuleStore.RoutineSchedule {
+        RuleStore.RoutineSchedule(name: "Homework", startTime: start, endTime: end, swiftWeekdays: days,
+                                  blockedApps: blocked, allowedApps: allowed)
+    }
+
+    private func store(_ routines: [RuleStore.RoutineSchedule]) {
+        defaults.set(try? JSONEncoder().encode(routines), forKey: "rules.routineSchedules")
+    }
+
+    private func isSkipped(_ name: String, _ now: Date) -> Bool { RoutineSkip.isSkipped(name, at: now, calendar: calendar) }
+
+    /// Mutant: skip by number -> the parent adds a routine and the wrong one stays open.
+    func testARoutineComesBackAlsoUnderAnotherNumber() async {
+        let homework = routine("16:00", "18:00")
+        store([homework])
+        shielded["routine.0"] = [.apps, .websites]
+        XCTAssertEqual(PinReturn.choices(now: at(5, 16, 30), calendar: calendar), [.quarterHour, .hour, .untilLocked])
+        await open(15, at: at(5, 16, 30))
+        XCTAssertTrue(shielded.isEmpty)
+        XCTAssertEqual(schedules, ["osraReturn.routines": DateInterval(start: at(5, 16, 45), end: at(5, 18))])
+        store([routine("08:00", "09:00"), homework])
+        XCTAssertTrue(isSkipped("routine.1", at(5, 16, 44)), "a rule sync doesn't lock it")
+        XCTAssertFalse(isSkipped("routine.1", at(5, 16, 45)))
+        XCTAssertTrue(PinReturn.intervalStarted("osraReturn.routines", now: at(5, 16, 45), clock: clock(15), calendar: calendar))
+        XCTAssertEqual(Array(shielded.keys), ["routine.1"])
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+        XCTAssertNil(PinReturn.load(), "iOS ends the routine by its own schedule")
+    }
+
+    /// Mutant: skip every routine until a parent locks -> tomorrow's school hours don't block.
+    func testThePinNeverOpensTheNextRoutineOrTomorrow() async {
+        store([routine("08:00", "15:00", days: [3, 4]), routine("15:00", "16:00"), routine("22:00", "02:00")])
+        shielded["routine.0"] = [.apps, .websites]
+        await open(nil, at: at(5, 9))
+        XCTAssertTrue(isSkipped("routine.0", at(5, 14, 59)))
+        XCTAssertFalse(isSkipped("routine.1", at(5, 15)))
+        XCTAssertFalse(isSkipped("routine.0", at(6, 9)))
+        shielded["routine.2"] = [.apps, .websites]
+        await open(nil, at: at(6, 1))
+        XCTAssertTrue(isSkipped("routine.2", at(6, 1, 59)), "it began the evening before")
+    }
+
+    func testARoutineThatIsOverOrBlocksSingleAppsDoesNotComeBack() async {
+        store([routine("16:00", "17:00"), routine("16:00", "20:00", allowed: [], blocked: ["com.example.game"])])
+        shielded["routine.0"] = [.apps, .websites]
+        XCTAssertEqual(PinReturn.choices(now: at(5, 16, 30), calendar: calendar), [.quarterHour, .untilLocked])
+        lock(until: at(6, 12))
+        await open(60, at: at(5, 16, 30))
+        check(at(5, 17, 30), clock(60))
+        XCTAssertEqual(Array(shielded.keys), ["osraLock"])
+    }
+
+    func testARoutineFollowsTheParentsLastWord() async {
+        store([routine("16:00", "18:00")])
+        shielded["routine.0"] = [.apps, .websites]
+        await open(15, at: at(5, 16, 30))
+        PinReturn.parentUnlocked(now: at(5, 16, 35), calendar: calendar)
+        XCTAssertTrue(isSkipped("routine.0", at(5, 17, 59)))
+        shielded["routine.0"] = [.apps, .websites]
+        await open(15, at: at(5, 16, 40))
+        PinReturn.parentLocked(now: at(5, 16, 45), calendar: calendar)
+        XCTAssertNotNil(shielded["routine.0"])
+        XCTAssertFalse(isSkipped("routine.0", at(5, 16, 46)))
     }
 
     /// Mutant: take only what is shielded now -> a bedtime that began meanwhile is all that comes back.
