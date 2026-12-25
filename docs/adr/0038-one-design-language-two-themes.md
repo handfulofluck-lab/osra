@@ -6,6 +6,20 @@
 - **Related:** roadmap 3.8 (the token layer this builds on), ADR-0034 (the capability report the protection line
   reads), ADR-0019 (safe-direction commands), ADR-0036 (macOS), roadmap 3.10 to 3.18 (the work)
 
+> **Note, 25 Dec 2026.** The two themes, one language for every platform and one layout for both themes still stand. Later
+> decisions replaced other parts, and the text below is left as it was accepted:
+>
+> - Decisions 4 and 6 (no separate rules page, no Save button, every rule saves by itself): one page that lists every
+>   rule, with one Save (24 Dec 2026, #2168). A child's page has four named buttons above its tabs (24 Dec 2026, #2108).
+> - Decision 5 (three actions): Lock and Pause stay (26 Nov 2026), and "More time" goes up to "Rest of today" (6 Dec
+>   2026).
+> - Decisions 1, 3 and 9 (`tokens.json` for every value, a number font for each theme, drawings of six screens): the
+>   Parent app uses the phone's own font and its own corners and dark colours, and the drawings are removed because the
+>   screens were built differently.
+> - Rows 3.11 to 3.18 of the roadmap were never opened; the work was planned screen by screen instead.
+>
+> [`DESIGN-LANGUAGE.md`](../design/DESIGN-LANGUAGE.md) says what counts now.
+
 ## Context
 
 The maintainer reviewed the parent app and OSRA Kids on 2026-11-11 and asked for a redesign: *"we need a UI that
