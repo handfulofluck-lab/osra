@@ -61,16 +61,20 @@ class UnlinkPolicy(
         return true
     }
 
-    /** A successful call: the phone is still linked, so any half-confirmation is dropped. */
-    fun onLinked() {
-        if (unlinked) return
+    /**
+     * The confirmed unlink has finished and the pairing is gone, or the phone was paired again before it ran. The next
+     * pairing starts clean: one late answer to the old pairing must not count as a confirmed removal of the new one, so
+     * it needs two answers again.
+     */
+    fun onUnlinkFinished() {
+        unlinked = false
         firstRevokedAtMs = null
         persist(null)
     }
 
-    /** The phone was paired again before the confirmed unlink ran: the new pairing needs two answers of its own. */
-    fun onPairedAgain() {
-        unlinked = false
+    /** A successful call: the phone is still linked, so any half-confirmation is dropped. */
+    fun onLinked() {
+        if (unlinked) return
         firstRevokedAtMs = null
         persist(null)
     }

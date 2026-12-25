@@ -83,10 +83,12 @@ void main() {
     WidgetTester tester, {
     required Locale locale,
     required String filename,
+    Size size = const Size(320, 568),
+    double textScale = 2.0,
   }) async {
-    tester.view.physicalSize = const Size(320, 568);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
-    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -160,10 +162,12 @@ void main() {
     WidgetTester tester, {
     required Locale locale,
     required String filename,
+    Size size = const Size(320, 568),
+    double textScale = 2.0,
   }) async {
-    tester.view.physicalSize = const Size(320, 568);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
-    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -223,7 +227,7 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  for (final locale in const [Locale('en'), Locale('ar')]) {
+  for (final locale in AppLocalizations.supportedLocales) {
     final lang = locale.languageCode;
     testWidgets('frame alert row $lang light (320x568 @ 2.0x)', (tester) async {
       await pumpAlertRow(
@@ -237,6 +241,23 @@ void main() {
         tester,
         locale: locale,
         filename: '1811-alert-detail-$lang-light-320-200.png',
+      );
+    });
+    testWidgets('frame alert row and detail $lang light (390x844)', (tester) async {
+      await pumpAlertRow(
+        tester,
+        locale: locale,
+        filename: '1811-alert-row-$lang-light-390.png',
+        size: const Size(390, 844),
+        textScale: 1,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pumpAlertDetail(
+        tester,
+        locale: locale,
+        filename: '1811-alert-detail-$lang-light-390.png',
+        size: const Size(390, 844),
+        textScale: 1,
       );
     });
   }

@@ -24,7 +24,8 @@ class PairingSettingsWiringTest {
     fun `a pairing is saved and cleared while no answer takes effect`() {
         val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
         fun signature(name: String) = source.substringAfter("suspend fun $name(").substringBefore("\n")
-        assertTrue(signature("savePairing").endsWith("= PairingGeneration.changes.withLock {"))
+        val save = source.substringAfter("suspend fun savePairing(").substringBefore("suspend fun clearPairing()")
+        assertTrue("this lock first, then the other one", save.contains("PairingGeneration.changes.withLock changes@{ transitionMutex.withLock {"))
         assertTrue(signature("clearPairing").endsWith("= PairingGeneration.changes.withLock { clearPairingHeld() }"))
         val callers = File("src/main/java").walk().filter { it.extension == "kt" && "clearPairingHeld()" in it.readText() }
         assertEquals("only the removal holds the lock itself", setOf("AgentSettings.kt", "DeviceUnlinker.kt"), callers.map { it.name }.toSet())

@@ -10,7 +10,6 @@ import com.familyshield.agent.data.db.AgentStateEntity
 import com.familyshield.agent.data.db.UsageEventEntity
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockState
-import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.security.TamperState
@@ -79,7 +78,9 @@ class LateAnswerInstrumentedTest {
     }
 
     private fun pair(deviceId: String) {
-        assertTrue(runBlocking { entry.agentSettings().savePairing(server.baseUrl, "test-jwt-$deviceId", deviceId, CHILD_ID) })
+        // "Pair again" clears the old pairing first, as the app does; a phone that is still paired refuses a new one.
+        runBlocking { entry.agentSettings().clearPairing() }
+        assertTrue(runBlocking { entry.agentSettings().savePairing(server.baseUrl, "test-jwt-$deviceId", deviceId, CHILD_ID, "test-hmac") })
         SetupCompletionStore.markCompleted(app, deviceId)
     }
 
@@ -219,9 +220,7 @@ class LateAnswerInstrumentedTest {
         allowAdmin()
         val settings = entry.agentSettings()
         val poller = entry.commandPoller()
-        val unlinker = entry.deviceUnlinker()
         val policyField = CommandPoller::class.java.getDeclaredField("unlinkPolicy").apply { isAccessible = true }
-        val unlinkedField = DeviceUnlinker::class.java.getDeclaredField("unlinked").apply { isAccessible = true }
         val before = policyField.get(poller)
         var pairing: Thread? = null
         val policy = UnlinkPolicy(confirmAfterMs = 0L, persist = { first ->
@@ -255,7 +254,6 @@ class LateAnswerInstrumentedTest {
             assertTrue("and removal protection goes", waitUntil(10_000L) { !adminOn })
         } finally {
             policyField.set(poller, before)
-            unlinkedField.setBoolean(unlinker, false)
             runBlocking { settings.setUnlinkPending(false) }
         }
     }

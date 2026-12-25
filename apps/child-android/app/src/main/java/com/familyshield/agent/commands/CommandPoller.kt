@@ -64,6 +64,7 @@ class CommandPoller @Inject constructor(
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
         val asked = settings.pairingGenerationSync()
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId()
             ?: return // NOTE: not paired yet — nothing to poll
         // Issue #383: the poll is where the server says whether it still holds this phone's token, so
@@ -146,7 +147,10 @@ class CommandPoller @Inject constructor(
         val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         val confirmed = settings.whilePairedAs(asked) { unlinkPolicy.onDeviceRevoked(System.currentTimeMillis()) } ?: return true
         if (confirmed) {
-            if (!unlinker.unlink(asked)) unlinkPolicy.onPairedAgain()
+            unlinker.unlink(asked)
+            // Removed, or paired again since: the next pairing needs two answers of its own. A pairing that could not be
+            // cleared is still the one asked with, and stays confirmed for the next try.
+            if (settings.pairingGenerationSync() != asked) unlinkPolicy.onUnlinkFinished()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second

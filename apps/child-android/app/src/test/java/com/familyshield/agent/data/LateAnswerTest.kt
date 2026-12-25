@@ -6,6 +6,7 @@ import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.security.DeviceAdminManager
+import com.familyshield.agent.security.ParentPinStore
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.File
@@ -121,7 +122,8 @@ class LateAnswerTest {
             done += "admin"
             null
         }
-        DeviceUnlinker(Mockito.mock(android.content.Context::class.java), settings, rules, admin).unlink(asked) to done
+        val pin = Mockito.mock(ParentPinStore::class.java)
+        DeviceUnlinker(Mockito.mock(android.content.Context::class.java), settings, rules, admin, pin).unlink(asked) to done
     }
 
     /** Mutant: take the lock for clearing the pairing only. */
@@ -141,7 +143,7 @@ class LateAnswerTest {
         val policy = UnlinkPolicy(confirmAfterMs = 60_000L)
         assertFalse(policy.onDeviceRevoked(1_000L))
         assertTrue(policy.onDeviceRevoked(61_000L))
-        policy.onPairedAgain()
+        policy.onUnlinkFinished()
         assertFalse(policy.isUnlinked())
         assertFalse(policy.onDeviceRevoked(62_000L))
         assertTrue(policy.onDeviceRevoked(122_000L))

@@ -45,8 +45,12 @@ class ProtectionRemovedWorker(
                     Log.i(TAG, "protection-removed upload skipped ($outcome)")
                     Result.success()
                 }
-                ProtectionRemovedDispatchOutcome.RETRY -> {
-                    Log.w(TAG, "protection-removed upload failed transiently; retrying")
+                ProtectionRemovedDispatchOutcome.RETRY,
+                ProtectionRemovedDispatchOutcome.HOLD_ADMIN_ACTIVE_UNCONFIRMED,
+                ProtectionRemovedDispatchOutcome.HOLD_ADMIN_UNKNOWN,
+                ProtectionRemovedDispatchOutcome.HOLD_SUSPENDED,
+                ProtectionRemovedDispatchOutcome.HOLD_LEGACY_BOUND -> {
+                    Log.w(TAG, "protection-removed upload held/retrying ($outcome)")
                     Result.retry()
                 }
                 ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE -> {
@@ -81,19 +85,48 @@ class ProtectionRemovedWorker(
             val adminManager = entry.deviceAdminManager()
             val pinStore = entry.parentPinStore()
 
-            val dispatcher = ProtectionRemovedDispatcher(
-                readPending = { TamperState.pendingProtectionRemoved(appContext) },
-                clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
-                readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
-                recordSentAndClearIfMatches = { TamperState.recordProtectionRemovedSentIfMatches(appContext, it) },
-                isPaired = { settings.isPaired() },
-                readDeviceId = { settings.deviceId() },
-                readEnrollmentKey = { settings.enrollmentKey() },
-                isPinConfigured = { pinStore.isConfigured() },
-                isAdminActive = { !fromOnDisabled && adminManager.isAdminActive() },
-            )
-
             return DISPATCH_MUTEX.withLock {
+                // Resolve pairing state, enrolment identity, and 3-way PIN status ONCE per dispatch
+                // pass inside DISPATCH_MUTEX so a mid-dispatch state flip cannot drop a valid notice.
+                // Note: this worker's existing 60-second linear backoff (Result.retry()) is governed
+                // separately from ScanQueuePolicy's 48h / 8-attempt limits; no age or attempt cap is
+                // applied here, and pending notices stay bound strictly by enrolment/drop safeguards.
+                val decision = settings.classifyPairingState()
+                val devId = runCatching { settings.deviceId() }.getOrNull()?.trim()
+                val envKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()?.trim()
+                val setupDone = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, devId)
+                val pinStatus = pinStore.resolveStatus(deviceId = devId, setupCompletedOnce = setupDone)
+
+                val dispatcher = ProtectionRemovedDispatcher(
+                    readPending = { TamperState.pendingProtectionRemoved(appContext) },
+                    clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
+                    isEventDelivered = { enrollmentKey, eventId ->
+                        TamperState.isProtectionRemovedEventDelivered(appContext, enrollmentKey, eventId)
+                    },
+                    isEventRejected = { enrollmentKey, eventId ->
+                        TamperState.isProtectionRemovedEventRejected(appContext, enrollmentKey, eventId)
+                    },
+                    recordSentAndClearIfMatches = { delivered ->
+                        val activeEnrollmentKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()
+                        TamperState.recordProtectionRemovedSentIfMatches(appContext, delivered, activeEnrollmentKey)
+                    },
+                    recordRejectedAndClearIfMatches = { rejected ->
+                        val activeEnrollmentKey = runCatching { settings.durableEnrollmentKey() }.getOrNull()
+                        TamperState.recordProtectionRemovedRejectedIfMatches(appContext, rejected, activeEnrollmentKey)
+                    },
+                    markObservedInactiveIfMatches = {
+                        TamperState.markPendingProtectionRemovedObservedInactiveIfMatches(appContext, it)
+                    },
+                    isPaired = { decision.canSignAndUpload },
+                    readDeviceId = { devId },
+                    readEnrollmentKey = { envKey },
+                    isAdminActive = { !fromOnDisabled && adminManager.isAdminActive() },
+                    fromOnDisabled = fromOnDisabled,
+                    readPinStatus = { pinStatus },
+                    readPairingState = { decision.state },
+                    confirmPreSend = { pending -> settings.confirmProtectionRemovedPreSend(pending) },
+                )
+
                 dispatcher.dispatch { deviceId, payload ->
                     entry.apiService().postProtectionRemoved(deviceId, payload)
                 }
@@ -107,7 +140,7 @@ class ProtectionRemovedWorker(
          */
         fun enqueue(context: Context, pending: PendingProtectionRemoved) {
             val appContext = context.applicationContext
-            if (pending.atMs <= 0L || pending.enrollmentKey.isBlank() || pending.deviceId.isBlank()) {
+            if (pending.atMs <= 0L || pending.enrollmentKey.isBlank() || pending.deviceId.isBlank() || pending.eventId.isBlank()) {
                 return
             }
             TamperState.setPendingProtectionRemoved(appContext, pending)

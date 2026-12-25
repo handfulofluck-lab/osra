@@ -9,19 +9,42 @@ class SecureStoreWriter(
     private val unreadable: () -> Boolean,
     private val putString: (String, String?) -> Unit,
     private val getString: (String) -> String?,
+    private val putPairingEntries: ((Map<String, String>) -> Boolean)? = null,
+    private val putStringCommitted: ((String, String?) -> Boolean)? = null,
 ) {
 
     /**
-     * Persists [tokenKey]=[deviceJwt] (and [hmacKey] when [hmacSecret] is not null), then verifies both read back.
-     * @return true only when every written secret persisted; false when the store is unreadable or any write was
-     * dropped — in which case the caller must not record the pairing anywhere (no caches, no plaintext DataStore row).
+     * Persists [tokenKey]=[deviceJwt] (and [hmacKey] when [hmacSecret] is not null) via a synchronous
+     * commit, then verifies all three C1 conditions: `commit() == true`, `!unreadable()`, and exact
+     * read-back equality for every written key.
      */
     fun writePairing(tokenKey: String, deviceJwt: String, hmacKey: String, hmacSecret: String?): Boolean {
         if (unreadable()) return false
-        putString(tokenKey, deviceJwt)
-        if (hmacSecret != null) putString(hmacKey, hmacSecret)
+        val entries = buildMap {
+            put(tokenKey, deviceJwt)
+            if (hmacSecret != null) put(hmacKey, hmacSecret)
+        }
+        val committed = if (putPairingEntries != null) {
+            putPairingEntries.invoke(entries)
+        } else {
+            val tokenOk = putStringCommitted?.invoke(tokenKey, deviceJwt) ?: run {
+                putString(tokenKey, deviceJwt)
+                true
+            }
+            val hmacOk = if (hmacSecret != null) {
+                putStringCommitted?.invoke(hmacKey, hmacSecret) ?: run {
+                    putString(hmacKey, hmacSecret)
+                    true
+                }
+            } else {
+                true
+            }
+            tokenOk && hmacOk
+        }
+        if (!committed || unreadable()) return false
         if (getString(tokenKey) != deviceJwt) return false
-        return hmacSecret == null || getString(hmacKey) == hmacSecret
+        if (hmacSecret != null && getString(hmacKey) != hmacSecret) return false
+        return !unreadable()
     }
 
     /**
@@ -31,7 +54,13 @@ class SecureStoreWriter(
      */
     fun migrate(secureKey: String, value: String): String? {
         if (unreadable()) return null
-        putString(secureKey, value)
-        return if (getString(secureKey) == value) value else null
+        val committed = putStringCommitted?.invoke(secureKey, value) ?: run {
+            putString(secureKey, value)
+            true
+        }
+        if (!committed || unreadable()) return null
+        val readBack = getString(secureKey)
+        if (unreadable() || readBack != value) return null
+        return value
     }
 }

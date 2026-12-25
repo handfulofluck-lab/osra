@@ -726,7 +726,7 @@ class CommandDispatcher @Inject constructor(
      */
     private fun locateNow(commandId: String?): CommandOutcome {
         val decision = locateNowDecision(
-            isPaired = settings.isPairedSync(),
+            isPaired = settings.isSignAndUploadAllowedSync(),
             hasFineLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION),
             hasCoarseLocation = granted(Manifest.permission.ACCESS_COARSE_LOCATION),
             hasBackgroundLocation = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
