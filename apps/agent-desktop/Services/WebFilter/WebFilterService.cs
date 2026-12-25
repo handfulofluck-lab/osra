@@ -27,8 +27,8 @@ internal sealed class WebFilterService : BackgroundService
     private readonly SemaphoreSlim _noticing = new(32);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private DateTime _retryAtUtc = DateTime.MinValue;
-    private DateTime _lastTamperAlertUtc = DateTime.MinValue;
-    private DateTime _lastFailedAlertUtc = DateTime.MinValue;
+    private readonly HourlyAlert _bypassed;
+    private readonly HourlyAlert _cannotRun;
     private volatile bool _stoppedAnswering;
 
     public WebFilterService(ILogger<WebFilterService> log, LocalRuleStore store, ApiClient api, AgentConfig config)
@@ -45,6 +45,10 @@ internal sealed class WebFilterService : BackgroundService
         _config = config;
         _controller = controller ?? WebFilterController.ForWindows(log, Notice);
         _cleanOldSettings = cleanOldSettings ?? new OldProxyCleanup(new WindowsMachineRegistry(), log).Run;
+        _bypassed = new HourlyAlert(() => PostTamper("critical", "Web filter was bypassed",
+            "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled"));
+        _cannotRun = new HourlyAlert(() => PostTamper("warning", "Web filter failed to start",
+            "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed"));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -93,6 +97,8 @@ internal sealed class WebFilterService : BackgroundService
             _store.FilterRunning = false;
             _stoppedAnswering = false;
             _retryAtUtc = DateTime.MinValue;
+            _bypassed.Forget();
+            _cannotRun.Forget();
             return;
         }
 
@@ -109,13 +115,8 @@ internal sealed class WebFilterService : BackgroundService
             var host = Uri.TryCreate(_config.ApiBase ?? AgentConfig.ProductionApiBase, UriKind.Absolute, out var api) ? api.Host : null;
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
-            if (tampered && now - _lastTamperAlertUtc >= AlertInterval)
-            {
-                _lastTamperAlertUtc = now;
-                _log.LogWarning("The web filter's settings were changed; they are back in place");
-                PostTamper("critical", "Web filter was bypassed",
-                    "The web filter's settings were changed on this computer. OSRA has put them back.", "proxy_disabled");
-            }
+            if (!tampered) _bypassed.SendAgainIfLost(now);
+            else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
         catch (Exception ex)
         {
@@ -130,10 +131,78 @@ internal sealed class WebFilterService : BackgroundService
         Quietly(_controller.Suspend);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        if (now - _lastFailedAlertUtc < AlertInterval) return;
-        _lastFailedAlertUtc = now;
-        PostTamper("warning", "Web filter failed to start",
-            "The web filter could not run on this computer, so websites are not filtered until it can.", "proxy_failed");
+        _cannotRun.Raise(now);
+    }
+
+    /// <summary>What became of an alert. Skipped: the family's plan was paused at that moment, so it was not sent (#2024).</summary>
+    private enum Sent
+    {
+        Arrived,
+        Failed,
+        Skipped,
+    }
+
+    /// <summary>
+    /// At most once an hour. One that did not arrive does not count, and goes again after a minute: right after a start
+    /// there may be no network yet.
+    /// </summary>
+    private sealed class HourlyAlert(Func<Task<Sent>> send)
+    {
+        private readonly object _gate = new();
+        private DateTime _lastUtc = DateTime.MinValue;
+        private bool _lost;
+        private bool _arrived;
+        private int _attempt;
+
+        public bool Raise(DateTime now)
+        {
+            int attempt;
+            lock (_gate)
+            {
+                if (now - _lastUtc < (_lost ? RetryAfterFailure : AlertInterval)) return false;
+                _lastUtc = now;
+                _lost = false;
+                _arrived = false;
+                attempt = ++_attempt;
+            }
+            _ = Send(attempt);
+            return true;
+        }
+
+        public void SendAgainIfLost(DateTime now)
+        {
+            bool lost;
+            lock (_gate) lost = _lost;
+            if (lost) Raise(now);
+        }
+
+        /// <summary>
+        /// #2024: what happened before a pause of the plan is not told after it. That includes an alert that is still on
+        /// its way: its attempt ends here, so an answer that comes later changes nothing. An alert that has not arrived told
+        /// nobody, so it does not use up the hour for what happens after the pause.
+        /// </summary>
+        public void Forget()
+        {
+            lock (_gate)
+            {
+                if (!_arrived) _lastUtc = DateTime.MinValue;
+                _lost = false;
+                _attempt++;
+            }
+        }
+
+        private async Task Send(int attempt)
+        {
+            var sent = await send();
+            lock (_gate)
+            {
+                if (attempt != _attempt) return;
+                _arrived = sent == Sent.Arrived;
+                _lost = sent == Sent.Failed;
+                // Nobody was told, so the next one goes at once. This one does not go again: it is from before the pause.
+                if (sent == Sent.Skipped) _lastUtc = DateTime.MinValue;
+            }
+        }
     }
 
     /// <summary>
@@ -249,11 +318,11 @@ internal sealed class WebFilterService : BackgroundService
         };
     }
 
-    private void PostTamper(string severity, string title, string body, string type)
+    private async Task<Sent> PostTamper(string severity, string title, string body, string type)
     {
-        if (_store.ServicePaused) return; // #2024: the pause can begin while a check runs, and then there is no filter to miss
-        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
-        _ = _api.PostAlert(new AlertDto
+        if (_store.ServicePaused) return Sent.Skipped; // #2024: the pause can begin while a check runs
+        if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return Sent.Arrived; // nobody to tell
+        var arrived = await _api.PostAlert(new AlertDto
         {
             ChildId = _config.ChildId,
             DeviceId = _config.DeviceId,
@@ -263,6 +332,7 @@ internal sealed class WebFilterService : BackgroundService
             Body = body,
             Metadata = new Dictionary<string, object> { ["type"] = type },
         });
+        return arrived ? Sent.Arrived : Sent.Failed;
     }
 
     private void Wake()

@@ -1001,19 +1001,65 @@ server name at `127.0.0.1`, so production is never contacted. Rows:
 - a changed DNS list is put right, and the first filter's old proxy setting is cleaned while another proxy stays;
 - the first filter's certificate is removed from the child's account; other entries beside it are left alone, and 20,000 of
   them don't delay the filter;
-- four kinds of very many DNS questions from the child's account, one minute each: the blocked site stays closed;
+- four kinds of very many DNS questions from the child's account, and a program that takes the whole processor, one minute
+  each: the blocked site stays closed;
+- port 53 belongs to the service: a program in the child's account cannot take it, on four addresses, while the filter runs,
+  is stopped or has crashed. It can again when the plan is paused, protection has ended or OSRA is removed, also when the
+  service was dead or stopped at that moment. When an administrator's program has it, websites open,
+  the service's log names the program, and the filter comes on by itself afterwards;
+- after ten crashes Windows still has one rule for the port for IPv4 and one for IPv6, and with OSRA dead a site opens for the
+  child at once. One that was blocked until the crash opens within 10 seconds; the log says after how many;
+- a program of the child has the port at the first installation: websites open, and the parent's alert arrives even though
+  OSRA's server could not be reached at first. A small server on the runner takes the alert;
+- the firewall rule lets only the service through, and only in its own account;
+- Windows' connection sharing, only where the machine has a second connection; the log says `NOT TESTED` otherwise;
 - a stop, and a crash before Windows restarts the service: names resolve, the first one within 5 seconds;
 - the family's plan is paused (#2024): nothing is filtered and every setting is as before OSRA, also after a stop and
   after the process is killed; the filter is back when the plan runs again. That nothing about visited sites is recorded
   or reported during the pause is a unit test (`NothingAboutVisitedSitesIsKeptOrSentWhileThePlanIsPaused`), not a row here;
 - removal right after a crash: every DNS list and browser policy is as it was before OSRA.
 
-Not covered there, so a hand check on Windows 11 before the first family: a home router, Wi-Fi changes and sleep, a
-network with IPv6 DNS, and a work VPN.
+##### Hand check on a real computer with Windows 11 (about an hour)
 
-One more hand check, on a disposable computer: end `OSRA.Service.exe` four times (`taskkill /F`), each time after Windows has
-started it again. After the fourth it stays off. Websites open, unfiltered, and within 30 to 35 minutes the parent gets
-"Device stopped reporting". After a restart of the computer the filter is back.
+The machines above have no Wi-Fi, no lid and no parent's phone. So a person does this once before the first family gets the
+Windows app. **Never on a family's or a team member's own computer**: a computer that nobody needs that day.
+
+Have ready:
+
+- a computer with Windows 11 and an Intel or AMD processor, an administrator account and a standard account "child";
+- the installer (`OSRA.Windows-W1-msi-unsigned` from the workflow run of the version under test; write the run's number down);
+- a **test family**, never a real one: OSRA Parent on a phone, a test child, and `example.com` blocked for that child.
+  `wikipedia.org` stays allowed. This build talks to the real server;
+- two Wi-Fi networks, one of them a home router (the other may be a phone's hotspot), and one more device with Wi-Fi.
+
+If the computer loses its internet at any point, that is a **failure of this check**: write down the step, take a photo of the
+output of `Get-DnsClientServerAddress`, then go to "Way back for everything" below.
+
+"The sites are right" means: as the child, in a new window, `https://example.com` does not open and `https://wikipedia.org` does.
+Commands are for PowerShell, opened as administrator.
+
+| # | Step | What should be seen | Way back |
+|---|---|---|---|
+| 1 | Before installing: `Get-DnsClientServerAddress \| Out-File C:\dns-before.txt` | The file lists each connection | None needed |
+| 2 | Install OSRA Kids, pair it with the test child, sign in as the child, wait 2 minutes | The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 13 |
+| 3 | On the home router's Wi-Fi: `Resolve-DnsName example.com`, and look whether the Wi-Fi's IPv6 row in `Get-DnsClientServerAddress` has servers | `0.0.0.0`. With IPv6 servers in the row, it starts with `::1`. Without them, write "router gives no IPv6 DNS" | None needed |
+| 4 | A real home network with IPv6, for example the home router or a phone's hotspot. `Test-Connection ipv6.google.com` answers when the network has it | As the child, `https://example.com` stays closed and `https://wikipedia.org` opens in Chrome, Edge and Firefox. If no network at hand has IPv6, write "not tested": the check is then not complete | None needed |
+| 5 | Change to the second Wi-Fi, wait 1 minute, then back to the first | On both, the sites are right. No sign-in or error page from OSRA | Choose the first Wi-Fi again |
+| 6 | Close the lid (or Start, Power, Sleep) for 5 minutes, then open it and sign in | Within 1 minute the sites are right | None needed |
+| 7 | Sleep again, and wake it where only the second Wi-Fi is in reach (switch the first one off) | Within 1 minute the sites are right | Switch the first Wi-Fi on |
+| 8 | Settings, Network & internet, **Mobile hotspot** on. Connect the other device | The other device opens `wikipedia.org`. On the computer the sites are right. Write down whether `example.com` opens on the other device: OSRA does not promise either | Mobile hotspot off |
+| 9 | Only if a company's VPN is at hand: connect it as the child | The sites are right, or the VPN does not connect. Write down which program and what happened | Disconnect the VPN |
+| 10 | Restart the computer, sign in as the child | Within 2 minutes the sites are right | None needed |
+| 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
+| 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
+| 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+
+The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
+workflow run, and for each step "as expected" or what happened instead. They go into #624.
+
+**Way back for everything:** uninstall OSRA Kids as in step 13. If a site still does not open, run
+`Get-NetAdapter | Set-DnsClientServerAddress -ResetServerAddresses` and restart the computer. At the end remove the computer
+from the test family in OSRA Parent.
 
 For a Debug build on a development PC set `FS_WEB_FILTER=0` first; a Release build ignores it.
 

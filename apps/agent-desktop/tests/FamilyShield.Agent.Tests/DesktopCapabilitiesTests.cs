@@ -70,6 +70,13 @@ public sealed class DesktopCapabilitiesTests
             await uploader.UploadOnce(CancellationToken.None);
             Assert.NotNull(api.Batch.Capabilities);
             Assert.Equal("ready", api.Batch.Capabilities.Value.GetProperty("features").GetProperty("child_account_admin").GetString());
+
+            // #624: the service knows whether the filter runs. Mutants: pass the tray's word on; change "pause_internet" too.
+            string State(string feature) => api.Batch.Capabilities.Value.GetProperty("features").GetProperty(feature).GetString()!;
+            Assert.Equal(("unavailable", "degraded"), (State("web_filter"), State("pause_internet")));
+            store.FilterRunning = true;
+            await uploader.UploadOnce(CancellationToken.None);
+            Assert.Equal(("degraded", "degraded"), (State("web_filter"), State("pause_internet")));
         }
         finally
         {

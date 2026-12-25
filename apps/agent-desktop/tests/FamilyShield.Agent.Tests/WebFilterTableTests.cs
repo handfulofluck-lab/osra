@@ -245,10 +245,29 @@ public sealed class WebFilterTableTests
         Assert.Equal(new byte[4], Assert.Single(DnsMessage.Addresses(answer, DnsMessage.TypeA)));
 
         // A second copy cannot take the port, and that is an error, not a silent start.
-        using var second = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, resolver.BoundPort);
+        // The log names the program. Mutant: say only that the port is taken.
+        var log = new WebFilterSettingsTests.Lines();
+        using var second = new DnsResolver(() => Table(), () => [], (_, _) => { }, log, resolver.BoundPort);
         Assert.ThrowsAny<SocketException>(second.Start);
+        Assert.Contains($"({Environment.ProcessId})", Assert.Single(log.All));
         resolver.Dispose();
         Assert.False(resolver.Probe(TimeSpan.FromMilliseconds(300)));
+    }
+
+    // The resolver never answers here: nothing listens for it. Mutants: open the computer because another program uses the
+    // whole processor; stay closed although there was time; stay closed for a resolver that hangs in a loop of its own.
+    [Theory]
+    [InlineData(0.0, 0.0, true)]
+    [InlineData(0.5, 0.0, false)]
+    [InlineData(0.0, 1.0, false)]
+    public void AMissingAnswerCountsOnlyWhenTheResolverHadItsTurn(double idle, double own, bool alive)
+    {
+        using var silent = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        silent.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var resolver = new DnsResolver(() => Table(), () => [], (_, _) => { }, NullLogger.Instance, processor: () =>
+            (watch.Elapsed * Environment.ProcessorCount * idle, watch.Elapsed * own));
+        Assert.Equal(alive, resolver.ProbeAt(((IPEndPoint)silent.LocalEndPoint!).Port, TimeSpan.FromMilliseconds(600)));
     }
 
     private static async Task<byte[]?> AskOverUdp(DnsResolver resolver, string name, int milliseconds = 2000)
