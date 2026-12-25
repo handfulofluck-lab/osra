@@ -176,8 +176,8 @@ function Get-Capabilities([string]$Name) {
                 prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } }
     }
     $options = @{ args = @(if (-not $Windows11) { '--headless=new' }) + '--disable-gpu'; localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
-    if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options } }
-    return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options }
+    if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options; 'ms:loggingPrefs' = @{ performance = 'ALL' } } }
+    return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options; 'goog:loggingPrefs' = @{ performance = 'ALL' } }
 }
 function Invoke-Driver($Browser, [string]$Method, [string]$Path, $Body = $null) {
     $request = @{ Method = $Method; Uri = "http://127.0.0.1:$($Browser.Port)$Path"; TimeoutSec = 60; ContentType = 'application/json' }
@@ -217,30 +217,30 @@ function Open-Browser($Browser) {
 function Close-Browser($Browser) {
     try { Invoke-Driver $Browser 'Delete' "/session/$($Browser.Session)" | Out-Null } catch { Write-Host "close $($Browser.Name): $($_.Exception.Message)" }
 }
+# What Chrome or Edge has written down about its requests since the last time.
+function Get-Requests($Browser) {
+    if ($Browser.Name -eq 'Firefox') { return @() }
+    return @(Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/se/log" @{ type = 'performance' } | ForEach-Object { ($_.message | ConvertFrom-Json).message })
+}
 # The page's address and title. A browser's error page has another title.
-function Get-Page($Browser, [string]$Site, [int]$Again = 2) {
+function Get-Page($Browser, [string]$Site) {
     try {
+        $null = Get-Requests $Browser # those of the page before
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
-        # The browser's own error page, and its driver said nothing. The page names the reason in its data, sometimes before
-        # it writes it, and sometimes a moment later.
+        # The browser's own error page, and its driver said nothing. The reason comes from the browser's record of its
+        # requests, because the page itself stays empty now and then.
+        $script:requests = @(); $script:reason = ''
         $null = Wait-Until 10 {
-            $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                    script = 'const d = window.loadTimeDataRaw, e = document.querySelector(".error-code"); return (d && d.errorCode) || (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
-            $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
+            $script:requests += @(Get-Requests $Browser)
+            $ids = @($script:requests | Where-Object { $_.method -eq 'Network.requestWillBeSent' -and ([Uri]$_.params.request.url).Host -eq $Site } | ForEach-Object { $_.params.requestId })
+            $script:reason = [string]($script:requests | Where-Object { $_.method -eq 'Network.loadingFailed' -and $ids -contains $_.params.requestId } | ForEach-Object { $_.params.errorText } | Select-Object -First 1)
+            $script:reason -cmatch '^net::ERR_[A-Z0-9_]+$'
         }
-        $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
-        if ($code) { return "error page: $code" }
-        # Now and then that page stays empty. Then the browser has to try the site again; a site that opens is still seen.
-        if ($Again -gt 0) {
-            Write-Host "NOTE: the browser's error page for $Site stayed without a reason, so it tries again"
-            return Get-Page $Browser $Site ($Again - 1)
-        }
-        $html = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                script = 'return document.documentElement.outerHTML;'; args = @() })
-        return "error page without a code: $($script:text) $($html.Substring(0, [math]::Min(300, $html.Length)))"
+        if ($script:reason) { return "error page: $($script:reason)" }
+        return "error page without a reason: $(($script:requests | ForEach-Object method | Select-Object -Unique) -join ', ')"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
