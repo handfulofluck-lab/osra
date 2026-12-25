@@ -111,6 +111,7 @@ variables {
   app_public_url = "https://app.example.test"
   email_provider = "ses"
   email_from     = "OSRA <no-reply@example.test>"
+  signup_allowed = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
 override_data {
@@ -1135,7 +1136,8 @@ run "production_settings" {
     condition = (
       aws_ecs_task_definition.api.task_role_arn == "arn:aws:iam::000000000000:role/osra-production-api-task" &&
       one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_REGION"]) == "eu-central-1" &&
-      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "EMAIL_PROVIDER"]) == "ses"
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "EMAIL_PROVIDER"]) == "ses" &&
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SIGNUP_ALLOWED_SHA256"]) == var.signup_allowed
     )
     error_message = "production must send e-mail through SES in Frankfurt with base's send-only task role"
   }
@@ -1411,6 +1413,91 @@ run "production_refuses_an_uppercase_email_provider" {
   }
 
   expect_failures = [terraform_data.production_guard]
+}
+
+# Without a list the API lets everyone sign up, so production has to say who may.
+run "production_refuses_without_a_signup_list" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    signup_allowed           = ""
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [terraform_data.production_guard]
+}
+
+run "signup_list_takes_digests_not_addresses" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    signup_allowed           = "someone@example.test"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+  }
+
+  expect_failures = [var.signup_allowed]
 }
 
 run "production_refuses_a_padded_email_provider" {
@@ -2697,6 +2784,35 @@ run "device_hostname_serves_only_device_routes_without_waf" {
     condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
     error_message = "the API must advertise the device hostname"
   }
+}
+
+# A deployment may start fewer extra tasks, so that the database's connections suffice (production.tfvars.example).
+run "api_deployment_ceiling" {
+  command = apply
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 150
+  }
+
+  assert {
+    condition     = aws_ecs_service.api[0].deployment_maximum_percent == 150 && aws_ecs_service.api[0].deployment_minimum_healthy_percent == 100
+    error_message = "the deployment ceiling comes from api_deployment_maximum_percent, and no healthy task stops early"
+  }
+}
+
+# With two tasks and 100% kept healthy, anything below 150% rounds down to no new task: the deployment would hang.
+run "api_deployment_ceiling_leaves_room_for_one_task" {
+  command = plan
+
+  variables {
+    api_image                      = "example/api:test"
+    allowed_cidrs                  = ["203.0.113.7/32"]
+    api_deployment_maximum_percent = 140
+  }
+
+  expect_failures = [var.api_deployment_maximum_percent]
 }
 
 # 10 Dec: real sandbox SMS from Frankfurt to verified destination numbers, no simulator or mirror.
