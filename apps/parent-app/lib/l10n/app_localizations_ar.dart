@@ -3570,7 +3570,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleSos => 'تم الضغط على زر الاستغاثة';
 
   @override
-  String get alertTitleBlockedSite => 'تمت محاولة زيارة موقع محظور';
+  String get alertTitleBlockedSite => 'موقع محظور';
 
   @override
   String get alertTitleSuggestiveSite => 'تمت زيارة موقع قد لا يناسب عمر طفلك';
@@ -3591,11 +3591,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'تعذّر حظر هذا الموقع. حاول مرة أخرى.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'الموقع: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -6062,7 +6057,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
 
   @override
-  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+  String get alertTitlePinLocked =>
+      'محاولات خاطئة كثيرة لإدخال رمز PIN للوالدين';
 
   @override
   String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
@@ -6079,7 +6075,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+  String get alertBodyWebThreat =>
+      'حاول هذا الجهاز الوصول إلى موقع محظور، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'حاول هذا الجهاز الوصول إلى $site، ومنع تطبيق أسرة ذلك. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة.';
+  }
 
   @override
   String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';
@@ -6121,8 +6123,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
 
   @override
@@ -6327,6 +6329,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playProtectAnimDone => 'تم التحديث';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'فُتح القفل برمز PIN للوالدين';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return 'فُتح قفل $device برمز PIN للوالدين. إذا لم يفعل ذلك أحد الوالدين، فغيّر الرمز.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
 
   @override
@@ -6525,6 +6535,48 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'هذا الهاتف لا يسمح لتطبيق أسرة للأطفال بالعمل في الخلفية، وقد تتوقف الحماية. على الهاتف، افتح التطبيق واضبط البطارية على «بلا قيود».';
+
+  @override
+  String get alertTitlePermissionMissing => 'أحد الأذونات ناقص';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'يحتاج تطبيق أسرة إلى ما يلي على هاتف $childName: $steps. افتح تطبيق أسرة للأطفال على ذلك الهاتف للسماح به.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'منع الهاتف فتح شاشة لتطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'منع هاتف طفلك فتح إحدى شاشات تطبيق أسرة للأطفال، فغطّى التطبيق الشاشة بطريقة أخرى. على ذلك الهاتف، افتح إعدادات تطبيق أسرة للأطفال واسمح بخيار «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية».';
+
+  @override
+  String get alertTitleDeviceReplaced => 'أُعيد إقران أحد الأجهزة';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.';
+
+  @override
+  String get alertTitleComputerLocked => 'أُقفل كمبيوتر طفلك تلقائيًا';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'تعذّر حفظ قفل أو حد على الكمبيوتر';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'تعذّر على تطبيق أسرة للأطفال حفظ القفل أو الحد الحالي على الكمبيوتر. ما زال مطبّقًا، وسيواصل التطبيق محاولة حفظه.';
 
   @override
   String get changePasswordMenu => 'تغيير كلمة المرور';
@@ -7077,16 +7129,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
 
   @override
-  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+  String get alertTitleHelplineVisit =>
+      'محاولة الوصول إلى خدمة مساعدة أو طوارئ';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
+    return 'حاول هذا الجهاز الوصول إلى $service. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
+      'حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
 
   @override
   String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';
@@ -7145,4 +7198,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
+
+  @override
+  String get quotedMaskDate => '[تاريخ]';
+
+  @override
+  String get quotedMaskNumber => '[رقم]';
+
+  @override
+  String get quotedMaskPhone => '[رقم هاتف]';
+
+  @override
+  String get quotedMaskEmail => '[بريد إلكتروني]';
 }
