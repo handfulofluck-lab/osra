@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 
 /// Sort modes for the Insights v2 per-category app breakdown (#1305 item 14).
 enum InsightsSortMode { time, category }
@@ -29,6 +30,18 @@ String formatInsightsDuration(AppLocalizations l10n, int minutes) {
   if (remainder == 0) return l10n.hoursShort(hours);
   return l10n.hoursMinutesShort(hours, remainder);
 }
+
+/// True when [minutes] represents a finite numeric daily limit (`1..1439`),
+/// excluding unset (`<= 0`) and unlimited (`>= kNoLimitMinutes`).
+bool isFiniteDailyLimit(int minutes) => minutes > 0 && minutes < kNoLimitMinutes;
+
+/// True when today's daily budget had a finite scheduled limit (`1..1439`)
+/// and an active today-only bonus raised the effective limit to
+/// `>= kNoLimitMinutes` (for example a rest-of-today grant).
+bool isInsightsRestOfTodayUnlimited(InsightsDailyLimitRing daily) =>
+    isFiniteDailyLimit(daily.limitMinutes) &&
+    daily.bonusMinutes > 0 &&
+    daily.effectiveLimitMinutes >= kNoLimitMinutes;
 
 /// Target route for 1-tap navigation on social, call, and SMS timeline rows,
 /// or `null` for non-navigable rows.
@@ -91,6 +104,12 @@ class InsightsV2View extends StatefulWidget {
   /// device list is pending or failed (a progress indicator or an inline retry).
   final Widget? usagePlaceholder;
 
+  /// #442: says which phone doesn't send its screen time, above the numbers that miss it.
+  final Widget? appInfoOffNotice;
+
+  /// #442: no device sends minutes, so a zero is not a measurement and isn't shown.
+  final bool noMinutesSent;
+
   const InsightsV2View({
     super.key,
     required this.insights,
@@ -101,6 +120,8 @@ class InsightsV2View extends StatefulWidget {
     this.scrollController,
     this.onTimelineItemTap,
     this.usagePlaceholder,
+    this.appInfoOffNotice,
+    this.noMinutesSent = false,
   });
 
   @override
@@ -138,6 +159,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
     final l10n = context.l10n;
     final insights = widget.insights;
     final isIos = isCupertinoInsights(context);
+    final noMinutesSent = widget.noMinutesSent;
 
     final filteredApps = _selectedCategory == null
         ? insights.apps
@@ -194,51 +216,65 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             const SizedBox(height: AppSpace.lg),
             widget.webAndSocialFooter!,
           ],
+        ] else if (insights.isEmpty && widget.appInfoOffNotice != null) ...[
+          const SizedBox(height: AppSpace.md),
+          widget.appInfoOffNotice!,
+          if (!noMinutesSent) ...[
+            const SizedBox(height: AppSpace.lg),
+            Center(child: Text(l10n.noActivityDays(widget.days))),
+          ],
         ] else if (insights.isEmpty) ...[
           const SizedBox(height: AppSpace.xxl),
           Center(child: Text(l10n.noActivityDays(widget.days))),
         ] else ...[
-          const SizedBox(height: AppSpace.md),
-          _InsightsSurfaceCard(
-            isIos: isIos,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.insightsRecordedScreenTime,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpace.xs),
-                Text(
-                  formatInsightsDuration(l10n, insights.totalAppMinutes),
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  l10n.insightsRecordedMayBeIncomplete,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: context.tokens.onSurfaceVariant),
-                ),
-                const SizedBox(height: AppSpace.xxs),
-                Text(
-                  l10n.daysShort(widget.days),
-                  semanticsLabel: l10n.reportWindowDays(widget.days),
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: context.tokens.onSurfaceVariant),
-                ),
-              ],
+          if (widget.appInfoOffNotice != null) ...[
+            const SizedBox(height: AppSpace.md),
+            widget.appInfoOffNotice!,
+          ],
+          if (!(noMinutesSent && insights.totalAppMinutes == 0)) ...[
+            const SizedBox(height: AppSpace.md),
+            _InsightsSurfaceCard(
+              isIos: isIos,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.insightsRecordedScreenTime,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(
+                    formatInsightsDuration(l10n, insights.totalAppMinutes),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    l10n.insightsRecordedMayBeIncomplete,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: context.tokens.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(
+                    l10n.daysShort(widget.days),
+                    semanticsLabel: l10n.reportWindowDays(widget.days),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: context.tokens.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpace.md),
           _InsightsLimitRingsSection(
             daily: insights.dailyRing,
+            hideRecorded: noMinutesSent && insights.dailyRing.usedMinutes == 0,
             appRings: insights.appRings,
             isIos: isIos,
           ),
@@ -311,11 +347,13 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
               ),
             ],
           ],
-          if (insights.trend.isNotEmpty) ...[
+          if (insights.trend.isNotEmpty &&
+              !(noMinutesSent && insights.totalAppMinutes == 0)) ...[
             const SizedBox(height: AppSpace.md),
             _InsightsTrendCard(
               trend: insights.trend,
               avgDailyMinutes: insights.avgDailyMinutes,
+              todayUnlimited: isInsightsRestOfTodayUnlimited(insights.dailyRing),
               isIos: isIos,
             ),
           ],
@@ -553,13 +591,30 @@ Color limitRingColor(AppTokens tokens, int used, int limit) {
   return tokens.ok;
 }
 
+/// Whole percent for a per-app limit ring (#1977).
+///
+/// Ordinary rounding, except that the label never enters the next colour band
+/// before [limitRingColor] does: below 80 % it stops at 79, below 100 % at 99.
+int limitRingPercent(int used, int limit) {
+  if (limit <= 0) return 0;
+  final ratio = used / limit;
+  final rounded = (ratio * 100).round();
+  if (ratio < 0.8) return math.min(rounded, 79);
+  if (ratio < 1.0) return math.min(rounded, 99);
+  return rounded;
+}
+
 class _InsightsLimitRingsSection extends StatelessWidget {
   final InsightsDailyLimitRing daily;
+
+  /// #442: no device sent minutes today, so there is no recorded time to show.
+  final bool hideRecorded;
   final List<InsightsAppLimitRing> appRings;
   final bool isIos;
 
   const _InsightsLimitRingsSection({
     required this.daily,
+    required this.hideRecorded,
     required this.appRings,
     required this.isIos,
   });
@@ -569,8 +624,9 @@ class _InsightsLimitRingsSection extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final effectiveLimit = daily.effectiveLimitMinutes;
-    final ratio = effectiveLimit > 0 ? daily.usedMinutes / effectiveLimit : 0.0;
-    final ringColor = tokens.onSurfaceVariant;
+    final hasFiniteLimit = isFiniteDailyLimit(effectiveLimit);
+    final isRestOfToday =
+        !hasFiniteLimit && isInsightsRestOfTodayUnlimited(daily);
 
     return _InsightsSurfaceCard(
       cardKey: const ValueKey('insightsLimitRingsSection'),
@@ -585,31 +641,11 @@ class _InsightsLimitRingsSection extends StatelessWidget {
           const SizedBox(height: AppSpace.md),
           LayoutBuilder(
             builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 300 ||
-                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
               final recordedLabel = formatInsightsDuration(
                 l10n,
                 daily.usedMinutes,
               );
-              final limitLabel = formatInsightsDuration(l10n, effectiveLimit);
               final recordedOnly = l10n.insightsRingRecordedOnly(recordedLabel);
-              final limitOnly = l10n.insightsRingLimitOnly(limitLabel);
-              final ringWidget = ExcludeSemantics(
-                child: SizedBox(
-                  key: const ValueKey('dailyLimitRing'),
-                  width: 84,
-                  height: 84,
-                  child: CustomPaint(
-                    painter: LimitRingPainter(
-                      progress: effectiveLimit > 0 ? ratio : 0.0,
-                      color: ringColor,
-                      trackColor: tokens.surfaceVariant,
-                      strokeWidth: isIos ? 9 : 8,
-                      layeredHalo: isIos,
-                    ),
-                  ),
-                ),
-              );
 
               final details = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,36 +655,71 @@ class _InsightsLimitRingsSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: AppSpace.xs),
-                  if (effectiveLimit > 0) ...[
+                  if (!hideRecorded) ...[
                     Text(
                       recordedOnly,
                       key: const ValueKey('insightsRingRecordedOnly'),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpace.xxs),
+                  ],
+                  if (hasFiniteLimit) ...[
                     Text(
-                      limitOnly,
+                      l10n.insightsRingLimitOnly(
+                        formatInsightsDuration(l10n, effectiveLimit),
+                      ),
                       key: const ValueKey('insightsRingLimitOnly'),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                    if (daily.bonusMinutes > 0) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        l10n.insightsBonusIncluded(
+                          formatInsightsDuration(l10n, daily.bonusMinutes),
+                        ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelSmall
+                            ?.copyWith(color: tokens.primary),
+                      ),
+                    ],
                   ] else
                     Text(
-                      l10n.insightsNoDailyLimit,
+                      isRestOfToday
+                          ? l10n.homeNoLimitToday
+                          : l10n.insightsNoDailyLimit,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                  if (daily.bonusMinutes > 0) ...[
-                    const SizedBox(height: AppSpace.xs),
-                    Text(
-                      l10n.insightsBonusIncluded(
-                        formatInsightsDuration(l10n, daily.bonusMinutes),
-                      ),
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: tokens.primary),
-                    ),
-                  ],
                 ],
+              );
+
+              // With no finite daily target there is nothing for a ring to
+              // measure, so both the ring and its spacer go (#1968). At or over
+              // the limit it would be a full neutral circle, which reads as
+              // "fine" beside the red app rings, so the text stands alone (#2122).
+              if (!hasFiniteLimit || hideRecorded || daily.usedMinutes >= effectiveLimit) {
+                return details;
+              }
+
+              final narrow = constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.4;
+              final ratio = daily.usedMinutes / effectiveLimit;
+              final ringColor = tokens.onSurfaceVariant;
+              final ringWidget = ExcludeSemantics(
+                child: SizedBox(
+                  key: const ValueKey('dailyLimitRing'),
+                  width: 84,
+                  height: 84,
+                  child: CustomPaint(
+                    painter: LimitRingPainter(
+                      progress: ratio,
+                      color: ringColor,
+                      trackColor: tokens.border,
+                      strokeWidth: isIos ? 9 : 8,
+                      layeredHalo: isIos,
+                    ),
+                  ),
+                ),
               );
 
               if (narrow) {
@@ -702,8 +773,9 @@ class _AppLimitRingTile extends StatelessWidget {
     final tokens = context.tokens;
     final ratio =
         ring.limitMinutes > 0 ? ring.usedMinutes / ring.limitMinutes : 0.0;
-    final pct = ring.limitMinutes > 0 ? (ratio * 100).round() : 0;
+    final pct = limitRingPercent(ring.usedMinutes, ring.limitMinutes);
     final color = limitRingColor(tokens, ring.usedMinutes, ring.limitMinutes);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     return ConstrainedBox(
       key: ValueKey('appLimitRing-${ring.packageId}'),
@@ -718,25 +790,29 @@ class _AppLimitRingTile extends StatelessWidget {
               painter: LimitRingPainter(
                 progress: ratio,
                 color: color,
-                trackColor: tokens.surfaceVariant,
+                trackColor: tokens.border,
                 strokeWidth: isIos ? 6 : 5,
                 layeredHalo: isIos,
               ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpace.xs),
-                    child: Text(
-                      l10n.insightsSharePercent(pct),
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              // Enlarged text would touch the ring; the line beside it already
+              // reads "used of limit" (#2122).
+              child: largeText
+                  ? null
+                  : Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.xs),
+                        child: Text(
+                          l10n.insightsSharePercent(pct),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(color: color, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
           const SizedBox(width: AppSpace.sm),
@@ -1320,22 +1396,38 @@ class _AppUsageRow extends StatelessWidget {
 }
 
 /// Daily screen-time trend line chart with daily-limit dashed reference line.
+///
+/// The API trailing `days` series always ends on the family's local today
+/// (`insightsV2.ts`), so when [todayUnlimited] is true because a today-only
+/// bonus lifted today's budget to `>= kNoLimitMinutes`, the final day's
+/// scheduled limit is excluded from both the y-axis scale and the reference
+/// line/legend without altering earlier days' finite limits or any usage.
 class _InsightsTrendCard extends StatelessWidget {
   final List<InsightsTrendPoint> trend;
   final int avgDailyMinutes;
+  final bool todayUnlimited;
   final bool isIos;
 
   const _InsightsTrendCard({
     required this.trend,
     required this.avgDailyMinutes,
+    required this.todayUnlimited,
     required this.isIos,
   });
 
-  static double _maxY(List<InsightsTrendPoint> points) {
-    final peak = points.fold<int>(
-      0,
-      (m, p) => math.max(m, math.max(p.minutes, p.limitMinutes)),
-    );
+  static double _maxY(
+    List<InsightsTrendPoint> points, {
+    bool todayUnlimited = false,
+  }) {
+    var peak = 0;
+    for (var i = 0; i < points.length; i++) {
+      final point = points[i];
+      final suppressTodayLimit = todayUnlimited && i == points.length - 1;
+      final finiteLimit = !suppressTodayLimit && isFiniteDailyLimit(point.limitMinutes)
+          ? point.limitMinutes
+          : 0;
+      peak = math.max(peak, math.max(point.minutes, finiteLimit));
+    }
     if (peak <= 0) return 10;
     final raw = peak * 1.15;
     if (raw >= 60) {
@@ -1373,29 +1465,132 @@ class _InsightsTrendCard extends StatelessWidget {
     );
   }
 
+  static Map<int, String> _visibleBottomLabels(
+    BuildContext context,
+    List<InsightsTrendPoint> trend,
+    double plotWidth,
+    String Function(String iso) shortDay,
+    String Function(String iso) shortNumericDay,
+    String Function(String iso) shortDayNumber,
+  ) {
+    final n = trend.length;
+    if (n == 0 || plotWidth <= 0) return const <int, String>{};
+    final first = 0;
+    final last = n - 1;
+    final mid = n > 2 ? n ~/ 2 : null;
+
+    Map<int, String> selectTier(
+      String Function(String iso) formatLabel, {
+      bool requireUniqueLabels = false,
+    }) {
+      final labels = <int, String>{};
+      final widths = <int, double>{};
+
+      String labelFor(int idx) =>
+          labels.putIfAbsent(idx, () => formatLabel(trend[idx].day));
+
+      double widthFor(int idx) => widths.putIfAbsent(idx, () {
+            final painter = TextPainter(
+              text: TextSpan(
+                text: labelFor(idx),
+                style: AppType.chartTick,
+              ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            return painter.width;
+          });
+
+      bool fits(Iterable<int> indices) {
+        final entries = <(double, double)>[];
+        final seenLabels = <String>{};
+        for (final idx in indices) {
+          if (requireUniqueLabels && !seenLabels.add(labelFor(idx))) {
+            return false;
+          }
+          final width = widthFor(idx);
+          if (width > plotWidth) return false;
+          final portion = n > 1 ? idx / (n - 1) : 0.5;
+          final position = portion * plotWidth;
+          final left =
+              math.min(math.max(position - width / 2, 0.0), plotWidth - width);
+          entries.add((left, left + width));
+        }
+        entries.sort((a, b) => a.$1.compareTo(b.$1));
+        for (var i = 0; i + 1 < entries.length; i++) {
+          if (entries[i + 1].$1 < entries[i].$2 + AppSpace.sm) return false;
+        }
+        return true;
+      }
+
+      Map<int, String> result(Iterable<int> indices) =>
+          {for (final idx in indices) idx: labelFor(idx)};
+
+      final triple = <int>[
+        first,
+        if (mid != null) mid,
+        if (last != first) last,
+      ];
+      if (fits(triple)) return result(triple);
+      if (mid != null) {
+        for (final pair in <List<int>>[
+          [first, last],
+          [first, mid],
+          [mid, last],
+        ]) {
+          if (fits(pair)) return result(pair);
+        }
+      } else if (n > 1 && fits([first, last])) {
+        return result([first, last]);
+      }
+      for (final single in <int>[
+        last,
+        first,
+        if (mid != null) mid,
+      ]) {
+        if (fits([single])) return result([single]);
+      }
+      return const <int, String>{};
+    }
+
+    final fullDates = selectTier(shortDay);
+    if (fullDates.isNotEmpty) return fullDates;
+    final numericDates = selectTier(shortNumericDay);
+    if (numericDates.isNotEmpty) return numericDates;
+    return selectTier(shortDayNumber, requireUniqueLabels: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final locale = context.localeName;
-    final maxY = _maxY(trend);
+    final maxY = _maxY(trend, todayUnlimited: todayUnlimited);
     final interval = maxY / 2;
     final peak = trend.fold<int>(0, (m, p) => math.max(m, p.minutes));
-    final refLimit = trend.isNotEmpty ? trend.last.limitMinutes : 0;
+    final refLimit = (!todayUnlimited &&
+            trend.isNotEmpty &&
+            isFiniteDailyLimit(trend.last.limitMinutes))
+        ? trend.last.limitMinutes
+        : 0;
     final bottomReserved = MediaQuery.textScalerOf(context)
                 .scale(AppType.chartTick.fontSize ?? 10) *
             1.6 +
         AppSpace.sm;
 
-    final bottomIndices = <int>{
-      0,
-      if (trend.length > 2) trend.length ~/ 2,
-      if (trend.length > 1) trend.length - 1,
-    };
-
     String shortDay(String iso) {
       final d = DateTime.tryParse(iso);
       return d == null ? iso : DateFormat.MMMd(locale).format(d);
+    }
+
+    String shortNumericDay(String iso) {
+      final d = DateTime.tryParse(iso);
+      return d == null ? iso : DateFormat.Md(locale).format(d);
+    }
+
+    String shortDayNumber(String iso) {
+      final d = DateTime.tryParse(iso);
+      return d == null ? iso : DateFormat.d(locale).format(d);
     }
 
     final trendTitle = l10n.insightsTrendTitle;
@@ -1472,6 +1667,18 @@ class _InsightsTrendCard extends StatelessWidget {
               builder: (context, constraints) {
                 final axisWidth =
                     _axisWidth(context, maxY, constraints.maxWidth);
+                final plotWidth = math.max(
+                  0.0,
+                  constraints.maxWidth - AppSpace.md - axisWidth,
+                );
+                final bottomLabels = _visibleBottomLabels(
+                  context,
+                  trend,
+                  plotWidth,
+                  shortDay,
+                  shortNumericDay,
+                  shortDayNumber,
+                );
                 return Padding(
                   padding: const EdgeInsets.only(right: AppSpace.md),
                   child: SizedBox(
@@ -1585,7 +1792,8 @@ class _InsightsTrendCard extends StatelessWidget {
                               interval: 1,
                               getTitlesWidget: (value, meta) {
                                 final idx = value.round();
-                                if (!bottomIndices.contains(idx) ||
+                                final label = bottomLabels[idx];
+                                if (label == null ||
                                     idx < 0 ||
                                     idx >= trend.length) {
                                   return const SizedBox.shrink();
@@ -1599,7 +1807,7 @@ class _InsightsTrendCard extends StatelessWidget {
                                     distanceFromEdge: 0,
                                   ),
                                   child: Text(
-                                    shortDay(trend[idx].day),
+                                    label,
                                     style: AppType.chartTick,
                                   ),
                                 );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import '../../core/ltr_isolate.dart';
 import '../children/rename_device_sheet.dart' show formatChildDeviceHeader;
 import '../../l10n/l10n.dart';
 import '../social/social_direction.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -20,14 +23,16 @@ import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import 'alert_acknowledge_button.dart';
+import 'alert_review.dart';
+import 'seen_lines.dart';
 import 'alert_detail_screen.dart'
     show
         PreviewRetryCard,
         PreviewUnavailableCard,
         SocialPreviewAvailability,
+        answerableEventId,
         formatAlertLocalTime,
-        resolveSocialPreviewAvailability,
-        socialVoteEventId;
+        resolveSocialPreviewAvailability;
 
 /// Build-time switch for UX Final Decisions P-15 Alert detail (#1179).
 /// Defaults to `false` so legacy `_SocialAlertDetailBody` remains the fallback.
@@ -64,6 +69,7 @@ class AlertDetailP15Body extends ConsumerStatefulWidget {
 
 class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
   final _coachKey = GlobalKey();
+  final _newestMessageKey = GlobalKey();
   // #1430: show grouped messages together on one combined screen (newest first, older below).
   bool _subMessagesExpanded = true;
 
@@ -75,6 +81,17 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ref.read(alertsSeenProvider.notifier).markAlertOpened(widget.alert);
       }
     });
+  }
+
+  /// ADR-0088 (#1139): the ten-minute summary skips these lines for this parent. It is not a review, and nothing is
+  /// shown or tried again when it fails: then the summary simply comes.
+  Future<void> _reportSeen(String alertId, List<String> eventIds) async {
+    try {
+      await ref.read(apiClientProvider).raw.post(
+        '/v1/alerts/${Uri.encodeComponent(alertId)}/seen-lines',
+        data: {'eventIds': eventIds},
+      );
+    } catch (_) {}
   }
 
   List<String> _concernTypesOf(Alert a) {
@@ -166,8 +183,10 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final indexById = <String, int>{
       for (var i = 0; i < sourceIds.length; i++) sourceIds[i]: i,
     };
-    final linkedEvents = resolvedEvents
-        .where((event) => sourceIds.contains(event.id) && event.preview.isNotEmpty)
+    final groupEvents =
+        resolvedEvents.where((event) => sourceIds.contains(event.id)).toList();
+    final linkedEvents = groupEvents
+        .where((event) => event.preview.isNotEmpty)
         .toList()
       ..sort((a, b) {
         final aTime = a.createdAt;
@@ -178,14 +197,14 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         }
         return (indexById[b.id] ?? -1).compareTo(indexById[a.id] ?? -1);
       });
-    // #1430: open on the newest flagged message first, with older messages ordered newest-first below.
-    final exactEvent = linkedEvents
-            .where((event) => newestId.isNotEmpty && event.id == newestId)
-            .firstOrNull ??
-        linkedEvents.firstOrNull;
-    final additionalEvents = exactEvent == null
-        ? const <SocialConcernEvent>[]
-        : linkedEvents.where((event) => event.id != exactEvent.id).toList();
+    // #1430: open on the newest flagged message, with older messages ordered newest-first below. When
+    // that message cannot be shown, its place says so: an older one there would pass for the newest.
+    final exactEvent = newestId.isEmpty
+        ? linkedEvents.firstOrNull
+        : linkedEvents.where((event) => event.id == newestId).firstOrNull;
+    final additionalEvents = linkedEvents
+        .where((event) => event.id != exactEvent?.id)
+        .toList();
     final concernId = exactEvent?.id ?? newestId;
     final contactUncertain =
         alert.contactUncertain || (exactEvent?.contactUncertain ?? false);
@@ -195,7 +214,13 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     // #1735: header, coaching card and the block action follow who wrote the flagged line. Until the
     // message is loaded, when the phone could not tell, or when the alert's flagged messages do not all
     // have the same direction, that is "not known" and the header and card are neutral.
-    final flaggedDirection = alertFlaggedDirection(alert, exactEvent, linkedEvents);
+    // A message without a readable text still counts here, and so does a newest one that is missing.
+    final newestIsMissing = groupEvents.isNotEmpty &&
+        newestId.isNotEmpty &&
+        !groupEvents.any((event) => event.id == newestId);
+    final flaggedDirection = newestIsMissing
+        ? null
+        : alertFlaggedDirection(alert, null, groupEvents);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
@@ -224,10 +249,16 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final sevDot = tokens.severityDot(alert.severity);
     final availability =
         resolveSocialPreviewAvailability(alert, eventsAsync, exactConcernId: concernId);
-    final latestSourceEventId = socialVoteEventId(alert);
+    final voteEventId = answerableEventId(alert, eventsAsync);
+    final footerReady = !eventsAsync.isLoading || eventsAsync.hasValue;
+    final hasReviewNotice = ref.watch(
+        alertReviewProvider(alert.id).select((review) => review.outcome != null));
     final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
 
-    return ListView(
+    return SeenLinesScope(
+      key: ValueKey('p15SeenLines-${alert.id}'),
+      onSeen: (ids) => unawaited(_reportSeen(alert.id, ids)),
+      child: ListView(
       key: const ValueKey('p15AlertDetailScroll'),
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
@@ -344,114 +375,119 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                 ),
                 if (!isIphoneOnly) ...[
                   const SizedBox(height: AppSpace.md),
-                  if (eventsAsync.isLoading && !eventsAsync.hasValue)
-                    const Center(child: CircularProgressIndicator())
-                  else if (exactEvent != null) ...[
-                    SocialContextThread(
-                      flaggedText: exactEvent.preview,
-                      severity: exactEvent.severity,
-                      flaggedDirection: exactEvent.flaggedDirection,
-                      isContent: alert.isContentSocialAlert,
-                      // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
-                      // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
-                      // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
-                      // too left every closed-chat alert without its context.
-                      before: exactEvent.contextBefore.take(3).toList(),
-                      after: exactEvent.contextAfter.take(3).toList(),
-                    ),
-                    if (additionalEvents.isNotEmpty) ...[
-                      const SizedBox(height: AppSpace.sm),
-                      Divider(height: 1, color: tokens.border),
-                      const SizedBox(height: AppSpace.xs),
-                      InkWell(
-                        key: const ValueKey('p15GroupedSubMessagesToggle'),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        onTap: () => setState(
-                          () => _subMessagesExpanded = !_subMessagesExpanded,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpace.xs,
-                            horizontal: AppSpace.xs,
+                  Semantics(
+                    key: _newestMessageKey,
+                    container: true,
+                    child: eventsAsync.isLoading && !eventsAsync.hasValue
+                        ? const Center(child: CircularProgressIndicator())
+                        : exactEvent != null
+                        ? SocialContextThread(
+                          flaggedEventId: exactEvent.id,
+                          flaggedText: exactEvent.preview,
+                          severity: exactEvent.severity,
+                          flaggedDirection: exactEvent.flaggedDirection,
+                          isContent: alert.isContentSocialAlert,
+                          // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
+                          // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
+                          // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
+                          // too left every closed-chat alert without its context.
+                          before: exactEvent.contextBefore.take(3).toList(),
+                          after: exactEvent.contextAfter.take(3).toList(),
+                        )
+                        : eventsProvider != null &&
+                          availability == SocialPreviewAvailability.transientError
+                        ? PreviewRetryCard(
+                          message: friendlyErrorText(
+                            l10n,
+                            eventsAsync.error ?? Exception('preview_unavailable'),
+                            () => l10n.p15PreviewLoadFailed,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  l10n.socialAlertCountTitleFor(
-                                    alert,
-                                    count: additionalEvents.length,
-                                    appLabel: appDisplay,
-                                  ),
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: tokens.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              Icon(
-                                _subMessagesExpanded
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                color: tokens.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
+                          onRetry: () => ref.invalidate(eventsProvider),
+                        )
+                        : PreviewUnavailableCard(
+                          availability: availability,
                         ),
+                  ),
+                  if (additionalEvents.isNotEmpty) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    Divider(height: 1, color: tokens.border),
+                    const SizedBox(height: AppSpace.xs),
+                    InkWell(
+                      key: const ValueKey('p15GroupedSubMessagesToggle'),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      onTap: () => setState(
+                        () => _subMessagesExpanded = !_subMessagesExpanded,
                       ),
-                      if (_subMessagesExpanded)
-                        Column(
-                          key: const ValueKey('p15GroupedSubMessagesList'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.xs,
+                          horizontal: AppSpace.xs,
+                        ),
+                        child: Row(
                           children: [
-                            for (final sub in additionalEvents) ...[
-                              const SizedBox(height: AppSpace.sm),
-                              if (sub.createdAt != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 2),
-                                  child: Text(
-                                    formatAlertLocalTime(
-                                      sub.createdAt!,
-                                      l10n: l10n,
-                                      localeName: context.localeName,
-                                      now: widget.nowProvider?.call(),
-                                    ),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: tokens.onSurfaceVariant,
-                                    ),
-                                  ),
+                            Expanded(
+                              child: Text(
+                                l10n.socialAlertCountTitleFor(
+                                  alert,
+                                  count: additionalEvents.length,
+                                  appLabel: appDisplay,
                                 ),
-                              SocialContextThread(
-                                flaggedText: sub.preview,
-                                severity: sub.severity,
-                                flaggedDirection: sub.flaggedDirection,
-                                isContent: alert.isContentSocialAlert,
-                                // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
-                                // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
-                                // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
-                                // too left every closed-chat alert without its context.
-                                before: sub.contextBefore.take(3).toList(),
-                                after: sub.contextAfter.take(3).toList(),
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: tokens.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ],
+                            ),
+                            Icon(
+                              _subMessagesExpanded
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: tokens.onSurfaceVariant,
+                            ),
                           ],
                         ),
-                    ],
-                  ]
-                  else if (eventsProvider != null &&
-                      availability == SocialPreviewAvailability.transientError)
-                    PreviewRetryCard(
-                      message: friendlyErrorText(
-                        l10n,
-                        eventsAsync.error ?? Exception('preview_unavailable'),
-                        () => l10n.p15PreviewLoadFailed,
                       ),
-                      onRetry: () => ref.invalidate(eventsProvider),
-                    )
-                  else
-                    PreviewUnavailableCard(
-                      availability: availability,
                     ),
+                    if (_subMessagesExpanded)
+                      Column(
+                        key: const ValueKey('p15GroupedSubMessagesList'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final sub in additionalEvents) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            if (sub.createdAt != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  formatAlertLocalTime(
+                                    sub.createdAt!,
+                                    l10n: l10n,
+                                    localeName: context.localeName,
+                                    now: widget.nowProvider?.call(),
+                                  ),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: tokens.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            SocialContextThread(
+                              key: ValueKey('p15Line-${sub.id}'),
+                              flaggedEventId: sub.id,
+                              flaggedText: sub.preview,
+                              severity: sub.severity,
+                              flaggedDirection: sub.flaggedDirection,
+                              isContent: alert.isContentSocialAlert,
+                              // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
+                              // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
+                              // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
+                              // too left every closed-chat alert without its context.
+                              before: sub.contextBefore.take(3).toList(),
+                              after: sub.contextAfter.take(3).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                  ],
                 ],
               ],
             ),
@@ -517,24 +553,30 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
 
         // 5. Footer: social alerts with a source event keep #1065 Concerning / Not concerning;
         // alerts without a vote footer get a clear "Mark as reviewed" button (#1292, #1515).
-        if (latestSourceEventId != null &&
-            availability != SocialPreviewAvailability.noPermission &&
-            availability != SocialPreviewAvailability.expired) ...[
+        // Neither shows until the message has loaded or failed to load. A notice stays meanwhile.
+        if (footerReady || hasReviewNotice) ...[
           const SizedBox(height: AppSpace.lg),
           const Divider(),
           const SizedBox(height: AppSpace.sm),
-          KeyedSubtree(
-            key: const ValueKey('p15VoteFooter'),
-            child: SocialVoteControls(eventId: latestSourceEventId),
-          ),
-        ] else ...[
-          const SizedBox(height: AppSpace.lg),
-          const Divider(),
-          const SizedBox(height: AppSpace.sm),
-          AlertAcknowledgeButton(
-            buttonKey: const ValueKey('p15MarkReviewed'),
+          AlertReviewFooter(
             alert: alert,
-            fullWidth: true,
+            newestMessageKey: _newestMessageKey,
+            ready: footerReady,
+            builder: (_, reviewing) => voteEventId != null
+                ? KeyedSubtree(
+                    key: const ValueKey('p15VoteFooter'),
+                    child: SocialVoteControls(
+                      eventId: voteEventId,
+                      reviewAlert: alert,
+                      reviewing: reviewing,
+                    ),
+                  )
+                : AlertAcknowledgeButton(
+                    buttonKey: const ValueKey('p15MarkReviewed'),
+                    alert: alert,
+                    fullWidth: true,
+                    reviewing: reviewing,
+                  ),
           ),
         ],
 
@@ -548,6 +590,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ],
       ],
+      ),
     );
   }
 }
