@@ -243,7 +243,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _fallback.LockWorkstation(session.SessionId);
                 if (_restrictions.MarkFallback(session.SessionId, _clock()))
                 {
-                    await PostTamperAlert("tray_offline_fallback",
+                    // Not awaited: with a slow network this loop would stand still for a minute. No tray would get its
+                    // connection meanwhile, and the service could not stop.
+                    _ = PostTamperAlert("tray_offline_fallback",
                         "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen if someone closed it.");
                 }
             }

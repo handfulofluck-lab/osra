@@ -108,7 +108,13 @@ try {
     Copy-Item "$env:SystemRoot\System32\PING.EXE" "$other\OSRA.exe"
     $stranger = Start-Process "$other\OSRA.exe" -ArgumentList '-n', '900', '127.0.0.1' -WindowStyle Hidden -PassThru
 
-    # The server is out of reach, so this never pairs anything: it shows that the window asks the service, and the service the server.
+    # The web filter test makes the folder itself before one of its installations, and Windows Installer never takes away a
+    # folder that it has not made. A family's computer has no such folder, so this test starts without it too.
+    if (Test-Path $installDir) {
+        Assert-Ok 'the folder from the test before is empty' (@(Get-ChildItem $installDir -Force).Count -eq 0)
+        Rename-Item $installDir 'OSRA-from-the-test-before'
+    }
+    # The server is out of reach until the end, so this never pairs anything: it shows that the window asks the service, and the service the server.
     Add-Content $hosts "`r`n127.0.0.1 api.osratech.com`r`n::1 api.osratech.com"; Clear-DnsClientCache
     Invoke-WithWindow @('/i', $oldMsi) 'first installation'
     Assert-Ok 'the service starts the tray' (Wait-Until 60 { @(Get-Trays).Count -eq 1 })
@@ -122,7 +128,6 @@ try {
     Stop-Service 'OSRA Service'; Start-Sleep 3
     Send-Entry $window 'Pair' @('123456', $digits, $digits)
     Assert-Ok "without the service, the window says so ($(Get-Words $window))" (Wait-Until 20 { (Get-Words $window) -like "*$silence*" })
-    [IO.File]::WriteAllBytes($hosts, $hostsBefore); Clear-DnsClientCache
     Get-Trays | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
     # A computer that an earlier version has paired, with the file as that version left it.
@@ -150,7 +155,7 @@ try {
     Assert-OnlyTheService 'after the update'
     # A parent's lock, as the service keeps it, and the PIN from before the update.
     Stop-Service 'OSRA Service'
-    ConvertTo-Json -AsArray @(@{ sessionId = 0; locked = $true }) | Set-Content $locks -Encoding utf8
+    '[{"sessionId":0,"locked":true}]' | Set-Content $locks -Encoding utf8
     Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
     $page = @(Get-TypingWindows)[0]
