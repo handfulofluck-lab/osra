@@ -685,7 +685,7 @@ class FilterVpnService : VpnService() {
             ).apply { setShowBadge(false) },
         )
         val n: Notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_content_filter_active))
             .setOngoing(true)

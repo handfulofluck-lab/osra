@@ -119,7 +119,7 @@ public struct RuleSyncClient {
     public enum SyncError: Error, Equatable {
         case httpError(status: Int)
         case unusableResponse
-        /// #690: `401 device_revoked`, the parent removed this phone.
+        /// #690: `401 device_revoked` for the second time (`DeviceRevocation`), the parent removed this phone.
         case deviceRevoked
     }
 
@@ -131,7 +131,9 @@ public struct RuleSyncClient {
         request.timeoutInterval = 30
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        if DeviceRevocation.confirms(status: status, body: data, from: .rules, deviceId: identity.deviceId) {
+            throw SyncError.deviceRevoked
+        }
         // 428 means consent was withdrawn: the device must stop enforcing, which the caller does by clearing.
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let rules = try? JSONDecoder().decode(RuleSet.self, from: data) else { throw SyncError.unusableResponse }
@@ -145,7 +147,7 @@ public struct RuleSyncClient {
         request.timeoutInterval = 30
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        DeviceRevocation.handle(status: status, body: data)
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let pack = try? JSONDecoder().decode(BlocklistHelplinePack.self, from: data) else {
             throw SyncError.unusableResponse
@@ -396,7 +398,7 @@ public enum RuleSyncer {
                 do {
                     helplines = try await client.fetchHelplineDomains(for: identity)
                 } catch let error as RuleSyncClient.SyncError
-                    where error == .deviceRevoked || error == .httpError(status: 428) {
+                    where error == .httpError(status: 428) {
                     throw error
                 } catch {
                     // A temporary blocklist failure leaves the most recent exclusions in place.

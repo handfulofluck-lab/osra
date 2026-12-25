@@ -39,9 +39,16 @@ class AlertsBulkState {
   final Map<String, int> readVersions;
   final Map<String, int> dismissedVersions;
 
+  /// `alert id -> the activity time the parent acted on`, in microseconds. A setup problem that is
+  /// raised again keeps its attempt count, and must come back as well (#1973).
+  final Map<String, int> readActivity;
+  final Map<String, int> dismissedActivity;
+
   const AlertsBulkState({
     this.readVersions = const {},
     this.dismissedVersions = const {},
+    this.readActivity = const {},
+    this.dismissedActivity = const {},
   });
 
   static const empty = AlertsBulkState();
@@ -63,20 +70,45 @@ class AlertsBulkState {
     return AlertsBulkState(
       readVersions: parseIntMap(json['r']),
       dismissedVersions: parseIntMap(json['d']),
+      readActivity: parseIntMap(json['ra']),
+      dismissedActivity: parseIntMap(json['da']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         if (readVersions.isNotEmpty) 'r': readVersions,
         if (dismissedVersions.isNotEmpty) 'd': dismissedVersions,
+        if (readActivity.isNotEmpty) 'ra': readActivity,
+        if (dismissedActivity.isNotEmpty) 'da': dismissedActivity,
       };
 
+  static bool _covers(
+      Map<String, int> versions, Map<String, int> activity, Alert alert) {
+    if ((versions[alert.id] ?? 0) < alert.attemptCount) return false;
+    final marked = activity[alert.id];
+    final current = alert.lastActivityAt?.microsecondsSinceEpoch;
+    return marked == null || current == null || current <= marked;
+  }
+
+  AlertsBulkState _with({
+    Map<String, int>? readVersions,
+    Map<String, int>? dismissedVersions,
+    Map<String, int>? readActivity,
+    Map<String, int>? dismissedActivity,
+  }) =>
+      AlertsBulkState(
+        readVersions: readVersions ?? this.readVersions,
+        dismissedVersions: dismissedVersions ?? this.dismissedVersions,
+        readActivity: readActivity ?? this.readActivity,
+        dismissedActivity: dismissedActivity ?? this.dismissedActivity,
+      );
+
   /// The parent marked this alert read at its current attempt.
-  bool isRead(Alert alert) => (readVersions[alert.id] ?? 0) >= alert.attemptCount;
+  bool isRead(Alert alert) => _covers(readVersions, readActivity, alert);
 
   /// The parent dismissed this alert at its current attempt.
   bool isDismissed(Alert alert) =>
-      (dismissedVersions[alert.id] ?? 0) >= alert.attemptCount;
+      _covers(dismissedVersions, dismissedActivity, alert);
 
   /// True when the parent's own marks take this alert off the bell badge: it is read or dismissed, and
   /// it is not an open SOS. A bulk read or dismiss never clears an open SOS from the bell; #936's
@@ -148,61 +180,48 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
 
   /// Marks [alerts] read. Rows keep their severity and place in the feed; only the bell stops
   /// counting them.
-  Future<void> markRead(Iterable<Alert> alerts) async {
-    final versions = Map<String, int>.from(state.readVersions);
-    _bump(versions, alerts);
-    _userUpdated = true;
-    final next = AlertsBulkState(
-      readVersions: versions,
-      dismissedVersions: state.dismissedVersions,
-    );
-    state = next;
-    // Log the snapshot that is about to be persisted, before the await: reading `state` after a
-    // disposal throws, and two overlapping actions would otherwise be labelled with each other's counts.
-    _logState('markRead', next);
-    await _persist(next);
+  Future<void> markRead(Iterable<Alert> alerts) {
+    final (versions, activity) =
+        _bump(state.readVersions, state.readActivity, alerts);
+    return _apply(
+        'markRead', state._with(readVersions: versions, readActivity: activity));
   }
 
   /// Undo for [markRead]: [ids] ring the bell again.
-  Future<void> restoreRead(Iterable<String> ids) async {
-    final versions = Map<String, int>.from(state.readVersions)
-      ..removeWhere((id, _) => ids.contains(id));
-    _userUpdated = true;
-    final next = AlertsBulkState(
-      readVersions: versions,
-      dismissedVersions: state.dismissedVersions,
-    );
-    state = next;
-    _logState('restoreRead', next);
-    await _persist(next);
-  }
+  Future<void> restoreRead(Iterable<String> ids) => _apply(
+        'restoreRead',
+        state._with(
+          readVersions: _without(state.readVersions, ids),
+          readActivity: _without(state.readActivity, ids),
+        ),
+      );
 
   /// Hides [alerts] from the feed and the bell. An open SOS is skipped here as well as in
   /// [AlertsBulkState.visibleAlerts], so no caller can dismiss one by accident.
-  Future<void> dismiss(Iterable<Alert> alerts) async {
-    final versions = Map<String, int>.from(state.dismissedVersions);
-    _bump(versions, alerts.where((alert) => !alert.isOpenSos));
-    _userUpdated = true;
-    final next = AlertsBulkState(
-      readVersions: state.readVersions,
-      dismissedVersions: versions,
-    );
-    state = next;
-    _logState('dismiss', next);
-    await _persist(next);
+  Future<void> dismiss(Iterable<Alert> alerts) {
+    final (versions, activity) = _bump(state.dismissedVersions,
+        state.dismissedActivity, alerts.where((alert) => !alert.isOpenSos));
+    return _apply(
+        'dismiss',
+        state._with(
+            dismissedVersions: versions, dismissedActivity: activity));
   }
 
   /// Undo for [dismiss]: [ids] come back to the feed.
-  Future<void> restoreDismissed(Iterable<String> ids) async {
-    final versions = Map<String, int>.from(state.dismissedVersions)
-      ..removeWhere((id, _) => ids.contains(id));
+  Future<void> restoreDismissed(Iterable<String> ids) => _apply(
+        'restoreDismissed',
+        state._with(
+          dismissedVersions: _without(state.dismissedVersions, ids),
+          dismissedActivity: _without(state.dismissedActivity, ids),
+        ),
+      );
+
+  Future<void> _apply(String action, AlertsBulkState next) async {
     _userUpdated = true;
-    final next = AlertsBulkState(
-      readVersions: state.readVersions,
-      dismissedVersions: versions,
-    );
     state = next;
-    _logState('restoreDismissed', next);
+    // Log the snapshot that is about to be persisted, before the await: reading `state` after a
+    // disposal throws, and two overlapping actions would otherwise be labelled with each other's counts.
+    _logState(action, next);
     await _persist(next);
   }
 
@@ -224,13 +243,24 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     debugPrint(bulkLogLine(action, snapshot));
   }
 
-  void _bump(Map<String, int> versions, Iterable<Alert> alerts) {
+  static (Map<String, int>, Map<String, int>) _bump(Map<String, int> versions,
+      Map<String, int> activity, Iterable<Alert> alerts) {
+    final nextVersions = Map<String, int>.from(versions);
+    final nextActivity = Map<String, int>.from(activity);
     for (final alert in alerts) {
-      if (alert.attemptCount > (versions[alert.id] ?? 0)) {
-        versions[alert.id] = alert.attemptCount;
+      if (alert.attemptCount > (nextVersions[alert.id] ?? 0)) {
+        nextVersions[alert.id] = alert.attemptCount;
+      }
+      final at = alert.lastActivityAt?.microsecondsSinceEpoch;
+      if (at != null && at > (nextActivity[alert.id] ?? 0)) {
+        nextActivity[alert.id] = at;
       }
     }
+    return (nextVersions, nextActivity);
   }
+
+  static Map<String, int> _without(Map<String, int> map, Iterable<String> ids) =>
+      Map<String, int>.from(map)..removeWhere((id, _) => ids.contains(id));
 }
 
 /// The exact diagnostic line for [action] and [snapshot], in one pure place so a test can assert its

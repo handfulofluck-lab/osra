@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart' show apiClientProvider;
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 
 /// `GET /v1/family/privacy`: what is kept and for how long, and where it is stored.
 ///
@@ -95,7 +96,7 @@ class PrivacyScreen extends ConsumerWidget {
     final family = familyAsync.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.privacyTitle)),
+      appBar: fittingAppBar(context, title: l10n.privacyTitle),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [

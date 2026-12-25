@@ -107,6 +107,12 @@ extension AppLocalizationsLabels on AppLocalizations {
     return names.join(', ');
   }
 
+  /// Names in one line. Arabic joins with «و», as in [schoolDaysList].
+  String nameList(List<String> names) {
+    if (localeName.startsWith('ar')) return names.join(' و');
+    return names.join(isRtlLanguageCode(localeName) ? '، ' : ', ');
+  }
+
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
         'gambling' => categoryGambling,
@@ -197,8 +203,14 @@ extension AppLocalizationsLabels on AppLocalizations {
             'app_uninstalled' => alertTitleAppUninstalled,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
+            'protection_ended' => alertTitleProtectionEnded,
+            'time_zone_check' => alertTitleTimeZoneCheck,
+            'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
-            'setup_incomplete' => alertTitleSetupIncomplete,
+            // The server's 30-minute check sends the first; the phone, and the server after setup, the second (#2167).
+            'setup_incomplete' ||
+            'setup_incomplete_permissions' =>
+              alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,

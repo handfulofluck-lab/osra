@@ -69,6 +69,11 @@ abstract final class AppTheme {
       elevatedButtonTheme: const ElevatedButtonThemeData(style: buttonMinSizeStyle),
       outlinedButtonTheme: const OutlinedButtonThemeData(style: buttonMinSizeStyle),
       inputDecorationTheme: InputDecorationTheme(
+        // The example in a field and the sentence under it go on to the next line; Flutter's default ends
+        // them with "…" after one.
+        helperMaxLines: 6,
+        errorMaxLines: 6,
+        hintMaxLines: 3,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),

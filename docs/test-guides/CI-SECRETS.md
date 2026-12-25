@@ -58,4 +58,5 @@ before any APK upload. Pull requests and forks do not select `ci-test`; they kee
 debug key and cannot be used for cross-run update tests.
 
 How CI treats other missing secrets: builds still run (debug key, blank Maps key, no push) so the *compile*
-gate stays meaningful; only the publish steps require the real values.
+gate stays meaningful; only the publish steps require the real values. One exception: a Parent build
+signed with the upload key stops without `MAPS_API_KEY`, because the store app may show Google's map only.

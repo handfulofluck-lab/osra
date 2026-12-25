@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- #442, ADR-0021 decision 4: the OSRA mark for the status bar. Android draws a small icon from its shape alone, so
+     it is one opaque colour on a transparent ground. Same two paths as ic_app_foreground.xml, cropped from the
+     adaptive canvas so the ring fills 20 of the 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="55.296"
+    android:viewportHeight="55.296">
+    <group
+        android:translateX="-26.352"
+        android:translateY="-26.352">
+        <path
+            android:pathData="M72.72,54 A18.72,18.72 0 1 1 54,35.28"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="8.64"
+            android:strokeLineCap="round"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M61.848,40.752 a5.4,5.4 0 1,0 10.8,0 a5.4,5.4 0 1,0 -10.8,0"/>
+    </group>
+</vector>

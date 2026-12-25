@@ -26,7 +26,6 @@ void main() {
         id: 'child-1',
         familyId: 'fam-1',
         displayName: 'Alex',
-        birthYear: 2013,
         rulesVersion: rules,
         appliedRulesVersion: applied,
       );
@@ -138,7 +137,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'rulesVersion': 7,
         'appliedRulesVersion': 5,
       });
@@ -157,7 +156,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'rulesVersion': 7,
         'appliedRulesVersion': 7,
       };
@@ -180,7 +179,7 @@ void main() {
           'id': 'child-1',
           'familyId': 'fam-1',
           'displayName': 'Alex',
-          'birthYear': 2013,
+          'birthDate': '2013-06-15',
           'rulesVersion': 1,
         },
         devices: const [],
@@ -197,7 +196,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'rulesVersion': 1,
       };
       final api = FakeApiClient({
@@ -255,7 +254,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'rulesVersion': 7,
         'appliedRulesVersion': 7,
       });
@@ -266,7 +265,7 @@ void main() {
         'id': 'child-1',
         'familyId': 'fam-1',
         'displayName': 'Alex',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         'rulesVersion': 7,
       });
       expect(find.byKey(const ValueKey('rules-behind-banner')), findsNothing);
@@ -280,7 +279,7 @@ void main() {
           'id': 'child-1',
           'familyId': 'fam-1',
           'displayName': 'Alex',
-          'birthYear': 2013,
+          'birthDate': '2013-06-15',
           'rulesVersion': 1,
         },
         locale: const Locale('ar'),
@@ -301,7 +300,7 @@ void main() {
           'id': 'child-1',
           'familyId': 'fam-1',
           'displayName': 'Alex',
-          'birthYear': 2013,
+          'birthDate': '2013-06-15',
           'rulesVersion': 7,
           'appliedRulesVersion': 5,
         },

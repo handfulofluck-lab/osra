@@ -5,7 +5,7 @@ import { publishJson } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { requireParent, requireFamily, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { assertProcessingAllowed } from "../lib/consent.js";
+import { assertDeviceReadAllowed } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { DEFAULT_RULESET } from "../lib/defaultRules.js";
 import {
@@ -352,7 +352,7 @@ export async function rulesRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: a device must not keep enforcing or collecting once consent is withdrawn;
     // parents may still read the (dormant) ruleset.
     const user = req.user as { role?: string; deviceId?: string; sub?: string } | undefined;
-    if (user?.role === "device" && !(await assertProcessingAllowed(childId, reply))) return;
+    if (user?.role === "device" && !(await assertDeviceReadAllowed(childId, reply))) return;
     // Issue #601: this is the read an iOS agent makes every time it wakes, so it is the call that proves
     // the phone is alive — `lastSeen` moves here too, not only on the heartbeat. Parent reads are skipped.
     await touchAgentLastSeen(user);

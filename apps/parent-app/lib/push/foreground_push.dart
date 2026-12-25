@@ -71,16 +71,19 @@ Future<void> handleFcmNotificationTap(
 class ForegroundPushBridge {
   ForegroundPushBridge({
     required Future<WakeOutcome> Function() runWake,
+    Future<WakeOutcome> Function()? runSosWake,
     this.isApplePlatform = false,
     this.nativeForegroundPresentationEnabled = false,
     Future<void> Function(String alertId)? markAlertIdShown,
     int? Function()? readSessionGeneration,
   })  : _runWake = runWake,
+        _runSosWake = runSosWake ?? runWake,
         _markAlertIdShown = markAlertIdShown,
         _readSessionGeneration =
             readSessionGeneration ?? _defaultNativeSessionGeneration;
 
   final Future<WakeOutcome> Function() _runWake;
+  final Future<WakeOutcome> Function() _runSosWake;
   final bool isApplePlatform;
   final bool nativeForegroundPresentationEnabled;
   final Future<void> Function(String alertId)? _markAlertIdShown;
@@ -127,7 +130,7 @@ class ForegroundPushBridge {
           }
           return WakeOutcome.shown;
         }
-        return await _runWake();
+        return await (isSosWakeData(data) ? _runSosWake() : _runWake());
       } catch (_) {
         return WakeOutcome.failed;
       }
@@ -264,12 +267,14 @@ Future<StreamSubscription<T>?> enablePushAlerts<T>({
     } catch (_) {}
   }());
 
+  Future<WakeOutcome> wake({bool sos = false}) async => (await buildWake(
+        presentGroupedDeliveries: !apple || !nativePresentationEnabled,
+        appRenewsSignIn: true,
+      ))
+          .run(sos: sos);
   final bridge = ForegroundPushBridge(
-    runWake: runWake ??
-        () async => (await buildWake(
-              presentGroupedDeliveries: !apple || !nativePresentationEnabled,
-            ))
-                .run(),
+    runWake: runWake ?? wake,
+    runSosWake: runWake ?? () => wake(sos: true),
     isApplePlatform: apple,
     nativeForegroundPresentationEnabled: nativePresentationEnabled,
     markAlertIdShown: markAlertIdShown,

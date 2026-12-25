@@ -58,6 +58,8 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.setup.DisclosureActivity
+import com.familyshield.agent.setup.DisclosureTopic
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.block.BlockedAppCopy
 import com.familyshield.agent.ui.brand.OsraBrandBlock
@@ -139,6 +141,11 @@ class BlockActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK && VpnState.isFilterLost(this, settings, consent)) {
             FilterVpnService.start(this)
         }
+    }
+
+    /** ADR-0021 decision 6 (#442): Reconnect shows the web filter disclosure first; only Agree reconnects. */
+    private val disclosure = registerForActivityResult(DisclosureActivity.Contract()) { agreed ->
+        if (agreed == DisclosureTopic.WEB_FILTER) reconnectFilter()
     }
 
     private fun reconnectFilter() {
@@ -269,7 +276,7 @@ class BlockActivity : ComponentActivity() {
                         // instance: a second block starts with a fresh button.
                         key(request.packageId, request.reason) {
                             if (request.reason == REASON_FILTER_LOST) {
-                                FilterRecoveryScreen(onReconnect = ::reconnectFilter, onExit = ::goHome)
+                                FilterRecoveryScreen(onReconnect = { disclosure.launch(DisclosureTopic.WEB_FILTER) }, onExit = ::goHome)
                             } else BlockScreen(
                                 appLabel = appLabel,
                                 timeLimit = request.timeLimit,
