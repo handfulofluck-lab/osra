@@ -950,11 +950,11 @@ class EmergencyScreensInstrumentedTest {
         try {
             // As a child does it: the panel is open first, and the tile is in it.
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            val there = eventually {
+            val (w, h) = device.displayWidth to device.displayHeight
+            val there = (1..3).any {
                 EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
-                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || run {
-                    // Android can open the tiles on their last page. The new tile is on the first, so go back a page.
-                    val (w, h) = device.displayWidth to device.displayHeight
+                // Android can open the tiles on their last page of three. The new tile is on the first, so go back page by page.
+                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || (1..3).any {
                     device.swipe(w / 5, h * 2 / 5, w * 4 / 5, h * 2 / 5, 20)
                     device.wait(Until.hasObject(By.desc(label)), 1_000L) == true
                 }
