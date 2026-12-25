@@ -351,8 +351,8 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   }
 
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
-  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
-  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // two signals answer different caches. On resume we also catch up on locations and reopen the realtime
+  // channel (iOS always, others when it is down) — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
   // behaviour lives here.
   final lifecycle = AppLifecycleListener(
     onResume: () {
@@ -360,8 +360,10 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
       if (ref.read(authProvider).isAuthenticated) {
         unawaited(ref.read(apiClientProvider).renewSessionIfOld());
       }
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          ref.read(authProvider).isAuthenticated) {
+      // #1867: iOS drops the channel in the background without telling us, so it is always reopened there.
+      // Elsewhere only when it is known to be down, so a quick look at another app opens nothing new.
+      final reopen = defaultTargetPlatform == TargetPlatform.iOS || ref.read(wsRetryCountProvider) != 0;
+      if (reopen && ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
         ref.read(wsRetryCountProvider.notifier).state = 0;
         ref.invalidate(wsProvider);

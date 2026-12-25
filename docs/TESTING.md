@@ -223,6 +223,20 @@ covers accepted UTC/Z history bounds. These are fictional transport fixtures, no
 child uploaded a point, Locate completed, or staging C5 passed. Keep #869 open for current-build
 runtime evidence; #871 owns the shared friendly-error and Retry UI.
 
+For the parent map after a dropped live connection and the age of a shown position (#1867, #1357), run
+`flutter test test/location_reconnect_1867_test.dart test/freshness_ticks_1357_test.dart test/location_p13_test.dart test/ios_location_resume_test.dart`
+from `apps/parent-app`. The reconnect rows open a loopback WebSocket and fake the HTTP routes. The
+missed position is never announced over the socket: expect one extra latest-location read for the watched
+child after the reconnect, none for an unwatched child, a failed retry, a first connection or a session that
+ended, and no Locate command. On Windows the client can be ready before the server's accept callback, so the
+row waits up to three seconds for it. The age rows move only the clock: "Updated just now" must count up
+on an open screen, turn to the warning after 30 minutes, and read the clock again when the app comes
+back. Removing the timer or the resume listener must turn them red. After ten failed tries an
+open app tries once a minute, a hidden one not at all; coming back to the app reconnects, on Android only when
+the connection is down. For pictures set `OSRA_FRAME_DIR` and run `test/location_freshness_frames_1867_test.dart`. The guard for a pending reconnect timer
+is defensive and has no red row. None of this proves how old a position is on a real phone: that needs
+the fix, upload and shown times from a handset (§5e).
+
 For the child card’s saved-place labels and pin action (#984), run
 `flutter test test/child_location_row_test.dart test/child_location_view_test.dart test/ltr_isolates_test.dart test/p07_home_screen_test.dart test/family_map_l10n_test.dart`
 from `apps/parent-app`. The widget checks cover the exact reported pin, expiry of saved-place labels,
