@@ -194,7 +194,8 @@ What exists today (checked on `main@4d3a291`):
   `HttpsInterception.cs` stays out of any build a family gets.
 - **Release builds ignore every environment variable** that names the server, an identity, a secret or
   the PIN; only debug builds read them.
-- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. Uninstall needs
+- **Installer: MSI (WiX), per-machine, x64 and ARM64**, Windows 10 22H2 and Windows 11. On
+  an older Windows, or Windows 10 without KB5066791, it changes nothing and asks for the updates (#2287). Uninstall needs
   an administrator (the parent); a Standard user cannot stop the service or remove it. Uninstall or a
   stopped heartbeat raises the existing tamper alert.
 - **Signed** with the code-signing certificate (M1); the private key stays in the CA's cloud HSM, and the
