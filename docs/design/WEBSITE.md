@@ -117,7 +117,10 @@ how to pair it with the parent app's "Add a computer" screen, and that it sells 
   removes all four before publishing. Remove a client's lines there only with its first working release, after
   Ahmed's `Security-signoff:` for that build, and add its download button in the same PR.
 - **No way to pay.** `scripts/check-site-no-payment.mjs` (in `workflow-lint.yml`) fails if any of these pages holds a
-  price, "buy", "subscribe", "checkout", "pricing", their Arabic equivalents, or a link to a payment host
+  price, "buy", "purchase", "subscribe", "checkout", "pricing", their Arabic equivalents, or a link to a payment host
   (ADR-0041 claim 8). The family plan is bought in the parent app on the phone.
+- **Every "What it does" line is true on the release build.** Read each one again on that build before the page goes
+  online, and take out what it doesn't do. The change that puts a page online also names that computer in the Parent
+  app's build setting `OSRA_COMPUTERS`, so "Add a computer" never points to a page that isn't there.
 - **No download link yet.** The installer host (CloudFront or Cloudflare) is still open; GitHub Pages does not
   serve installers.
