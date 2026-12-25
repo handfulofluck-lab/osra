@@ -13,6 +13,7 @@ import {
   stripBlockedSiteAlert,
   suggestiveSiteAlertsEnabled,
 } from "../src/lib/siteNames.js";
+import { judgeActivityEvent } from "../src/lib/activityV2.js";
 import { recordActivityUsage } from "../src/lib/usageModel.js";
 import { authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -470,5 +471,29 @@ describe("blocked-site-names switch (BLOCKED_SITE_NAMES_ENABLED)", () => {
     });
     // Idempotent: a second pass sees nothing left to strip.
     expect(stripBlockedSiteAlert({ ...alert, ...stripped })).toBeNull();
+  });
+
+  // Mutant: v2 judgeActivityEvent checks only siteNamesEnabled() and ignores blockedSiteNames, dropping blocked
+  // site uploads or keeping unblocked visits when BLOCKED_SITE_NAMES_ENABLED=true and SITE_NAMES_ENABLED=false.
+  it("v2 judgeActivityEvent keeps only blocked bare hosts when blockedSiteNames=true and siteNames=false", () => {
+    const now = new Date("2026-12-25T00:00:00Z");
+    const ts = "2026-12-24T23:55:00Z";
+    const id = "11111111-1111-4111-8111-111111111111";
+
+    expect(
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "visited.example", blocked: false } }, now, false, true),
+    ).toEqual({ keep: false, reason: "site_disabled" });
+
+    expect(
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "Blocked.Example.", blocked: true } }, now, false, true),
+    ).toEqual({ keep: true, payload: { url: "blocked.example", domain: "blocked.example", blocked: true } });
+
+    expect(
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "api.osratech.com", blocked: true } }, now, false, true),
+    ).toEqual({ keep: false, reason: "excluded" });
+
+    expect(
+      judgeActivityEvent({ eventId: id, ts, type: "url", payload: { host: "blocked.example", blocked: true } }, now, false, false),
+    ).toEqual({ keep: false, reason: "site_disabled" });
   });
 });
