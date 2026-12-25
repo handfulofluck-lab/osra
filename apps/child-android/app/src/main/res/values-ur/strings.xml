@@ -569,5 +569,6 @@
     <string name="disclosure_web_filter_intro">OSRA Kids ویب سائٹس کے نام چیک کرنے اور غیر محفوظ سائٹس بلاک کرنے کے لیے اس فون پر VPN سیٹ اپ کرتی ہے۔ یہ جانچ اسی فون پر ہوتی ہے۔ آپ کا ویب ٹریفک OSRA کے سرورز سے نہیں گزرتا۔ جب یہ فون کسی بلاک شدہ سائٹ یا مدد یا بحران کی کسی سروس تک پہنچنے کی کوشش کرے تو OSRA آپ کے والدین کو بتا سکتا ہے۔ مدد یا بحران کی سروس کے الرٹ میں اس سروس کا نام شامل ہوتا ہے۔</string>
     <string name="child_notice_title">OSRA اور آپ کی رازداری</string>
     <string name="child_notice_subtitle">ایپ اس فون پر کیا کرتی ہے</string>
+    <string name="child_notice_next">اگلا</string>
     <string name="child_notice_draft">یہ ترجمہ ایک مسودہ ہے۔ منظور شدہ متن انگریزی میں ہے۔</string>
 </resources>

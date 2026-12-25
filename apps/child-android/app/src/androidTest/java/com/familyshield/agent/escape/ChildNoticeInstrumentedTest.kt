@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.RectF
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -111,10 +114,10 @@ class ChildNoticeInstrumentedTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        text(app.getString(R.string.c01_next_label))
+        text(app.getString(R.string.child_notice_next))
         assertFalse("the first page on screen is enough", entry.agentSettings().childNoticeWaiting())
         assertTrue("Chat Check starts", entry.ruleRepository().socialMonitoringEnabled("whatsapp"))
-        repeat(TEEN_PAGES - 1) { tap(app.getString(R.string.c01_next_label)) }
+        repeat(TEEN_PAGES - 1) { tap(app.getString(R.string.child_notice_next)) }
         assertNotNull(
             "a teen gets the teen page",
             device.wait(Until.findObject(By.pkg(ownPkg).textStartsWith("As you get older")), TIMEOUT),
@@ -143,7 +146,7 @@ class ChildNoticeInstrumentedTest {
         EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
             posted!!.notification.contentIntent.send()
         }
-        text(app.getString(R.string.c01_next_label))
+        text(app.getString(R.string.child_notice_next))
         assertFalse(entry.agentSettings().childNoticeWaiting())
         assertNotNull(
             "it goes away once the notice is open",
@@ -188,7 +191,7 @@ class ChildNoticeInstrumentedTest {
         // 1080 px at 540 dpi is 320 dp wide.
         EscapeTestSupport.runShell(instrumentation, "wm density 540")
         EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 2.0")
-        // French is the longest translation, Urdu runs right to left. Arabic has no translation yet and shows English.
+        // French is the longest translation, Arabic and Urdu run right to left.
         for (tag in listOf("en", "ar", "fr", "ur")) {
             setAppLocale(tag)
             val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
@@ -200,7 +203,7 @@ class ChildNoticeInstrumentedTest {
             val words = pages(activity.resources, teen = true)
             for (page in 1..TEEN_PAGES) {
                 savePage("child-notice-$tag-page$page-320-200", words[page - 1].first())
-                val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.c01_next_label
+                val label = if (page == TEEN_PAGES) R.string.c01_close else R.string.child_notice_next
                 text(activity.getString(label))
                 if (page < TEEN_PAGES) {
                     tap(activity.getString(label))
@@ -211,11 +214,62 @@ class ChildNoticeInstrumentedTest {
         }
     }
 
+    /** Mutant: draw the paragraph without `addressOnItsOwnLine`, and the address breaks after "co" in Urdu. */
+    @Test
+    fun theEmailAddressStandsOnOneLineInEveryLanguage() {
+        EscapeTestSupport.runShell(instrumentation, "wm density 540")
+        EscapeTestSupport.runShell(instrumentation, "settings put system font_scale 2.0")
+        for (tag in listOf("en", "ar", "fr", "tr", "ur", "id", "ms")) {
+            setAppLocale(tag)
+            val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
+                app.startActivity(
+                    ChildNoticeActivity.intent(app, teen = false)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                )
+            }
+            val words = pages(activity.resources, teen = false)
+            val page = words.indexOfFirst { paragraphs -> paragraphs.any { ADDRESS in it } }
+            repeat(page) { tap(activity.getString(R.string.child_notice_next)) }
+            startsWith(words[page].first())
+            val scroll = UiScrollable(UiSelector().scrollable(true))
+            var letters = addressLetters()
+            for (step in 0 until MAX_FRAMES) {
+                if (letters.isNotEmpty() && letters.none { it == null }) break
+                runCatching { scroll.scrollForward(SCROLL_STEPS) }
+                device.waitForIdle()
+                letters = addressLetters()
+            }
+            saveFrame("child-notice-$tag-address-320-200")
+            assertEquals("$tag: every letter of the address is on screen", ADDRESS.length, letters.filterNotNull().size)
+            val placed = letters.filterNotNull()
+            assertEquals("$tag: the address is on one line", 1, placed.map { it.top }.distinct().size)
+            assertEquals("$tag: it runs left to right", placed.sortedBy { it.left }, placed)
+        }
+    }
+
+    /** Where each letter of the address is drawn, with null for a letter that is not on screen. */
+    @Suppress("DEPRECATION")
+    private fun addressLetters(): List<RectF?> {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.text?.contains(ADDRESS) == true) return node
+            return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it)) }
+        }
+        val node = find(instrumentation.uiAutomation.rootInActiveWindow) ?: return emptyList()
+        val key = AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
+        val range = Bundle().apply {
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, node.text.indexOf(ADDRESS))
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, ADDRESS.length)
+        }
+        if (!node.refreshWithExtraData(key, range)) return emptyList()
+        return node.extras.getParcelableArray(key)?.map { it as RectF? }.orEmpty()
+    }
+
     /** Mutants: leave out the draft line, the button, or the way back; jump to another page on the change. */
     @Test
     fun aTranslationSaysThatItIsADraftAndEnglishIsOneTapAway() {
         val english = pages(app.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) }).resources, teen = false)
-        for (tag in listOf("fr", "tr", "ur", "id", "ms")) {
+        for (tag in listOf("ar", "fr", "tr", "ur", "id", "ms")) {
             setAppLocale(tag)
             val activity = EscapeTestSupport.awaitActivityResumed(app, ChildNoticeActivity::class.java) {
                 app.startActivity(
@@ -227,7 +281,7 @@ class ChildNoticeInstrumentedTest {
             assertNotEquals(tag, english[1].first(), translated[1].first())
             val draft = activity.getString(R.string.child_notice_draft)
             text(draft)
-            tap(activity.getString(R.string.c01_next_label))
+            tap(activity.getString(R.string.child_notice_next))
             startsWith(translated[1].first())
             text(draft)
             saveFrame("child-notice-$tag-page2-draft")
@@ -249,7 +303,7 @@ class ChildNoticeInstrumentedTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        text(app.getString(R.string.c01_next_label))
+        text(app.getString(R.string.child_notice_next))
         device.waitForIdle()
         val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
         saveFrame("child-notice-en-page1-light", shot)
@@ -266,7 +320,7 @@ class ChildNoticeInstrumentedTest {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             )
         }
-        text(app.getString(R.string.c01_next_label))
+        text(app.getString(R.string.child_notice_next))
         saveFrame("child-notice-en-page1-dark")
     }
 
@@ -334,6 +388,7 @@ class ChildNoticeInstrumentedTest {
 
     private companion object {
         const val TEST_DEVICE_ID = "test-device-1374"
+        const val ADDRESS = "support@osratech.com"
         const val TEEN_PAGES = 6
         const val MAX_FRAMES = 12
 
