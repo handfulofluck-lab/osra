@@ -4,20 +4,32 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 
 VALID_MODES = ("", "forced20_on", "forced20_off", "launcher_tap20", "swipes100", "vetoes5")
 
 
-def print_anr_report() -> None:
-    """Android's own report when the app did not answer in time: the job keeps no other trace of it (#741)."""
-    report = subprocess.run(
-        ["adb", "shell", "dumpsys", "dropbox", "--print", "data_app_anr"],
-        check=False, capture_output=True, text=True, errors="replace",
-    ).stdout
-    print("=== App not responding, Android's report ===", flush=True)
-    print("\n".join(report.splitlines()[:300]) or "none", flush=True)
+DEVICE_LOG = "device-log.txt"
+NOT_ANSWERING = re.compile(r"is not responding|ANR in|Input dispatching timed out|keyDispatchingTimedOut|OsraMainThread")
+OUR_APP = "com.osratech.child"
+
+
+def print_not_answering(path: str = DEVICE_LOG) -> None:
+    """What the device logged when an app did not answer in time (#741).
+
+    Android writes no report of its own for an app under instrumentation, so the whole log is recorded from the start.
+    """
+    with open(path, encoding="utf-8", errors="replace") as log:
+        lines = log.read().splitlines()
+    hits = [i for i, line in enumerate(lines) if NOT_ANSWERING.search(line)]
+    print(f"=== Did not answer in time: {len(hits)} of {len(lines)} lines ===", flush=True)
+    print("\n".join(lines[i][:300] for i in hits[-400:]) or "none", flush=True)
+    ours = [i for i in hits if OUR_APP in lines[i] and "OsraMainThread" not in lines[i]]
+    if ours:
+        print("=== Device log around the last one in our app ===", flush=True)
+        print("\n".join(line[:300] for line in lines[max(0, ours[-1] - 1500) : ours[-1] + 100]), flush=True)
 
 
 def main() -> int:
@@ -30,6 +42,10 @@ def main() -> int:
     subprocess.run(["adb", "logcat", "-c"], check=False)
 
     if mode == "":
+        with open(DEVICE_LOG, "wb") as log:
+            recorder = subprocess.Popen(
+                ["adb", "logcat", "-b", "main,system,events,crash", "-v", "threadtime"], stdout=log, stderr=subprocess.DEVNULL
+            )
         rc = subprocess.run(
             [
                 "python3",
@@ -42,8 +58,10 @@ def main() -> int:
             ],
             check=False,
         ).returncode
+        recorder.terminate()
+        recorder.wait()
         if rc != 0:
-            print_anr_report()
+            print_not_answering()
             return rc
         return subprocess.run(
             ["python3", "../../scripts/report-e06-switch-off.py"],
