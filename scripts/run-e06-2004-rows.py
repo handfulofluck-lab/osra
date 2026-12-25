@@ -10,6 +10,16 @@ import sys
 VALID_MODES = ("", "forced20_on", "forced20_off", "launcher_tap20", "swipes100", "vetoes5")
 
 
+def print_anr_report() -> None:
+    """Android's own report when the app did not answer in time: the job keeps no other trace of it (#741)."""
+    report = subprocess.run(
+        ["adb", "shell", "dumpsys", "dropbox", "--print", "data_app_anr"],
+        check=False, capture_output=True, text=True, errors="replace",
+    ).stdout
+    print("=== App not responding, Android's report ===", flush=True)
+    print("\n".join(report.splitlines()[:300]) or "none", flush=True)
+
+
 def main() -> int:
     mode = os.environ.get("E06_MODE", "").strip()
     if mode not in VALID_MODES:
@@ -33,6 +43,7 @@ def main() -> int:
             check=False,
         ).returncode
         if rc != 0:
+            print_anr_report()
             return rc
         return subprocess.run(
             ["python3", "../../scripts/report-e06-switch-off.py"],
