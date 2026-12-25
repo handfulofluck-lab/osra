@@ -76,6 +76,21 @@ function Send-Entry($Window, [string]$Button, [string[]]$Entries) {
     for ($i = 0; $i -lt $Entries.Count; $i++) { [Ui]::Type($boxes[$i], $Entries[$i]) }
     [Ui]::Press(@([Ui]::Parts($Window, 'BUTTON') | Where-Object { [Ui]::Read($_) -eq $Button })[0])
 }
+# "answered" empties the field; without an answer the page says so, and the field stays as it is.
+function Send-WrongPin($Window, [string]$Pin) {
+    Send-Entry $Window 'Unlock' @($Pin)
+    Start-Sleep -Milliseconds 500 # the words of the try before go first
+    $script:said = 'nothing'
+    $null = Wait-Until 20 {
+        if ([Ui]::Read(@([Ui]::Parts($Window, 'EDIT'))[0]) -eq '') { $script:said = 'answered' }
+        elseif ((Get-Words $Window) -like "*$silence*") { $script:said = 'not answering' }
+        $script:said -ne 'nothing' }
+    return $script:said
+}
+function Get-WrongPins {
+    $stream = [IO.File]::Open("$env:ProgramData\OSRA\pin-tries.json", 'Open', 'Read', 'ReadWrite, Delete')
+    try { return [int]([IO.StreamReader]::new($stream).ReadToEnd() | ConvertFrom-Json).failures } finally { $stream.Dispose() }
+}
 # What the standard account can do with the pairing file: "yes" or the reason why not.
 function Test-AsChild([string]$Do) {
     $script = "try { $Do; exit 10 } catch [UnauthorizedAccessException] { exit 11 } catch { exit 12 }"
@@ -195,17 +210,17 @@ try {
     # The PIN pages share one count. The right PIN above has cleared it.
     Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'
     Assert-Ok 'the lock page comes again' (Wait-Until 60 { @(Get-TypingWindows).Count -ge 1 })
-    Start-Sleep 15 # the page may be the one from before, and it needs its connection again; until then no try is counted
+    # The page may be the one from before, and it needs its connection again.
     $page = @(Get-TypingWindows)[0]
     $wrong = -join ($digits.ToCharArray() | ForEach-Object { 9 - [int][string]$_ })
-    foreach ($try in 1..4) {
-        Send-Entry $page 'Unlock' @($wrong)
-        $null = Wait-Until 20 { [Ui]::Read(@([Ui]::Parts($page, 'EDIT'))[0]) -eq '' }
-        Start-Sleep -Milliseconds 300
-    }
-    Assert-Ok "four wrong PINs have no wait ($(Get-Words $page))" ((Get-Words $page) -notlike '*Too many tries*')
-    Send-Entry $page 'Unlock' @($wrong)
-    Assert-Ok "the fifth has one minute ($(Get-Words $page))" (Wait-Until 20 { (Get-Words $page) -like '*Too many tries. Try again in 1 minute*' })
+    # Mutant: say nothing when the service has not answered.
+    $said = Send-WrongPin $page $wrong
+    Assert-Ok "a PIN typed just after a restart of the service gets an answer, or the page says that there is none ($said)" ($said -ne 'nothing')
+    # Only what the service has counted counts, so ask its own file and not the page.
+    $null = Wait-Until 90 { (Get-WrongPins) -ge 4 -or $(Write-Host "  a wrong PIN: $(Send-WrongPin $page $wrong); the service has counted $(Get-WrongPins)"; $false) }
+    Assert-Ok "four wrong PINs have no wait (counted: $(Get-WrongPins); $(Get-Words $page))" ((Get-WrongPins) -eq 4 -and (Get-Words $page) -notlike '*Too many tries*')
+    $said = Send-WrongPin $page $wrong
+    Assert-Ok "the fifth has one minute (counted: $(Get-WrongPins); $(Get-Words $page))" ((Get-WrongPins) -eq 5 -and (Get-Words $page) -like '*Too many tries. Try again in 1 minute*')
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Stop-Service 'OSRA Service'; Start-Service 'OSRA Service'; Start-Sleep 15 # the page needs its connection again
     $page = @(Get-TypingWindows)[0]
