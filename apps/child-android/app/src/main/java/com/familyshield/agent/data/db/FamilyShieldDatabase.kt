@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingScanEntity::class,
         SmsHarvestOccurrenceEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class FamilyShieldDatabase : RoomDatabase() {
@@ -108,8 +108,15 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
             }
         }
 
-        /** #1575: adds nullable `senderIsService` boolean (Full SMS address classification) to `pending_scans`. */
+        /** adds nullable `scanScope` to isolate queued scans per pairing; pre-v9 rows stay null (unstamped). */
         val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `scanScope` TEXT")
+            }
+        }
+
+        /** #1575: adds nullable `senderIsService` boolean (Full SMS address classification) to `pending_scans`. */
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `senderIsService` INTEGER")
             }

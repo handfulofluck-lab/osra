@@ -838,6 +838,7 @@ class CommsLogger @Inject constructor(
 
     /** Uploads all buffered comms events; the Room table is cleared only on success. */
     override suspend fun flush() {
+        if (!settings.isSignAndUploadAllowed()) return
         val deviceId = settings.deviceId() ?: return
         // Issue #229: the same mutex as a harvest — otherwise `all()` + `clear()` can drop a row a
         // concurrent harvest inserted between them, and its watermark has already moved past it.

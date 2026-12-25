@@ -56,10 +56,11 @@ class AppliedRulesVersionWiringTest {
         assertTrue(dto.contains("val appliedRulesVersion: Int? = null"))
         assertEquals(
             // ADR-0034 PR 2 added the third: the change-triggered capability upload. Karim 23 Nov added the fourth:
-            // the immediate applied-rules report. The count stays exact on purpose — a new upload path that
+            // the immediate applied-rules report. #442 added the fifth: the check-in while app
+            // information is off. The count stays exact on purpose — a new upload path that
             // forgets the version is the drift this row exists to catch.
-            "every upload path — periodic, the grant report, the capability change and the applied-rules report — sends it",
-            4,
+            "every upload path — periodic, without app information, the grant report, the capability change and the applied-rules report — sends it",
+            5,
             Regex("appliedRulesVersion = ").findAll(reporter).count(),
         )
         assertFalse(
@@ -67,10 +68,10 @@ class AppliedRulesVersionWiringTest {
             reporter.contains("appliedRulesVersion = 1"),
         )
         assertEquals(
-            // ADR-0034 A2: the capability report rides the same three uploads, so a phone is described on
+            // ADR-0034 A2: the capability report rides the same uploads, so a phone is described on
             // every surface it reports its rules version on. One that stopped would be a silent gap.
-            "and all four carry the capability report",
-            4,
+            "and all five carry the capability report",
+            5,
             Regex("capabilities = ").findAll(reporter).count(),
         )
     }

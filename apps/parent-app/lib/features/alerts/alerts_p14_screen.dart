@@ -274,9 +274,13 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
         final summary = ref.read(unacknowledgedAlertsProvider).valueOrNull;
         ref.read(alertsSeenProvider.notifier).markFeedViewed(
               pageData.items,
+              feedTotal: pageData.total,
               unackedTotalSnapshot: summary?.total,
               unackedItemsSnapshot: summary?.items,
             );
+      } else if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        // markFeedViewed does this for the first page.
+        noteAlertsSeen(pageData.items);
       }
     } on DioException catch (e) {
       if (!mounted) return;
@@ -914,6 +918,8 @@ class _P14AlertRowCard extends ConsumerWidget {
         localeName: context.localeName,
         now: now,
         childName: childName,
+        viewerIsOwner:
+            ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
       if (body.isNotEmpty) subtitle = body;
     }

@@ -81,6 +81,8 @@ data class PendingScanEntity(
     val secondCopy: Boolean = false,
     /** #1708: "inbound" | "outbound" when verified, or null when direction could not be confirmed. */
     val direction: String? = null,
+    /** enrollment scope ("childId:deviceId") binding queued rows to one confirmed pairing. */
+    val scanScope: String? = null,
     /** #1575: true/false from raw Full SMS sender address, or null when no address classification was made. */
     val senderIsService: Boolean? = null,
 )
