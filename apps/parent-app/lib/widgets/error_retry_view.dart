@@ -41,15 +41,16 @@ class ErrorRetryView extends StatelessWidget {
   }
 }
 
-/// Shows a one-off failure SnackBar, optionally offering a Retry action.
-void showErrorSnackBar(
+/// Shows a one-off failure SnackBar, optionally offering a Retry action. Returns it, for a caller that has to take
+/// it down again; null when there is nowhere to show it.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showErrorSnackBar(
   BuildContext context,
   String message, {
   VoidCallback? onRetry,
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger.showSnackBar(
+  if (messenger == null) return null;
+  return messenger.showSnackBar(
     SnackBar(
       content: Text(message),
       action: onRetry == null

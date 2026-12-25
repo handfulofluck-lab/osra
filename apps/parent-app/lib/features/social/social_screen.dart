@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import '../../core/ltr_isolate.dart';
 import '../../core/social_sender.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/child_visit.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../rules/app_info_off_notice.dart';
@@ -209,7 +211,7 @@ class MonitoringTogglesSection extends ConsumerStatefulWidget {
 }
 
 class _MonitoringTogglesSectionState
-    extends ConsumerState<MonitoringTogglesSection> {
+    extends ConsumerState<MonitoringTogglesSection> with ChildVisitGuard {
   static const _bannerDismissedKey = 'social_new_apps_banner_dismissed_v1';
 
   /// Keys deliberately edited by this guardian since the last successful save (#1856 / osra-security#157).
@@ -218,6 +220,20 @@ class _MonitoringTogglesSectionState
   final Map<String, bool> _edits = <String, bool>{};
   bool _saving = false;
   bool _showNewAppsBanner = false;
+
+  @override
+  void didUpdateWidget(covariant MonitoringTogglesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId == widget.childId) return;
+    _edits.clear();
+    _saving = false;
+    beginChildVisit();
+  }
+
+  void _retrySave(ChildVisit visit) {
+    if (_saving || !isCurrentVisit(visit)) return;
+    _save();
+  }
 
   @override
   void initState() {
@@ -245,74 +261,75 @@ class _MonitoringTogglesSectionState
   bool _inAppSearchValue(RuleSet ruleSet) =>
       _edits[kInAppSearchKey] ?? inAppSearchEnabled(ruleSet.socialMonitoring);
 
-  Future<RuleSet> _fetchLatestRuleSet() async {
-    final res = await ref
-        .read(apiClientProvider)
-        .raw
-        .get('/v1/rules/${widget.childId}');
+  Future<RuleSet> _fetchLatestRuleSet(String childId) async {
+    final res = await ref.read(apiClientProvider).raw.get('/v1/rules/$childId');
     if (res.data is Map) {
       return RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
     }
-    return ref.read(rulesProvider(widget.childId)).valueOrNull ??
-        const RuleSet();
+    return ref.read(rulesProvider(childId)).valueOrNull ?? const RuleSet();
   }
 
   Future<void> _save() async {
     final l10n = context.l10n;
+    final childId = widget.childId;
+    final visit = visitFor(childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
+    final edits = Map<String, bool>.from(_edits);
     setState(() => _saving = true);
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
         // Re-read the latest ruleset before writing so another guardian's opt-out is preserved
         // when this screen only edited a different key (#1856 / osra-security#157).
-        final latestRuleSet = await _fetchLatestRuleSet();
+        final latestRuleSet = await _fetchLatestRuleSet(childId);
+        if (!isCurrentVisit(visit)) return;
         final body = latestRuleSet.toJson();
         final mergedSocial = Map<String, bool>.from(latestRuleSet.socialMonitoring)
           ..remove('x');
         for (final app in kSocialApps) {
-          mergedSocial[app.appKey] = _edits.containsKey(app.appKey)
-              ? _edits[app.appKey]!
+          mergedSocial[app.appKey] = edits.containsKey(app.appKey)
+              ? edits[app.appKey]!
               : socialMonitoringEnabled(latestRuleSet.socialMonitoring, app.appKey);
         }
         // Only write `in_app_search` when this guardian explicitly toggled it; otherwise keep
         // the server's latest stored value untouched (absent stays absent; false stays false).
-        if (_edits.containsKey(kInAppSearchKey)) {
-          mergedSocial[kInAppSearchKey] = _edits[kInAppSearchKey]!;
+        if (edits.containsKey(kInAppSearchKey)) {
+          mergedSocial[kInAppSearchKey] = edits[kInAppSearchKey]!;
         }
         body['socialMonitoring'] = mergedSocial;
-        if (latestRuleSet.rulesVersion != null) {
-          body['expectedRulesVersion'] = latestRuleSet.rulesVersion;
+        final selectionVersion = socialMonitoringSelectionVersion(latestRuleSet);
+        if (selectionVersion != null) {
+          body['expectedRulesVersion'] = selectionVersion;
+          body['socialMonitoringSelection'] = true;
         }
         try {
-          await ref
-              .read(apiClientProvider)
-              .raw
-              .put('/v1/rules/${widget.childId}', data: body);
+          await ref.read(apiClientProvider).raw.put('/v1/rules/$childId', data: body);
           break;
         } on DioException catch (e) {
           if (e.response?.statusCode == 409 && attempt == 0) {
+            if (!isCurrentVisit(visit)) return;
             continue;
           }
           rethrow;
         }
       }
-      _edits.clear();
-      ref.invalidate(rulesProvider(widget.childId));
-      // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
-      ref.invalidate(familyProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved)));
+      refreshSavedRules();
+      if (!isCurrentVisit(visit)) return;
+      for (final entry in edits.entries) {
+        if (_edits[entry.key] == entry.value) _edits.remove(entry.key);
       }
+      showVisitNotice(ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.monitoringSaved))));
     } on DioException catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.saveFailed),
-          onRetry: _save,
-        );
-      }
+      if (!isCurrentVisit(visit)) return;
+      showVisitNotice(showErrorSnackBar(
+        context,
+        saveErrorText(l10n, e),
+        onRetry: () => _retrySave(visit),
+      ));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (isCurrentVisit(visit)) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -1067,15 +1084,32 @@ class AllowlistSection extends ConsumerStatefulWidget {
   ConsumerState<AllowlistSection> createState() => _AllowlistSectionState();
 }
 
-class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
+class _AllowlistSectionState extends ConsumerState<AllowlistSection>
+    with ChildVisitGuard {
   final _input = TextEditingController();
-  List<String>? _items;
+
+  /// What this guardian changed since the last save: true = added, false = removed. The list on screen is always
+  /// the stored one with these applied, so another guardian's saved change is never hidden or undone by a copy
+  /// this screen kept.
+  final Map<String, bool> _edits = <String, bool>{};
   bool _saving = false;
 
-  void _applyLoaded(RuleSet ruleSet) {
-    if (_items != null) return;
-    _items = List.of(ruleSet.contactAllowlist);
+  @override
+  void didUpdateWidget(covariant AllowlistSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.childId == widget.childId) return;
+    _edits.clear();
+    _input.clear();
+    _saving = false;
+    beginChildVisit();
   }
+
+  static List<String> _withEdits(RuleSet ruleSet, Map<String, bool> edits) => [
+        for (final n in ruleSet.contactAllowlist)
+          if (edits[n] != false) n,
+        for (final e in edits.entries)
+          if (e.value && !ruleSet.contactAllowlist.contains(e.key)) e.key,
+      ];
 
   /// Normalise the digit forms first, then keep digits only — '+1 (555) 123-4567' and the same
   /// number typed with Arabic digits both become '15551234567' (#771).
@@ -1086,43 +1120,81 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
     final digits = normalizePhone(_input.text);
     if (digits.isEmpty) return;
     setState(() {
-      final items = _items ??= <String>[];
-      if (!items.contains(digits)) items.add(digits);
+      _edits[digits] = true;
       _input.clear();
     });
   }
 
+  void _retrySave(ChildVisit visit) {
+    if (_saving || !isCurrentVisit(visit)) return;
+    _save();
+  }
+
   Future<void> _save() async {
     final l10n = context.l10n;
-    final items = _items;
-    if (items == null) return;
+    final childId = widget.childId;
+    final loaded = ref.read(rulesProvider(childId));
+    if (loaded.hasError || !loaded.hasValue) {
+      // Nothing trustworthy to build the list on: read it again and let the parent decide.
+      ref.invalidate(rulesProvider(childId));
+      return;
+    }
+    var base = loaded.requireValue;
+    final visit = visitFor(childId);
+    final refreshSavedRules = savedRulesRefresher(visit);
+    final edits = Map<String, bool>.of(_edits);
     setState(() => _saving = true);
     try {
-      // Narrow PATCH of contactAllowlist only (#1856 / osra-security#157): never send a stale
-      // full-ruleset snapshot that could overwrite another guardian's socialMonitoring or opt-out.
-      await ref
-          .read(apiClientProvider)
-          .raw
-          .patch('/v1/rules/${widget.childId}', data: {
-        'contactAllowlist': List.of(items),
-      });
-      ref.invalidate(rulesProvider(widget.childId));
-      // Issue #475 follow-up: a rule write must refresh the family snapshot too (#501 review).
-      ref.invalidate(familyProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.allowlistSaved)));
+      for (var attempt = 0;; attempt++) {
+        // The server replaces the whole list, so the save names the version of the rules the list was built on.
+        final version = socialMonitoringSelectionVersion(base);
+        try {
+          // Narrow PATCH of contactAllowlist only (#1856 / osra-security#157): never send a stale
+          // full-ruleset snapshot that could overwrite another guardian's socialMonitoring or opt-out.
+          await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: {
+            'contactAllowlist': _withEdits(base, edits),
+            if (version != null) 'expectedRulesVersion': version,
+          });
+          break;
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 409 || !isCurrentVisit(visit)) rethrow;
+          ref.invalidate(rulesProvider(childId));
+          final RuleSet fresh;
+          try {
+            fresh = await ref.read(rulesProvider(childId).future);
+          } catch (_) {
+            throw e;
+          }
+          // Any rule change moves the version, extra minutes included. When the trusted list itself is what the
+          // parent saw, the same save still holds. When it is not, the parent sees the new list and taps again.
+          if (attempt > 0 ||
+              !isCurrentVisit(visit) ||
+              !listEquals(fresh.contactAllowlist, base.contactAllowlist)) {
+            rethrow;
+          }
+          base = fresh;
+        }
       }
+      refreshSavedRules();
+      if (!isCurrentVisit(visit)) return;
+      try {
+        await ref.read(rulesProvider(childId).future);
+      } catch (_) {
+        // The save went through; the section shows its own load error.
+      }
+      if (!isCurrentVisit(visit)) return;
+      setState(() => _edits.removeWhere((n, added) => edits[n] == added));
+      showVisitNotice(ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.allowlistSaved))));
     } on DioException catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.saveFailed),
-          onRetry: _save,
-        );
-      }
+      if (!isCurrentVisit(visit)) return;
+      showVisitNotice(showErrorSnackBar(
+        context,
+        saveErrorText(l10n, e),
+        onRetry: () => _retrySave(visit),
+      ));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (isCurrentVisit(visit)) setState(() => _saving = false);
     }
   }
 
@@ -1154,8 +1226,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
             onRetry: () => ref.invalidate(rulesProvider(widget.childId)),
           ),
           data: (ruleSet) {
-            _applyLoaded(ruleSet);
-            final items = _items!;
+            final items = _withEdits(ruleSet, _edits);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1168,7 +1239,7 @@ class _AllowlistSectionState extends ConsumerState<AllowlistSection> {
                         InputChip(
                           visualDensity: VisualDensity.compact,
                           label: Text(n),
-                          onDeleted: () => setState(() => items.remove(n)),
+                          onDeleted: () => setState(() => _edits[n] = false),
                         ),
                     ],
                   ),

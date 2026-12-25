@@ -62,6 +62,17 @@ const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account'
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
+/// A page about one child. The router reuses a page when only the id in the address changes, and a page that keeps
+/// its state would then show, or save, the previous child's edits under the new one. The key gives every child a
+/// page of their own.
+GoRoute _childRoute(String path, Widget Function(GoRouterState state, String childId) build) => GoRoute(
+      path: path,
+      builder: (_, state) {
+        final childId = state.pathParameters['id']!;
+        return KeyedSubtree(key: ValueKey('childRoute-$childId'), child: build(state, childId));
+      },
+    );
+
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
   // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
@@ -104,67 +115,67 @@ final List<RouteBase> appRoutes = [
       ),
     ],
   ),
-  GoRoute(
-    path: '/child/:id',
-    builder: (_, s) => ChildDetailScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id',
+    (s, childId) => ChildDetailScreen(
+      childId: childId,
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
   // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
-  GoRoute(
-    path: '/child/:id/pair',
-    builder: (_, s) => RoutineBeforePairing(
-      childId: s.pathParameters['id']!,
-      child: PairingQrScreen(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/pair',
+    (s, childId) => RoutineBeforePairing(
+      childId: childId,
+      child: PairingQrScreen(childId: childId),
     ),
   ),
-  GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/consent/revoke',
-    builder: (_, s) => ConsentRevokeScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute('/child/:id/commands', (s, childId) => CommandHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/consent', (s, childId) => ConsentScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/consent/revoke',
+    (s, childId) => ConsentRevokeScreen(
+      childId: childId,
       childName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(
-    path: '/child/:id/remove',
-    builder: (_, s) => RemoveChildScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/remove',
+    (s, childId) => RemoveChildScreen(
+      childId: childId,
       initialChildName: s.extra is String ? s.extra as String : null,
     ),
   ),
-  GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
-  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
-  GoRoute(
-    path: '/child/:id/rules',
-    builder: (_, s) => RulesEditorScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute('/child/:id/reports', (s, childId) => ReportsScreen(childId: childId)),
+  _childRoute('/child/:id/history', (s, childId) => UsageHistoryScreen(childId: childId)),
+  _childRoute('/child/:id/screen-time', (s, childId) => ScreenTimeScreen(childId: childId)),
+  _childRoute(
+    '/child/:id/rules',
+    (s, childId) => RulesEditorScreen(
+      childId: childId,
       initialTab: switch (s.uri.queryParameters['tab']) {
         'apps' => 2,
         _ => 0,
       },
     ),
   ),
-  GoRoute(
-    path: '/child/:id/social',
-    builder: (_, s) => SocialScreen(
-      childId: s.pathParameters['id']!,
+  _childRoute(
+    '/child/:id/social',
+    (s, childId) => SocialScreen(
+      childId: childId,
       concernId: s.uri.queryParameters['concernId'],
     ),
   ),
-  GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
+  _childRoute('/child/:id/searches', (s, childId) => SearchSafetyScreen(childId: childId)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
   GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
   // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
-  GoRoute(
-    path: '/child/:id/web-filter',
-    builder: (_, s) => WebFilterP12Route(childId: s.pathParameters['id']!),
+  _childRoute(
+    '/child/:id/web-filter',
+    (s, childId) => WebFilterP12Route(childId: childId),
   ),
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),

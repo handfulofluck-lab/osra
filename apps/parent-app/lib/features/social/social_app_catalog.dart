@@ -56,6 +56,11 @@ bool socialMonitoringEnabled(Map<String, bool> monitoring, String appKey) {
   return monitoring[appKey] ?? true;
 }
 
+int? socialMonitoringSelectionVersion(RuleSet ruleSet) {
+  return ruleSet.rulesVersion ??
+      (ruleSet.socialMonitoringOrigin == 'seeded' ? 0 : null);
+}
+
 List<SocialAppInfo> sortedSocialApps(Iterable<SocialAppInfo> apps) {
   return apps.toList()
     ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
