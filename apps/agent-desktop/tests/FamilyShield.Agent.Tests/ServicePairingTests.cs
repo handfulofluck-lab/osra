@@ -170,6 +170,17 @@ public sealed class ServicePairingTests : IDisposable
             Assert.True(LocalAdministrators.Contains(WindowsIdentity.GetCurrent().User!.Value));
     }
 
+    // Mutant: let a group of this account count. This process has the group in its rights, the list has no entry for the account.
+    [Fact]
+    public void AnAccountThatIsListedOnlyThroughAGroupCountsAsStandard()
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        var everybody = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        Assert.Contains(everybody, me.Groups!.Cast<SecurityIdentifier>());
+        Assert.False(LocalAdministrators.Lists([everybody], me.User!.Value));
+        Assert.True(LocalAdministrators.Lists([everybody, me.User], me.User.Value));
+    }
+
     private sealed class CountingFallback : IDesktopSessionFallback
     {
         public int Locks { get; private set; }

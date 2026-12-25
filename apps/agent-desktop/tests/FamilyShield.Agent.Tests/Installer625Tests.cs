@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using FamilyShield.Agent.Services;
 using Xunit;
 
 namespace FamilyShield.Agent.Tests;
