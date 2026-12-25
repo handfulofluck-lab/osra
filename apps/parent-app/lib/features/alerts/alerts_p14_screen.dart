@@ -14,6 +14,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../push/app_read_alerts.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
@@ -230,6 +231,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
           .get('/v1/alerts', queryParameters: {'page': 1, 'limit': 20});
       if (!mounted) return;
       final pageData = AlertsPage.fromJson(res.data);
+      if (ModalRoute.of(context)?.isCurrent ?? true) noteAlertsSeen(pageData.items);
       setState(() {
         final merged = sortP14Alerts(mergeAlertsInPlace(_items, pageData.items));
         _items
@@ -272,9 +274,13 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
         final summary = ref.read(unacknowledgedAlertsProvider).valueOrNull;
         ref.read(alertsSeenProvider.notifier).markFeedViewed(
               pageData.items,
+              feedTotal: pageData.total,
               unackedTotalSnapshot: summary?.total,
               unackedItemsSnapshot: summary?.items,
             );
+      } else if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        // markFeedViewed does this for the first page.
+        noteAlertsSeen(pageData.items);
       }
     } on DioException catch (e) {
       if (!mounted) return;
@@ -912,6 +918,8 @@ class _P14AlertRowCard extends ConsumerWidget {
         localeName: context.localeName,
         now: now,
         childName: childName,
+        viewerIsOwner:
+            ref.watch(familyProvider).valueOrNull?.parent.role == 'owner',
       );
       if (body.isNotEmpty) subtitle = body;
     }

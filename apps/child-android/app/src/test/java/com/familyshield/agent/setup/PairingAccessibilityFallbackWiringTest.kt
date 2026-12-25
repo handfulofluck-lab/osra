@@ -10,13 +10,14 @@ import org.junit.Test
  */
 class PairingAccessibilityFallbackWiringTest {
     private val source = locate("src/main/java/com/familyshield/agent/setup/PairingActivity.kt").readText()
+    // #442: Accessibility opens from openAfterAgreement, once the disclosure was agreed to.
     private val triggerGrantBody = source
-        .substringAfter("private fun triggerGrant")
+        .substringAfter("private fun openAfterAgreement")
         .substringBefore("private fun addGrantRow")
 
     @Test
     fun `accessibility grants use the fallback launcher and selector`() {
-        assertTrue(triggerGrantBody.contains("if (g == OnboardingPolicy.Grant.ACCESSIBILITY)"))
+        assertTrue(triggerGrantBody.contains("grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)"))
         assertTrue(triggerGrantBody.contains("AccessibilitySettingsIntent.launchWithFallback("))
         assertTrue(triggerGrantBody.contains("fallback = AccessibilitySettingsIntent.fallbackAction("))
     }
@@ -44,8 +45,8 @@ class PairingAccessibilityFallbackWiringTest {
             .substringAfter("R.string.status_open_accessibility")
             .substringBefore("val rows = currentOnboardingRows()")
         assertTrue(
-            "status screen button must delegate to launchAccessibilitySettings",
-            statusButtonBlock.contains("grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)"),
+            "status screen button must show the disclosure, whose Agree delegates to launchAccessibilitySettings",
+            statusButtonBlock.contains("requestDisclosure(DisclosureTopic.ACCESSIBILITY)"),
         )
         assertTrue(
             "status screen button must not swallow failures with bare runCatching startActivity",

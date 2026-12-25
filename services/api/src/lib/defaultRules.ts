@@ -1,11 +1,17 @@
 import { DEFAULT_BLOCKED_CATEGORIES } from "@familyshield/shared-types";
 
 /**
- * #1856: Single default constant for curated generic in-app search capture (`in_app_search`).
- * Flipping this constant switches the default for both new rule sets and legacy profiles where
- * `in_app_search` is absent.
+ * #1856: Single fallback constant for curated generic in-app search capture (`in_app_search`) when
+ * the key is absent on a legacy/existing profile. Kept `false` so existing children never opt in silently.
  */
 export const DEFAULT_IN_APP_SEARCH_ENABLED = false;
+
+/**
+ * #1856 / #617 (Karim decision, 14 Dec 2026): Newly created child profiles explicitly persist
+ * `socialMonitoring.in_app_search = true` at creation time (`POST /v1/family/children`), while
+ * existing profiles and profiles missing the key stay on [DEFAULT_IN_APP_SEARCH_ENABLED] (`false`).
+ */
+export const NEW_CHILD_IN_APP_SEARCH_ENABLED = true;
 
 /**
  * Default ruleset applied to every new child (Feature #1); categories come from shared-types.
@@ -58,7 +64,7 @@ export const DEFAULT_RULESET = {
   contactAllowlist: [] as string[],
 };
 
-/** Flat Prisma RuleSet row carrying the full default ruleset for a newly created child. */
+/** Flat Prisma RuleSet row carrying the default ruleset for an existing child without a row. */
 export function defaultRuleSetRow(childId: string) {
   return {
     childId,
@@ -81,8 +87,24 @@ export function defaultRuleSetRow(childId: string) {
     appGroupRules: DEFAULT_RULESET.appGroupRules,
     alwaysAllowedApps: DEFAULT_RULESET.alwaysAllowedApps,
     bonusMinutesToday: DEFAULT_RULESET.bonusMinutesToday,
-    socialMonitoring: DEFAULT_RULESET.socialMonitoring,
+    socialMonitoring: { ...DEFAULT_RULESET.socialMonitoring },
     socialMonitoringOrigin: "seeded" as const,
     contactAllowlist: DEFAULT_RULESET.contactAllowlist,
+  };
+}
+
+/**
+ * Flat Prisma RuleSet row seeded at child creation (`POST /v1/family/children`).
+ * Sets `in_app_search: NEW_CHILD_IN_APP_SEARCH_ENABLED` (`true`, #617 Karim 14 Dec decision)
+ * without changing existing children or lazy upserts (`defaultRuleSetRow`).
+ */
+export function newChildRuleSetRow(childId: string) {
+  const base = defaultRuleSetRow(childId);
+  return {
+    ...base,
+    socialMonitoring: {
+      ...base.socialMonitoring,
+      in_app_search: NEW_CHILD_IN_APP_SEARCH_ENABLED,
+    },
   };
 }
