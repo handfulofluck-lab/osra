@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart' show AlertTile;
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart' show toggleInternetWithConfirm;
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
@@ -142,5 +146,47 @@ void main() {
         );
       });
     }
+  }
+
+  // #624: pictures of the pause question for the UI/UX Bureau. They are here because the pull request's picture job
+  // runs this file.
+  for (final (language, width, scale) in const [('en', 390.0, 1.0), ('en', 320.0, 2.0), ('ar', 390.0, 1.0), ('fr', 390.0, 1.0)]) {
+    testWidgets('pause question $language ${width.round()} $scale', (tester) async {
+      await tester.runAsync(loadFrameFonts);
+      await tester.runAsync(() async {
+        final arabic = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+        if (!arabic.existsSync()) {
+          debugPrint('No Arabic font here: the Arabic picture shows boxes.');
+          return;
+        }
+        final loader = FontLoader('NotoNaskhArabic')..addFont(Future.value(ByteData.sublistView(arabic.readAsBytesSync())));
+        await loader.load();
+      });
+      tester.view.physicalSize = Size(width * 2, 1400);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes()))],
+        child: localizedTestApp(
+          Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => toggleInternetWithConfirm(
+                    context, ref, const Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2016), false),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          locale: Locale(language),
+          theme: withFrameFonts(AppTheme.light),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/pause_question_${language}_${width.round()}_${(scale * 100).round()}.png'));
+    });
   }
 }

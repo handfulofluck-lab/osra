@@ -443,7 +443,8 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'تعلیمی ایپس کام کرتی رہیں گی۔';
+  String get pauseInternetBody =>
+      'انٹرنیٹ بحال کرنے تک وہ ویب سائٹس اور ایپس کام نہیں کریں گی جنہیں انٹرنیٹ درکار ہے۔ فون اور ٹیبلیٹ پر آپ کی «ہمیشہ اجازت یافتہ» فہرست کی ایپس کام کرتی رہیں گی۔ iPhone اور iPad پر «فون» کے علاوہ باقی تمام ایپس بھی بند ہو جائیں گی۔';
 
   @override
   String get internetRetryPause =>
@@ -5737,7 +5738,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleAgentUpdated => 'ایک فون پر OSRA Kids اپ ڈیٹ ہوا';
 
   @override
-  String get alertTitleDeviceSilent => 'ایک فون نے رپورٹ بھیجنا بند کر دیا';
+  String get alertTitleDeviceSilent => 'ایک آلے نے رپورٹ بھیجنا بند کر دیا';
 
   @override
   String get alertTitleProtectionOff => 'OSRA کا تحفظ بند کر دیا گیا';

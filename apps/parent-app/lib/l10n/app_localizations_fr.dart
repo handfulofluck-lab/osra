@@ -446,7 +446,8 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get pauseInternetBody => 'Les apps éducatives restent accessibles.';
+  String get pauseInternetBody =>
+      'Les sites web et les applications qui ont besoin d’Internet ne fonctionnent plus jusqu’à la reprise. Sur les téléphones et les tablettes, les applications de votre liste « Toujours autorisé » restent accessibles. Sur iPhone et iPad, toutes les autres applications, sauf Téléphone, se ferment aussi.';
 
   @override
   String get internetRetryPause =>
@@ -5771,7 +5772,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'OSRA Kids a été mis à jour sur un téléphone';
 
   @override
-  String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
+  String get alertTitleDeviceSilent => 'Un appareil ne répond plus';
 
   @override
   String get alertTitleProtectionOff => 'La protection OSRA a été désactivée';
