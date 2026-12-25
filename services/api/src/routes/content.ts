@@ -5,6 +5,7 @@ import { raiseAlert } from "../lib/alerts.js";
 import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { cutPreview } from "../lib/previewCut.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
@@ -29,6 +30,8 @@ const SearchEventSchema = z.object({
   query: z.string().min(1),
   url: z.string().optional(),
   timestamp: z.string().optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const YouTubeWatchSchema = z.object({
@@ -38,6 +41,8 @@ const YouTubeWatchSchema = z.object({
   title: z.string().min(1),
   channel: z.string().default(""),
   timestamp: z.string().optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const SearchHistoryQuerySchema = z.object({
@@ -258,6 +263,10 @@ export async function contentRoutes(app: FastifyInstance) {
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
     }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
     // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
@@ -418,6 +427,10 @@ export async function contentRoutes(app: FastifyInstance) {
       }
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
+    }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
     }
     if (!youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });

@@ -224,4 +224,15 @@ final class FilterPolicyTests: XCTestCase {
         let copy = try JSONDecoder().decode(FilterPolicy.self, from: JSONEncoder().encode(policy))
         XCTAssertEqual(copy, policy)
     }
+
+    // Mutant: a pause that only the daemon can end, so a Mac whose daemon died stays offline.
+    func testAPauseRunsOutOnItsOwn() throws {
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        let policy = FilterPolicy(pausedInternet: true, blockedDomains: ["blocked.example"], pausedUntil: end)
+        XCTAssertEqual(policy.at(end.addingTimeInterval(-1)), policy)
+        let after = policy.at(end)
+        XCTAssertEqual(after.decide(host: "school.example"), .allow)
+        XCTAssertEqual(after.decide(host: "blocked.example"), .block(reason: "blocked_domain:blocked.example"))
+        XCTAssertEqual(try JSONDecoder().decode(FilterPolicy.self, from: JSONEncoder().encode(policy)), policy)
+    }
 }
