@@ -37,6 +37,7 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -132,6 +133,9 @@ class HomeTimeSummary {
   final bool amountAvailable;
   final bool limitAvailable;
 
+  /// #442: there is no amount because no device of this child sends its screen time.
+  final bool appInfoOff;
+
   const HomeTimeSummary({
     required this.usedMinutes,
     this.baseLimitMinutes = 0,
@@ -140,6 +144,7 @@ class HomeTimeSummary {
     required this.progress,
     this.amountAvailable = true,
     this.limitAvailable = true,
+    this.appInfoOff = false,
   });
 }
 
@@ -163,6 +168,7 @@ HomeTimeSummary computeHomeTimeSummary({
   bool amountValid = true,
   bool rulesKnown = true,
   bool bonusHistoryKnown = true,
+  bool appInfoOff = false,
 }) {
   final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
   final wallNow = familyWallClock(now, offset);
@@ -217,7 +223,10 @@ HomeTimeSummary computeHomeTimeSummary({
           reportedDay.year == wallNow.year &&
           reportedDay.month == wallNow.month &&
           reportedDay.day == wallNow.day);
-  final amountAvailable = amountValid && currentUsage;
+  // #442: minutes sent before the phone stopped sending are still true; a zero without a sender is not.
+  final nothingSent =
+      appInfoOff && !(amountValid && currentUsage && usedMinutes > 0);
+  final amountAvailable = amountValid && currentUsage && !nothingSent;
   final safeUsed = amountAvailable && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
@@ -234,6 +243,7 @@ HomeTimeSummary computeHomeTimeSummary({
     progress: progress,
     amountAvailable: amountAvailable,
     limitAvailable: limitAvailable,
+    appInfoOff: nothingSent,
   );
 }
 
@@ -1989,6 +1999,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       amountValid: child.screenTimeTodayMinutesValid,
       rulesKnown: rulesKnown,
       bonusHistoryKnown: bonusHistoryKnown,
+      appInfoOff: noDeviceSendsMinutes(devices),
     );
 
     final offlineDevices = [for (final d in devices) if (!d.isOnline && !d.awaitingRestart) d];
@@ -2090,6 +2101,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               _HomeTimeLeftBlock(
                 childId: child.id,
                 summary: timeSummary,
+                devices: devices,
               ),
             if (_bonusSentWaitingAck) ...[
               const SizedBox(height: AppSpace.xs),
@@ -2297,10 +2309,12 @@ class _OfflineDevicePill extends ConsumerWidget {
 class _HomeTimeLeftBlock extends StatelessWidget {
   final String childId;
   final HomeTimeSummary summary;
+  final List<Device> devices;
 
   const _HomeTimeLeftBlock({
     required this.childId,
     required this.summary,
+    required this.devices,
   });
 
   @override
@@ -2324,7 +2338,9 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final String spoken;
 
     if (!summary.amountAvailable) {
-      final unavailable = l10n.homeRecordedUnavailable;
+      final unavailable = summary.appInfoOff
+          ? l10n.appInfoOffTitle
+          : l10n.homeRecordedUnavailable;
       final limitLine = !summary.limitAvailable
           ? limitUnavailable
           : summary.effectiveLimitMinutes >= kNoLimitMinutes
@@ -2332,7 +2348,9 @@ class _HomeTimeLeftBlock extends StatelessWidget {
               : summary.effectiveLimitMinutes <= 0
                   ? noDailyLimitSet
                   : limitOnly;
-      spoken = '$unavailable $limitLine';
+      spoken = summary.appInfoOff
+          ? '$unavailable. $limitLine'
+          : '$unavailable $limitLine';
       children = [
         Text(
           unavailable,
@@ -2422,14 +2440,38 @@ class _HomeTimeLeftBlock extends StatelessWidget {
       spoken = '$spokenPrefix. $caveat';
     }
 
+    // #442: a total that misses a phone says which one.
+    final missing = summary.appInfoOff
+        ? const <String>[]
+        : [
+            for (final d in devices)
+              if (d.appInfoOff)
+                devices.length > 1 && d.effectiveName.trim().isNotEmpty
+                    ? '${isolateDeviceLabel(d.effectiveName.trim())} · ${l10n.appInfoOffTitle}'
+                    : l10n.appInfoOffTitle,
+          ];
+
     return Semantics(
       container: true,
-      label: spoken,
+      // Each part is read as its own sentence, so a phone's name doesn't run on from the limit.
+      label: [
+        for (final part in [spoken, ...missing]) RegExp(r'[.۔]$').hasMatch(part) ? part : '$part.',
+      ].join(' '),
       excludeSemantics: true,
       child: Column(
         key: ValueKey('homeTimeBlock-$childId'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+        children: [
+          ...children,
+          for (final (i, line) in missing.indexed) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              line,
+              key: ValueKey('homeTimeMissingPhone-$childId-$i'),
+              style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            ),
+          ],
+        ],
       ),
     );
   }
