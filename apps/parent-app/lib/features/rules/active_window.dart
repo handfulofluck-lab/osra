@@ -131,6 +131,15 @@ bool _inWindow(int minutes, String start, String end) {
   return minutes >= s || minutes < e;
 }
 
+/// Whether the window [start]–[end] is running at [now], the family's wall clock. With [days], a window past midnight
+/// belongs to the day it started on, as the iPhone judges it.
+bool windowRunning(DateTime now, String start, String end, [List<int>? days]) {
+  final minutes = _minutesOfDay(now);
+  if (!_inWindow(minutes, start, end)) return false;
+  final sinceYesterday = _parseHhMm(start)! > minutes;
+  return days == null || days.contains(sinceYesterday ? (now.weekday + 5) % 7 + 1 : now.weekday);
+}
+
 int _minutesOfDay(DateTime now) => now.hour * 60 + now.minute;
 
 int? _parseHhMm(String value) {

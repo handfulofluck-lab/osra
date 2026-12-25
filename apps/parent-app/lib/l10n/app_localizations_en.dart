@@ -1491,7 +1491,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alwaysOpenHow =>
-      'On an iPhone, you choose the always-open apps in OSRA Kids on your child\'s phone.';
+      'Set always-open apps in OSRA Kids on your child\'s iPhone.';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString apps you chose stay open',
+      one: '1 app you chose stays open',
+    );
+    return '$_temp0';
+  }
 
   @override
   String alwaysOpenCount(String device, int count, String date) {

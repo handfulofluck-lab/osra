@@ -1497,7 +1497,22 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alwaysOpenHow =>
-      'iPhone پر ہمیشہ کھلی ایپس آپ اپنے بچے کے فون پر OSRA Kids میں منتخب کرتے ہیں۔';
+      'ہمیشہ کھلی ایپس اپنے بچے کے iPhone پر OSRA Kids میں سیٹ کریں۔';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'آپ کی منتخب کردہ $countString ایپس کھلی رہتی ہیں',
+      one: 'آپ کی منتخب کردہ 1 ایپ کھلی رہتی ہے',
+    );
+    return '$_temp0';
+  }
 
   @override
   String alwaysOpenCount(String device, int count, String date) {

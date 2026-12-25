@@ -2619,8 +2619,14 @@ abstract class AppLocalizations {
   /// No description provided for @alwaysOpenHow.
   ///
   /// In en, this message translates to:
-  /// **'On an iPhone, you choose the always-open apps in OSRA Kids on your child\'s phone.'**
+  /// **'Set always-open apps in OSRA Kids on your child\'s iPhone.'**
   String get alwaysOpenHow;
+
+  /// #1627, beside a locked or blocked iPhone
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 app you chose stays open} other{{count} apps you chose stay open}}'**
+  String alwaysOpenNow(int count);
 
   /// #1627
   ///

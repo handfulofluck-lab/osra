@@ -1543,7 +1543,25 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alwaysOpenHow =>
-      'على آيفون، تختار التطبيقات المفتوحة دائمًا في تطبيق أسرة للأطفال على هاتف طفلك.';
+      'حدّد التطبيقات المفتوحة دائمًا في تطبيق أسرة للأطفال على آيفون طفلك.';
+
+  @override
+  String alwaysOpenNow(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'يبقى $countString تطبيق اخترته مفتوحًا',
+      many: 'يبقى $countString تطبيقًا اخترته مفتوحًا',
+      few: 'تبقى $countString تطبيقات اخترتها مفتوحة',
+      two: 'يبقى تطبيقان اخترتهما مفتوحين',
+      one: 'يبقى تطبيق واحد اخترته مفتوحًا',
+    );
+    return '$_temp0';
+  }
 
   @override
   String alwaysOpenCount(String device, int count, String date) {

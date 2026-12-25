@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../core/ltr_isolate.dart';
 import '../../theme/app_tokens.dart';
 import '../children/command_history_screen.dart' show formatCommandTime;
+import '../children/device_control_state.dart' show deviceAckedLocked;
+import 'active_window.dart';
 
 /// Which phones the child has, by the platform the server knows. Never by an empty app list: an Android phone that
 /// hasn't reported its apps yet must keep its page.
@@ -76,6 +79,48 @@ class IphoneWindowSwitch extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// #1627: whether bedtime, school hours or a routine blocks every app on the child's iPhone at [now], the family's wall
+/// clock.
+bool iphoneBlockedByRules(RuleSet rules, DateTime now) {
+  final time = rules.screenTime;
+  return (time.bedtimeEnabled && windowRunning(now, time.bedtimeStart, time.bedtimeEnd)) ||
+      (time.schoolHoursEnabled &&
+          time.schoolHoursOnIphone &&
+          windowRunning(now, time.schoolStart, time.schoolEnd, time.schoolDays)) ||
+      rules.routines.any((r) => routineBlocksIphone(r) && windowRunning(now, r.startTime, r.endTime, r.days));
+}
+
+/// #1627: "3 apps you chose stay open", beside an iPhone that has confirmed a Lock or that bedtime, school hours or a
+/// routine blocks. Otherwise "Locked" would say more than the phone does. Nothing without a number from the iPhone, and
+/// nothing in "Pause internet", which closes these apps too.
+class AlwaysOpenNow extends ConsumerWidget {
+  final Device device;
+  final bool showName;
+  const AlwaysOpenNow({super.key, required this.device, this.showName = false});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final apps = device.setup?.alwaysOpen?.apps ?? 0;
+    if (device.platform != 'ios' || apps < 1) return const SizedBox.shrink();
+    final locked = deviceAckedLocked(ref.watch(deviceCommandHistoryProvider(device.id)).valueOrNull ?? const []);
+    final rules = ref.watch(rulesProvider(device.childId)).valueOrNull;
+    final now = familyWallClock(
+      ref.watch(clockProvider)(),
+      ref.watch(familyProvider).valueOrNull?.family.utcOffsetMinutes,
+    );
+    if (!locked && (rules == null || !iphoneBlockedByRules(rules, now))) return const SizedBox.shrink();
+    final text = context.l10n.alwaysOpenNow(apps);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.xxs),
+      child: Text(
+        showName ? '${firstStrongIsolate(device.effectiveName)} · $text' : text,
+        key: ValueKey('alwaysOpenNow-${device.id}'),
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     );
   }
