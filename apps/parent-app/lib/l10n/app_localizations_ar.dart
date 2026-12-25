@@ -1543,7 +1543,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alwaysOpenHow =>
-      'حدّد التطبيقات المفتوحة دائمًا في تطبيق أسرة للأطفال على آيفون طفلك.';
+      'على آيفون طفلك، افتح تطبيق أسرة للأطفال واختر التطبيقات المفتوحة دائمًا.';
 
   @override
   String alwaysOpenNow(int count) {
@@ -1569,7 +1569,7 @@ class AppLocalizationsAr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$device: التطبيقات المفتوحة دائمًا $countString من 20 كحد أقصى. آخر تغيير: $date';
+    return '$device: عدد التطبيقات المفتوحة دائمًا $countString، والحد الأقصى 20. آخر تغيير: $date';
   }
 
   @override
