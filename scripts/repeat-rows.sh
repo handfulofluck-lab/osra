@@ -49,6 +49,7 @@ case "${1:-fix}" in
   end*|noend) rows=$E#thePanelOverTheDialerHasAnEnd,$E#thePanelOverTheDialerHasAnEndWithoutUsageAccess; max=8; [ $1 = noend ] && max=2 ;;
   keepold*) x=1 ;;
   keepold*) x=1 ;;
+  keepold*) x=1 ;;
   keep*) rows=$E#aRunningCallBehindThePanelHasNoEnd,$E#aRunningCallBehindThePanelKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#aSilentDialerBehindThePanelKeepsLockAway,$E#emergencyCallStaysInFront; max=10 ;;
   nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=4 ;;
   wait*) rows=$E#howLongThePanelHoldsTheWait; max=3 ;;
@@ -63,6 +64,7 @@ case "${1:-fix}" in
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway,$E#aSilentDialerBehindThePanelKeepsLockAway; max=8 ;;
   panel*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=6 ;;
+  tile*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile; max=3 ;;
   side*) rows=$C.BlockEscapeInstrumentedTest#ab01_blockScreenStaysAwayWhileSosIsOpening,$C.BlockEscapeInstrumentedTest#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$C.SosEscapeInstrumentedTest#aq01_sosCountdownCanBeCanceledAndResistsFastPocketDialTaps; max=10 ;;
   home*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aSentSosIsBackAfterTheScreenWasOff; max=40 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;

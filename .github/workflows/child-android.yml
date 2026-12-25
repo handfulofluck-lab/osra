@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [panel1, panel2, panel3, side1, full1, full2]
+        code: [tile1, tile2, tile3, tile4, tile5, tile6, tile7, tile8]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
