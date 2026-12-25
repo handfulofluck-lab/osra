@@ -133,14 +133,15 @@ String formatGeneralAlertBody(
     return formatSuggestiveSiteBody(alert, l10n, childName: childName);
   }
   if (alert.category == 'web_threat') {
-    final domain = alert.metadata['domain']?.toString().trim() ?? '';
-    final base = isEnglish && alert.body.trim().isNotEmpty
-        ? alert.body.trim()
-        : '';
-    final detail = domain.isNotEmpty
-        ? l10n.blockedSiteDomainLine(ltrIsolate(domain))
-        : l10n.blockedSiteNamesNotCollected;
-    return base.isEmpty ? detail : '$base\n$detail';
+    // The filter sees that the device asked for the address, not that a person opened the page. The words are
+    // the app's own in every language, so a stored alert and an older child app read the same.
+    // OSRA for Windows sends the site as `host`, the phones as `domain`.
+    final site = [alert.metadata['domain'], alert.metadata['host']]
+        .map((value) => value?.toString().trim() ?? '')
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return site.isNotEmpty
+        ? l10n.alertBodyWebThreatNamed(ltrIsolate(site))
+        : '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(
@@ -172,6 +173,7 @@ String formatGeneralAlertBody(
   const parameterizedNonEnglishFailClosed = <String>{
     'alertBodySetupCompleted',
     'alertBodySetupIncomplete',
+    'alertBodyPermissionMissing',
     'alertBodyDataCleared',
     'alertBodyAppUninstalled',
     'alertBodyChildDeleted',
@@ -188,6 +190,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyUnlockedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -223,6 +226,37 @@ String formatGeneralAlertBody(
         steps = rawSteps;
       }
       return l10n.alertBodySetupIncomplete(isolatedName, count, ': $steps');
+    case 'alertBodyPermissionMissing':
+      final childName = stringParam('childName');
+      final rawMissing = alert.metadata['missing'];
+      if (childName.isNotEmpty &&
+          rawMissing is List &&
+          rawMissing.isNotEmpty &&
+          rawMissing.every((grant) => grant is String && grant.isNotEmpty)) {
+        return l10n.alertBodyPermissionMissing(
+          firstStrongIsolate(childName),
+          rawMissing
+              .map((grant) => PhoneSetupSection.grantLabel(l10n, grant as String))
+              .join(l10n.listSeparator),
+        );
+      }
+    // Sent by the child's phone or computer in English only; the parent reads their own language.
+    case 'alertBodyPhoneBlockedScreen':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'miui_launch_blocked':
+      return l10n.alertBodyPhoneBlockedScreen;
+    case 'alertBodyComputerPartNotStarted':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'tray_pipe_create_failed':
+      return l10n.alertBodyComputerPartNotStarted;
+    case 'alertBodyComputerLocked':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'tray_offline_fallback':
+      return l10n.alertBodyComputerLocked;
+    case 'alertBodyRestrictionNotSaved':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'restriction_store_write_failed':
+      return l10n.alertBodyRestrictionNotSaved;
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
@@ -238,6 +272,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyUnlockedByParentPin':
+      final model = stringParam('model');
+      if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
@@ -337,12 +374,8 @@ String formatGeneralAlertBody(
       return l10n.alertBodyAgentUpdated;
     case 'alertBodyDeviceReplaced':
       final newModel = stringParam('newModel');
-      final replacedModel = stringParam('replacedModel');
-      if (newModel.isNotEmpty && replacedModel.isNotEmpty) {
-        return l10n.alertBodyDeviceReplaced(
-          ltrIsolate(newModel),
-          ltrIsolate(replacedModel),
-        );
+      if (newModel.isNotEmpty) {
+        return l10n.alertBodyDeviceReplaced(ltrIsolate(newModel));
       }
     case 'alertBodyVpnDetected':
       return l10n.alertBodyVpnDetected;

@@ -26,12 +26,7 @@ const TEST_FILE = /(^|\/)(test|tests|androidTest|UITests|QaTool|[A-Za-z]*Test[A-
 
 /** Tamper types that show the generic title. Adding one is a wording decision: ask the UI/UX Bureau first. */
 export const GENERIC_TITLE = new Map([
-  ["miui_launch_blocked", "a Xiaomi phone refused to open a protection screen; no title written yet"],
-  ["device_replaced", "a newly paired phone replaced the previous one; no title written yet"],
   ["unlocked_by_parent_pin", "title comes with #2085"],
-  ["tray_pipe_create_failed", "Windows: the lock screen helper could not start; no title written yet"],
-  ["tray_offline_fallback", "Windows: the lock screen helper stopped; no title written yet"],
-  ["restriction_store_write_failed", "Windows: a lock or limit could not be saved; no title written yet"],
 ]);
 
 /** Other `type` values in the same files: live events, commands and alerts of another category. */
@@ -123,7 +118,7 @@ function selftest() {
     ["the second name of a shared title passes", run("a.ts", 'category: "tamper", metadata: { type: "other" }'), 0],
     ["a new server type fails", run("a.ts", 'category: "tamper", metadata: { type: "fresh" }'), 1],
     ["a type mapped to the generic title fails", run("a.ts", 'category: "tamper", metadata: { type: "plain" }'), 1],
-    ["a type on the generic list passes", run("a.ts", 'category: "tamper", metadata: { type: "device_replaced" }'), 0],
+    ["a type on the generic list passes", run("a.ts", 'category: "tamper", metadata: { type: "unlocked_by_parent_pin" }'), 0],
     ["a live event in the same file passes", run("a.ts", 'category: "tamper", { type: "known" }, { type: "alert" }'), 0],
     ["a server constant is resolved", run("a.ts", 'const FRESH_ONE = "fresh"; category: "tamper", { type: FRESH_ONE }'), 1],
     ["a constant from another file is resolved", run("a.ts", 'category: "tamper", { type: FAR }', titles, [{ file: "b.ts", text: 'export const FAR = "fresh";' }]), 1],

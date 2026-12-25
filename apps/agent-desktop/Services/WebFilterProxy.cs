@@ -291,8 +291,10 @@ public sealed class WebFilterProxy : BackgroundService
                 DeviceId = _config.DeviceId,
                 Severity = "warning",
                 Category = "helpline_visit",
-                Title = "Help or crisis service visited",
-                Body = "A help or crisis service was visited. This service always stays open.",
+                Title = "Connection to a help or crisis service",
+                // Not "visited": an app can connect in the background.
+                Body = "This device tried to connect to a help or crisis service. This can happen in "
+                    + "the background, even if nobody opened the page. This service always stays open.",
                 Metadata = new Dictionary<string, object> { ["serviceId"] = serviceId },
                 DedupeKey = key,
             }));
@@ -311,8 +313,9 @@ public sealed class WebFilterProxy : BackgroundService
             DeviceId = _config.DeviceId,
             Severity = "warning",
             Category = "web_threat",
-            Title = $"Blocked website: {host}",
-            Body = category is null ? url : $"{url} (category: {category})",
+            // The proxy sees a request for the address, not that a person opened the page. The site stays in Metadata.
+            Title = "Blocked site",
+            Body = "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
             Metadata = new Dictionary<string, object> { ["host"] = host, ["url"] = url, ["category"] = category ?? "custom" },
         });
     }

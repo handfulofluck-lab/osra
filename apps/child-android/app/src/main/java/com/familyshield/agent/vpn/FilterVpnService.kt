@@ -531,8 +531,10 @@ class FilterVpnService : VpnService() {
                         deviceId = settings.deviceId(),
                         severity = "info",
                         category = "web_threat",
-                        title = "Blocked site opened",
-                        body = "Your child tried to open a blocked site.",
+                        // The filter sees a request for the address, not that a person opened the page.
+                        title = "Blocked site",
+                        body = "This device tried to connect to a blocked site, and OSRA stopped it. " +
+                            "This can happen in the background, even if nobody opened the page.",
                         // Claude's ruling on #841 finding 5: with the flag off the attempt is still
                         // reported, but the parent gets a count with no host — no domain, a coarse reason
                         // (never the blocked word itself) and one row per day.
