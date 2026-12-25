@@ -104,17 +104,19 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(world.lines, ["event=removed_by_parent", "state=not_paired"])
     }
 
-    // A wrong key: the server still knows this device. Mutant: asking there too. The server counts the question as a
-    // sign of life, so the parent would see the Mac online while nothing on it works.
-    func testAWrongKeyIsNotAskedAsARemoval() async {
-        let world = World()
-        world.identity = identity()
-        world.proof = .refused("invalid_signature")
-        world.removalConfirmed = true
-        let loop = AgentLoop(world.dependencies)
-        await loop.tick(now: start)
-        XCTAssertEqual(loop.state, .secretRefused)
-        XCTAssertNotNil(world.identity)
+    // Mutant: asking after a wrong key or a repeated or incomplete request too. The server counts the question as a
+    // sign of life, so the parent would see the Mac online while nothing on it works. The other mutant: not asking
+    // after the word that the server has for a removed Mac.
+    func testOnlyARefusalThatARemovalCausesIsAskedAsOne() async {
+        for reason in SecretProof.knownReasons {
+            let world = World()
+            world.identity = identity()
+            world.proof = .refused(reason)
+            world.removalConfirmed = true
+            let loop = AgentLoop(world.dependencies)
+            await loop.tick(now: start)
+            XCTAssertEqual(loop.state, reason == "device_has_no_secret" ? .notPaired : .secretRefused, reason)
+        }
     }
 
     // Mutant: counting "no verdict" (offline, a server fault, a clock five minutes off) as accepted.

@@ -129,9 +129,9 @@ public final class AgentLoop {
             case .refused(let reason):
                 // The server also refuses the secret of a removed Mac, and then the poll is never reached. So it is
                 // asked here, once now and once per `Cadence.refused`: two answers, minutes apart, let go.
-                // Not for `invalid_signature`: there the server still has this device, and the question alone would make
-                // the Mac look online in the parent app while nothing works.
-                if reason != "invalid_signature", await deps.confirmRemoval() { return removedByParent() }
+                // Only for a refusal that a removal can cause: otherwise the question alone would make the Mac look online
+                // in the parent app while nothing works.
+                if SecretProof.removalReasons.contains(reason), await deps.confirmRemoval() { return removedByParent() }
                 enter(.secretRefused, detail: "reason=\(reason)")
                 return Cadence.refused
             case .clockSkew:
