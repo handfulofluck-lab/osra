@@ -186,6 +186,13 @@ function sendFrame(socket: { readyState: number; send: (data: string) => void },
   if (socket.readyState === 1) socket.send(JSON.stringify(frame));
 }
 
+/**
+ * Options for `@fastify/websocket`. Nothing a client sends on this connection is ever read, and the parent app
+ * sends nothing, so a message may be at most 1 KB; the library's own default is 100 MB. A longer one closes the
+ * connection with code 1009, and the app reconnects.
+ */
+export const WEBSOCKET_OPTIONS = { options: { maxPayload: 1024 } };
+
 export function registerRealtime(app: FastifyInstance) {
   // #350: the module has no request, so the Fastify logger is the one thing that ties these lines to the
   // request lines a reviewer reads next to them — same pino instance, same level, same sink.

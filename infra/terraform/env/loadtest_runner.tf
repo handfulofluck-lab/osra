@@ -159,6 +159,8 @@ resource "aws_ecs_task_definition" "loadtest_runner" {
       { name = "K6_SG", value = aws_security_group.loadtest_k6[0].id },
       { name = "LOG_GROUP", value = data.terraform_remote_state.base.outputs.log_group_name },
       { name = "DEADLINE_UTC", value = var.loadtest_deadline_utc },
+      # The failover drill asks /health/ready here, through the load balancer like the generators.
+      { name = "API_URL", value = "http://${aws_lb.main.dns_name}" },
       { name = "ALB_SUFFIX", value = aws_lb.main.arn_suffix },
       { name = "SERVICE", value = var.api_service_enabled ? aws_ecs_service.api[0].name : "" },
       { name = "RDS_ID", value = aws_db_instance.main.identifier },
