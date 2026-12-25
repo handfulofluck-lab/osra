@@ -3,6 +3,7 @@ package com.familyshield.agent
 import android.content.Context
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.db.PendingScanDao
 import com.familyshield.agent.data.db.PendingScanEntity
@@ -182,39 +183,134 @@ class SocialScanOutageTest {
     }
 
     @Test
-    fun `withdrawing consent deletes the waiting lines at once and none is sent later`() = runBlocking {
+    fun `an end of protection deletes the waiting lines at once and none is sent later`() = runBlocking {
         val rig = Rig(rows = lines(20))
         rig.answer = { throw IOException("synthetic offline") }
         rig.queue.flush()
-        rig.changeConsent(true)
+        rig.pause()
+        rig.end(ProtectionEnd.Kind.FINAL)
         withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
-        assertFalse("nothing is stored while withdrawn", rig.queue.enqueueDurable("whatsapp", "Peer", "during", occurrenceId = "d"))
+        assertFalse("nothing is stored after the end", rig.queue.enqueueDurable("whatsapp", "Peer", "during", occurrenceId = "d"))
         assertTrue(rig.dao.rows().isEmpty())
 
-        rig.changeConsent(false)
         rig.answer = ::allOk
+        rig.resume()
         rig.queue.flush()
         assertTrue(rig.delivered.isEmpty())
     }
 
     @Test
-    fun `lines found after a restart while consent is withdrawn are deleted, not sent`() = runBlocking {
-        val rig = Rig(rows = lines(2))
-        rig.paused = true // read from storage, no event
-        rig.queue.flush()
-        assertTrue(rig.posts.isEmpty())
-        assertTrue(rig.dao.rows().isEmpty())
+    fun `any other pause keeps the waiting lines, and they go out when it ends`() = runBlocking {
+        // Mutant: deleting at every pause loses what was read while everything was allowed.
+        for (kind in listOf(null, ProtectionEnd.Kind.PAUSE, ProtectionEnd.Kind.UNKNOWN)) {
+            val rig = Rig(rows = lines(3))
+            rig.pause()
+            kind?.let(rig::end)
+            rig.queue.flush()
+            delay(100)
+            assertEquals("$kind: kept", 3, rig.dao.rows().size)
+            assertTrue("$kind: nothing sent", rig.posts.isEmpty())
+            assertFalse("$kind: nothing new stored", rig.queue.enqueueDurable("whatsapp", "Peer", "during", occurrenceId = "d"))
+
+            rig.resume()
+            withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
+            assertEquals("$kind", listOf("line-1", "line-2", "line-3"), rig.delivered)
+        }
     }
 
     @Test
-    fun `a withdrawal or new pairing in the middle of a flush stops before the next request`() = runBlocking {
-        for (event in listOf<(Rig) -> Unit>({ it.changeConsent(true) }, { it.changePairing() })) {
+    fun `the 48 hours go on during a pause`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val rig = Rig(rows = listOf(row(1, "stale", now - ScanQueuePolicy.MAX_AGE_MS - 60_000L), row(2, "young", now)))
+        rig.pause()
+        rig.queue.flush()
+        assertEquals(listOf("young"), rig.dao.rows().map { it.text })
+        assertTrue(rig.posts.isEmpty())
+    }
+
+    @Test
+    fun `paused first and ended later deletes when the word arrives`() = runBlocking {
+        val rig = Rig(rows = lines(3))
+        rig.pause()
+        rig.queue.flush()
+        assertEquals(3, rig.dao.rows().size)
+        rig.end(ProtectionEnd.Kind.FINAL)
+        withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
+        assertTrue(rig.posts.isEmpty())
+    }
+
+    @Test
+    fun `a restart during a pause keeps the lines, a restart after an end deletes them`() = runBlocking {
+        val paused = Rig(rows = lines(2), pausedAtStart = true)
+        paused.queue.flush()
+        assertEquals(2, paused.dao.rows().size)
+        assertTrue(paused.posts.isEmpty())
+
+        // The app was ended between the server's word and the delete. Protection may be back before the first flush.
+        val ended = Rig(rows = lines(2), pausedAtStart = true, endedAtStart = ProtectionEnd.Kind.FINAL)
+        ended.resume()
+        ended.queue.flush()
+        assertTrue(ended.dao.rows().isEmpty())
+        assertTrue(ended.posts.isEmpty())
+    }
+
+    @Test
+    fun `an upload refused because of a pause counts against no line`() = runBlocking {
+        // Mutant: a pause the server knows of before the phone would use up all eight tries within seconds.
+        val refusals = ScanQueuePolicy.PAUSE_REASONS.associateWith { reason ->
+            { b: SocialScanBatchDto -> SocialScanBatchResultDto(b.items.map { SocialScanItemResultDto(ok = false, reason = reason) }) }
+        } + mapOf("http 428" to { _: SocialScanBatchDto -> throw http(428) })
+        for ((label, refuse) in refusals) {
+            val rig = Rig(rows = lines(12))
+            rig.answer = refuse
+            repeat(ScanQueuePolicy.MAX_ATTEMPTS + 2) { rig.queue.flush() }
+            assertEquals(label, List(12) { 0 }, rig.dao.rows().map { it.attempts })
+            assertEquals("$label: one request per flush", ScanQueuePolicy.MAX_ATTEMPTS + 2, rig.posts.size)
+        }
+    }
+
+    @Test
+    fun `the pause reasons are the server's`() {
+        val api = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+            .map { java.io.File(it, "services/api/src/lib") }.first { it.isDirectory }
+        val union = java.io.File(api, "consent.ts").readLines().first { it.trim().startsWith("reason?:") } +
+            java.io.File(api, "marketGate.ts").readLines().first { it.startsWith("export type ChildGateReason") }
+        assertEquals(Regex("\"([a-z_]+)\"").findAll(union).map { it.groupValues[1] }.toSet(), ScanQueuePolicy.PAUSE_REASONS)
+    }
+
+    @Test
+    fun `the queue listens from the start of the app`() {
+        val app = java.io.File("src/main/java/com/familyshield/agent/FamilyShieldApp.kt").readText()
+        assertTrue(app.substringAfter("override fun onCreate()").contains("entry.socialScanQueue()"))
+    }
+
+    @Test
+    fun `a line from a permission that ended unseen is deleted at the server's word`() = runBlocking {
+        val rig = Rig(rows = lines(2))
+        rig.answer = { b ->
+            SocialScanBatchResultDto(b.items.map { SocialScanItemResultDto(ok = it.text == "line-2", reason = if (it.text == "line-2") null else "consent_period_ended") })
+        }
+        rig.queue.flush()
+        assertTrue(rig.dao.rows().isEmpty())
+        assertEquals(1, rig.posts.size)
+    }
+
+    @Test
+    fun `a pause, an end or a new pairing in the middle of a flush stops before the next request`() = runBlocking {
+        val events = mapOf<String, Pair<(Rig) -> Unit, Int>>(
+            "pause" to ({ r: Rig -> r.pause() } to 12),
+            "end" to ({ r: Rig -> r.end(ProtectionEnd.Kind.FINAL) } to 0),
+            "pairing" to ({ r: Rig -> r.changePairing() } to 0),
+        )
+        for ((label, case) in events) {
             val rig = Rig(rows = lines(18))
-            rig.answer = { b -> event(rig); allOk(b) }
+            rig.answer = { b -> case.first(rig); allOk(b) }
             rig.queue.flush()
-            assertEquals(1, rig.posts.size)
-            withTimeout(1_500) { while (rig.dao.rows().isNotEmpty()) delay(20) }
-            assertEquals(1, rig.posts.size)
+            assertEquals(label, 1, rig.posts.size)
+            withTimeout(1_500) { while (rig.dao.rows().size != case.second) delay(20) }
+            delay(100)
+            assertEquals(label, case.second, rig.dao.rows().size)
+            assertEquals(label, 1, rig.posts.size)
         }
     }
 
@@ -263,20 +359,37 @@ class SocialScanOutageTest {
         assertTrue(rig.posts.isEmpty())
     }
 
-    private class Rig(rows: List<PendingScanEntity> = emptyList()) {
+    private class Rig(
+        rows: List<PendingScanEntity> = emptyList(),
+        pausedAtStart: Boolean = false,
+        endedAtStart: ProtectionEnd.Kind? = null,
+    ) {
         val dao = FakeDao(rows)
         val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
         val delivered = CopyOnWriteArrayList<String>()
         @Volatile var answer: (SocialScanBatchDto) -> SocialScanBatchResultDto = ::allOk
-        @Volatile var paused = false
+        @Volatile private var paused = pausedAtStart
+        @Volatile private var ended = endedAtStart
         @Volatile var retries = 0
         @Volatile var onReconnect: (() -> Unit)? = null
+        private val endListeners = CopyOnWriteArrayList<(ProtectionEnd.Kind) -> Unit>()
         private val consentListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
         private val pairingListeners = CopyOnWriteArrayList<(String?, String?) -> Unit>()
 
-        fun changeConsent(next: Boolean) {
-            paused = next
-            consentListeners.forEach { it(next) }
+        fun pause() {
+            paused = true
+            consentListeners.forEach { it(true) }
+        }
+
+        fun resume() {
+            ended = null
+            paused = false
+            consentListeners.forEach { it(false) }
+        }
+
+        fun end(kind: ProtectionEnd.Kind) {
+            ended = kind
+            endListeners.forEach { it(kind) }
         }
 
         fun changePairing() = pairingListeners.forEach { it("child", "device") }
@@ -311,6 +424,11 @@ class SocialScanOutageTest {
             Mockito.withSettings().defaultAnswer { inv ->
                 when (inv.method.name) {
                     "isPaused" -> paused
+                    "removalReleased" -> ended == ProtectionEnd.Kind.FINAL
+                    "addEndListener" -> {
+                        endListeners += inv.getArgument<(ProtectionEnd.Kind) -> Unit>(0)
+                        null
+                    }
                     "addListener" -> {
                         consentListeners += inv.getArgument<(Boolean) -> Unit>(0)
                         null

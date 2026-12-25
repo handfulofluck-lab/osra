@@ -5,6 +5,7 @@ import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
 import com.familyshield.agent.comms.CommsSmsScanPolicy
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.ProtectionEnd
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
@@ -63,7 +64,7 @@ class SocialScanQueue @Inject constructor(
     private val retry = ScanRetryState()
     private val reconnect = ScanReconnect(context)
 
-    /** #1900: set the moment consent or the pairing ends; every waiting row is deleted before anything else happens. */
+    /** #1900: set the moment protection or the pairing ends; every waiting row is deleted before anything else happens. */
     @Volatile
     private var deleteWaiting = false
 
@@ -124,11 +125,14 @@ class SocialScanQueue @Inject constructor(
             deleteWaitingRows()
         }
         consent.addListener { paused ->
-            if (paused) {
-                onAllContextInvalidated()
-                deleteWaitingRows()
-            }
+            // A pause alone deletes nothing: only the server's word "final" does, see the end listener.
+            if (paused) onAllContextInvalidated() else scope.launch { flush() }
         }
+        consent.addEndListener { kind ->
+            if (kind == ProtectionEnd.Kind.FINAL) deleteWaitingRows()
+        }
+        // Learned before a restart, and perhaps not finished then.
+        if (consent.removalReleased()) deleteWaitingRows()
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
                 contextBuffer.retainOnlyPackages { pkg ->
@@ -148,8 +152,9 @@ class SocialScanQueue @Inject constructor(
     }
 
     /**
-     * #1900: lines from before consent was withdrawn, or from another pairing, are never sent. An outage no longer
-     * uses rows up, so they have to go here. The flag is set first: a flush or a new line that takes the lock
+     * #1900: lines from before protection ended for good (consent withdrawn, or monitoring ended for this child), or
+     * from another pairing, are never sent. An outage no longer uses rows up, so they have to go here. During any
+     * other pause, also one without a known reason, they stay: nothing is sent or stored, and the 48 hours go on. The flag is set first: a flush or a new line that takes the lock
      * before the launched job does the deleting itself, and a flush under way stops before its next request.
      */
     private fun deleteWaitingRows() {
@@ -159,7 +164,7 @@ class SocialScanQueue @Inject constructor(
 
     /** Returns false while old rows may still be there (the delete failed); nothing is sent or stored until it works. */
     private suspend fun deleteWaitingLocked(): Boolean {
-        if (!deleteWaiting && !consent.isPaused()) return true
+        if (!deleteWaiting && !consent.removalReleased()) return true
         val callerJob = currentCoroutineContext()[Job]
         if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
         flushJob = null
@@ -363,10 +368,11 @@ class SocialScanQueue @Inject constructor(
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
-            if (!deleteWaitingLocked() || consent.isPaused()) return@withLock
+            if (!deleteWaitingLocked()) return@withLock
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
+            if (consent.isPaused()) return@withLock // the lines wait, but they keep getting older
             val oldest = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE + retry.asideCount) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(emptyList())
@@ -397,6 +403,7 @@ class SocialScanQueue @Inject constructor(
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && ScanQueuePolicy.isRefusal(e.code()) },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
+                isPauseReason = { reason -> reason in ScanQueuePolicy.PAUSE_REASONS },
                 isServerFault = { e -> e is retrofit2.HttpException && e.code() >= 500 },
                 mayContinue = { !deleteWaiting && !consent.isPaused() },
             ).send(batch, alone = { row -> retry.isAside(row.id) })
@@ -568,7 +575,12 @@ class SocialScanQueue @Inject constructor(
 
     companion object {
         /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
-        val IMMEDIATE_DROP_REASONS: Set<String> = setOf("social_monitoring_disabled", "invalid_sms_source")
+        val IMMEDIATE_DROP_REASONS: Set<String> = setOf(
+            "social_monitoring_disabled",
+            "invalid_sms_source",
+            // The line belongs to a permission that has ended, also when the phone never saw the end.
+            "consent_period_ended",
+        )
 
         /** Quiet period before a notification/background batch is flushed. */
         const val FLUSH_DELAY_MS: Long = 3000L

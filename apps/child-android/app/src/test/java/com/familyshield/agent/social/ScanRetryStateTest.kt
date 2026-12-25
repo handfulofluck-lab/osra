@@ -96,6 +96,6 @@ class ScanRetryStateTest {
 
     @Test
     fun `only a refusal by the server counts against a row`() {
-        assertEquals(listOf(400, 403, 404, 413, 422), listOf(400, 401, 403, 404, 408, 413, 422, 429, 500, 503).filter(ScanQueuePolicy::isRefusal))
+        assertEquals(listOf(400, 403, 404, 413, 422), listOf(400, 401, 403, 404, 408, 413, 422, 428, 429, 500, 503).filter(ScanQueuePolicy::isRefusal))
     }
 }

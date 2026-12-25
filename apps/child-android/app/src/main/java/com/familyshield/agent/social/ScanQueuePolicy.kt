@@ -38,12 +38,22 @@ object ScanQueuePolicy {
 
     /**
      * Whether an HTTP status means the server refused what the request carries. 408 and 429 only ask to come back
-     * later, and 401 is about the phone's signature (a clock that is more than five minutes off is enough), never
-     * about the lines, so none of these may use a line up.
+     * later, 401 is about the phone's signature (a clock that is more than five minutes off is enough), and 428 means
+     * monitoring is paused. None of them says anything about the lines, so none may use a line up.
      */
     fun isRefusal(httpStatus: Int): Boolean = httpStatus in 400..499 && httpStatus !in NOT_ABOUT_THE_LINES
 
-    private val NOT_ABOUT_THE_LINES = setOf(401, 408, 429)
+    private val NOT_ABOUT_THE_LINES = setOf(401, 408, 428, 429)
+
+    /**
+     * An item's refusal reasons that only mean "paused": the server knows of a pause before the phone does. An upload
+     * never learns whether protection ended for good, so the line waits for the next read of the rules to say so.
+     * Must match the reasons of the server's `checkActiveConsent`.
+     */
+    val PAUSE_REASONS: Set<String> = setOf(
+        "parental_consent_required", "consent_jurisdiction_mismatch",
+        "not_yet_available", "monitoring_ended",
+    )
 
     const val SOURCE_SCREEN = "screen"
     const val SOURCE_NOTIFICATION = "notification"

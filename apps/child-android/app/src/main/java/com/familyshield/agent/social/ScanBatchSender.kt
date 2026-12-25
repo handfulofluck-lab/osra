@@ -15,6 +15,8 @@ import kotlinx.coroutines.CancellationException
  * - **failed**: no usable answer (network, 5xx, 429, or a reply whose length does not match the
  *   request); the queue keeps it, uncounted, and schedules a retry.
  *
+ * #1900: an item refused only because monitoring is paused is **failed** too: it waits.
+ *
  * #1900: the first request without a usable answer ends the flush. The rows after it are not tried and are in
  * none of the lists: they simply stay queued.
  */
@@ -23,6 +25,8 @@ class ScanBatchSender<R>(
     private val post: suspend (List<SocialScanDto>) -> List<SocialScanItemResultDto>,
     private val isPermanentRejection: (Throwable) -> Boolean,
     private val isImmediateDropReason: (String?) -> Boolean = { false },
+    /** Whether an item's reason only means that monitoring is paused. */
+    private val isPauseReason: (String?) -> Boolean = { false },
     private val isImmediateDropException: (Throwable) -> Boolean = { false },
     /** Whether the server was reached and could not answer (5xx), as opposed to not being reached. */
     private val isServerFault: (Throwable) -> Boolean = { false },
@@ -67,6 +71,8 @@ class ScanBatchSender<R>(
                             sentResults += row to r
                         } else if (isImmediateDropReason(r.reason)) {
                             dropped += row
+                        } else if (isPauseReason(r.reason)) {
+                            failed += row
                         } else {
                             rejected += row
                         }
