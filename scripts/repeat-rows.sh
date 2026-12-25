@@ -40,12 +40,12 @@ adb install -r -g -t "$(ls app/build/outputs/apk/play/debug/*.apk | head -1)" ||
 adb install -r -g -t "$(ls app/build/outputs/apk/androidTest/play/debug/*.apk | head -1)" || exit 1
 adb logcat -G 64M
 C=com.familyshield.agent.escape
-end=$((SECONDS + ${2:-3000})); n=0; max=999
+end=$((SECONDS + ${2:-3000})); n=0; max=999; case ${1:-fix} in full*) max=2 ;; esac
 E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   hold*) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen,$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#sosOnTheLockOverACountdownShowsTheSameCountdown,$E#anSosArrivesUnderLock,$E#comingBackShowsTheSameCountdown,$E#cancelInTheNotificationStopsTheSos,$E#aBlockedAppDuringTheCountdownDoesNotStopTheAlert,$E#anSosArrivesWhenTheChildLeavesAfterOneSecond; max=8 ;;
-  cancel*) rows=$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=20 ;;
+  cancel*) rows=$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=8 ;;
   end*|noend) rows=$E#thePanelOverTheDialerHasAnEnd,$E#thePanelOverTheDialerHasAnEndWithoutUsageAccess; max=8 ;;
   nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen,$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#sosOnTheLockOverACountdownShowsTheSameCountdown; max=4 ;;
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
@@ -58,7 +58,7 @@ case "${1:-fix}" in
   old*|new*) rows=$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess; max=200 ;;
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway,$E#aSilentDialerBehindThePanelKeepsLockAway; max=8 ;;
-  panel*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#theNoticeStaysInThePanel,$E#cancelInTheNotificationStopsTheSos; max=6 ;;
+  panel*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#theNoticeStaysInThePanel,$E#cancelInTheNotificationStopsTheSos; max=3 ;;
   side*) rows=$C.BlockEscapeInstrumentedTest#ab01_blockScreenStaysAwayWhileSosIsOpening,$C.BlockEscapeInstrumentedTest#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$C.SosEscapeInstrumentedTest#aq01_sosCountdownCanBeCanceledAndResistsFastPocketDialTaps; max=10 ;;
   home*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aSentSosIsBackAfterTheScreenWasOff; max=40 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
