@@ -3365,7 +3365,7 @@
   "alertMarkReviewed": "Marquer comme examinée",
   "alertMarkAllReviewed": "Tout marquer comme examiné",
   "alertReviewed": "Examinée",
-  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "durationMinutes": "{minutes, plural, =0{0 minute} =1{1 minute} other{{minutes} minutes}}",
   "@durationMinutes": {
     "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
     "placeholders": {

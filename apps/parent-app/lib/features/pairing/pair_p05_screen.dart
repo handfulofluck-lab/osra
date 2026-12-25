@@ -865,7 +865,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     ),
                   ),
               ],
-              if (_unavailableText == null) ...[
+              if (showsFullChildHelp && _unavailableText == null) ...[
                 const SizedBox(height: AppSpace.lg),
                 PlayProtectUpdateCard.pairing(childName: childName),
               ],
