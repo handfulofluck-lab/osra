@@ -75,7 +75,7 @@ MFA (optional TOTP) · refresh-token rotation with reuse detection.
 
 ## Quickstart (development)
 
-**Prereqs:** Node 20 + pnpm 9, Docker (for Postgres/Redis), Flutter 3.x (parent app),
+**Prereqs:** Node 24 + pnpm 9, Docker (for Postgres/Redis), Flutter 3.x (parent app),
 JDK 17 + Android SDK (child agent + Flutter builds), .NET 8 SDK (Windows agent),
 Python 3.11+ (ai-engine). Portable toolchains live under `C:\KARIM\tools` on the dev box.
 

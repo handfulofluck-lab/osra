@@ -1,0 +1,2 @@
+- Parent app: every map screen, the child's own map included, draws Google's map. When it can't load, the screen says "Couldn't load the map." and offers "Open in Maps"; it no longer switches to OpenStreetMap or opens another app by itself. OpenStreetMap stays for test builds without a Google key behind `OSRA_TEST_OSM_MAPS`, off by default.
+- Parent app builds: a store build (Android signed with the upload key, iPhone `ipa`) stops without a Google Maps key or with `OSRA_TEST_OSM_MAPS` on.

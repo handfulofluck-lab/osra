@@ -8,6 +8,7 @@ import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/map/location_p13_screen.dart';
+import 'package:familyshield_parent/features/map/map_engine.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -101,6 +102,7 @@ void main() {
             cancellations++;
           }),
           wsProvider.overrideWith((ref) async => null),
+          osmTestMapsProvider.overrideWithValue(true),
           geofencesProvider('child-1').overrideWith((ref) async => []),
           geofencesProvider('child-2').overrideWith((ref) async => []),
         ],

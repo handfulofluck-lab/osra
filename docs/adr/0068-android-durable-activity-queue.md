@@ -5,6 +5,10 @@ Status: proposed for #1912. The design and review are recorded on the issue: K31
 approval (`7724177155`). Revisions 2 and 3 answer Codex's reviews on #1914 (`7724514898`, `7724707867`). This ADR records that approval. It authorises no build, schema change, capability
 switch or deployment. Ahmed's privacy review is required before any persistent storage or transport ships.
 
+Revision 4 adds the rulings made on the issue after revision 3 (`7725313900`, `7725969369`) and comes with the server
+part (§4 to §7 and the server rows of §9), which is switched off by `ACTIVITY_V2_ENABLED`. The Android part is not
+built. Its limits (§1.3 and §1.4) need Karim's agreement first.
+
 ## Context
 
 Android site visits and lock periods are lost whenever `POST /v1/devices/{id}/activity` fails
@@ -63,13 +67,18 @@ Forces:
    - 401 or 403 pauses sending until the pairing generation changes.
    - 404, or a reply in the legacy shape, pauses the queue. It **never falls back to v1**.
    - 428 purges the queue.
+   - "Whole-batch" means a 400 or 422 without per-ID `results`. One that carries `results` is settled by ID.
+   - Every status not listed here, and every failure without a status (timeout, DNS, TLS, reset), keeps the rows,
+     backs off and counts no attempt. Only the status code is logged.
+   - A 2xx reply that does not have the shape of §5 is treated like a legacy reply: the queue pauses.
 5. **Expiry is checked again immediately before every send.** This includes each retry after a backoff,
    not only the start of a worker pass. A row past `occurredAtMs + 7d − 60s` at that moment is expired
    and counted, and it is never sent.
 
 ### 3. Capability negotiation
 
-The server advertises `activityEventResultsV2: true` in the device rules. The flag is cached per
+The server advertises `activityEventResultsV2: true` in the device rules, and only while its own switch
+`ACTIVITY_V2_ENABLED=1` is on. With the switch off, the v2 route answers 404 and stores nothing. The flag is cached per
 enrollment and base URL, and cleared on unpair.
 
 - Before the flag is seen, visits and lock periods use v1 as today, without IDs.
@@ -115,6 +124,12 @@ fixture 10), not part of this example.
 - `counters` is optional. When present, `seq` is a positive integer and each count is a non-negative
   integer.
 - A request must carry at least one event or a `counters` object. Otherwise it gets 400.
+
+- An `eventId` is converted to lowercase before every comparison and before it is stored, and replies carry the
+  lowercase form. The same ID in upper case, in the same or in a later request, is the same event.
+- The same `eventId` twice in one request gets 400 and writes nothing.
+- A payload that breaks its own rules does not fail the request. That one event is `discarded`/`invalid`, so it
+  never costs the other rows an attempt.
 
 ### 5. The v2 reply
 
@@ -168,12 +183,19 @@ The reply is 200:
      loses its v2 events rather than having them re-dated; v1 clamped them instead.
    - Every other new ID is stored with its original `ts` **only if the current policy allows it**.
      `site_disabled` and `excluded` are terminal discards even when `ts` is in range.
+   - A host must already be a bare host name. A value with a scheme, path, query, port, user or space is
+     `invalid` and is never cut down to a name. Then the name is lowercased and one trailing dot is removed.
+     `unknown` in any spelling is `invalid`.
+   - While site names are off, a URL event is `site_disabled` and its host is not looked at.
    - A policy discard keeps no payload. Its receipt records only the outcome and reason.
 6. Raw `ActivityEvent` rows and every usage and web rollup are written for newly stored IDs only, on both
    the calendar and no-calendar paths, in the same transaction. The counter batch is applied in the same
    transaction (section 7).
 7. Any failure rolls back the whole transaction and the request gets 5xx. The client then retries with
-   the same event IDs and the same counter `seq`.
+   the same event IDs and the same counter `seq`. The route answers this itself, because the shared error handler
+   turns most database errors into 400, which would use up the rows' attempts (§2.4).
+8. An ID that has neither a new nor an old receipt lost it to the cleanup between the two statements. It gets
+   `retry`.
 
 ### 7. Gap counters: one immutable outstanding batch per enrollment
 
@@ -327,6 +349,12 @@ one outstanding batch.
   even before the asynchronous delete finishes. Lock rows stay.
 - Consent withdrawal purges both types and the counters, cancels the work, and blocks admission. Old rows
   carry the earlier `consentEpoch`, so a quick withdrawal followed by a re-grant cannot bring them back.
+
+### 11. Before the switch goes on
+
+- The Android part is built and reviewed, and the privacy review of this ADR is done.
+- `/v2/devices/*/activity` is added to the device hostname (`infra/terraform/env/device_host.tf`), or the phone sends
+  it to the main hostname. The device hostname answers 404 to routes it does not know, and a 404 pauses the queue.
 
 ## Alternatives considered
 

@@ -129,3 +129,13 @@ output "email_dkim_records" {
     "${token}._domainkey.${var.email_domain}" => "${token}.dkim.amazonses.com"
   } : {}
 }
+
+output "ai_engine_repository_url" {
+  description = "ECR repository for production's AI service image, or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_ecr_repository.ai_engine[0].repository_url : ""
+}
+
+output "ai_release_bucket" {
+  description = "Bucket of released model archives (own-model/<tag>-<sha256>.tar.gz), or empty when ai_engine_enabled is false."
+  value       = local.ai_engine_enabled ? aws_s3_bucket.ai_releases[0].id : ""
+}

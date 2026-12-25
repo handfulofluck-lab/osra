@@ -29,6 +29,12 @@ docker run --rm --network none --workdir /app/services/api "$IMAGE" node_modules
 #    `sh -c` rather than `--entrypoint test`: Alpine's test is a shell builtin, not a binary.
 docker run --rm "$IMAGE" sh -c 'test -f /app/services/api/dist/server.js'
 
+# The one-shot batch command must also load from the runtime image. The help
+# path exits before opening the database or writing a batch. Removing the
+# compiled entrypoint from the image makes this command fail.
+batch_help="$(docker run --rm --network none --workdir /app/services/api "$IMAGE" node dist/scripts/run-training-batch.js --help)"
+printf '%s\n' "$batch_help" | grep -Fq 'Usage: node dist/scripts/run-training-batch.js'
+
 # 4. The single eu-central-1 RDS root CA is where production's DATABASE_URL says it is
 #    (`sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem`, #919 / #766 item 3), holds exactly one certificate
 #    (Prisma 5.22 loads only the first PEM block of sslcert), and the user the API runs as can read it and cannot

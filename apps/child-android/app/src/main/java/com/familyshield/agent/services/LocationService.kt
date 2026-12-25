@@ -533,7 +533,7 @@ class LocationService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_location_active))
             .setContentIntent(pendingIntent)
@@ -578,8 +578,7 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             lastSuccessfulHttpElapsedMs = SystemClock.elapsedRealtime()
-            consentState.onPollStatus(200)
-            val commands = response.body().orEmpty()
+            val commands = commandPoller.runnable(response.body().orEmpty())
             if (commands.isNotEmpty()) {
                 Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
             }

@@ -43,6 +43,15 @@ public enum A11yID {
     public static let pinContinueKeyboard = "pin.continue.keyboard"
     public static let ringView = "ring.view"
 
+    // SOS (#2030)
+    public static let sosOpen = "sos.open"
+    public static let sosHomeStatus = "sos.homeStatus"
+    public static let sosTitle = "sos.title"
+    public static let sosStart = "sos.start"
+    public static let sosCancel = "sos.cancel"
+    public static let sosRetry = "sos.retry"
+    public static let sosClose = "sos.close"
+
     // App groups
     public static let groupsNewName = "groups.new.name"
     public static let groupsNewChoose = "groups.new.choose"
@@ -64,6 +73,7 @@ public enum A11yID {
         statusScreenTime, statusScreenTimeButton, statusLocation, statusLocationButton, statusGroups, statusRepair,
         statusTechnicalDetails,
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
+        sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
     ]
 }

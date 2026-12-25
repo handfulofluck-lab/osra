@@ -1160,11 +1160,9 @@ private fun OsraTransparencyCard(
                 .padding(OsraTokens.spaces.md),
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // Beside each other at large text, the badge squeezes the title until words break in the middle.
+            val stacked = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+            val title: @Composable (Modifier) -> Unit = { titleModifier ->
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -1172,8 +1170,10 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.ink,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    modifier = titleModifier,
                 )
+            }
+            val badge: @Composable (Modifier) -> Unit = { badgeModifier ->
                 Text(
                     text = card.badge,
                     style = MaterialTheme.typography.labelMedium.copy(
@@ -1181,8 +1181,21 @@ private fun OsraTransparencyCard(
                     ),
                     color = palette.primary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = OsraTokens.spaces.sm),
+                    modifier = badgeModifier,
                 )
+            }
+            if (stacked) {
+                title(Modifier.fillMaxWidth())
+                badge(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    title(Modifier.weight(1f))
+                    badge(Modifier.padding(start = OsraTokens.spaces.sm))
+                }
             }
             card.items.forEach { item ->
                 Column(

@@ -70,7 +70,7 @@ class CommandPollWorker(
                 ),
             )
         val notification = NotificationCompat.Builder(context, WAKE_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_osra)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.notification_checking_commands))
             .setPriority(NotificationCompat.PRIORITY_LOW)
