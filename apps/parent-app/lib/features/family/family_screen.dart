@@ -58,14 +58,7 @@ class FamilyScreen extends ConsumerWidget {
                 Card(child: ListTile(leading: const Icon(Icons.person_outline), title: Text(context.l10n.familyNoParents)))
               else
                 for (final p in parents)
-                  Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text(p.email.isEmpty ? '?' : p.email[0].toUpperCase())),
-                      title: Text(p.displayName.isEmpty ? p.email : p.displayName),
-                      subtitle: Text(p.email),
-                      trailing: Chip(visualDensity: VisualDensity.compact, label: Text(mfaResetRoleName(context.l10n, p.role))),
-                    ),
-                  ),
+                  _ParentCard(p),
               const SizedBox(height: AppSpace.lg),
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -100,7 +93,7 @@ class FamilyScreen extends ConsumerWidget {
                       for (final invite in pending)
                         Card(
                           child: ListTile(
-                            leading: const Icon(Icons.mail_outline),
+                            leading: isLargeText(context) ? null : const Icon(Icons.mail_outline),
                             title: Text(invite.email),
                             subtitle: Text('${mfaResetRoleName(context.l10n, invite.role)} · ${invite.permissions.map((p) => familyPermissionName(context.l10n, p)).join(context.l10n.listSeparator)}'),
                             trailing: IconButton(
@@ -302,6 +295,31 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
               TextButton.icon(onPressed: _copyToken, icon: const Icon(Icons.copy), label: Text(context.l10n.familyCopyToken)),
               FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.l10n.familyDone)),
             ],
+    );
+  }
+}
+
+class _ParentCard extends StatelessWidget {
+  const _ParentCard(this.parent);
+
+  final Parent parent;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = Text(parent.email);
+    final role = Chip(
+      visualDensity: VisualDensity.compact,
+      label: Text(mfaResetRoleName(context.l10n, parent.role)),
+    );
+    final large = isLargeText(context);
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(child: Text(parent.email.isEmpty ? '?' : parent.email[0].toUpperCase())),
+        title: Text(parent.displayName.isEmpty ? parent.email : parent.displayName),
+        // Beside a large role the name had one letter a line, so there the role stands below it.
+        subtitle: large ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [email, role]) : email,
+        trailing: large ? null : role,
+      ),
     );
   }
 }
