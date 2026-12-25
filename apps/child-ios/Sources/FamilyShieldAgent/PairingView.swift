@@ -132,6 +132,8 @@ public struct AgentRootView: View {
     @State private var askingRepairPin = false
     /// Between pairing and the last setup page: the permissions are asked one at a time.
     @State private var settingUp = false
+    /// The app was opened on a phone that is already connected, so the child may be alone with it.
+    @State private var reopened = false
     @State private var locationGrant: LocationGrant = .noAccess
     @State private var locationAction: LocationPermissionAction = .hidden
     /// #602: when the rules were last synced, and the Sync now button's state.
@@ -165,11 +167,13 @@ public struct AgentRootView: View {
                     if identity != nil, !showRepair, !pinConfigured {
                         // ADR-0037: a parent PIN is set right after pairing, and once on a phone paired before this build.
                         PinSetupView { pinConfigured = true }
+                            .environment(\.setupSos, setupSos)
                     } else if identity != nil, !showRepair, settingUp {
                         SetupStepsView(state: setupState, copy: setupCopy, onAction: allow) {
                             SetupProgress.finish()
                             settingUp = false
                         }
+                        .environment(\.setupSos, setupSos)
                     } else if let identity, !showRepair {
                         Form {
                             SosHomeSection(sos: sos) {
@@ -302,6 +306,7 @@ public struct AgentRootView: View {
                             defaultServer: identity?.apiBaseURL.absoluteString ?? "",
                             onPaired: { newIdentity in
                                 identity = newIdentity
+                                reopened = false
                                 showRepair = false
                                 SetupProgress.begin(deviceId: newIdentity.deviceId)
                                 settingUp = true
@@ -328,6 +333,7 @@ public struct AgentRootView: View {
         }
         .onAppear {
             identity = AgentIdentityStore.load()
+            reopened = identity != nil
             pinConfigured = ParentPinStore.isConfigured
             settingUp = SetupProgress.isPending(deviceId: identity?.deviceId)
             locationGrant = LocationController.shared.grant
@@ -410,6 +416,14 @@ public struct AgentRootView: View {
         pinConfigured = ParentPinStore.isConfigured
         SetupProgress.finish()
         settingUp = false
+    }
+
+    private var setupSos: SetupSos? {
+        guard reopened else { return nil }
+        return SetupSos(phase: sos.homePhase) {
+            sos.start()
+            showSos = true
+        }
     }
 
     private var setupState: SetupState {
