@@ -1498,8 +1498,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'This applies to Android devices only.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'On an iPhone, choosing an app here blocks all apps and websites during this routine.';
+  String get iphoneWindowTitle => 'Block the iPhone';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'During school hours, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.';
+
+  @override
+  String get schoolHoursIphoneOff => 'School hours don\'t block the iPhone.';
+
+  @override
+  String get routineIphoneOn =>
+      'During this routine, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.';
+
+  @override
+  String get routineIphoneOff => 'This routine doesn\'t block the iPhone.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'On an iPhone, this must last at least 15 minutes.';
 
   @override
   String get addPaymentApp => 'Add a payment app';

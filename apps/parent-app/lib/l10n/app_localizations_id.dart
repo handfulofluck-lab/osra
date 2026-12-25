@@ -1507,8 +1507,25 @@ class AppLocalizationsId extends AppLocalizations {
       'Ini hanya berlaku untuk perangkat Android.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'Di iPhone, memilih aplikasi di sini akan memblokir semua aplikasi dan situs web selama rutinitas ini.';
+  String get iphoneWindowTitle => 'Blokir iPhone';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'Selama jam sekolah, semua aplikasi dan situs web diblokir di iPhone. Telepon dan OSRA Kids dengan SOS tetap terbuka.';
+
+  @override
+  String get schoolHoursIphoneOff => 'Jam sekolah tidak memblokir iPhone.';
+
+  @override
+  String get routineIphoneOn =>
+      'Selama rutinitas ini, semua aplikasi dan situs web diblokir di iPhone. Telepon dan OSRA Kids dengan SOS tetap terbuka.';
+
+  @override
+  String get routineIphoneOff => 'Rutinitas ini tidak memblokir iPhone.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'Di iPhone, durasinya harus minimal 15 menit.';
 
   @override
   String get addPaymentApp => 'Tambah aplikasi pembayaran';

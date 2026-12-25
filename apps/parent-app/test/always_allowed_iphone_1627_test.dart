@@ -84,10 +84,7 @@ void main() {
     expect(find.text(en.alwaysAllowedAndroidOnly), findsNothing);
 
     await openRoutine(tester, en);
-    final note = find.byKey(const ValueKey('routineAllowed-note'));
-    expect(tester.widget<Text>(note).data, en.alwaysAllowedNotOnIphone);
     expect(find.byKey(const ValueKey('routineAllowed-pick')), findsNothing);
-    expect(find.byKey(const ValueKey('routineBlocked-pick')), findsOneWidget);
 
     // Saving something else keeps the hidden list for a later Android device.
     await tester.enterText(find.byType(TextField).first, 'Homework');
@@ -110,8 +107,6 @@ void main() {
     expect(find.text(en.alwaysAllowedNotOnIphone), findsNothing);
 
     await openRoutine(tester, en);
-    final note = find.byKey(const ValueKey('routineAllowed-note'));
-    expect(tester.widget<Text>(note).data, en.routineAllowedBlocksIphone);
     expect(find.byKey(const ValueKey('routineAllowed-pick')), findsOneWidget);
   });
 
@@ -125,7 +120,6 @@ void main() {
     expect(find.text(en.alwaysAllowedNotOnIphone), findsNothing);
 
     await openRoutine(tester, en);
-    expect(find.byKey(const ValueKey('routineAllowed-note')), findsNothing);
     expect(find.byKey(const ValueKey('routineAllowed-pick')), findsOneWidget);
   });
 

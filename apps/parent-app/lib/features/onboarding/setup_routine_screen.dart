@@ -16,6 +16,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../rules/iphone_window.dart';
 import '../rules/rules_editor_screen.dart' show formatTime, kNoLimitMinutes, parseTime;
 import '../rules/screen_time_today.dart';
 
@@ -149,6 +150,7 @@ ScreenTimeRule _with(
   String? bedtimeEnd,
   bool? bedtimeEnabled,
   bool? schoolHoursEnabled,
+  bool? schoolHoursOnIphone,
   String? schoolStart,
   String? schoolEnd,
   List<int>? schoolDays,
@@ -160,6 +162,7 @@ ScreenTimeRule _with(
       bedtimeEnd: bedtimeEnd ?? s.bedtimeEnd,
       bedtimeEnabled: bedtimeEnabled ?? s.bedtimeEnabled,
       schoolHoursEnabled: schoolHoursEnabled ?? s.schoolHoursEnabled,
+      schoolHoursOnIphone: schoolHoursOnIphone ?? s.schoolHoursOnIphone,
       schoolStart: schoolStart ?? s.schoolStart,
       schoolEnd: schoolEnd ?? s.schoolEnd,
       schoolDays: schoolDays ?? s.schoolDays,
@@ -282,10 +285,19 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
   Future<TimeOfDay?> _pick(TimeOfDay initial) =>
       widget.pickTime?.call(context, initial) ?? showTimePicker(context: context, initialTime: initial);
 
+  static bool _schoolHoursTooShort(ScreenTimeRule st) => iphoneWindowTooShort(
+        parseTime(st.schoolStart, const TimeOfDay(hour: 8, minute: 0)),
+        parseTime(st.schoolEnd, const TimeOfDay(hour: 15, minute: 0)),
+      );
+
   Future<void> _finish(ScreenTimeRule chosen) async {
     final saved = _saved;
     if (saved == null || _busy) return;
     final l10n = context.l10n;
+    if (chosen.schoolHoursEnabled && chosen.schoolHoursOnIphone && _schoolHoursTooShort(chosen)) {
+      setState(() => _error = l10n.iphoneWindowTooShort);
+      return;
+    }
     final childId = _childId;
     final tokenStore = ref.read(sessionScopeControllerProvider).tokenStore;
     final generation = tokenStore.generation;
@@ -352,6 +364,9 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
     final childId = _childId;
     final child = ref.watch(familyProvider).valueOrNull?.children.where((c) => c.id == childId).firstOrNull;
     final draft = _draft;
+    // Before a device is paired nobody knows what it will be, so the parent decides for an iPhone too.
+    final phones = childPhones(ref, childId);
+    final maybeIphone = phones.iphone || phones.none;
 
     Widget body;
     if (draft == null) {
@@ -476,9 +491,23 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
             secondary: const Icon(Icons.school_outlined),
             title: Text(l10n.schoolHours, style: theme.textTheme.titleMedium),
             value: draft.schoolHoursEnabled,
-            onChanged: _busy ? null : (on) => _update(_with(draft, schoolHoursEnabled: on)),
+            onChanged: _busy
+                ? null
+                : (on) => _update(_with(draft, schoolHoursEnabled: on, schoolHoursOnIphone: on && maybeIphone)),
           ),
           if (draft.schoolHoursEnabled) ...[
+            if (maybeIphone)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: AppSpace.xxl + AppSpace.lg, bottom: AppSpace.xs),
+                child: IphoneWindowSwitch(
+                  key: const ValueKey('setupRoutineSchoolIphoneSwitch'),
+                  value: draft.schoolHoursOnIphone,
+                  onChanged: _busy ? null : (on) => _update(_with(draft, schoolHoursOnIphone: on)),
+                  onText: l10n.schoolHoursIphoneOn,
+                  offText: l10n.schoolHoursIphoneOff,
+                  tooShort: _schoolHoursTooShort(draft),
+                ),
+              ),
             timeRow('setupRoutineSchoolStart', l10n.starts, draft.schoolStart,
                 (v) => _update(_with(draft, schoolStart: v))),
             timeRow('setupRoutineSchoolEnd', l10n.ends, draft.schoolEnd,

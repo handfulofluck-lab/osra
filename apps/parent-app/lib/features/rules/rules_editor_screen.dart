@@ -19,6 +19,7 @@ import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'iphone_window.dart';
 import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
@@ -230,6 +231,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     });
   }
 
+  static bool _schoolHoursTooShort(ScreenTimeRule st) => iphoneWindowTooShort(
+        parseTime(st.schoolStart, const TimeOfDay(hour: 8, minute: 0)),
+        parseTime(st.schoolEnd, const TimeOfDay(hour: 15, minute: 0)),
+      );
+
   Future<void> _save() async {
     final saved = _saved;
     if (saved == null || _saving) return;
@@ -238,6 +244,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     // and push another `rules_updated` to the phone.
     if (submitted.changesFrom(saved).isEmpty) return;
     final l10n = context.l10n;
+    final st = submitted.screenTime;
+    if (st.schoolHoursEnabled && st.schoolHoursOnIphone && _schoolHoursTooShort(st)) {
+      setState(() => _error = l10n.iphoneWindowTooShort);
+      return;
+    }
     // #1532: capture ProviderContainer and childId before awaiting PATCH so
     // leaving RulesEditorScreen while Save is in flight still invalidates
     // rulesProvider(childId) and related caches for other mounted views.
@@ -492,6 +503,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   Widget _buildScreenTime() {
     final l10n = context.l10n;
+    // Before a device is paired nobody knows what it will be, so the parent decides for an iPhone too.
+    final phones = childPhones(ref, widget.childId);
+    final maybeIphone = phones.iphone || phones.none;
     final st = _draft.screenTime;
     void update(ScreenTimeRule Function(ScreenTimeRule) f) =>
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: f(st), webFilter: _draft.webFilter, appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
@@ -570,7 +584,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
                             bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
-                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled, schoolHoursOnIphone: _draft.screenTime.schoolHoursOnIphone,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -581,7 +595,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
                             bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
-                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled, schoolHoursOnIphone: _draft.screenTime.schoolHoursOnIphone,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -711,13 +725,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 kind: ScreenTimeLimitKind.daily,
                 minutes: st.dailyLimitMinutes,
                 days: st.schoolDays,
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               final weekendCard = limitColumn(
                 kind: ScreenTimeLimitKind.weekend,
                 minutes: st.weekendLimitMinutes,
                 days: otherLimitDays(st.schoolDays),
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               if (stack) {
                 return Column(
@@ -782,10 +796,10 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
           value: st.bedtimeEnabled,
-          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: on, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: on, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
         ),
-        if (st.bedtimeEnabled) timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        if (st.bedtimeEnabled) timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.bedtimeEnabled) timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.bedtimeEnabled) timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
         const Divider(height: AppSpace.xxl),
         // #1172: School-hours blocking has an off switch too, and a new child starts with it off. The times
         // stay, so turning it back on restores them. The day chips stay visible either way: they are the
@@ -795,10 +809,19 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
           value: st.schoolHoursEnabled,
-          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: on, schoolHoursOnIphone: on && maybeIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
         ),
-        if (st.schoolHoursEnabled) timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        if (st.schoolHoursEnabled) timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
+        if (st.schoolHoursEnabled && maybeIphone)
+          IphoneWindowSwitch(
+            key: const ValueKey('schoolHoursIphoneSwitch'),
+            value: st.schoolHoursOnIphone,
+            onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+            onText: l10n.schoolHoursIphoneOn,
+            offText: l10n.schoolHoursIphoneOff,
+            tooShort: _schoolHoursTooShort(st),
+          ),
+        if (st.schoolHoursEnabled) timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.schoolHoursEnabled) timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
         const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: AppSpace.sm,
@@ -810,7 +833,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 onSelected: (sel) => update((s) {
                   final days = {...s.schoolDays};
                   sel ? days.add(i) : days.remove(i);
-                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
+                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolHoursOnIphone: s.schoolHoursOnIphone, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
                 }),
               ),
           ],
@@ -940,7 +963,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final l10n = context.l10n;
     final names = _appIndex;
     // ADR-0037 decision 3: on an iPhone a blocked app id is hidden, not shielded; the rows say so.
-    final (:iphone, :android) = _childPhones(ref, widget.childId);
+    final (:iphone, :android, none: _) = childPhones(ref, widget.childId);
     final childHasIphone = iphone;
     final childHasAndroid = android;
     // #1627: iOS gives OSRA Kids no way to keep an app open by its name, so no always-allowed app works there.
@@ -1404,15 +1427,6 @@ class _AppRuleTileState extends State<_AppRuleTile> {
   }
 }
 
-/// Which phones the child has, by the platform the server knows. Never by an empty app list: an Android phone that
-/// hasn't reported its apps yet must keep its page.
-({bool iphone, bool android}) _childPhones(WidgetRef ref, String childId) {
-  final platforms = {
-    for (final d in ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[]) d.platform,
-  };
-  return (iphone: platforms.contains('ios'), android: platforms.contains('android'));
-}
-
 /// Create/edit dialog for a Routine (name, window, weekday chips, app picks).
 ///
 /// U33 (#868): the app lists are chosen from the picker and shown as chips. No comma-separated field
@@ -1436,6 +1450,9 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
   late TimeOfDay _start = parseTime(widget.existing?.startTime ?? '17:00', const TimeOfDay(hour: 17, minute: 0));
   late TimeOfDay _end = parseTime(widget.existing?.endTime ?? '19:00', const TimeOfDay(hour: 19, minute: 0));
   late Set<int> _days = {...?widget.existing?.days};
+
+  /// Null until the parent moves the switch.
+  bool? _blocksIphone;
 
   @override
   void dispose() {
@@ -1475,8 +1492,12 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     final apps = {
       for (final app in report?.apps ?? const <InstalledApp>[]) app.packageId: app,
     };
-    final (:iphone, :android) = _childPhones(ref, widget.childId);
-    final iphoneOnly = iphone && !android;
+    final (:iphone, :android, :none) = childPhones(ref, widget.childId);
+    // A new routine is on for the iPhone unless the child has an Android device too. A saved one that was never asked
+    // shows what it does today.
+    final existing = widget.existing;
+    final blocksIphone = _blocksIphone ??
+        (existing == null ? !android : routineBlocksIphone(existing));
     return AlertDialog(
       scrollable: true,
       title: Text(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
@@ -1506,32 +1527,40 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
             ],
           ),
           const SizedBox(height: AppSpace.md),
-          _RoutineAppsField(
-            keyPrefix: 'routineBlocked',
-            title: l10n.blocked,
-            packageIds: _blocked,
-            reportKnown: _reportKnown,
-            apps: apps,
-            onPick: () => _choose(blockedList: true),
-            onRemove: (id) => setState(() => _blocked.remove(id)),
-          ),
-          const SizedBox(height: AppSpace.md),
-          // #1627: the same as on the Apps tab. The saved apps stay in the routine.
-          _RoutineAppsField(
-            keyPrefix: 'routineAllowed',
-            title: l10n.alwaysAllowed,
-            note: !iphone
-                ? null
-                : android
-                    // iOS gets no token for the chosen apps, so its "all except these" blocks everything.
-                    ? l10n.routineAllowedBlocksIphone
-                    : l10n.alwaysAllowedNotOnIphone,
-            packageIds: iphoneOnly ? const {} : _allowed,
-            reportKnown: _reportKnown,
-            apps: apps,
-            onPick: iphoneOnly ? null : () => _choose(blockedList: false),
-            onRemove: (id) => setState(() => _allowed.remove(id)),
-          ),
+          // #1627: iOS gives no token for an app chosen by name, so for an iPhone a routine is all or nothing.
+          if (iphone || none) ...[
+            IphoneWindowSwitch(
+              key: const ValueKey('routineIphoneSwitch'),
+              value: blocksIphone,
+              onChanged: (on) => setState(() => _blocksIphone = on),
+              onText: l10n.routineIphoneOn,
+              offText: l10n.routineIphoneOff,
+              tooShort: iphoneWindowTooShort(_start, _end),
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
+          // The lists of a child with only an iPhone would do nothing. Saved apps stay in the routine.
+          if (!iphone || android) ...[
+            _RoutineAppsField(
+              keyPrefix: 'routineBlocked',
+              title: l10n.blocked,
+              packageIds: _blocked,
+              reportKnown: _reportKnown,
+              apps: apps,
+              onPick: () => _choose(blockedList: true),
+              onRemove: (id) => setState(() => _blocked.remove(id)),
+            ),
+            const SizedBox(height: AppSpace.md),
+            _RoutineAppsField(
+              keyPrefix: 'routineAllowed',
+              title: l10n.alwaysAllowed,
+              packageIds: _allowed,
+              reportKnown: _reportKnown,
+              apps: apps,
+              onPick: () => _choose(blockedList: false),
+              onRemove: (id) => setState(() => _allowed.remove(id)),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -1539,6 +1568,8 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
         FilledButton(
           onPressed: () {
             if (_name.text.trim().isEmpty) return;
+            final asked = iphone || none;
+            if (asked && blocksIphone && iphoneWindowTooShort(_start, _end)) return;
             Navigator.of(context).pop(Routine(
               id: widget.existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
               name: _name.text.trim(),
@@ -1547,6 +1578,7 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
               days: _days.toList()..sort(),
               blockedApps: _blocked.toList()..sort(),
               allowedApps: _allowed.toList()..sort(),
+              blocksIphone: asked ? blocksIphone : existing?.blocksIphone,
             ));
           },
           child: Text(l10n.save),
@@ -1562,21 +1594,15 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
 class _RoutineAppsField extends StatelessWidget {
   final String keyPrefix;
   final String title;
-
-  /// One small line under the title, when the list doesn't hold for every device of the child.
-  final String? note;
   final Set<String> packageIds;
   final bool reportKnown;
   final Map<String, InstalledApp> apps;
-
-  /// Null when there is nothing to choose; [note] then says why.
-  final VoidCallback? onPick;
+  final VoidCallback onPick;
   final ValueChanged<String> onRemove;
 
   const _RoutineAppsField({
     required this.keyPrefix,
     required this.title,
-    this.note,
     required this.packageIds,
     required this.reportKnown,
     required this.apps,
@@ -1591,11 +1617,6 @@ class _RoutineAppsField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleSmall),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.xs),
-            child: Text(note!, key: ValueKey('$keyPrefix-note'), style: Theme.of(context).textTheme.bodySmall),
-          ),
         if (packageIds.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -1622,16 +1643,15 @@ class _RoutineAppsField extends StatelessWidget {
               ],
             ),
           ),
-        if (onPick != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              key: ValueKey('$keyPrefix-pick'),
-              icon: const Icon(Icons.apps),
-              label: Text(l10n.chooseInstalledApp),
-              onPressed: onPick,
-            ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: ValueKey('$keyPrefix-pick'),
+            icon: const Icon(Icons.apps),
+            label: Text(l10n.chooseInstalledApp),
+            onPressed: onPick,
           ),
+        ),
       ],
     );
   }

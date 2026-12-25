@@ -664,6 +664,9 @@ class ScreenTimeRule {
   /// #1172: School-hours blocking applies only when on; [schoolDays] still split the daily limits either way.
   /// Missing from the server means on (rules saved before the switch).
   final bool schoolHoursEnabled;
+
+  /// #1627: the parent's yes to school hours on an iPhone, which never blocked in them before. Missing means no.
+  final bool schoolHoursOnIphone;
   final String schoolStart;
   final String schoolEnd;
   final List<int> schoolDays;
@@ -675,6 +678,7 @@ class ScreenTimeRule {
     this.bedtimeEnd = '07:00',
     this.bedtimeEnabled = true,
     this.schoolHoursEnabled = true,
+    this.schoolHoursOnIphone = false,
     this.schoolStart = '08:00',
     this.schoolEnd = '15:00',
     this.schoolDays = const [1, 2, 3, 4, 5],
@@ -695,6 +699,7 @@ class ScreenTimeRule {
       bedtimeEnd: _str(json['bedtimeEnd'], '07:00'),
       bedtimeEnabled: json['bedtimeEnabled'] != false,
       schoolHoursEnabled: json['schoolHoursEnabled'] != false,
+      schoolHoursOnIphone: json['schoolHoursOnIphone'] == true,
       schoolStart: _str(school['start'], '08:00'),
       schoolEnd: _str(school['end'], '15:00'),
       schoolDays: hasSchoolDays ? days : const [1, 2, 3, 4, 5],
@@ -708,6 +713,7 @@ class ScreenTimeRule {
         'bedtimeEnd': bedtimeEnd,
         'bedtimeEnabled': bedtimeEnabled,
         'schoolHoursEnabled': schoolHoursEnabled,
+        'schoolHoursOnIphone': schoolHoursOnIphone,
         'schoolHours': {
           'start': schoolStart,
           'end': schoolEnd,
@@ -960,6 +966,9 @@ class Routine {
   final List<String> blockedApps;
   final List<String> allowedApps;
 
+  /// #1627: on an iPhone, true blocks all apps and websites and false nothing. Null: the parent was not asked yet.
+  final bool? blocksIphone;
+
   const Routine({
     required this.id,
     required this.name,
@@ -968,6 +977,7 @@ class Routine {
     this.days = const [],
     this.blockedApps = const [],
     this.allowedApps = const [],
+    this.blocksIphone,
   });
 
   factory Routine.fromJson(Map<String, dynamic> json) => Routine(
@@ -978,6 +988,7 @@ class Routine {
         days: _intList(json['days']),
         blockedApps: _strList(json['blockedApps']),
         allowedApps: _strList(json['allowedApps']),
+        blocksIphone: json['blocksIphone'] is bool ? json['blocksIphone'] as bool : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -988,6 +999,7 @@ class Routine {
         'days': days,
         'blockedApps': blockedApps,
         'allowedApps': allowedApps,
+        if (blocksIphone != null) 'blocksIphone': blocksIphone,
       };
 }
 

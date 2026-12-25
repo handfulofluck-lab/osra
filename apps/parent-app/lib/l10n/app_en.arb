@@ -841,7 +841,12 @@
   "alwaysAllowedDesc": "These apps stay open during bedtime, school time, pause and routines.",
   "alwaysAllowedNotOnIphone": "Always-allowed apps can't be set for an iPhone yet.",
   "alwaysAllowedAndroidOnly": "This applies to Android devices only.",
-  "routineAllowedBlocksIphone": "On an iPhone, choosing an app here blocks all apps and websites during this routine.",
+  "iphoneWindowTitle": "Block the iPhone",
+  "schoolHoursIphoneOn": "During school hours, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.",
+  "schoolHoursIphoneOff": "School hours don't block the iPhone.",
+  "routineIphoneOn": "During this routine, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.",
+  "routineIphoneOff": "This routine doesn't block the iPhone.",
+  "iphoneWindowTooShort": "On an iPhone, this must last at least 15 minutes.",
   "addPaymentApp": "Add a payment app",
   "bedtimeBlocksPayments": "Bedtime also blocks payment apps such as Samsung Pay or Google Wallet. If your family needs one at night, add it to Always allowed below.",
   "@bedtimeBlocksPayments": {

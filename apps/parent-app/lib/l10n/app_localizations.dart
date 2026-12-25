@@ -2628,11 +2628,41 @@ abstract class AppLocalizations {
   /// **'This applies to Android devices only.'**
   String get alwaysAllowedAndroidOnly;
 
-  /// No description provided for @routineAllowedBlocksIphone.
+  /// No description provided for @iphoneWindowTitle.
   ///
   /// In en, this message translates to:
-  /// **'On an iPhone, choosing an app here blocks all apps and websites during this routine.'**
-  String get routineAllowedBlocksIphone;
+  /// **'Block the iPhone'**
+  String get iphoneWindowTitle;
+
+  /// No description provided for @schoolHoursIphoneOn.
+  ///
+  /// In en, this message translates to:
+  /// **'During school hours, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.'**
+  String get schoolHoursIphoneOn;
+
+  /// No description provided for @schoolHoursIphoneOff.
+  ///
+  /// In en, this message translates to:
+  /// **'School hours don\'t block the iPhone.'**
+  String get schoolHoursIphoneOff;
+
+  /// No description provided for @routineIphoneOn.
+  ///
+  /// In en, this message translates to:
+  /// **'During this routine, all apps and websites are blocked on the iPhone. Phone and OSRA Kids with SOS stay open.'**
+  String get routineIphoneOn;
+
+  /// No description provided for @routineIphoneOff.
+  ///
+  /// In en, this message translates to:
+  /// **'This routine doesn\'t block the iPhone.'**
+  String get routineIphoneOff;
+
+  /// No description provided for @iphoneWindowTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'On an iPhone, this must last at least 15 minutes.'**
+  String get iphoneWindowTooShort;
 
   /// No description provided for @addPaymentApp.
   ///
