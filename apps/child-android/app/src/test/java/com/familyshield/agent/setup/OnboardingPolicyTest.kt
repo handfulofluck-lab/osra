@@ -18,7 +18,7 @@ import org.junit.Test
 class OnboardingPolicyTest {
 
     @Test
-    fun `required set is the eight Full grants (seven on Play where notification listener is absent)`() {
+    fun `required set is the nine Full grants (eight on Play where notification listener is absent)`() {
         val required = Grant.values().filter { it.required }
         assertEquals(
             listOf(
@@ -28,6 +28,7 @@ class OnboardingPolicyTest {
                 Grant.DEVICE_ADMIN,
                 Grant.WEB_FILTER,
                 Grant.LOCATION,
+                Grant.NOTIFICATIONS,
                 Grant.PRIVATE_DNS,
                 Grant.NOTIFICATION_LISTENER,
             ),
@@ -50,10 +51,10 @@ class OnboardingPolicyTest {
         val noOverlay = OnboardingPolicy.rows { it != Grant.OVERLAY }
         assertFalse(OnboardingPolicy.canComplete(noOverlay))
         assertEquals(listOf(Grant.OVERLAY), OnboardingPolicy.missingRequired(noOverlay))
-        assertEquals("7 of 8 steps done", OnboardingPolicy.progressLine(noOverlay))
+        assertEquals("8 of 9 steps done", OnboardingPolicy.progressLine(noOverlay))
 
         val nothing = OnboardingPolicy.rows { false }
-        assertEquals(8, OnboardingPolicy.missingRequired(nothing).size)
+        assertEquals(9, OnboardingPolicy.missingRequired(nothing).size)
 
         // osra-security#78: Xiaomi/Redmi/POCO promotes Grant.BATTERY (unrestricted + Autostart) to required.
         val xiaomiMissingBattery = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Xiaomi") {
@@ -61,7 +62,7 @@ class OnboardingPolicyTest {
         }
         assertFalse(OnboardingPolicy.canComplete(xiaomiMissingBattery))
         assertEquals(listOf(Grant.BATTERY), OnboardingPolicy.missingRequired(xiaomiMissingBattery))
-        assertEquals("8 of 9 steps done", OnboardingPolicy.progressLine(xiaomiMissingBattery))
+        assertEquals("9 of 10 steps done", OnboardingPolicy.progressLine(xiaomiMissingBattery))
 
         val xiaomiAllRequired = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Redmi") {
             it != Grant.USB_DEBUGGING
@@ -122,9 +123,9 @@ class OnboardingPolicyTest {
         val play = OnboardingPolicy.rows(notificationCaptureAvailable = false) { false }
         assertTrue(full.any { it.grant == OnboardingPolicy.Grant.NOTIFICATION_LISTENER })
         assertFalse(play.any { it.grant == OnboardingPolicy.Grant.NOTIFICATION_LISTENER })
-        // Full requires notification access (8 grants); Play omits it and stays at 7 required grants.
-        assertEquals("0 of 8 steps done", OnboardingPolicy.progressLine(full))
-        assertEquals("0 of 7 steps done", OnboardingPolicy.progressLine(play))
+        // Full requires notification access (9 grants); Play omits it and stays at 8 required grants.
+        assertEquals("0 of 9 steps done", OnboardingPolicy.progressLine(full))
+        assertEquals("0 of 8 steps done", OnboardingPolicy.progressLine(play))
         val playAllGranted = OnboardingPolicy.rows(notificationCaptureAvailable = false) { true }
         assertTrue(OnboardingPolicy.canComplete(playAllGranted))
         assertTrue(OnboardingPolicy.canComplete(OnboardingPolicy.rows(notificationCaptureAvailable = true) { true }))

@@ -101,6 +101,26 @@ class FirstRunOrderPolicyTest {
         )
     }
 
+    /** Mutant: count NOTIFICATIONS again, and a phone that refused only them has no limits (osra-security#219). */
+    @Test
+    fun `refusing only OSRA's notifications keeps setup open but never holds the limits back`() {
+        for (refused in OnboardingPolicy.Grant.values().filter { OnboardingPolicy.isGrantRequired(it) }) {
+            val rows = OnboardingPolicy.rows { it != refused }
+            assertFalse("$refused keeps setup open", OnboardingPolicy.canComplete(rows))
+            assertEquals(
+                "$refused holds the limits back",
+                refused != OnboardingPolicy.Grant.NOTIFICATIONS,
+                FirstRunOrderPolicy.shouldSuppressEnforcement(
+                    paired = true,
+                    requiredGrantsReady = FirstRunOrderPolicy.grantsReadyForEnforcement(OnboardingPolicy.missingRequired(rows)),
+                    setupCompletedOnce = false,
+                ),
+            )
+        }
+        val two = listOf(OnboardingPolicy.Grant.NOTIFICATIONS, OnboardingPolicy.Grant.OVERLAY)
+        assertFalse(FirstRunOrderPolicy.grantsReadyForEnforcement(two))
+    }
+
     @Test
     fun `enforcement is suppressed only before first completion and never after revoking a grant post-setup`() {
         // Fresh never-completed paired device -> suppresses all 3 paths until required grants finish.
@@ -122,6 +142,7 @@ class FirstRunOrderPolicyTest {
         // osra-security#80 regression: once setup completed once, losing PRIVATE_DNS, WEB_FILTER,
         // LOCATION, OVERLAY, or USAGE_ACCESS must NEVER suppress enforcement.
         for (revoked in listOf(
+            OnboardingPolicy.Grant.NOTIFICATIONS,
             OnboardingPolicy.Grant.PRIVATE_DNS,
             OnboardingPolicy.Grant.WEB_FILTER,
             OnboardingPolicy.Grant.LOCATION,

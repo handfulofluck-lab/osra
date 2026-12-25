@@ -3895,6 +3895,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override
+  String get grantNotifications => 'إشعارات تطبيق أسرة للأطفال';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'متوقفة منذ $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'تنبيهات ملء الشاشة';
 
   @override
@@ -6512,6 +6520,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'أسرة للأطفال';
+
+  @override
+  String get alertTitleNotificationsOff => 'إشعارات تطبيق أسرة للأطفال متوقفة';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'لا يمكن لتطبيق أسرة للأطفال عرض إشعاره على هاتف طفلك، لأن إشعاراته متوقفة. افتح التطبيق على ذلك الهاتف وفعّل الإشعارات.';
 
   @override
   String get alertTitleBatteryExemptionLost =>

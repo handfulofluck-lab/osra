@@ -1,5 +1,6 @@
 package com.familyshield.agent.ui.pairing
 
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1132,6 +1133,60 @@ fun OnboardingChecklistScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+/** One wording of the card for the first page and for the page behind the ongoing notice. */
+internal fun transparencyCardCopy(context: Context): TransparencyCardCopy = TransparencyCardCopy(
+    title = context.getString(R.string.c05_checks_title),
+    badge = context.getString(R.string.c05_checks_badge),
+    items = listOf(
+        TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_screen_time_title),
+            subtitle = context.getString(R.string.c05_checks_screen_time_subtitle),
+        ),
+        TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_location_title),
+            subtitle = context.getString(R.string.c05_checks_location_subtitle),
+        ),
+        TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_messages_title),
+            subtitle = context.getString(R.string.c05_checks_messages_subtitle),
+        ),
+        TransparencyItemCopy(
+            title = context.getString(R.string.c05_checks_searches_title),
+            subtitle = context.getString(R.string.c05_checks_searches_subtitle),
+        ),
+    ),
+)
+
+/** The card on a page of its own (osra-security#219). The button scrolls after the text, so it never covers it. */
+@Composable
+internal fun OsraChecksPage(card: TransparencyCardCopy, close: String, onClose: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OsraTheme.LocalOsraPalette.current.page)
+            .systemBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = OsraTokens.spaces.lg, vertical = OsraTokens.spaces.md),
+        verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.md),
+    ) {
+        OsraTransparencyCard(card = card)
+        Button(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+            shape = RoundedCornerShape(OsraTheme.LocalOsraRadii.current.control),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = OsraTheme.LocalOsraPalette.current.primary,
+                contentColor = OsraTheme.LocalOsraPalette.current.onPrimary,
+            ),
+        ) {
+            Text(
+                text = close,
+                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Unspecified),
+            )
         }
     }
 }

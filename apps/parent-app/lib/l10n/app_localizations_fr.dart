@@ -3755,6 +3755,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get grantNotificationListener => 'Accès aux notifications';
 
   @override
+  String get grantNotifications => 'Notifications OSRA Kids';
+
+  @override
+  String phoneSetupOffSince(String time) {
+    return 'Désactivées depuis $time';
+  }
+
+  @override
   String get grantFullScreenIntent => 'Alertes plein écran';
 
   @override
@@ -6262,6 +6270,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
+  String get alertTitleNotificationsOff =>
+      'Les notifications d’OSRA Kids sont désactivées';
+
+  @override
+  String get alertBodyNotificationsOff =>
+      'OSRA Kids ne peut pas afficher sa notification sur le téléphone de votre enfant, car ses notifications sont désactivées. Sur ce téléphone, ouvrez OSRA Kids et réactivez-les.';
 
   @override
   String get alertTitleBatteryExemptionLost =>

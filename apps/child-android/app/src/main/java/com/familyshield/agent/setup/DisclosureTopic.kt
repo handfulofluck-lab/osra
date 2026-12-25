@@ -55,6 +55,7 @@ enum class DisclosureTopic(
             OnboardingPolicy.Grant.USAGE_ACCESS,
             OnboardingPolicy.Grant.OVERLAY,
             OnboardingPolicy.Grant.DEVICE_ADMIN,
+            OnboardingPolicy.Grant.NOTIFICATIONS,
             OnboardingPolicy.Grant.PRIVATE_DNS,
             OnboardingPolicy.Grant.BATTERY,
             OnboardingPolicy.Grant.USB_DEBUGGING,

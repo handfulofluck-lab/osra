@@ -40,6 +40,8 @@ class TelemetryWorker(
             val settleMs = TelemetryRecoveryPolicy.settleDelayMs(recoveryPlan)
             if (settleMs > 0L) delay(settleMs)
             val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            // Before the upload, so the report carries the start time of a loss seen on this tick (osra-security#219).
+            runCatching { com.familyshield.agent.monitoring.MonitoringNoticeWatch.check(applicationContext, "telemetry") }
             entryPoint.usageReporter().aggregateAndUpload()
             // Roadmap 3.4: piggyback on the same tick; the reporter uploads only when the list changed.
             entryPoint.installedAppsReporter().reportIfChanged()

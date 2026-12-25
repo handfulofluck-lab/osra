@@ -220,6 +220,13 @@
     <string name="c05_grant_battery_button">السماح بالعمل في الخلفية</string>
     <string name="c05_grant_usb_title">تصحيح USB</string>
     <string name="c05_grant_usb_button">فتح خيارات المطوّرين</string>
+    <string name="c05_grant_notifications_title">الإشعارات</string>
+    <string name="c05_grant_notifications_why">يتيح لهذا الهاتف عرض إشعار ما دام تطبيق أسرة للأطفال يعمل.</string>
+    <string name="c05_grant_notifications_button">السماح بالإشعارات</string>
+    <string name="notifications_off_title">أعد تفعيل الإشعارات</string>
+    <string name="notifications_off_body">يجب أن يعرض تطبيق أسرة للأطفال إشعارًا على هذا الهاتف ما دام التطبيق يعمل. الإشعارات متوقفة الآن. فعّلها من فضلك. ويمكن لأهلك أن يروا أنها متوقفة.</string>
+    <string name="monitoring_notice_title">تطبيق أسرة للأطفال يعمل</string>
+    <string name="monitoring_notice_text">اضغط لمعرفة ما يفحصه على هذا الهاتف.</string>
     <string name="c05_grant_notification_title">الوصول إلى الإشعارات</string>
     <string name="c05_grant_notification_why">يتيح لتطبيق أسرة للأطفال فحص الرسائل الواردة من تطبيقات الدردشة حفاظًا على سلامتك.</string>
     <string name="c05_grant_notification_button">السماح بالوصول إلى الإشعارات</string>

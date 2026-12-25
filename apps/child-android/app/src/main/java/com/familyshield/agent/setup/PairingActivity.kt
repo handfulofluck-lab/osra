@@ -51,7 +51,7 @@ import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
 import com.familyshield.agent.ui.pairing.RoadmapCardCopy
 import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
 import com.familyshield.agent.ui.pairing.TransparencyCardCopy
-import com.familyshield.agent.ui.pairing.TransparencyItemCopy
+import com.familyshield.agent.ui.pairing.transparencyCardCopy
 import com.familyshield.agent.ui.pairing.WelcomeCopy
 import com.familyshield.agent.ui.theme.ChildUxFlags
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -80,6 +80,10 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.monitoring.MonitoringNotice
+import com.familyshield.agent.monitoring.MonitoringNoticePolicy
+import com.familyshield.agent.monitoring.MonitoringNoticeWatch
+import com.familyshield.agent.monitoring.NotificationsOffActivity
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
@@ -326,6 +330,39 @@ class PairingActivity : ComponentActivity() {
         onPermissionOrActionReturned()
     }
 
+    /** osra-security#219: its own step. When Android no longer shows the question, OSRA's notification page opens. */
+    private var notificationRationaleBefore = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        closeParentSettingsIfReturnIsStale()
+        TamperState.endOwnPermissionPrompt()
+        if (MonitoringNoticePolicy.openSettingsAfterPrompt(granted, notificationRationaleBefore, notificationRationale())) {
+            openNotificationSettings()
+        } else {
+            onPermissionOrActionReturned()
+        }
+    }
+
+    private fun notificationRationale(): Boolean = androidx.core.app.ActivityCompat
+        .shouldShowRequestPermissionRationale(this, android.Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun openNotificationSettings() {
+        awaitingExternalSetupReturn = true
+        runCatching { startActivity(MonitoringNotice.settingsIntent(this)) }
+    }
+
+    private fun requestNotifications() {
+        if (MonitoringNotice.ask(this) != MonitoringNoticePolicy.Ask.SYSTEM_PROMPT) {
+            openNotificationSettings()
+            return
+        }
+        notificationRationaleBefore = notificationRationale()
+        awaitingExternalSetupReturn = true
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
     private fun launchBackgroundLocationPermission() {
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
@@ -421,6 +458,10 @@ class PairingActivity : ComponentActivity() {
         }
         setContentView(root)
         showLoading()
+        // Opened by hand while the notifications are off: ask again, once per opening.
+        if (savedInstanceState == null && MonitoringNoticeWatch.shouldAsk(this)) {
+            startActivity(NotificationsOffActivity.intent(this))
+        }
         // Roadmap 3.2: a rotation must not lose a scanned review; the encoded payload is re-validated
         // through the same state machine, so a tampered bundle cannot smuggle a different code in.
         val restoredScan = savedInstanceState?.getString(KEY_SCANNED_QR)
@@ -932,28 +973,7 @@ class PairingActivity : ComponentActivity() {
 
     // ---- states ----
 
-    private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
-        title = getString(R.string.c05_checks_title),
-        badge = getString(R.string.c05_checks_badge),
-        items = listOf(
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_screen_time_title),
-                subtitle = getString(R.string.c05_checks_screen_time_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_location_title),
-                subtitle = getString(R.string.c05_checks_location_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_messages_title),
-                subtitle = getString(R.string.c05_checks_messages_subtitle),
-            ),
-            TransparencyItemCopy(
-                title = getString(R.string.c05_checks_searches_title),
-                subtitle = getString(R.string.c05_checks_searches_subtitle),
-            ),
-        ),
-    )
+    private fun buildTransparencyCard(): TransparencyCardCopy = transparencyCardCopy(this)
 
     private fun showWelcome(
         prefillServer: String = "",
@@ -1918,6 +1938,7 @@ class PairingActivity : ComponentActivity() {
         }
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
+            OnboardingPolicy.Grant.NOTIFICATIONS -> requestNotifications()
             OnboardingPolicy.Grant.BATTERY -> {
                 awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
@@ -2425,18 +2446,10 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun requestLocationPermission() {
-        val perms = if (Build.VERSION.SDK_INT >= 33) {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                android.Manifest.permission.POST_NOTIFICATIONS,
-            )
-        } else {
-            arrayOf(
-                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-            )
-        }
+        val perms = arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
         awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { locationPermissionLauncher.launch(perms) }

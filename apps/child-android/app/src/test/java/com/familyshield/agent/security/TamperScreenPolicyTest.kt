@@ -744,6 +744,32 @@ class TamperScreenPolicyTest {
     }
 
     /**
+     * osra-security#219: Android 14 opens our notification pages in the shared `SubSettings` host (seen on the
+     * emulator), so the class says nothing.
+     *
+     * Mutants: drop `isOwnNoticePage` -> the first three rows fail. Accept one channel name -> the last rows fail.
+     */
+    @Test
+    fun `our notification pages are known by our own texts inside a shared host`() {
+        val description = "Lets this phone show a notice while OSRA Kids is working."
+        fun page(held: Boolean, vararg texts: String) = TamperScreenPolicy.classify(
+            "com.android.settings", listOf<CharSequence>(*texts), agent, admin, pkg,
+            ourAdminActive = true,
+            ourSpecialAccess = if (held) setOf(TamperScreenPolicy.SpecialAccess.OWN_NOTICES) else emptySet(),
+            windowClass = "com.android.settings.SubSettings",
+            ownNoticeName = "What OSRA checks",
+            ownNoticeDescription = description,
+            ownChannelNames = listOf(agent, "Safety", "Calls"),
+        )
+        assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "What OSRA checks", "Default"))
+        assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "Default", description))
+        assertEquals(TamperScreen.SPECIAL_ACCESS, page(true, agent, "Safety", "Calls"))
+        assertEquals("turning it back on is not tampering", TamperScreen.NONE, page(false, agent, "Default", description))
+        assertEquals("a page that only names us", TamperScreen.NONE, page(true, agent, "Battery"))
+        assertEquals("one ordinary word", TamperScreen.NONE, page(true, agent, "Calls", "Battery"))
+    }
+
+    /**
      * Antigravity's Flip4 pass at `e131c080` (One UI 8.0, ar-AE): the four special-access lists each have a **Search
      * apps** bar, and opening it replaces the toolbar title with "Search apps", so the phrase that identified the page
      * was gone and the child could toggle us off with no PIN. The five list pages have their own activity classes, so
@@ -771,6 +797,8 @@ class TamperScreenPolicyTest {
             "com.android.settings.Settings\$AppUsageAccessSettingsActivity" to TamperScreenPolicy.SpecialAccess.USAGE,
             "com.android.settings.Settings\$NotificationAccessSettingsActivity" to TamperScreenPolicy.SpecialAccess.NOTIFICATIONS,
             "com.android.settings.Settings\$NotificationAccessDetailsActivity" to TamperScreenPolicy.SpecialAccess.NOTIFICATIONS,
+            "com.android.settings.Settings\$AppNotificationSettingsActivity" to TamperScreenPolicy.SpecialAccess.OWN_NOTICES,
+            "com.android.settings.Settings\$ChannelNotificationSettingsActivity" to TamperScreenPolicy.SpecialAccess.OWN_NOTICES,
         )
         for ((cls, access) in cases) {
             assertEquals("$access by class", TamperScreen.SPECIAL_ACCESS, byClass(cls, access))

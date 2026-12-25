@@ -147,7 +147,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         val suppressed = com.familyshield.agent.setup.FirstRunOrderPolicy.shouldSuppressEnforcement(
             paired = true,
-            requiredGrantsReady = ready,
+            requiredGrantsReady = com.familyshield.agent.setup.FirstRunOrderPolicy.grantsReadyForEnforcement(missing),
             setupCompletedOnce = alreadyCompleted || (ready && deviceId != null),
         )
         if (!ready && deviceId != null) {
@@ -240,6 +240,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         val listeners = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
         if (listeners.contains(packageName)) held += TamperScreenPolicy.SpecialAccess.NOTIFICATIONS
         if (com.familyshield.agent.vpn.VpnState.isEnabled(this)) held += TamperScreenPolicy.SpecialAccess.VPN
+        // While the notice cannot be shown, the child is on these pages to turn it back on.
+        if (com.familyshield.agent.monitoring.MonitoringNotice.canShow(this)) held += TamperScreenPolicy.SpecialAccess.OWN_NOTICES
         return held
     }
 
@@ -603,6 +605,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
                 "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
         )
+        runCatching { com.familyshield.agent.monitoring.MonitoringNoticeWatch.check(this, "service connected") }
+            .onFailure { Log.w(TAG, "monitoring notice check failed", it) }
         // Back on (#1706): record rebind instant; cancel pending delayed unbind work ONLY when the
         // rebind came inside the 10 s grace window (never cancel a real off alert retrying offline
         // or delayed by Doze). If an off alert was reported for this episode, emit one calm "back on"
@@ -2677,6 +2681,13 @@ class AccessibilityMonitorService : AccessibilityService() {
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
             ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
+            ownNoticeName = com.familyshield.agent.monitoring.MonitoringNotice.pageName(this),
+            ownNoticeDescription = com.familyshield.agent.monitoring.MonitoringNotice.pageDescription(this),
+            ownChannelNames = if (pkg == "com.android.settings") {
+                com.familyshield.agent.monitoring.MonitoringNotice.channelNames(this)
+            } else {
+                emptyList()
+            },
         )
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
             clearGuardBackstop()

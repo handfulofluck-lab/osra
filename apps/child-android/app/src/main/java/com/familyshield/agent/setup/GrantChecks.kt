@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.BuildConfig
+import com.familyshield.agent.monitoring.MonitoringNotice
 import com.familyshield.agent.security.AccessibilityServiceListPolicy
 import com.familyshield.agent.security.DeviceAdminManager
 import com.familyshield.agent.services.AccessibilityMonitorService
@@ -33,6 +34,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         OnboardingPolicy.Grant.DEVICE_ADMIN -> deviceAdmin.isAdminActive()
         OnboardingPolicy.Grant.WEB_FILTER -> VpnService.prepare(context) == null && VpnState.isEnabled(context)
         OnboardingPolicy.Grant.LOCATION -> locationGranted()
+        OnboardingPolicy.Grant.NOTIFICATIONS -> MonitoringNotice.canShow(context)
         OnboardingPolicy.Grant.PRIVATE_DNS -> OnboardingPolicy.privateDnsOk(Settings.Global.getString(context.contentResolver, "private_dns_mode"))
         OnboardingPolicy.Grant.BATTERY -> MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())
         OnboardingPolicy.Grant.USB_DEBUGGING -> OnboardingPolicy.usbDebuggingOff(
@@ -83,6 +85,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
             OnboardingPolicy.Grant.DEVICE_ADMIN -> null
             OnboardingPolicy.Grant.WEB_FILTER -> null
             OnboardingPolicy.Grant.LOCATION -> null
+            OnboardingPolicy.Grant.NOTIFICATIONS -> MonitoringNotice.settingsIntent(context)
             OnboardingPolicy.Grant.PRIVATE_DNS -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
             OnboardingPolicy.Grant.BATTERY -> planBatteryLaunch().primaryIntent
             OnboardingPolicy.Grant.USB_DEBUGGING -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)

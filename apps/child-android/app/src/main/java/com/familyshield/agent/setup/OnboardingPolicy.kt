@@ -82,6 +82,15 @@ object OnboardingPolicy {
             R.string.c05_grant_location_why,
             R.string.c05_grant_location_button,
         ),
+        // osra-security#219: OSRA's own notices. NOTIFICATION_LISTENER below is a different setting, for other apps'.
+        NOTIFICATIONS(
+            R.string.c05_grant_notifications_title,
+            R.string.c05_grant_notifications_why,
+            true,
+            R.string.c05_grant_notifications_title,
+            R.string.c05_grant_notifications_why,
+            R.string.c05_grant_notifications_button,
+        ),
         PRIVATE_DNS(
             R.string.onboarding_grant_private_dns_title,
             R.string.onboarding_grant_private_dns_why,

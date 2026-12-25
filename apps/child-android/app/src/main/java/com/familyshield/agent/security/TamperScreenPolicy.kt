@@ -110,7 +110,7 @@ object TamperScreenPolicy {
      * language-independently and whatever the toolbar says. The VPN gear page is `SubSettings` and split-screen
      * passes a null class, so the words still carry those.
      */
-    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN }
+    enum class SpecialAccess { OVERLAY, USAGE, NOTIFICATIONS, VPN, OWN_NOTICES }
 
     /**
      * The five pages whose activity class names the access, from the Flip4 pass (One UI 8.0, SDK 36) and AOSP. A class
@@ -122,6 +122,10 @@ object TamperScreenPolicy {
         "AppUsageAccessSettingsActivity" to SpecialAccess.USAGE,
         "NotificationAccessSettingsActivity" to SpecialAccess.NOTIFICATIONS,
         "NotificationAccessDetailsActivity" to SpecialAccess.NOTIFICATIONS,
+        // osra-security#219: OSRA's own notification page and its channel page. Android also opens both in a shared
+        // host class, where [isOwnNoticePage] knows them by our own texts.
+        "AppNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
+        "ChannelNotificationSettingsActivity" to SpecialAccess.OWN_NOTICES,
     )
 
     private val SPECIAL_ACCESS_WORDS: Map<SpecialAccess, List<String>> = mapOf(
@@ -338,6 +342,10 @@ object TamperScreenPolicy {
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
         ownPermissionPromptPending: Boolean = false,
+        /** osra-security#219: our notice channel's name and description, and the names of all our channels, as Android prints them. */
+        ownNoticeName: String = "",
+        ownNoticeDescription: String = "",
+        ownChannelNames: List<String> = emptyList(),
     ): TamperScreen {
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return TamperScreen.NONE
@@ -422,6 +430,9 @@ object TamperScreenPolicy {
             // replaces the page title) cannot hide them. Held → protected; not held → this is the parent granting it.
             val byClass = simpleName(windowClass)?.let { SPECIAL_ACCESS_CLASSES[it] }
             if (byClass != null) return if (byClass in ourSpecialAccess) TamperScreen.SPECIAL_ACCESS else TamperScreen.NONE
+            if (SpecialAccess.OWN_NOTICES in ourSpecialAccess &&
+                isOwnNoticePage(lower, names, normalize(ownNoticeName), normalize(ownNoticeDescription), ownChannelNames.map { normalize(it) })
+            ) return TamperScreen.SPECIAL_ACCESS
             val holds = SPECIAL_ACCESS_WORDS.filterKeys { it in ourSpecialAccess }
             if (holds.any { (_, words) -> words.any { joinedAll.contains(normalize(it)) } }) {
                 return TamperScreen.SPECIAL_ACCESS
@@ -439,6 +450,23 @@ object TamperScreenPolicy {
             anyOf(APP_INFO_VERBS) -> TamperScreen.APP_INFO
             else -> TamperScreen.NONE
         }
+    }
+
+    /**
+     * osra-security#219: both pages print the name of our notice channel, which is a phrase of our own. Its
+     * description and two other channel names are the fallback when that row is out of sight. None of this depends on
+     * the class or the language. One other name is not enough, because it can be an ordinary word.
+     */
+    private fun isOwnNoticePage(
+        texts: List<String>,
+        appNames: List<String>,
+        noticeName: String,
+        description: String,
+        channelNames: List<String>,
+    ): Boolean {
+        if (noticeName.isNotEmpty() && noticeName !in appNames && noticeName in texts) return true
+        if (description.length >= 24 && texts.any { it.contains(description) }) return true
+        return channelNames.filter { it.isNotEmpty() && it !in appNames }.distinct().count { it in texts } >= 2
     }
 
     /**

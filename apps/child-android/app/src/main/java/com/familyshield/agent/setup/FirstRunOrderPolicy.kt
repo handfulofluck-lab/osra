@@ -80,6 +80,13 @@ object FirstRunOrderPolicy {
         return !requiredGrantsReady
     }
 
+    /**
+     * Limits and blocking wait for the missing grants they need, not for OSRA's own notifications. Setup still asks for
+     * those, but a phone where only they are refused must stay protected (Karim, "Pause nothing", osra-security#219).
+     */
+    fun grantsReadyForEnforcement(missing: List<OnboardingPolicy.Grant>): Boolean =
+        missing.all { it == OnboardingPolicy.Grant.NOTIFICATIONS }
+
     /** Stable sorted fingerprint for a non-empty list of missing required grants, or empty when complete. */
     fun missingGrantsFingerprint(missing: List<OnboardingPolicy.Grant>): String =
         missing.map { it.name }.distinct().sorted().joinToString(",")

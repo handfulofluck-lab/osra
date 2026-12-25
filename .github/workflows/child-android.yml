@@ -435,9 +435,11 @@ jobs:
           force-avd-creation: false
           emulator-boot-timeout: 300
           working-directory: apps/child-android
-          script: |
-            set -e
-            python3 ../../scripts/run-e06-2004-rows.py
+          # #442: NoticeOffPhasesInstrumentedTest needs the app stopped or the phone restarted between its tests, so
+          # run-e06-2004-rows.py leaves it out of the full run and notice-off-phases.sh starts its tests one at a time.
+          # Both always run, so a failure in one never hides the other; either one fails the step. One line, because
+          # the emulator action runs every line in a shell of its own. The targeted e06 modes run only their own rows.
+          script: rows=0; python3 ../../scripts/run-e06-2004-rows.py || rows=$?; [ -n "$E06_MODE" ] || bash scripts/notice-off-phases.sh || rows=1; exit $rows
       - name: Verify non-zero instrumentation test execution
         if: always()
         env:

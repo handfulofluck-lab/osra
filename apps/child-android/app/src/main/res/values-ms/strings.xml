@@ -147,6 +147,13 @@
     <string name="c05_grant_battery_button">Benarkan penggunaan latar belakang</string>
     <string name="c05_grant_usb_title">Nyahpepijat USB</string>
     <string name="c05_grant_usb_button">Buka Pilihan pembangun</string>
+    <string name="c05_grant_notifications_title">Pemberitahuan</string>
+    <string name="c05_grant_notifications_why">Membenarkan telefon ini memaparkan notis semasa OSRA Kids sedang berjalan.</string>
+    <string name="c05_grant_notifications_button">Benarkan pemberitahuan</string>
+    <string name="notifications_off_title">Hidupkan semula pemberitahuan</string>
+    <string name="notifications_off_body">OSRA Kids mesti memaparkan notis pada telefon ini semasa ia sedang berjalan. Pemberitahuan dimatikan sekarang. Sila hidupkannya semula. Ibu bapa anda boleh melihat bahawa pemberitahuan dimatikan.</string>
+    <string name="monitoring_notice_title">OSRA Kids aktif</string>
+    <string name="monitoring_notice_text">Ketik untuk melihat perkara yang disemak pada telefon ini.</string>
     <string name="c05_grant_notification_title">Akses pemberitahuan</string>
     <string name="c05_grant_notification_why">Membenarkan OSRA menyemak mesej daripada apl sembang demi keselamatan.</string>
     <string name="c05_grant_notification_button">Benarkan akses pemberitahuan</string>

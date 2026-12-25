@@ -379,7 +379,7 @@ class ParentSettingsReturnBound143Test {
         // handler's first statement.
         val callbacks = Regex("registerForActivityResult\\((?:[^{]*?)\\)\\s*\\{(?:\\s*\\w+\\s*->)?\\s*(\\S[^\\n]*)", RegexOption.DOT_MATCHES_ALL)
             .findAll(activity).map { it.groupValues[1].trim() }.toList()
-        assertEquals("guide, admin, disclosure, VPN, PIN, comms, location, background location, QR scan", 9, callbacks.size)
+        assertEquals("guide, admin, disclosure, VPN, PIN, comms, location, notifications, background location, QR scan", 10, callbacks.size)
         assertEquals(listOf("onCommsPermissionsResult() }"), callbacks.filter { it != "closeParentSettingsIfReturnIsStale()" })
         val comms = activity.substringAfter("private fun onCommsPermissionsResult() {", "")
         assertTrue(comms.trimStart().startsWith("closeParentSettingsIfReturnIsStale()"))
