@@ -330,6 +330,7 @@ internal static class Vpn
         await stream.WriteAsync(Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\nServer: Microsoft-HTTPAPI/2.0\r\nDate: {DateTime.UtcNow:R}\r\n\r\n"));
         var head = new byte[4];
+        var asked = new HashSet<int>();
         while (true)
         {
             await stream.ReadExactlyAsync(head);
@@ -337,7 +338,7 @@ internal static class Vpn
             await stream.ReadExactlyAsync(body);
             if ((head[1] & 1) == 0)
             {
-                await Frame(stream, body);
+                await Frame(stream, body, asked);
                 continue;
             }
             var type = body[0] << 8 | body[1];
@@ -347,7 +348,6 @@ internal static class Vpn
                 // "Call connect": accepted, with a number for the proof that the client sends later and nobody checks here.
                 byte[] binding = [0, 2, 0, 1, 0, 4, 0, 40, 0, 0, 0, 2, .. System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)];
                 await Send(stream, control: true, binding);
-                await Ppp(stream, Lcp, Request, 1, [3, 4, 0xC0, 0x23]); // a plain password; the tunnel is encrypted
             }
             else if (type == 8) await Send(stream, control: true, [0, 9, 0, 0]);
             else if (type == 6) await Send(stream, control: true, [0, 7, 0, 0]);
@@ -355,7 +355,7 @@ internal static class Vpn
         }
     }
 
-    private static async Task Frame(Stream stream, byte[] frame)
+    private static async Task Frame(Stream stream, byte[] frame, HashSet<int> asked)
     {
         if (frame is [0xFF, 0x03, ..]) frame = frame[2..];
         var protocol = frame[0] << 8 | frame[1];
@@ -375,13 +375,13 @@ internal static class Vpn
         if (protocol == Password && code == Request)
         {
             await Ppp(stream, Password, Accept, id, [0]);
-            await Ppp(stream, Ipcp, Request, 1, [3, 6, .. Here]);
         }
         else if (protocol != Password && code == Request)
         {
             await AnswerOptions(stream, protocol, id, rest);
-            // Windows throws away what comes before it has opened its own side, so our request goes out again with each of its.
-            await Ppp(stream, protocol, Request, 1, protocol == Lcp ? [3, 4, 0xC0, 0x23] : [3, 6, .. Here]);
+            // Our own request goes out once, after the first of Windows. It throws away an earlier one, and begins again at a
+            // second one. "C0 23" asks for a plain password; the tunnel is encrypted.
+            if (asked.Add(protocol)) await Ppp(stream, protocol, Request, 1, protocol == Lcp ? [3, 4, 0xC0, 0x23] : [3, 6, .. Here]);
         }
         else if (protocol == Lcp && code == 5) await Ppp(stream, Lcp, 6, id, []);
         else if (protocol == Lcp && code == 9) await Ppp(stream, Lcp, 10, id, [0, 0, 0, 0]);

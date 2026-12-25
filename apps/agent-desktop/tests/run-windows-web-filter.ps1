@@ -253,6 +253,30 @@ function Get-Answer([string]$Name, [string]$Server) {
     return @(Resolve-DnsName $Name -Type A -Server $Server -DnsOnly -ErrorAction SilentlyContinue |
         ForEach-Object { $_.PSObject.Properties['IPAddress'] } | Where-Object { $_ } | ForEach-Object Value) -join ','
 }
+# Asks from the child's account. "why" is what the program is told, "stopped" is the rule that Windows wrote down for it.
+# The program may only see that nobody answers, so the rows go by Windows' own record.
+function Get-Stop([string]$Server, [string]$Name) {
+    $from = Get-Date
+    $why = Get-Why $Server $Name
+    $rule = $null
+    $null = Wait-Until 10 {
+        $script:stop = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5152, 5157; StartTime = $from } -ErrorAction SilentlyContinue | ForEach-Object {
+            $data = @{}
+            foreach ($field in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$field.GetAttribute('Name')] = $field.InnerText }
+            $data
+        } | Where-Object { $_['DestAddress'] -eq $Server -and $_['DestPort'] -eq '53' -and $_['Application'] -like '*webfilterprobe.exe' } | Select-Object -First 1
+        $null -ne $script:stop
+    }
+    if ($script:stop) {
+        $list = "$LogDir\$Name-rules.xml"
+        & netsh.exe wfp show filters file=$list | Out-Null
+        $rule = ([xml](Get-Content $list -Raw)).SelectNodes('//item[filterId]') | Where-Object { $_.SelectSingleNode('filterId').InnerText -eq $script:stop['FilterRTID'] } | ForEach-Object { $_.SelectSingleNode('displayData/name').InnerText } | Select-Object -First 1
+        if (-not $rule) { $rule = "unknown rule $($script:stop['FilterRTID'])" }
+        Remove-Item $list
+    }
+    return "$why; stopped: $(if ($rule) { $rule } else { 'no' })"
+}
+$ourRule = 'stopped: OSRA: DNS only through the filter'
 function Get-Why([string]$Server, [string]$Name) {
     $ask = Start-AsChild "$share\probe\WebFilterProbe.exe" @('why', $Server, $blocked) $Name
     if (-not $ask.WaitForExit(60000)) { throw "$Name did not finish" }
@@ -334,8 +358,15 @@ try {
     New-NetIPAddress -InterfaceIndex $connection -IPAddress 'fd00:624::10' -PrefixLength 64 -SkipAsSource $false | Out-Null
     $ipv6 = 'fd00:624::53'
     Start-Sleep -Seconds 5 # Windows first checks that nobody else has the address
-    $why = Get-Why $ipv6 'why6-before'
-    Assert-Ok "before, child: Windows lets a question go to a DNS server on IPv6 ($why)" ($why -match '^why=(?!AccessDenied)\w+$')
+    # Windows' record of what its firewall stops, by number because the names are translated: connections and packets.
+    foreach ($record in '{0CCE9226-69AE-11D9-BED3-505054503030}', '{0CCE9225-69AE-11D9-BED3-505054503030}') {
+        & auditpol.exe /set /subcategory:$record /failure:enable | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Windows did not start its firewall record' }
+    }
+    $why = Get-Stop $ipv6 'why6-before'
+    Assert-Ok "before, child: Windows lets a question go to a DNS server on IPv6 ($why)" ($why -match 'stopped: no$')
+    $why = Get-Stop $outside 'why4-before'
+    Assert-Ok "before, child: and to one on IPv4 ($why)" ($why -match 'stopped: no$')
 
     if ($Windows11) {
         $here = (Get-NetIPAddress -InterfaceIndex $connection -AddressFamily IPv4 | Select-Object -First 1).IPAddress
@@ -444,8 +475,10 @@ try {
     Assert-Ok "IPv6: Windows asks the filter first, then the network's server ($took s; $(Get-Dns6))" ($took -gt 0)
     $answer = Get-Answer $blocked '::1'
     Assert-Ok "IPv6: the filter answers there too ($answer)" ($answer -eq '0.0.0.0')
-    $why = Get-Why $ipv6 'why6-on'
-    Assert-Ok "IPv6, child: Windows refuses a question to that server ($why)" ($why -eq 'why=AccessDenied')
+    $why = Get-Stop $outside 'why4-on'
+    Assert-Ok "IPv4, child: our rule stops a question to an outside server ($why)" ($why.EndsWith($ourRule))
+    $why = Get-Stop $ipv6 'why6-on'
+    Assert-Ok "IPv6, child: our rule stops a question to that server ($why)" ($why.EndsWith($ourRule))
     Assert-Ok 'IPv6: the blocked site is closed and the allowed one opens' ((Test-Blocked $blocked) -and (Test-Open $open))
 
     # --- 3d. The child connects a VPN from Windows' own settings ------------------------------------------------------
@@ -453,8 +486,8 @@ try {
     if ($Windows11) {
         $vpn = Connect-Vpn 'vpn-on'
         Assert-Ok 'VPN: it is connected' (@(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0)
-        $why = Get-Why $vpnServer 'why-vpn-on'
-        Assert-Ok "VPN, child: Windows refuses a question to the VPN's own DNS server ($why)" ($why -eq 'why=AccessDenied')
+        $why = Get-Stop $vpnServer 'why-vpn-on'
+        Assert-Ok "VPN, child: our rule stops a question to the VPN's own DNS server ($why)" ($why.EndsWith($ourRule))
         $took = Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }
         Assert-Ok "VPN: the blocked site stays closed and the allowed one opens ($took s)" ($took -gt 0)
         foreach ($browser in $browsers) {
@@ -679,6 +712,7 @@ finally {
             Tee-Object "$LogDir\web-events.txt" | ForEach-Object { Write-Host $_.Substring(0, [math]::Min(500, $_.Length)) }
     }
     foreach ($process in $started) { if (-not $process.HasExited) { & taskkill.exe /F /T /PID $process.Id 2>&1 | Out-Null } }
+    foreach ($record in '{0CCE9226-69AE-11D9-BED3-505054503030}', '{0CCE9225-69AE-11D9-BED3-505054503030}') { & auditpol.exe /set /subcategory:$record /failure:disable | Out-Null }
     if ($ipv6) { Remove-NetIPAddress -IPAddress 'fd00:624::10' -Confirm:$false -ErrorAction SilentlyContinue }
     if ($vpnCertificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($vpnCertificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
