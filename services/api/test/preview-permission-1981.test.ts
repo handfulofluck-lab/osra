@@ -120,6 +120,12 @@ describe("the permission check", () => {
     expect((await permission()).tokens).toEqual({});
   });
 
+  it("says that a message sent a second time raises no second alert, so a phone may send one again after a restart", async () => {
+    const res = await signed("/v1/social/preview-permission", { deviceId: "dev-1" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().repeatsKnown).toBe(true);
+  });
+
   it("gives a phone running Full nothing", async () => {
     // Mutant: issuing tokens to Full makes its notification checks look switched.
     w.flavour = "full";

@@ -626,6 +626,8 @@ export async function socialRoutes(app: FastifyInstance) {
     return {
       tokens: previewTokens(state, deviceId, childId),
       disclosureId: previewDisclosureId(state, deviceId, childId),
+      // A phone that isn't sure whether it checked a message before a restart may send it again: `replayKey` stops a second alert.
+      repeatsKnown: true,
     };
   });
 
