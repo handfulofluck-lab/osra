@@ -7,11 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/ltr_isolate.dart';
-import '../../core/session_scope.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
+import '../../providers/extra_time_hold.dart';
 import '../../providers/family_provider.dart';
 import '../dashboard/home_p07_screen.dart'
     show computeHomeTimeSummary, selectPrimaryHomeDevice;
@@ -111,71 +111,40 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   bool _restOfTodayPending = false;
   int? _lastWeekendLimited;
 
-  /// The holds that are running, by child. They outlive the page, so a parent who comes back and taps again
-  /// starts the one hold over: Undo then stops the only one there is.
-  static final Map<String, Timer> _restOfTodayHolds = {};
-
   /// Holds the rest-of-today grant behind an Undo, the same shape as the home card's extras.
   void _scheduleRestOfToday() {
     if (_restOfTodayPending || _granting) return;
     final l10n = context.l10n;
     // The parent chose this child. Picking another one during the hold must not move the extra time.
     final childId = _childId;
-    // Leaving the page is not an Undo, so what the send needs is kept from here.
-    final container = ProviderScope.containerOf(context, listen: false);
-    final session = container.read(sessionScopeControllerProvider);
-    final generation = session.generation;
-    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'screen-time');
     setState(() => _restOfTodayPending = true);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    final hold = messenger.showSnackBar(SnackBar(
+    final undoBar = messenger.showSnackBar(SnackBar(
       duration: const Duration(seconds: 4),
       content: Text(l10n.stRestOfTodayHold),
       action: SnackBarAction(
         label: l10n.undo,
         onPressed: () {
-          _restOfTodayHolds.remove(childId)?.cancel();
+          cancelExtraTimeHold(childId);
           if (mounted) setState(() => _restOfTodayPending = false);
         },
       ),
     ));
-    var holdShown = true;
-    unawaited(hold.closed.whenComplete(() => holdShown = false));
-    _restOfTodayHolds.remove(childId)?.cancel();
-    _restOfTodayHolds[childId] = Timer(const Duration(seconds: 4), () async {
-      _restOfTodayHolds.remove(childId);
-      // Signed out during the hold: nothing is sent.
-      if (generation != session.generation) return;
-      if (!mounted) {
-        // Undo no longer does anything from here on.
-        if (holdShown && messenger.mounted) hold.close();
-        try {
-          await _sendBonus(container, childId, kNoLimitMinutes);
-        } catch (_) {
-          unsaved.show();
-        }
-        return;
-      }
-      setState(() => _restOfTodayPending = false);
-      // _grant owns the messaging: on failure it shows the error and this line never appears, and on
-      // success it shows the rest-of-today sentence instead of "+1440 minutes".
-      await _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
-    });
-  }
-
-  /// Sends extra time and refreshes what shows it. Works without the page, so it takes the container.
-  static Future<void> _sendBonus(ProviderContainer container, String childId, int minutes) async {
-    await container.read(apiClientProvider).raw.post(
-      '/v1/controls/children/$childId/bonus',
-      data: {'minutes': minutes},
+    holdExtraTime(
+      context,
+      childId: childId,
+      minutes: kNoLimitMinutes,
+      hold: const Duration(seconds: 4),
+      undoBar: undoBar,
+      onPage: () => mounted,
+      onReplaced: () => setState(() => _restOfTodayPending = false),
+      send: () {
+        setState(() => _restOfTodayPending = false);
+        // _grant owns the messaging: on failure it shows the error and this line never appears, and on
+        // success it shows the rest-of-today sentence instead of "+1440 minutes".
+        _grant(kNoLimitMinutes, childId: childId, successLine: l10n.homeBonusRestOfTodayGranted);
+      },
     );
-    container.invalidate(rulesProvider(childId));
-    container.invalidate(familyProvider);
-    // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
-    // provider has to be refreshed too or the number cannot move until the screen is left.
-    for (final device in container.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[]) {
-      container.invalidate(deviceCommandHistoryProvider(device.id));
-    }
   }
 
   /// Sends one bonus. Returns true only when the server accepted it, and shows [successLine] (or the
@@ -191,7 +160,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _granting = true);
     try {
-      await _sendBonus(container, target, minutes);
+      await sendExtraTime(container, target, minutes);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
