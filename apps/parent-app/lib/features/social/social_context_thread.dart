@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import 'quoted_message_text.dart';
 
 /// #1305 item 7 (ADR-0053): renders up to 3 surrounding messages before and 3 after
 /// a flagged message inside the encrypted Social concerns vault.
@@ -122,35 +123,31 @@ class SocialContextThread extends StatelessWidget {
                       width: 1.5,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        flaggedHeading,
-                        key: const ValueKey('socialContextFlaggedHeader'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: sevText,
-                          fontWeight: FontWeight.w700,
+                  child: IntrinsicWidth(
+                    child: Column(
+                      // The bubble stays as wide as its longest line; the message then reaches the edge it starts from.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          flaggedHeading,
+                          key: const ValueKey('socialContextFlaggedHeader'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: sevText,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpace.xxs),
-                      selectable
-                          ? SelectableText(
-                              flaggedText,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: flaggedBodyColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          : Text(
-                              flaggedText,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: flaggedBodyColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                    ],
+                        const SizedBox(height: AppSpace.xxs),
+                        QuotedMessageText(
+                          flaggedText,
+                          selectable: selectable,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: flaggedBodyColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -238,40 +235,34 @@ class _ContextBubble extends StatelessWidget {
                 ? null
                 : Border.all(color: scheme.outlineVariant, width: 1),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...[
-                Text(
-                  directionLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
+          child: IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...[
+                  Text(
+                    directionLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isOutbound
+                          ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
+                          : tokens.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                QuotedMessageText(
+                  line.text,
+                  selectable: selectable,
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     color: isOutbound
-                        ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
-                        : tokens.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                        ? scheme.onPrimaryContainer
+                        : tokens.onSurface,
                   ),
                 ),
-                const SizedBox(height: 2),
               ],
-              selectable
-                  ? SelectableText(
-                      line.text,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isOutbound
-                            ? scheme.onPrimaryContainer
-                            : tokens.onSurface,
-                      ),
-                    )
-                  : Text(
-                      line.text,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isOutbound
-                            ? scheme.onPrimaryContainer
-                            : tokens.onSurface,
-                      ),
-                    ),
-            ],
+            ),
           ),
         ),
       ),
