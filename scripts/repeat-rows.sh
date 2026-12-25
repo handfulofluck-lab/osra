@@ -36,7 +36,7 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
-case "${1:-fix}" in noagain*|nosoon) sed -i 's/MAX_LOOKS: Int = 4/MAX_LOOKS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt; grep -q 'MAX_LOOKS: Int = 1' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;; esac
+case "${1:-fix}" in noagain*|nosoon) sed -i 's/MAX_LOOKS: Int = 8/MAX_LOOKS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt; grep -q 'MAX_LOOKS: Int = 1' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;; esac
 case "${1:-fix}" in ev*) python3 ../../scripts/arm-event.py || exit 1 ;; esac
 case "${1:-fix}" in fast*|soonfast*|sh*|noagain*)
   sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
