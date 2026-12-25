@@ -6886,11 +6886,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'کمپیوٹر پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا اکاؤنٹ نہیں ہے تو پہلے اسے شامل کریں۔\nSettings کھولیں، پھر Accounts، پھر Other users۔\nاپنے بچے کا اکاؤنٹ منتخب کریں، پھر “Change account type”۔\n“Standard User” منتخب کریں، پھر “OK”۔';
+      'کمپیوٹر پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا ایسا اکاؤنٹ نہیں ہے تو پہلے ایک شامل کریں۔ آپ کے بچے کو اس کا پاس ورڈ معلوم نہیں ہونا چاہیے۔\nSettings کھولیں، پھر Accounts، پھر Other users۔\nاپنے بچے کا اکاؤنٹ منتخب کریں، پھر “Change account type”۔\n“Standard User” منتخب کریں، پھر “OK”۔ پھر کمپیوٹر کو دوبارہ شروع کریں۔';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Mac پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا اکاؤنٹ نہیں ہے تو پہلے اسے شامل کریں۔\nSystem Settings کھولیں، پھر Users & Groups۔\nاپنے بچے کے اکاؤنٹ کے ساتھ معلومات کے بٹن پر کلک کریں۔\n“Allow this user to administer this computer” بند کریں، پھر Mac کو دوبارہ شروع کریں۔';
+      'Mac پر اپنے ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔ اگر آپ کا ایسا اکاؤنٹ نہیں ہے تو پہلے ایک شامل کریں۔ آپ کے بچے کو اس کا پاس ورڈ معلوم نہیں ہونا چاہیے۔\nSystem Settings کھولیں، پھر Users & Groups۔\nاپنے بچے کے اکاؤنٹ کے ساتھ معلومات کے بٹن پر کلک کریں۔\n“Allow this user to administer this computer” بند کریں، پھر Mac کو دوبارہ شروع کریں۔';
 
   @override
   String get addComputerShowCode => 'کوڈ دکھائیں';

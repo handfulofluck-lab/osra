@@ -307,11 +307,7 @@ class _OverviewTab extends ConsumerWidget {
                   child: Column(
                     children: [
                       ListTile(
-                        leading: Icon(switch (d.platform) {
-                          'android' => Icons.android,
-                          'ios' => Icons.apple,
-                          _ => Icons.devices_other,
-                        }),
+                        leading: Icon(devicePlatformIcon(d.platform)),
                         title: Text(
                           d.effectiveName,
                           key: ValueKey('deviceCardTitle-${d.id}'),

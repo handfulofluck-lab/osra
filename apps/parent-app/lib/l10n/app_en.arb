@@ -4593,11 +4593,11 @@
   "@addComputerIfAdministrator": {
     "description": "Heading above the steps in addComputerMakeStandardWindows or ...Mac."
   },
-  "addComputerMakeStandardWindows": "Sign in to the computer with your own administrator account. If you don't have one, add it first.\nOpen Settings, then Accounts, then Other users.\nSelect your child's account, then “Change account type”.\nChoose “Standard User”, then “OK”.",
+  "addComputerMakeStandardWindows": "Sign in to the computer with your own administrator account. If you don't have one, add one first. Your child shouldn't know its password.\nOpen Settings, then Accounts, then Other users.\nSelect your child's account, then “Change account type”.\nChoose “Standard User”, then “OK”. Then restart the computer.",
   "@addComputerMakeStandardWindows": {
     "description": "One step on each line (\\n). Names in Windows 11 as Windows itself shows them in this language: Settings > Accounts > Other users > Change account type > Standard User."
   },
-  "addComputerMakeStandardMac": "Sign in to the Mac with your own administrator account. If you don't have one, add it first.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child's account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.",
+  "addComputerMakeStandardMac": "Sign in to the Mac with your own administrator account. If you don't have one, add one first. Your child shouldn't know its password.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child's account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.",
   "@addComputerMakeStandardMac": {
     "description": "One step on each line (\\n). Names in macOS 27 as the Mac itself shows them in this language: System Settings > Users & Groups > info button > Allow this user to administer this computer."
   },

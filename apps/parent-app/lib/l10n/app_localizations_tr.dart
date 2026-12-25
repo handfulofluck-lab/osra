@@ -6869,11 +6869,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'Bilgisayarda kendi yönetici hesabınızla oturum açın. Hesabınız yoksa önce ekleyin.\nAyarlar\'ı, ardından Hesaplar\'ı ve Diğer kullanıcılar\'ı açın.\nÇocuğunuzun hesabını, ardından “Hesap türünü değiştir” seçeneğini seçin.\n“Standart Kullanıcı”yı, ardından “Tamam”ı seçin.';
+      'Bilgisayarda kendi yönetici hesabınızla oturum açın. Böyle bir hesabınız yoksa önce bir tane ekleyin. Çocuğunuz bu hesabın parolasını bilmemelidir.\nAyarlar\'ı, ardından Hesaplar\'ı ve Diğer kullanıcılar\'ı açın.\nÇocuğunuzun hesabını, ardından “Hesap türünü değiştir” seçeneğini seçin.\n“Standart Kullanıcı”yı, ardından “Tamam”ı seçin. Ardından bilgisayarı yeniden başlatın.';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Mac\'te kendi yönetici hesabınızla oturum açın. Hesabınız yoksa önce ekleyin.\nSistem Ayarları\'nı, ardından Kullanıcılar ve Gruplar\'ı açın.\nÇocuğunuzun hesabının yanındaki bilgi düğmesini tıklayın.\n“Bu kullanıcının bu bilgisayarı yönetmesine izin ver” seçeneğini kapatın, ardından Mac\'i yeniden başlatın.';
+      'Mac\'te kendi yönetici hesabınızla oturum açın. Böyle bir hesabınız yoksa önce bir tane ekleyin. Çocuğunuz bu hesabın parolasını bilmemelidir.\nSistem Ayarları\'nı, ardından Kullanıcılar ve Gruplar\'ı açın.\nÇocuğunuzun hesabının yanındaki bilgi düğmesini tıklayın.\n“Bu kullanıcının bu bilgisayarı yönetmesine izin ver” seçeneğini kapatın, ardından Mac\'i yeniden başlatın.';
 
   @override
   String get addComputerShowCode => 'Kodu göster';

@@ -9,6 +9,7 @@ import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
 import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
+import '../../widgets/layout_helpers.dart';
 
 IconData commandStatusIcon(String status) => switch (status) {
       'acked' => Icons.check_circle,
@@ -116,11 +117,7 @@ class _DeviceCommandSection extends ConsumerWidget {
             Row(
               children: [
                 Icon(
-                  switch (device.platform) {
-                    'android' => Icons.android,
-                    'ios' => Icons.apple,
-                    _ => Icons.devices_other,
-                  },
+                  devicePlatformIcon(device.platform),
                   size: 20,
                 ),
                 const SizedBox(width: 8),

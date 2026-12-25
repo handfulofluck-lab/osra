@@ -6823,11 +6823,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'Sign in to the computer with your own administrator account. If you don\'t have one, add it first.\nOpen Settings, then Accounts, then Other users.\nSelect your child\'s account, then “Change account type”.\nChoose “Standard User”, then “OK”.';
+      'Sign in to the computer with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen Settings, then Accounts, then Other users.\nSelect your child\'s account, then “Change account type”.\nChoose “Standard User”, then “OK”. Then restart the computer.';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Sign in to the Mac with your own administrator account. If you don\'t have one, add it first.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child\'s account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.';
+      'Sign in to the Mac with your own administrator account. If you don\'t have one, add one first. Your child shouldn\'t know its password.\nOpen System Settings, then Users & Groups.\nClick the info button next to your child\'s account.\nTurn off “Allow this user to administer this computer”, then restart the Mac.';
 
   @override
   String get addComputerShowCode => 'Show the code';

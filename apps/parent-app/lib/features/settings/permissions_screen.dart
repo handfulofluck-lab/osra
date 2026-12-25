@@ -91,11 +91,7 @@ class PermissionsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               ListTile(
-                                leading: Icon(switch (device.platform) {
-                                  'android' => Icons.android,
-                                  'ios' => Icons.apple,
-                                  _ => Icons.devices_other,
-                                }),
+                                leading: Icon(devicePlatformIcon(device.platform)),
                                 title: Text(
                                   title,
                                   maxLines: 2,

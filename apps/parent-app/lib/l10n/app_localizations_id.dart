@@ -6888,11 +6888,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'Masuk ke komputer dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu.\nBuka Pengaturan, lalu Akun, lalu Pengguna lain.\nPilih akun anak Anda, lalu “Ubah tipe akun”.\nPilih “Pengguna Standar”, lalu “OK”.';
+      'Masuk ke komputer dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu. Anak Anda sebaiknya tidak mengetahui kata sandinya.\nBuka Pengaturan, lalu Akun, lalu Pengguna lain.\nPilih akun anak Anda, lalu “Ubah tipe akun”.\nPilih “Pengguna Standar”, lalu “OK”. Lalu mulai ulang komputer.';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Masuk ke Mac dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu.\nBuka Pengaturan Sistem, lalu Pengguna & Grup.\nKlik tombol info di samping akun anak Anda.\nMatikan “Izinkan pengguna ini untuk mengatur komputer ini”, lalu mulai ulang Mac.';
+      'Masuk ke Mac dengan akun administrator Anda sendiri. Jika belum punya, tambahkan dulu. Anak Anda sebaiknya tidak mengetahui kata sandinya.\nBuka Pengaturan Sistem, lalu Pengguna & Grup.\nKlik tombol info di samping akun anak Anda.\nMatikan “Izinkan pengguna ini untuk mengatur komputer ini”, lalu mulai ulang Mac.';
 
   @override
   String get addComputerShowCode => 'Tampilkan kode';

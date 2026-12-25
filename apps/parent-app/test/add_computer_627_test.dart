@@ -134,6 +134,8 @@ void main() {
         await tap(tester, 'addComputer-${target.path}');
         expect(find.text(_sentence), findsOneWidget);
         expect(find.textContaining(setting), findsOneWidget);
+        expect(find.textContaining("Your child shouldn't know its password."), findsOneWidget);
+        expect(find.textContaining(RegExp(r'restart the (computer|Mac)\.$')), findsOneWidget);
         expect(codesAsked, 0);
 
         await tap(tester, 'addComputerShowCode');

@@ -6948,11 +6948,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'Ouvrez une session sur l’ordinateur avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-le d’abord.\nOuvrez Paramètres, puis Comptes, puis Autres utilisateurs.\nSélectionnez le compte de votre enfant, puis « Modifier le type de compte ».\nChoisissez « Utilisateur standard », puis « OK ».';
+      'Ouvrez une session sur l’ordinateur avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Paramètres, puis Comptes, puis Autres utilisateurs.\nSélectionnez le compte de votre enfant, puis « Modifier le type de compte ».\nChoisissez « Utilisateur standard », puis « OK ». Redémarrez ensuite l’ordinateur.';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Ouvrez une session sur le Mac avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-le d’abord.\nOuvrez Réglages Système, puis Utilisateurs et groupes.\nCliquez sur le bouton Infos à côté du compte de votre enfant.\nDésactivez « Autoriser cet utilisateur à administrer cet ordinateur », puis redémarrez le Mac.';
+      'Ouvrez une session sur le Mac avec votre propre compte administrateur. Si vous n’en avez pas, ajoutez-en un d’abord. Votre enfant ne doit pas en connaître le mot de passe.\nOuvrez Réglages Système, puis Utilisateurs et groupes.\nCliquez sur le bouton Infos à côté du compte de votre enfant.\nDésactivez « Autoriser cet utilisateur à administrer cet ordinateur », puis redémarrez le Mac.';
 
   @override
   String get addComputerShowCode => 'Afficher le code';

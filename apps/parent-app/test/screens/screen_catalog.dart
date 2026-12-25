@@ -303,6 +303,8 @@ final _child = [
         screen: _addComputer,
         routes: (f) => {'GET /v1/devices/pair/482916/claim': (_) => {...f.claim(status), 'platform': 'windows', 'model': 'Maya-PC', 'deviceName': 'Maya-PC'}},
         open: (d) => _computerCode(d, ComputerTarget.windows)),
+  ScreenCase('child.add-computer-button',
+      route: '/child/child-1', overrides: [computersOnOfferProvider.overrideWithValue(ComputerTarget.values)]),
   ScreenCase('child.computer-administrator',
       route: '/child/child-1', routes: (f) => f.routes(me: f.me(devices: [_computer(f)]))),
   ScreenCase('settings-permissions.computer',

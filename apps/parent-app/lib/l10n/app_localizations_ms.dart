@@ -6887,11 +6887,11 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get addComputerMakeStandardWindows =>
-      'Log masuk ke komputer dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu.\nBuka Tetapan, kemudian Akaun, kemudian Pengguna lain.\nPilih akaun anak anda, kemudian “Tukar jenis akaun”.\nPilih “Pengguna Standard”, kemudian “OK”.';
+      'Log masuk ke komputer dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu. Anak anda tidak sepatutnya mengetahui kata laluannya.\nBuka Tetapan, kemudian Akaun, kemudian Pengguna lain.\nPilih akaun anak anda, kemudian “Tukar jenis akaun”.\nPilih “Pengguna Standard”, kemudian “OK”. Kemudian mulakan semula komputer.';
 
   @override
   String get addComputerMakeStandardMac =>
-      'Log masuk ke Mac dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu.\nBuka Seting Sistem, kemudian Pengguna & Kumpulan.\nKlik butang info di sebelah akaun anak anda.\nMatikan “Benarkan pengguna ini untuk mentadbir komputer ini”, kemudian mulakan semula Mac.';
+      'Log masuk ke Mac dengan akaun pentadbir anda sendiri. Jika tiada, tambahkannya dahulu. Anak anda tidak sepatutnya mengetahui kata laluannya.\nBuka Seting Sistem, kemudian Pengguna & Kumpulan.\nKlik butang info di sebelah akaun anak anda.\nMatikan “Benarkan pengguna ini untuk mentadbir komputer ini”, kemudian mulakan semula Mac.';
 
   @override
   String get addComputerShowCode => 'Tunjukkan kod';
