@@ -450,7 +450,6 @@ class BlockExplainPolicyTest {
             "c02_reason_daily_limit",
             "c02_reason_bedtime",
             "c02_reason_school",
-            "c02_back_again_label",
             "c02_back_at_today",
             "c02_back_at_tomorrow",
             "c02_still_open_label",

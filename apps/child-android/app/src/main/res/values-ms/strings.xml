@@ -318,9 +318,10 @@
     <string name="c02_subtitle_routine">%1$s sedang aktif sekarang.</string>
     <string name="c02_subtitle_paused_internet">Internet dihentikan sementara buat masa ini.</string>
     <string name="c02_subtitle_blocked">Apl ini disekat mengikut peraturan keluarga anda.</string>
-    <string name="c02_back_again_label">Tersedia semula</string>
-    <string name="c02_back_at_today">Kembali pada %1$s</string>
-    <string name="c02_back_at_tomorrow">Esok pada %1$s</string>
+    <string name="c02_back_at_today">Kembali pukul %1$s</string>
+    <string name="c02_back_at_tomorrow">Kembali esok pukul %1$s</string>
+    <string name="lock_bedtime_back_at_today">Dibuka semula pukul %1$s</string>
+    <string name="lock_bedtime_back_at_tomorrow">Dibuka semula esok pukul %1$s</string>
     <string name="c02_still_open_label">Masih terbuka untuk anda</string>
     <string name="c02_messages_and_calls">Mesej dan panggilan</string>
     <string name="c02_always_open_pill">Sentiasa terbuka</string>

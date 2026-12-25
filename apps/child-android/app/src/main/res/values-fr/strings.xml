@@ -343,9 +343,10 @@
     <string name="c02_subtitle_routine">%1$s est actif maintenant.</string>
     <string name="c02_subtitle_paused_internet">L’accès à Internet est suspendu en ce moment.</string>
     <string name="c02_subtitle_blocked">Cette app est bloquée par les règles de votre famille.</string>
-    <string name="c02_back_again_label">De nouveau disponible</string>
     <string name="c02_back_at_today">Retour à %1$s</string>
-    <string name="c02_back_at_tomorrow">Demain à %1$s</string>
+    <string name="c02_back_at_tomorrow">Retour demain à %1$s</string>
+    <string name="lock_bedtime_back_at_today">Déverrouillage à %1$s</string>
+    <string name="lock_bedtime_back_at_tomorrow">Déverrouillage demain à %1$s</string>
     <string name="c02_still_open_label">Toujours ouvert pour vous</string>
     <string name="c02_messages_and_calls">Messages et appels</string>
     <string name="c02_always_open_pill">Toujours ouvert</string>

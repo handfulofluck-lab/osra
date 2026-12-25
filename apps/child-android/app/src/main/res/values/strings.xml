@@ -428,9 +428,10 @@
     <string name="c02_subtitle_routine">%1$s is active now.</string>
     <string name="c02_subtitle_paused_internet">Internet is paused right now.</string>
     <string name="c02_subtitle_blocked">This app is blocked by your family\'s rules.</string>
-    <string name="c02_back_again_label">Back again</string>
     <string name="c02_back_at_today">Back at %1$s</string>
-    <string name="c02_back_at_tomorrow">Tomorrow at %1$s</string>
+    <string name="c02_back_at_tomorrow">Back tomorrow at %1$s</string>
+    <string name="lock_bedtime_back_at_today">Back at %1$s</string>
+    <string name="lock_bedtime_back_at_tomorrow">Back tomorrow at %1$s</string>
     <string name="c02_still_open_label">Still open for you</string>
     <string name="c02_messages_and_calls">Messages and calls</string>
     <string name="c02_always_open_pill">Always open</string>

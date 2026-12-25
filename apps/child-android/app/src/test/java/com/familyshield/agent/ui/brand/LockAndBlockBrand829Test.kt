@@ -10,7 +10,7 @@ import org.w3c.dom.Element
 
 /**
  * #829 (UI/UX Bureau U30, Arabic Language Bureau 6899192481 / 7488502589):
- * verifies the brand block, 56 dp state badge, calm non-red styling, plain non-clickable domain,
+ * verifies the brand block, state badge, calm non-red styling, plain non-clickable domain,
  * byte-for-byte EN/AR strings, and BRAND.md §7 slogan scope across the Android child app.
  *
  * Mutants:

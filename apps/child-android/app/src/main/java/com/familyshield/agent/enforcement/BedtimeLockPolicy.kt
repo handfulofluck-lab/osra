@@ -12,6 +12,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /**
  * #1445: Pure JVM policy turning a child's scheduled bedtime window into a full-screen lock
@@ -128,6 +129,21 @@ object BedtimeLockPolicy {
         val ms = Duration.between(local, next).toMillis()
         return ms.coerceIn(MIN_BOUNDARY_DELAY_MS, MAX_BOUNDARY_DELAY_MS)
     }
+
+    /**
+     * When the bedtime window that is active at [now] ends, or `null` when none is. The lock screen says it, so
+     * a child who wakes up at night knows when the device opens again. Same shape as `BlockExplanation`.
+     */
+    fun activeWindowEnd(ruleSet: RuleSetDto?, now: ZonedDateTime): WindowEnd? {
+        if (activeWindowId(ruleSet, now) == null) return null
+        val end = parseHhMm(ruleSet?.screenTime?.bedtimeEnd ?: return null) ?: return null
+        return WindowEnd(
+            hhMm = String.format(Locale.US, "%02d:%02d", end.hour, end.minute),
+            isTomorrow = !end.isAfter(now.toLocalTime()),
+        )
+    }
+
+    data class WindowEnd(val hhMm: String, val isTomorrow: Boolean)
 
     private fun parseHhMm(value: String): LocalTime? =
         runCatching {
