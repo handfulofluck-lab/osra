@@ -7,8 +7,8 @@ import type { getRedis } from "../redis.js";
  * The phone can read one message several times: from the notification, in the open chat, and once more when the name
  * of the chat is missing for a moment. The words alone don't prove that two reads are one message, because two people
  * can write the same. So a read is a repeat only when the name of the chat is the same, or when one of the two reads
- * has no name. Names are compared cleaned, confirmed or not. A read without a name stands for one message only: once a named read has claimed it, another name with
- * the same words is a message of its own.
+ * has no name. Names are compared cleaned, confirmed or not. A read without a name stands for one message only: once a
+ * named read has claimed it, another name with the same words is a message of its own.
  *
  * Kept in Redis for one window, per child, app and copy of the app, under a keyed digest: no words and no name. When
  * Redis can't answer, nothing is a repeat and the parent is notified.
@@ -86,4 +86,47 @@ export async function readToldMessages(redis: Redis, key: string, nowMs: number,
 /** Written only after the alert was stored, so a try that broke off never silences the next one. */
 export async function writeToldMessages(redis: Redis, key: string, entries: ToldMessage[], windowMs: number): Promise<void> {
   await redis.set(key, JSON.stringify(entries.slice(-20)), "EX", Math.ceil(windowMs / 1000)).catch(() => undefined);
+}
+
+/**
+ * ADR-0091 §1 (Codex on #2239): what one person has used of the three places, over all alerts that show the same name.
+ * A name read from a notification and the same name read in the open chat keep separate alerts (#1721), but they are one
+ * person for the count. Kept in Redis until the ten minutes end. Null for a chat without a name: there each alert
+ * counts for itself.
+ */
+export interface PersonNotices {
+  used: number;
+  /** Epoch milliseconds. The end of the ten minutes for all alerts of this person. */
+  until: number;
+  /** Highest severity rank the parent was told about this person. */
+  rank: number;
+}
+
+export function personNoticesKey(
+  person: { childId: string; appName: string; secondCopy: boolean; contact: string },
+  salt: Buffer,
+): string | null {
+  const name = cleanName(person.contact);
+  if (!name) return null;
+  const app = person.appName.trim().toLowerCase();
+  return `social:person:${person.childId}:${app}:${person.secondCopy ? "2" : "1"}:${digest(salt, "name", person.childId, name)}`;
+}
+
+/** Null when nothing is known, also when Redis can't answer: then the alert's own count decides. */
+export async function readPersonNotices(redis: Redis, key: string | null, nowMs: number): Promise<PersonNotices | null> {
+  if (!key) return null;
+  try {
+    const parsed = JSON.parse((await redis.get(key)) ?? "null") as Partial<PersonNotices> | null;
+    if (!parsed || !Number.isSafeInteger(parsed.used) || !Number.isSafeInteger(parsed.rank) || typeof parsed.until !== "number") return null;
+    return parsed.until > nowMs ? (parsed as PersonNotices) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Written only after the alert was stored, like the words. */
+export async function writePersonNotices(redis: Redis, key: string | null, person: PersonNotices, nowMs: number): Promise<void> {
+  const seconds = Math.ceil((person.until - nowMs) / 1000);
+  if (!key || !(seconds > 0)) return;
+  await redis.set(key, JSON.stringify(person), "EX", seconds).catch(() => undefined);
 }

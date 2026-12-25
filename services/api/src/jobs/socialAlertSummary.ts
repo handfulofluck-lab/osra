@@ -6,11 +6,13 @@ import { MAY_READ_ALERTS, notifyParentsOfAlert } from "../lib/push/notify.js";
 import { parentsWhoSawAll, summarySkipsSeenLines } from "../lib/seenLines.js";
 import {
   formatSocialAlertBody,
+  getContactKeySalt,
   holdSocialPushBudget,
   NOTICES_PER_PERSON,
   nextPushDelivery,
   parseSocialWindowMetadata,
   SOCIAL_PENDING_RELEASE_SCRIPT,
+  SOCIAL_SEVERITY_RANK,
   socialAlertContentKind,
   socialAlertDisplayApp,
   socialAlertWindowMs,
@@ -21,6 +23,7 @@ import {
   type SocialWindowMetadata,
   type SocialWindowRedisState,
 } from "../lib/socialAlertWindow.js";
+import { personNoticesKey, readPersonNotices, writePersonNotices } from "../lib/toldMessages.js";
 
 /**
  * Window-close summary push scheduler for throttled social alerts (issue #1029).
@@ -304,6 +307,14 @@ export async function runSocialAlertSummarySweep(
         if (evalRes !== 0 && evalRes !== 1) {
           // Fallback for unit-test mocks that don't stub `eval`: still atomic NX, never overwrites a newer key.
           await redis.set(throttleKey, payload, "EX", windowSeconds, "NX").catch(() => undefined);
+        }
+        // The same for the count that all alerts of this person share. A newer message that opened it stays the first.
+        const personKey = personNoticesKey(
+          { childId, appName: meta.app, secondCopy: meta.secondCopy === true, contact: meta.contact }, getContactKeySalt(env));
+        if (!(await readPersonNotices(redis, personKey, nowMs))) {
+          await writePersonNotices(redis, personKey, {
+            used: 1, until: nowMs + windowMs, rank: SOCIAL_SEVERITY_RANK[meta.pushedSeverity],
+          }, nowMs);
         }
       }
 

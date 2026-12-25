@@ -19,6 +19,9 @@ This replaces the rule "repeat lines from the same contact stay silent" of #1430
 
 1. **Three places.** For one child, app and person, the first three different flagged messages in ten minutes notify at
    once. Later ones wait for the summary. The alert carries the number of places left (`noticesLeft`).
+   One person can have more than one alert, because a name read from a notification and the same name read in the open
+   chat stay separate (#1721). All alerts with the same cleaned name (rule 5) share the three places, the end of the ten
+   minutes and the highest level told. A chat without a name counts for each alert, because nothing says who it is.
 2. **The summary is only about what waited.** The alert keeps the ids of the waiting messages. `pushedCount` is now the
    number of messages that need no summary, wherever they stand. Nothing waiting means no summary.
 3. **A summary is the first of the next three.** It starts the next ten minutes for every person in it.
@@ -29,14 +32,16 @@ This replaces the rule "repeat lines from the same contact stay silent" of #1430
    read has claimed it, another name with the same words is a new message. A repeat that is more serious notifies.
    Names are compared cleaned: spaces, invisible direction marks and a count like "(2 messages)" make no new name.
 6. **Where a repeat goes.** Without a name it is counted on the alert that has the message. Under a name it goes to that
-   person's own alert, silently. That alert keeps all three places, and its first notification starts its ten minutes.
+   person's own alert, silently. It takes no place. Was nobody with that name told yet, then the first notification
+   starts the ten minutes.
 7. **New people as before (#1139).** Three new people per child and app notify; second and third messages take none of
    those places. A person who only got into the summary has no places until that summary.
 8. **In doubt, notify.** The words are noted after the alert is stored, so a try that broke off silences nothing. Without
-   Redis there are no repeats. Two servers that read the same message in the same moment can both notify.
+   Redis there are no repeats and each alert counts for itself. Two servers that read messages of one person in the same
+   moment can both notify.
 
-The note of the words is a keyed digest in Redis for ten minutes, with digests of the names. No words, no name, and
-nothing new in the database.
+The note of the words is a keyed digest in Redis for ten minutes, with digests of the names. The count of a person is
+kept the same way. No words, no name, and nothing new in the database.
 
 ## Alternatives
 
@@ -44,6 +49,7 @@ nothing new in the database.
 - *The words alone decide.* Two people who write the same would be one message. Ahmed asked for the names.
 - *Only a confirmed name counts as a name.* Every read of a notification counts as unconfirmed, so two people whose names
   were read there would become one. Two different names are two messages here, confirmed or not.
+- *Each alert counts its own three.* One person then got six when the phone read the name in two ways (found by Codex).
 - *Join the reads into one alert.* An alert would get a name without evidence (#1721).
 
 ## Consequences

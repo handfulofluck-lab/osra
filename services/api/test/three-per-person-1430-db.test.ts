@@ -39,7 +39,7 @@ vi.mock("../src/redis.js", () => {
   return {
     getRedis: () => ({
       get: async (key: string) => {
-        if (clock.down && key.startsWith("social:told:")) throw new Error("redis down");
+        if (clock.down && /^social:(told|person):/.test(key)) throw new Error("redis down");
         return read(key);
       },
       set: async (key: string, value: string, _ex: string, seconds: number, mode?: string) => {
@@ -282,6 +282,106 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
     expect(all.map((a) => [a.severity, a.attemptCount])).toEqual([["critical", 4]]);
   });
 
+  // Codex on #2239 (8073086721): the phone reads one name in two ways, which gives two alerts for one person.
+  // Mutants: each alert counts for itself; the second alert takes a place for new people, or ends ten minutes after
+  // its own first message; the repeat between them matters.
+  it("one person has three places over all alerts with that name, and one summary", async () => {
+    const reads: Record<string, [string, boolean][]> = {
+      "never changes": [["Ali", true], ["Ali", true]],
+      "unconfirmed, then confirmed": [["Ali", true], ["Ali", false]],
+      "confirmed, then unconfirmed": [["Ali", false], ["Ali", true]],
+      "gains a message count": [["Ali", false], ["Ali (2 messages)", false]],
+      "loses a message count": [["Ali (2 messages)", false], ["Ali", false]],
+      "invisible marks": [["Ali", false], ["\u200eAli\u200f", true]],
+    };
+    for (const [row, [first, second]] of Object.entries(reads)) {
+      for (const replay of [true, false]) {
+        store.clear();
+        await prisma.alert.deleteMany();
+        const read = ([name, uncertain]: [string, boolean], text: string) => message(name, text, { uncertain });
+        const told = [];
+        for (const text of ["A", "B", "C"]) told.push(await read(first!, text));
+        if (replay) told.push(await read(second!, "B"));
+        for (const text of ["D", "E", "F"]) told.push(await read(second!, text));
+        expect([row, replay, told]).toEqual([row, replay, replay ? [1, 1, 1, 0, 0, 0, 0] : [1, 1, 1, 0, 0, 0]]);
+        // The first notification was 60 or 50 seconds ago.
+        expect([row, await sweep(8.9)]).toEqual([row, []]);
+        expect([row, replay, await sweep(0.3)]).toEqual([row, replay, [3]]);
+        // The summary was the first of the next three, on whichever alert the next message lands.
+        expect([row, await read(first!, "G"), await read(second!, "H"), await read(first!, "I")]).toEqual([row, 1, 1, 0]);
+        expect([row, await sweep(10)]).toEqual([row, [1]]);
+      }
+    }
+  });
+
+  // Mutants: the first level is not remembered for the person; a second name shares the count.
+  it("a higher level under the other reading notifies, and another person keeps their own three", async () => {
+    for (const text of ["1", "2", "3"]) await message("Ali", text, { uncertain: true, severity: "info" });
+    expect(await message("Ali", "4", { severity: "warning" })).toBe(1);
+    expect(await message("Ali", "5", { severity: "warning" })).toBe(0);
+    expect(await message("Ali", "6", { severity: "critical" })).toBe(1);
+    const told = [];
+    for (const text of ["1", "2", "3", "4"]) told.push(await message("Ali Hassan", text));
+    expect(told).toEqual([1, 1, 1, 0]);
+  });
+
+  // Mutant: a person past the places for new people gets places under the other reading of the name.
+  it("the second alert of a person is no new person", async () => {
+    await message("A", "a");
+    await message("B", "b");
+    expect([await message("Ali", "1"), await message("Ali", "2", { uncertain: true })]).toEqual([1, 1]);
+    expect([await message("D", "1"), await message("D", "2", { uncertain: true })]).toEqual([0, 0]);
+    expect(await sweep(10)).toEqual([2]);
+  });
+
+  // Mutant: two reads in one upload count at the same time and both take the last place.
+  it("messages in one upload under both readings share the places", async () => {
+    await Promise.all(["1", "2", "3", "4", "5", "6"].map((text, i) => recordFlaggedSocialAlert({
+      childId: "kid", familyId: "fam", sourceEventId: `u${i}`, appName: "whatsapp", contact: "Ali", contactUncertain: i % 2 === 0,
+      text, category: "social_concern", severity: "warning", concernTypes: ["cyberbullying"], now: new Date(clock.now),
+    })));
+    expect(pushes).toBe(3);
+  });
+
+  // Mutant: an unreadable count silences.
+  it("when the shared count is lost, each alert goes on with its own", async () => {
+    for (const text of ["1", "2"]) await message("Ali", text);
+    for (const key of store.keys()) if (key.startsWith("social:person:")) store.delete(key);
+    expect([await message("Ali", "3"), await message("Ali", "4"), await message("Ali", "5", { uncertain: true })]).toEqual([1, 0, 0]);
+    expect(await sweep(10)).toEqual([2]);
+    // Mutant: a count that can't be read is taken for a full one.
+    for (const text of ["6", "7"]) await message("Ali", text);
+    clock.now += 11 * 60_000;
+    for (const text of ["a", "b", "c"]) await message("Ali", text);
+    clock.down = true;
+    expect(await message("Ali", "d", { uncertain: true })).toBe(1);
+  });
+
+  // Mutant: the late summary gives the person new places in ten minutes that a newer message had opened.
+  it("a summary that comes late does not reset newer ten minutes", async () => {
+    for (const text of ["1", "2", "3", "4"]) await message("Ali", text);
+    clock.now += 10 * 60_000;
+    expect([await message("Ali", "5"), await message("Ali", "6"), await message("Ali", "7")]).toEqual([1, 1, 1]);
+    expect(await sweep(0)).toEqual([1]);
+    expect([await message("Ali", "8"), await message("Ali", "9", { uncertain: true })]).toEqual([0, 0]);
+  });
+
+  // Mutant: the older, silent alert keeps its own end, so its summary comes before the person's ten minutes are over.
+  it("an alert that began with a repeat joins the ten minutes of the person", async () => {
+    await message("", "x");
+    expect(await message("Ali", "x")).toBe(0);
+    expect(await message("Ali", "1", { uncertain: true, seconds: 300 })).toBe(1);
+    expect([await message("Ali", "2"), await message("Ali", "3"), await message("Ali", "4")]).toEqual([1, 1, 0]);
+    expect(await sweep(6)).toEqual([]);
+    expect(await sweep(4)).toEqual([1]);
+  });
+
+  // Mutant: both copies of the app share the count.
+  it("the second copy of the app counts for itself", async () => {
+    for (const text of ["1", "2", "3"]) await message("Ali", text);
+    expect([await message("Ali", "4", { secondCopy: true }), await message("Ali", "5")]).toEqual([1, 0]);
+  });
+
   // Mutants: the silent card uses up places, or its first real message skips the places for new people.
   it("a card that began with a repeat still has all its places, from its first notification on", async () => {
     await message("", "x");
@@ -359,6 +459,8 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
     const [card] = await cards();
     const { noticesLeft: _left, waitingSourceEventIds: _ids, ...old } = card!.meta;
     await prisma.alert.update({ where: { id: card!.id }, data: { metadata: { ...old, pushedCount: 1 } } });
+    // The old server didn't count by person.
+    for (const key of store.keys()) if (key.startsWith("social:person:")) store.delete(key);
     expect(await message("Ali", "5")).toBe(1);
     expect((await cards())[0]!.meta).toMatchObject({ waitingSourceEventIds: ["e2", "e3", "e4"], noticesLeft: 1, pushedCount: 2 });
     expect(await sweep(10)).toEqual([3]);
@@ -367,9 +469,9 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
   // Mutant: the key or the note holds the words or the name.
   it("the note holds no words and no name", async () => {
     await message("Alibaba", "secretwords");
-    const told = [...store].filter(([key]) => key.startsWith("social:told:"));
-    expect(told).toHaveLength(1);
+    const told = [...store].filter(([key]) => /^social:(told|person):/.test(key));
+    expect(told).toHaveLength(2);
     expect(JSON.stringify(told).toLowerCase()).not.toMatch(/alibaba|secretwords/);
-    expect(told[0]![1].until - clock.now).toBe(600_000);
+    expect(told.map(([, { until }]) => until - clock.now)).toEqual([600_000, 600_000]);
   });
 });

@@ -6,7 +6,16 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlert } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { keepMostSerious } from "./concernTypes.js";
-import { findRepeated, readToldMessages, toldMessageKeys, writeToldMessages, type ToldMessage } from "./toldMessages.js";
+import {
+  findRepeated,
+  personNoticesKey,
+  readPersonNotices,
+  readToldMessages,
+  toldMessageKeys,
+  writePersonNotices,
+  writeToldMessages,
+  type ToldMessage,
+} from "./toldMessages.js";
 
 /** Issue #1029: 10-minute alert throttle & aggregation window per (child, app, contact). */
 export const SOCIAL_ALERT_WINDOW_SECONDS = 600;
@@ -647,6 +656,14 @@ async function applyObservationsToAlert(
   let restarted = false;
   // Asked at most once, also when the update has to be tried again.
   let place: Promise<boolean> | undefined;
+  // ADR-0091 §1: all alerts with this name share the three places and the end of the ten minutes.
+  const personKey = personNoticesKey({
+    childId: existing.childId ?? "", appName: ctx.appName, secondCopy: ctx.secondCopy === true, contact: ctx.contact,
+  }, getContactKeySalt());
+  const person = await readPersonNotices(ctx.redis, personKey, ctx.nowMs);
+  let personChanged = false;
+  let windowMoved = false;
+  let noticesLeft = 0;
   const placeForNewPerson = () => (place ??= takeSocialPushBudget(ctx.redis, existing.childId ?? "", ctx.appName));
 
   for (let casAttempt = 0; casAttempt < 6; casAttempt += 1) {
@@ -723,7 +740,8 @@ async function applyObservationsToAlert(
     const allReviewed = reviewedCountOf(existingMetaObj, prevCount) === prevCount;
     let covered = allReviewed ? prevCount : prevPushedCount;
     let waitingIds = allReviewed ? [] : waitingSourceEventIds(existingMetaObj, prevCount, prevPushedCount);
-    let noticesLeft = noticesLeftOf(existingMetaObj, prevPushedCount);
+    noticesLeft = person ? Math.max(0, NOTICES_PER_PERSON - person.used) : noticesLeftOf(existingMetaObj, prevPushedCount);
+    personChanged = false;
     bypass = false;
     pushNow = false;
     restarted = false;
@@ -735,9 +753,13 @@ async function applyObservationsToAlert(
       if (!notify && obs.repeat === undefined && noticesLeft > 0) {
         // A card that only holds repeats has notified nobody yet: this is a new person for the parent (#1139).
         notify = noticesLeft < NOTICES_PER_PERSON || (await placeForNewPerson());
-        if (!notify) noticesLeft = 0;
+        if (!notify) {
+          noticesLeft = 0;
+          personChanged = true;
+        }
       }
       if (notify) {
+        personChanged = true;
         restarted ||= noticesLeft === NOTICES_PER_PERSON;
         noticesLeft = Math.max(0, noticesLeft - 1);
         pushNow = true;
@@ -755,7 +777,9 @@ async function applyObservationsToAlert(
     const mergedAttribution = mergeProviderOutcomes(existingMeta?.providerOutcomes, combinedAttribution);
     // The ten minutes start with the first notification.
     effectiveWindowStart = restarted ? ctx.nowIso : existingMeta?.windowStartedAt ?? state?.windowStartedAt ?? ctx.nowIso;
-    effectiveWindowEnd = restarted ? ctx.windowEndsAtIso : existingMeta?.windowEndsAt ?? state?.windowEndsAt ?? ctx.windowEndsAtIso;
+    const ownWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt;
+    effectiveWindowEnd = person ? new Date(person.until).toISOString() : restarted ? ctx.windowEndsAtIso : ownWindowEnd ?? ctx.windowEndsAtIso;
+    windowMoved = effectiveWindowEnd !== ownWindowEnd;
     const effectiveLatestAt =
       existingMeta?.latestAt && existingMeta.latestAt > latestObservedAt ? existingMeta.latestAt : latestObservedAt;
     const nextSourceEventIds = mergeSourceEventIds(
@@ -872,9 +896,16 @@ async function applyObservationsToAlert(
     };
   }
 
+  if (personChanged) {
+    await writePersonNotices(ctx.redis, personKey, {
+      used: NOTICES_PER_PERSON - noticesLeft,
+      until: person?.until ?? Date.parse(effectiveWindowEnd),
+      rank: Math.max(person?.rank ?? 0, SOCIAL_SEVERITY_RANK[nextPushedSeverity]),
+    }, ctx.nowMs);
+  }
   await publishFamilyEvent(ctx.familyId, { type: "alert", payload: updatedAlert, ts: latestObservedAt });
 
-  if (bypass || restarted) {
+  if (bypass || windowMoved) {
     const remainingSeconds = Math.max(1, Math.ceil((Date.parse(effectiveWindowEnd) - ctx.nowMs) / 1000));
     const updatedMeta = parseSocialWindowMetadata(updatedAlert.metadata);
     const nextRedisState: SocialWindowRedisState = {
@@ -980,6 +1011,7 @@ export async function recordFlaggedSocialAlert(
   const secondCopy = input.secondCopy === true;
   const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true, secondCopy);
   const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true, secondCopy);
+  const personKey = personNoticesKey({ childId, appName, secondCopy, contact }, getContactKeySalt());
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
@@ -987,7 +1019,7 @@ export async function recordFlaggedSocialAlert(
       : DEFAULT_PENDING_WAIT_MS;
 
   const record = async (repeat?: "same" | "louder"): Promise<RecordFlaggedSocialAlertResult> =>
-    withThrottleKeyLock(throttleKey, async () => {
+    withThrottleKeyLock(personKey ?? throttleKey, async () => {
     const now = input.now ?? new Date();
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
@@ -1034,10 +1066,19 @@ export async function recordFlaggedSocialAlert(
         // budget slot (a critical first line or explicit pushEvery switch always pushes without
         // taking a slot). Later messages of the same person never take one.
         // A repeat under another name (ADR-0091) opens the person's own card, tells nobody and takes no place.
+        // A name the parent was told about in these ten minutes is no new person, also when this alert is new: it goes on
+        // with the places that are left and ends with the same ten minutes. A higher level than before always notifies.
         const silentRepeat = repeat === "same" && !pushEvery;
+        const person = await readPersonNotices(redis, personKey, nowMs);
+        const always = severity === "critical" || repeat === "louder" || pushEvery ||
+          (person !== null && SOCIAL_SEVERITY_RANK[severity] > person.rank);
         const budgetAllowed = !silentRepeat &&
-          (severity === "critical" || repeat === "louder" || pushEvery || (await takeSocialPushBudget(redis, childId, appName)));
+          (always || (person ? person.used < NOTICES_PER_PERSON : await takeSocialPushBudget(redis, childId, appName)));
         const waits = !budgetAllowed && !silentRepeat;
+        const used = budgetAllowed ? Math.min(NOTICES_PER_PERSON, (person?.used ?? 0) + 1) : waits ? NOTICES_PER_PERSON : person?.used ?? 0;
+        const endsAtMs = person?.until ?? nowMs + socialAlertWindowMs();
+        const endsAtIso = new Date(endsAtMs).toISOString();
+        const windowSeconds = Math.max(1, Math.ceil((endsAtMs - nowMs) / 1000));
         const ownDeferredKey = socialAlertDeferredKey(throttleKey, claimId);
         let alert: Alert | undefined;
         try {
@@ -1078,12 +1119,12 @@ export async function recordFlaggedSocialAlert(
                   }
                 : {}),
               windowStartedAt: nowIso,
-              windowEndsAt: windowEndsAtIso,
+              windowEndsAt: endsAtIso,
               // #1139: past the (child, app) budget a new card is written and published but not pushed;
               // the window summary carries it.
               pushedCount: waits ? 0 : 1,
               pushedSeverity: severity,
-              noticesLeft: silentRepeat ? NOTICES_PER_PERSON : waits ? 0 : NOTICES_PER_PERSON - 1,
+              noticesLeft: NOTICES_PER_PERSON - used,
               waitingSourceEventIds: waits ? (sourceEventId ? [sourceEventId] : null) : [],
               summaryPending: waits,
               summaryPushed: false,
@@ -1104,11 +1145,16 @@ export async function recordFlaggedSocialAlert(
         }
 
         if (alert?.id) {
+          if (!silentRepeat) {
+            await writePersonNotices(redis, personKey, {
+              used, until: endsAtMs, rank: Math.max(person?.rank ?? 0, SOCIAL_SEVERITY_RANK[severity]),
+            }, nowMs);
+          }
           const state: SocialWindowRedisState = {
             alertId: alert.id,
             claimId,
             windowStartedAt: nowIso,
-            windowEndsAt: windowEndsAtIso,
+            windowEndsAt: endsAtIso,
             pushedSeverity: severity,
           };
           const payload = JSON.stringify(state);
@@ -1119,7 +1165,7 @@ export async function recordFlaggedSocialAlert(
               throttleKey,
               ownDeferredKey,
               payload,
-              String(socialAlertWindowSeconds()),
+              String(windowSeconds),
             )
             .catch(() => null);
           let deferred: DeferredSocialObservation[] = [];
@@ -1130,7 +1176,7 @@ export async function recordFlaggedSocialAlert(
               .map(parseDeferredObservation)
               .filter((x): x is DeferredSocialObservation => x !== null && (!x.claimId || x.claimId === claimId));
           } else {
-            await redis.set(throttleKey, payload, "EX", socialAlertWindowSeconds()).catch(() => undefined);
+            await redis.set(throttleKey, payload, "EX", windowSeconds).catch(() => undefined);
           }
 
           if (deferred.length > 0) {
@@ -1307,7 +1353,9 @@ export async function recordFlaggedSocialAlert(
     const meta = parseSocialWindowMetadata(alert.metadata);
     if (!meta?.contactKey) return null;
     const now = input.now ?? new Date();
-    const applied = await applyObservationsToAlert(alert, null, [{
+    const cardPerson = { childId, appName: meta.app, secondCopy: meta.secondCopy === true, contact: meta.contact };
+    const cardKey = `social:alert:${childId}:${meta.app.trim().toLowerCase()}:${meta.contactKey}`;
+    const applied = await withThrottleKeyLock(personNoticesKey(cardPerson, getContactKeySalt()) ?? cardKey, () => applyObservationsToAlert(alert, null, [{
       id: randomUUID(),
       severity,
       concernTypes,
@@ -1325,13 +1373,13 @@ export async function recordFlaggedSocialAlert(
       secondCopy: meta.secondCopy === true,
       ...(meta.source ? { source: meta.source } : {}),
       ...(meta.contentKind ? { contentKind: meta.contentKind } : {}),
-      throttleKey: `social:alert:${childId}:${meta.app.trim().toLowerCase()}:${meta.contactKey}`,
+      throttleKey: cardKey,
       nowMs: now.getTime(),
       nowIso: now.toISOString(),
       windowEndsAtIso: new Date(now.getTime() + socialAlertWindowMs()).toISOString(),
       redis: getRedis(),
       pushEveryMessage: pushEvery,
-    });
+    }));
     if (!applied.committed) return null;
     const { updatedAlert: _alert, committed: _committed, ...result } = applied;
     return result;
