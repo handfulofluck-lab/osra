@@ -171,5 +171,6 @@ describe("/v1/family/me bootstrap", () => {
     expect(res.json().children).toHaveLength(1);
     expect(res.json().childDataWithheld).toBeUndefined();
     expect(res.json().parent).toMatchObject({ emailVerified: false, emailVerificationRequired: false });
+    expect(res.json().parent).not.toHaveProperty("emailVerificationSent"); // #2251: only for who must confirm
   });
 });

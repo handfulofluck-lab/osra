@@ -138,6 +138,9 @@ class Parent {
   final bool emailVerified;
   final bool emailVerificationRequired;
 
+  /// #2251: false only when the server says that no confirmation email went out. An older server doesn't send it.
+  final bool emailVerificationSent;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -148,6 +151,7 @@ class Parent {
     this.permissions = const [],
     this.emailVerified = true,
     this.emailVerificationRequired = false,
+    this.emailVerificationSent = true,
   });
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
@@ -167,6 +171,7 @@ class Parent {
             ? json['emailVerified'] as bool
             : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
+        emailVerificationSent: json['emailVerificationSent'] != false,
       );
 }
 

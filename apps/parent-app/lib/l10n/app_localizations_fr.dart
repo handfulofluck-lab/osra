@@ -5272,6 +5272,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible d’envoyer le lien. Vérifiez votre connexion et réessayez.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Nous n’avons pas pu envoyer l’e-mail à $email. Réessayez dans quelques minutes.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Codes par SMS';
 
   @override

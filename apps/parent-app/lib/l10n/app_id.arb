@@ -1355,6 +1355,7 @@
   "verifyEmailResend": "Kirim tautan baru",
   "verifyEmailResent": "Jika email belum tiba, tautan baru sedang dikirim. Periksa folder spam Anda juga.",
   "verifyEmailResendFailed": "Tidak dapat mengirim tautan tersebut. Periksa koneksi Anda dan coba lagi.",
+  "verifyEmailSendFailed": "Kami tidak dapat mengirim email ke {email}. Coba lagi dalam beberapa menit.",
   "phoneSectionTitle": "Kode SMS",
   "phoneSectionBody": "Dapatkan kode masuk 6 digit melalui SMS. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kode autentikator sebagai gantinya.",
   "phoneStatusNone": "Belum ada nomor telepon",

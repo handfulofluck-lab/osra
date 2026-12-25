@@ -3178,6 +3178,15 @@
   "@verifyEmailResendFailed": {
     "description": "#1305 item 12: the resend request itself failed (network)."
   },
+  "verifyEmailSendFailed": "Nous n’avons pas pu envoyer l’e-mail à {email}. Réessayez dans quelques minutes.",
+  "@verifyEmailSendFailed": {
+    "description": "#2251: our server could not send the confirmation email. The address stands in the sentence.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "phoneSectionTitle": "Codes par SMS",
   "phoneSectionBody": "Recevez un code de connexion à 6 chiffres par SMS. Si vous avez également configuré une application d’authentification, OSRA demande son code à la place.",
   "phoneStatusNone": "Aucun numéro de téléphone ajouté",

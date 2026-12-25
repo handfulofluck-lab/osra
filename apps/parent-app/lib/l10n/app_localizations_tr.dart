@@ -5216,6 +5216,11 @@ class AppLocalizationsTr extends AppLocalizations {
       'Gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return '$email adresine e-posta gönderemedik. Birkaç dakika sonra tekrar deneyin.';
+  }
+
+  @override
   String get phoneSectionTitle => 'SMS kodları';
 
   @override

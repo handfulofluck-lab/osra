@@ -3414,6 +3414,15 @@
   "@verifyEmailResendFailed": {
     "description": "#1305 item 12: the resend request itself failed (network)."
   },
+  "verifyEmailSendFailed": "We couldn't send the email to {email}. Try again in a few minutes.",
+  "@verifyEmailSendFailed": {
+    "description": "#2251: our server could not send the confirmation email. The address stands in the sentence.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "phoneSectionTitle": "Text-message codes",
   "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
   "phoneStatusNone": "No phone number added",

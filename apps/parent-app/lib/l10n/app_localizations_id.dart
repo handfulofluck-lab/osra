@@ -5227,6 +5227,11 @@ class AppLocalizationsId extends AppLocalizations {
       'Tidak dapat mengirim tautan tersebut. Periksa koneksi Anda dan coba lagi.';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'Kami tidak dapat mengirim email ke $email. Coba lagi dalam beberapa menit.';
+  }
+
+  @override
   String get phoneSectionTitle => 'Kode SMS';
 
   @override

@@ -50,6 +50,10 @@ const String kRegisterCheckInbox = 'register_check_inbox';
 /// #1259: [AuthState.error] when the server answered a sign-in with `401 mfa_required`.
 const String kAuthMfaRequired = 'mfa_required';
 
+/// #2251: what "Send a new link" led to. `notSent`: our server could not send the email. `requestFailed`: the request
+/// itself failed, for example without a connection.
+enum ResendOutcome { accepted, notSent, requestFailed }
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -240,15 +244,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same whether or not
-  /// one was sent (cooldown, cap, already verified), so this only reports whether the request went through.
-  Future<bool> resendEmailVerification() async {
+  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same for sent, cooldown,
+  /// cap and already verified, and says so when the email could not be sent (#2251).
+  Future<ResendOutcome> resendEmailVerification() async {
     try {
       await _api.raw.post('/v1/me/email-verification/resend');
-      return true;
+      return ResendOutcome.accepted;
     } on DioException catch (e) {
       logParentError(e);
-      return false;
+      final body = e.response?.data;
+      return body is Map && body['error'] == 'verification_unavailable'
+          ? ResendOutcome.notSent
+          : ResendOutcome.requestFailed;
     }
   }
 

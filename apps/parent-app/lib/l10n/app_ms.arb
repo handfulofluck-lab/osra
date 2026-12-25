@@ -1355,6 +1355,7 @@
   "verifyEmailResend": "Hantar pautan baharu",
   "verifyEmailResent": "Jika e-mel belum tiba, pautan baharu sedang dalam perjalanan. Semak folder spam anda juga.",
   "verifyEmailResendFailed": "Tidak dapat menghantarnya. Semak sambungan anda dan cuba lagi.",
+  "verifyEmailSendFailed": "Kami tidak dapat menghantar e-mel ke {email}. Cuba lagi dalam beberapa minit.",
   "phoneSectionTitle": "Kod mesej teks",
   "phoneSectionBody": "Dapatkan kod log masuk 6 digit melalui mesej teks. Jika anda juga menyediakan apl pengesah, OSRA akan meminta kod daripadanya.",
   "phoneStatusNone": "Tiada nombor telefon ditambahkan",

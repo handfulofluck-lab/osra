@@ -5242,6 +5242,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'لنک بھیجا نہیں جا سکا۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
   @override
+  String verifyEmailSendFailed(String email) {
+    return 'ہم $email پر ای میل نہیں بھیج سکے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+  }
+
+  @override
   String get phoneSectionTitle => 'SMS کوڈز';
 
   @override
