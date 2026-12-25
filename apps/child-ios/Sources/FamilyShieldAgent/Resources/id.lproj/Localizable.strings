@@ -125,8 +125,8 @@
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Mengirim SOS…";
 "sos_queued_title" = "Dalam antrean. Akan terkirim saat online.";
-"sos_sent_title" = "Peringatan terkirim — tetap di tempatmu";
-"sos_sent_body" = "OSRA sudah menerima peringatanmu.";
+"sos_sent_title" = "Peringatan terkirim";
+"sos_sent_body" = "OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
 "sos_failed_title" = "SOS tidak dapat dikirim.";
 "sos_retry" = "Coba lagi";
 "sos_close" = "Tutup";
