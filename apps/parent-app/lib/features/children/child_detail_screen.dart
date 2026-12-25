@@ -420,7 +420,7 @@ class _OverviewTab extends ConsumerWidget {
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
                       // with current vs ready version directly on the device card.
-                      if (d.setup?.pendingUpdate case final pending?)
+                      if (d.setup?.pendingUpdate case final pending? when showsFullChildHelp)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
                               AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
@@ -2174,6 +2174,7 @@ class AlertTile extends ConsumerWidget {
       );
     }
 
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     return Card(
       key: ValueKey('alert-card-${alert.id}'),
       child: InkWell(
@@ -2183,6 +2184,12 @@ class AlertTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              // With large text the title gets the room around the icon, so that a long word stays whole.
+              minLeadingWidth: largeText ? 0 : null,
+              horizontalTitleGap: largeText ? AppSpace.sm : null,
+              contentPadding: largeText
+                  ? const EdgeInsets.symmetric(horizontal: AppSpace.md)
+                  : null,
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
                   : alert.category == 'child_deleted'
@@ -2193,14 +2200,16 @@ class AlertTile extends ConsumerWidget {
                         )
                       : Icon(Icons.circle,
                           color: severityColor(alert.severity, context), size: 14),
-              title: isTimeRequest
-                  ? Text(titleText,
-                      softWrap: true, overflow: TextOverflow.visible)
-                  : Text(
+              // The title is all this card says about most alerts, so it wraps instead of being cut.
+              // A chat summary and an app request hold a name of any length, so they keep their limit.
+              title: !isTimeRequest &&
+                      (alert.hasSocialCountSummary || isAppBlocked)
+                  ? Text(
                       titleText,
                       maxLines: alert.hasSocialCountSummary ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
-                    ),
+                    )
+                  : Text(titleText),
               subtitle: subtitleContent,
               onTap: onTap,
             ),

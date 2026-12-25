@@ -137,6 +137,9 @@ public struct AgentRootView: View {
     /// #661: the server address is for support, so it sits closed at the bottom of the screen.
     @State private var showTechnicalDetails = false
     @StateObject private var ring = RingController.shared
+    /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
+    @StateObject private var sos = SosController.shared
+    @State private var showSos = false
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -158,6 +161,10 @@ public struct AgentRootView: View {
                         PinSetupView { pinConfigured = true }
                     } else if let identity, !showRepair {
                         Form {
+                            SosHomeSection(sos: sos) {
+                                sos.start()
+                                showSos = true
+                            }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -303,6 +310,9 @@ public struct AgentRootView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $showSos) {
+            SosView(sos: sos) { showSos = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
             pinConfigured = ParentPinStore.isConfigured
@@ -338,6 +348,7 @@ public struct AgentRootView: View {
             #endif
             // #880: the child may have turned the Alarms permission on (or off) in Settings while we were away.
             alarmPermission.refresh()
+            sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
         }

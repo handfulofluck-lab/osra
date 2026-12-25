@@ -1908,7 +1908,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki telefonsa izin verin.';
+    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki cihazsa izin verin.';
   }
 
   @override
@@ -3392,7 +3392,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleSos => 'SOS düğmesine basıldı';
 
   @override
-  String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
+  String get alertTitleBlockedSite => 'Engellenen site';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3413,11 +3413,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -4430,20 +4425,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Çocuğun telefonu bekleniyor…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Bu cihazı onaylıyor musunuz?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model bağlanmak istiyor. Eşleştirmek için onaylayın.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Onayla ve bağla';
-
-  @override
-  String get pairP05Decline => 'Reddet';
 
   @override
   String get pairP05Connected => 'Telefon bağlandı.';
@@ -5760,7 +5741,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+      'Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Bu cihaz $site sitesine bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -5802,8 +5788,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertBodyAgentUpdated => 'OSRA Kids bir telefonda güncellendi.';
 
   @override
-  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
+  String alertBodyDeviceReplaced(String newModel) {
+    return '$newModel OSRA\'ya yeniden bağlandı ve eski kaydı kaldırıldı. Bunu siz yapmadıysanız çocuğunuzun cihazlarını kontrol edin.';
   }
 
   @override
@@ -6012,6 +5998,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get playProtectAnimDone => 'Güncellendi';
 
   @override
+  String get alertTitleUnlockedByParentPin => 'Ebeveyn PIN\'iyle açıldı';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
 
   @override
@@ -6202,6 +6196,48 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyBatteryExemptionLost =>
       'Bu telefon OSRA Kids\'in arka planda çalışmasına izin vermiyor; koruma durabilir. Telefonda OSRA Kids\'i açın ve pili \"Kısıtlama yok\" olarak ayarlayın.';
+
+  @override
+  String get alertTitlePermissionMissing => 'Bir izin eksik';
+
+  @override
+  String alertBodyPermissionMissing(String childName, String steps) {
+    return 'OSRA\'nın $childName adlı çocuğunuzun telefonunda şuna ihtiyacı var: $steps. İzin vermek için o telefonda OSRA Kids\'i açın.';
+  }
+
+  @override
+  String get alertTitlePhoneBlockedScreen =>
+      'Telefon bir OSRA ekranını engelledi';
+
+  @override
+  String get alertBodyPhoneBlockedScreen =>
+      'Çocuğunuzun telefonu bir OSRA ekranının açılmasını engelledi, bu yüzden OSRA ekranı başka bir şekilde kapladı. O telefonda OSRA Kids\'in ayarlarını açın ve \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğine izin verin.';
+
+  @override
+  String get alertTitleDeviceReplaced => 'Bir cihaz yeniden bağlandı';
+
+  @override
+  String get alertTitleComputerPartNotStarted =>
+      'OSRA\'nın bir bölümü bilgisayarda başlatılamadı';
+
+  @override
+  String get alertBodyComputerPartNotStarted =>
+      'OSRA\'nın bir bölümü bilgisayarda başlatılamadı. Bir kilit veya sınır etkinse ve bu durum devam ederse OSRA, korumayı sürdürmek için bilgisayarı kilitler.';
+
+  @override
+  String get alertTitleComputerLocked => 'OSRA bilgisayarı kilitledi';
+
+  @override
+  String get alertBodyComputerLocked =>
+      'Bir kilit veya sınır etkinken OSRA\'nın bir bölümü bilgisayarda çalışmayı durdurdu, bu yüzden OSRA bilgisayarı kilitledi. Bu durum kendiliğinden veya biri kapattığında olabilir.';
+
+  @override
+  String get alertTitleRestrictionNotSaved =>
+      'Bir kilit veya sınır bilgisayara kaydedilemedi';
+
+  @override
+  String get alertBodyRestrictionNotSaved =>
+      'OSRA geçerli kilidi veya sınırı bilgisayara kaydedemedi. Kilit veya sınır hâlâ uygulanıyor ve OSRA kaydetmeyi denemeye devam ediyor.';
 
   @override
   String get changePasswordMenu => 'Şifreyi değiştir';
@@ -6777,16 +6813,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi';
+      'Bir yardım veya kriz hizmetine bağlantı';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service ziyaret edildi. Bu hizmet her zaman açık kalır.';
+    return 'Bu cihaz $service hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Bir yardım veya kriz hizmeti ziyaret edildi. Bu hizmet her zaman açık kalır.';
+      'Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.';
 
   @override
   String get usageArchiveTailLabel => 'Saat dilimi güncellemesinden önce';
@@ -6847,4 +6883,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get quotedMaskDate => '[tarih]';
+
+  @override
+  String get quotedMaskNumber => '[numara]';
+
+  @override
+  String get quotedMaskPhone => '[telefon numarası]';
+
+  @override
+  String get quotedMaskEmail => '[e-posta adresi]';
 }

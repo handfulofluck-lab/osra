@@ -3280,7 +3280,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             TamperAlertWorker.enqueue(
                 this,
                 TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED,
-                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.alertBody(surface),
+                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
                 eventAtMs = System.currentTimeMillis(),
                 app = surface.wire,
             )

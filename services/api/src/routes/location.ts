@@ -10,6 +10,7 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { deviceVerdict } from "../lib/deviceRevocation.js";
 import { isTransientDbError } from "../lib/errorHandler.js";
 
@@ -20,6 +21,8 @@ const SinglePingItemSchema = z.object({
   lng: z.number().min(-180).max(180),
   accuracyM: z.number().min(0).default(0),
   timestamp: z.string().datetime().optional(),
+  /** The settings period the ping was taken in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const PingBatchEnvelopeSchema = z.object({
@@ -296,6 +299,14 @@ export async function locationRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(effectiveChildId, reply))) return;
 
+    // Pings from an earlier settings period are left out; the rest of the upload counts. The answer stays 2xx, so
+    // the phone deletes what it sent and does not send it again.
+    const period = await loadConsentPeriod(effectiveChildId);
+    const uploaded = pingsList.length;
+    pingsList = pingsList.filter((p) => !fromEndedPeriod(period, { reference: p.consentPeriod, capturedAt: p.timestamp }));
+    const ended = uploaded - pingsList.length;
+    const refusal = ended > 0 ? { refused: ended, refusedReasons: { [CONSENT_PERIOD_ENDED]: ended } } : {};
+
     // Issue #243 review (F2): the upload is not in time order — the agent sends fresh in-memory
     // pings first, then older Room-buffered ones. `pickTransitionPair` sorts it by `timestamp` and
     // merges the stored previous ping; a ping with no `timestamp` is stored with the schema's
@@ -322,7 +333,7 @@ export async function locationRoutes(app: FastifyInstance) {
 
     // Only after the save, so a repeated upload cannot announce the same arrival twice. When this fails the
     // positions are safe and the answer stays 201: a 503 would make the phone store them a second time.
-    if (geofences) {
+    if (geofences && createdPings.length > 0) {
       try {
         await evaluateGeofences(
           geofences,
@@ -357,6 +368,9 @@ export async function locationRoutes(app: FastifyInstance) {
       // best-effort: never flip status when the write fails
     }
 
+    // Every ping was refused: the phone is alive, but there is no position to announce or return.
+    if (createdPings.length === 0) return reply.code(200).send({ ping: null, pings: [], count: 0, ...refusal });
+
     const last = createdPings[createdPings.length - 1];
 
     // Issue #253: an open map has no way to learn that a ping arrived — the parent app's `location`
@@ -378,7 +392,7 @@ export async function locationRoutes(app: FastifyInstance) {
       ts: new Date().toISOString(),
     }).catch(() => undefined);
 
-    return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length });
+    return reply.code(201).send({ ping: last, pings: createdPings, count: createdPings.length, ...refusal });
   });
 
   /** Return the child's most recent location ping. */
