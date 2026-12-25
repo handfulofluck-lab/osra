@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.regex.Pattern
@@ -51,6 +52,10 @@ class CrossGateEscapeInstrumentedTest {
     private var lastBlockActivity: BlockActivity? = null
     private val touchedTargetPackages = mutableSetOf<String>()
 
+    /** #741/#1879: on failure only, say in which order Home, the raise and the block screen ran. */
+    @get:Rule
+    val blockOrder = BlockEventOrder(instrumentation) { touchedTargetPackages }
+
     @Before
     fun setUp() {
         device = EscapeTestSupport.configureUiDevice(instrumentation)
@@ -68,6 +73,7 @@ class CrossGateEscapeInstrumentedTest {
                 deviceJwt = "test-jwt-741-ab05",
                 deviceId = TEST_DEVICE_ID,
                 childId = TEST_CHILD_ID,
+                hmacSecret = "test-hmac",
             )
             assertTrue("Synthetic test pairing must persist in AgentSettings", saved)
         }
@@ -77,6 +83,7 @@ class CrossGateEscapeInstrumentedTest {
 
     @After
     fun tearDown() {
+        blockOrder.endOfTest()
         runCatching { Ringer.stop(targetContext, RingPolicy.StopSource.PARENT_COMMAND) }
         runCatching { EscapeTestSupport.clearLockAndDismiss(targetContext) }
         runCatching {

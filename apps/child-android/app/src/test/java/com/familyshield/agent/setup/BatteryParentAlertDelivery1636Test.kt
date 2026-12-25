@@ -224,6 +224,16 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
+    fun aPairingThatCannotBeReadIsUnknownAndNotUnpaired() {
+        val readable = PairingSnapshot(initialized = true, settingsReadable = true, secureReadable = true)
+        val saving = readable.copy(transitionPendingFlag = "token", saveLockHeld = true)
+        assertEquals(null, PairingClassifier.classify(readable.copy(initialized = false)).pairedOrUnknown())
+        assertEquals(null, PairingClassifier.classify(readable.copy(settingsReadable = false)).pairedOrUnknown())
+        assertEquals(null, PairingClassifier.classify(saving).pairedOrUnknown())
+        assertEquals("a readable phone without a pairing", false, PairingClassifier.classify(readable).pairedOrUnknown())
+    }
+
+    @Test
     fun aFirstLossWithOneUnreadableInputWaitsForTheNextGoodSample() {
         afterOneBrokenSample({}) { label, fake ->
             assertEquals(label, listOf("save", "notice", "alert"), fake.steps)

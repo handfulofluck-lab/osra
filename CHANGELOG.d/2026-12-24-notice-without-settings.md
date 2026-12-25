@@ -1,0 +1,3 @@
+- Parent app (Android): an alert is also announced when the phone cannot open the app's settings file, an SOS with the SOS words. A signed-out phone stays silent (#2088).
+- Parent app: the opened alert writes an older date like the list and the late notification do ("on 19 Dec at 10:42").
+- Parent app: an alert the parent has seen further down the list does not ring again later.

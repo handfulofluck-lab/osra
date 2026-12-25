@@ -131,6 +131,7 @@ class BatteryDropNotice1636Test {
         assertTrue(watchdog.contains("fun showNotice() = BatteryDropNotice.show(context)"))
         assertTrue(watchdog.contains("fun cancelNotice() = BatteryDropNotice.cancel(context)"))
         assertTrue(watchdog.contains("fun clearEpisode() = settings.clearBatteryEpisode()"))
+        assertTrue(watchdog.contains("fun paired(): Boolean? = settings.classifyPairingState().pairedOrUnknown()"))
         assertEquals(
             "the alert is queued in one place only",
             1,
@@ -174,7 +175,7 @@ class BatteryDropNotice1636Test {
     @Test
     fun aNewPairingStartsWithNoNoticeShown() {
         val settings = readSource("src/main/java/com/familyshield/agent/data/AgentSettings.kt")
-        val pairingEdits = Regex("\\n            removeBatteryEpisode\\(it\\)").findAll(settings).count()
+        val pairingEdits = Regex("\\n +removeBatteryEpisode\\(it\\)").findAll(settings).count()
         assertEquals("cleared on both pairing edits", 2, pairingEdits)
         val helper = settings.substringAfter("private fun removeBatteryEpisode(").substringBefore("\n    }")
         for (key in listOf("KEY_BATTERY_DROP_NOTICE_SHOWN", "KEY_BATTERY_EPISODE_STARTED_AT", "KEY_BATTERY_ALERT_DELIVERED")) {
@@ -185,7 +186,7 @@ class BatteryDropNotice1636Test {
     @Test
     fun healthSampleRunsTheSameWatchdogForPairedPhonesOnly() {
         val worker = readSource("src/main/java/com/familyshield/agent/telemetry/TelemetryWorker.kt")
-        val paired = worker.indexOf("if (settings.isPaired())")
+        val paired = worker.indexOf("if (settings.isSignAndUploadAllowed())")
         val check = worker.indexOf("BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE")
         assertTrue("the health sample checks the exemption only when paired", paired in 0 until check)
         assertEquals("health_sample", BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)

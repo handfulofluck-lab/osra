@@ -154,6 +154,11 @@ android {
         // staging channel (test families). The Play build has no guide activity at all.
         buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
         buildConfigField("boolean", "STAGING_UPDATE_ROUTING", "false")
+        // #741 / osra-security#161: build-time switch for the API 34 shade collapse fallback.
+        // Release builds hard-pin false below; debug builds default to true and may opt out at
+        // build time via OSRA_SHADE_HOME_FALLBACK=false or -Posra.shadeHomeFallback=false so CI
+        // can report switched-off behavior alongside the switched-on run.
+        buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -253,6 +258,8 @@ android {
                 "SOCIAL_MESSAGE_CONTEXT_ENABLED",
                 (socialContextRequested && isStagingApiBase).toString(),
             )
+            // #741 / osra-security#161: release builds always keep the fallback off regardless of env/property.
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", "false")
         }
         debug {
             signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
@@ -263,6 +270,12 @@ android {
                     ?: "false"
                 ).toString().trim().equals("true", ignoreCase = true)
             buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", socialContextDebug.toString())
+            val shadeHomeFallbackDebug = (
+                System.getenv("OSRA_SHADE_HOME_FALLBACK")
+                    ?: project.findProperty("osra.shadeHomeFallback")
+                    ?: "true"
+                ).toString().trim().equals("true", ignoreCase = true)
+            buildConfigField("boolean", "SHADE_HOME_FALLBACK_ENABLED", shadeHomeFallbackDebug.toString())
         }
     }
     /**
@@ -400,7 +413,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("com.google.firebase:firebase-messaging-ktx:24.0.0")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // #741: not below 1.1.3. Older versions throw when the first write creates the file during a read
+    // (SettingsFirstWriteRace741Test), and the app then crashes at its first start.
+    implementation("androidx.datastore:datastore-preferences:1.1.3")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
@@ -429,6 +444,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    // Runs the pairing, PIN and settings code on real Android classes. Tests only; not in any build.
+    testImplementation("org.robolectric:robolectric:4.13")
 
     // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
     // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.
@@ -437,6 +454,19 @@ dependencies {
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+// Robolectric's Android runtime comes through Gradle like every other dependency, so the tests download nothing.
+val robolectricAndroid: Configuration by configurations.creating
+dependencies { robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i6") }
+val copyRobolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric-android"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-android").get().asFile.absolutePath)
 }
 
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from

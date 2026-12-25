@@ -89,6 +89,11 @@ data class TelemetryDto(
     val childLocalDate: String? = null,
     /** #1729: midnight-split usage windows; when non-empty, upgraded APIs ingest exclusively from this list. */
     val usageWindows: List<UsageWindowDto>? = null,
+    /**
+     * #442: false when app information is switched off on this phone, so an empty usage report is not read as "no
+     * screen time". The server stores telemetry fields it does not know, so an older server accepts it.
+     */
+    val appInfoShared: Boolean? = null,
 )
 
 /**
