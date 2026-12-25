@@ -112,20 +112,7 @@ public struct SosStore {
 
     public func save(_ presses: [SosPress]) throws {
         let open = presses.filter { $0.stage.isOpen }
-        let files = FileManager.default
-        guard !open.isEmpty else {
-            if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
-            return
-        }
-        let directory = url.deletingLastPathComponent()
-        try files.createDirectory(at: directory, withIntermediateDirectories: true,
-                                  attributes: [.posixPermissions: 0o700])
-        // Written beside the real file and renamed, so a crash never leaves half an SOS.
-        let temporary = directory.appendingPathComponent(url.lastPathComponent + ".tmp")
-        try? files.removeItem(at: temporary)
-        guard files.createFile(atPath: temporary.path, contents: try JSONEncoder().encode(open),
-                               attributes: [.posixPermissions: 0o600]) else { throw CocoaError(.fileWriteUnknown) }
-        guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        if open.isEmpty { try PrivateFile.remove(url) } else { try PrivateFile.write(JSONEncoder().encode(open), to: url) }
     }
 }
 

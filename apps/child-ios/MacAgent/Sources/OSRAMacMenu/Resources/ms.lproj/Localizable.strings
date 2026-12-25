@@ -15,3 +15,11 @@
 "sos_refused_body" = "Ibu bapa anda mungkin tidak tahu bahawa anda perlukan bantuan. Jika anda dalam bahaya, pergi ke tempat yang selamat dan minta bantuan orang dewasa, atau hubungi nombor kecemasan.";
 "sos_expired_body" = "Komputer ini terlalu lama tiada internet. Jika anda masih perlukan bantuan, tekan SOS sekali lagi atau hubungi nombor kecemasan.";
 "sos_close" = "Tutup";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "Peranti ini dikunci oleh ibu bapa anda";
+"lock_locked_body" = "Ia akan dibuka kunci apabila ibu bapa anda membenarkannya.";
+"block_window_line" = "Disekat oleh %1$@ hingga %2$@";
+"block_window_bedtime" = "Waktu tidur";
+/* Waiting for the Bureau, 29 December 2026. Until then the two lines above are shown. */
+"bedtime_title" = "";
+"bedtime_body" = "";

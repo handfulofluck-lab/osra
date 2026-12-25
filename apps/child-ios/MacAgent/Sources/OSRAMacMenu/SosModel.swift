@@ -26,6 +26,18 @@ public final class SosModel: ObservableObject {
         self.sleep = sleep
     }
 
+    /// A button was pressed.
+    func act(_ question: Question) {
+        Task {
+            switch question {
+            case .press: await press()
+            case .cancel: await cancel()
+            case .close: await close()
+            case .status: await refresh()
+            }
+        }
+    }
+
     public func press() async {
         wasCancelled = false
         await put(.press)

@@ -6,10 +6,14 @@ import OSRAMacMenuLink
 /// macOS itself says which account is asking. A build without a team (the test bed's) answers any local program.
 public final class SosListener: NSObject, NSXPCListenerDelegate {
     private let desk: SosDesk
+    private let screen: ScreenDesk
     private let listener = NSXPCListener(machServiceName: SosLink.machService)
     private let connection = NWPathMonitor()
 
-    public init(desk: SosDesk) { self.desk = desk }
+    public init(desk: SosDesk, screen: ScreenDesk) {
+        self.desk = desk
+        self.screen = screen
+    }
 
     public func start(team: String? = SosLink.ownTeam()) {
         if let team { listener.setConnectionCodeSigningRequirement(SosLink.requirement(team: team)) }
@@ -24,19 +28,21 @@ public final class SosListener: NSObject, NSXPCListenerDelegate {
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection peer: NSXPCConnection) -> Bool {
         peer.exportedInterface = SosLink.interface()
-        peer.exportedObject = SosAnswers(desk: desk, user: peer.effectiveUserIdentifier)
+        peer.exportedObject = MenuAnswers(desk: desk, screen: screen, user: peer.effectiveUserIdentifier)
         peer.resume()
         return true
     }
 }
 
 /// One connection's answers, bound to the account behind it: no request can name another one.
-final class SosAnswers: NSObject, SosService {
+final class MenuAnswers: NSObject, MenuService {
     private let desk: SosDesk
+    private let screen: ScreenDesk
     private let user: UInt32
 
-    init(desk: SosDesk, user: UInt32) {
+    init(desk: SosDesk, screen: ScreenDesk, user: UInt32) {
         self.desk = desk
+        self.screen = screen
         self.user = user
     }
 
@@ -44,6 +50,13 @@ final class SosAnswers: NSObject, SosService {
     func cancel(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.cancel(by: $1) } }
     func status(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.status(for: $1) } }
     func close(reply: @escaping (String, Int) -> Void) { answer(reply) { await $0.close(by: $1) } }
+
+    func screen(showing: String, reply: @escaping (String, String) -> Void) {
+        Task { [screen, user] in
+            let notice = await screen.screen(of: user, showing: ScreenNotice.Reason(rawValue: showing) ?? .open)
+            reply(notice.reason.rawValue, notice.until)
+        }
+    }
 
     private func answer(_ reply: @escaping (String, Int) -> Void,
                         _ ask: @escaping (SosDesk, UInt32) async -> SosStatus) {

@@ -2,7 +2,7 @@
 
 The Mac's background agent: a launch daemon that runs as root with no window, and the OSRA menu with the child's SOS. It **pairs** with the server,
 **syncs the child's rules** and **sends heartbeats**. The web filter (step iii) is a separate system extension,
-built here but not yet run on a signed Mac; the lock screen and app blocking are the rest of step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
+built here but not yet run on a signed Mac; app blocking is the rest of step (iv) of [ADR-0036](../../../docs/adr/0036-macos-child-agent-on-macos-27.md).
 Issues #775 and #988.
 
 ## Where the code is, and why
@@ -173,6 +173,32 @@ the child logs out or the Mac restarts.
 | As the child: `cat "/Library/Application Support/OSRA/sos-pending.json"` | refused |
 | Signed build: `log show` after the start | `event=sos_listening peer_check=on` |
 
+## Lock and bedtime (#628)
+
+The daemon decides, and the OSRA menu in the child's session covers every display. Every two seconds the menu says what
+its windows really show and hears what they should. **Lock is acknowledged only after that report**; with nobody logged
+in it stays "waiting" for the parent and takes effect when the child logs in.
+
+- Only the child's account is covered: the one named at pairing, or every standard account. A parent's is never.
+- The SOS is on the lock screen too.
+- A Lock ends with the parent's Unlock, or by itself after 24 hours (the iPhone's rule). A restart does not lift it. A
+  Mac removed from the family is released.
+- If the daemon is silent for 10 minutes, the menu uncovers the screen: a fault of ours must not shut a child out.
+- There is no parent PIN on the Mac yet, so Unlock comes only from the parent app.
+- School hours and routines do not lock the Mac, because it may be needed for school. They come with app blocking.
+- Still reported `unavailable` until the signed rows below pass.
+
+| Test-Mac row | Expect |
+|---|---|
+| Lock in the parent app, child logged in | covered within about a minute (one poll); `event=lock_applied`; the parent reads "locked" |
+| While locked: Cmd-Tab, Cmd-Space, Mission Control, Cmd-Q, Force Quit, a full-screen app, a second display | nothing gets in front of it |
+| While locked: press SOS, then Escape; press SOS again and wait | cancelled; then "Alert sent" |
+| Restart while locked | covered again after the child logs in |
+| Unlock | uncovered; `event=unlock_applied` |
+| Lock with nobody logged in | the parent reads "waiting"; covered at login |
+| Log in as the parent while locked | not covered |
+| Bedtime a few minutes ahead | covered with the end time; uncovered at the end |
+
 ## Build and test
 
 ```bash
@@ -206,6 +232,5 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), the lock overlay and app blocking
-(iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
+The pairing window and the parent PIN (step iv), app blocking (iv), starting the menu at login (vi), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
 the `child_account_admin` capability.

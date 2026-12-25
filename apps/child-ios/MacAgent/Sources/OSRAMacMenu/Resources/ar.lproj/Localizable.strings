@@ -15,3 +15,11 @@
 "sos_refused_body" = "قد لا يعلم أهلك أنك بحاجة إلى المساعدة. إذا كنت في خطر، فاذهب إلى مكان آمن واطلب المساعدة من شخص بالغ، أو اتصل برقم الطوارئ.";
 "sos_expired_body" = "ظل هذا الكمبيوتر غير متصل بالإنترنت لمدة طويلة جدًا. إذا كنت لا تزال بحاجة إلى المساعدة، فاضغط على زر الاستغاثة مرة أخرى أو اتصل برقم الطوارئ.";
 "sos_close" = "إغلاق";
+/* The lock screen (#628). The first two lines are the Android phone's, the other two the iPhone's, unchanged. */
+"lock_locked_title" = "قفل أهلك هذا الجهاز";
+"lock_locked_body" = "سيُفتح القفل عندما يسمح أهلك بذلك.";
+"block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
+"block_window_bedtime" = "وقت النوم";
+/* The Mac's own, from the Arabic Bureau. The two characters around the time keep it in one piece. */
+"bedtime_title" = "حان وقت النوم";
+"bedtime_body" = "يعود هذا الكمبيوتر متاحًا الساعة \U2068%@\U2069.";
