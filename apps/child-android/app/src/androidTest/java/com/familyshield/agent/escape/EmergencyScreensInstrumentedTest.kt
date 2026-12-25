@@ -298,12 +298,7 @@ class EmergencyScreensInstrumentedTest {
             callMode(audio, true)
             val begin = System.currentTimeMillis()
             tap(R.string.lock_emergency_call)
-            assertTrue(inFront("the dialer opens"), eventually {
-                // Its window, not only its start: an app that is still opening closes the panel.
-                "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation).substringBefore(" | ")
-            })
-            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-            assertTrue(inFront("the panel is open"), eventually { panelInFront() })
+            steadyPanelOverTheDialer(begin)
             // As if the call had not started from Lock: from here on only the call itself can hold Lock back.
             LockActivity.dialerOpening.left()
             repeat(60) {
@@ -326,6 +321,16 @@ class EmergencyScreensInstrumentedTest {
             callMode(audio, false)
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar collapse")
         }
+    }
+
+    /** The dialer closes the panel while it is still opening, so the child pulls it down again until it stays. */
+    private fun steadyPanelOverTheDialer(sinceMs: Long) {
+        assertTrue(inFront("the dialer opens"), eventually { dialerResumed(sinceMs) })
+        assertTrue(inFront("the panel is open"), eventually {
+            if (!panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+            SystemClock.sleep(500L)
+            panelInFront()
+        })
     }
 
     private fun dialerResumed(sinceMs: Long) =
@@ -366,13 +371,7 @@ class EmergencyScreensInstrumentedTest {
                 },
                 panelOpen = {
                     // The panel covers the dialer before the service looks for the first time. From then on it looks by itself.
-                    // The dialer closes the panel while it is still opening, so the child pulls it down again.
-                    assertTrue(inFront("the dialer opens"), eventually { dialerResumed(begun) })
-                    assertTrue(inFront("only the panel is in sight"), eventually {
-                        if (!panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-                        SystemClock.sleep(500L)
-                        panelInFront()
-                    })
+                    steadyPanelOverTheDialer(begun)
                     val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
                     instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
