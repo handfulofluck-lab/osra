@@ -5,13 +5,16 @@ import { raiseAlert } from "../lib/alerts.js";
 import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed, checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, isFromEndedPeriod } from "../lib/consentPeriod.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 import { DEFAULT_IN_APP_SEARCH_ENABLED } from "../lib/defaultRules.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
 import type { ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
+import { aiStatusColumns } from "../lib/aiEngine.js";
 import { analyzeContentCapture, type ContentAnalysis, type Severity, type Verdict } from "../lib/contentAnalysis.js";
 import {
   STAGING_QA_REGION,
@@ -27,6 +30,8 @@ const SearchEventSchema = z.object({
   query: z.string().min(1),
   url: z.string().optional(),
   timestamp: z.string().optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const YouTubeWatchSchema = z.object({
@@ -36,6 +41,8 @@ const YouTubeWatchSchema = z.object({
   title: z.string().min(1),
   channel: z.string().default(""),
   timestamp: z.string().optional(),
+  /** The settings period this was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
 });
 
 const SearchHistoryQuerySchema = z.object({
@@ -51,8 +58,6 @@ const SearchHistoryQuerySchema = z.object({
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
-
-const PREVIEW_MAX_CHARS = 240;
 
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
@@ -258,6 +263,10 @@ export async function contentRoutes(app: FastifyInstance) {
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
     }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
     // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
@@ -301,14 +310,14 @@ export async function contentRoutes(app: FastifyInstance) {
     const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
     const qaProof = buildContentQaProof(qa, ai, localVerdict, childId, query.length);
     const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
+    const previewCipher = encryptSnippet(cutPreview(query));
     if (!verdict.flagged) {
       // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
       // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
       // raises no alert. Karim, 13 Dec: the same for every web search engine (Google, Bing, …), so a parent sees
       // what was searched even when nothing in it is a concern.
       const created = await prisma.socialEvent.create({
-        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+        data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [], ...aiStatusColumns(ai.status) },
       });
       if (receipt) await prisma.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created?.id } });
       if (qaProof) req.log.info(qaProof, "staging QA search resolved without alert");
@@ -316,7 +325,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -337,6 +346,7 @@ export async function contentRoutes(app: FastifyInstance) {
         previewCipher,
         concernTypes: verdict.concernTypes,
         ...eventTelemetry,
+        ...aiStatusColumns(ai.status),
       },
     });
     if (receipt) {
@@ -418,6 +428,10 @@ export async function contentRoutes(app: FastifyInstance) {
     } else if (!(await assertProcessingAllowed(childId, reply))) {
       return;
     }
+    // Before any analysis, counter or storage. The answer is final: the phone deletes the item.
+    if (await isFromEndedPeriod(childId, { reference: parsed.data.consentPeriod, capturedAt: parsed.data.timestamp })) {
+      return reply.code(403).send({ error: CONSENT_PERIOD_ENDED });
+    }
     if (!youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
@@ -453,7 +467,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     const rulesOnly = localVerdict.flagged && !ai.verdict?.flagged;
-    const eventTelemetry = qa || rulesOnly
+    const eventTelemetry = ai.model || rulesOnly
       ? {
           modelVersion: rulesOnly ? null : ai.model?.modelVersion ?? null,
           lang: ai.model?.lang ?? null,
@@ -464,7 +478,7 @@ export async function contentRoutes(app: FastifyInstance) {
         }
       : {};
 
-    const previewCipher = encryptSnippet(`[YouTube] ${title} (Channel: ${channel})`.slice(0, PREVIEW_MAX_CHARS));
+    const previewCipher = encryptSnippet(cutPreview(`[YouTube] ${title} (Channel: ${channel})`));
     const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,
@@ -474,6 +488,7 @@ export async function contentRoutes(app: FastifyInstance) {
         previewCipher,
         concernTypes: verdict.concernTypes,
         ...eventTelemetry,
+        ...aiStatusColumns(ai.status),
       },
     });
     if (receipt) {

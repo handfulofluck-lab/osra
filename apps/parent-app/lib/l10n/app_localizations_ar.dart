@@ -824,6 +824,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mapPreview => 'معاينة الخريطة';
 
   @override
+  String get mapLoadFailed => 'تعذّر تحميل الخريطة.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'تعذّر تحميل سجل المواقع الجغرافية. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 
@@ -1580,6 +1583,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظهر القائمة بعد التحديث التالي من جهاز الطفل (خلال 15 دقيقة كحد أقصى).';
 
   @override
+  String get appInfoOffTitle => 'لا تصل قائمة التطبيقات ولا وقت الشاشة';
+
+  @override
+  String get appInfoOffBody =>
+      'لا يرسل هاتف طفلك هذه المعلومات. لتفعيل إرسالها، افتح تطبيق أسرة للأطفال على ذلك الهاتف وأكمل الإعداد. ستحتاج إلى رمز PIN للوالدين. القواعد التي وضعتها ما زالت تعمل.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'التطبيقات المعروضة هنا من آخر قائمة أُرسلت، وقد لا تكون محدَّثة.';
+
+  @override
   String get appPickerIosEmptyTitle => 'لم تُختر أي تطبيقات بعد';
 
   @override
@@ -2036,7 +2050,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.';
+    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.';
   }
 
   @override
@@ -3883,6 +3897,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'لم تُفعَّل أحدث قواعدك على هذا الآيفون بعد. افتح تطبيق أسرة للأطفال عليه وهو متصل بالإنترنت، وسيحاول مرة أخرى.';
+
+  @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
 
   @override
@@ -4639,20 +4657,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'بانتظار هاتف الطفل…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'تأكيد هذا الجهاز؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return 'يطلب $model الاتصال. أكّد الربط للمتابعة.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'التأكيد والربط';
-
-  @override
-  String get pairP05Decline => 'رفض';
 
   @override
   String get pairP05Connected => 'تم ربط الهاتف.';
@@ -7097,4 +7101,37 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get childNoLongerAvailable => 'لم يعد تطبيق أسرة متاحًا لهذا الطفل.';
+
+  @override
+  String get alertReviewPending => 'جارٍ تأكيد المراجعة…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'تم رصد رسالة أخرى. راجِعها لإزالة هذا التنبيه.';
+
+  @override
+  String get alertReviewSeeMessage => 'عرض الرسالة';
+
+  @override
+  String get alertReviewUpdated =>
+      'تم تحديث هذا التنبيه. تحقّق منه مجددًا قبل تأكيد المراجعة.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'حُفظت إجابتك. اطلب من مدير العائلة السماح لك بتأكيد مراجعة التنبيهات.';
+
+  @override
+  String get alertReviewOffline =>
+      'تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailed => 'تعذّر تأكيد المراجعة. حاول مرة أخرى.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.';
 }

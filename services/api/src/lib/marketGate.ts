@@ -212,6 +212,54 @@ export async function gateEndKind(childId: string, reason: ChildGateReason): Pro
   return reason === "monitoring_ended" ? "final" : null;
 }
 
+/**
+ * The moment a 13th birthday opened this child, or null when no birthday did: outside the US rule, or still closed.
+ * Nobody writes that moment down, so it is worked out from the date: closed a day and a half before the day begins
+ * in UTC, open by the end of it everywhere. Exact to the minute, and the same at every call.
+ */
+export function openedByBirthday(
+  birthDate: Date | null | undefined,
+  signals: MarketSignals,
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): Date | null {
+  if (!birthDate || childGate(birthDate, signals, now, env) !== null) return null;
+  const birthday = Date.UTC(birthDate.getUTCFullYear() + US_CONSENT_AGE, birthDate.getUTCMonth(), birthDate.getUTCDate());
+  const openAt = (minute: number) => childGate(birthDate, signals, new Date(from + minute * 60_000), env) === null;
+  const from = birthday - 36 * 3_600_000;
+  let [closed, open] = [0, 72 * 60];
+  if (openAt(closed)) return null;
+  while (open - closed > 1) {
+    const middle = Math.floor((open + closed) / 2);
+    if (openAt(middle)) open = middle;
+    else closed = middle;
+  }
+  return new Date(from + open * 60_000);
+}
+
+/** When protection last started again for a child, by a parent's act or by a birthday; null when it never stopped. */
+export function lastNewStart(
+  child: { birthDate: Date | null; protectionRestartedAt: Date | null; family: MarketSignals | null },
+  now: Date = new Date(),
+): Date | null {
+  const birthday = child.family ? openedByBirthday(child.birthDate, child.family, now) : null;
+  const stored = child.protectionRestartedAt;
+  return birthday && (!stored || birthday > stored) ? birthday : stored;
+}
+
+/** [lastNewStart] for a stored child. */
+export async function lastNewStartFor(
+  childId: string,
+  db: Pick<Prisma.TransactionClient, "child"> = prisma,
+  now: Date = new Date(),
+): Promise<Date | null> {
+  const child = await db.child.findUnique({
+    where: { id: childId },
+    select: { birthDate: true, protectionRestartedAt: true, family: { select: { region: true, timezone: true, timezoneSource: true } } },
+  });
+  return child ? lastNewStart(child, now) : null;
+}
+
 /** Longer than every silent time a device may have (six hours on an iPhone). */
 const BIRTHDAY_GRACE_MS = 12 * 3_600_000;
 
