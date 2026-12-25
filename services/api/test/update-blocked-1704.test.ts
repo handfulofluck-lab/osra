@@ -424,6 +424,19 @@ describe("#1704 outdatedFullUpdate backstop & version-report clearing", () => {
     );
   });
 
+  it("keeps an update_overdue alert open when its target build is missing or unreadable", async () => {
+    prismaMock.alert.findMany.mockResolvedValue([
+      { id: "ovd-missing", metadata: { type: "update_overdue" } },
+      { id: "ovd-invalid", metadata: { type: "update_overdue", targetBuild: "invalid" } },
+      { id: "blk-legacy", metadata: { type: "update_blocked" } },
+    ]);
+    prismaMock.alert.update.mockResolvedValue({ id: "blk-legacy" });
+
+    expect(await clearOpenUpdateBlockedAlertsForBuild("dev-1", 1719)).toBe(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.alert.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "blk-legacy" } }));
+  });
+
   it("clears only open update_blocked alerts whose targetBuild <= reportedBuild, leaving declines and newer targets open", async () => {
     const now = new Date("2026-12-12T04:00:00.000Z");
     prismaMock.alert.findMany.mockResolvedValue([

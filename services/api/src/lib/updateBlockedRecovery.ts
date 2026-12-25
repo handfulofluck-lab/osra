@@ -46,8 +46,9 @@ export async function clearOpenUpdateBlockedAlertsForBuild(
         : null;
     if (!meta || (meta.type !== "update_blocked" && meta.type !== "update_overdue")) continue;
     const targetBuild = parsePositiveTargetBuild(meta.targetBuild);
-    // Clear when targetBuild is known and reached (or if a legacy row lacked targetBuild).
-    if (targetBuild !== null && reportedBuild < targetBuild) continue;
+    // Clear when targetBuild is known and reached. Without a readable target only `update_blocked`
+    // clears (legacy rows). The server writes the target on every overdue row, so one without it proves nothing.
+    if (targetBuild === null ? meta.type === "update_overdue" : reportedBuild < targetBuild) continue;
     await prisma.alert.update({
       where: { id: row.id },
       data: {
