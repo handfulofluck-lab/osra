@@ -244,6 +244,19 @@ void main() {
       expect(state(tester), 'Paused');
     });
 
+    testWidgets('is not told for an unlock that the parent PIN on the phone made needless', (tester) async {
+      await pumpCard(tester, [device('phone', 'android')], {
+        'phone': [
+          {
+            ...command('unlock', 'expired', 2),
+            'result': {'reason': 'superseded'},
+          },
+          command('lock', 'acked', 1),
+        ],
+      });
+      expect(line('phone'), findsNothing);
+    });
+
     testWidgets('goes when a newer command is on its way, and after a day', (tester) async {
       await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
         'phone': [command('lock', 'pending', 2), command('lock', 'failed', 1)],
