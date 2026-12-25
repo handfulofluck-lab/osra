@@ -8,6 +8,7 @@ import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js"
 import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
@@ -211,6 +212,7 @@ const TelemetrySchema = z
       .array(
         z.object({
           windowId: z.string().min(1).max(120),
+          consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
           startedAt: z.string().datetime(),
           endedAt: z.string().datetime(),
           childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD"),
@@ -246,6 +248,8 @@ const ActivityBatchSchema = z.object({
     .array(
       z.object({
         ts: z.string().datetime().optional(),
+        // The settings period the event belongs to, as the phone got it with its rules.
+        consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
         // #830: one `lock_period` row per lock the child met (start, end, attempts), decided by Claude
         // on the issue — information, not an alert.
         type: z.enum(["url", "app_usage", "call", "sms", "lock_period"]),
@@ -320,7 +324,8 @@ function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): 
 const INSTALLED_APPS_VERSION = 1;
 const MAX_INSTALLED_APPS = 500;
 const MAX_APP_LABEL_LENGTH = 100;
-const APP_PACKAGE_ID = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+/** Android packages, and Apple bundle identifiers, which may hold a hyphen (#628). */
+const APP_PACKAGE_ID = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 /** About 9 KB of image per app; a 72 px WebP launcher icon is typically 2 to 4 KB. */
 export const MAX_APP_ICON_BASE64 = 12_000;
 /** 500 apps at the icon cap, plus labels: well inside this, and far above Fastify's 1 MiB default. */
@@ -1314,8 +1319,16 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // #1729: validate dated usage windows before caching or mutating rollups.
     let validatedUsageWindows = null;
+    let endedWindows = 0;
     if (parsed.data.usageWindows && parsed.data.usageWindows.length > 0) {
-      const checked = validateUsageWindows(parsed.data.usageWindows, now);
+      // A window that began in an earlier settings period holds minutes from it, so it is left out whole. The list
+      // stays a list, also when it is empty, so the top-level minutes are not counted instead.
+      const period = await loadConsentPeriod(device.childId);
+      const current = parsed.data.usageWindows.filter(
+        (w) => !fromEndedPeriod(period, { reference: w.consentPeriod, capturedAt: w.startedAt }),
+      );
+      endedWindows = parsed.data.usageWindows.length - current.length;
+      const checked = validateUsageWindows(current, now);
       if (!checked.ok) {
         return reply.status(400).send({ error: "invalid_usage_window", reason: checked.reason });
       }
@@ -1564,7 +1577,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         accepted: true,
       });
     }
-    return reply.code(202).send({ accepted: true });
+    return reply.code(202).send({
+      accepted: true,
+      ...(endedWindows > 0 ? { refused: endedWindows, refusedReasons: { [CONSENT_PERIOD_ENDED]: endedWindows } } : {}),
+    });
   });
 
   // Keep the raw-body parser local. The site report is a device request that can page the
@@ -1611,7 +1627,14 @@ export async function deviceRoutes(app: FastifyInstance) {
     // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
+    let refusedEnded = 0;
+    const period = await loadConsentPeriod(device.childId);
     for (const event of parsed.data.events) {
+      // An event from an earlier settings period is never stored or counted.
+      if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
+        refusedEnded++;
+        continue;
+      }
       if (isStaleAppUsageEvent(event, at)) {
         refusedStaleAppUsage++;
         continue;
@@ -1711,10 +1734,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage > 0
+      ...(refusedStaleAppUsage + refusedEnded > 0
         ? {
-            refused: refusedStaleAppUsage,
-            refusedReasons: { stale_app_usage_timestamp: refusedStaleAppUsage },
+            refused: refusedStaleAppUsage + refusedEnded,
+            refusedReasons: {
+              ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
+              ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+            },
           }
         : {}),
     });
