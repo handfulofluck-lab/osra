@@ -1912,7 +1912,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device ingin digandingkan. Benarkan hanya jika telefon tersebut berada di hadapan anda.';
+    return '$device ingin digandingkan. Benarkan hanya jika peranti tersebut berada di hadapan anda.';
   }
 
   @override
@@ -4439,20 +4439,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Menunggu telefon anak…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Sahkan peranti ini?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model ingin menyambung. Sahkan untuk memautkannya.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Sahkan dan pautkan';
-
-  @override
-  String get pairP05Decline => 'Tolak';
 
   @override
   String get pairP05Connected => 'Telefon disambungkan.';

@@ -1915,7 +1915,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ فون آپ کے سامنے موجود ہو۔';
+    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ ڈیوائس آپ کے سامنے موجود ہو۔';
   }
 
   @override
@@ -4448,20 +4448,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'بچے کے فون کا انتظار ہے…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'اس ڈیوائس کی تصدیق کریں؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model جڑنا چاہتا ہے۔ اسے لنک کرنے کے لیے تصدیق کریں۔';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'تصدیق کریں اور لنک کریں';
-
-  @override
-  String get pairP05Decline => 'انکار کریں';
 
   @override
   String get pairP05Connected => 'فون جڑ گیا۔';

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
+import '../alerts/seen_lines.dart';
 
 /// #1305 item 7 (ADR-0053): renders up to 3 surrounding messages before and 3 after
 /// a flagged message inside the encrypted Social concerns vault.
@@ -13,6 +14,9 @@ import '../../theme/app_tokens.dart';
 /// and Arabic RTL. #1735: a line whose sender is not known sits on neither side: it takes the
 /// full row width, in the neutral surface, and says "Sender not confirmed".
 class SocialContextThread extends StatelessWidget {
+  /// ADR-0088: set where the parent's app reports which flagged lines were on the screen. Only the flagged text is
+  /// watched, never the messages around it.
+  final String? flaggedEventId;
   final String flaggedText;
   final String severity;
   final String? flaggedDirection;
@@ -26,6 +30,7 @@ class SocialContextThread extends StatelessWidget {
 
   const SocialContextThread({
     super.key,
+    this.flaggedEventId,
     required this.flaggedText,
     required this.severity,
     this.flaggedDirection,
@@ -58,6 +63,14 @@ class SocialContextThread extends StatelessWidget {
         isFlaggedOutbound ? scheme.primaryContainer : tokens.surfaceVariant;
     final flaggedBodyColor =
         isFlaggedOutbound ? scheme.onPrimaryContainer : tokens.onSurface;
+
+    final flaggedTextWidget = Text(
+      flaggedText,
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: flaggedBodyColor,
+        fontWeight: FontWeight.w600,
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -143,13 +156,7 @@ class SocialContextThread extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             )
-                          : Text(
-                              flaggedText,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: flaggedBodyColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          : _watched(context, flaggedTextWidget),
                     ],
                   ),
                 ),
@@ -181,6 +188,14 @@ class SocialContextThread extends StatelessWidget {
         );
       },
     );
+  }
+
+  Widget _watched(BuildContext context, Text text) {
+    final id = flaggedEventId;
+    if (id == null) return text;
+    // Twice the letter size is more than a row of any of the app's seven languages needs.
+    final rowHeight = MediaQuery.textScalerOf(context).scale(text.style?.fontSize ?? 16) * 2;
+    return SeenLine(eventId: id, rowHeight: rowHeight, child: text);
   }
 }
 

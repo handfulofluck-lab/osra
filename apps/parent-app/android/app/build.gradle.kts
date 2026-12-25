@@ -48,6 +48,15 @@ if (releaseStoreFile != null) {
             "OSRA_TEST_OSM_MAPS is for test builds only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
         )
     }
+    // "Install anyway" help for OSRA Kids Full (lib/widgets/play_protect_update_card.dart). Our own staging APK is
+    // signed through the same OSRA_UPLOAD_KEYSTORE with the lab key and may carry it, so only an APK build passes.
+    val onlyApks = gradle.startParameter.taskNames
+        .let { tasks -> tasks.isNotEmpty() && tasks.all { it.substringAfterLast(':').startsWith("assemble") } }
+    if (!onlyApks && dartDefines.any { it.startsWith("OSRA_FULL_CHILD_HELP=") && it != "OSRA_FULL_CHILD_HELP=false" }) {
+        throw GradleException(
+            "OSRA_FULL_CHILD_HELP is for test APKs only; this is a store build (OSRA_UPLOAD_KEYSTORE is set).",
+        )
+    }
     if (mapsApiKey.isBlank() || "MAPS_API_KEY_CONFIGURED=true" !in dartDefines) {
         throw GradleException(
             "A store build (OSRA_UPLOAD_KEYSTORE is set) needs Google's map: set MAPS_API_KEY and pass " +
