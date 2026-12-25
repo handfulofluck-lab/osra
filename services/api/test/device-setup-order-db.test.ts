@@ -116,6 +116,9 @@ async function pairing(setupCompletedAt: Date | null, notificationListener: stri
   return { device, transition, notice, pairedAt };
 }
 
+const lockTarget = (d: Awaited<ReturnType<typeof pairing>>["transition"]) =>
+  ({ deviceId: d.id, childId: d.childId, familyId: d.child.familyId, pairedAt: d.pairedAt });
+
 const noticeRows = (deviceId: string) =>
   prisma.alert.findMany({ where: { deviceId, category: "tamper", dedupeKey: incompleteDedupeKey(deviceId) } });
 const deviceNow = (id: string) => prisma.device.findUniqueOrThrow({ where: { id } });
@@ -147,8 +150,11 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     const { device, notice } = await pairing(null, "missing");
     const pairedAt = new Date();
     await prisma.device.update({ where: { id: device.id }, data: { pairedAt } });
-    // The caller's older pairing time does not count, only the locked row's.
-    expect(await raisePhoneSetupNotice(device.id, new Date(0), notice)).toBe(SETUP_WINDOW_OPEN);
+    // Only the locked row's pairing time counts, also when the caller read the device before that time was set.
+    expect(await raisePhoneSetupNotice(device.id, null, notice)).toBe(SETUP_WINDOW_OPEN);
+    expect(await raisePhoneSetupNotice(device.id, pairedAt, notice)).toBe(SETUP_WINDOW_OPEN);
+    // A caller that read an older pairing is not answered for this one, and does not get around the wait.
+    expect(await raisePhoneSetupNotice(device.id, new Date(0), notice)).toBeNull();
     expect(await noticeRows(device.id)).toHaveLength(0);
     expect(sent.events).toEqual([]);
     const { alerted } = await runDeviceSetupCheck(new Date(pairedAt.getTime() + 30 * 60_000));
@@ -192,7 +198,7 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
     const held = gate();
     const locked = gate();
     const order: string[] = [];
-    const noticeTx = withSetupOpen(device.id, async (tx) => {
+    const noticeTx = withSetupOpen(lockTarget(transition), async (tx) => {
       const stored = await storeAlertOnce(notice, tx);
       locked.open();
       await held.opened;
@@ -214,8 +220,8 @@ describeDatabase("setup completion and the setup notice on real Postgres (osra-s
   });
 
   it("a rolled-back notice transaction leaves no row and dispatches nothing", async () => {
-    const { device, notice } = await pairing(null, "missing");
-    await expect(withSetupOpen(device.id, async (tx) => {
+    const { device, transition, notice } = await pairing(null, "missing");
+    await expect(withSetupOpen(lockTarget(transition), async (tx) => {
       await storeAlertOnce(notice, tx);
       throw new Error("abort after write");
     })).rejects.toThrow("abort after write");

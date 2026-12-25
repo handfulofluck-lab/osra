@@ -67,6 +67,7 @@ public enum AgentIdentityStore {
         RuleStore.clear()
         PushTokenRegistrar.forget()
         ShieldSet.clearAllStores() // osra-security#93: no earlier pairing's Lock or Pause survives
+        DeviceRevocation.forgetPending() // nor a "removed" answer that waits for its second one
         return save(identity)
     }
 
