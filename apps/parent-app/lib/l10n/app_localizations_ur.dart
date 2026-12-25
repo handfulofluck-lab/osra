@@ -803,6 +803,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get mapPreview => 'نقشے کا پیش منظر';
 
   @override
+  String get mapLoadFailed => 'نقشہ لوڈ نہیں ہو سکا۔';
+
+  @override
   String get locationHistoryLoadFailed =>
       'مقام کی تاریخ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
 
@@ -1912,7 +1915,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ فون آپ کے سامنے موجود ہو۔';
+    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ ڈیوائس آپ کے سامنے موجود ہو۔';
   }
 
   @override
@@ -3719,6 +3722,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ فون OSRA Kids کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'آپ کے تازہ ترین قواعد اس iPhone پر ابھی فعال نہیں ہیں۔ جب یہ آن لائن ہو تو اس پر OSRA Kids کھولیں، اور ایپ دوبارہ کوشش کرے گی۔';
+
+  @override
   String get grantNotificationListener => 'اطلاعات تک رسائی';
 
   @override
@@ -4441,20 +4448,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'بچے کے فون کا انتظار ہے…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'اس ڈیوائس کی تصدیق کریں؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model جڑنا چاہتا ہے۔ اسے لنک کرنے کے لیے تصدیق کریں۔';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'تصدیق کریں اور لنک کریں';
-
-  @override
-  String get pairP05Decline => 'انکار کریں';
 
   @override
   String get pairP05Connected => 'فون جڑ گیا۔';

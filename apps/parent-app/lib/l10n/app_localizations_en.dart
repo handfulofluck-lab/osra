@@ -797,6 +797,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapPreview => 'Map preview';
 
   @override
+  String get mapLoadFailed => 'Couldn\'t load the map.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Couldn\'t load location history. Check your connection and try again.';
 
@@ -1895,7 +1898,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device wants to be paired. Allow it only if it is the phone in front of you.';
+    return '$device wants to be paired. Allow it only if it is the device in front of you.';
   }
 
   @override
@@ -3684,6 +3687,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not check for the latest OSRA Kids update.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
+
+  @override
   String get grantNotificationListener => 'Notification access';
 
   @override
@@ -4399,20 +4406,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Waiting for the child\'s phone…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Confirm this device?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model wants to connect. Confirm to link it.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirm and link';
-
-  @override
-  String get pairP05Decline => 'Decline';
 
   @override
   String get pairP05Connected => 'Phone connected.';

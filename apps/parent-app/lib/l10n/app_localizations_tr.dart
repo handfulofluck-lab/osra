@@ -802,6 +802,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get mapPreview => 'Harita önizlemesi';
 
   @override
+  String get mapLoadFailed => 'Harita yüklenemedi.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Konum geçmişi yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
 
@@ -1905,7 +1908,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki telefonsa izin verin.';
+    return '$device eşleştirilmek istiyor. Yalnızca önünüzdeki cihazsa izin verin.';
   }
 
   @override
@@ -3703,6 +3706,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
+
+  @override
   String get grantNotificationListener => 'Bildirim erişimi';
 
   @override
@@ -4423,20 +4430,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Çocuğun telefonu bekleniyor…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Bu cihazı onaylıyor musunuz?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model bağlanmak istiyor. Eşleştirmek için onaylayın.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Onayla ve bağla';
-
-  @override
-  String get pairP05Decline => 'Reddet';
 
   @override
   String get pairP05Connected => 'Telefon bağlandı.';
