@@ -3159,7 +3159,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimBody.
   ///
   /// In en, this message translates to:
-  /// **'{device} wants to be paired. Allow it only if it is the phone in front of you.'**
+  /// **'{device} wants to be paired. Allow it only if it is the device in front of you.'**
   String pairClaimBody(String device);
 
   /// No description provided for @pairClaimDeny.
@@ -7069,30 +7069,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for the child\'s phone…'**
   String get pairP05WaitingGeneric;
-
-  /// No description provided for @pairP05ConfirmDeviceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm this device?'**
-  String get pairP05ConfirmDeviceTitle;
-
-  /// No description provided for @pairP05ConfirmDeviceBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} wants to connect. Confirm to link it.'**
-  String pairP05ConfirmDeviceBody(String model);
-
-  /// No description provided for @pairP05ConfirmLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm and link'**
-  String get pairP05ConfirmLink;
-
-  /// No description provided for @pairP05Decline.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get pairP05Decline;
 
   /// No description provided for @pairP05Connected.
   ///

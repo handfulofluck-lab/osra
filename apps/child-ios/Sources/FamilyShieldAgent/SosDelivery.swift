@@ -172,6 +172,7 @@ public struct SosRecord: Codable, Equatable {
 /// Every SOS still waiting for the server, in the app group, so it survives the app closing and a restart.
 public enum SosPendingStore {
     static let key = "sos.pending"
+    private static let failedKey = "sos.failedAt"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
     public static func load() -> [SosRecord] {
@@ -190,7 +191,15 @@ public enum SosPendingStore {
 
     public static func clear() {
         remove()
+        failedAt = nil
         onCleared?()
+    }
+
+    /// When the child's last SOS failed, until the next press. iOS can close the app before the child looks, and then
+    /// the screen must still say that nobody was told. Only the time: the position goes with the SOS.
+    static var failedAt: Date? {
+        get { defaults?.object(forKey: failedKey) as? Date }
+        set { defaults?.set(newValue, forKey: failedKey) }
     }
 
     private static func remove() { defaults?.removeObject(forKey: key) }
