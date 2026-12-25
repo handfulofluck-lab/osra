@@ -1542,8 +1542,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظل هذه التطبيقات مفتوحة أثناء وقت النوم والساعات المدرسية والإيقاف المؤقت والروتين.';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'لا يمكن حاليًا تحديد تطبيقات مسموح بها دائمًا على آيفون.';
+  String get alwaysOpenHow =>
+      'على آيفون، تختار التطبيقات المفتوحة دائمًا في تطبيق أسرة للأطفال على هاتف طفلك.';
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device: التطبيقات المفتوحة دائمًا $countString من 20 كحد أقصى. آخر تغيير: $date';
+  }
+
+  @override
+  String get alwaysOpenStayToo =>
+      'وتبقى التطبيقات المفتوحة دائمًا متاحة أيضًا.';
 
   @override
   String get alwaysAllowedAndroidOnly => 'ينطبق هذا على أجهزة أندرويد فقط.';

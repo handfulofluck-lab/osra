@@ -473,6 +473,10 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+
+  /// #1627: how many apps a parent keeps always open on this iPhone, and the server's time of the last change. Null
+  /// until the iPhone has reported a choice.
+  final ({int apps, DateTime? changedAt})? alwaysOpen;
   final bool updateStale;
   final PendingUpdate? pendingUpdate;
 
@@ -484,6 +488,7 @@ class DeviceSetup {
     this.confirmedUnverified = const [],
     this.profiles,
     this.groups,
+    this.alwaysOpen,
     this.updateStale = false,
     this.pendingUpdate,
   });
@@ -524,6 +529,13 @@ class DeviceSetup {
                   if (AppGroupReport.tryFromJson(m) case final g?) g,
               ]
             : null,
+        alwaysOpen: switch (json['alwaysOpen']) {
+          {'apps': final int apps} => (
+              apps: apps,
+              changedAt: DateTime.tryParse(_str((json['alwaysOpen'] as Map)['changedAt'])),
+            ),
+          _ => null,
+        },
       );
 
   /// The state of one feature, or null when this device never mentioned it.

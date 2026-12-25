@@ -1490,8 +1490,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'These apps stay open during bedtime, school time, pause and routines.';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'Always-allowed apps can\'t be set for an iPhone yet.';
+  String get alwaysOpenHow =>
+      'On an iPhone, you choose the always-open apps in OSRA Kids on your child\'s phone.';
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device: $countString of up to 20 apps always open. Last changed: $date';
+  }
+
+  @override
+  String get alwaysOpenStayToo => 'The always-open apps stay open too.';
 
   @override
   String get alwaysAllowedAndroidOnly =>

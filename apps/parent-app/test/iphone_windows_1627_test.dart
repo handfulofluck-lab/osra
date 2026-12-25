@@ -16,9 +16,6 @@ import 'fake_api_client.dart';
 import 'frame_capture.dart';
 import 'test_app.dart';
 
-/// #1627: school hours and routines block an iPhone only after the parent's yes. Mutants: the switch on by itself for
-/// rules saved earlier; the switch missing for an iPhone or shown for a child with only Android; a time iOS refuses
-/// sent anyway; the answer lost when something else in the routine changes.
 /// No word of [sentence] runs over the end of a line.
 void expectNoBrokenWord(WidgetTester tester, String sentence) {
   final paragraph = tester.renderObject<RenderParagraph>(
@@ -30,6 +27,9 @@ void expectNoBrokenWord(WidgetTester tester, String sentence) {
   }
 }
 
+/// #1627: school hours and routines block an iPhone only after the parent's yes. Mutants: the switch on by itself for
+/// rules saved earlier; the switch missing for an iPhone or shown for a child with only Android; a time iOS refuses
+/// sent anyway; the answer lost when something else in the routine changes.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFrameFonts);

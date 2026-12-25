@@ -1496,8 +1496,20 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu uygulamalar uyku vakti, okul saatleri, duraklatma ve rutinler sırasında açık kalır.';
 
   @override
-  String get alwaysAllowedNotOnIphone =>
-      'Her zaman izinli uygulamalar iPhone için henüz ayarlanamıyor.';
+  String get alwaysOpenHow =>
+      'iPhone\'da her zaman açık uygulamaları çocuğunuzun telefonundaki OSRA Kids\'te seçersiniz.';
+
+  @override
+  String alwaysOpenCount(String device, int count, String date) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$device: en fazla 20 uygulamadan $countString tanesi her zaman açık. Son değişiklik: $date';
+  }
+
+  @override
+  String get alwaysOpenStayToo => 'Her zaman açık uygulamalar da açık kalır.';
 
   @override
   String get alwaysAllowedAndroidOnly =>
