@@ -21,7 +21,7 @@ import 'package:familyshield_parent/providers/world_class_provider.dart';
 import 'fake_api_client.dart';
 import 'test_app.dart';
 
-const _child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+const _child = Child(id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
 const _ping = LocationPing(deviceId: 'dev-1', lat: 25.2769, lng: 51.5211, accuracyM: 8);
 
 void main() {

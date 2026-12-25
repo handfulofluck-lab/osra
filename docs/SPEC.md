@@ -726,7 +726,7 @@ POST /v1/devices/:id/apps       (device JWT only; requireFamily device + role `d
                                  active consent required — 428 when withdrawn)
   body: { version: 1,
           apps: [ { packageId, label, isSystem } ] }
-  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*;
+  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*;
           label ≤ 100 chars (trimmed; blank falls back to packageId);
           duplicate packageIds collapse to the first occurrence.
   → 202 { accepted: true, count, version }
@@ -860,20 +860,35 @@ and are deleted explicitly in the GDPR erasure cascade.
 finite expiry, renewal flag, last effective verification and cause. `(source, store_ref)` is unique;
 the raw store reference is never persisted or logged. Store changes are idempotent by effective time
 and cannot rebind a purchase to another family. `ended_at` records only the first transition into a
-revoking state; later verification cannot move that end forward. Serialization conflicts retry once.
+revoking state; later verification cannot move that end forward. Serialization conflicts
+retry the whole transaction, up to six attempts with random, growing waits; after that the route answers 503.
 `Family.storeAccountId` is random 128-bit hex, created
 on first use, stable, and removed with the family and its purchase rows on erasure.
 
 ```
 GET /v1/family/entitlement        (parent JWT; current family membership checked)
-  → { plan, until, source, manage_on }
+  → { plan, status, until, auto_renews, source, manage_on }
   owner only: also { store_account_id }
 
-No plan: { plan: null, until: null, source: null, manage_on: null }.
+status: active | grace | pending | on_hold | paused | ended | none.
+No plan: { plan: null, status: "none" or "ended", until: null, auto_renews: false, source: null, manage_on: null }.
+Payment not through: { plan: null, status: "pending", "on_hold" or "paused", source and manage_on: the store }.
 Eligible: plan "family"; manage_on is the store, or null for a finite grant.
 ```
 
-`active` is eligible only before expiry. `grace` and `on_hold` remain eligible while the store keeps
+Only `active` and `grace` give the plan. `pending` (first payment not cleared), `on_hold` (renewal failed and
+store grace is over) and `paused` give none until the store takes a payment, and nothing is unpaired (Karim,
+23 December 2026). A purchase is acknowledged to the store only when the store reports it on now and its own
+stored row gives the family the plan; the verify route answers that stored state, `expired` for a purchase
+whose expiry is past or missing. A `refunded`
+purchase never grants again: `refunded_purchases` keeps the store and the reference hash, with no family, so
+a refund that arrives before the purchase is bound still counts. `superseded` is a purchase replaced by a
+plan change. `replaced_purchases` keeps that per family, apart from the purchase row, so a replaced purchase
+never grants again even if it expires in between or is first seen after its replacement, and even if the
+replacement is first seen when it has already ended. A replacement that was never paid replaces nothing. `abandoned` is a first payment that never cleared. A second paid purchase that overlaps the
+first is kept and logged as `billing.duplicate_family_plan`, nothing more.
+
+`active` is eligible only before expiry. `grace` remains eligible while the store keeps
 that state, including after expiry, but only until `expires_at + 67 days`: the stores' documented
 60-day recovery limit plus 7 days for a late push. Past that lost-push ceiling the row is ineligible
 and one structured warning carries family id, source and hashed reference, never the raw token. The

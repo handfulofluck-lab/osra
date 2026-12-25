@@ -15,6 +15,7 @@ import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart';
+import 'child_not_available_notice.dart';
 import 'install_link_sharer.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -77,6 +78,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
   String? _payload;
   DateTime? _expiresAt;
   String? _errorKind;
+  String? _unavailableText;
   bool _loading = true;
   Timer? _timer;
   Timer? _claimTimer;
@@ -137,6 +139,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       _payload = null;
       _expiresAt = null;
       _errorKind = null;
+      _unavailableText = null;
       _claim = null;
       _deciding = false;
       _completed = false;
@@ -191,6 +194,7 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
+        _unavailableText = childNotAvailableText(context.l10n, e);
         _errorKind = e.response?.statusCode == 428 ? 'consent' : 'network';
       });
     } on FormatException {
@@ -465,7 +469,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (claimStatus != 'paired') ...[
+              // A closed child (#1372) has nothing to install or scan.
+              if (claimStatus != 'paired' && _unavailableText == null) ...[
                 Text(
                   safeChild != null
                       ? l10n.pairP05Subtitle(safeChild)
@@ -488,24 +493,25 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _errorKind == 'consent'
-                              ? l10n.pairConsentError
-                              : l10n.errorNoConnection,
-                          style: textTheme.bodyMedium?.copyWith(color: tokens.danger),
+                    child: switch (_unavailableText) {
+                      final text? => ChildNotAvailableNotice(text: text, onBack: widget.onBack),
+                      null => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              _errorKind == 'consent' ? l10n.pairConsentError : l10n.errorNoConnection,
+                              style: textTheme.bodyMedium?.copyWith(color: tokens.danger),
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            FilledButton(
+                              key: const ValueKey('p05RetryButton'),
+                              onPressed: _generate,
+                              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                              child: Text(l10n.pairP05NewCode),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: AppSpace.md),
-                        FilledButton(
-                          key: const ValueKey('p05RetryButton'),
-                          onPressed: _generate,
-                          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                          child: Text(l10n.pairP05NewCode),
-                        ),
-                      ],
-                    ),
+                    },
                   ),
                 )
               else if (isDenied)
@@ -859,9 +865,11 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                     ),
                   ),
               ],
-              const SizedBox(height: AppSpace.lg),
-              PlayProtectUpdateCard.pairing(childName: childName),
-              if (claimStatus != 'paired') ...[
+              if (showsFullChildHelp && _unavailableText == null) ...[
+                const SizedBox(height: AppSpace.lg),
+                PlayProtectUpdateCard.pairing(childName: childName),
+              ],
+              if (claimStatus != 'paired' && _unavailableText == null) ...[
                 const SizedBox(height: AppSpace.md),
                 Builder(
                   builder: (buttonContext) => OutlinedButton.icon(
