@@ -31,6 +31,7 @@ import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
 import 'alert_acknowledge_button.dart';
+import 'alert_review.dart';
 import 'alert_detail_p15.dart';
 import 'alerts_screen.dart' show formatAlertDetailTime;
 import 'app_alert_presentation.dart';
@@ -437,6 +438,20 @@ String? socialVoteEventId(Alert alert) {
   final eventId =
       alert.metadata['latestSourceEventId']?.toString().trim() ?? '';
   return eventId.isEmpty ? null : eventId;
+}
+
+/// The message an answer on [alert]'s screen is about, or null when the parent cannot answer now.
+///
+/// It is always the newest flagged message, and only once that very message is loaded and readable: an
+/// answer must never land on a message other than the one on the screen.
+String? answerableEventId(
+    Alert alert, AsyncValue<List<SocialConcernEvent>> events) {
+  final eventId = socialVoteEventId(alert);
+  if (eventId == null || events.hasError) return null;
+  final loaded = events.valueOrNull ?? const <SocialConcernEvent>[];
+  return loaded.any((e) => e.id == eventId && e.preview.isNotEmpty)
+      ? eventId
+      : null;
 }
 
 /// Availability of the encrypted Social activity preview for a social alert.
@@ -968,7 +983,7 @@ class _SocialAlertDetailBodyState
     final eventsAsync = ref.watch(eventsProvider);
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
-    final latestSourceEventId = socialVoteEventId(alert);
+    final voteEventId = answerableEventId(alert, eventsAsync);
     // #1735: the header and the card follow who wrote the flagged line; not loaded or not known is neutral.
     // This screen loads one message. For an alert that groups several it cannot see whether they all
     // agree, so it uses only what the alert itself carries.
@@ -1131,11 +1146,23 @@ class _SocialAlertDetailBodyState
           )
         else
           PreviewUnavailableCard(availability: availability),
-        if (latestSourceEventId != null &&
-            availability != SocialPreviewAvailability.noPermission &&
-            availability != SocialPreviewAvailability.expired) ...[
+        if (!eventsAsync.isLoading || eventsAsync.hasValue) ...[
           const SizedBox(height: AppSpace.lg),
-          SocialVoteControls(eventId: latestSourceEventId),
+          AlertReviewFooter(
+            alert: alert,
+            builder: (_, reviewing) => voteEventId != null
+                ? SocialVoteControls(
+                    eventId: voteEventId,
+                    reviewAlert: alert,
+                    reviewing: reviewing,
+                  )
+                : AlertAcknowledgeButton(
+                    buttonKey: const ValueKey('alertDetailMarkReviewed'),
+                    alert: alert,
+                    fullWidth: true,
+                    reviewing: reviewing,
+                  ),
+          ),
         ],
         const SizedBox(height: AppSpace.lg),
         const Divider(),
@@ -1405,13 +1432,13 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             childName: child?.displayName,
             viewerIsOwner: overview?.parent.role == 'owner',
           );
-    final voteEventId = socialVoteEventId(alert);
-    final voteEventsAsync = voteEventId == null
-        ? null
-        : ref.watch(socialEventsProvider(alert.childId));
-    final voteAvailability = voteEventsAsync == null
-        ? null
-        : resolveSocialPreviewAvailability(alert, voteEventsAsync);
+    final latestEventId = socialVoteEventId(alert);
+    final voteEvents = latestEventId == null
+        ? const AsyncData<List<SocialConcernEvent>>([])
+        : ref.watch(socialConcernProvider(
+            (childId: alert.childId, eventId: latestEventId)));
+    final voteEventId = answerableEventId(alert, voteEvents);
+    final footerReady = !voteEvents.isLoading || voteEvents.hasValue;
 
     return ListView(
       key: const ValueKey('alertDetailGeneralScroll'),
@@ -1589,18 +1616,24 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.lg),
         ],
-        if (voteEventId != null &&
-            voteAvailability != SocialPreviewAvailability.noPermission &&
-            voteAvailability != SocialPreviewAvailability.expired) ...[
-          SocialVoteControls(eventId: voteEventId),
-          const SizedBox(height: AppSpace.lg),
-        ] else if (!isAccessRequestAlert(alert) &&
+        if (footerReady &&
+            !isAccessRequestAlert(alert) &&
             !((timeRequestActionsEnabled || alert.timeRequestExpired) &&
                 isTimeRequest)) ...[
-          AlertAcknowledgeButton(
-            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+          AlertReviewFooter(
             alert: alert,
-            fullWidth: true,
+            builder: (_, reviewing) => voteEventId != null
+                ? SocialVoteControls(
+                    eventId: voteEventId,
+                    reviewAlert: alert,
+                    reviewing: reviewing,
+                  )
+                : AlertAcknowledgeButton(
+                    buttonKey: const ValueKey('alertDetailMarkReviewed'),
+                    alert: alert,
+                    fullWidth: true,
+                    reviewing: reviewing,
+                  ),
           ),
           const SizedBox(height: AppSpace.lg),
         ],

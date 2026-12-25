@@ -388,6 +388,14 @@ internal class LocalRulesServer : Closeable {
         """{"id":"rules-741","rulesVersion":1,"childId":"test-child-741",""" +
             """"screenTime":{"bedtimeStart":"00:00","bedtimeEnd":"00:00"},"appRules":[]}"""
 
+    /** When set, the signed-in reads of the rules and commands get this status and body instead of their own answer. */
+    @Volatile
+    var refusal: Pair<Int, String>? = null
+
+    /** When true, the server closes the connection without an answer, as a phone without a working network sees it. */
+    @Volatile
+    var silent: Boolean = false
+
     val alertPostCount: AtomicInteger = AtomicInteger(0)
     val alertBodies: MutableList<String> = CopyOnWriteArrayList()
 
@@ -452,14 +460,25 @@ internal class LocalRulesServer : Closeable {
                         alertPostCount.incrementAndGet()
                     }
                     if (requestLine.contains("/ack ")) acks.add("$requestLine $posted")
+                    if (silent) return@use
+                    val isRead = requestLine.startsWith("GET") &&
+                        (requestLine.contains("/v1/rules/") || requestLine.contains("/commands"))
+                    val refused = refusal?.takeIf { isRead }
                     val body = when {
+                        refused != null -> refused.second
                         claim -> """{"claimId":"$PAIRING_CLAIM_ID","pollSecret":"test-poll-secret"}"""
                         poll -> """{"token":"test-jwt-paired","device":{"id":"$PAIRED_DEVICE_ID"},"childId":"test-child-paired"}"""
                         requestLine.contains("/v1/rules/") -> rulesJsonBody
                         requestLine.contains("/commands?") -> "[${commands.poll().orEmpty()}]"
+                        isRead -> "[]"
                         else -> """{"ok":true}"""
                     }
-                    val status = if (claim) "202 Accepted" else if (poll) "201 Created" else "200 OK"
+                    val status = when {
+                        refused != null -> "${refused.first} Test"
+                        claim -> "202 Accepted"
+                        poll -> "201 Created"
+                        else -> "200 OK"
+                    }
                     val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
                     val response = buildString {
                         append("HTTP/1.1 $status\r\n")

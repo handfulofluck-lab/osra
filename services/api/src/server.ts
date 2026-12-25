@@ -10,6 +10,7 @@ import { rulesRoutes } from "./routes/rules.js";
 import { controlsRoutes } from "./routes/controls.js";
 import { alertsRoutes } from "./routes/alerts.js";
 import { helpRequestRoutes } from "./routes/helpRequests.js";
+import { activityV2Routes } from "./routes/activityV2.js";
 import { locationRoutes } from "./routes/location.js";
 import { reportsRoutes } from "./routes/reports.js";
 import { digestRoutes } from "./routes/digests.js";
@@ -28,6 +29,7 @@ import { startDigestScheduler } from "./jobs/digestScheduler.js";
 import { registerRealtime } from "./realtime/gateway.js";
 import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startHelpRequestPurgeScheduler } from "./jobs/helpRequestPurge.js";
+import { startActivityReceiptPurgeScheduler } from "./jobs/activityReceiptPurge.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startOutdatedFullUpdateJob } from "./jobs/outdatedFullUpdate.js";
 import { startClientVersionCensusJob } from "./jobs/clientVersionCensus.js";
@@ -174,6 +176,8 @@ await app.register(blocklistRoutes, { prefix: "/v1/blocklists" });
 await app.register(familyRoutes, { prefix: "/v1/family" });
 await app.register(inviteRoutes, { prefix: "/v1/family" });
 await app.register(deviceRoutes, { prefix: "/v1/devices" });
+// ADR-0068 (#1912): the second version of the activity upload. Answers 404 until ACTIVITY_V2_ENABLED=1.
+await app.register(activityV2Routes, { prefix: "/v2/devices" });
 await app.register(rulesRoutes, { prefix: "/v1/rules" });
 await app.register(controlsRoutes, { prefix: "/v1/controls" });
 await app.register(alertsRoutes, { prefix: "/v1/alerts" });
@@ -213,6 +217,8 @@ startDigestScheduler();
 startUsageRollupScheduler();
 // #2031: "Ask for help" messages never outlive their 30 days.
 startHelpRequestPurgeScheduler();
+// ADR-0068 §9 (#1912): receipts of the v2 activity route go after 8 days.
+startActivityReceiptPurgeScheduler();
 // Plan 1.9 finding: a wiped or removed agent cannot alert; the server notices the silence instead.
 startDeviceSilenceScheduler();
 // ADR-0031: the 24-hour witness deadline and the 12-month retention of MFA reset rows.
