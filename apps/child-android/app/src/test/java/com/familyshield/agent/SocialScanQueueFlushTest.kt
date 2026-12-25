@@ -66,6 +66,22 @@ class SocialScanQueueFlushTest {
         assertEquals(0, posts.size)
     }
 
+    // ADR-0073 row S2. Mutants: match by the time the notification carries; drop arrivedAfterMs on the way.
+    @Test
+    fun `a late notification matches by the time the phone handled it, not by its own`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val queue = queue(dao, CopyOnWriteArrayList())
+        val now = 100 * 60_000L
+        queue.enqueueDurable("whatsapp", "Alex", "ok", now, "screen", "s-1")
+        assertTrue(
+            queue.enqueueDurable("whatsapp", "Alex", "ok", now - 31 * 60_000L, "notification", "n-1", admittedAtMs = now + 60_000L),
+        )
+        assertEquals("one message, one row", 1, dao.rows().size)
+        queue.enqueueDurable("whatsapp", "Alex", "hi", now, "notification", "n-2")
+        queue.enqueueDurable("whatsapp", "Alex", "hi", now + 60_000L, "screen", "s-2", arrivedAfterMs = now + 50_000L)
+        assertEquals("a new line in the open chat is a message of its own", 3, dao.rows().size)
+    }
+
     @Test
     fun `failed durable insert leaves the occurrence retryable`() = runBlocking {
         val dao = FakePendingScanDao(failInserts = 1)

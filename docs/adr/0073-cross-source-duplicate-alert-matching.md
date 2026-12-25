@@ -7,6 +7,18 @@ process restart.** The decision covers the test design for matching a notificati
 occurrence. It authorises no implementation, data collection, build, user test or retention change in live
 clients. Implementation deltas still need Ahmed's privacy review.
 
+**Built 25 December 2026** (`ScanDedupeTracker.kt`, rows in `CrossSourceDuplicate0073Test.kt`), with two additions
+that only ever admit more:
+
+- **A line that arrives in an open WhatsApp chat.** The reader knows when it last saw the end of the chat without the
+  line. A unit older than that (with 10 seconds of slack) is never consumed by it. This closes most of the missed
+  repeat under "Lifetime and persistence compared". It stays open when the line is first seen after scrolling, and in
+  the other apps, whose lists give no positions.
+- **A notification shown again** renews its unit and never adds a second one.
+
+A chat first opened more than 30 minutes after the notification is still checked again. A longer time needs a new
+decision from Karim.
+
 ## Context
 
 Child Android admits a chat message for scanning from two sources:
