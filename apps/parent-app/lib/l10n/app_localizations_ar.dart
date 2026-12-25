@@ -6115,7 +6115,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyDeviceReplaced(String newModel) {
-    return 'أُعيد إقران $newModel بتطبيق أسرة، وحُذف سجله السابق. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
+    return 'أُعيد إقران $newModel بتطبيق أسرة، وأُزيل إدخاله القديم من قائمة الأجهزة. إذا لم تفعل ذلك، فتحقّق من أجهزة طفلك.';
   }
 
   @override
@@ -6522,7 +6522,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitlePhoneBlockedScreen =>
-      'منع الهاتف فتح إحدى شاشات تطبيق أسرة';
+      'منع الهاتف فتح شاشة لتطبيق أسرة للأطفال';
 
   @override
   String get alertBodyPhoneBlockedScreen =>
@@ -6533,18 +6533,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleComputerPartNotStarted =>
-      'تعذّر تشغيل جزء من تطبيق أسرة على الكمبيوتر';
+      'تعذّر تشغيل جزء من تطبيق أسرة للأطفال';
 
   @override
   String get alertBodyComputerPartNotStarted =>
       'تعذّر تشغيل جزء من تطبيق أسرة للأطفال على الكمبيوتر. إذا استمرت المشكلة أثناء سريان قفل أو حد، فسيقفل التطبيق الكمبيوتر ليبقى محميًا.';
 
   @override
-  String get alertTitleComputerLocked => 'أقفل تطبيق أسرة الكمبيوتر';
+  String get alertTitleComputerLocked => 'أُقفل كمبيوتر طفلك تلقائيًا';
 
   @override
   String get alertBodyComputerLocked =>
-      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يحدث هذا تلقائيًا أو إذا أغلقه شخص ما.';
+      'توقّف جزء من تطبيق أسرة للأطفال عن العمل على الكمبيوتر أثناء سريان قفل أو حد، لذلك أقفل التطبيق الكمبيوتر. قد يتوقّف هذا الجزء من تلقاء نفسه، أو لأن شخصًا أغلقه.';
 
   @override
   String get alertTitleRestrictionNotSaved =>
