@@ -1123,7 +1123,7 @@
   "alertBodyDataCleared": "{model} cihazına OSRA Kids yeniden yüklendi. Tekrar eşleştirilene kadar koruması kapalıydı.",
   "alertBodyAppUninstalled": "{childName} için kullanılan {model} cihazından OSRA Kids kaldırıldı.",
   "alertBodyLockScreenMissing": "OSRA şu anda {model} cihazında kilit ekranını gösteremiyor ve denemeyi sürdürüyor. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.",
-  "alertBodyLockScreenMissingAt": "OSRA {when} en az iki dakika boyunca {model} cihazında kilit ekranını gösteremedi. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.",
+  "alertBodyLockScreenMissingAt": "OSRA, {model} cihazında kilit ekranını en az iki dakika boyunca gösteremedi ({when}). Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.",
   "alertBodyLockScreenWasMissing": "OSRA en az iki dakika boyunca {model} cihazında kilit ekranını gösteremedi. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.",
   "alertBodyProtectionRemovedForUninstall": "Çocuğunuzun cihazında OSRA korumasını kapatmak için ebeveyn PIN'i kullanıldı; uygulama artık kaldırılabilir. Bunu siz veya başka bir ebeveyn yapmadıysa cihazı kontrol edin.",
   "accessRequestTitle": "{child}, {app} uygulamasını kullanmak istiyor",

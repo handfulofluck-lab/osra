@@ -4296,7 +4296,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissingAt(String model, String when) {
-    return 'OSRA $when en az iki dakika boyunca $model cihazında kilit ekranını gösteremedi. Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
+    return 'OSRA, $model cihazında kilit ekranını en az iki dakika boyunca gösteremedi ($when). Buna bir hata da neden olabilir. Lütfen bilgisayarı kendiniz kontrol edin.';
   }
 
   @override

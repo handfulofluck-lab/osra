@@ -4314,7 +4314,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertBodyLockScreenMissingAt(String model, String when) {
-    return 'OSRA $when کم از کم دو منٹ تک $model پر لاک اسکرین نہیں دکھا سکا۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
+    return 'OSRA کم از کم دو منٹ تک $model پر لاک اسکرین نہیں دکھا سکا ($when)۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
   }
 
   @override
