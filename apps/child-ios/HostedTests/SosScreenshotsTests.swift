@@ -163,9 +163,12 @@ final class SosScreenshotsTests: XCTestCase {
         }
         if scrolledToEnd {
             let list = try XCTUnwrap(scrollView(in: window), path)
-            // Twice: rows below the edge get their real height only once they were on the screen.
-            for _ in 0..<2 {
+            // Rows below the edge get their real height only once they were on the screen, so until it stays put.
+            var last: CGFloat = -1
+            for _ in 0..<8 {
                 let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+                guard end != last else { break }
+                last = end
                 list.setContentOffset(CGPoint(x: 0, y: max(end, -list.adjustedContentInset.top)), animated: false)
                 try await Task.sleep(nanoseconds: 200_000_000)
             }

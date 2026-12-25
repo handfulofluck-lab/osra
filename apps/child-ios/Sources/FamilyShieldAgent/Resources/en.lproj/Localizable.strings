@@ -54,6 +54,7 @@
 "location_allow" = "Allow location";
 "location_open_settings" = "Open Settings";
 "location_footer" = "Your parents see this device on their map when it moves a noticeable distance, and get alerts for the places they set. Choose \"Allow While Using App\", then \"Change to Always Allow\".";
+"location_footer_settings" = "To show this device on your parents' map and to alert them about the places they set, tap \"Open Settings\", then \"Location\", then \"Always\".";
 "groups" = "App groups";
 "groups_status_footer" = "Parents only: choose apps to block here. Blocked apps show the OSRA screen with \"Request access\".";
 "repair_button" = "Re-pair this device";

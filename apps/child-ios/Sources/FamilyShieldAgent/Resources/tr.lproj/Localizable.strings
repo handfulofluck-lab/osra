@@ -54,6 +54,7 @@
 "location_allow" = "Konuma izin ver";
 "location_open_settings" = "Ayarlar'ı aç";
 "location_footer" = "Bu cihaz belirgin bir mesafe hareket ettiğinde ebeveynin haritada konumunu görür ve belirlediği yerler için uyarı alır. Önce \"Uygulamayı Kullanırken İzin Ver\", ardından \"Her Zaman İzin Ver Olarak Değiştir\" seçeneğini seç.";
+"location_footer_settings" = "Bu cihazın ebeveyninin haritasında görünmesi ve belirlediği yerler için uyarı alması için \"Ayarlar'ı aç\", ardından \"Konum\", ardından \"Her Zaman\" seçeneğine dokun.";
 "groups" = "Uygulama grupları";
 "groups_status_footer" = "Yalnızca ebeveynler için: Engellemek istediğiniz uygulamaları buradan seçin. Engellenen uygulamalarda \"Erişim iste\" düğmesinin yer aldığı OSRA ekranı görünür.";
 "repair_button" = "Bu cihazı yeniden eşleştir";

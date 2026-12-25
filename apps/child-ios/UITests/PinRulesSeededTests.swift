@@ -100,8 +100,8 @@ final class PinRulesSeededTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(repair.waitForExistence(timeout: 5), "the repair action is not on the status screen")
-        repair.tap()
-        XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10), "the gate did not appear")
+        repair.tapOnceStill()
+        XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10), "the gate did not appear; the button is at \(repair.frame)")
     }
 
     private func submitWrongPin(into app: XCUIApplication) {
@@ -204,9 +204,9 @@ final class PinRulesSeededTests: XCTestCase {
                 app.swipeUp()
             }
             XCTAssertTrue(repair.waitForExistence(timeout: 5), "the repair action is not on the status screen")
-            repair.tap()
+            repair.tapOnceStill()
             XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10),
-                          "the gate did not appear")
+                          "the gate did not appear; the button is at \(repair.frame)")
         }
 
         func wrongPin() {
@@ -234,7 +234,7 @@ final class PinRulesSeededTests: XCTestCase {
             if repair.exists { break }
             relaunched.swipeUp()
         }
-        repair.tap()
+        repair.tapOnceStill()
         XCTAssertTrue(relaunched.secureTextFields["pin.gate"].waitForExistence(timeout: 10))
         type("9999", into: relaunched.secureTextFields["pin.gate"], in: relaunched)
         relaunched.buttons["pin.continue"].tap()
@@ -263,9 +263,9 @@ final class PinRulesSeededTests: XCTestCase {
                 app.swipeUp()
             }
             XCTAssertTrue(repair.waitForExistence(timeout: 5), "the gated action is not on the status screen")
-            repair.tap()
+            repair.tapOnceStill()
             XCTAssertTrue(app.secureTextFields["pin.gate"].waitForExistence(timeout: 10),
-                          "the gate did not appear")
+                          "the gate did not appear; the button is at \(repair.frame)")
         }
 
         func wrongPin(_ pin: String) {
