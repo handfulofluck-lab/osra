@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OSRA Kids on Windows 11: way back for everything</title>
+<style>@page{size:A4;margin:8mm 12mm}*{box-sizing:border-box}body{font:9pt/1.27 "Segoe UI",Arial,sans-serif;color:#111;margin:0}
+h1{font-size:15pt;margin:0 0 1mm}h2{font-size:10.5pt;margin:2.2mm 0 .8mm;border-bottom:1px solid #777;padding-bottom:.5mm}p{margin:.8mm 0}
+ol,ul{margin:.6mm 0;padding-left:5.5mm}li{margin:.6mm 0}code,pre{font:8pt/1.25 Consolas,monospace}code{white-space:nowrap}pre{background:#f1f1f1;border:1px solid #bbb;padding:1mm 2mm;margin:.9mm 0;white-space:pre-wrap}
+.box{border:1.5px solid #111;padding:1.2mm 2.5mm;margin:1.5mm 0}.line{display:inline-block;border-bottom:1px solid #555;min-width:34mm}</style></head><body>
+<h1>OSRA Kids on Windows 11: way back for everything</h1>
+<p>For the hand check only. Print this page or save it on a phone: it must be readable <b>without internet</b>. Commands go into <b>Windows PowerShell, opened as administrator</b> (Start, type "powershell", Run as administrator).</p>
+<div class="box"><b>Internet gone at any point?</b> The check has failed there. Write down the step, take a photo of <code>Get-DnsClientServerAddress</code>, then do 1, 2 and 3 in this order. Stop as soon as websites open again, but always finish with 2.</div>
+<h2>Before installing</h2>
+<ol><li>Make a restore point. If "Before OSRA" is not in the list afterwards, stop and ask.
+<pre>Checkpoint-Computer -Description 'Before OSRA' -RestorePointType MODIFY_SETTINGS
+Get-ComputerRestorePoint</pre></li>
+<li>Save the settings as they are, and take a photo of the first answer.
+<pre>Get-DnsClientServerAddress
+Get-DnsClientServerAddress | Format-List * | Out-File C:\dns-before.txt
+reg export HKLM\SOFTWARE\Policies C:\policies-before.reg /y</pre></li>
+<li>Settings, Network &amp; internet, Wi-Fi, the network's properties, <b>DNS server assignment</b>. It says: <span class="line"></span></li>
+<li>Is the disk encrypted (BitLocker)? Then have the recovery key at hand, not only on this laptop.</li>
+<li>Windows Security, App &amp; browser control, <b>Smart App Control</b>. If it is on, stop and ask. Do not switch it off.</li></ol>
+<h2>1. Internet back at once</h2>
+<p>This stops OSRA, keeps it from starting again, and puts DNS and the browser settings back.</p>
+<pre>Set-Service 'OSRA Service' -StartupType Disabled
+taskkill /F /IM OSRA.Service.exe
+Start-Process "$env:ProgramFiles\OSRA\OSRA.Service.exe" '--uninstall-cleanup' -Wait
+ipconfig /flushdns</pre>
+<h2>2. Remove OSRA Kids</h2>
+<p>Settings, Apps, Installed apps, OSRA Kids, Uninstall. Restart the laptop. Open two websites. Compare <code>Get-DnsClientServerAddress</code> with the photo, on the same Wi-Fi.</p>
+<h2>3. Only if websites still don't open</h2>
+<ol><li><b>DNS by hand.</b> Same place as in "Before installing", step 3: choose Edit and put back what is written there, usually <b>Automatic (DHCP)</b>. If the laptop still shows <code>127.0.0.1</code> after that, this command sets every connection to automatic. Servers that somebody had typed in before have to be typed in again.
+<pre>Get-NetAdapter | Set-DnsClientServerAddress -ResetServerAddresses</pre></li>
+<li><b>Restore point.</b> <code>rstrui.exe</code>, choose "Before OSRA". If Windows doesn't start: hold Shift while choosing Restart, then Troubleshoot, Advanced options, System Restore. It may ask for the BitLocker key.</li></ol>
+<h2>4. Only if a browser still says "managed by your organization", and didn't before</h2>
+<p>This removes only the values OSRA sets. The last line brings back what was there before.</p>
+<pre>$p = 'HKLM:\SOFTWARE\Policies'
+$names = 'DnsOverHttpsMode','ForceGoogleSafeSearch','ForceBingSafeSearch','ForceYouTubeRestrict'
+Remove-ItemProperty "$p\Google\Chrome" $names -EA 0
+Remove-ItemProperty "$p\Microsoft\Edge" $names -EA 0
+Remove-ItemProperty "$p\Mozilla\Firefox\DNSOverHTTPS" Enabled,Locked -EA 0
+Remove-ItemProperty "$p\Microsoft\Windows NT\DNSClient" DoHPolicy -EA 0
+reg import C:\policies-before.reg</pre>
+<h2>At the very end, also after a good check</h2>
+<ul><li>Remove the laptop from the test family in OSRA Parent.</li>
+<li>Settings, Accounts, Other users: remove the account "child" that was made for this check, with its data.</li>
+<li>Only when OSRA Kids is removed and websites open: delete what it leaves behind (pairing and test data). A message that something doesn't exist is fine.
+<pre>Remove-Item "$env:ProgramFiles\OSRA" -Recurse -Force
+Remove-Item "$env:ProgramData\OSRA" -Recurse -Force
+Remove-Item "$env:windir\System32\config\systemprofile\AppData\Local\OSRA" -Recurse -Force
+Remove-Item HKLM:\SOFTWARE\OSRA -Recurse -Force</pre></li>
+<li>Mobile hotspot off, both Wi-Fi networks as before. Keep the restore point for a week.</li></ul>
+<p>Date <span class="line" style="min-width:28mm"></span> Name <span class="line"></span> Windows version (<code>winver</code>) <span class="line" style="min-width:30mm"></span></p>
+</body></html>
