@@ -233,6 +233,34 @@ function Get-Reason($Failure, [int]$Length) {
     $message = if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message } else { $Failure.Exception.Message }
     return $message.Substring(0, [math]::Min($Length, $message.Length))
 }
+# Three kinds of answer: "site|title" for an open page, "error page: CODE" read from the browser's own error page, and
+# "error: ..." from its driver. Only the last two can say that the name was not found, each in its own way.
+# On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
+function Test-NameNotFound([string]$Page) {
+    return $Page -cmatch '\Aerror page: (ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|DNS_PROBE_FINISHED_NXDOMAIN)\z' -or
+        ($Page.StartsWith('error: ', [StringComparison]::Ordinal) -and $Page -cmatch '\b(net::ERR_NAME_NOT_RESOLVED|net::ERR_ADDRESS_INVALID|neterror\?e=dnsNotFound)\b')
+}
+# Mutants: look for the code anywhere in the answer; accept the beginning of a longer code; accept any error page.
+function Invoke-NameNotFoundSelfTest {
+    $driver = "error: {`n  `"value`": {`n    `"error`": `"unknown error`",`n    `"message`": `"unknown error: "
+    foreach ($case in @(
+            @{ Name = 'the driver of Chrome or Edge names the reason'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED\n  (Session info: chrome=1)"'; Expected = $true },
+            @{ Name = 'the driver of Firefox names the reason'; Page = $driver + 'Reached error page: about:neterror?e=dnsNotFound\u0026u=http%3A//test.example/"'; Expected = $true },
+            @{ Name = 'an error page says ERR_NAME_NOT_RESOLVED'; Page = 'error page: ERR_NAME_NOT_RESOLVED'; Expected = $true },
+            @{ Name = 'an error page says DNS_PROBE_FINISHED_NXDOMAIN'; Page = 'error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $true },
+            @{ Name = 'an open page whose title looks like the error'; Page = 'test.example|error page: DNS_PROBE_FINISHED_NXDOMAIN'; Expected = $false },
+            @{ Name = 'an open page whose title has the code of a driver'; Page = 'test.example|error: net::ERR_NAME_NOT_RESOLVED'; Expected = $false },
+            @{ Name = 'an open page'; Page = 'test.example|Test'; Expected = $false },
+            @{ Name = 'a longer code on the page'; Page = 'error page: ERR_NAME_NOT_RESOLVED_EXTRA'; Expected = $false },
+            @{ Name = 'a longer code from the driver'; Page = $driver + 'net::ERR_NAME_NOT_RESOLVED_EXTRA"'; Expected = $false },
+            @{ Name = 'no internet, on the page'; Page = 'error page: DNS_PROBE_FINISHED_NO_INTERNET'; Expected = $false },
+            @{ Name = 'a refused connection, on the page'; Page = 'error page: ERR_CONNECTION_REFUSED'; Expected = $false },
+            @{ Name = 'a timeout from the driver'; Page = $driver + 'net::ERR_CONNECTION_TIMED_OUT"'; Expected = $false },
+            @{ Name = 'an error page without a code'; Page = 'error page without a code: '; Expected = $false },
+            @{ Name = 'no answer'; Page = ''; Expected = $false })) {
+        Assert-Ok "self-test, name not found = $($case.Expected): $($case.Name)" ((Test-NameNotFound $case.Page) -eq $case.Expected)
+    }
+}
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
 # The plan's state (#2024) goes along only when it changes: 'paused' or 'running', each with a higher version.
@@ -260,6 +288,8 @@ try {
     New-LocalUser -Name $childName -Password $childPassword | Out-Null
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $childName -ErrorAction SilentlyContinue
     $childSid = (Get-LocalUser $childName).SID.Value
+
+    Invoke-NameNotFoundSelfTest
 
     # --- 0. Before OSRA ----------------------------------------------------------------------
     Assert-Ok 'before: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
@@ -353,8 +383,7 @@ try {
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
         $page = Get-Page $browser $blocked
-        # On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound|error page: DNS_PROBE_FINISHED_NXDOMAIN$')
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" (Test-NameNotFound $page)
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------
