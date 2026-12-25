@@ -305,8 +305,13 @@ class EmergencyScreensInstrumentedTest {
             lockIsBackOverAnotherApp(
                 "appFromPanel", limitMs = 1_000L,
                 start = {
-                    val notice = checkNotNull(device.wait(Until.findObject(By.text(NOTICE)), WAIT_MS)) { "the notice is in the panel: ${inPanel()}" }
-                    notice.click()
+                    // On a fresh phone the dialer can close the panel up to two seconds after its start. Then the child pulls it down again.
+                    val tapped = eventually {
+                        val notice = device.wait(Until.findObject(By.text(NOTICE)), 1_500L)
+                        if (notice == null && !panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                        notice != null && runCatching { notice.click() }.isSuccess
+                    }
+                    check(tapped) { "the notice is in the panel: ${inPanel()}" }
                 },
             ) {
                 notices.notify(
@@ -362,7 +367,9 @@ class EmergencyScreensInstrumentedTest {
             assertEquals("Lock over a running call, ms after the dialer was started", emptyList<Long>(), locks.map { it.first - dialerAt })
             assertTrue(inFront("the panel was open, or this proves nothing"), panelStayed)
             callMode(audio, false)
-            assertTrue(inFront("Lock is back after the call"), eventually { LockActivity.isShowing && lockStarted(ended) })
+            assertTrue(inFront("Lock is back after the call"), eventually {
+                LockActivity.isShowing && lockStarted(ended)
+            } || fromLock && eventually { LockActivity.isShowing && lockStarted(ended) }) // the panel's ten seconds start with the end of the call
             report("callEnded", drawing(logSince(ended), ended))
         } finally {
             callMode(audio, false)
@@ -927,7 +934,12 @@ class EmergencyScreensInstrumentedTest {
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
             val there = eventually {
                 EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
-                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true
+                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || run {
+                    // Android can open the tiles on their last page. The new tile is on the first, so go back a page.
+                    val (w, h) = device.displayWidth to device.displayHeight
+                    device.swipe(w / 5, h * 2 / 5, w * 4 / 5, h * 2 / 5, 20)
+                    device.wait(Until.hasObject(By.desc(label)), 1_000L) == true
+                }
             }
             assertTrue("the tile is in the panel: ${if (there) "" else inPanel()}", there)
             sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
