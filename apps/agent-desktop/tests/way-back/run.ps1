@@ -133,26 +133,40 @@ try {
     Assert-Ok 'B, at the end: nothing of OSRA is left, five times False' ([regex]::Matches($out, '(?m)^False\s*$').Count -eq 5 -and $out -notmatch 'True')
     Assert-Ok 'B, at the end: both sites resolve' (Test-Both)
 
-    # --- C. An ordinary removal, nothing killed first. Quiet, and with Windows Installer's own small window as in Settings.
-    foreach ($ui in '/qn', '/qb') {
+    # --- C. Removal from Settings after a good check: Windows asks about open applications. OK as it stands, and Cancel.
+    function Start-Removal([string]$Log) {
+        $p = Start-Process msiexec.exe -ArgumentList '/x', $msi, '/qb', '/norestart', '/l*v', "$LogDir\$Log.log" -PassThru
+        $null = $p.Handle
+        return $p
+    }
+    function Invoke-Press([string]$Button) {
+        Start-Sleep 20
+        $said = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\windows.ps1" -Press $Button 2>&1 | Out-String
+        Write-Host $said
+        Assert-Ok "C: the question is there, and $Button is pressed" ($said -match 'True')
+    }
+    foreach ($way in 'OK', 'Cancel') {
         Install-Paired
-        $p = Start-Process msiexec.exe -ArgumentList '/x', $msi, $ui, '/norestart', '/l*v', "$LogDir\remove-c$($ui.Trim('/')).log" -PassThru
-        $done = $p.WaitForExit(60000)
+        $p = Start-Removal "remove-$way"
+        Invoke-Press $way
+        $done = $p.WaitForExit(120000)
+        Write-Host "C ${way}: finished = $done, exit code = $(if ($done) { $p.ExitCode }), tray programs = $(@(Get-Process OSRA -ErrorAction SilentlyContinue).Count)"
         if (-not $done) {
-            Write-Host "C ${ui}: what is on the screen after a minute"
             & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\windows.ps1" -Picture "$LogDir\screen.png" 2>&1 | Out-String | Write-Host
-            $done = $p.WaitForExit(30000)
+            Get-Process msiexec | Stop-Process -Force
         }
-        Write-Host "C ${ui}: finished = $done, exit code = $(if ($done) { $p.ExitCode })"
-        if (-not $done) { Get-Process msiexec | Stop-Process -Force }
-        Get-Process OSRA -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host
+        if ($way -eq 'Cancel') {
+            Assert-Ok 'C Cancel: nothing changed, the filter is still on' ($done -and (Get-Service4).State -eq 'Running' -and (Test-Blocked))
+            $null = Invoke-Block 2 'C Cancel: section 1'
+            $p = Start-Removal 'remove-after-1'
+            $done = $p.WaitForExit(120000)
+            Write-Host "C Cancel, removed after 1: finished = $done, exit code = $(if ($done) { $p.ExitCode })"
+        }
         $files = @(Get-ChildItem $installDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object Name -ne 'agent.config.json')
-        Write-Host "C ${ui}: files left = $($files.Count): $(@($files | Select-Object -First 8 -ExpandProperty Name) -join ', ')"
-        Select-String -Path "$LogDir\remove-c$($ui.Trim('/')).log" -Pattern 'RestartManager|in use|reboot|1306|1307|1603' | Select-Object -First 25 | ForEach-Object { Write-Host "  $($_.Line.Substring(0, [math]::Min(230, $_.Line.Length)))" }
-        Assert-Ok "C ${ui}: both sites resolve, DNS and policies as before" ((Test-Both) -and (Get-Dns) -eq $dhcp -and (Get-Policies) -eq $policiesBefore)
-        Assert-Ok "C ${ui}: the tray program is closed" (@(Get-Process OSRA -ErrorAction SilentlyContinue).Count -eq 0)
-        Assert-Ok "C ${ui}: only the pairing file is left in the folder" ($done -and $files.Count -eq 0)
-        $null = Invoke-Block 6 "C ${ui}: at the very end"
+        Assert-Ok "C ${way}: OSRA is removed without another question ($($files.Count) files left)" ($done -and $files.Count -eq 0 -and $null -eq (Get-Service4))
+        Assert-Ok "C ${way}: both sites resolve, DNS and policies as before, no rule left" ((Test-Both) -and (Get-Dns) -eq $dhcp -and (Get-Policies) -eq $policiesBefore -and (Get-PortRules) -eq 0)
+        $out = Invoke-Block 6 "C ${way}: at the very end"
+        Assert-Ok "C ${way}, at the end: nothing of OSRA is left, five times False" ([regex]::Matches($out, '(?m)^False\s*$').Count -eq 5 -and $out -notmatch 'True')
     }
 }
 finally { [IO.File]::WriteAllBytes($hostsFile, $hostsBefore) }

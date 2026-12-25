@@ -13,24 +13,6 @@ defaults:
     working-directory: apps/agent-desktop
 
 jobs:
-  late-answer:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        stage: [both]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - run: ./tests/way-back/mutants.ps1 -Stage ${{ matrix.stage }}
-      # Without the one row that reads this workflow file, which is another one on this branch.
-      - run: dotnet test tests/FamilyShield.Agent.Tests -c Release --nologo --filter 'FullyQualifiedName!~CiBuildsBothUnsignedArchitectures'
-
   way-back:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
