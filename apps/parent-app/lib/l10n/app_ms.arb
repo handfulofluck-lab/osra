@@ -500,6 +500,8 @@
   "monitoringSaved": "Pemantauan disimpan",
   "saveFailed": "Tidak dapat menyimpan perubahan. Semak sambungan anda dan cuba lagi.",
   "saveFailedServer": "Tidak dapat menyimpan perubahan anda. Perubahan anda masih di sini — cuba lagi.",
+  "unsavedChildChange": "Tidak dapat menyimpan perubahan anda untuk {child}.",
+  "unsavedChildChangeOpen": "Buka",
   "saveMonitoring": "Simpan pemantauan",
   "concerns": "Isu membimbangkan",
   "flagVoteQuestion": "Adakah tepat OSRA menandakan perkara ini?",

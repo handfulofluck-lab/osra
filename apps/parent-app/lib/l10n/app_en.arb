@@ -1134,6 +1134,19 @@
   "monitoringSaved": "Monitoring saved",
   "saveFailed": "Couldn't save changes. Check your connection and try again.",
   "saveFailedServer": "Couldn't save your changes. Your changes are still here — try again.",
+  "unsavedChildChange": "Couldn't save your change for {child}.",
+  "@unsavedChildChange": {
+    "description": "Shown on another page after a save for {child} failed. {child} is the child's name.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "unsavedChildChangeOpen": "Open",
+  "@unsavedChildChangeOpen": {
+    "description": "Button beside unsavedChildChange. Opens that child's page."
+  },
   "saveMonitoring": "Save monitoring",
   "concerns": "Concerns",
   "flagVoteQuestion": "Was OSRA right to flag this?",

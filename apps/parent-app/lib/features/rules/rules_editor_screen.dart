@@ -24,6 +24,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/layout_helpers.dart';
 import '../../widgets/time_entry.dart';
+import '../../widgets/unsaved_child_notice.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
@@ -243,6 +244,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     // rulesProvider(childId) and related caches for other mounted views.
     final container = ProviderScope.containerOf(context, listen: false);
     final childId = widget.childId;
+    final unsaved = UnsavedChildNotice.of(context, childId: childId, page: 'rules');
     setState(() {
       _saving = true;
       _error = null;
@@ -275,7 +277,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       _saved = submitted;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
     } on DioException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return unsaved.show();
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
       // and server refusals keep edits intact with saveFailedServer.
       setState(() => _error = saveErrorText(l10n, e));

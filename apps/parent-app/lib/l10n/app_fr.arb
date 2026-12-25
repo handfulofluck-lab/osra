@@ -1097,6 +1097,8 @@
   "monitoringSaved": "Suivi enregistré",
   "saveFailed": "Impossible d’enregistrer les modifications. Vérifiez votre connexion et réessayez.",
   "saveFailedServer": "Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.",
+  "unsavedChildChange": "Impossible d’enregistrer votre modification pour {child}.",
+  "unsavedChildChangeOpen": "Ouvrir",
   "saveMonitoring": "Enregistrer le suivi",
   "concerns": "Préoccupations",
   "flagVoteQuestion": "OSRA a-t-il eu raison de signaler cela ?",
