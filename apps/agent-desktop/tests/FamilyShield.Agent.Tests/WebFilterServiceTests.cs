@@ -250,7 +250,7 @@ public sealed class WebFilterServiceTests : IDisposable
     }
 
     // Something new of the same kind within the hour, after a pause (#2024). Mutants: keep the hour for an alert that never
-    // arrived; forget it for one that did.
+    // arrived; forget it for one that did; let the second check of the same pause forget that it arrived.
     [Theory]
     [InlineData("failed, pause", 2, false)]
     [InlineData("arrived, pause", 1, false)]
@@ -281,6 +281,24 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Equal(alerts, _api.Alerts.Count);
         Assert.All(_api.Alerts, alert => Assert.Equal(cannotRun ? "proxy_failed" : "proxy_disabled", alert.Metadata!["type"]));
     });
+
+    // #2024. Mutant: keep the hour for the alert that never arrived, and the parent does not hear of it after the pause.
+    [Fact]
+    public void AFilterThatStillCannotRunAfterAPauseIsToldAtOnce()
+    {
+        _filter.Firewall.Fails = new InvalidOperationException("refused");
+        _api.Offline = true;
+        _service.Tick(Now);
+        Assert.Single(_api.Alerts);
+        Pause(Now.AddMinutes(1));
+        _api.Offline = false;
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(Now.AddMinutes(2));
+        Assert.Equal(2, _api.Alerts.Count);
+        _service.Tick(Now.AddMinutes(4));
+        Assert.Equal(2, _api.Alerts.Count);
+        Assert.All(_api.Alerts, alert => Assert.Equal("proxy_failed", alert.Metadata!["type"]));
+    }
 
     // The new alert is answered first and the one from before the pause after it, the other way round. Mutant: let any
     // answer speak for the latest alert.
@@ -322,10 +340,12 @@ public sealed class WebFilterServiceTests : IDisposable
         _filter.Firewall.Fails = null;
     }
 
+    /// <summary>The check runs again and again during a pause, so here it runs twice.</summary>
     private void Pause(DateTime at)
     {
         _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
         _service.Tick(at);
+        _service.Tick(at.AddSeconds(30));
         Assert.True(_filter.Off);
     }
 
