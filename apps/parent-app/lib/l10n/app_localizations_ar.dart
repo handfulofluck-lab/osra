@@ -4897,7 +4897,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String webFilterIphoneCan(String device) {
-    return 'على $device، يمكن لأسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
+    return 'على $device، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.';
   }
 
   @override

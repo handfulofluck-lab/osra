@@ -1578,7 +1578,7 @@
   "p14NoRequestsYet": "لا توجد طلبات بعد",
   "p14GroupedCount": "{count, plural, =1{مرة واحدة · آخرها {time}} =2{مرتان · آخرها {time}} few{{count} مرات · آخرها {time}} many{{count} مرة · آخرها {time}} other{{count} مرة · آخرها {time}}}",
   "webCategoryNotBlockedOn": "غير محظور على {device}",
-  "webFilterIphoneCan": "على {device}، يمكن لأسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.",
+  "webFilterIphoneCan": "على {device}، يمكن لتطبيق أسرة حظر المواقع الإباحية والمواقع التي تضيفها فقط.",
   "webCategoryNotOnIphone": "غير متاح على آيفون",
   "webSitesFirstOnly": "على {device}، تُحتسب أول {count} من مواقع هذه القائمة فقط.",
   "webFilterIphoneBrowsers": "على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن والوضع المحظور في يوتيوب فلا يتوفران بعد على آيفون.",
