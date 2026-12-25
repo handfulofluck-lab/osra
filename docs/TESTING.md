@@ -311,7 +311,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
 | Flutter | `C:\KARIM\tools\flutter\bin` (3.47.1) — **not** on this host's `PATH`: `export PATH="/c/KARIM/tools/flutter/bin:$PATH"` before any `flutter` command |
-| .NET 8 SDK | `C:\KARIM\tools\dotnet` |
+| .NET SDK | `C:\KARIM\tools\dotnet` (still .NET 8 on 25 Dec 2026; the Windows app needs a .NET 10 SDK since #2210) |
 | Python 3.11+ | system python; AI tests need `services/ai-engine/requirements-dev.txt` |
 
 Stack + secrets: the host launcher is `C:\KARIM\familyshield\dist\start-backend.bat` — **outside this
@@ -891,7 +891,7 @@ node scripts/check-ci-cost-guardrails.mjs   # the #613 cheaper-CI structural con
 
 ### Windows W1 service and tray (#623)
 
-Run from `apps/agent-desktop` with the .NET 8 SDK installed:
+Run from `apps/agent-desktop` with the .NET 10 SDK installed (`global.json` there refuses any other):
 
 ```bash
 dotnet test tests/FamilyShield.Agent.Tests -c Debug --nologo

@@ -26,7 +26,7 @@ familyshield/
 │   ├── parent-app/          # Flutter parent dashboard (mobile + web)
 │   ├── child-android/       # Native Android agent (Kotlin)
 │   ├── child-ios/           # Native iOS agent (Swift + Screen Time API)
-│   └── agent-desktop/       # Windows/macOS agent (C# .NET 8)
+│   └── agent-desktop/       # Windows/macOS agent (C# .NET 10)
 ├── services/
 │   ├── api/                 # Node.js + TypeScript backend (Fastify)
 │   ├── ai-engine/           # Python FastAPI NLP microservice
@@ -555,9 +555,9 @@ GENERATE THIS:
 Additional providers (familyProvider, rulesProvider, alertsProvider, locationProvider,
 wsProvider) should live in lib/providers/ and use the ApiClient from lib/api/client.dart.
 
-## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 8)
+## §8 Desktop Agent (`apps/agent-desktop`, C# .NET 10)
 
-DONE: FamilyShield.Agent.csproj (Worker SDK, net8.0-windows; refs: Hosting, Http,
+DONE: FamilyShield.Agent.csproj (Worker SDK, net10.0-windows; refs: Hosting, Http,
 Microsoft.Data.Sqlite, System.Reactive), Program.cs (registers
 ApiClient HttpClient + hosted services WebFilterService, ProcessMonitor, ScreenTimeEnforcer,
 RuleSyncService, TelemetryUploader; singleton LocalRuleStore).
@@ -579,7 +579,7 @@ GENERATE THIS (all under Services/, plus ApiClient):
 - TelemetryUploader.cs — every 5 min POST url_log + app_usage batches to
   /v1/devices/:id/telemetry; mark uploaded.
 
-NOTE: keep everything compiling on net8.0-windows; WPF overlay may be replaced by a plain
+NOTE: keep everything compiling on net10.0-windows; WPF overlay may be replaced by a plain
 topmost WinForms/blank window if simpler — simplest interpretation, leave NOTE.
 
 ## §9 Consent SDK (`packages/consent-sdk`)
