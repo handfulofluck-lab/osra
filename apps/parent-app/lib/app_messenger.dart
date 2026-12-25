@@ -39,6 +39,9 @@ final Map<ScaffoldMessengerState, ScaffoldFeatureController<SnackBar, SnackBarCl
 ///   once as "not undone", so what the screen already shows as done is really done.
 ///
 /// A caller that acts first and offers Undo afterwards passes nothing and keeps the behaviour above.
+///
+/// [leavesWithPage] false keeps the snackbar on the next page: extra time that is still held goes on being held
+/// there, so its Undo has to stay in reach (#1899).
 ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnackBar(
   ScaffoldMessengerState messenger, {
   required String message,
@@ -46,6 +49,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnackBar(
   required VoidCallback onUndo,
   Duration duration = kUndoSnackBarDuration,
   Duration? accessibleWindow,
+  bool leavesWithPage = true,
   Key? key,
 }) {
   // #1733 (UI/UX Bureau): four seconds is not enough to reach "Undo" with TalkBack or VoiceOver, so in that
@@ -64,7 +68,8 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnackBar(
     content: Text(message),
     action: SnackBarAction(label: undoLabel, onPressed: onUndo),
   ));
-  _openUndoSnackBars[messenger] = controller;
+  if (leavesWithPage) _openUndoSnackBars[messenger] = controller;
+  assert(leavesWithPage || accessibleWindow == null, 'a hold ends by its own timer');
   Timer? windowEnd;
   AppLifecycleListener? lifecycle;
   if (accessibleWindow != null) {
