@@ -58,3 +58,9 @@ jobs:
           DOTNET_ROLL_FORWARD: Major
       - name: Follow the page
         run: ./tests/way-back/run.ps1 -MsiPath (Get-ChildItem artifacts/msi/*.msi).FullName -ProbeExe artifacts/probe/WebFilterProbe.exe -LogDir artifacts/logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: removal-window-${{ matrix.os }}
+          path: apps/agent-desktop/artifacts/logs/screen.png
+          if-no-files-found: ignore

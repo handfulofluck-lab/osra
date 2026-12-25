@@ -137,7 +137,12 @@ try {
     foreach ($ui in '/qn', '/qb') {
         Install-Paired
         $p = Start-Process msiexec.exe -ArgumentList '/x', $msi, $ui, '/norestart', '/l*v', "$LogDir\remove-c$($ui.Trim('/')).log" -PassThru
-        $done = $p.WaitForExit(180000)
+        $done = $p.WaitForExit(60000)
+        if (-not $done) {
+            Write-Host "C ${ui}: what is on the screen after a minute"
+            & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\windows.ps1" -Picture "$LogDir\screen.png" 2>&1 | Out-String | Write-Host
+            $done = $p.WaitForExit(30000)
+        }
         Write-Host "C ${ui}: finished = $done, exit code = $(if ($done) { $p.ExitCode })"
         if (-not $done) { Get-Process msiexec | Stop-Process -Force }
         Get-Process OSRA -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime | Out-String | Write-Host

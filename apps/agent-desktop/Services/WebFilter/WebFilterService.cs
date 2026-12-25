@@ -116,8 +116,7 @@ internal sealed class WebFilterService : BackgroundService
             var tampered = _controller.Enforce(_store.FilterTable(host));
             _store.FilterRunning = true;
             if (!tampered) _bypassed.SendAgainIfLost(now);
-            // As in Fail: a pause can begin during this check, and then nobody hears it.
-            else if (!_store.ServicePaused && _bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
+            else if (_bypassed.Raise(now)) _log.LogWarning("The web filter's settings were changed; they are back in place");
         }
         catch (Exception ex)
         {

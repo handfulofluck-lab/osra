@@ -10,6 +10,7 @@ $file = 'Services/WebFilter/WebFilterService.cs'
 $good = [IO.File]::ReadAllText((Resolve-Path $file)).Replace("`r`n", "`n")
 $end = "                _lost = false;`n                _attempt++;`n"
 if ($Stage -eq 'both') {
+    $free = 'if (sent == Sent.Skipped) _lastUtc = DateTime.MinValue;'
     $clear = 'if (!_arrived) _lastUtc = DateTime.MinValue;'
     $old = 'old answer: True, False', 'old answer: False, False', 'old answer: True, True', 'old answer: False, True'
     $cases = @(
@@ -20,7 +21,9 @@ if ($Stage -eq 'both') {
             Red = @(foreach ($kind in 'False', 'True') { foreach ($order in 'failed, pause', 'pause', 'pause, failed', 'pause, arrived') { "hour: $order, $kind" } }) + $old + 'still cannot run' }
         @{ Name = 'the hour goes for one that arrived too'; Do = { $good.Replace($clear, '_lastUtc = DateTime.MinValue;') }; Red = @('hour: arrived, pause, False', 'hour: arrived, pause, True') }
         @{ Name = 'the second check of the pause forgets that it arrived'; Do = { $good.Replace($end, "                _arrived = false;`n$end") }; Red = @('hour: arrived, pause, False', 'hour: arrived, pause, True') }
-        @{ Name = 'a bypass that nobody was told uses up the hour'; Do = { $good.Replace('else if (!_store.ServicePaused && _bypassed.Raise(now))', 'else if (_bypassed.Raise(now))') }; Red = @('the pause begins') }
+        @{ Name = 'a skipped one counts as arrived'; Do = { $good.Replace($free, '').Replace('_arrived = sent == Sent.Arrived;', '_arrived = sent != Sent.Failed;') }; Red = @('the pause begins', 'skipped: True', 'skipped: False') }
+        @{ Name = 'a skipped one counts as failed'; Do = { $good.Replace($free, '').Replace('_lost = sent == Sent.Failed;', '_lost = sent != Sent.Arrived;') }; Red = @('the pause begins', 'skipped: False') }
+        @{ Name = 'a skipped one keeps the hour'; Do = { $good.Replace($free, '') }; Red = @('the pause begins', 'skipped: False') }
     )
 }
 $bad = 0
@@ -40,6 +43,7 @@ foreach ($case in $cases) {
             'AnOldAnswerNeverSpeaksForANewAlert' { "old answer: $([regex]::Match($row, 'newArrives: (\w+)').Groups[1].Value), $kind" }
             'ABypassFoundWhileThePauseBeginsDoesNotUseUpTheHour' { 'the pause begins' }
             'AFilterThatStillCannotRunAfterAPauseIsToldAtOnce' { 'still cannot run' }
+            'AnAlertThatIsSkippedForAPauseNeitherUsesUpTheHourNorGoesLater' { "skipped: $([regex]::Match($row, 'checkedDuringThePause: (\w+)').Groups[1].Value)" }
             default { "other: $_" }
         } } | Sort-Object -Unique)
     $same = ($red -join '|') -ceq ((@($case.Red) | Sort-Object) -join '|')
