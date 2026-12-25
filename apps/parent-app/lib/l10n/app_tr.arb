@@ -217,6 +217,7 @@
   "accuracyLabel": "Doğruluk ±{meters} m · {time}",
   "accuracyShort": "±{meters} m",
   "mapPreview": "Harita önizlemesi",
+  "mapLoadFailed": "Harita yüklenemedi.",
   "locationHistoryLoadFailed": "Konum geçmişi yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "noLocationHistoryToday": "Bugün için konum geçmişi yok",
   "todaysRoute": "Bugünün rotası",
@@ -428,6 +429,9 @@
   "essentialAppRow": "Her zaman izinli (aramalar ve güvenlik için gerekli)",
   "installedAppsEmpty": "Henüz uygulama bildirilmedi",
   "installedAppsEmptyHint": "Liste, çocuk cihazının bir sonraki bağlantısından sonra görünür (en fazla 15 dakika).",
+  "appInfoOffTitle": "Uygulamalar ve ekran süresi alınmıyor",
+  "appInfoOffBody": "Çocuğunuzun telefonu bunları göndermiyor. Açmak için o telefonda OSRA Kids’i açın ve kurulumu tamamlayın. Ebeveyn PIN’i gerekir. Belirlediğiniz kurallar çalışmaya devam eder.",
+  "appInfoOffOlderList": "Burada gösterilen uygulamalar listenin son gönderildiği zamana aittir; bu nedenle güncel olmayabilir.",
   "appPickerIosEmptyTitle": "Henüz uygulama seçilmedi",
   "appPickerIosEmptyBody": "{child} adlı çocuğun iPhone'unda OSRA Kids'i açın ve yönetmek istediğiniz uygulamaları seçin. Burada görünecekler.",
   "installedAppsNoMatch": "Aramanızla eşleşen uygulama yok.",
@@ -1889,5 +1893,14 @@
   "setupMonitoringInAppSearchLoading": "Mevcut ayar kontrol ediliyor…",
   "setupMonitoringInAppSearchLoadFailed": "Mevcut arama ayarı yüklenemedi.",
   "childNotAvailableYet": "OSRA bu çocuk için henüz kullanılamıyor.",
-  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor."
+  "childNoLongerAvailable": "OSRA artık bu çocuk için kullanılamıyor.",
+  "alertReviewPending": "İncelendi olarak işaretleniyor…",
+  "alertReviewNewMessage": "Bir mesaj daha işaretlendi. Bu uyarıyı kaldırmak için mesajı inceleyin.",
+  "alertReviewSeeMessage": "Mesajı göster",
+  "alertReviewUpdated": "Bu uyarı güncellendi. İncelendi olarak işaretlemeden önce tekrar kontrol edin.",
+  "alertReviewNotAllowed": "Yanıtınız kaydedildi. Uyarıları incelendi olarak işaretleyebilmek için aile sahibinizden izin isteyin.",
+  "alertReviewOffline": "İncelendi olarak işaretlenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+  "alertReviewRateLimited": "Şu anda çok fazla istek var. Biraz bekleyin ve tekrar deneyin.",
+  "alertReviewFailed": "İncelendi olarak işaretlenemedi. Tekrar deneyin.",
+  "alertReviewFailedAnswerSaved": "Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin."
 }

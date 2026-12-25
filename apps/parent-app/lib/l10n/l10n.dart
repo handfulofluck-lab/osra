@@ -207,7 +207,10 @@ extension AppLocalizationsLabels on AppLocalizations {
             'time_zone_check' => alertTitleTimeZoneCheck,
             'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
-            'setup_incomplete' => alertTitleSetupIncomplete,
+            // The server's 30-minute check sends the first; the phone, and the server after setup, the second (#2167).
+            'setup_incomplete' ||
+            'setup_incomplete_permissions' =>
+              alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
