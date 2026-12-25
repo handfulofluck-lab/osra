@@ -56,6 +56,7 @@ const hooks = vi.hoisted(() => ({
   push: null as null | (() => Promise<void>),
   checks: 0,
   pushes: [] as string[],
+  deliveries: [] as Array<{ id: unknown; seq: unknown }>,
 }));
 vi.mock("../src/lib/aiEngine.js", async (original) => {
   const real = await original<typeof import("../src/lib/aiEngine.js")>();
@@ -95,6 +96,8 @@ vi.mock("../src/lib/push/notify.js", async (original) => {
       hooks.push = null;
       await held?.();
       hooks.pushes.push(String((args[1] as { id?: string }).id));
+      const metadata = (args[1] as { metadata?: Record<string, unknown> }).metadata;
+      hooks.deliveries.push({ id: metadata?.pushDeliveryId, seq: metadata?.pushDeliverySeq });
       return real.notifyParentsOfAlert(...args);
     },
   };
@@ -106,6 +109,7 @@ const { socialRoutes } = await import("../src/routes/social.js");
 const { contentRoutes } = await import("../src/routes/content.js");
 const { familyRoutes } = await import("../src/routes/family.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
+const { addEventNotices } = await import("../src/lib/socialAlertWindow.js");
 const { purgeUploadReceipts, UPLOAD_RECEIPT_RETENTION_MS } = await import("../src/lib/uploadReceipt.js");
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
@@ -154,7 +158,7 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
     return { id: row.id, secret };
   };
   beforeEach(async () => {
-    Object.assign(hooks, { check: null, beforeAlert: null, afterAlert: null, push: null, checks: 0, pushes: [] });
+    Object.assign(hooks, { check: null, beforeAlert: null, afterAlert: null, push: null, checks: 0, pushes: [], deliveries: [] });
     familyId = (await prisma.family.create({ data: { name: "Upload test", region: "US", timezone: "UTC" } })).id;
     parentId = (await prisma.parent.create({
       data: { familyId, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
@@ -444,7 +448,7 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
     expect((await counts()).entries).toBe(1);
   });
 
-  it("announces a search again only if it opened the alert or made it critical", async () => {
+  it("announces a search again only if it was to notify", async () => {
     const attempt = async (query: string) => {
       const event = id();
       hooks.afterAlert = stop;
@@ -456,6 +460,7 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
     expect(await attempt(WARNING_SEARCH)).toEqual({ severity: "warning", announced: 1 });
     expect(await attempt(`${WARNING_SEARCH} now`)).toEqual({ severity: "warning", announced: 0 });
     expect(await attempt("how to kill myself")).toEqual({ severity: "critical", announced: 1 });
+    expect(await attempt("ways to die")).toEqual({ severity: "critical", announced: 0 });
   });
 
   /** ADR-0091: three different messages of one person notify at once, the fourth waits, the same words again do neither. */
@@ -477,7 +482,7 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
       await scan(id(), line(0));
       const { announced } = await again("afterAlert", line(0));
       expect(await counts()).toEqual({ entries: 2, alerts: 1, counted: 2 });
-      expect(announced).toBeLessThanOrEqual(1);
+      expect(announced).toBe(0);
     });
 
     it("a repeated upload takes none of the three places", async () => {
@@ -509,16 +514,48 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
       expect(await cards()).toEqual(before.cards);
     });
 
-    it.each([["warning", line(3), 0], ["critical", FLAGGED, 1]] as const)("a %s message is announced again only if critical, when the alert can't name who waits", async (_severity, text, announced) => {
+    it("a late notification keeps its own delivery when newer messages came first (review of #2245)", async () => {
       await scan(id(), line(0));
-      const event = id();
+      const late = id();
+      hooks.push = stop;
+      expect((await scan(late, line(1))).statusCode).toBe(503);
+      await scan(id(), line(2));
+      expect(hooks.deliveries.map((d) => d.seq)).toEqual([1, 3]);
+      await scan(late, line(1));
+      expect(hooks.deliveries.map((d) => d.seq)).toEqual([1, 3, 2]);
+      // The identity the parent app finds in the history of the card.
+      const history = (await cards())[0]!.pushDeliveries as Array<{ id: string; seq: number }>;
+      expect(hooks.deliveries[2]!.id).toBe(history.find((d) => d.seq === 2)!.id);
+      expect(await counts()).toEqual({ entries: 3, alerts: 1, counted: 3 });
+    });
+
+    it("the message that opened the card is announced as such, also when a second one came first", async () => {
+      const first = id();
       hooks.afterAlert = stop;
-      expect((await scan(event, text)).statusCode).toBe(503);
-      const [card] = await cards();
-      await prisma.alert.updateMany({ where: { childId }, data: { metadata: { ...card, summaryPending: true, flaggedCount: 40, waitingSourceEventIds: null } as object } });
-      const before = hooks.pushes.length;
-      await scan(event, text);
-      expect(hooks.pushes).toHaveLength(before + announced);
+      expect((await scan(first, line(0))).statusCode).toBe(503);
+      await scan(id(), line(1));
+      await scan(first, line(0));
+      expect(hooks.deliveries.map((d) => d.seq)).toEqual([1, 2, 1]);
+      expect(hooks.deliveries[2]).toEqual(hooks.deliveries[0]);
+    });
+
+    it("the card keeps the last twenty notices, IDs only", () => {
+      let metadata: Record<string, unknown> = {};
+      for (let n = 1; n <= 21; n += 1) metadata = { ...addEventNotices(metadata, [`e${n}`, undefined], { pushDeliveryId: `d${n}`, pushDeliverySeq: n }) };
+      const kept = metadata.eventNotices as object[];
+      expect(kept).toHaveLength(20);
+      expect(kept[0]).toEqual({ eventId: "e2", pushDeliveryId: "d2", pushDeliverySeq: 2 });
+      expect(addEventNotices(metadata, [undefined])).toEqual({});
+    });
+
+    it("a critical message that waits for no summary is announced with its own delivery", async () => {
+      for (const n of [0, 1, 2, 3]) await scan(id(), line(n));
+      const event = id();
+      hooks.push = stop;
+      expect((await scan(event)).statusCode).toBe(503);
+      expect(hooks.deliveries.map((d) => d.seq)).toEqual([1, 2, 3]);
+      await scan(event);
+      expect(hooks.deliveries.map((d) => d.seq)).toEqual([1, 2, 3, 4]);
     });
 
     it("the same words on a card of their own still notify nobody", async () => {

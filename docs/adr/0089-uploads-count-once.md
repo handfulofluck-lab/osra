@@ -53,11 +53,10 @@ only and are read there for a repeat, so there is no second table that ties a co
 If the server stopped between the alert and its marker, the repeat first looks for an alert that counts this event
 already: `primarySocialEventId` for the event that opened the alert, `appliedDeferredIds` for the others. The displayed
 list `sourceEventIds` isn't used, because it keeps 25 only. If there is one, the event isn't counted again. The push may
-be what was missing, so the alert is announced once more, with the same delivery identity, if this event was to notify:
-
-- **A message** (ADR-0091): unless it waits for the summary, or nobody has been told about this alert yet. When the
-  alert no longer names who waits (more than 25) and a summary is due, only a critical message is announced.
-- **A search:** if it opened the alert or is critical.
+be what was missing. So the alert notes in `eventNotices` which event was announced and with which delivery (IDs only,
+the last 20). The repeat sends exactly that delivery once more, also when newer messages were announced in between. An
+event without a note gets no push: it waits for the summary, or its words were told already (ADR-0091), or it is a later
+search on an alert that was open.
 
 A repeat takes none of the three places a person has in ten minutes.
 
@@ -96,6 +95,9 @@ the 8 days, and the phone's half gets one for its limit. If the phone's limit is
 - If more than 100 events of one alert follow in that same gap, the event can be counted once more. The alert is never
   lost.
 - An item whose check always fails is retried until the phone's own limit.
+- The same delivery can be sent twice, when the server stopped after the push and before the marker. The parent app
+  knows a delivery by its ID.
+- If more than 20 newer notices follow on the alert in that gap, the push isn't made up for. The event is still counted.
 - Two more writes for each item with an ID.
 
 ## The phone's half (not built)

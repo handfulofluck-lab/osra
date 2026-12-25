@@ -3,7 +3,7 @@ import type { Alert, Prisma, SocialEvent } from "@prisma/client";
 import { prisma } from "../db.js";
 import type { Severity, Verdict } from "./aiEngine.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
-import { getContactKeySalt, waitingSourceEventIds } from "./socialAlertWindow.js";
+import { getContactKeySalt, type EventNotice } from "./socialAlertWindow.js";
 
 /**
  * A message or search sent again after a lost reply counts once (ADR-0089, #1603).
@@ -124,8 +124,8 @@ export async function settleAlert(socialEventId: string): Promise<void> {
 
 /**
  * For an event whose alert is still owed: whether an alert already counts it, because the server stopped between the
- * alert and its mark. Then the event isn't counted again. The push may be what was missing, so the alert is announced
- * once more if this event was to notify, with the same delivery as before.
+ * alert and its mark. Then the event isn't counted again. The push may be what was missing, so if the alert says that
+ * this event was to notify, its own delivery is sent once more, also when the alert has had newer ones since.
  */
 export async function finishCountedAlert(familyId: string, event: SocialEvent, childName: string): Promise<boolean> {
   const mark = JSON.stringify([event.id]);
@@ -135,21 +135,14 @@ export async function finishCountedAlert(familyId: string, event: SocialEvent, c
       AND ("metadata"->>'primarySocialEventId' = ${event.id} OR "metadata"->'appliedDeferredIds' @> ${mark}::jsonb)
     ORDER BY "createdAt" DESC LIMIT 1`;
   if (!alert) return false;
-  if (!alert.heldDuringSetup && wasToNotify(alert, event)) await notifyParentsOfAlert(familyId, alert, childName);
+  const metadata = (alert.metadata ?? {}) as Prisma.JsonObject;
+  const notices = Array.isArray(metadata.eventNotices) ? (metadata.eventNotices as unknown as EventNotice[]) : [];
+  const notice = notices.find((n) => n.eventId === event.id);
+  if (notice && !alert.heldDuringSetup) {
+    const { eventId: _eventId, ...delivery } = notice;
+    await notifyParentsOfAlert(familyId, { ...alert, metadata: { ...metadata, ...delivery } }, childName);
+  }
   return true;
-}
-
-function wasToNotify(alert: Alert, event: SocialEvent): boolean {
-  const metadata = (alert.metadata ?? {}) as Record<string, unknown>;
-  const critical = event.severity === "critical";
-  // A search alert notifies when it opens and when it becomes critical. Only chat alerts keep `pushedCount`.
-  if (typeof metadata.pushedCount !== "number") return critical || metadata.primarySocialEventId === event.id;
-  // ADR-0091: nobody was told about this alert yet, or the event waits for the summary.
-  if (metadata.pushDeliverySeq === 0) return false;
-  const count = typeof metadata.flaggedCount === "number" ? metadata.flaggedCount : 1;
-  const waiting = waitingSourceEventIds(metadata, count, metadata.pushedCount);
-  // Past 25 waiting messages the alert no longer names them.
-  return waiting ? !waiting.includes(event.id) : critical || metadata.summaryPending !== true;
 }
 
 /** Deletes old receipts in small batches, so a busy table is never locked for long. */
