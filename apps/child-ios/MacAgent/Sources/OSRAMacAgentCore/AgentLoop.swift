@@ -209,7 +209,7 @@ public final class AgentLoop {
 extension AgentLoop.Dependencies {
     /// The real thing: the System keychain, the staging server, the shared sync and command code.
     public static func live(sos: SosDesk? = nil, screen: ScreenDesk? = nil, usage: AppUsage? = nil,
-                            menu: MenuWatch? = nil,
+                            menu: MenuWatch? = nil, cover: CoverWatch? = nil,
                             log: @escaping (String) -> Void = AgentLog.write) -> AgentLoop.Dependencies {
         let pause = MacInternetPause(log: log)
         let shield = MacShield(screen: (screen as DeviceShielding?) ?? LiveDeviceShield(), internet: pause)
@@ -217,11 +217,13 @@ extension AgentLoop.Dependencies {
         // and the snapshot for whether the family wants SafeSearch — which the Mac cannot enforce, so it
         // degrades the report rather than vanishing from it.
         let makeReport: () async -> MacCapabilityReport = {
+            let isSilent = await menu?.isSilent ?? false
+            let hasFailed = await cover?.hasFailed ?? false
             let snapshot = PolicySnapshotStore().read()
             let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
             return MacCapabilityReport(filterStatus: status,
                                        childAccount: MacAgentState.childUser().map(ChildAccount.kind(ofUser:)),
-                                       isMenuSilent: await menu?.isSilent ?? false)
+                                       isMenuSilent: isSilent || hasFailed)
         }
         var reported: [String: String]?
         return AgentLoop.Dependencies(

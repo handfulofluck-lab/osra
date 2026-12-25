@@ -10,6 +10,9 @@ public enum MacAgentState {
         static let appsFingerprint = "mac.appsFingerprint"
         static let appsReportedAt = "mac.appsReportedAt"
         static let appLimits = "mac.appLimits"
+        static let coverEpisode = "mac.coverEpisode"
+        static let coverMissing = "mac.coverMissing"
+        static let coverAlerts = "mac.coverAlerts"
     }
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
@@ -51,7 +54,30 @@ public enum MacAgentState {
         defaults?.set(now.timeIntervalSince1970, forKey: Keys.appsReportedAt)
     }
 
+    /// How long the screen was not covered in the Lock or bedtime that is on (`CoverWatch`).
+    static func coverCount() -> CoverWatch.Count? {
+        guard let defaults, let episode = defaults.string(forKey: Keys.coverEpisode) else { return nil }
+        return CoverWatch.Count(episode: episode, missing: defaults.double(forKey: Keys.coverMissing))
+    }
+
+    static func setCoverCount(_ count: CoverWatch.Count?) {
+        defaults?.set(count?.episode, forKey: Keys.coverEpisode)
+        defaults?.set(count?.missing ?? 0, forKey: Keys.coverMissing)
+    }
+
+    /// The alerts about it that the server hasn't answered yet.
+    static func coverAlerts() -> [CoverWatch.Alert] {
+        guard let data = defaults?.data(forKey: Keys.coverAlerts) else { return [] }
+        return (try? JSONDecoder().decode([CoverWatch.Alert].self, from: data)) ?? []
+    }
+
+    static func setCoverAlerts(_ alerts: [CoverWatch.Alert]) {
+        defaults?.set(alerts.isEmpty ? nil : try? JSONEncoder().encode(alerts), forKey: Keys.coverAlerts)
+    }
+
     public static func clear() {
+        setCoverCount(nil)
+        setCoverAlerts([])
         setAppsReport(nil, at: .distantPast)
         setChildUser(nil)
         setAppLimits([])

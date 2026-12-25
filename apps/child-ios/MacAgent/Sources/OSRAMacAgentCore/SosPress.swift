@@ -149,8 +149,12 @@ public struct SosStore {
 /// older than five minutes and any nonce it has seen.
 enum SosSender {
     static func request(_ press: SosPress, identity: AgentIdentity, moment: SosMoment?) -> URLRequest? {
+        request(payload: press.payload(moment: moment), identity: identity)
+    }
+
+    static func request(payload: [String: Any], identity: AgentIdentity) -> URLRequest? {
         guard let secret = identity.hmacSecret, !secret.isEmpty,
-              let body = try? JSONSerialization.data(withJSONObject: press.payload(moment: moment), options: [.sortedKeys])
+              let body = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         else { return nil }
         var request = URLRequest(url: identity.apiBaseURL.appendingPathComponent("v1/alerts/internal"))
         request.httpMethod = "POST"
