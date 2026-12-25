@@ -89,8 +89,8 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # Store-readiness gate: a release build must compile, shrink and carry INTERNET + the Maps
-      # key placeholder. The Maps key is a repository secret (blank is tolerated for the build;
-      # the map simply renders empty). Signing: with OSRA_UPLOAD_KEYSTORE_B64 set this produces an
+      # key placeholder. The Maps key is a repository secret. A bundle signed with the upload key stops
+      # without it (app/build.gradle.kts); an unsigned one builds and says that the map can't load. Signing: with OSRA_UPLOAD_KEYSTORE_B64 set this produces an
       # upload-key-signed AAB; without it the debug key is used and the job still proves the build.
       # NOTE: the `secrets` context is NOT available in a step `if:` — GitHub rejects the whole
       # workflow file ("Unrecognized named-value: 'secrets'") and zero jobs run, which is exactly
@@ -183,6 +183,26 @@ jobs:
           fi
           flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
           flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true $MAPS_DEFINE
+      # The signed privacy text names Google Maps only. `help` configures the project and builds nothing, so
+      # the made-up keystore and key names are never opened.
+      - name: A store build stops without Google's map key or with the OpenStreetMap switch
+        working-directory: apps/parent-app/android
+        env:
+          OSRA_UPLOAD_KEYSTORE: not-a-real-file.jks
+        run: |
+          define() { printf '%s' "$1" | base64 | tr -d '\n'; }
+          refused() {
+            expected=$1; shift
+            if ./gradlew -q :app:help "$@" > "$RUNNER_TEMP/store-guard.log" 2>&1; then
+              echo "::error::the store build was not refused ($expected)"; exit 1
+            fi
+            grep -F "$expected" "$RUNNER_TEMP/store-guard.log"
+          }
+          configured=$(define MAPS_API_KEY_CONFIGURED=true)
+          osm=$(define OSRA_TEST_OSM_MAPS=true)
+          MAPS_API_KEY="" refused "needs Google's map" "-Pdart-defines=$configured"
+          MAPS_API_KEY=made-up refused "needs Google's map"
+          MAPS_API_KEY=made-up refused "OSRA_TEST_OSM_MAPS is for test builds only" "-Pdart-defines=$configured,$osm"
       - name: Debug APK has the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
@@ -281,6 +301,72 @@ jobs:
           name: ring-ui-screenshots-${{ github.run_id }}
           path: apps/parent-app/test/goldens/*.png
           retention-days: 14
+
+  # Every screen, sheet and dialog in 7 languages, light and dark, at normal and 200 % text, with a made-up
+  # family. Fails when a text is cut off that is not in `test/screens/known_cut_text.txt`, or when a screen of
+  # the app is in no picture. Not a required check. How to read it: docs/TESTING.md, "Pictures of every screen".
+  screen-pictures:
+    name: Pictures of every screen
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/parent-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+      - run: tool/screen_pictures.sh
+      - if: always()
+        run: cat build/screen-pictures/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-en-English
+          path: apps/parent-app/build/screen-pictures/en
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ar-Arabic
+          path: apps/parent-app/build/screen-pictures/ar
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-tr-Turkish
+          path: apps/parent-app/build/screen-pictures/tr
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ur-Urdu
+          path: apps/parent-app/build/screen-pictures/ur
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-id-Indonesian
+          path: apps/parent-app/build/screen-pictures/id
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-ms-Malay
+          path: apps/parent-app/build/screen-pictures/ms
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-fr-French
+          path: apps/parent-app/build/screen-pictures/fr
+          retention-days: 7
 
   # Whether this run builds iOS. A macOS minute bills as ten Linux minutes once the repository is private,
   # and most parent-app changes are Dart only, which the Android release build above already compiles. So a

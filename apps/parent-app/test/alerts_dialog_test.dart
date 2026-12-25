@@ -29,7 +29,7 @@ void main() {
         'id': id,
         'familyId': 'fam-1',
         'displayName': id == 'child-1' ? 'Alex' : 'Sam',
-        'birthYear': 2013,
+        'birthDate': '2013-06-15',
         if (rules != null) 'rulesVersion': rules,
         if (applied != null) 'appliedRulesVersion': applied,
       };
