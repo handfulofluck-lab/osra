@@ -223,6 +223,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
             'parent_pin_set' => alertTitleParentPinSet,
+            // #2024: a locked child phone was opened with the parent PIN.
+            'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,

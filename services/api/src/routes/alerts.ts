@@ -6,7 +6,7 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
-import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
+import { GENERIC_WEB_THREAT_BODY, GENERIC_WEB_THREAT_TITLE, redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled, SUGGESTIVE_SITE_CATEGORY, suggestiveSiteAlertsEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
@@ -763,8 +763,8 @@ export async function alertsRoutes(app: FastifyInstance) {
         timeZone: (child as { family?: { timezone?: string | null } | null }).family?.timezone ?? null,
         category,
         severity,
-        title: redactSite ? "Blocked site opened" : title,
-        body: redactSite ? "Your child tried to open a blocked site." : body,
+        title: redactSite ? GENERIC_WEB_THREAT_TITLE : title,
+        body: redactSite ? GENERIC_WEB_THREAT_BODY : body,
         metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
         siteNames: !redactSite,
         producerKey: dedupeKey ?? null,
@@ -788,14 +788,14 @@ export async function alertsRoutes(app: FastifyInstance) {
         : isUpdateDeclined
           ? "OSRA update not installed"
           : redactSite
-            ? "Blocked site opened"
+            ? GENERIC_WEB_THREAT_TITLE
             : effectiveTitle,
       body: isUpdateBlocked
         ? updateBlockedAlertBody(updateBlockedReason)
         : isUpdateDeclined
           ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
           : redactSite
-            ? "Your child tried to open a blocked site."
+            ? GENERIC_WEB_THREAT_BODY
             : effectiveBody,
       ...(resolvedHelpline
         ? { bodyKey: resolvedHelpline.bodyKey, params: resolvedHelpline.params }

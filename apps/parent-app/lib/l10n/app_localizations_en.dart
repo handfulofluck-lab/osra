@@ -3375,7 +3375,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleSos => 'SOS pressed';
 
   @override
-  String get alertTitleBlockedSite => 'Blocked site attempted';
+  String get alertTitleBlockedSite => 'Blocked site';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3397,11 +3397,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Couldn\'t block this site. Try again.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5717,7 +5712,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get alertBodyWebThreat => 'Your child tried to open a blocked site.';
+  String get alertBodyWebThreat =>
+      'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'This device tried to connect to $site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.';
+  }
 
   @override
   String get alertBodyAppBlocked => 'Your child tried to open a blocked app.';
@@ -5963,6 +5964,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Updated';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'Unlocked with the parent PIN';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device was unlocked with the parent PIN. If no parent did this, change the PIN.';
+  }
 
   @override
   String get alertTitleParentPinSet => 'A parent PIN was set';
@@ -6795,4 +6804,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[number]';
+
+  @override
+  String get quotedMaskPhone => '[phone number]';
+
+  @override
+  String get quotedMaskEmail => '[email address]';
 }

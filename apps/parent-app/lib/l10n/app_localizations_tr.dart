@@ -3392,7 +3392,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleSos => 'SOS düğmesine basıldı';
 
   @override
-  String get alertTitleBlockedSite => 'Engelli siteye erişim denemesi';
+  String get alertTitleBlockedSite => 'Engellenen site';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3413,11 +3413,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertActionBlockSiteFailed => 'Site engellenemedi. Tekrar dene.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -5746,7 +5741,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+      'Bu cihaz engellenen bir siteye bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Bu cihaz $site sitesine bağlanmaya çalıştı ve OSRA bunu durdurdu. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -5996,6 +5996,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Güncellendi';
+
+  @override
+  String get alertTitleUnlockedByParentPin => 'Ebeveyn PIN\'iyle açıldı';
+
+  @override
+  String alertBodyUnlockedByParentPin(String device) {
+    return '$device, ebeveyn PIN\'iyle açıldı. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
 
   @override
   String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
@@ -6841,4 +6849,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String get quotedMaskDate => '[tarih]';
+
+  @override
+  String get quotedMaskNumber => '[numara]';
+
+  @override
+  String get quotedMaskPhone => '[telefon numarası]';
+
+  @override
+  String get quotedMaskEmail => '[e-posta adresi]';
 }
