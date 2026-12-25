@@ -77,6 +77,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
+  grep -B12 -A3 'block screen closes' log.txt | cut -c1-220 | sed 's/^/CLOSES /' | tail -80
   echo "LOOKS $(for k in 1 2 3 4 5 6 7 8; do echo "look$k=$(grep OsraBlockTrace log.txt | grep -c "in front, look $k *$")"; done | xargs)"
   T='OsraBlockTrace'; echo "COUNTS raise=$(grep "$T" log.txt | grep -cE ': raise *$') again=$(grep "$T" log.txt | grep -c ': raise again') landed=$(grep "$T" log.txt | grep -c 'landed=true') landedVisible=$(grep "$T" log.txt | grep -c 'landed=true visible=true') old=$(grep "$T" log.txt | grep -c 'landed=false')"
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
