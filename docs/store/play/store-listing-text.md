@@ -114,7 +114,7 @@ OSRA Kids – Parental Control
 Install on your child's Android phone to apply the rules you set in OSRA.
 ```
 
-**Full description** (3677 of 4000)
+**Full description** (3788 of 4000)
 
 ```
 OSRA Kids is the part of OSRA that runs on your child's Android phone. A parent or legal guardian installs it, pairs it with the OSRA parent app by scanning a QR code, and sets the rules from their own phone. It is made only for parents supervising their own children.
@@ -130,7 +130,7 @@ Once it is set up, OSRA Kids sends the following to the parent's OSRA account:
 It does not read SMS, call logs or the content of notifications, and it does not record the screen or use the microphone. The camera is used only to scan the pairing QR code.
 
 WHAT IT USES ON THE PHONE
-• Accessibility service: to block apps, apply limits and bedtime, show the lock screen, guard the settings that would switch OSRA off, read the web address in the browser to block unsafe pages, read messages and other on-screen text in chat, social and video apps (unless turned off), check searches in browsers, YouTube, the Google app and some chat and social apps (unless turned off), and, when "Searches in other apps" is on, check searches in reviewed apps (never in maps, banking, health or helpline apps). OSRA explains this on a separate screen before it is turned on.
+• Accessibility service: to block apps, apply limits and bedtime, show the lock screen, guard the settings that would switch OSRA off, read the web address in the browser to block pages in the categories that are switched on, and to tell the parent when such a page or a help or crisis service is opened, read messages and other on-screen text in chat, social and video apps (unless turned off), check searches in browsers, YouTube, the Google app and some chat and social apps (unless turned off), and, when "Searches in other apps" is on, check searches in reviewed apps (never in maps, banking, health or helpline apps). OSRA explains this on a separate screen before it is turned on.
 • VPN (on the phone only): filters websites by address on the phone itself. In this release the names of the websites your child visits are not sent to OSRA; if that changes, this listing and our privacy notice will say so before it happens.
 • Device admin: lets the parent lock the phone and helps prevent removal. When set, the parent PIN protects the in-app option to turn off protection.
 • Location "allow all the time", usage access and display over other apps.
@@ -158,7 +158,7 @@ If this is your phone: your parent or guardian set up OSRA to help keep you safe
 ثبّته على هاتف طفلك (أندرويد) لتطبيق القواعد التي تضعها في تطبيق أسرة.
 ```
 
-**Full description** (3675 of 4000)
+**Full description** (3775 of 4000)
 
 ```
 تطبيق أسرة للأطفال هو الجزء من تطبيق أسرة الذي يعمل على هاتف طفلك بنظام أندرويد. يثبّته أحد الوالدين أو الوصي القانوني، ثم يقرنه بتطبيق أسرة للوالدين بمسح رمز QR، ويضع القواعد من هاتفه. وهو مخصّص لأولياء الأمور فقط، للإشراف على أبنائهم.
@@ -174,7 +174,7 @@ If this is your phone: your parent or guardian set up OSRA to help keep you safe
 لا يقرأ الرسائل النصية (SMS) ولا سجل المكالمات ولا محتوى الإشعارات، ولا يسجّل الشاشة ولا يستخدم الميكروفون. وتُستخدم الكاميرا لمسح رمز QR الخاص بالإقران فقط.
 
 ما الذي يستخدمه على الهاتف؟
-• خدمة «إمكانية الوصول» (واسمها «تسهيل الاستخدام» في بعض الهواتف): لحظر التطبيقات، وتطبيق الحدود ووقت النوم، وعرض شاشة القفل، وحماية الإعدادات التي توقف تطبيق أسرة للأطفال، وقراءة عنوان الصفحة في المتصفح لحظر الصفحات غير الآمنة، وقراءة الرسائل والنصوص الأخرى الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو (ما لم يوقف وليّ الأمر ذلك)، وفحص عمليات البحث في المتصفحات ويوتيوب وتطبيق جوجل وبعض تطبيقات المحادثة والتواصل (ما لم يوقف وليّ الأمر ذلك)، وفي التطبيقات التي راجعناها إذا كان خيار «البحث في التطبيقات الأخرى» مفعّلًا (ولا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة). يشرح التطبيق ذلك في شاشة مستقلة قبل تفعيل الخدمة.
+• خدمة «إمكانية الوصول» (واسمها «تسهيل الاستخدام» في بعض الهواتف): لحظر التطبيقات، وتطبيق الحدود ووقت النوم، وعرض شاشة القفل، وحماية الإعدادات التي توقف تطبيق أسرة للأطفال، وقراءة عنوان الصفحة في المتصفح لحظر الصفحات التي تنتمي إلى الفئات المفعّل حظرها ولتنبيه وليّ الأمر عند فتح صفحة كهذه أو صفحة خدمة مساعدة أو دعم في الأزمات، وقراءة الرسائل والنصوص الأخرى الظاهرة على الشاشة في تطبيقات المحادثة والتواصل والفيديو (ما لم يوقف وليّ الأمر ذلك)، وفحص عمليات البحث في المتصفحات ويوتيوب وتطبيق جوجل وبعض تطبيقات المحادثة والتواصل (ما لم يوقف وليّ الأمر ذلك)، وفي التطبيقات التي راجعناها إذا كان خيار «البحث في التطبيقات الأخرى» مفعّلًا (ولا يشمل ذلك أبدًا تطبيقات الخرائط أو البنوك أو الصحة أو خدمات المساعدة). يشرح التطبيق ذلك في شاشة مستقلة قبل تفعيل الخدمة.
 • شبكة VPN على الهاتف فقط: لتصفية المواقع الإلكترونية حسب عناوينها على الهاتف نفسه. في هذا الإصدار، لا تُرسَل إلى خوادمنا أسماء المواقع الإلكترونية التي يزورها طفلك. وإذا تغيّر ذلك، فسنذكره في هذا الوصف وفي إشعار الخصوصية قبل حدوثه.
 • مسؤول الجهاز: ليتمكن وليّ الأمر من قفل الهاتف، وللمساعدة على منع إزالة التطبيق. وإذا عيّن وليّ الأمر رمز PIN للوالدين، يُطلب هذا الرمز قبل إيقاف الحماية من داخل التطبيق.
 • إذن الموقع الجغرافي «السماح طوال الوقت»، والوصول إلى بيانات الاستخدام، والعرض فوق التطبيقات الأخرى.
@@ -249,7 +249,7 @@ OSRA Kids – Contrôle parental
 À installer sur le téléphone Android de votre enfant pour vos règles OSRA.
 ```
 
-**Full description** (3947 of 4000)
+**Full description** (3957 of 4000)
 
 ```
 OSRA Kids est la partie d’OSRA installée sur le téléphone Android de votre enfant. Un parent ou tuteur légal l’installe, l’associe à l’appli parent OSRA par code QR et définit les règles depuis son téléphone. Réservée aux parents supervisant leurs propres enfants.
@@ -258,23 +258,23 @@ CECI EST UNE APPLICATION DE SURVEILLANCE
 Une fois configurée, OSRA Kids envoie au compte OSRA du parent :
 • la position du téléphone, même appli fermée, pour le localiser et envoyer des alertes de lieu ;
 • les applis utilisées, leur durée et la liste des applis installées ;
-• les messages et autres textes à l’écran (publications, commentaires, titres de vidéos) dans les applis de discussion, sociales et vidéo (WhatsApp, Instagram, Snapchat, TikTok, YouTube…), sauf désactivation par le parent (OSRA n’est affiliée à aucune de ces entreprises), vérifiés pour détecter des signes de danger (automutilation, harcèlement, sollicitation à des fins sexuelles). Les numéros et adresses e-mail dans des formats reconnus par OSRA Kids sont masqués avant envoi ; si la discussion affiche le nom ou le numéro de l’interlocuteur, OSRA Kids l’envoie sans le masquer pour identifier l’échange. Seuls les extraits signalés sont conservés chiffrés sur nos serveurs. Les messages peuvent attendre brièvement sur le téléphone avant vérification ;
-• les recherches dans les navigateurs, YouTube, Google et certaines applis de discussion et sociales (sauf désactivation), ainsi que, via « Recherches dans d’autres applications » (activé pour les enfants nouvellement ajoutés ; le parent peut le désactiver), dans des applis vérifiées (jeux, vidéo, musique, achats) — jamais cartes, banque, santé ni aide d’urgence. Les numéros et e-mails dans des formats reconnus par OSRA Kids sont masqués avant envoi, et un aperçu de chaque recherche est conservé chiffré ;
+• les messages et autres textes à l’écran (publications, commentaires, titres de vidéos) dans les applis de discussion, sociales et vidéo (WhatsApp, Instagram, Snapchat, TikTok, YouTube…), sauf désactivation par le parent (sans lien avec ces entreprises), vérifiés pour détecter des signes de danger (automutilation, harcèlement, sollicitation à des fins sexuelles). Les numéros et e-mails aux formats reconnus sont masqués avant envoi ; si la discussion affiche le nom ou le numéro de l’interlocuteur, OSRA Kids l’envoie sans le masquer pour identifier l’échange. Seuls les extraits signalés sont conservés chiffrés sur nos serveurs. Les messages peuvent attendre brièvement sur le téléphone avant vérification ;
+• les recherches dans les navigateurs, YouTube, Google et certaines applis de discussion et sociales (sauf désactivation), ainsi que, via « Recherches dans d’autres applications » (activé pour les enfants nouvellement ajoutés ; le parent peut le désactiver), dans des applis vérifiées (jeux, vidéo, musique, achats) — jamais cartes, banque, santé ni aide d’urgence. Les numéros et e-mails aux formats reconnus sont masqués avant envoi, et un aperçu de chaque recherche est conservé chiffré ;
 • les alertes : SOS, demandes d’accès, nouvelles installations, tentatives d’accès à un site bloqué ou à un service d’aide ou de soutien d’urgence (avec son nom) et tentatives de désactivation.
 
 Elle ne lit pas les SMS, les journaux d’appels ni le contenu des notifications, n’enregistre pas l’écran et n’utilise pas le microphone. La caméra sert uniquement au code QR d’association.
 
 CE QU’ELLE UTILISE SUR LE TÉLÉPHONE
-• Service d’accessibilité : bloquer des applis, appliquer limites et heure du coucher, afficher l’écran de verrouillage, protéger les paramètres qui désactiveraient OSRA Kids, lire l’adresse web dans le navigateur pour bloquer les pages dangereuses, lire les messages et autres textes à l’écran dans les applis de discussion, sociales et vidéo (sauf désactivation), vérifier les recherches dans les navigateurs, YouTube, Google et certaines applis de discussion et sociales (sauf désactivation), et — lorsque « Recherches dans d’autres applications » est activé — dans les applis vérifiées (jamais cartes, banque, santé ni aide d’urgence). OSRA Kids l’explique sur un écran dédié avant son activation.
-• VPN (sur le téléphone uniquement) : filtre les sites par adresse sur le téléphone. Dans cette version, les noms des sites visités ne sont pas envoyés à OSRA ; si cela change, cette fiche et notre avis de confidentialité l’indiqueront avant.
-• Administrateur de l’appareil : verrouiller le téléphone et limiter les risques de désinstallation. Si vous avez défini un code parental, OSRA Kids le demande pour désactiver la protection dans l’appli.
+• Service d’accessibilité : bloquer des applis, appliquer limites et heure du coucher, afficher l’écran de verrouillage, protéger les paramètres qui la désactiveraient, lire l’adresse web du navigateur pour bloquer les pages des catégories activées et prévenir le parent lorsqu’une telle page ou un service d’aide ou de soutien d’urgence s’ouvre, lire les messages et autres textes à l’écran dans les applis de discussion, sociales et vidéo (sauf désactivation), vérifier les recherches dans les navigateurs, YouTube, Google et certaines applis de discussion et sociales (sauf désactivation), et — lorsque « Recherches dans d’autres applications » est activé — dans les applis vérifiées (jamais cartes, banque, santé ni aide d’urgence). OSRA Kids l’explique sur un écran dédié avant son activation.
+• VPN (sur le téléphone uniquement) : filtre les sites par adresse sur le téléphone. Dans cette version, les noms des sites visités ne sont pas envoyés à OSRA ; si cela change, cette fiche et l’avis de confidentialité l’indiqueront avant.
+• Administrateur de l’appareil : verrouiller le téléphone et limiter les risques de désinstallation. Si un code parental est défini, OSRA Kids le demande pour désactiver la protection dans l’appli.
 • Localisation « Toujours autoriser », Accès aux données d’utilisation et Afficher par-dessus d’autres applications.
 
 L’icône d’OSRA Kids reste dans la liste des applis et une notification s’affiche tant qu’elle fonctionne.
 
 SOS : l’enfant peut envoyer une alerte SOS depuis les paramètres rapides.
 
-Nécessite l’appli parent OSRA et un compte OSRA. Android 8.0 ou version ultérieure.
+Nécessite l’appli parent OSRA et un compte OSRA. Android 8.0 ou plus.
 
 Si ce téléphone est le vôtre : votre parent ou tuteur a configuré OSRA Kids pour votre sécurité. Vous pouvez toujours voir qu’elle fonctionne. En cas de question, parlez-en avec lui.
 ```
