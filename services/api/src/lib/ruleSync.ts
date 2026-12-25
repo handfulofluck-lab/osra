@@ -224,6 +224,8 @@ export function toApiRuleSet(row: Record<string, unknown>) {
       // #1172: rows from before the column read true, the migration's default.
       bedtimeEnabled: (row.bedtimeEnabled as boolean | undefined) ?? true,
       schoolHoursEnabled: (row.schoolHoursEnabled as boolean | undefined) ?? true,
+      // #1627: no answer reads as no, so an iPhone never starts to block by an update alone.
+      schoolHoursOnIphone: (row.schoolHoursOnIphone as boolean | undefined) ?? false,
       schoolHours: {
         start: row.schoolHoursStart,
         end: row.schoolHoursEnd,

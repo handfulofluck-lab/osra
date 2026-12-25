@@ -585,6 +585,8 @@ model RuleSet {
   bedtimeEnabled      Boolean  @default(true)
   /// #1172: School-hours blocking only applies when on. Rows from before the column keep it on.
   schoolHoursEnabled  Boolean  @default(true)
+  /// #1627: the parent's yes to school hours on an iPhone, which never blocked in them before.
+  schoolHoursOnIphone Boolean  @default(false)
   schoolHoursStart    String   @default("08:00")
   schoolHoursEnd      String   @default("15:00")
   schoolDays          Int[]    @default([1,2,3,4,5])
