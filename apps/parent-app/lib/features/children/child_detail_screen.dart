@@ -1512,6 +1512,8 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
         }
         final ping = pings[_index.clamp(0, pings.length - 1)];
         final ts = ping.timestamp;
+        final device = fixDeviceLabel(
+            ping, ref.watch(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const []);
         return Card(
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
@@ -1552,7 +1554,8 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
                           Text(
                             ts == null
                                 ? l10n.accuracyUnknown
-                                : '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
+                                : '${device == null ? '' : '$device · '}'
+                                    '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
                                     '${l10n.accuracyShort(ping.accuracyM.round())}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),

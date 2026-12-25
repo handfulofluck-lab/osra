@@ -780,7 +780,13 @@ final locationProvider = FutureProvider.family<LocationPing?, String>((ref, chil
   if (res.data is! Map) return null;
   final latest = (res.data as Map)['latest'];
   if (latest is! Map) return null;
-  return LocationPing.fromJson(Map<String, dynamic>.from(latest));
+  final ping = LocationPing.fromJson(Map<String, dynamic>.from(latest));
+  final byDevice = (res.data as Map)['latestByDevice'];
+  if (byDevice is! List) return ping;
+  return ping.withByDevice([
+    for (final item in byDevice)
+      if (item is Map) LocationPing.fromJson(Map<String, dynamic>.from(item)),
+  ]);
 });
 
 /// Recent durable commands for one device (`GET /v1/devices/:id/commands/history`,

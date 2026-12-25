@@ -628,7 +628,7 @@ Future<void> showChildMapSheet(
 /// controller or with fewer than two points; animateCamera failures are
 /// swallowed — NOTE: GoogleMap is unavailable in the widget-test environment,
 /// so the controller may be missing or the platform view unready.
-Future<void> fitCameraToChildren(GoogleMapController? controller, List<LatLng> points) async {
+Future<void> fitCameraToChildren(GoogleMapController? controller, List<LatLng> points, {double padding = 48}) async {
   if (controller == null || points.length < 2) return;
   try {
     var south = points.first.latitude;
@@ -642,7 +642,7 @@ Future<void> fitCameraToChildren(GoogleMapController? controller, List<LatLng> p
       east = math.max(east, p.longitude);
     }
     final bounds = LatLngBounds(southwest: LatLng(south, west), northeast: LatLng(north, east));
-    await controller.animateCamera(CameraUpdate.newLatLngBounds(bounds, 48));
+    await controller.animateCamera(CameraUpdate.newLatLngBounds(bounds, padding));
   } catch (_) {
     // NOTE: no-op — see doc comment.
   }

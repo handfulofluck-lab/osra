@@ -9272,6 +9272,18 @@ abstract class AppLocalizations {
   /// **'Your child left {label}.'**
   String alertBodyGeofenceExit(String label);
 
+  /// A notice about a saved place when the child has more than one device: it names the device, never the child.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} entered {label}.'**
+  String alertBodyGeofenceEnterDevice(String device, String label);
+
+  /// A notice about a saved place when the child has more than one device: it names the device, never the child.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} left {label}.'**
+  String alertBodyGeofenceExitDevice(String device, String label);
+
   /// No description provided for @alertBodySocialConcern.
   ///
   /// In en, this message translates to:

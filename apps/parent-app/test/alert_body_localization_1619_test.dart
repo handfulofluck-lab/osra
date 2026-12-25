@@ -195,6 +195,25 @@ void main() {
       expect(exOut, contains('\u2068Home\u2069'), reason: '$code geofence exit FSI');
       expect(exOut, isNot('SERVER ENGLISH BODY'));
 
+      // #2230: with more than one device the notice names the one that moved. Mutant: ignore the `device` parameter.
+      // `Enter` and `Exit` must not say the same.
+      final namedAtHome = <String>{};
+      for (final (key, label, plain) in [
+        ('alertBodyGeofenceEnter', 'Home', enOut),
+        ('alertBodyGeofenceExit', 'Home', exOut),
+      ]) {
+        final named = formatGeneralAlertBody(
+          keyedAlert(category: 'geofence', bodyKey: key, bodyParams: {'label': label, 'device': 'Kitchen tablet'}),
+          l10n: l10n,
+          localeName: code,
+        );
+        expect(named, contains('Kitchen tablet'), reason: '$code $key names the device');
+        expect(named, contains('\u2068$label\u2069'), reason: '$code $key names the place');
+        expect(plain, isNot(contains('Kitchen tablet')));
+        namedAtHome.add(named);
+      }
+      expect(namedAtHome, hasLength(2), reason: code);
+
       final socOut = formatGeneralAlertBody(social, l10n: l10n, localeName: code);
       expect(socOut, contains('\u2068WhatsApp\u2069'), reason: '$code social concern FSI');
       expect(socOut, isNot('SERVER ENGLISH BODY'));

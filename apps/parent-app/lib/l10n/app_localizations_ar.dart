@@ -6177,6 +6177,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertBodyGeofenceEnterDevice(String device, String label) {
+    return 'وصل الجهاز $device إلى «$label».';
+  }
+
+  @override
+  String alertBodyGeofenceExitDevice(String device, String label) {
+    return 'غادر الجهاز $device المكان «$label».';
+  }
+
+  @override
   String alertBodySocialConcern(String app) {
     return 'تم رصد تنبيه أمان في $app.';
   }

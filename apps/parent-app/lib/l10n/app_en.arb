@@ -3947,6 +3947,30 @@
       }
     }
   },
+  "alertBodyGeofenceEnterDevice": "{device} entered {label}.",
+  "@alertBodyGeofenceEnterDevice": {
+    "description": "A notice about a saved place when the child has more than one device: it names the device, never the child.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyGeofenceExitDevice": "{device} left {label}.",
+  "@alertBodyGeofenceExitDevice": {
+    "description": "A notice about a saved place when the child has more than one device: it names the device, never the child.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodySocialConcern": "A safety concern was detected in {app}.",
   "@alertBodySocialConcern": {
     "placeholders": {

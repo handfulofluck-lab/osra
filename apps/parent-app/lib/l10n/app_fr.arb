@@ -3649,6 +3649,8 @@
   "alertBodyDeviceSilent": "{model} n’a pas envoyé de nouvelles depuis {minutes} minutes.",
   "alertBodyGeofenceEnter": "Votre enfant est arrivé à {label}.",
   "alertBodyGeofenceExit": "Votre enfant a quitté {label}.",
+  "alertBodyGeofenceEnterDevice": "{device} est arrivé à {label}.",
+  "alertBodyGeofenceExitDevice": "{device} a quitté {label}.",
   "alertBodySocialConcern": "Un problème de sécurité a été détecté dans {app}.",
   "alertBodyYouTubeFlagged": "Une vidéo YouTube signalée a été regardée.",
   "phoneWhatsAppIntro": "Nous enverrons un code à 6 chiffres à ce numéro sur WhatsApp.",

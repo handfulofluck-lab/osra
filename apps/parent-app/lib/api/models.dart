@@ -1398,12 +1398,26 @@ class LocationPing {
   final double accuracyM;
   final DateTime? timestamp;
 
+  /// #2230: the newest position of each of the child's devices, from the same answer as this one. Null when the
+  /// server doesn't say, so nobody reads "this device has no position" out of an older server.
+  final List<LocationPing>? byDevice;
+
   const LocationPing(
       {required this.deviceId,
       required this.lat,
       required this.lng,
       this.accuracyM = 0,
-      this.timestamp});
+      this.timestamp,
+      this.byDevice});
+
+  LocationPing withByDevice(List<LocationPing> byDevice) => LocationPing(
+        deviceId: deviceId,
+        lat: lat,
+        lng: lng,
+        accuracyM: accuracyM,
+        timestamp: timestamp,
+        byDevice: byDevice,
+      );
 
   factory LocationPing.fromJson(Map<String, dynamic> json) => LocationPing(
         deviceId: _str(json['deviceId']),
