@@ -1512,6 +1512,18 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'Il n’est pas encore possible de définir des applications toujours autorisées sur un iPhone.';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'Cela s’applique uniquement aux appareils Android.';
+
+  @override
+  String get routineAllowedBlocksIphone =>
+      'Sur un iPhone, choisir une application ici bloque toutes les applications et tous les sites web pendant cette routine.';
+
+  @override
   String get addPaymentApp => 'Ajouter une application de paiement';
 
   @override

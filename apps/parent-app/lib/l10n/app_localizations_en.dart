@@ -1490,6 +1490,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'These apps stay open during bedtime, school time, pause and routines.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'Always-allowed apps can\'t be set for an iPhone yet.';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'This applies to Android devices only.';
+
+  @override
+  String get routineAllowedBlocksIphone =>
+      'On an iPhone, choosing an app here blocks all apps and websites during this routine.';
+
+  @override
   String get addPaymentApp => 'Add a payment app';
 
   @override

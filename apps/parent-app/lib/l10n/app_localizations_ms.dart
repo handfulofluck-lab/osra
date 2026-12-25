@@ -1501,6 +1501,18 @@ class AppLocalizationsMs extends AppLocalizations {
       'Apl ini kekal terbuka semasa waktu tidur, waktu sekolah, henti sementara dan rutin.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'Apl yang sentiasa dibenarkan belum boleh ditetapkan untuk iPhone.';
+
+  @override
+  String get alwaysAllowedAndroidOnly =>
+      'Ini hanya terpakai untuk peranti Android.';
+
+  @override
+  String get routineAllowedBlocksIphone =>
+      'Pada iPhone, memilih apl di sini akan menyekat semua apl dan laman web semasa rutin ini.';
+
+  @override
   String get addPaymentApp => 'Tambah apl pembayaran';
 
   @override

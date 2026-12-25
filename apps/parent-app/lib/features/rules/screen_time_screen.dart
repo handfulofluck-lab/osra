@@ -520,9 +520,14 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
             onPressed: () => context.push('/child/$_childId/rules?tab=apps'),
             child: Text(l10n.stView),
           );
-          final detail = Text(rules.alwaysAllowedApps.isEmpty
-              ? l10n.stNeverCountedNone
-              : l10n.stNeverCountedCount(rules.alwaysAllowedApps.length));
+          final platforms = {for (final d in overview?.devicesFor(_childId) ?? const <Device>[]) d.platform};
+          // #1627: no always-allowed app works on an iPhone, so there is nothing to count for one.
+          final iphoneOnly = platforms.contains('ios') && !platforms.contains('android');
+          final detail = Text(iphoneOnly
+              ? l10n.alwaysAllowedNotOnIphone
+              : rules.alwaysAllowedApps.isEmpty
+                  ? l10n.stNeverCountedNone
+                  : l10n.stNeverCountedCount(rules.alwaysAllowedApps.length));
           return ListTile(
             key: const ValueKey('screenTimeNeverCounted'),
             // The icon is decoration; with large text its width goes to the words.

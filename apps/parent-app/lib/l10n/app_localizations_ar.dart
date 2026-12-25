@@ -1542,6 +1542,17 @@ class AppLocalizationsAr extends AppLocalizations {
       'تظل هذه التطبيقات مفتوحة أثناء وقت النوم والساعات المدرسية والإيقاف المؤقت والروتين.';
 
   @override
+  String get alwaysAllowedNotOnIphone =>
+      'لا يمكن حاليًا تحديد تطبيقات مسموح بها دائمًا على آيفون.';
+
+  @override
+  String get alwaysAllowedAndroidOnly => 'ينطبق هذا على أجهزة أندرويد فقط.';
+
+  @override
+  String get routineAllowedBlocksIphone =>
+      'على آيفون، يؤدي اختيار أي تطبيق هنا إلى حظر جميع التطبيقات والمواقع أثناء هذا الروتين.';
+
+  @override
   String get addPaymentApp => 'إضافة تطبيق دفع';
 
   @override

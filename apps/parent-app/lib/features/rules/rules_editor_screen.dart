@@ -940,12 +940,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final l10n = context.l10n;
     final names = _appIndex;
     // ADR-0037 decision 3: on an iPhone a blocked app id is hidden, not shielded; the rows say so.
-    final childHasIphone = ref.watch(familyProvider).valueOrNull?.devices
-            .any((d) => d.childId == widget.childId && d.platform == 'ios') ??
-        false;
-    final childHasAndroid = ref.watch(familyProvider).valueOrNull?.devices
-            .any((d) => d.childId == widget.childId && d.platform == 'android') ??
-        false;
+    final (:iphone, :android) = _childPhones(ref, widget.childId);
+    final childHasIphone = iphone;
+    final childHasAndroid = android;
+    // #1627: iOS gives OSRA Kids no way to keep an app open by its name, so no always-allowed app works there.
+    final iphoneOnly = iphone && !android;
     void update(List<AppRule> rules) =>
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: _draft.webFilter, appRules: rules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
@@ -961,113 +960,125 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         Text(l10n.alwaysAllowed, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: AppSpace.xs),
         Text(
-          l10n.alwaysAllowedDesc,
+          iphoneOnly ? l10n.alwaysAllowedNotOnIphone : l10n.alwaysAllowedDesc,
+          key: const ValueKey('always-allowed-desc'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: AppSpace.sm),
-        if (_draft.alwaysAllowedApps.isEmpty)
-          Text(l10n.noAlwaysAllowedApps)
-        else
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.xs,
-            children: [
-              // U33 (#868): the chip carries the app's name and icon, never the package id the parent
-              // would have had to type. An id whose app the phone no longer reports falls back to the id.
-              for (final pkg in _draft.alwaysAllowedApps)
-                if (names.containsKey(pkg))
-                  InputChip(
-                    avatar: _chipIcon(names, pkg),
-                    label: Text(_nameOf(names, pkg)),
-                    onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
-                  )
-                else
-                  // Codex's AR 320/200 % frames (#872): `InputChip` constrains its label to one line's
-                  // height (`chip.dart`, `maxHeight: contentSize`), so the Bureaus' fallback sentence was
-                  // cut mid-phrase even with `softWrap: true`. The one case whose label is a sentence gets
-                  // a chip that grows with it — two lines in Arabic, three in English in the dialog; a
-                  // real name keeps the Material chip unchanged.
-                  _FallbackChip(
-                    avatar: _chipIcon(names, pkg),
-                    label: _nameOf(names, pkg),
-                    tooltip: appRemoveLabel(context, reportKnown: _reportKnown),
-                    onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
-                  ),
-            ],
-          ),
-        const SizedBox(height: AppSpace.sm),
-        // #172 / ADR-0035: payment surfaces stay blocked at bedtime, and this is where a family that
-        // needs one fixes it. The sentence and the shortcut sit together on purpose — the decision is
-        // only defensible if the way out of it is one tap away.
-        // #643: Samsung Pay and Google Wallet are Android package ids. Hidden only when the child has NO
-        // Android device — a mixed child (an iPhone and a tablet) must keep it for the tablet.
-        if (childHasAndroid || !childHasIphone)
+        if (iphone && android) ...[
+          const SizedBox(height: AppSpace.xs),
           Text(
-            l10n.bedtimeBlocksPayments,
-            key: const ValueKey('bedtime-blocks-payments'),
+            l10n.alwaysAllowedAndroidOnly,
+            key: const ValueKey('always-allowed-android-only'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
-        const SizedBox(height: AppSpace.sm),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.add),
-          label: Text(l10n.addApp),
-          onPressed: () async {
-            final chosen = await showAppPicker(
-              context,
-              childId: widget.childId,
-              childName: _childName,
-              selected: {..._draft.alwaysAllowedApps},
-              disabled: {
-                for (final pkg in _draft.alwaysAllowedApps) pkg: l10n.alreadyRuled,
-              },
-            );
-            if (chosen == null) return;
-            updateAlwaysAllowed([
-              ..._draft.alwaysAllowedApps,
-              for (final app in chosen)
-                if (!_draft.alwaysAllowedApps.contains(app.packageId)) app.packageId,
-            ]);
-          },
-        ),
-        const SizedBox(height: AppSpace.xs),
-        TextButton.icon(
-          key: const ValueKey('add-payment-app'),
-          icon: const Icon(Icons.credit_card),
-          label: Text(l10n.addPaymentApp),
-          onPressed: () async {
-            // #172 / U33: the shortcut opens the same picker with the wallet apps the phone actually
-            // reports at the top of the list, so the choice is still made from real, named apps.
-            var pinned = walletSuggestions;
-            try {
-              final installed = await ref.read(installedAppsProvider(widget.childId).future);
-              final available = installed.apps.map((a) => a.packageId).toSet();
-              final onPhone = [
-                for (final pkg in walletSuggestions)
-                  if (available.contains(pkg)) pkg,
-              ];
-              if (onPhone.isNotEmpty) pinned = onPhone;
-            } catch (_) {
-              // A phone that has not reported, or an offline read: the full suggestion order stays.
-            }
-            if (!mounted) return;
-            final chosen = await showAppPicker(
-              context,
-              childId: widget.childId,
-              childName: _childName,
-              selected: {..._draft.alwaysAllowedApps},
-              pinnedFirst: pinned,
-              disabled: {
-                for (final pkg in _draft.alwaysAllowedApps) pkg: l10n.alreadyRuled,
-              },
-            );
-            if (chosen == null) return;
-            updateAlwaysAllowed([
-              ..._draft.alwaysAllowedApps,
-              for (final app in chosen)
-                if (!_draft.alwaysAllowedApps.contains(app.packageId)) app.packageId,
-            ]);
-          },
-        ),
+        ],
+        // The saved list stays in the draft untouched, so it is back when an Android device joins.
+        if (!iphoneOnly) ...[
+          const SizedBox(height: AppSpace.sm),
+          if (_draft.alwaysAllowedApps.isEmpty)
+            Text(l10n.noAlwaysAllowedApps)
+          else
+            Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                // U33 (#868): the chip carries the app's name and icon, never the package id the parent
+                // would have had to type. An id whose app the phone no longer reports falls back to the id.
+                for (final pkg in _draft.alwaysAllowedApps)
+                  if (names.containsKey(pkg))
+                    InputChip(
+                      avatar: _chipIcon(names, pkg),
+                      label: Text(_nameOf(names, pkg)),
+                      onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
+                    )
+                  else
+                    // Codex's AR 320/200 % frames (#872): `InputChip` constrains its label to one line's
+                    // height (`chip.dart`, `maxHeight: contentSize`), so the Bureaus' fallback sentence was
+                    // cut mid-phrase even with `softWrap: true`. The one case whose label is a sentence gets
+                    // a chip that grows with it — two lines in Arabic, three in English in the dialog; a
+                    // real name keeps the Material chip unchanged.
+                    _FallbackChip(
+                      avatar: _chipIcon(names, pkg),
+                      label: _nameOf(names, pkg),
+                      tooltip: appRemoveLabel(context, reportKnown: _reportKnown),
+                      onDeleted: () => updateAlwaysAllowed([..._draft.alwaysAllowedApps]..remove(pkg)),
+                    ),
+              ],
+            ),
+          const SizedBox(height: AppSpace.sm),
+          // #172 / ADR-0035: payment surfaces stay blocked at bedtime, and this is where a family that
+          // needs one fixes it. The sentence and the shortcut sit together on purpose — the decision is
+          // only defensible if the way out of it is one tap away.
+          // #643: Samsung Pay and Google Wallet are Android package ids. Hidden only when the child has NO
+          // Android device — a mixed child (an iPhone and a tablet) must keep it for the tablet.
+          if (childHasAndroid || !childHasIphone)
+            Text(
+              l10n.bedtimeBlocksPayments,
+              key: const ValueKey('bedtime-blocks-payments'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          const SizedBox(height: AppSpace.sm),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.add),
+            label: Text(l10n.addApp),
+            onPressed: () async {
+              final chosen = await showAppPicker(
+                context,
+                childId: widget.childId,
+                childName: _childName,
+                selected: {..._draft.alwaysAllowedApps},
+                disabled: {
+                  for (final pkg in _draft.alwaysAllowedApps) pkg: l10n.alreadyRuled,
+                },
+              );
+              if (chosen == null) return;
+              updateAlwaysAllowed([
+                ..._draft.alwaysAllowedApps,
+                for (final app in chosen)
+                  if (!_draft.alwaysAllowedApps.contains(app.packageId)) app.packageId,
+              ]);
+            },
+          ),
+          const SizedBox(height: AppSpace.xs),
+          TextButton.icon(
+            key: const ValueKey('add-payment-app'),
+            icon: const Icon(Icons.credit_card),
+            label: Text(l10n.addPaymentApp),
+            onPressed: () async {
+              // #172 / U33: the shortcut opens the same picker with the wallet apps the phone actually
+              // reports at the top of the list, so the choice is still made from real, named apps.
+              var pinned = walletSuggestions;
+              try {
+                final installed = await ref.read(installedAppsProvider(widget.childId).future);
+                final available = installed.apps.map((a) => a.packageId).toSet();
+                final onPhone = [
+                  for (final pkg in walletSuggestions)
+                    if (available.contains(pkg)) pkg,
+                ];
+                if (onPhone.isNotEmpty) pinned = onPhone;
+              } catch (_) {
+                // A phone that has not reported, or an offline read: the full suggestion order stays.
+              }
+              if (!mounted) return;
+              final chosen = await showAppPicker(
+                context,
+                childId: widget.childId,
+                childName: _childName,
+                selected: {..._draft.alwaysAllowedApps},
+                pinnedFirst: pinned,
+                disabled: {
+                  for (final pkg in _draft.alwaysAllowedApps) pkg: l10n.alreadyRuled,
+                },
+              );
+              if (chosen == null) return;
+              updateAlwaysAllowed([
+                ..._draft.alwaysAllowedApps,
+                for (final app in chosen)
+                  if (!_draft.alwaysAllowedApps.contains(app.packageId)) app.packageId,
+              ]);
+            },
+          ),
+        ],
         const Divider(height: AppSpace.xxl),
         for (var i = 0; i < _draft.appRules.length; i++)
           _AppRuleTile(
@@ -1393,6 +1404,15 @@ class _AppRuleTileState extends State<_AppRuleTile> {
   }
 }
 
+/// Which phones the child has, by the platform the server knows. Never by an empty app list: an Android phone that
+/// hasn't reported its apps yet must keep its page.
+({bool iphone, bool android}) _childPhones(WidgetRef ref, String childId) {
+  final platforms = {
+    for (final d in ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[]) d.platform,
+  };
+  return (iphone: platforms.contains('ios'), android: platforms.contains('android'));
+}
+
 /// Create/edit dialog for a Routine (name, window, weekday chips, app picks).
 ///
 /// U33 (#868): the app lists are chosen from the picker and shown as chips. No comma-separated field
@@ -1455,6 +1475,8 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
     final apps = {
       for (final app in report?.apps ?? const <InstalledApp>[]) app.packageId: app,
     };
+    final (:iphone, :android) = _childPhones(ref, widget.childId);
+    final iphoneOnly = iphone && !android;
     return AlertDialog(
       scrollable: true,
       title: Text(widget.existing == null ? l10n.addRoutine : l10n.editRoutine),
@@ -1494,13 +1516,20 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
             onRemove: (id) => setState(() => _blocked.remove(id)),
           ),
           const SizedBox(height: AppSpace.md),
+          // #1627: the same as on the Apps tab. The saved apps stay in the routine.
           _RoutineAppsField(
             keyPrefix: 'routineAllowed',
             title: l10n.alwaysAllowed,
-            packageIds: _allowed,
+            note: !iphone
+                ? null
+                : android
+                    // iOS gets no token for the chosen apps, so its "all except these" blocks everything.
+                    ? l10n.routineAllowedBlocksIphone
+                    : l10n.alwaysAllowedNotOnIphone,
+            packageIds: iphoneOnly ? const {} : _allowed,
             reportKnown: _reportKnown,
             apps: apps,
-            onPick: () => _choose(blockedList: false),
+            onPick: iphoneOnly ? null : () => _choose(blockedList: false),
             onRemove: (id) => setState(() => _allowed.remove(id)),
           ),
         ],
@@ -1533,15 +1562,21 @@ class _RoutineDialogState extends ConsumerState<_RoutineDialog> {
 class _RoutineAppsField extends StatelessWidget {
   final String keyPrefix;
   final String title;
+
+  /// One small line under the title, when the list doesn't hold for every device of the child.
+  final String? note;
   final Set<String> packageIds;
   final bool reportKnown;
   final Map<String, InstalledApp> apps;
-  final VoidCallback onPick;
+
+  /// Null when there is nothing to choose; [note] then says why.
+  final VoidCallback? onPick;
   final ValueChanged<String> onRemove;
 
   const _RoutineAppsField({
     required this.keyPrefix,
     required this.title,
+    this.note,
     required this.packageIds,
     required this.reportKnown,
     required this.apps,
@@ -1556,6 +1591,11 @@ class _RoutineAppsField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleSmall),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(note!, key: ValueKey('$keyPrefix-note'), style: Theme.of(context).textTheme.bodySmall),
+          ),
         if (packageIds.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -1582,15 +1622,16 @@ class _RoutineAppsField extends StatelessWidget {
               ],
             ),
           ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            key: ValueKey('$keyPrefix-pick'),
-            icon: const Icon(Icons.apps),
-            label: Text(l10n.chooseInstalledApp),
-            onPressed: onPick,
+        if (onPick != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: ValueKey('$keyPrefix-pick'),
+              icon: const Icon(Icons.apps),
+              label: Text(l10n.chooseInstalledApp),
+              onPressed: onPick,
+            ),
           ),
-        ),
       ],
     );
   }
