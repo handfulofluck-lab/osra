@@ -62,5 +62,65 @@ void main() {
         expect(saved['blockedCategories'], ['pornography']);
       });
     }
+
+    // Mutants: naming every phone fails the Full and never-reported rows; ignoring the state fails "allowed".
+    for (final (:child, :flavour, :on, :noted) in [
+      (child: 'a phone with the store edition', flavour: 'play', on: true, noted: true),
+      (child: 'a phone with Full', flavour: 'full', on: true, noted: false),
+      (child: 'a phone that never reported', flavour: null, on: true, noted: false),
+      (child: 'a phone with the store edition, category allowed', flavour: 'play', on: false, noted: false),
+    ]) {
+      testWidgets('$name, $child: ${noted ? 'says' : "doesn't say"} "Not blocked on"', (tester) async {
+        tester.view.physicalSize = const Size(420, 6000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        debugFullChildHelp = true;
+        final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
+        final alex = (family['devices'] as List).firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map;
+        final sam = (family['devices'] as List).firstWhere((d) => (d as Map)['childId'] == 'child-2') as Map;
+        if (flavour != null) alex['clientFlavour'] = flavour;
+        // Another child's phone never counts.
+        sam['clientFlavour'] = 'play';
+        final api = FakeApiClient(standardRoutes(
+          familyMe: family,
+          blockedCategories: ['pornography', if (on) 'lgbt'],
+        ));
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            p12WebFilterEnabledProvider.overrideWithValue(p12),
+          ],
+          child: localizedTestApp(
+            const RulesEditorScreen(childId: 'child-1', initialTab: RulesEditorScreen.webFilterTab),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(ValueKey('${prefix}lgbt')), findsOneWidget);
+        // One line in the whole list: a category that phone does block never gets it.
+        expect(find.textContaining('Not blocked on'), noted ? findsOneWidget : findsNothing);
+        if (noted) {
+          expect(
+            find.descendant(of: find.byKey(ValueKey('${prefix}lgbt')), matching: find.textContaining('Redmi 15C')),
+            findsOneWidget,
+          );
+        }
+      });
+    }
   }
+
+  test('the last request names the edition, the capability report is the fallback', () {
+    Device phone(String? last, String? report) => Device.fromJson({
+          'id': 'd',
+          'clientFlavour': last,
+          if (report != null)
+            'capabilities': {
+              'client': {'flavour': report},
+            },
+        });
+    expect(phone('play', null).hasStoreEdition, isTrue);
+    expect(phone(null, 'play').hasStoreEdition, isTrue);
+    expect(phone('full', 'play').hasStoreEdition, isFalse);
+    expect(phone(null, null).hasStoreEdition, isFalse);
+  });
 }

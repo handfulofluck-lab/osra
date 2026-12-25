@@ -2802,6 +2802,7 @@
       }
     }
   },
+  "webCategoryNotBlockedOn": "Pas bloqué sur {device}",
   "p12NotBlockingYet": "Blocage pas encore actif",
   "@p12NotBlockingYet": {
     "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."

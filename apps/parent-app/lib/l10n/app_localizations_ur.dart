@@ -4622,6 +4622,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return '$device پر بلاک نہیں ہوتا';
+  }
+
+  @override
   String get p12NotBlockingYet => 'ابھی بلاکنگ فعال نہیں';
 
   @override

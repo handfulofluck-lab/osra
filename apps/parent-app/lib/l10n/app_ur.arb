@@ -1190,6 +1190,7 @@
   "p14FilterAll": "سب",
   "p14NoRequestsYet": "ابھی کوئی درخواست نہیں",
   "p14GroupedCount": "{count, plural, =1{1 بار · آخری {time}} other{{count} بار · آخری {time}}}",
+  "webCategoryNotBlockedOn": "{device} پر بلاک نہیں ہوتا",
   "p12NotBlockingYet": "ابھی بلاکنگ فعال نہیں",
   "p12IphoneBlockedSitesOnly": "iPhone پر آپ کی بلاک کردہ سائٹس Safari اور دیگر براؤزرز میں بلاک رہتی ہیں۔ زمرے اور محفوظ تلاش ابھی iPhone پر دستیاب نہیں ہیں۔",
   "p12AllowSite": "سائٹ کی اجازت دیں",

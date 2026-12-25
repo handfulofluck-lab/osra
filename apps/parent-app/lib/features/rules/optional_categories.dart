@@ -1,4 +1,9 @@
+import 'package:flutter/material.dart';
+
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
+import '../../l10n/l10n.dart';
+import '../../theme/app_tokens.dart';
 import '../../widgets/play_protect_update_card.dart' show showsFullChildHelp;
 
 /// The optional web-filter categories a parent can choose here. Karim, 25 Dec: they belong to OSRA Kids Full,
@@ -11,3 +16,32 @@ List<String> offeredOptionalCategories(List<String> stored) => [
       for (final c in kOptionalWebCategories)
         if (showsFullChildHelp || stored.contains(c)) c,
     ];
+
+/// The child's phones where [category] has no effect although it is switched on: OSRA Kids from Google Play
+/// leaves the optional categories out. A phone that never reported its edition isn't named.
+List<String> phonesNotBlocking(String category, List<Device> devices) => [
+      if (kOptionalWebCategories.contains(category))
+        for (final d in devices)
+          if (d.hasStoreEdition) d.effectiveName.trim(),
+    ];
+
+/// One line per phone in [phones], under a category that is switched on.
+class NotBlockedOnNote extends StatelessWidget {
+  final String category;
+  final List<String> phones;
+
+  NotBlockedOnNote({required this.category, required this.phones}) : super(key: ValueKey('not-blocked-on-$category'));
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final phone in phones)
+            Text(
+              context.l10n.webCategoryNotBlockedOn(ltrIsolate(phone)),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.warn),
+            ),
+        ],
+      );
+}

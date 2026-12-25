@@ -1190,6 +1190,7 @@
   "p14FilterAll": "Semua",
   "p14NoRequestsYet": "Belum ada permintaan",
   "p14GroupedCount": "{count, plural, =1{1 kali · terakhir {time}} other{{count} kali · terakhir {time}}}",
+  "webCategoryNotBlockedOn": "Tidak diblokir di {device}",
   "p12NotBlockingYet": "Belum memblokir",
   "p12IphoneBlockedSitesOnly": "Di iPhone, situs yang Anda blokir akan diblokir di Safari dan browser lain. Kategori dan SafeSearch belum tersedia di iPhone.",
   "p12AllowSite": "Izinkan situs",

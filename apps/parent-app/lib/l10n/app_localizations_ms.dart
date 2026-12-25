@@ -4614,6 +4614,11 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String webCategoryNotBlockedOn(String device) {
+    return 'Tidak disekat pada $device';
+  }
+
+  @override
   String get p12NotBlockingYet => 'Belum menyekat lagi';
 
   @override

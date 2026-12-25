@@ -188,7 +188,7 @@ class WebFilterP12Screen extends ConsumerWidget {
         _enforcementBanner(context, l10n, tokens, devices),
         _recommendedCard(context, l10n, tokens),
         const SizedBox(height: AppSpace.md),
-        _categoriesCard(context, l10n, tokens),
+        _categoriesCard(context, l10n, tokens, devices),
         const SizedBox(height: AppSpace.md),
         _blockedCard(context, ref, l10n, tokens),
         const SizedBox(height: AppSpace.md),
@@ -361,7 +361,15 @@ class WebFilterP12Screen extends ConsumerWidget {
 
   /// One category as a tile that says its state in words, not a switch: the
   /// Bureau's row asks for "Blocked" / "Allowed" and no icon-only control.
-  Widget _categoryTile(BuildContext context, AppLocalizations l10n, AppTokens tokens, String category) {
+  ///
+  /// [notOn] names the child's phones that can't block it, shown only while it is switched on.
+  Widget _categoryTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    String category,
+    List<String> notOn,
+  ) {
     final blocked = webFilter.blockedCategories.contains(category);
     final color = blocked ? tokens.ok : tokens.onSurfaceVariant;
     return Material(
@@ -378,22 +386,31 @@ class WebFilterP12Screen extends ConsumerWidget {
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: blocked ? tokens.ok : tokens.border),
           ),
-          child: Row(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
+            // Centred, so a tile without a note looks as before.
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: Text(
-                  l10n.webCategory(category),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
-                  softWrap: true,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      l10n.webCategory(category),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
+                      softWrap: true,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    blocked ? l10n.blocked : l10n.allowed,
+                    key: ValueKey('p12-category-state-$category'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpace.sm),
-              Text(
-                blocked ? l10n.blocked : l10n.allowed,
-                key: ValueKey('p12-category-state-$category'),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
-              ),
+              if (blocked && notOn.isNotEmpty) NotBlockedOnNote(category: category, phones: notOn),
             ],
           ),
         ),
@@ -401,7 +418,12 @@ class WebFilterP12Screen extends ConsumerWidget {
     );
   }
 
-  Widget _categoriesCard(BuildContext context, AppLocalizations l10n, AppTokens tokens) {
+  Widget _categoriesCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppTokens tokens,
+    List<Device> devices,
+  ) {
     // Recommended categories first, then any legacy extras still stored, so a
     // category turned on by an older build stays visible and switchable.
     final categories = [
@@ -430,7 +452,7 @@ class WebFilterP12Screen extends ConsumerWidget {
               spacing: AppSpace.sm,
               runSpacing: AppSpace.sm,
               children: [
-                for (final c in categories) _categoryTile(context, l10n, tokens, c),
+                for (final c in categories) _categoryTile(context, l10n, tokens, c, phonesNotBlocking(c, devices)),
               ],
             ),
           ],
