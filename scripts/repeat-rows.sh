@@ -53,7 +53,7 @@ rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
-  soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=12; [ $1 = nosoon ] && max=4 ;;
+  soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=30; [ $1 = nosoon ] && max=4 ;;
   noagain*) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=30 ;;
   evgap*|shgap*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=25 ;;
   evside*|shside*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=25 ;;
@@ -77,7 +77,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
-  echo "LOOKS $(for k in 1 2 3 4; do echo "look$k=$(grep OsraBlockTrace log.txt | grep -c "in front, look $k *$")"; done | xargs)"
+  echo "LOOKS $(for k in 1 2 3 4 5 6 7 8; do echo "look$k=$(grep OsraBlockTrace log.txt | grep -c "in front, look $k *$")"; done | xargs)"
   T='OsraBlockTrace'; echo "COUNTS raise=$(grep "$T" log.txt | grep -cE ': raise *$') again=$(grep "$T" log.txt | grep -c ': raise again') landed=$(grep "$T" log.txt | grep -c 'landed=true') landedVisible=$(grep "$T" log.txt | grep -c 'landed=true visible=true') old=$(grep "$T" log.txt | grep -c 'landed=false')"
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (openedRightAfter|gap|openedInTheGap|gap|openedAgain|againCovered|lateCheck|forced|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
