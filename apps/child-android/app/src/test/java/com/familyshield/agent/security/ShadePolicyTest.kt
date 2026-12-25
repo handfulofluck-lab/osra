@@ -768,6 +768,42 @@ class ShadePolicyTest {
         assertFalse(ShadePolicy.shouldResetShadeEpisode(lockHasFocus = false, panelWindowPresent = false))
     }
 
+    @Test
+    fun `after the wait for a dialer Home is pressed only on an open panel and only when Lock may come up`() {
+        var homeCalls = 0
+        fun press(
+            switch: Boolean = true,
+            api: Int = 34,
+            panel: Pair<Boolean?, Boolean?> = true to true,
+            mayRaise: Boolean = true,
+            accepted: Boolean = true,
+        ) = ShadePolicy.executeHomeBeforeLock(switch, api, { panel }, { mayRaise }, { homeCalls += 1; accepted })
+
+        assertNull(press(switch = false))
+        assertNull(press(api = 33))
+        assertNull(press(api = 35))
+        for (panel in listOf(false to false, true to false, true to null, null to null)) assertNull(press(panel = panel))
+        assertNull("SOS, a call, the PIN page or a ring came up", press(mayRaise = false))
+        assertEquals(0, homeCalls)
+        assertEquals(true, press())
+        assertEquals("Android refused, so Lock opens as before", false, press(accepted = false))
+        assertEquals(2, homeCalls)
+    }
+
+    @Test
+    fun `Home before Lock belongs to the wait for the dialer and asks every veto`() {
+        val service = source("apps/child-android/app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val body = service.substringAfter("private fun homeBeforeLock(): Boolean {").substringBefore("\n    }")
+        for (veto in listOf(
+            "SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG", "emergencyScreenOpen()", "callBlocksShadeResync(", "GuardGateState.showing",
+            "Ringer.isRinging", "shadeKeyguardLocked()", "isEffectiveLockActive()", "onShadeHomeFallbackDispatched()",
+            "val now = windowSnapshot()", "!LockEnforcementPolicy.hasCallOrEmergencyWindow(now,", "!dialerBehindPanel(now)",
+        )) assertTrue(veto, body.contains(veto))
+        assertEquals("one caller", 1, service.split("if (afterDialerWait && homeBeforeLock()) return").size - 1)
+        val check = service.substringAfter("private val dialerCheck = Runnable {").substringBefore("\n    }")
+        assertTrue(check.contains("afterDialerWait = true") && check.contains("afterDialerWait = false"))
+    }
+
     private fun source(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
