@@ -13,6 +13,9 @@ public struct RuleSet: Decodable, Equatable {
         public var schoolHours: SchoolHours
         /// ISO 1=Mon..7=Sun. Sent separately when the school-hours blocking window is disabled.
         public var schoolDays: [Int]?
+        /// #1627: the parent said yes to school hours on the iPhone. Absent means no: an update of this app alone
+        /// must not start to block.
+        public var schoolHoursOnIphone: Bool?
     }
 
     public struct SchoolHours: Decodable, Equatable {
@@ -53,6 +56,9 @@ public struct RuleSet: Decodable, Equatable {
         public var days: [Int]
         public var blockedApps: [String]
         public var allowedApps: [String]
+        /// #1627: true blocks all apps and websites on an iPhone, false nothing. Absent on a routine the parent has
+        /// not answered this for; it keeps doing what it did before.
+        public var blocksIphone: Bool?
     }
 
     public var screenTime: ScreenTime
@@ -119,7 +125,7 @@ public struct RuleSyncClient {
     public enum SyncError: Error, Equatable {
         case httpError(status: Int)
         case unusableResponse
-        /// #690: `401 device_revoked`, the parent removed this phone.
+        /// #690: `401 device_revoked` for the second time (`DeviceRevocation`), the parent removed this phone.
         case deviceRevoked
     }
 
@@ -131,7 +137,9 @@ public struct RuleSyncClient {
         request.timeoutInterval = 30
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        if DeviceRevocation.confirms(status: status, body: data, from: .rules, deviceId: identity.deviceId) {
+            throw SyncError.deviceRevoked
+        }
         // 428 means consent was withdrawn: the device must stop enforcing, which the caller does by clearing.
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let rules = try? JSONDecoder().decode(RuleSet.self, from: data) else { throw SyncError.unusableResponse }
@@ -145,7 +153,7 @@ public struct RuleSyncClient {
         request.timeoutInterval = 30
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if DeviceRevocation.isRevoked(status: status, body: data) { throw SyncError.deviceRevoked }
+        DeviceRevocation.handle(status: status, body: data)
         guard status == 200 else { throw SyncError.httpError(status: status) }
         guard let pack = try? JSONDecoder().decode(BlocklistHelplinePack.self, from: data) else {
             throw SyncError.unusableResponse
@@ -181,6 +189,23 @@ public enum RuleStore {
         public var swiftWeekdays: [Int]
         public var blockedApps: [String]
         public var allowedApps: [String]
+        /// #1627: the parent's answer for the iPhone, see `RuleSet.Routine.blocksIphone`.
+        public var blocksIphone: Bool?
+        /// #1627: school hours run as one more routine that blocks everything. Only the block screen tells them apart.
+        public var isSchoolHours: Bool?
+
+        /// The weekday (Foundation numbering) this window started on when it is running at `now`, else nil. At 01:00
+        /// a 22:00–02:00 routine started the day before.
+        func startedOn(now: Date, timeZone: TimeZone = .current) -> Int? {
+            guard let start = parseHHMM(startTime), let end = parseHHMM(endTime) else { return nil }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let parts = calendar.dateComponents([.hour, .minute, .weekday], from: now)
+            guard let hour = parts.hour, let minute = parts.minute, let today = parts.weekday else { return nil }
+            return ShieldText.startDay(now: hour * 60 + minute, start: start.hour * 60 + start.minute,
+                                       end: end.hour * 60 + end.minute, today: today,
+                                       yesterday: today == 1 ? 7 : today - 1)
+        }
     }
 
     @discardableResult
@@ -194,10 +219,17 @@ public enum RuleStore {
         defaults.set(rules.webFilter.blockedDomains, forKey: Keys.blockedDomains)
         defaults.set(rules.webFilter.blockedCategories, forKey: Keys.blockedCategories)
         defaults.set(rules.blockedGroupIds, forKey: Keys.blockedGroupIds)
-        let schedules = rules.routines.map {
+        var schedules = rules.routines.map {
             RoutineSchedule(name: $0.name, startTime: $0.startTime, endTime: $0.endTime,
                             swiftWeekdays: $0.days.compactMap(Weekday.swiftWeekday(ruleDay:)),
-                            blockedApps: $0.blockedApps, allowedApps: $0.allowedApps)
+                            blockedApps: $0.blockedApps, allowedApps: $0.allowedApps, blocksIphone: $0.blocksIphone)
+        }
+        // The server sends no days for school hours that are off.
+        let school = rules.screenTime.schoolHours
+        if rules.screenTime.schoolHoursOnIphone == true, !school.days.isEmpty {
+            schedules.append(RoutineSchedule(name: "School hours", startTime: school.start, endTime: school.end,
+                                             swiftWeekdays: school.days.compactMap(Weekday.swiftWeekday(ruleDay:)),
+                                             blockedApps: [], allowedApps: [], blocksIphone: true, isSchoolHours: true))
         }
         defaults.set(try? JSONEncoder().encode(schedules), forKey: Keys.routineSchedules)
         defaults.set(now.timeIntervalSince1970, forKey: Keys.syncedAt)
@@ -305,6 +337,8 @@ public enum RuleStore {
 ///
 /// Android's rule (`RuleEngine.kt`): during bedtime, and during a routine that lists `allowedApps`,
 /// everything is blocked except what is allowed. A routine that only lists `blockedApps` blocks those.
+/// iOS gives no token for an app the parent chose by name, so since #1627 the parent answers one question per routine
+/// instead: block the whole iPhone or not (`blocksIphone`).
 public enum ShieldPolicy: Equatable {
     /// Shield every app except these bundle identifiers (`.all(except:)`).
     case allExcept([String])
@@ -340,6 +374,7 @@ public enum ShieldPolicy: Equatable {
         else { return .none }
         let routine = routines[index]
         guard routine.swiftWeekdays.contains(weekday) else { return .none }
+        if let blocksIphone = routine.blocksIphone { return blocksIphone ? .allExcept(unique(everywhere)) : .none }
         if !routine.allowedApps.isEmpty { return .allExcept(unique(everywhere + routine.allowedApps)) }
         // osra-security#133: a block list that names an OSRA app would shield the recovery path itself. The
         // identifiers are filtered here, before the extension resolves them into tokens, so a rule that lists
@@ -357,11 +392,28 @@ public enum ShieldPolicy: Equatable {
     }
 
     /// `decide` with the rules stored by the last sync.
-    public static func current(activity: String, weekday: Int, now: Date = Date()) -> ShieldPolicy {
+    public static func current(activity: String, weekday: Int, now: Date = Date(),
+                               calendar: Calendar = .current) -> ShieldPolicy {
         if activity.hasPrefix("bedtime."), RuleStore.isBedtimeSkipped(at: now) { return .none }
-        if RoutineSkip.isSkipped(activity, at: now) { return .none }
+        if RoutineSkip.isSkipped(activity, at: now, calendar: calendar) { return .none }
         return decide(activity: activity, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
                allowed: RuleStore.allowedApps(), routines: RuleStore.routineSchedules())
+    }
+
+    /// What the starting interval of `activity` shields. An interval registered after midnight belongs to the day before.
+    public static func starting(activity: String, now: Date = Date(), timeZone: TimeZone = .current) -> ShieldPolicy {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return current(activity: activity, weekday: RoutinePlan.schedule(for: activity)?
+            .startedOn(now: now, timeZone: timeZone) ?? calendar.component(.weekday, from: now), now: now, calendar: calendar)
+    }
+
+    /// What the routine behind `activity` shields at `now`; `.none` outside its window.
+    static func running(activity: String, now: Date = Date(), timeZone: TimeZone = .current) -> ShieldPolicy {
+        guard let day = RoutinePlan.schedule(for: activity)?.startedOn(now: now, timeZone: timeZone) else { return .none }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return current(activity: activity, weekday: day, now: now, calendar: calendar)
     }
 
     private static func unique(_ ids: [String]) -> [String] {
@@ -376,6 +428,42 @@ public enum ShieldPolicy: Equatable {
 public enum RoutinePlan {
     public static func activityNames(for routines: [RuleStore.RoutineSchedule]) -> [String] {
         routines.indices.map { "routine.\($0)" }
+    }
+
+    /// The stored routine an activity name stands for.
+    static func schedule(for activity: String) -> RuleStore.RoutineSchedule? {
+        let routines = RuleStore.routineSchedules()
+        return zip(activityNames(for: routines), routines).first { $0.0 == activity }?.1
+    }
+
+    /// Brings the monitored routine activities in line with `routines`, and returns the ones that were refused.
+    /// `start` throws when the system refuses an interval; `stop` clears the shields and ends the monitoring.
+    ///
+    /// #1627: a routine the parent said no to for the iPhone is stopped and not registered, so it cannot take one of
+    /// the few places iOS gives or make the whole sync count as refused. It keeps its number: the stored list and
+    /// the names of the others do not move.
+    static func sync(_ routines: [RuleStore.RoutineSchedule], monitored: [String], stop: ([String]) -> Void,
+                     start: (_ name: String, _ from: DateComponents, _ to: DateComponents) throws -> Void) -> [String] {
+        let wanted = zip(activityNames(for: routines), routines).filter { $0.1.blocksIphone != false }
+        let stale = monitored.filter { name in name.hasPrefix("routine.") && !wanted.contains { $0.0 == name } }
+        if !stale.isEmpty { stop(stale) }
+        var refused: [String] = []
+        for (name, routine) in wanted {
+            guard let from = parseHHMM(routine.startTime), let to = parseHHMM(routine.endTime) else {
+                refused.append("\(routine.name): bad time")
+                stop([name])
+                continue
+            }
+            do {
+                try start(name, DateComponents(hour: from.hour, minute: from.minute),
+                          DateComponents(hour: to.hour, minute: to.minute))
+            } catch {
+                // Without an interval nothing would end the shield.
+                refused.append("\(routine.name): \(error.localizedDescription)")
+                stop([name])
+            }
+        }
+        return refused
     }
 }
 
@@ -437,7 +525,7 @@ public enum RuleSyncer {
                 do {
                     helplines = try await client.fetchHelplineDomains(for: identity)
                 } catch let error as RuleSyncClient.SyncError
-                    where error == .deviceRevoked || error == .httpError(status: 428) {
+                    where error == .httpError(status: 428) {
                     throw error
                 } catch {
                     // A temporary blocklist failure leaves the most recent exclusions in place.

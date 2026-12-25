@@ -67,7 +67,7 @@ public enum PinReports {
     /// be older than the PIN, so it must not run.
     @discardableResult
     public static func flush(_ identity: AgentIdentity, client: CommandClient = CommandClient(),
-                             clock: SosClock? = .now(), unpairs: Bool = true) async -> Bool {
+                             clock: SosClock? = .now()) async -> Bool {
         for report in load() where !(holdsUnlocks && report.isUnlock) {
             // The server drops a return whose unlock it doesn't know yet.
             if let unlock = report.returnOf, load().contains(where: { $0.id == unlock }) { continue }
@@ -75,11 +75,8 @@ public enum PinReports {
             if !settled {
                 guard let request = request(report, identity, clock) else { continue }
                 guard let answer = await client.answer(to: request) else { break } // no connection: not one more wait
-                // The parent removed this phone: unpairing deletes the reports too.
-                if DeviceRevocation.isRevoked(status: answer.status, body: answer.body) {
-                    if unpairs { DeviceRevocation.unpair() }
-                    return false
-                }
+                // A first answer only (#690): the rules route confirms a removal, and unpairing deletes the reports.
+                DeviceRevocation.handle(status: answer.status, body: answer.body)
                 settled = isSettled(answer.status)
             }
             // Read again: another one can have been added during the request.
@@ -89,12 +86,12 @@ public enum PinReports {
     }
 
     /// #2248: the monitor extension tells the server itself, because a closed app may not run for hours. iOS stops the
-    /// extension soon after its method returns, so this waits for the answer. The app unpairs a removed phone.
+    /// extension soon after its method returns, so this waits for the answer.
     static func sendFromExtension() {
         guard let identity = AgentIdentityStore.load() else { return }
         let done = DispatchSemaphore(value: 0)
         Task.detached {
-            await flush(identity, unpairs: false)
+            await flush(identity)
             done.signal()
         }
         _ = done.wait(timeout: .now() + 12)

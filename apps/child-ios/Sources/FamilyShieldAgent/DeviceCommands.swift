@@ -114,7 +114,7 @@ public struct CommandClient {
     public enum CommandError: Error, Equatable {
         case httpError(status: Int)
         case unusableResponse
-        /// #690: `401 device_revoked`, the parent removed this phone.
+        /// #690: `401 device_revoked`. This route alone never confirms a removal (`DeviceRevocation`).
         case deviceRevoked
     }
 
@@ -135,6 +135,7 @@ public struct CommandClient {
         request.timeoutInterval = timeout
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        DeviceRevocation.handle(status: status, body: data)
         if DeviceRevocation.isRevoked(status: status, body: data) { throw CommandError.deviceRevoked }
         guard status == 200 else { throw CommandError.httpError(status: status) }
         guard let commands = try? JSONDecoder().decode([DeviceCommand].self, from: data) else {
@@ -232,7 +233,8 @@ public enum CommandDrainer {
         public var refused: [String] = []
         /// The poll answered 428: consent was withdrawn, and the rules were synced (and so cleared).
         public var consentWithdrawn = false
-        /// #690: the poll answered `device_revoked`; the phone was unpaired and nothing else ran.
+        /// #690: the poll answered `device_revoked` and the rules route confirmed it; the phone was unpaired and
+        /// nothing else ran.
         public var deviceRevoked = false
         /// The poll said the server holds no push token, and the stored one was sent again (#383).
         public var pushTokenResent = false
@@ -251,11 +253,6 @@ public enum CommandDrainer {
         PinReturn.check()
         // #2024: before the poll, so the server ends a Lock that is older than the parent PIN.
         let unlockUnknown = await PinReports.flush(identity, client: client)
-        guard AgentIdentityStore.load() != nil else {
-            // The answer to the report was `device_revoked`: this phone has no family any more.
-            result.deviceRevoked = true
-            return result
-        }
         let commands: [DeviceCommand]
         do {
             let poll = try await client.poll(identity)
@@ -266,8 +263,9 @@ public enum CommandDrainer {
                 result.pushTokenResent = resent == .uploaded
             }
         } catch CommandClient.CommandError.deviceRevoked {
-            DeviceRevocation.unpair()
-            result.deviceRevoked = true
+            // Only a rule sync can confirm the removal, and only once the first answer is old enough.
+            if DeviceRevocation.secondsUntilDue() == 0 { _ = await sync() }
+            result.deviceRevoked = AgentIdentityStore.load() == nil
             return result
         } catch CommandClient.CommandError.httpError(status: 428) {
             // ADR-0008 §2b: monitoring is paused. The rules endpoint answers 428 too, which clears them.
@@ -390,14 +388,18 @@ public enum CommandDrainer {
                 let outcome = await shield.shield(set, blockAllWebContent: blockAllWebContent)
                 // #2248: the parent's last word ends the time the PIN gave.
                 if outcome.isApplied { set == .lock ? PinReturn.parentLocked() : PinReturn.parentSetInternet() }
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome.isApplied, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unshield(let set):
                 let outcome = await shield.unshield(set)
                 if outcome == .cleared { set == .lock ? PinReturn.parentUnlocked() : PinReturn.parentSetInternet() }
-                try? await client.ack(identity, commandId: command.id,
-                                      ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                if outcome != .pending {
+                    try? await client.ack(identity, commandId: command.id,
+                                          ok: outcome == .cleared, detail: Self.shieldDetail(outcome))
+                }
                 result.handled.append(command.type)
             case .unsupported:
                 try? await client.ack(identity, commandId: command.id, ok: false,
@@ -416,7 +418,7 @@ extension CommandDrainer {
         switch outcome {
         case .failed(let reason): return ["reason": reason]
         case .appliedWithNote(let note): return ["note": note]
-        case .applied, .cleared: return [:]
+        case .applied, .cleared, .pending: return [:]
         }
     }
 }

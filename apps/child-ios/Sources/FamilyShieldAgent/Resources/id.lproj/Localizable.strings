@@ -6,6 +6,7 @@
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Diblokir oleh %1$@ hingga %2$@";
 "block_window_bedtime" = "Waktu tidur";
+"block_window_school" = "Jam sekolah";
 /* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "Waktu harian sudah habis";
 "daily_resets_at" = "Waktumu direset pukul %@";
@@ -132,8 +133,8 @@
 "sos_cancelled" = "SOS dibatalkan.";
 "sos_sending_title" = "Mengirim SOS…";
 "sos_queued_title" = "Dalam antrean. Akan terkirim saat online.";
-"sos_sent_title" = "Peringatan terkirim — tetap di tempatmu";
-"sos_sent_body" = "OSRA sudah menerima peringatanmu.";
+"sos_sent_title" = "Peringatan terkirim";
+"sos_sent_body" = "OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
 "sos_failed_title" = "SOS tidak dapat dikirim.";
 "sos_retry" = "Coba lagi";
 "sos_close" = "Tutup";

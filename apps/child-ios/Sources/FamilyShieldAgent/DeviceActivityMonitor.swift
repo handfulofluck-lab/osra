@@ -260,8 +260,7 @@ open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
             return
         }
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
-        let weekday = Calendar.current.component(.weekday, from: Date())
-        RoutineShield.apply(ShieldPolicy.current(activity: activity.rawValue, weekday: weekday), to: activity.rawValue)
+        RoutineShield.apply(ShieldPolicy.starting(activity: activity.rawValue), to: activity.rawValue)
     }
 
     /// Clears only the routine-specific named store when bedtime interval ends (IOS-05).

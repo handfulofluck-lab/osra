@@ -218,6 +218,25 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertNil(acks[0]["detail"], "a lock that took carries no failure detail")
     }
 
+    // #990. Mutant: acking a command nobody confirmed. `ok` would tell a parent the internet is off while it is
+    // on; `failed` would stop the server from offering the command again.
+    func testAnUnconfirmedShieldIsNotAcked() async {
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c1", "type": "pause_internet"],
+                                   ["id": "c2", "type": "resume_internet"],
+                                   ["id": "c3", "type": "lock"]]))
+                : (200, self.json([:]))
+        }
+        let shield = FakeShield(outcomes: [.pending, .pending, .applied])
+        _ = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                          shield: shield) { .notPaired }
+
+        XCTAssertEqual(shield.calls, ["shield internet", "unshield internet", "shield lock"])
+        XCTAssertEqual(ackBodies().count, 1, "only the confirmed lock is acked")
+    }
+
     func testALockWithoutThePhoneExemptionAcksOkWithANote() async {
         pair()
         StubProtocol.responder = { request in

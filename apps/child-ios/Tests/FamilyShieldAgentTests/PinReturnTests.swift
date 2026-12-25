@@ -383,6 +383,98 @@ final class PinReturnTests: XCTestCase {
         XCTAssertFalse(isSkipped("routine.0", at(5, 16, 46)))
     }
 
+    // MARK: - A rule sync during the time the PIN gave
+
+    /// As `ScreenTimeController.scheduleRoutines`: iOS starts the interval of a window that runs, and the sync writes
+    /// its shield again.
+    private func syncRoutines(_ now: Date) {
+        let refused = RoutinePlan.sync(RuleStore.routineSchedules(), monitored: [], stop: { _ in }, start: { name, _, _ in
+            write(ShieldPolicy.starting(activity: name, now: now, timeZone: calendar.timeZone), name)
+            write(ShieldPolicy.running(activity: name, now: now, timeZone: calendar.timeZone), name)
+        })
+        XCTAssertTrue(refused.isEmpty)
+    }
+
+    private func write(_ policy: ShieldPolicy, _ name: String) {
+        shielded[name] = policy == .none ? nil : [.apps, .websites]
+    }
+
+    /// Puts back what the rules say, as the real one does.
+    private func useRulesForTheReturn(at now: Date) {
+        PinReturn.platform.startWindow = { [unowned self] name, weekday in
+            write(ShieldPolicy.current(activity: name, weekday: weekday, now: now, calendar: calendar), name)
+            return shielded[name] != nil
+        }
+    }
+
+    private func wholePhone(_ start: String, _ end: String, days: [Int]) -> RuleStore.RoutineSchedule {
+        RuleStore.RoutineSchedule(name: "Homework", startTime: start, endTime: end, swiftWeekdays: days,
+                                  blockedApps: [], allowedApps: [], blocksIphone: true)
+    }
+
+    /// Ahmed's row on #2253. Mutant: write the shield without asking `RoutineSkip` -> the sync closes the phone early.
+    func testARuleSyncDuringTheTimeLeavesThePhoneOpenUntilItIsOver() async {
+        store([wholePhone("16:00", "18:00", days: [3])])
+        syncRoutines(at(5, 16))
+        XCTAssertNotNil(shielded["routine.0"], "the routine holds the phone")
+        let result = await open(15, at: at(5, 16, 30))
+        XCTAssertEqual(result, .open)
+        for minute in [30, 37, 44] {
+            syncRoutines(at(5, 16, minute))
+            XCTAssertTrue(shielded.isEmpty, "16:\(minute)")
+        }
+        // A parent makes the routine longer meanwhile: also then the time the PIN gave stays.
+        store([wholePhone("16:00", "19:00", days: [3])])
+        syncRoutines(at(5, 16, 44))
+        XCTAssertTrue(shielded.isEmpty)
+        useRulesForTheReturn(at: at(5, 16, 45))
+        check(at(5, 16, 45), clock(15))
+        XCTAssertNotNil(shielded["routine.0"])
+        syncRoutines(at(5, 17))
+        XCTAssertNotNil(shielded["routine.0"], "and a later sync keeps it")
+    }
+
+    /// 4 January 2027 is a Monday, weekday 2. Mutant: judge it by today's weekday -> on Tuesday nothing comes back.
+    func testAfterMidnightARoutineOfTheDayBeforeStaysOpenAndComesBack() async {
+        store([wholePhone("22:00", "02:00", days: [2])])
+        syncRoutines(at(4, 22))
+        XCTAssertNotNil(shielded["routine.0"])
+        await open(15, at: at(5, 0, 5))
+        syncRoutines(at(5, 0, 7))
+        XCTAssertTrue(shielded.isEmpty)
+        check(at(5, 0, 19), clock(14))
+        XCTAssertTrue(shielded.isEmpty, "still open at 00:19")
+        useRulesForTheReturn(at: at(5, 0, 20))
+        check(at(5, 0, 20), clock(15))
+        XCTAssertNotNil(shielded["routine.0"], "back at 00:20")
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+        syncRoutines(at(5, 1, 59))
+        XCTAssertNotNil(shielded["routine.0"])
+        syncRoutines(at(5, 2))
+        XCTAssertTrue(shielded.isEmpty, "over at 02:00")
+    }
+
+    /// Mutant: bring back what the PIN ended without looking at its end now -> a finished routine holds the phone.
+    func testATimerNeverBringsAFinishedRoutineBack() async {
+        store([wholePhone("22:00", "00:15", days: [2])])
+        syncRoutines(at(5, 0, 5))
+        XCTAssertNotNil(shielded["routine.0"])
+        XCTAssertEqual(PinReturn.choices(now: at(5, 0, 5), calendar: calendar), [.untilLocked],
+                       "it could not come back, so no time is offered")
+        // It ends at 02:00 when the PIN opens it, and a parent moves the end to 00:15 meanwhile.
+        store([wholePhone("22:00", "02:00", days: [2])])
+        await open(15, at: at(5, 0, 5))
+        store([wholePhone("22:00", "00:15", days: [2])])
+        syncRoutines(at(5, 0, 7))
+        XCTAssertTrue(shielded.isEmpty)
+        useRulesForTheReturn(at: at(5, 0, 20))
+        check(at(5, 0, 20), clock(15))
+        XCTAssertTrue(shielded.isEmpty)
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [false])
+        syncRoutines(at(5, 0, 21))
+        XCTAssertTrue(shielded.isEmpty)
+    }
+
     /// Mutant: take only what is shielded now -> a bedtime that began meanwhile is all that comes back.
     func testAnotherPinDuringTheTimeStartsItAgainForEverything() async {
         lock(until: at(6, 12))

@@ -1,0 +1,65 @@
+# XcodeGen spec for the Mac content filter's bundles (roadmap 5.9, step (iii), #988).
+#
+# A Network Extension system extension is a bundle inside a host app, which SwiftPM cannot produce. Everything
+# that decides stays in the Swift package, tested by the macOS job; this project only assembles it.
+#
+# The project never signs. `scripts/build-filter-extension.sh` signs the finished bundles on the test Mac, so CI
+# and the test Mac build exactly the same thing, and no team id, certificate or profile is needed here.
+#
+# The plists are named by build settings (INFOPLIST_FILE), not by XcodeGen's `info:` / `entitlements:` keys: those
+# make XcodeGen WRITE the file, which emptied the checked-in ones. CI fails if generating changes a tracked file.
+name: OSRAMacAgent
+
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: NO
+    # "TEAMID." when the signing script builds; empty in CI.
+    OSRA_TEAM_PREFIX: ""
+
+packages:
+  OSRAMacAgent:
+    path: .
+
+targets:
+  # Installs the extension and turns the filter on. It has no UI.
+  OSRAMacHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: Host
+        excludes:
+          - "*.plist"
+          - "*.entitlements"
+    dependencies:
+      - target: OSRAFilter
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.osratech.agent.host
+        INFOPLIST_FILE: Host/Info.plist
+        SKIP_INSTALL: NO
+
+  # The content filter: the entry point in `SystemExtension/` plus the package's provider, linked in.
+  OSRAFilter:
+    type: system-extension
+    # The system looks for <identifier>.systemextension, so the bundle must carry the identifier's name.
+    productName: com.osratech.agent.filter
+    platform: macOS
+    sources:
+      - path: SystemExtension
+    dependencies:
+      - package: OSRAMacAgent
+        product: OSRAFilterProvider
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.osratech.agent.filter
+        PRODUCT_NAME: com.osratech.agent.filter
+        PRODUCT_MODULE_NAME: OSRAFilter
+        INFOPLIST_FILE: FilterExtension/Info.plist
+        SKIP_INSTALL: YES

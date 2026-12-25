@@ -74,13 +74,16 @@ public enum ShieldOutcome: Equatable, Sendable {
     /// lock the child sees, so it acks ok, with the note in `detail` so it never hides behind a plain ok.
     case appliedWithNote(String)
     case cleared
+    /// Taken but not confirmed yet (the Mac's filter is another process, #990). Not acked: the server offers the
+    /// command again, and the parent keeps reading "waiting", which is the truth. The iPhone never returns it.
+    case pending
     case failed(String)
 
     /// True for both kinds of applied shield.
     public var isApplied: Bool {
         switch self {
         case .applied, .appliedWithNote: return true
-        case .cleared, .failed: return false
+        case .cleared, .pending, .failed: return false
         }
     }
 }

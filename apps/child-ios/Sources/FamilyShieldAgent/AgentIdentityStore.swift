@@ -69,6 +69,7 @@ public enum AgentIdentityStore {
         SosPendingStore.clear() // #2030: a waiting SOS belongs to the family it was pressed for
         PinReports.clear()
         ShieldSet.clearAllStores() // osra-security#93: no earlier pairing's Lock or Pause survives
+        DeviceRevocation.forgetPending() // nor a "removed" answer that waits for its second one
         return save(identity)
     }
 

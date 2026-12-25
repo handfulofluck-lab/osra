@@ -6,6 +6,7 @@
 /* %1$@ is the window (وقت النوم, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
+"block_window_school" = "الساعات المدرسية";
 /* U105: the daily-limit shield (Arabic Language Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "انتهى الوقت المحدد لليوم";
 "daily_resets_at" = "يتجدّد وقتك الساعة %@";
@@ -134,8 +135,8 @@
 "sos_cancelled" = "أُلغيت الاستغاثة.";
 "sos_sending_title" = "جارٍ إرسال الاستغاثة…";
 "sos_queued_title" = "الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.";
-"sos_sent_title" = "أُرسل التنبيه. ابقَ في مكانك";
-"sos_sent_body" = "استلم تطبيق أسرة التنبيه.";
+"sos_sent_title" = "أُرسل التنبيه";
+"sos_sent_body" = "استلم تطبيق أسرة التنبيه. أبقِ هاتفك معك. إذا كنت في خطر، فاذهب إلى مكان آمن.";
 "sos_failed_title" = "تعذّر إرسال الاستغاثة.";
 "sos_retry" = "حاول مرة أخرى";
 "sos_close" = "إغلاق";

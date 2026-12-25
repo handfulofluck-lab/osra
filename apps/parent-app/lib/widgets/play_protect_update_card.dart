@@ -1,11 +1,26 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../core/ltr_isolate.dart';
 import '../l10n/l10n.dart';
 import '../theme/app_tokens.dart';
+
+/// The help for OSRA Kids Full, which is installed outside the Play Store and needs "Install anyway". Off
+/// unless a test build that goes with Full sets `--dart-define=OSRA_FULL_CHILD_HELP=true`: a Parent app from a
+/// store must not send parents past Google's warning, and OSRA Kids from Google Play never needs it.
+/// `android/app/build.gradle.kts` and `ios/build-with-maps.sh` refuse the switch in a store build.
+const bool kFullChildHelp = bool.fromEnvironment('OSRA_FULL_CHILD_HELP');
+
+@visibleForTesting
+bool debugFullChildHelp = false;
+
+/// Every place that shows a [PlayProtectUpdateCard] asks this first. In a release build without the switch it
+/// is a constant `false`, so the card and its texts are left out of the app.
+@pragma('vm:prefer-inline')
+bool get showsFullChildHelp => kFullChildHelp || (kDebugMode && debugFullChildHelp);
 
 /// #1646: Play Protect walkthrough card with a 3-step animation
 /// (Play Protect scan -> "Install anyway" -> done).

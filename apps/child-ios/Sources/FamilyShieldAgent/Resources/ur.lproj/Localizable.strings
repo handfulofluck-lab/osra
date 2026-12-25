@@ -6,6 +6,7 @@
 /* %1$@ is the window (سونے کا وقت, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "%1$@ کی وجہ سے %2$@ تک بلاک ہے";
 "block_window_bedtime" = "سونے کا وقت";
+"block_window_school" = "اسکول کا وقت";
 /* U105: the daily-limit shield. %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
 "daily_title_time_up" = "آج کا وقت ختم ہو گیا ہے";
 "daily_resets_at" = "آپ کا وقت %@ بجے دوبارہ شروع ہو گا";
@@ -133,8 +134,8 @@
 "sos_cancelled" = "SOS منسوخ کر دیا گیا۔";
 "sos_sending_title" = "SOS بھیجا جا رہا ہے…";
 "sos_queued_title" = "قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔";
-"sos_sent_title" = "الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں";
-"sos_sent_body" = "OSRA کو الرٹ موصول ہو گیا ہے۔";
+"sos_sent_title" = "الرٹ بھیج دیا گیا";
+"sos_sent_body" = "OSRA کو الرٹ موصول ہو گیا ہے۔ اپنا فون اپنے پاس رکھیں۔ اگر آپ خطرے میں ہیں تو کسی محفوظ جگہ چلے جائیں۔";
 "sos_failed_title" = "SOS بھیجا نہیں جا سکا۔";
 "sos_retry" = "دوبارہ کوشش کریں";
 "sos_close" = "بند کریں";

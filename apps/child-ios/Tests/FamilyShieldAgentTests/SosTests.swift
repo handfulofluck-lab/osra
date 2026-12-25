@@ -319,16 +319,27 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty, "nothing with a position stays behind")
     }
 
+    /// Mutant: show the "sent" words while the phone is sending or offline -> a child relies on an alert nobody has.
     func testOfflineItWaitsAndGoesWhenTheConnectionReturns() async {
         answers = [.retry, .delivered]
         let sos = makeController()
+        var titleWhileSending: String?
+        sos.environment.send = { record in
+            if titleWhileSending == nil { titleWhileSending = SosText.title(await sos.phase) }
+            return await self.answer(record)
+        }
         sos.start()
         await wait("queued") { sos.phase == .queued }
+        XCTAssertEqual(titleWhileSending, L10n.tr("sos_sending_title"))
+        XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_queued_title"))
+        XCTAssertNil(SosText.detail(sos.phase))
         XCTAssertEqual(SosPendingStore.load().count, 1)
         XCTAssertEqual(scheduled.count, 1, "iOS has it too, for when the app is suspended")
         await wait("watching the connection") { self.reconnect != nil }
         reconnect?()
         await wait("delivered") { sos.phase == .delivered }
+        XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_sent_title"))
+        XCTAssertEqual(SosText.detail(sos.phase), L10n.tr("sos_sent_body"))
         XCTAssertEqual(Set(sent.map(\.dedupeKey)).count, 1, "the same SOS, so parents get one alert")
         XCTAssertEqual(cancelled, [sent[0].dedupeKey])
     }
@@ -730,5 +741,25 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosText.home(.queued), L10n.tr("sos_queued_title"))
         XCTAssertNil(SosText.home(.idle))
         XCTAssertNotEqual(SosText.title(.queued), SosText.title(.delivered))
+
+        // After an SOS no language tells a child to stay where they are: that place can be the danger.
+        let sentTitles = [
+            "en": "Alert sent",
+            "ar": "أُرسل التنبيه",
+            "fr": "Alerte envoyée",
+            "id": "Peringatan terkirim",
+            "ms": "Amaran dihantar",
+            "tr": "Uyarı gönderildi",
+            "ur": "الرٹ بھیج دیا گیا",
+        ]
+        XCTAssertEqual(Set(sentTitles.keys), Set(SharedLanguage.supportedLanguages))
+        for (language, title) in sentTitles {
+            XCTAssertEqual(L10n.tr("sos_sent_title", language: language), title)
+            // It names OSRA as the one that has the alert; nothing says that a parent has seen it.
+            let body = L10n.tr("sos_sent_body", language: language)
+            XCTAssertTrue(body.contains(language == "ar" ? "استلم تطبيق أسرة التنبيه." : "OSRA"), "\(language): \(body)")
+        }
+        XCTAssertEqual(L10n.tr("sos_sent_body", language: "en"),
+                       "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.")
     }
 }
