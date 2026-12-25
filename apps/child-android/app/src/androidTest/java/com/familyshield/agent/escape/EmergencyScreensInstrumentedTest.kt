@@ -1369,7 +1369,14 @@ class EmergencyScreensInstrumentedTest {
             "cancelAgain", limitMs = 1_000L,
             whileOpen = {
                 // Lock closes the panel, so the button is pressed for the child, as soon as the other app is up.
-                val notice = notices.activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+                // The notice comes when Android has stopped the SOS screen, which can be a moment after the other app is up.
+                val looked = SystemClock.uptimeMillis()
+                var notice: android.app.Notification? = null
+                while (notice == null && SosCountdown.isCounting) {
+                    notice = notices.activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+                    if (notice == null) SystemClock.sleep(20L)
+                }
+                report("noticeWait", "${SystemClock.uptimeMillis() - looked} found=${notice != null}")
                 notice?.actions?.single()?.actionIntent?.send()
                 // On a slow emulator the countdown can be over before: then the alert goes out, as it should.
                 if (notice == null) tooLate += 1 else cancelled += 1
