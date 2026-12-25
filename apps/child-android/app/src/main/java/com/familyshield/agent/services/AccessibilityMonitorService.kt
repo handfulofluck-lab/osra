@@ -3388,7 +3388,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (remainingMs == 0L || !LockEnforcementPolicy.mayWaitForDialer(snapshot, packageName, packageFacts)) {
             if (!dialerBehindPanel(snapshot)) return false
             main.removeCallbacks(dialerCheck)
-            main.postDelayed(dialerCheck, DIALER_CHECK_MS)
+            val panelMs = opening.panelRemainingMs(SystemClock.elapsedRealtime())?.takeIf { it > 0L } ?: DIALER_CHECK_MS
+            main.postDelayed(dialerCheck, minOf(panelMs, DIALER_CHECK_MS))
             return true
         }
         main.removeCallbacks(dialerCheck)

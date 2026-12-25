@@ -65,7 +65,10 @@ class DialerOpeningTest {
     fun `the panel over the dialer has an end, and only a new tap starts it again`() {
         val opening = DialerOpening()
         opening.tapped(1_000L, 1_000L)
+        assertEquals(null, opening.panelRemainingMs(4_000L))
         assertTrue(opening.mayStayUnderPanel(5_000L))
+        assertEquals(1L, opening.panelRemainingMs(14_999L))
+        assertEquals(0L, opening.panelRemainingMs(20_000L))
         assertTrue(opening.mayStayUnderPanel(14_999L))
         assertFalse("ten seconds after it was first seen", opening.mayStayUnderPanel(15_000L))
         opening.seen(15_100L)
