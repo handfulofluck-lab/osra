@@ -86,13 +86,13 @@ jobs:
         run: |
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
-          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs
+          ./tests/run-windows-msi-lifecycle.ps1 -MsiPath $msi -PublishDir artifacts/new -OldMsiPath $oldMsi -LogDir artifacts/logs -FourCrashes
       - name: Web filter
         if: matrix.part == 'web-filter'
         run: |
           $msi = (Get-ChildItem artifacts/msi/*.msi).FullName
           $oldMsi = (Get-ChildItem artifacts/msi-old/*.msi).FullName
-          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs
+          ./tests/run-windows-web-filter.ps1 -MsiPath $msi -OldMsiPath $oldMsi -ProbeExe artifacts/web-filter-probe/WebFilterProbe.exe -LogDir artifacts/logs -Windows11
         env:
           OSRA_WINDOWS_WEB_FILTER_TEST: "1"
       - uses: actions/upload-artifact@v4

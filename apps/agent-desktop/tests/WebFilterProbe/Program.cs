@@ -12,12 +12,15 @@ using Microsoft.Win32;
 // store, as if the server had sent them. Arguments: <agent.db> <enrollment id> <blocked,sites> <allowed,sites>, and with
 // a change of the family's plan (#2024) also <paused|running|ended> <version>.
 // More uses, most of them in the child's account: "flood" keeps the filter busy, "link" makes a registry link, "listen"
-// tries to take a port, "ask" asks a DNS server, "rule" puts the filter's firewall rule in place around this program, and
-// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets.
+// tries to take a port, "ask" asks a DNS server, "why" says how Windows refuses that question, "rule" puts the filter's firewall rule in place around this program, and
+// "api" stands in for OSRA's server on the runner and writes down the alerts that it gets. "vpn" is the other end of a VPN
+// that somebody makes in Windows' own settings.
 if (args is ["flood", var kind, var seconds, var site, var outside]) return await Load.Run(kind, int.Parse(seconds), site, outside);
 if (args is ["link", var link, var target]) return Link.Create(link, target);
 if (args is ["listen", var address, var time]) return Ports.Listen(address, int.Parse(time));
 if (args is ["ask", var server, var name]) return Load.AskOnce(server, name);
+if (args is ["why", var server2, var name2]) return Load.SayWhy(server2, name2);
+if (args is ["vpn", var here, var certificate2]) return await Vpn.Run(here, certificate2);
 if (args is ["api", var certificate]) return await Api.Run(certificate);
 if (args is ["rule", var time2])
 {
@@ -57,6 +60,24 @@ internal static class Load
     public static int AskOnce(string server, string name)
     {
         Console.WriteLine($"answer={Ask(new IPEndPoint(IPAddress.Parse(server), 53), name, 5000) is not null}");
+        return 0;
+    }
+
+    public static int SayWhy(string server, string name)
+    {
+        var at = new IPEndPoint(IPAddress.Parse(server), 53);
+        using var socket = new Socket(at.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { ReceiveTimeout = 5000 };
+        try
+        {
+            socket.Connect(at);
+            socket.Send(Question(name));
+            socket.Receive(new byte[4096]);
+            Console.WriteLine("why=Answered");
+        }
+        catch (SocketException ex)
+        {
+            Console.WriteLine($"why={ex.SocketErrorCode}");
+        }
         return 0;
     }
 
@@ -259,6 +280,165 @@ internal static class Api
         await stream.WriteAsync(Encoding.ASCII.GetBytes(alert
             ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
             : "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), stop);
+    }
+}
+
+/// <summary>
+/// The server side of an SSTP connection (MS-SSTP), as little of it as Windows needs to connect: one caller at a time, any
+/// name and password, and a DNS server inside the tunnel that knows every site, so that it would open a blocked one.
+/// </summary>
+internal static class Vpn
+{
+    private static readonly byte[] Caller = [10, 62, 4, 2], Dns = [10, 62, 4, 53], Here = [10, 62, 4, 1], Site = [10, 62, 4, 80];
+    private const int Lcp = 0xC021, Password = 0xC023, Ipcp = 0x8021, Ip = 0x0021;
+    private const byte Request = 1, Accept = 2, Suggest = 3, Refuse = 4;
+
+    public static async Task<int> Run(string address, string thumbprint)
+    {
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        using var certificate = store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false)[0];
+        var listener = new TcpListener(IPAddress.Parse(address), 443);
+        listener.Start();
+        Console.WriteLine("vpn=ready");
+        while (true)
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            try
+            {
+                await using var tls = new SslStream(client.GetStream());
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate });
+                await Serve(tls);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ended: {ex.GetType().Name} {ex.Message}");
+            }
+        }
+    }
+
+    private static async Task Serve(Stream stream)
+    {
+        var header = "";
+        var one = new byte[1];
+        while (!header.EndsWith("\r\n\r\n", StringComparison.Ordinal) && header.Length < 8192)
+        {
+            await stream.ReadExactlyAsync(one);
+            header += (char)one[0];
+        }
+        Console.WriteLine($"caller: {header.Split("\r\n")[0]}");
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551615\r\nServer: Microsoft-HTTPAPI/2.0\r\nDate: {DateTime.UtcNow:R}\r\n\r\n"));
+        var head = new byte[4];
+        while (true)
+        {
+            await stream.ReadExactlyAsync(head);
+            var body = new byte[((head[2] & 0x0F) << 8 | head[3]) - 4];
+            await stream.ReadExactlyAsync(body);
+            if ((head[1] & 1) == 0)
+            {
+                await Frame(stream, body);
+                continue;
+            }
+            var type = body[0] << 8 | body[1];
+            if (type != 8) Console.WriteLine($"control={type}");
+            if (type == 1)
+            {
+                // "Call connect": accepted, with a number for the proof that the client sends later and nobody checks here.
+                byte[] binding = [0, 2, 0, 1, 0, 4, 0, 40, 0, 0, 0, 2, .. System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)];
+                await Send(stream, control: true, binding);
+                await Ppp(stream, Lcp, Request, 1, [3, 4, 0xC0, 0x23]); // a plain password; the tunnel is encrypted
+            }
+            else if (type == 8) await Send(stream, control: true, [0, 9, 0, 0]);
+            else if (type == 6) await Send(stream, control: true, [0, 7, 0, 0]);
+            if (type is 5 or 6 or 7) return;
+        }
+    }
+
+    private static async Task Frame(Stream stream, byte[] frame)
+    {
+        if (frame is [0xFF, 0x03, ..]) frame = frame[2..];
+        var protocol = frame[0] << 8 | frame[1];
+        var data = frame[2..];
+        if (protocol == Ip)
+        {
+            await AnswerName(stream, data);
+            return;
+        }
+        if (protocol is not (Lcp or Password or Ipcp))
+        {
+            await Ppp(stream, Lcp, 8, 9, frame); // "I don't speak that"
+            return;
+        }
+        var (code, id, rest) = (data[0], data[1], data[4..(data[2] << 8 | data[3])]);
+        Console.WriteLine($"ppp={protocol:x4} code={code}");
+        if (protocol == Password && code == Request)
+        {
+            await Ppp(stream, Password, Accept, id, [0]);
+            await Ppp(stream, Ipcp, Request, 1, [3, 6, .. Here]);
+        }
+        else if (protocol != Password && code == Request) await AnswerOptions(stream, protocol, id, rest);
+        else if (protocol == Lcp && code == 5) await Ppp(stream, Lcp, 6, id, []);
+        else if (protocol == Lcp && code == 9) await Ppp(stream, Lcp, 10, id, [0, 0, 0, 0]);
+    }
+
+    private static async Task AnswerOptions(Stream stream, int protocol, byte id, byte[] options)
+    {
+        List<byte> refused = [], suggested = [];
+        for (var i = 0; i + 1 < options.Length && options[i + 1] >= 2; i += options[i + 1])
+        {
+            var option = options[i..(i + options[i + 1])];
+            var wanted = (protocol, option[0]) switch { (Ipcp, 3) => Caller, (Ipcp, 0x81) => Dns, _ => null };
+            if (wanted is not null)
+            {
+                if (!option.AsSpan(2).SequenceEqual(wanted)) suggested.AddRange([option[0], 6, .. wanted]);
+            }
+            else if (protocol != Lcp || option[0] is not (1 or 5)) refused.AddRange(option);
+        }
+        if (refused.Count > 0) await Ppp(stream, protocol, Refuse, id, [.. refused]);
+        else if (suggested.Count > 0) await Ppp(stream, protocol, Suggest, id, [.. suggested]);
+        else await Ppp(stream, protocol, Accept, id, options);
+    }
+
+    private static async Task AnswerName(Stream stream, byte[] packet)
+    {
+        var start = (packet[0] & 0x0F) * 4;
+        if (packet[0] >> 4 != 4 || packet[9] != 17 || !packet.AsSpan(16, 4).SequenceEqual(Dns) || packet[start + 2] != 0 || packet[start + 3] != 53) return;
+        var question = packet[(start + 8)..];
+        var name = new StringBuilder();
+        var at = 12;
+        for (; question[at] != 0; at += question[at] + 1) name.Append(Encoding.ASCII.GetString(question, at + 1, question[at])).Append('.');
+        at += 5; // the end of the name, its type and its class
+        var address = question[at - 3] == 1;
+        Console.WriteLine($"asked={name}");
+        byte[] answer = [question[0], question[1], 0x81, 0x80, 0, 1, 0, (byte)(address ? 1 : 0), 0, 0, 0, 0, .. question[12..at]];
+        if (address) answer = [.. answer, 0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 5, 0, 4, .. Site];
+        var length = 28 + answer.Length;
+        byte[] reply =
+        [
+            0x45, 0, (byte)(length >> 8), (byte)length, 0, 0, 0, 0, 64, 17, 0, 0, .. Dns, .. packet[12..16],
+            0, 53, packet[start], packet[start + 1], (byte)((length - 20) >> 8), (byte)(length - 20), 0, 0, .. answer,
+        ];
+        var sum = 0;
+        for (var i = 0; i < 20; i += 2) sum += reply[i] << 8 | reply[i + 1];
+        while (sum > 0xFFFF) sum = (sum & 0xFFFF) + (sum >> 16);
+        reply[10] = (byte)(~sum >> 8);
+        reply[11] = (byte)~sum;
+        await Send(stream, control: false, [0xFF, 0x03, 0, (byte)Ip, .. reply]);
+    }
+
+    private static Task Ppp(Stream stream, int protocol, byte code, byte id, byte[] data)
+    {
+        var length = data.Length + 4;
+        return Send(stream, control: false,
+            [0xFF, 0x03, (byte)(protocol >> 8), (byte)protocol, code, id, (byte)(length >> 8), (byte)length, .. data]);
+    }
+
+    private static async Task Send(Stream stream, bool control, byte[] body)
+    {
+        var length = body.Length + 4;
+        await stream.WriteAsync((byte[])[0x10, (byte)(control ? 1 : 0), (byte)(length >> 8), (byte)length, .. body]);
+        await stream.FlushAsync();
     }
 }
 

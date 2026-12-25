@@ -13,7 +13,10 @@ param(
 
     [Parameter(Mandatory = $true)][string]$ProbeExe,
 
-    [Parameter(Mandatory = $true)][string]$LogDir
+    [Parameter(Mandatory = $true)][string]$LogDir,
+
+    # On Windows 11: the browsers open real windows, and the child makes a VPN in Windows' own settings.
+    [switch]$Windows11
 )
 
 Set-StrictMode -Version Latest
@@ -169,10 +172,10 @@ $browsers = @(
 )
 function Get-Capabilities([string]$Name) {
     if ($Name -eq 'Firefox') {
-        return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @('-headless')
+        return @{ browserName = 'firefox'; 'moz:firefoxOptions' = @{ args = @(if (-not $Windows11) { '-headless' })
                 prefs = @{ 'network.trr.mode' = 3; 'network.trr.uri' = $dohServer } } }
     }
-    $options = @{ args = @('--headless=new', '--disable-gpu'); localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
+    $options = @{ args = @(if (-not $Windows11) { '--headless=new' }) + '--disable-gpu'; localState = @{ dns_over_https = @{ mode = 'secure'; templates = $dohServer } } }
     if ($Name -eq 'Edge') { return @{ browserName = 'MicrosoftEdge'; 'ms:edgeOptions' = $options } }
     return @{ browserName = 'chrome'; 'goog:chromeOptions' = $options }
 }
@@ -196,6 +199,11 @@ function Open-Browser($Browser) {
         $page = Get-Page $Browser $open
         if ($page -ne "$open|$($titles[$open])") { throw "the allowed site shows '$page'" }
         $Browser['Opened'] = $true
+        if ($Windows11) {
+            $program = @{ Chrome = 'chrome'; Edge = 'msedge'; Firefox = 'firefox' }[$Browser.Name]
+            $windows = @(Get-Process $program -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object MainWindowTitle)
+            Assert-Ok "child: $($Browser.Name) has a window open ($($windows -join ', '))" ($windows.Count -gt 0)
+        }
         return $true
     } catch {
         Write-Host "$($Browser.Name): $(Get-Reason $_ 700)"
@@ -225,6 +233,28 @@ function Get-Reason($Failure, [int]$Length) {
 }
 function Test-Page($Browser, [string]$Site) { return (Get-Page $Browser $Site) -eq "$Site|$($titles[$Site])" }
 
+# --- A VPN that the child makes in Windows' own settings. The other end runs on this machine ---
+# Only the names go through it, so that this machine keeps its connection to GitHub.
+$vpnServer = '10.62.4.53'
+$vpnAnswer = '10.62.4.80' # what the VPN's own DNS server says for every site
+function Connect-Vpn([string]$Name) {
+    Remove-Item "$share\hang-up" -ErrorAction SilentlyContinue
+    $process = Start-AsChild "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @('-NoProfile', '-Command',
+        "if (-not (Get-VpnConnection -Name osra-test -ErrorAction SilentlyContinue)) { Add-VpnConnection -Name osra-test -ServerAddress vpn.osra.test -TunnelType Sstp -AuthenticationMethod Pap -EncryptionLevel Optional -SplitTunneling -Force }; rasdial osra-test ci ci; while (-not (Test-Path '$share\hang-up')) { Start-Sleep 1 }; rasdial osra-test /disconnect") $Name
+    $up = Wait-Until 60 { @(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0 }
+    if ($up -eq 0) { Write-Host "VPN: $(Get-Content "$LogDir\$Name.out.txt", "$LogDir\$Name.err.txt" -Raw)`n$(Get-Content "$LogDir\vpn.out.txt", "$LogDir\vpn.err.txt" -Raw)" }
+    return $process
+}
+function Disconnect-Vpn($Process) {
+    New-Item -Force "$share\hang-up" | Out-Null
+    if (-not $Process.WaitForExit(60000)) { throw 'The VPN did not hang up' }
+}
+function Get-Why([string]$Server, [string]$Name) {
+    $ask = Start-AsChild "$share\probe\WebFilterProbe.exe" @('why', $Server, $blocked) $Name
+    if (-not $ask.WaitForExit(60000)) { throw "$Name did not finish" }
+    return ([string](Get-Content "$LogDir\$Name.out.txt" -Raw)).Trim()
+}
+
 # The plan's state (#2024) goes along only when it changes: 'paused' or 'running', each with a higher version.
 function Write-Rules([string]$Blocked, [string[]]$Plan = @()) {
     New-Item -ItemType Directory -Force -Path (Split-Path $database) | Out-Null
@@ -241,6 +271,8 @@ function Write-Pairing {
 $hostsBefore = [IO.File]::ReadAllBytes($hostsFile)
 $connection = $null
 $certificate = $null
+$vpnCertificate = $null
+$ipv6 = $null
 $titles = @{}
 try {
     # The service must never reach the real server from here.
@@ -294,6 +326,31 @@ try {
     $connection = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses '9.9.9.9', '1.1.1.1'
     Assert-Ok 'before: the fixed DNS list works' ((Wait-Until 20 { Test-Open $blocked }) -gt 0)
+    # A network with a DNS server on IPv6. Nobody answers there; the reason of the failure says who stopped the question.
+    New-NetIPAddress -InterfaceIndex $connection -IPAddress 'fd00:624::10' -PrefixLength 64 -SkipAsSource $false | Out-Null
+    $ipv6 = 'fd00:624::53'
+    Start-Sleep -Seconds 5 # Windows first checks that nobody else has the address
+    $why = Get-Why $ipv6 'why6-before'
+    Assert-Ok "before, child: Windows lets a question go to a DNS server on IPv6 ($why)" ($why -match '^why=(?!AccessDenied)\w+$')
+
+    if ($Windows11) {
+        $here = (Get-NetIPAddress -InterfaceIndex $connection -AddressFamily IPv4 | Select-Object -First 1).IPAddress
+        Add-Content $hostsFile "`r`n$here vpn.osra.test"
+        $vpnCertificate = New-SelfSignedCertificate -DnsName 'vpn.osra.test' -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(1)
+        $trusted = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+        $trusted.Open('ReadWrite')
+        $trusted.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($vpnCertificate.RawData))
+        $trusted.Close()
+        New-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\SstpSvc\Parameters' NoCertRevocationCheck -Value 1 -PropertyType DWord -Force | Out-Null
+        $started.Add((Start-Process $probe @('vpn', $here, $vpnCertificate.Thumbprint) -PassThru -NoNewWindow -RedirectStandardOutput "$LogDir\vpn.out.txt" -RedirectStandardError "$LogDir\vpn.err.txt"))
+        $vpn = Connect-Vpn 'vpn-before'
+        # Mutant of the test itself: a tunnel that carries nothing. Then the rows with the filter would prove nothing.
+        $why = Get-Why $vpnServer 'why-vpn-before'
+        Assert-Ok "before, child: the VPN's own DNS server answers ($why)" ($why -eq 'why=Answered')
+        Assert-Ok 'before, child: and it opens the site that will be blocked' ((Resolve-DnsName $blocked -Type A -Server $vpnServer -DnsOnly -ErrorAction SilentlyContinue).IPAddress -contains $vpnAnswer)
+        Disconnect-Vpn $vpn
+    }
+
     $before = Get-Settings
     Write-Host "Settings before:`n$before"
 
@@ -375,8 +432,40 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $outside
     Assert-Ok 'both sites are as before the flood' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
 
+    # --- 3c. The network gets a DNS server on IPv6 ------------------------------------------------------------------
+    # Mutants: look at IPv4 lists only; close port 53 for IPv4 only; keep no note of the earlier IPv6 list.
+    function Get-Dns6 { return (Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv6).ServerAddresses -join ',' }
+    Set-DnsClientServerAddress -InterfaceIndex $connection -ServerAddresses $ipv6
+    $took = Wait-Until 40 { (Get-Dns6) -like "::1,$ipv6,*" }
+    Assert-Ok "IPv6: Windows asks the filter first, then the network's server ($took s; $(Get-Dns6))" ($took -gt 0)
+    $answer = (Resolve-DnsName $blocked -Type A -Server '::1' -DnsOnly -ErrorAction SilentlyContinue).IPAddress -join ','
+    Assert-Ok "IPv6: the filter answers there too ($answer)" ($answer -eq '0.0.0.0')
+    $why = Get-Why $ipv6 'why6-on'
+    Assert-Ok "IPv6, child: Windows refuses a question to that server ($why)" ($why -eq 'why=AccessDenied')
+    Assert-Ok 'IPv6: the blocked site is closed and the allowed one opens' ((Test-Blocked $blocked) -and (Test-Open $open))
+
+    # --- 3d. The child connects a VPN from Windows' own settings ------------------------------------------------------
+    # Mutants: take over only the connections that were there at the start; leave the VPN's DNS server open to every program.
+    if ($Windows11) {
+        $vpn = Connect-Vpn 'vpn-on'
+        Assert-Ok 'VPN: it is connected' (@(Get-NetIPAddress -IPAddress '10.62.4.2' -ErrorAction SilentlyContinue).Count -gt 0)
+        $why = Get-Why $vpnServer 'why-vpn-on'
+        Assert-Ok "VPN, child: Windows refuses a question to the VPN's own DNS server ($why)" ($why -eq 'why=AccessDenied')
+        $took = Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }
+        Assert-Ok "VPN: the blocked site stays closed and the allowed one opens ($took s)" ($took -gt 0)
+        foreach ($browser in $browsers) {
+            if (-not $browser.ContainsKey('Opened')) { continue }
+            $page = Get-Page $browser $blocked
+            Assert-Ok "VPN, child: $($browser.Name) does not open the blocked site ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
+        }
+        Disconnect-Vpn $vpn
+        Assert-Ok 'VPN disconnected: the filter is on and the allowed site opens' ((Wait-Until 40 { (Test-Blocked $blocked) -and (Test-Open $open) }) -gt 0)
+    }
+
     # --- 4. The parent allows the site; the service stops and starts ----------------------------
     Stop-Service $serviceName
+    Assert-Ok "IPv6: the network's own DNS list is back once the service stops ($(Get-Dns6))" ((Get-Dns6) -eq $ipv6)
+    & netsh.exe interface ipv6 set dnsservers name=$connection source=dhcp | Out-Null
     Assert-Ok 'plan running, service stopped: both sites resolve' ((Test-Open $open) -and (Test-Open $blocked))
     # What somebody chose after the filter started is theirs, so that is what comes back. Then the first list again.
     Assert-Ok 'stopped: the DNS list from the row above is in place' ((Get-DnsClientServerAddress -InterfaceIndex $connection -AddressFamily IPv4).ServerAddresses -join ',' -eq $outside)
@@ -586,6 +675,8 @@ finally {
             Tee-Object "$LogDir\web-events.txt" | ForEach-Object { Write-Host $_.Substring(0, [math]::Min(500, $_.Length)) }
     }
     foreach ($process in $started) { if (-not $process.HasExited) { & taskkill.exe /F /T /PID $process.Id 2>&1 | Out-Null } }
+    if ($ipv6) { Remove-NetIPAddress -IPAddress 'fd00:624::10' -Confirm:$false -ErrorAction SilentlyContinue }
+    if ($vpnCertificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($vpnCertificate.Thumbprint)" -ErrorAction SilentlyContinue } }
     if ($connection) { Set-DnsClientServerAddress -InterfaceIndex $connection -ResetServerAddresses }
     [IO.File]::WriteAllBytes($hostsFile, $hostsBefore)
     if ($certificate) { foreach ($place in 'My', 'Root') { Remove-Item "Cert:\LocalMachine\$place\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue } }
