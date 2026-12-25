@@ -441,6 +441,25 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     await app.close();
   });
 
+  it("a finished phone whose own notices are off names them as the Parent app does", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    deviceRow.setupCompletedAt = new Date(START.getTime() + 5_000);
+    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted", notifications: "missing" });
+
+    const { raw, headers } = phoneNotice();
+    const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
+    expect(posted.statusCode).toBe(201);
+    // Mutant: no name for the key, so the parent reads "notifications", as if it were about their own phone.
+    expect(setupNotices()[0]).toEqual(expect.objectContaining({
+      body: "OSRA needs this on Child One's phone: OSRA Kids notifications. Open OSRA Kids on that phone to allow it.",
+      metadata: expect.objectContaining({
+        missing: ["notifications"],
+        bodyParams: { childName: "Child One", steps: "OSRA Kids notifications" },
+      }),
+    }));
+    await app.close();
+  });
+
   it("upgrade after a first-setup notice: the one row is raised again, unread, with one new push", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     alerts.push({
