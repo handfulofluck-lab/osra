@@ -5,11 +5,12 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
-import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
+import { CHILD_REF, guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
-import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
+import { checkActiveConsent, assertDeviceReadAllowed, assertProcessingAllowed } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { ackDeviceCommand, claimDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, listDeviceCommands, peekPendingCommands } from "../lib/deviceCommands.js";
+import { SAFE_DIRECTION_COMMANDS, ackDeviceCommand, claimDeviceCommand, claimPendingCommands, claimReleaseCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, isReleaseCommand, listDeviceCommands, peekPendingCommands, peekReleaseCommands } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -57,6 +58,7 @@ import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "..
 import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
+import { recordPinUnlock, type PinUnlockDevice } from "../lib/pinUnlock.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
 import { deviceDisplayName, validateDeviceDisplayName } from "../lib/deviceDisplayName.js";
 import {
@@ -104,15 +106,6 @@ const CommandSchema = z.object({
   payload: z.record(z.unknown()).optional(),
 });
 
-/**
- * Commands a parent may issue that reduce restriction on the child, so they never require active consent.
- *
- * `show_reset_code` is not in this set for the same reason it is not in the schema above: it is not
- * parent-issueable. It is safe-direction by ADR-0031 decision 2.3 (it restricts nothing), but that
- * classification belongs to the internal producer, not to a set that answers "may this parent send it".
- */
-const SAFE_DIRECTION_COMMANDS = new Set(["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]);
-
 const AckSchema = z.object({
   status: z.enum(["ok", "failed"]),
   detail: z.record(z.unknown()).optional(),
@@ -126,6 +119,12 @@ const AckSchema = z.object({
 const PushTokenSchema = z.object({ token: z.string().min(20).max(4096) });
 
 const PairSchema = z.object({ childId: z.string().min(1) });
+
+/** `waitedMs`: since the PIN, by the phone's running clock; at most a year, so that it stays a date. */
+const PinUnlockSchema = z.object({
+  id: z.string().uuid(),
+  waitedMs: z.number().int().min(0).max(366 * 24 * 3600 * 1000).optional(),
+});
 
 // The parent reads these on the Allow / Deny screen and the phone chose them: cleaned and capped
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
@@ -206,10 +205,14 @@ const TelemetrySchema = z
     // #1729: child's local calendar date at upload time (informational/diagnostic only; Family.timezone remains
     // the single reporting calendar per ADR-0061) and optional midnight-split usage windows.
     childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD").optional(),
+    // #442: false while nobody has agreed on the phone that its app list and screen time are sent. Typed
+    // `unknown` like `osVersion`: a bad value is ignored and never costs the check-in beside it.
+    appInfoShared: z.unknown().optional(),
     usageWindows: z
       .array(
         z.object({
           windowId: z.string().min(1).max(120),
+          consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
           startedAt: z.string().datetime(),
           endedAt: z.string().datetime(),
           childLocalDate: z.string().regex(ISO_LOCAL_DATE_RE, "YYYY-MM-DD"),
@@ -245,6 +248,8 @@ const ActivityBatchSchema = z.object({
     .array(
       z.object({
         ts: z.string().datetime().optional(),
+        // The settings period the event belongs to, as the phone got it with its rules.
+        consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
         // #830: one `lock_period` row per lock the child met (start, end, attempts), decided by Claude
         // on the issue — information, not an alert.
         type: z.enum(["url", "app_usage", "call", "sms", "lock_period"]),
@@ -319,7 +324,8 @@ function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): 
 const INSTALLED_APPS_VERSION = 1;
 const MAX_INSTALLED_APPS = 500;
 const MAX_APP_LABEL_LENGTH = 100;
-const APP_PACKAGE_ID = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+/** Android packages, and Apple bundle identifiers, which may hold a hyphen (#628). */
+const APP_PACKAGE_ID = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 /** About 9 KB of image per app; a 72 px WebP launcher icon is typically 2 to 4 KB. */
 export const MAX_APP_ICON_BASE64 = 12_000;
 /** 500 apps at the icon cap, plus labels: well inside this, and far above Fastify's 1 MiB default. */
@@ -395,7 +401,7 @@ type AuthedUser = { sub: string; familyId: string; role?: string; deviceId?: str
  * activity log, and the usage minutes. Do not drop it from those routes as redundant with
  * `requireOwnDevice()`, for the reason above.
  */
-async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function requireDeviceRole(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const user = req.user as { role?: string } | undefined;
   if (user?.role !== "device") {
     await reply.code(403).send({ error: "device_role_required", hint: "this route accepts only the device's own token" });
@@ -706,7 +712,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -726,7 +732,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       // must not be shown at all (the parent's app draws this list as "phones"). `jobs/pendingDevices.ts`
       // collects the ones that never answer.
       where: { child: { familyId: user.familyId }, pairedAt: { not: null } },
-      include: { child: true },
+      include: { child: CHILD_REF },
       orderBy: { lastSeen: "desc" },
     });
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's
@@ -775,6 +781,19 @@ export async function deviceRoutes(app: FastifyInstance) {
         status: "offline",
       },
     });
+    return reply.code(204).send();
+  });
+
+  /**
+   * #2024: the phone tells that it was opened with the parent PIN (`recordPinUnlock`). It sends this before it asks for
+   * commands and runs no Lock until it is answered: 204 also for a repeat. On 400 or 404 it drops the report for good.
+   */
+  app.post("/:id/pin-unlock", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const parsed = PinUnlockSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device: PinUnlockDevice }).device;
+    if (!(await assertProcessingAllowed(device.childId, reply))) return;
+    await recordPinUnlock(device, parsed.data);
     return reply.code(204).send();
   });
 
@@ -993,9 +1012,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const user = req.user as { role?: string; deviceId?: string; sub?: string };
     if (user.role !== "device") return reply.code(403).send({ error: "device_role_required", hint: "parents: GET /v1/devices/:id/commands/history" });
     if ((user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
-    // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused.
+    // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused. The same answer
+    // carries the parent's waiting safe commands (Unlock and the like), so no phone stays locked. `?release=1` says
+    // that this build runs them from there. Without it they stay waiting: an older build would throw them away.
     const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
-    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    const peek = (req.query as { peek?: string })?.peek === "1";
+    const runsReleases = (req.query as { release?: string })?.release === "1";
+    const waiting = async () => {
+      if (peek) return { releaseCommands: await peekReleaseCommands(id) };
+      return runsReleases ? { releaseCommands: await claimReleaseCommands(id) } : {};
+    };
+    if (device?.childId && !(await assertDeviceReadAllowed(device.childId, reply, waiting))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
@@ -1003,7 +1030,6 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     const ack = (req.query as { ack?: string })?.ack;
     const ackCapable = ack === "1";
-    const peek = (req.query as { peek?: string })?.peek === "1";
     const commands = peek
       ? await peekPendingCommands(id)
       : await claimPendingCommands(id, { ackCapable, bonusAckCapable: ack === "bonus_time" });
@@ -1049,7 +1075,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const user = req.user as { role?: string; deviceId?: string; sub?: string };
     if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
-    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    if (device?.childId && !(await isReleaseCommand(id, commandId)) && !(await assertProcessingAllowed(device.childId, reply))) return;
     const command = await claimDeviceCommand(id, commandId);
     if (!command) return reply.code(404).send({ error: "no_pending_command" });
     return { command };
@@ -1293,8 +1319,16 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // #1729: validate dated usage windows before caching or mutating rollups.
     let validatedUsageWindows = null;
+    let endedWindows = 0;
     if (parsed.data.usageWindows && parsed.data.usageWindows.length > 0) {
-      const checked = validateUsageWindows(parsed.data.usageWindows, now);
+      // A window that began in an earlier settings period holds minutes from it, so it is left out whole. The list
+      // stays a list, also when it is empty, so the top-level minutes are not counted instead.
+      const period = await loadConsentPeriod(device.childId);
+      const current = parsed.data.usageWindows.filter(
+        (w) => !fromEndedPeriod(period, { reference: w.consentPeriod, capturedAt: w.startedAt }),
+      );
+      endedWindows = parsed.data.usageWindows.length - current.length;
+      const checked = validateUsageWindows(current, now);
       if (!checked.ok) {
         return reply.status(400).send({ error: "invalid_usage_window", reason: checked.reason });
       }
@@ -1392,6 +1426,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // ADR-0060 decision 7: in the write this upload already makes, so it costs no extra statement.
         ...(osVersion !== null ? { osVersion } : {}),
+        // #442: an upload without the field (older app, iPhone) leaves the stored answer alone.
+        ...(typeof parsed.data.appInfoShared === "boolean" ? { appInfoShared: parsed.data.appInfoShared } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
         // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
@@ -1541,7 +1577,10 @@ export async function deviceRoutes(app: FastifyInstance) {
         accepted: true,
       });
     }
-    return reply.code(202).send({ accepted: true });
+    return reply.code(202).send({
+      accepted: true,
+      ...(endedWindows > 0 ? { refused: endedWindows, refusedReasons: { [CONSENT_PERIOD_ENDED]: endedWindows } } : {}),
+    });
   });
 
   // Keep the raw-body parser local. The site report is a device request that can page the
@@ -1567,7 +1606,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           signature.device?.id !== device.id || signature.device.childId !== device.childId) {
         return reply.code(401).send({ error: "invalid_signature" });
       }
-      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain);
+      const outcome = await recordSuggestiveSiteVisit(device, parsed.data.domain, req.log);
       if (outcome === "missing") return reply.code(404).send({ error: "not_found" });
       if (outcome === "consent_required") return reply.code(428).send({ error: "parental_consent_required" });
       return reply.code(202).send({ accepted: true });
@@ -1588,7 +1627,14 @@ export async function deviceRoutes(app: FastifyInstance) {
     // client can shift backlog minutes onto the bound's calendar day. URL/call/SMS keep #260 clamping.
     const acceptedInputEvents: typeof parsed.data.events = [];
     let refusedStaleAppUsage = 0;
+    let refusedEnded = 0;
+    const period = await loadConsentPeriod(device.childId);
     for (const event of parsed.data.events) {
+      // An event from an earlier settings period is never stored or counted.
+      if (fromEndedPeriod(period, { reference: event.consentPeriod, capturedAt: event.ts })) {
+        refusedEnded++;
+        continue;
+      }
       if (isStaleAppUsageEvent(event, at)) {
         refusedStaleAppUsage++;
         continue;
@@ -1688,10 +1734,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     await touchLastSeen(device);
     return reply.code(202).send({
       accepted: acceptedInputEvents.length,
-      ...(refusedStaleAppUsage > 0
+      ...(refusedStaleAppUsage + refusedEnded > 0
         ? {
-            refused: refusedStaleAppUsage,
-            refusedReasons: { stale_app_usage_timestamp: refusedStaleAppUsage },
+            refused: refusedStaleAppUsage + refusedEnded,
+            refusedReasons: {
+              ...(refusedStaleAppUsage > 0 ? { stale_app_usage_timestamp: refusedStaleAppUsage } : {}),
+              ...(refusedEnded > 0 ? { [CONSENT_PERIOD_ENDED]: refusedEnded } : {}),
+            },
           }
         : {}),
     });
