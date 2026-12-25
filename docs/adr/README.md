@@ -86,6 +86,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0081](0081-ask-for-help-messages.md) | "Ask for help" messages from a child have their own encrypted table, readable only by the owner and co-parents the child saw named, deleted after 30 days; never an alert, push text, email text or AI input (#2031) |
 | [0083](0083-windows-web-filter-is-a-machine-wide-dns-resolver.md) | The Windows web filter is a DNS resolver in the service, with every connection pointed at it, a firewall rule that ends with the process and browser policies; working DNS servers stay in each list, so a crash or a removal never takes the internet away (#624) |
 | [0088](0088-summary-skips-seen-lines.md) | The ten-minute summary skips, for one parent, the flagged lines that parent had on the screen in the alert's details: the app reports lines whose whole text was in view, never visits; private to the parent, deleted after two days, separate from "Mark as reviewed"; urgent alerts and every doubt still notify; `GET /v1/alerts` leaves a skipped delivery out for that parent (#1139) | proposed |
+| [0093](0093-the-windows-service-owns-the-pairing-file.md) | On Windows only the service reads and writes the pairing file; the tray program asks it to pair the computer and to check a PIN, no answer opens nothing, a removal deletes the file and an update keeps it (#1133) |
 
 ## Writing a new ADR
 

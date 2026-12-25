@@ -495,6 +495,8 @@ if (-not [string]::IsNullOrWhiteSpace($OldMsiPath)) {
     Assert-Ok "service '$serviceName' is removed after the update run" ($null -eq (Get-OsraService))
     Assert-Ok "the service registry key 'Services\$serviceName' is gone after the update removal" (-not (Test-Path -Path $serviceKey))
     Assert-Ok "Windows' list of apps no longer shows 'OSRA Kids' after the update run" ($null -eq (Get-ArpEntry))
+    # #1133. Mutants: leave the file behind; delete it in an update too (the row above, "survives the update", is red then).
+    Assert-Ok 'a removal takes the pairing file with it' (-not (Test-Path -Path $configPath))
 }
 
 Write-Output 'MSI lifecycle test finished.'

@@ -9,13 +9,14 @@ public sealed class ScreenTimeEnforcer : BackgroundService
 
     private readonly ILogger<ScreenTimeEnforcer> _log;
     private readonly LocalRuleStore _store;
-    private readonly AgentConfig _config;
+    private readonly ServiceLink _service;
     private bool _pinRefusalLogged;
 
     // Test seams: production shows/hides the real overlay; tests capture the calls instead of
-    // starting the WinForms message loop. ShowOverlay returns false when it refused to arm.
-    internal Func<string, string, string, bool> ShowOverlay = LockOverlay.ShowIfPinned;
-    internal Action HideOverlay = LockOverlay.Hide;
+    // starting the WinForms message loop.
+    internal Action<string, string> ShowOverlay;
+    internal Action HideOverlay = LockOverlay.HideAll;
+    internal Action HideOwnPage = () => LockOverlay.Hide(LockReason.ScreenTime);
 
     // Test seam: tests must never lock the developer's real Windows session.
     internal Action LockWorkstationAction = () => LockWorkStation();
@@ -24,11 +25,12 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     internal string? LastArmRefusal { get; private set; }
 
     /// <summary>Creates the enforcer.</summary>
-    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, LocalRuleStore store, AgentConfig config)
+    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, LocalRuleStore store, ServiceLink service)
     {
         _log = log;
         _store = store;
-        _config = config;
+        _service = service;
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.ScreenTime, title, message, service.CheckPinAsync);
     }
 
     /// <summary>Evaluates the rule set every 60 s until the worker stops; failures are logged, never thrown.</summary>
@@ -73,7 +75,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             return;
         }
 
-        if (!TryGetParentPin(out var pin))
+        if (!HasParentPin())
         {
             // Audit finding 1: with no PIN there is nothing that only a parent can dismiss, so a
             // bedtime/screen-time lock must not arm. Clear any overlay left from an earlier PIN.
@@ -93,14 +95,14 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             _log.LogInformation("Bedtime window active ({Start}-{End}); locking workstation and asserting PIN overlay",
                 rules.BedtimeStart, rules.BedtimeEnd);
             LockWorkstationAction();
-            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
+            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
             return;
         }
 
         var limit = EffectiveLimit(rules, now.DayOfWeek, _store.BonusMinutesOn(now));
         if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
-            HideOverlay();
+            HideOwnPage();
             return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
         }
 
@@ -108,38 +110,35 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         if (used >= limit)
         {
             _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);
-            ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
+            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
         }
         else
         {
-            HideOverlay();
+            HideOwnPage();
         }
     }
 
     /// <summary>
-    /// Resolves the per-install parent PIN; a missing PIN refuses to arm and is logged once per
+    /// Asks whether the service has a parent PIN; a missing PIN refuses to arm and is logged once per
     /// run (not once per 60 s tick) so the reason is visible without flooding the console.
     /// </summary>
-    private bool TryGetParentPin(out string pin)
+    private bool HasParentPin()
     {
-        var configured = ParentPinPolicy.Normalize(_config.ParentPin);
-        if (configured is not null)
+        if (_service.PinSet)
         {
-            pin = configured;
             LastArmRefusal = null;
             _pinRefusalLogged = false;
             return true;
         }
 
-        pin = string.Empty;
         LastArmRefusal = "screen_time";
         if (!_pinRefusalLogged)
         {
             _pinRefusalLogged = true;
             _log.LogError(
-                "Refusing to arm bedtime/screen-time: no parent PIN is configured. Set parentPin in {Config} " +
-                "to a {Min}-{Max} digit PIN, or set DESKTOP_PARENT_PIN and restart once; OSRA does not use a default PIN.",
-                AgentConfig.FileName, ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
+                "Refusing to arm bedtime/screen-time: the service has not said that a parent PIN is set; " +
+                "pair the device to establish a {Min}-{Max} digit parent PIN.",
+                ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
         }
         return false;
     }

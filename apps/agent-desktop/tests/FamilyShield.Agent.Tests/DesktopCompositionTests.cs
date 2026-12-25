@@ -35,10 +35,14 @@ public sealed class DesktopCompositionTests
             Assert.Same(sink, worker);
             Assert.IsType<FileDesktopRestrictionStore>(provider.GetRequiredService<IRestrictionStore>());
 
-            var trayServices = new ServiceCollection().AddLogging();
-            DesktopRuntime.AddTray(trayServices, new AgentConfig { ApiBase = AgentConfig.ProductionApiBase });
+            // The same kind of host as src/OSRA/Program.cs: it brings what TrayPairing needs to end the program.
+            var trayBuilder = Host.CreateApplicationBuilder();
+            var trayServices = trayBuilder.Services;
+            DesktopRuntime.AddTray(trayServices, pairingFileExists: true, allowEnvironmentOverrides: false);
             UseStore(trayServices, store);
-            await using var trayProvider = trayServices.BuildServiceProvider();
+            var trayHost = trayBuilder.Build();
+            await using var trayEnd = (IAsyncDisposable)trayHost;
+            var trayProvider = trayHost.Services;
             var traySink = trayProvider.GetRequiredService<ITrayCommandSink>();
             var trayWorker = trayProvider.GetRequiredService<IEnumerable<IHostedService>>().OfType<TrayPipeClientWorker>().Single();
             Assert.Same(traySink, trayWorker);
@@ -122,7 +126,7 @@ public sealed class DesktopCompositionTests
             await using var provider = services.BuildServiceProvider();
 
             var events = provider.GetRequiredService<TrayServerEvents>();
-            await events.PairingComplete(1, CancellationToken.None);
+            await events.Pairing!.Paired(1, CancellationToken.None);
 
             Assert.True(coordinator.RuntimeStarted);
             Assert.Equal(1, host.StartCalls);

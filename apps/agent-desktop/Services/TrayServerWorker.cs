@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace FamilyShield.Agent.Services;
@@ -7,6 +9,40 @@ public interface ITrayServerFactory
     ITrayServer Create(int sessionId, string userSid, int expectedPid);
 }
 
+public interface IPipeSquatProbe
+{
+    /// <summary>
+    /// Best-effort probe returning only the bare executable image name (e.g. <c>powershell.exe</c>)
+    /// of the process currently squatting on the session pipe, or null if unavailable.
+    /// </summary>
+    string? IdentifyHolderImageName(int sessionId);
+}
+
+internal sealed class WindowsPipeSquatProbe : IPipeSquatProbe
+{
+    private const int ProbeTimeoutMs = 250;
+
+    public string? IdentifyHolderImageName(int sessionId)
+    {
+        try
+        {
+            // Anonymous impersonation prevents a hostile squatter from learning or impersonating
+            // the connecting SYSTEM service token during the diagnostic probe.
+            using var probe = new NamedPipeClientStream(
+                ".", TrayPipeName.ForSession(sessionId), PipeDirection.InOut,
+                PipeOptions.None, TokenImpersonationLevel.Anonymous);
+            probe.Connect(ProbeTimeoutMs);
+            var pid = TrayClientIdentity.ServerProcessId(probe);
+            var imagePath = ProcessIdentityQuery.TryReadImagePath(pid);
+            return TrayServerWorker.SanitizeImageName(imagePath);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}
+
 public sealed class TrayPipeServerFactory : ITrayServerFactory
 {
     public ITrayServer Create(int sessionId, string userSid, int expectedPid) => new TrayPipeServer(sessionId, userSid, expectedPid);
@@ -14,8 +50,10 @@ public sealed class TrayPipeServerFactory : ITrayServerFactory
 
 public sealed class TrayServerEvents
 {
-    public Func<int, CancellationToken, Task> PairingComplete { get; init; } = (_, _) => Task.CompletedTask;
     public Func<JsonElement, CancellationToken, Task> Capabilities { get; init; } = (_, _) => Task.CompletedTask;
+
+    /// <summary>#1133: answers for the pairing file. Without it no PIN is right and nothing can be paired.</summary>
+    public ServicePairing? Pairing { get; init; }
 }
 
 public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
@@ -32,9 +70,20 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly IDesktopSessionFallback _fallback;
     private readonly Func<DateTime> _clock;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly IPipeSquatProbe _squatProbe;
+    private readonly IReadOnlyList<TimeSpan> _pipeRetryBackoff;
     private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan[] DefaultPipeRetryBackoff =
+    [
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(20),
+        TimeSpan.FromSeconds(40),
+        TimeSpan.FromSeconds(60),
+    ];
     private DateTime? _lastSosUtc;
     private readonly Dictionary<int, SessionSlot> _slots = new();
+    private readonly Dictionary<int, PipeFailureState> _pipeFailures = new();
     private readonly object _gate = new();
     private bool _disposed;
 
@@ -42,7 +91,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         ILogger<TrayServerWorker> log, ForegroundActivityAccumulator activity, ApiClient api,
         AgentConfig config, TrayServerEvents events, ITrayProcessRegistry? processRegistry = null,
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
-        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IPipeSquatProbe? squatProbe = null, IReadOnlyList<TimeSpan>? pipeRetryBackoff = null)
     {
         _sessions = sessions;
         _factory = factory;
@@ -57,6 +107,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _fallback = fallback ?? new WtsSessionFallback();
         _clock = clock ?? (() => DateTime.UtcNow);
         _delay = delay ?? Task.Delay;
+        _squatProbe = squatProbe ?? new WindowsPipeSquatProbe();
+        _pipeRetryBackoff = pipeRetryBackoff ?? DefaultPipeRetryBackoff;
     }
 
     public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
@@ -91,17 +143,40 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         if (!existing.IsCompleted) continue;
                         pending = existing.PendingMessages();
                     }
+                    var now = _clock();
+                    if (_pipeFailures.TryGetValue(session.SessionId, out var failureState) && now < failureState.NextRetryUtc)
+                        continue;
+
                     ITrayServer server;
                     try
                     {
                         server = _factory.Create(session.SessionId, session.UserSid, expectedPid);
+                        _pipeFailures.Remove(session.SessionId);
                     }
                     catch (Exception ex)
                     {
-                        _log.LogError(ex, "Could not create the tray pipe for session {SessionId}", session.SessionId);
+                        var failureCount = (failureState?.Count ?? 0) + 1;
+                        var backoff = _pipeRetryBackoff.Count == 0
+                            ? TimeSpan.Zero
+                            : _pipeRetryBackoff[Math.Min(failureCount - 1, _pipeRetryBackoff.Count - 1)];
+                        _pipeFailures[session.SessionId] = new PipeFailureState(failureCount, now + backoff);
+
+                        var squatterImage = SanitizeImageName(_squatProbe.IdentifyHolderImageName(session.SessionId));
+                        _log.LogError(ex,
+                            "Could not create the tray pipe for session {SessionId} (failure {FailureCount}, holder {SquatterImage})",
+                            session.SessionId, failureCount, squatterImage ?? "unknown");
                         if (_restrictions.RecordPipeFailure(session.SessionId))
+                        {
+                            var metadata = new Dictionary<string, object>
+                            {
+                                ["type"] = "tray_pipe_create_failed",
+                                ["failureCount"] = failureCount,
+                            };
+                            if (squatterImage is not null) metadata["squatterImage"] = squatterImage;
                             _ = PostTamperAlert("tray_pipe_create_failed",
-                                "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.");
+                                "Part of OSRA could not start on the computer. If a lock or limit is active and this continues, OSRA will lock the computer to keep it protected.",
+                                extraMetadata: metadata);
+                        }
                         continue;
                     }
                     if (existing is not null)
@@ -109,7 +184,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         existing.Dispose();
                         _slots.Remove(session.SessionId);
                     }
-                    var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock);
+                    var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
+                        _events.Pairing is { } pairing ? pairing.State : null);
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -167,7 +243,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 await _fallback.LockWorkstation(session.SessionId);
                 if (_restrictions.MarkFallback(session.SessionId, _clock()))
                 {
-                    await PostTamperAlert("tray_offline_fallback",
+                    // Not awaited: with a slow network this loop would stand still for a minute. No tray would get its
+                    // connection meanwhile, and the service could not stop.
+                    _ = PostTamperAlert("tray_offline_fallback",
                         "Part of OSRA stopped running on the computer while a lock or limit was active, so OSRA locked the computer. This can happen if someone closed it.");
                 }
             }
@@ -196,16 +274,47 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         _restrictions.RestoredUnreadable ? "critical" : "high", "OSRA could not save a setting on the computer");
 
     private Task PostTamperAlert(string type, string body, string severity = "critical",
-        string title = "Protection on the computer was interrupted") => _api.PostAlert(new AlertDto
+        string title = "Protection on the computer was interrupted",
+        Dictionary<string, object>? extraMetadata = null)
     {
-        DeviceId = _config.DeviceId,
-        ChildId = _config.ChildId,
-        Severity = severity,
-        Category = "tamper",
-        Title = title,
-        Body = body,
-        Metadata = new Dictionary<string, object> { ["type"] = type },
-    });
+        var metadata = extraMetadata ?? new Dictionary<string, object> { ["type"] = type };
+        metadata["type"] = type;
+        return _api.PostAlert(new AlertDto
+        {
+            DeviceId = _config.DeviceId,
+            ChildId = _config.ChildId,
+            Severity = severity,
+            Category = "tamper",
+            Title = title,
+            Body = body,
+            Metadata = metadata,
+        });
+    }
+
+    /// <summary>
+    /// Strips any directory path (preventing username/PII leakage) and clamps to a safe bare
+    /// executable name for count-only squat diagnostics (#1115).
+    /// </summary>
+    internal static string? SanitizeImageName(string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath)) return null;
+        var trimmed = imagePath.Trim();
+        var sep = trimmed.LastIndexOfAny(['\\', '/']);
+        var fileName = sep >= 0 ? trimmed[(sep + 1)..] : trimmed;
+        if (fileName.Length == 0) return null;
+        Span<char> clean = stackalloc char[Math.Min(fileName.Length, 64)];
+        var len = 0;
+        foreach (var ch in fileName)
+        {
+            if (len == clean.Length) break;
+            if (char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '_' or ' ')
+                clean[len++] = ch;
+        }
+        var result = new string(clean[..len]).Trim();
+        return result.Length == 0 ? null : result;
+    }
+
+    private sealed record PipeFailureState(int Count, DateTime NextRetryUtc);
 
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
@@ -226,14 +335,48 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 if (accepted) _lastSosUtc = now;
                 return new TrayMessage(TrayMessageKind.sos_result,
                     JsonSerializer.SerializeToElement(new { accepted }));
-            case TrayMessageKind.pairing_complete:
-                await _events.PairingComplete(sessionId, cancellationToken);
+            case TrayMessageKind.pin_check:
+                var check = TrayMessages.Read<TrayMessages.PinCheckPayload>(message);
+                return TrayMessages.PinResult(check.Id!, _events.Pairing?.CheckPin(check.Entered!) == true);
+            case TrayMessageKind.pair:
+                // The parent may take minutes to decide, and the pipe goes on meanwhile.
+                _ = Pair(sessionId, TrayMessages.Read<TrayMessages.PairPayload>(message), cancellationToken);
                 break;
             case TrayMessageKind.capabilities:
                 await _events.Capabilities(message.Payload!.Value, cancellationToken);
                 break;
         }
         return null;
+    }
+
+    private async Task Pair(int sessionId, TrayMessages.PairPayload request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var answer = _events.Pairing is { } pairing
+                ? await pairing.PairAsync(sessionId, request.Code!, request.Entered!, request.Administrator,
+                    () => Reply(new PairingAnswer(PairingStatus.waiting)), cancellationToken)
+                : new PairingAnswer(PairingStatus.failed);
+            // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
+            if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
+            {
+                var state = paired.State();
+                lock (_gate) foreach (var slot in _slots.Values) slot.Enqueue(state);
+            }
+            Reply(answer);
+        }
+        catch (OperationCanceledException) { } // the tray has gone, and with it the window that waited
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Could not answer a pairing request");
+        }
+
+        void Reply(PairingAnswer answer)
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            lock (_gate)
+                if (_slots.TryGetValue(sessionId, out var slot)) slot.Enqueue(TrayMessages.PairResult(request.Id!, answer));
+        }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
@@ -272,6 +415,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private readonly ILogger<TrayServerWorker> _log;
         private readonly DesktopRestrictionState _restrictions;
         private readonly Func<DateTime> _clock;
+        private readonly Func<TrayMessage>? _greeting;
         private readonly Queue<TrayMessage> _responses = new();
         private readonly Queue<TrayMessage> _pending = new();
         private readonly object _gate = new();
@@ -286,8 +430,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public SessionSlot(InteractiveSession session, ITrayServer server,
             Func<int, TrayMessage, CancellationToken, Task<TrayMessage?>> handle, ILogger<TrayServerWorker> log,
-            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null)
+            DesktopRestrictionState? restrictions = null, Func<DateTime>? clock = null, Func<TrayMessage>? greeting = null)
         {
+            _greeting = greeting;
             _session = session;
             _server = server;
             _handle = handle;
@@ -300,7 +445,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         {
             lock (_gate)
             {
-                if (message.Kind == TrayMessageKind.sos_result)
+                if (message.Kind is TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result
+                    or TrayMessageKind.pair_result)
                 {
                     _responses.Enqueue(message);
                     return;
@@ -332,6 +478,9 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 }
                 connection = await _server.AcceptAsync(linked.Token);
                 _restrictions.MarkConnected(_session.SessionId, _clock());
+                // First of all: a lock that follows can only be shown when the tray knows that a PIN is set.
+                if (_greeting is not null)
+                    await TrayProtocol.WriteAsync(connection.Stream, _greeting(), TrayDirection.ToTray, linked.Token);
                 foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
                 var incoming = ReadIncoming(connection, linked.Token);
@@ -404,7 +553,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
         public IReadOnlyList<TrayMessage> PendingMessages()
         {
-            lock (_gate) return _responses.Concat(_pending).ToArray();
+            // An answer belongs to the tray that asked, not to the next one.
+            lock (_gate) return _responses.Where(m => m.Kind == TrayMessageKind.sos_result).Concat(_pending).ToArray();
         }
 
         public void RequestStop()

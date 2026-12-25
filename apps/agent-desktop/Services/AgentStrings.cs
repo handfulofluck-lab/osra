@@ -88,6 +88,7 @@ internal static class AgentStrings
     internal static string PairingRefusedConsentRequired(CultureInfo? c = null) => Get("PairingRefusedConsentRequired", c);
     internal static string PairingRefusedDeclined(CultureInfo? c = null) => Get("PairingRefusedDeclined", c);
     internal static string PairingRefusedExpired(CultureInfo? c = null) => Get("PairingRefusedExpired", c);
+    internal static string ServiceNotAnswering(CultureInfo? c = null) => Get("ServiceNotAnswering", c);
     internal static string OverlayUnlockButton(CultureInfo? c = null) => Get("OverlayUnlockButton", c);
     internal static string OverlayLockedTitle(CultureInfo? c = null) => Get("OverlayLockedTitle", c);
     internal static string OverlayLockedMessage(CultureInfo? c = null) => Get("OverlayLockedMessage", c);

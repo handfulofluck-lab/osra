@@ -40,22 +40,23 @@ public static class TrayCommandRouter
 
 public sealed class TrayUserActions
 {
-    private readonly AgentConfig _config;
+    private readonly ServiceLink _service;
     private readonly LocalRuleStore _store;
     private readonly ILogger<TrayUserActions> _log;
     private CancellationTokenSource? _windDownCts;
     private bool _pinRefusalLogged;
 
-    internal Func<string, string, string, bool> ShowOverlay = LockOverlay.ShowIfPinned;
-    internal Action HideOverlay = LockOverlay.Hide;
+    internal Action<string, string> ShowOverlay;
+    internal Action HideOverlay = LockOverlay.HideAll;
     internal Action RingAction = Ring;
     internal Func<TimeSpan, CancellationToken, Task> Delay = Task.Delay;
     internal Action<bool> SosResult = _ => { };
     internal string? LastArmRefusal { get; private set; }
 
-    public TrayUserActions(AgentConfig config, LocalRuleStore store, ILogger<TrayUserActions> log)
+    public TrayUserActions(ServiceLink service, LocalRuleStore store, ILogger<TrayUserActions> log)
     {
-        _config = config;
+        _service = service;
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.Parent, title, message, service.CheckPinAsync);
         _store = store;
         _log = log;
     }
@@ -69,12 +70,12 @@ public sealed class TrayUserActions
                 if (rules is not null) _store.Sync(rules);
                 break;
             case TrayMessageKind.@lock:
-                if (TryGetParentPin("lock", out var lockPin))
-                    ShowOverlay(lockPin, AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage());
+                if (HasParentPin("lock"))
+                    ShowOverlay(AgentStrings.OverlayLockedTitle(), AgentStrings.OverlayLockedMessage());
                 break;
             case TrayMessageKind.pause:
-                if (TryGetParentPin("pause", out var pausePin))
-                    ShowOverlay(pausePin, AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage());
+                if (HasParentPin("pause"))
+                    ShowOverlay(AgentStrings.OverlayPausedTitle(), AgentStrings.OverlayPausedMessage());
                 break;
             case TrayMessageKind.unlock:
             case TrayMessageKind.resume:
@@ -90,7 +91,7 @@ public sealed class TrayUserActions
             case TrayMessageKind.wind_down:
                 var minutes = TrayCommandRouter.ParseMinutes(message.Payload);
                 if (minutes <= 0) return;
-                if (!TryGetParentPin("wind_down", out _)) return;
+                if (!HasParentPin("wind_down")) return;
                 _windDownCts?.Cancel();
                 _windDownCts?.Dispose();
                 _windDownCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -100,22 +101,19 @@ public sealed class TrayUserActions
         await Task.CompletedTask;
     }
 
-    private bool TryGetParentPin(string action, out string pin)
+    private bool HasParentPin(string action)
     {
-        var configured = ParentPinPolicy.Normalize(_config.ParentPin);
-        if (configured is not null)
+        if (_service.PinSet)
         {
-            pin = configured;
             LastArmRefusal = null;
             _pinRefusalLogged = false;
             return true;
         }
-        pin = string.Empty;
         LastArmRefusal = action;
         if (!_pinRefusalLogged)
         {
             _pinRefusalLogged = true;
-            _log.LogError("Refusing to {Action}: no parent PIN is configured on this tray.", action);
+            _log.LogError("Refusing to {Action}: the service has not said that a parent PIN is set.", action);
         }
         return false;
     }
@@ -137,7 +135,7 @@ public sealed class TrayUserActions
         {
             return;
         }
-        if (TryGetParentPin("wind_down", out var pin)) ShowOverlay(pin, AgentStrings.AppName(), AgentStrings.OverlayWindDownMessage());
+        if (HasParentPin("wind_down")) ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayWindDownMessage());
     }
 
     private static void Ring()

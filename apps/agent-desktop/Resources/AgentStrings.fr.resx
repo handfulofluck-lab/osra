@@ -66,6 +66,9 @@
   <data name="PairingRefusedExpired" xml:space="preserve">
     <value>Le code a expiré avant que votre parent n’autorise cet ordinateur. Demandez-lui un nouveau code.</value>
   </data>
+  <data name="ServiceNotAnswering" xml:space="preserve">
+    <value>OSRA Kids ne répond pas. Attendez une minute, puis réessayez. Si cela ne suffit pas, redémarrez l’ordinateur.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Déverrouiller</value>
   </data>

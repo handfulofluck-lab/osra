@@ -67,6 +67,9 @@ public sealed class PairingServiceTests
         Assert.NotEqual(Guid.Empty, enrollmentId);
         Assert.Equal("child-1", config.ChildId);
         Assert.Equal("ab12", config.HmacSecret);
+        Assert.True(ParentPinPolicy.IsStoredHash(config.ParentPin));
+        Assert.True(ParentPinPolicy.Matches(config.ParentPin, Pin));
+        Assert.DoesNotContain(Pin, config.ParentPin!, StringComparison.Ordinal);
         Assert.Equal(new[] { "/v1/devices/pair/claim", "/v1/devices/pair/claims/c-1/poll", "/v1/devices/pair/claims/c-1/poll" }, handler.Paths);
         Assert.Contains("\"pollSecret\":\"s-1\"", handler.Bodies[1]);
         Assert.All(handler.ClientHeaders, header => Assert.Equal("agent-desktop/0.1.0+1 (windows)", header));
@@ -83,7 +86,8 @@ public sealed class PairingServiceTests
         var handler = new ScriptedHandler((202, Ticket), (410, """{"error":"claim_denied"}"""));
         var ex = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: handler, delay: NoDelay));
-        Assert.Contains("declined", ex.Message);
+        Assert.Equal(PairingStatus.declined, ex.Reason);
+        Assert.Contains("declined", PairingDialog.TextFor(new PairingAnswer(ex.Reason)));
         Assert.Equal(2, handler.Paths.Count);
     }
 
@@ -92,11 +96,13 @@ public sealed class PairingServiceTests
     {
         var expired = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: new ScriptedHandler((202, Ticket), (404, "{}")), delay: NoDelay));
-        Assert.Contains("expired", expired.Message);
+        Assert.Equal(PairingStatus.expired, expired.Reason);
+        Assert.Contains("expired", PairingDialog.TextFor(new PairingAnswer(expired.Reason)));
 
         var inUse = await Assert.ThrowsAsync<PairingRefusedException>(() =>
             PairingService.ClaimAsync(Api, "123456", parentPin: Pin, handler: new ScriptedHandler((409, """{"error":"claim_pending"}""")), delay: NoDelay));
-        Assert.Contains("already being used", inUse.Message);
+        Assert.Equal(PairingStatus.code_in_use, inUse.Reason);
+        Assert.Contains("already being used", PairingDialog.TextFor(new PairingAnswer(inUse.Reason)));
     }
 
     [Fact]
@@ -121,7 +127,10 @@ public sealed class PairingServiceTests
         Assert.DoesNotContain("_serverBox", source);
         Assert.DoesNotContain("Server URL:", source);
         Assert.Equal(3, source.Split("new TextBox").Length - 1);
-        Assert.Contains("PairingService.ClaimAsync(AgentConfig.ProductionApiBase", source);
+        // #1133: the service claims and keeps the answer. Mutant: let the window claim, or read or write the pairing file.
+        Assert.DoesNotContain("ClaimAsync", source);
+        Assert.DoesNotContain("AgentConfig", source);
+        Assert.Contains("PairingService.ClaimAsync(AgentConfig.ProductionApiBase", ReadDesktopSource("ServicePairing.cs"));
         Assert.DoesNotContain("check the code and server URL", source);
     }
 

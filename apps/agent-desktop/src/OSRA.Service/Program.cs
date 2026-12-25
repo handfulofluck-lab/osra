@@ -31,6 +31,19 @@ catch (Exception ex)
     return 3;
 }
 
+if (!allowEnvironmentOverrides)
+{
+    try
+    {
+        AgentConfig.Protect(AppContext.BaseDirectory);
+    }
+    catch (Exception ex)
+    {
+        // The rules still apply. The next start tries again.
+        Console.Error.WriteLine($"OSRA: could not protect the pairing file: {ex.Message}");
+    }
+}
+
 var config = AgentConfig.Load(AppContext.BaseDirectory, allowEnvironmentOverrides)?.ForService();
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
