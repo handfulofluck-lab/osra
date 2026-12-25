@@ -918,6 +918,7 @@
   "alertActionBlockSiteDone": "{childName} için engellendi",
   "alertActionBlockSiteFailed": "Site engellenemedi. Tekrar dene.",
   "blockedSiteNamesNotCollected": "Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.",
+  "blockedSiteNameDeleted": "Sitenin adı 90 gün sonra silinir.",
   "alertTitleDailyLimit": "Günlük sınıra ulaşıldı",
   "alertTitleAppBlocked": "Uygulama engellendi",
   "alertTitleTimeRequest": "Ek süre isteği",

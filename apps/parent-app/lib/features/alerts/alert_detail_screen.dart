@@ -138,9 +138,13 @@ String formatGeneralAlertBody(
     final site = [alert.metadata['domain'], alert.metadata['host']]
         .map((value) => value?.toString().trim() ?? '')
         .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-    return site.isNotEmpty
-        ? l10n.alertBodyWebThreatNamed(ltrIsolate(site))
-        : '${l10n.alertBodyWebThreat}\n${l10n.blockedSiteNamesNotCollected}';
+    if (site.isNotEmpty) return l10n.alertBodyWebThreatNamed(ltrIsolate(site));
+    // The server marks an alert whose site name it had and deleted. Age alone would not tell it apart from an old
+    // alert of a server that never kept names.
+    final missing = alert.metadata['siteNameDeleted'] == true
+        ? l10n.blockedSiteNameDeleted
+        : l10n.blockedSiteNamesNotCollected;
+    return '${l10n.alertBodyWebThreat}\n$missing';
   }
   if (alert.category == 'device_restarted') {
     return RestartAlertText.tryFormat(

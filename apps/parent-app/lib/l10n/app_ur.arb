@@ -918,6 +918,7 @@
   "alertActionBlockSiteDone": "{childName} کے لیے بلاک کر دی گئی",
   "alertActionBlockSiteFailed": "سائٹ بلاک نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
   "blockedSiteNamesNotCollected": "سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔",
+  "blockedSiteNameDeleted": "سائٹ کا نام 90 دن بعد حذف کر دیا جاتا ہے۔",
   "alertTitleDailyLimit": "روزانہ حد مکمل ہو گئی",
   "alertTitleAppBlocked": "ایپ بلاک کر دی گئی",
   "alertTitleTimeRequest": "اضافی وقت کی درخواست",
