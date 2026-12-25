@@ -335,7 +335,18 @@ model Child {
   id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -346,6 +357,7 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
@@ -361,6 +373,23 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -444,6 +473,8 @@ model Device {
   /// reports — a device that has never reported must not produce a warning in the parent app.
   appliedRulesVersion Int?
   appsVersion    Int?
+  /// #442: whether the phone sends its app list and screen time. Null: it has never said, which is not "off".
+  appInfoShared  Boolean?
   /// Issue #221: the location grant an Android agent last reported in its telemetry upload —
   /// `background` | `while_in_use` | `none` (src/lib/locationGrant.ts). Null until the agent has
   /// reported once, which must be treated as "unknown", never as "missing": an older agent that
@@ -476,6 +507,8 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+  activityReceipts   ActivityEventReceipt[]
+  activityGapCounter ActivityGapCounter?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -643,6 +676,43 @@ model UsageTelemetryWindow {
   @@index([createdAt])
 }
 
+/// ADR-0068 (#1912): what the server decided about one event of the v2 activity route, so a repeated upload
+/// is answered the same way and stored once. Holds no payload: no site, no lock detail. Kept 8 days
+/// (`jobs/activityReceiptPurge.ts`) and removed with the device.
+model ActivityEventReceipt {
+  deviceId  String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId   String
+  /// `stored` | `discarded`. `duplicate` and `retry` are wire answers and are never written here.
+  outcome   String
+  /// Why it was discarded: `stale` | `future` | `site_disabled` | `excluded` | `invalid`.
+  reason    String?
+  /// When the event happened; set only for `stored`.
+  storedTs  DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0068 §7 (#1912): how many events a phone had to drop or let expire before it could send them. One row
+/// per device; `last*` are the numbers applied at `lastSeq`, so a repeated batch is counted once.
+model ActivityGapCounter {
+  deviceId        String   @id
+  lastSeq         Int      @default(0)
+  lastDroppedUrl  Int      @default(0)
+  lastDroppedLock Int      @default(0)
+  lastExpiredUrl  Int      @default(0)
+  lastExpiredLock Int      @default(0)
+  droppedUrl      BigInt   @default(0)
+  droppedLock     BigInt   @default(0)
+  expiredUrl      BigInt   @default(0)
+  expiredLock     BigInt   @default(0)
+  updatedAt       DateTime @default(now()) @db.Timestamptz(3)
+  device          Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
 /// history without scanning the JSON event log. Subject to the raw-data retention window.
 model WebVisit {
@@ -669,6 +739,10 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
@@ -981,6 +1055,9 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
