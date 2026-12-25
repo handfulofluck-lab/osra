@@ -10,7 +10,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Deciding who does what | [`../AGENTS.md`](../AGENTS.md) §1 — the live split: Kimi Code implements and merges, Claude (KCL lead) decides architecture, Antigravity verifies, the maintainer holds the trade-offs and the final call |
 | Setting the test environment up | [`TESTING.md`](TESTING.md) → [`test-guides/INSTALLATION-GUIDE.md`](test-guides/INSTALLATION-GUIDE.md) |
 | Running or interpreting tests | [`TESTING.md`](TESTING.md) |
-| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
+| Verifying Android search capture for release | [ADR-0065](adr/0065-android-search-in-both-editions.md) · [ADR-0069](adr/0069-in-app-search-default-on-new-children.md) · [R6 test procedure](TESTING.md#android-search-capture-in-full-and-play-adr-0039-r6) |
 | Starting a live two-device test | [`testing/pre-test-checklist.md`](testing/pre-test-checklist.md) — all eight start gates must be green for every child device |
 | Needing the one physical test phone (Galaxy Z Flip4, `R5CW116Y6GF`) | [`../AGENTS.md`](../AGENTS.md) §9 — who may hold it, the lease and its expiry, release and takeover → [`TESTING.md`](TESTING.md) §5.0 — claim text, pre-flight checks and reset commands → [`QA/DEVICE-REGISTER.md`](QA/DEVICE-REGISTER.md) — the durable per-device register, run checklist and recovery order; local helper [`../scripts/hardware/phone-claim.ps1`](../scripts/hardware/phone-claim.ps1) |
 | Touching an agent (human or AI) | [`../AGENTS.md`](../AGENTS.md) — roles, definition of done, PR rules, hygiene |

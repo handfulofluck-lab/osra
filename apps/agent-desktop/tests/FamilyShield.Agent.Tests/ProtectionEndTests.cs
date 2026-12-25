@@ -215,6 +215,57 @@ public sealed class ProtectionEndTests : IDisposable
         Assert.False(store.ProtectionEnded);
     }
 
+    // Mutants: let a plan pause replace the end; let a waiting internet pause start after the end.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheEndWinsOverAPlanPause(bool pausedBefore)
+    {
+        const string paused = """{"service":"paused","serviceVersion":9,"webFilter":{}}""";
+        using (var store = Store())
+        {
+            var sync = await AllOn(store);
+            if (pausedBefore)
+            {
+                _server.RulesAnswer = (200, paused);
+                await sync.Tick(CancellationToken.None);
+                Assert.True(store.ServicePaused);
+                Assert.False(store.ProtectionEnded);
+            }
+            _server.RulesAnswer = (428, $$"""{ {{Mark}} }""");
+            await sync.Tick(CancellationToken.None);
+            AssertFree(store);
+            _server.RulesAnswer = (200, paused);
+            await sync.Tick(CancellationToken.None);
+            store.SetPaused(true);
+            AssertFree(store);
+            Assert.Equal(0, _enforced);
+        }
+        using var again = Store();
+        AssertFree(again);
+        again.Sync(new RuleSetDto { Service = "running", ServiceVersion = 10, WebFilter = new WebFilterRuleDto { BlockedDomains = ["bad.example"] } });
+        Assert.False(again.ProtectionEnded);
+        Assert.False(again.ServicePaused);
+        Assert.True(again.ShouldBlock("bad.example", "http://bad.example/"));
+    }
+
+    // Mutants: say "inspected" after the end; leave the status as it was when protection is back.
+    [Fact]
+    public void TheStatusFileSaysThatNothingIsInspectedAfterTheEnd()
+    {
+        using var store = Store();
+        store.HttpsInspectConfigured = () => true;
+        bool Inspected() => AgentStatus.Read(Path.Combine(_dir, "status.json"))!.HttpsInspect;
+        store.SetPaused(false);
+        Assert.True(Inspected());
+        store.EndProtection();
+        Assert.False(Inspected());
+        store.SetPaused(false);
+        Assert.False(Inspected());
+        store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 1, WebFilter = new WebFilterRuleDto() });
+        Assert.True(Inspected());
+    }
+
     public void Dispose()
     {
         try

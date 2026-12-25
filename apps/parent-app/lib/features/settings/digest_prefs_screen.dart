@@ -13,6 +13,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/field_question.dart';
 import 'timezone_catalog.dart';
 import 'timezone_picker_sheet.dart';
+import 'timezone_question.dart';
 
 /// Feature #5: digest notification preferences — daily/weekly email and push
 /// switches, removable recipient email chips (R-ID-10), plus a dev 'send now'
@@ -87,8 +88,10 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
       _timezoneSaving = true;
     });
     try {
-      await ref.read(apiClientProvider).raw.patch('/v1/family/me', data: {'timezone': tz});
-      if (mounted) {
+      final saved = await saveFamilyTimeZone(context, ref.read(apiClientProvider), tz);
+      if (!saved) {
+        if (mounted) setState(() => _timezone = previous);
+      } else if (mounted) {
         final lang = Localizations.localeOf(context).languageCode;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.l10n.digestPrefsTimezoneSet(formatTimezoneLabel(tz, languageCode: lang)))),

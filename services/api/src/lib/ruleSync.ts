@@ -2,9 +2,12 @@ import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
+import { chatCheckAvailability, closeChatCheckSwitches } from "./marketGate.js";
+import { loadConsentPeriod } from "./consentPeriod.js";
 import { FAMILY_PREVIEW_SELECT, familyPreviewState, readPreviewMap } from "./incomingPreviews.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
+import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
@@ -148,8 +151,18 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const child = await prisma.child.findUnique({
     where: { id: childId },
     // ADR-0076: the family preview switch and its version ride the lookup this projection already makes.
-    select: { familyId: true, family: { select: FAMILY_PREVIEW_SELECT } },
+    select: {
+      familyId: true,
+      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true, timezone: true, timezoneSource: true } },
+    },
   });
+  // #1372: where Chat Check is not released the phone is told to read no chat app and no message preview, whatever
+  // the parent stored.
+  const noSignals = { region: null, timezone: null, timezoneSource: null };
+  const chatCheckOpen = chatCheckAvailability(child?.family ?? noSignals).available;
+  if (!chatCheckOpen) {
+    Object.assign(ruleSet, { socialMonitoring: closeChatCheckSwitches(ruleSet.socialMonitoring) });
+  }
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
     select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
@@ -166,13 +179,18 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const recentRequestDecisions = await loadRecentRequestDecisions(childId);
   // F7: a names lookup that fails must not stop rules reaching the phone: the client falls back to "your parents".
   const adultNames = child?.familyId ? await agentAdultNames(child.familyId).catch(() => []) : [];
+  // The reference the phone keeps beside what it collects. Left out when it can't be read or no period is open: a
+  // phone then keeps the one it has.
+  const period = await loadConsentPeriod(childId).catch(() => null);
   const projected = {
     ...ruleSet,
+    ...(period ? { consentPeriod: period.reference } : {}),
     suggestiveSiteAlerts: suggestiveSiteAlertsEnabled(),
     parentCall: { contacts },
     adultNames,
     // ADR-0076 (#1981): both switches reach the phone. The child's own map is already in the ruleset.
     ...familyPreviewState(child?.family),
+    ...(chatCheckOpen ? {} : { incomingPreviewsEnabled: false }),
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);
@@ -231,6 +249,8 @@ export function toApiRuleSet(row: Record<string, unknown>) {
      * that has not synced since the flag went on behaves like one on a server where it is off.
      */
     siteNames: siteNamesEnabled(),
+    /** ADR-0068 §3 (#1912): the phone uses the v2 activity route only after it has seen this as true. */
+    activityEventResultsV2: activityV2Enabled(),
     socialMonitoring: normalizeSocialMonitoring(row.socialMonitoring),
     socialMonitoringOrigin: row.socialMonitoringOrigin === "seeded"
       ? "seeded"

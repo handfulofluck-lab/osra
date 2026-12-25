@@ -172,7 +172,7 @@ export const UPDATE_CHANNELS = ["production", "stable", "test"] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
 /**
- * ADR-0060 (#1683): the outcome of the Full updater's last check, one meaning each (agreed with K31-Mac on #1683):
+ * ADR-0060 (#1683): the outcome of the self-updater's last check, one meaning each (agreed with K31-Mac on #1683):
  * `up_to_date` (verified manifest, nothing newer), `downloaded` (APK staged, verified, installer session committed,
  * not yet installed), `prompted` (the system install prompt was shown), `installed` (sent after the update, from the
  * new build), `failed` (with a `failureCode`).
@@ -196,10 +196,15 @@ export const UPDATE_FAILURE_CODES = [
   "storage",
   "install_session",
   "install_denied",
-  // The computers (#628 Mac, #626 Windows).
+  // The Mac's own (#628, ADR-0041's amendment of 2026-12-25), also used by Windows (#626).
   "expired_manifest",
   "wrong_platform",
+  "no_team",
+  "not_notarised",
+  "gatekeeper_off",
+  "wrong_contents",
   "installer_failed",
+  "not_started",
   "interrupted",
   "other",
 ] as const;
