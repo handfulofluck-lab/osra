@@ -88,7 +88,12 @@ function Send-WrongPin($Window, [string]$Pin) {
     return $script:said
 }
 function Get-WrongPins {
-    $stream = [IO.File]::Open("$env:ProgramData\OSRA\pin-tries.json", 'Open', 'Read', 'ReadWrite, Delete')
+    # The service may be writing it at this moment.
+    $stream = $null
+    foreach ($again in 1..20) {
+        try { $stream = [IO.File]::Open("$env:ProgramData\OSRA\pin-tries.json", 'Open', 'Read', 'ReadWrite, Delete'); break } catch { Start-Sleep -Milliseconds 100 }
+    }
+    if (-not $stream) { throw 'The count of PIN tries could not be read' }
     try { return [int]([IO.StreamReader]::new($stream).ReadToEnd() | ConvertFrom-Json).failures } finally { $stream.Dispose() }
 }
 # What the standard account can do with the pairing file: "yes" or the reason why not.
