@@ -1898,7 +1898,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device wants to be paired. Allow it only if it is the phone in front of you.';
+    return '$device wants to be paired. Allow it only if it is the device in front of you.';
   }
 
   @override
@@ -3375,7 +3375,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleSos => 'SOS pressed';
 
   @override
-  String get alertTitleBlockedSite => 'Blocked site attempted';
+  String get alertTitleBlockedSite => 'Blocked site';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3397,11 +3397,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Couldn\'t block this site. Try again.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Site: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -4406,20 +4401,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Waiting for the child\'s phone…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Confirm this device?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model wants to connect. Confirm to link it.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirm and link';
-
-  @override
-  String get pairP05Decline => 'Decline';
 
   @override
   String get pairP05Connected => 'Phone connected.';
@@ -5731,7 +5712,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get alertBodyWebThreat => 'Your child tried to open a blocked site.';
+  String get alertBodyWebThreat =>
+      'This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'This device tried to connect to $site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.';
+  }
 
   @override
   String get alertBodyAppBlocked => 'Your child tried to open a blocked app.';
@@ -6731,16 +6718,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'Help and crisis services';
 
   @override
-  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+  String get alertTitleHelplineVisit =>
+      'Connection to a help or crisis service';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service was visited. This service always stays open.';
+    return 'This device tried to connect to $service. This can happen in the background, even if nobody opened the page. This service always stays open.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'A help or crisis service was visited. This service always stays open.';
+      'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.';
 
   @override
   String get usageArchiveTailLabel => 'Before time zone update';
@@ -6804,4 +6792,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'This phone stays signed in. OSRA keeps trying to connect.';
+
+  @override
+  String get quotedMaskDate => '[date]';
+
+  @override
+  String get quotedMaskNumber => '[number]';
+
+  @override
+  String get quotedMaskPhone => '[phone number]';
+
+  @override
+  String get quotedMaskEmail => '[email address]';
 }

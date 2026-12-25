@@ -1912,7 +1912,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device ingin digandingkan. Benarkan hanya jika telefon tersebut berada di hadapan anda.';
+    return '$device ingin digandingkan. Benarkan hanya jika peranti tersebut berada di hadapan anda.';
   }
 
   @override
@@ -3405,7 +3405,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleSos => 'SOS ditekan';
 
   @override
-  String get alertTitleBlockedSite => 'Cubaan mengakses laman disekat';
+  String get alertTitleBlockedSite => 'Laman disekat';
 
   @override
   String get alertTitleSuggestiveSite =>
@@ -3427,11 +3427,6 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertActionBlockSiteFailed =>
       'Tidak dapat menyekat laman ini. Cuba lagi.';
-
-  @override
-  String blockedSiteDomainLine(String domain) {
-    return 'Laman: $domain';
-  }
 
   @override
   String get blockedSiteNamesNotCollected =>
@@ -4439,20 +4434,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get pairP05WaitingGeneric => 'Menunggu telefon anak…';
-
-  @override
-  String get pairP05ConfirmDeviceTitle => 'Sahkan peranti ini?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model ingin menyambung. Sahkan untuk memautkannya.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Sahkan dan pautkan';
-
-  @override
-  String get pairP05Decline => 'Tolak';
 
   @override
   String get pairP05Connected => 'Telefon disambungkan.';
@@ -5775,7 +5756,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertBodyWebThreat =>
-      'Anak anda cuba membuka laman web yang disekat.';
+      'Peranti ini cuba menyambung ke laman yang disekat, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+
+  @override
+  String alertBodyWebThreatNamed(String site) {
+    return 'Peranti ini cuba menyambung ke $site, dan OSRA menghentikannya. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu.';
+  }
 
   @override
   String get alertBodyAppBlocked =>
@@ -6794,16 +6780,16 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Perkhidmatan bantuan atau krisis dilawati';
+      'Sambungan ke perkhidmatan bantuan atau krisis';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+    return 'Peranti ini cuba menyambung ke $service. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+      'Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
 
   @override
   String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';
@@ -6867,4 +6853,16 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get noConnectionStaysSignedIn =>
       'Telefon ini kekal log masuk. OSRA terus cuba menyambung.';
+
+  @override
+  String get quotedMaskDate => '[tarikh]';
+
+  @override
+  String get quotedMaskNumber => '[nombor]';
+
+  @override
+  String get quotedMaskPhone => '[nombor telefon]';
+
+  @override
+  String get quotedMaskEmail => '[alamat e-mel]';
 }
