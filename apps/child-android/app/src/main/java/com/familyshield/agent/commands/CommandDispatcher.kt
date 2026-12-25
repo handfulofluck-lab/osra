@@ -776,11 +776,14 @@ class CommandDispatcher @Inject constructor(
     /** Stops any active ring and dismisses the SOS screen (parent-side sos_clear, Feature #14). */
     private fun sosClear() {
         Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND)
+        // The parent has not heard of an SOS that still counts down, so this is about an earlier one.
+        if (com.familyshield.agent.sos.SosCountdown.isCounting) return
         // NOTE: single-task SosActivity re-delivers via onNewIntent and finishes on EXTRA_DISMISS.
         context.startActivity(
             Intent(context, SosActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(SosActivity.EXTRA_DISMISS, true),
+                .putExtra(SosActivity.EXTRA_DISMISS, true)
+                .putExtra(SosActivity.EXTRA_BY_PARENT, true),
         )
     }
 
