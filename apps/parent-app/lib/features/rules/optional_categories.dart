@@ -17,20 +17,21 @@ List<String> offeredOptionalCategories(List<String> stored) => [
         if (showsFullChildHelp || stored.contains(c)) c,
     ];
 
-/// The child's phones where [category] has no effect although it is switched on: OSRA Kids from Google Play
-/// leaves the optional categories out. A phone that never reported its edition isn't named.
+/// OSRA Kids from Google Play leaves the optional categories out, and on an iPhone OSRA Kids can't block them.
+/// A phone that never reported its edition may block them.
+bool _neverBlocksOptional(Device d) => d.hasStoreEdition || d.platform == 'ios';
+
+/// The child's phones where [category] has no effect although it is switched on. A phone whose edition we don't
+/// know isn't named.
 List<String> phonesNotBlocking(String category, List<Device> devices) => [
       if (kOptionalWebCategories.contains(category))
         for (final d in devices)
-          if (d.hasStoreEdition) d.effectiveName.trim(),
+          if (_neverBlocksOptional(d)) d.effectiveName.trim(),
     ];
 
-/// True when no device of the child blocks [category], so a row must not call it blocked. An iPhone counts as
-/// not blocking: OSRA Kids there applies single sites, not categories. A device whose edition we don't know
-/// counts as blocking.
+/// True when none of the child's devices blocks [category], so a row must not call it blocked.
 bool blockedNowhere(String category, List<Device> devices) =>
-    phonesNotBlocking(category, devices).isNotEmpty &&
-    devices.every((d) => d.hasStoreEdition || d.platform == 'ios');
+    kOptionalWebCategories.contains(category) && devices.isNotEmpty && devices.every(_neverBlocksOptional);
 
 /// One line per phone in [phones], under a category that is switched on.
 class NotBlockedOnNote extends StatelessWidget {

@@ -111,13 +111,17 @@ void main() {
     }
   }
 
-  // UI/UX Bureau, #2254. Mutants: keeping the word fails the first two rows; dropping it whenever a phone is named
-  // fails the last two.
-  for (final (:child, :platform, :flavour, :green) in [
-    (child: 'one phone, store edition', platform: null, flavour: null, green: false),
-    (child: 'a store phone and an iPhone', platform: 'ios', flavour: null, green: false),
-    (child: 'a store phone and one with Full', platform: 'android', flavour: 'full', green: true),
-    (child: 'a store phone and one that never reported', platform: 'android', flavour: null, green: true),
+  // UI/UX Bureau and Kimi-Mac, #2254. Mutants: keeping the word fails the first three rows; dropping it whenever a
+  // phone is named fails the rest; not counting an iPhone fails the rows with one.
+  const play = (platform: 'android', flavour: 'play');
+  const iphone = (platform: 'ios', flavour: null);
+  for (final (:child, :first, :second, :green) in [
+    (child: 'one phone, store edition', first: play, second: null, green: false),
+    (child: 'only an iPhone', first: iphone, second: null, green: false),
+    (child: 'a store phone and an iPhone', first: play, second: iphone, green: false),
+    (child: 'a store phone and one with Full', first: play, second: (platform: 'android', flavour: 'full'), green: true),
+    (child: 'a store phone and one unknown', first: play, second: (platform: 'android', flavour: null), green: true),
+    (child: 'an iPhone and one with Full', first: iphone, second: (platform: 'android', flavour: 'full'), green: true),
   ]) {
     testWidgets('$child: the row ${green ? 'says' : "doesn't say"} "Blocked", and a tap switches it off',
         (tester) async {
@@ -128,19 +132,18 @@ void main() {
       final family = familyMeTwoChildren(alexModel: 'Redmi 15C');
       final devices = family['devices'] as List;
       final alex = devices.firstWhere((d) => (d as Map)['childId'] == 'child-1') as Map<String, dynamic>;
-      alex['clientFlavour'] = 'play';
-      family['devices'] = [
-        ...devices,
-        if (platform != null)
-          {
-            for (final e in alex.entries)
-              if (e.key != 'clientFlavour') e.key: e.value,
-            'id': 'dev-second',
-            'model': 'Second phone',
-            'platform': platform,
-            if (flavour != null) 'clientFlavour': flavour,
-          },
-      ];
+      void set(Map<String, dynamic> d, ({String platform, String? flavour}) phone) {
+        d['platform'] = phone.platform;
+        d.remove('clientFlavour');
+        if (phone.flavour != null) d['clientFlavour'] = phone.flavour;
+      }
+
+      final other = {...alex, 'id': 'dev-second', 'model': 'Second phone'};
+      set(alex, first);
+      if (second != null) {
+        set(other, second);
+        family['devices'] = [...devices, other];
+      }
       final api = FakeApiClient(standardRoutes(familyMe: family, blockedCategories: ['pornography', 'lgbt']));
       await tester.pumpWidget(ProviderScope(
         overrides: [
@@ -157,6 +160,8 @@ void main() {
       expect(find.descendant(of: row, matching: find.text('Blocked')), green ? findsOneWidget : findsNothing);
       expect(find.descendant(of: row, matching: find.text('Allowed')), findsNothing);
       expect(find.descendant(of: row, matching: find.textContaining('Redmi 15C')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.textContaining('Second phone')),
+          second?.platform == 'ios' ? findsOneWidget : findsNothing);
       if (!green) {
         final node = tester.getSemantics(row);
         expect(node.label, allOf(contains('LGBT'), contains('Not blocked on')));
