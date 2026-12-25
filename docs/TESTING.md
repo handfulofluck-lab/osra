@@ -101,6 +101,12 @@ any line is unknown or the group is mixed, including deferred observations.
 Run this migration in its own staging cut after
 `0065_family_local_usage_calendar` and after the #1721 conversation-matching change.
 
+For the connection pool after a database failover (#1503), run `test/db-pool-failover-db.test.ts` with a loopback
+`OSRA_TEST_DATABASE_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`. It puts a small TCP relay between Prisma and Postgres and
+silences the open sockets, as a failover does. It only runs `SELECT`s. Its mutant (closing the client in use) is named in
+the file. It doesn't replace the drill on RDS in `docs/ops/runbook-rds-failover.md`. `test/db-pool-ceiling.test.ts` counts
+the clients a process holds when closes never finish, with a stand-in client and a fake clock. It needs no database.
+
 For the Prisma model drift reconciliation (osra-security#180), `test/prisma-drift-guard.test.ts` is an offline guard over the 19 corrected declarations in `prisma/schema.prisma` (nine `gen_random_uuid()` ID defaults, seven `onDelete: Cascade` and three `onDelete: NoAction` relations). With a dedicated, disposable loopback shadow database URL in `OSRA_SHADOW_DATABASE_URL` (database named `osra_shadow_*`, trust-only, never aliased to `OSRA_TEST_DATABASE_URL`), run `test/prisma-drift-guard-db.test.ts`: it requires `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <url> --exit-code` to exit 0 with zero differences on all tables. With a dedicated loopback `OSRA_TEST_DATABASE_URL` and `OSRA_REQUIRE_DATABASE_TESTS=1`, run `test/prisma-erasure-and-id-defaults-db.test.ts`: synthetic `eraseChildData` leaves zero rows for the child and an unrelated family untouched, a family with a live child is refused under NO ACTION, the inline-consent transaction reuses the DB-generated child id, omitted-ID `createMany` writes get canonical UUIDv4 ids, and an explicit-ID control keeps its supplied id. The erasure suite drops its own schema afterward. Local prerequisites for both opt-in suites: pre-create the `osra_test_*` and `osra_shadow_*` databases with `createdb`, use an explicit role in the URL (for example `postgres://postgres@127.0.0.1:<port>/osra_test_180`) that holds `CREATE` on both databases, build the workspace packages and run `pnpm --filter @familyshield/api exec prisma generate` first. CI (`api.yml`) provisions `osra_shadow_ci` and sets `OSRA_SHADOW_DATABASE_URL`; under `OSRA_REQUIRE_DATABASE_TESTS=1` a missing shadow URL fails the drift guard instead of skipping it. Windows-only test-process note: under the pnpm layout, if the generated Prisma client cannot resolve `@prisma/client/runtime/library.js` when Vitest loads the erasure file, set `NODE_PATH=node_modules/.pnpm/node_modules` for that test process only — no repository file changes; CI on Linux does not need it.
 
 For server-owned social monitoring provenance (#1899, ADR-0066), run
@@ -172,6 +178,11 @@ forms for 0/1/2 minutes, zero-activity and busy children, and real English singu
 test proves missing rows never become "A parent" or "the your". Plant the raw role, the old family fallback,
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
+
+For alert titles (#2167), run `node scripts/check-alert-titles.mjs --selftest` and then without the flag; both run on
+every PR in workflow-lint. It reads each file that sends a tamper alert (server, Android, iPhone, Windows) and fails for a
+type that has no title of its own in the Parent app's `alertTitleFor` and is not on the script's short list of types
+that keep the generic title. Take `setup_incomplete_permissions` out of `alertTitleFor`: it must fail.
 
 For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
 test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
@@ -318,7 +329,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
@@ -740,6 +751,10 @@ only for publication on `refs/heads/main`; local contract tests never create a r
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
 
+The API image check runs `node dist/scripts/run-training-batch.js --help` from
+`/app/services/api` with networking disabled. The command must print usage and
+exit successfully without creating a training batch.
+
 For #1418, `child-android-apks` contains only server-labelled debug APKs:
 `osra-child-<run>-play-debug-no-built-in-server.apk` and the corresponding Full filename. The parent debug
 artifact is `osra-parent-<run>-debug-no-built-in-server.apk`. Each job summary lists the artifact and its
@@ -1098,11 +1113,31 @@ on the packaged app and confirm it prints `false`.
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**"Install anyway" help.** Google Play Protect asks about OSRA Kids Full, because it is installed outside the Play
+Store. The Parent app explains that only with `--dart-define=OSRA_FULL_CHILD_HELP=true`
+(`lib/widgets/play_protect_update_card.dart`); it is off by default, and the staging APK and the debug test APK set
+it. A store build stops with it on: on Android every build with `OSRA_UPLOAD_KEYSTORE` that isn't only an APK, on
+iPhone an `ipa`. Run `flutter test test/full_child_help_test.dart`.
+
+**Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
+or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
+without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
+A store build stops with that switch on or without a Google key: on Android a build signed with the upload key
+(`android/app/build.gradle.kts`, proved in `parent-app.yml`), on iPhone an `ipa` (`ios/build-with-maps-test.sh`).
+Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which costs money per load. A test can't
+draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
+with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
+accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and
@@ -1700,6 +1735,17 @@ mis-measure.
 
 ### Parent grouped notifications (#1139)
 
+**Review after feedback (#1905).** From `apps/parent-app`, run
+`flutter test test/alert_detail_p15_test.dart test/alerts_bell_seen_test.dart test/widget_screens_test.dart`.
+Opening a detail leaves the count alone. Either saved verdict sends one review after Undo closes.
+Undo, withdrawal, failed feedback and switching parents during Undo must send none. A late response
+after a parent switch must leave the new session alone. A review retry must leave feedback alone.
+Confirm the tab and Home counts clear on success. For a grouped social or gaming alert, inspect
+`seenCount` on the review request. It must equal the count displayed before a new line arrived.
+A 409 refreshes the group without retrying or claiming the newer line was reviewed. Check both
+the detail and the legacy swipe path. An ordinary SOS swipe must still dismiss just that row.
+Before distributing a build, verify the target API enforces #1906. Older servers may ignore the count.
+
 **Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
 In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
 segment and Home safety count should clear while the feed rows remain. Undo should restore the
@@ -1739,6 +1785,34 @@ cases cover the exact Android header from `ApiClient`, the same header on the ba
 one cached package-info read across two iOS requests. The expected values use the existing API parser's
 `parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
 `createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
+
+
+**The bell and the list (#1971, #1972, #1973).** From `apps/parent-app`, run
+`flutter test test/alerts_bell_seen_test.dart test/alerts_bell_visit_1972_test.dart test/alerts_bulk_actions_test.dart`.
+The bell counts what arrived after the last visit to Alerts. The last row of the first feed page marks the
+visit, in the server's order (`lastActivityAt desc, id desc`). A row below it was already there. The unread
+list may arrive before or after the page and must give the same number. A setup problem raised again keeps
+its count and has a later activity time: it rings once, a resent notification does not. On the server, run
+`test/device-setup-order-db.test.ts` and `test/blocked-attempt-summary-ack-1973.test.ts`. Known limit: when
+more than 50 alerts arrive while the feed is open and the parent marks them read there, those beyond the
+first 50 stay on the bell until the next visit.
+
+**What became of a review (#1908).** Run
+`flutter test test/alert_review_outcomes_1908_test.dart test/child_alerts_older_1824_test.dart`. Each failure has
+its own sentence in the footer, and Retry only where it can help. "Reviewed" shows after the server's answer.
+After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
+write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
+long previews.
+
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
+alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
 ### Parent session identity boundary (ADR-0067)
 
@@ -2439,6 +2513,7 @@ screen reader behavior. The filter and bottom tabs are tracked in #1923.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **Home recorded time vs limit (#1929).** Run `flutter test test/home_recorded_time_1929_test.dart` from `apps/parent-app`. Its 24 cases cover recorded/limit wording with no "left"/"Over by", over-limit neutral bar, invalid/impossible/stale dates and missing amounts as unavailable, dated zero vs unavailable, unlimited vs unconfigured, failed and loaded-empty extra-time history, failed refresh with cached data and recovery, rules loading/failure, iPhone-only zero vs positive, Android zero, EN/AR 320 px / 200% stacking, and one ordered semantics label with no percentage node. On both signed Parent builds with TalkBack on Android and VoiceOver on iPhone, in English, Arabic and French, open Home for a child with a finite daily limit and recorded time: check the recorded amount, limit and caveat are each read once, the progress bar is skipped (no percentage), a zero shows as recorded zero, and unavailable states read their message plus limit without a zero; the next signed Parent pair carries the device row (AGENTS.md §6.6, R2).
 - **One number on Home, Screen time and Insights (#1960, #1977).** Run `flutter test test/one_number_everywhere_1960_test.dart test/screen_time_screen_test.dart` from `apps/parent-app`. The first file gives the same family to the three pages, in English and Arabic, with a 2 h limit, 30 extra minutes, the limit lifted for the rest of today, and a permanent No limit; then it checks that the Screen time page shows no "left today" when the amount, the rules or the extra time is unknown. For pictures, run `test/screen_time_frames_1677_test.dart` and `test/insights_v2_frames_test.dart` with `OSRA_FRAME_DIR` set. The Insights answer is written by the test, so the server's own calculation is not covered here. Phone row on the next signed Parent build: read the recorded time and the limit on the three pages one after the other, add 30 minutes, read them again, choose Rest of today, and read them a third time. Extra time sent just before midnight and received after it can still count on different days (#1184).
+- **A phone that doesn't send its screen time (#442).** Run `flutter test test/app_info_off_numbers_442_test.dart` from `apps/parent-app`. It covers one phone that is off, the same phone beside an iPhone, two phones with one off, minutes that arrived before it was off, and a phone that sends or never said. Home, Screen time and Insights must show no "0 min" and no "left today" when nothing arrives. Set `OSRA_FRAME_DIR` for the pictures. Phone row on the next signed pair: on a new Full install, leave the "Agree" step in OSRA Kids open and read the three pages; then finish the setup, use an app for a few minutes, and read them again.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
 ## Android search capture in Full and Play (ADR-0039 R6)
 

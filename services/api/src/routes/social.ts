@@ -32,6 +32,7 @@ import {
   type Verdict,
 } from "../lib/aiEngine.js";
 import { checkActiveConsent } from "../lib/consent.js";
+import { CONSENT_PERIOD_ENDED, CONSENT_PERIOD_MAX_CHARS, fromEndedPeriod, loadConsentPeriod } from "../lib/consentPeriod.js";
 import { chatCheckAvailability } from "../lib/marketGate.js";
 import { parseClientHeader } from "../lib/clientHeader.js";
 import {
@@ -48,12 +49,17 @@ import {
   provesLegacyFull,
 } from "../lib/incomingPreviews.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
+import { cutPreview } from "../lib/previewCut.js";
+import { replayKey } from "../lib/messageReplay.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { failedProviders, flaggedProviders, readProviderAnalysis, readOwnScanScoreReceipt, readProviderModelSnapshot, type OwnScanScoreReceipt, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
 import { STAGING_QA_MODEL, STAGING_QA_REGION, stagingAiAllChildrenEnabled, stagingQaDeadline, stagingQaModel, stagingQaModelEnabled, type StagingQaModel } from "../lib/stagingQaModel.js";
+
+/** The largest time a JavaScript date can hold. */
+const MAX_DATE_MS = 8.64e15;
 
 const ScanSchema = z.object({
   childId: z.string().min(1),
@@ -74,6 +80,14 @@ const ScanSchema = z.object({
   direction: z.unknown().transform(normalizeSocialDirection),
   /** ADR-0076 (#1981): the permission a Play preview was read under. Ignored for everything else. */
   previewToken: z.string().max(128).optional(),
+  /** The settings period the line was captured in, as the phone got it with its rules. */
+  consentPeriod: z.string().max(CONSENT_PERIOD_MAX_CHARS).nullish(),
+  /**
+   * #1981: the message's own time (epoch milliseconds) and its place among equal lines of that time, from 0. Only
+   * used to recognise the same message again. An unusable value counts as absent; it never costs the message its check.
+   */
+  messageAt: z.number().int().positive().max(MAX_DATE_MS).nullish().catch(null),
+  messageIndex: z.number().int().min(0).max(999).nullish().transform((v): number | null => v ?? 0).catch(null),
 });
 
 /** ADR-0076 (#1981): the permission check names the phone and nothing else, not even the app a message came from. */
@@ -108,7 +122,6 @@ const EventsQuerySchema = z.object({
 
 const FeedbackSchema = z.object({ verdict: z.enum(["concerning", "not_concerning"]) });
 
-const PREVIEW_MAX_CHARS = 240;
 const GAMING_APPS = new Set(["discord", "roblox"]);
 
 type ScanAnalysis = { verdict: Verdict | null; attempted: boolean; providers?: ProviderReceipts; model?: ModelSnapshot; ownScore?: OwnScanScoreReceipt; status?: AiStatus };
@@ -221,6 +234,8 @@ type ScanItemResult =
       contextReceipt?: string;
       /** #1531: the parent muted this sender, so the event was stored and no alert was raised. */
       muted?: boolean;
+      /** #1981: the same message was already stored and its alert dealt with, so nothing was added. */
+      repeated?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -277,6 +292,11 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
     : { ok: false, reason, status: 428, body: { error: reason, childId } };
 }
 
+/** The answer for a message that is stored and whose alert is dealt with: what the phone was told the first time. */
+function repeatedMessage(event: { severity: string; concernTypes: string[] }): ScanItemResult {
+  return { ok: true, flagged: true, severity: event.severity as Severity, concernTypes: event.concernTypes, repeated: true };
+}
+
 /**
  * Scans one capture: ownership, consent, the verdict, the vault write and the throttled alert. Shared
  * by the single-item body and each item of a batch (#490), so the checks are identical for both.
@@ -284,7 +304,7 @@ function previewRefused(reason: string, childId: string): ScanItemResult {
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity, requestFlavour?: string): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy, direction, previewToken, consentPeriod, messageAt, messageIndex } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -314,6 +334,10 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // Before any analysis, counter or storage. An item carries no time, so without a reference it is accepted.
+  if (consentPeriod && fromEndedPeriod(await loadConsentPeriod(childId), { reference: consentPeriod })) {
+    return { ok: false, reason: CONSENT_PERIOD_ENDED, status: 403 };
   }
   // #1372: refused before any analysis, counter or storage. The reason is the one agents already treat as
   // final, so the phone deletes the queued text instead of retrying it.
@@ -346,6 +370,12 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const refusedBefore = await previewRefusal();
   if (refusedBefore) return previewRefused(refusedBefore, childId);
 
+  // #1981: the phone reads an unread message again after a restart. Known and dealt with: no second analysis, entry,
+  // count or push. Stored but without its alert (the first try broke off): go on, so the alert isn't lost.
+  const replay = replayKey({ childId, app: appName, contact, contactUncertain, secondCopy, text, messageAt, messageIndex });
+  const known = replay ? await prisma.socialEvent.findUnique({ where: { replayKey: replay } }) : null;
+  if (known?.alertSettledAt) return repeatedMessage(known);
+
   const qa = allChildren && !familyRegion ? null
     : stagingQaModel({ device, deviceId, childId, app: appName, source, text, socialMonitoring: child.ruleSet?.socialMonitoring });
   const timeZone = child.family?.timezone ?? "UTC";
@@ -366,7 +396,10 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // Union, not "model wins" (Antigravity, #938 B3): when both flag, the concern types are merged and the
   // higher severity stands. The earlier short-circuit kept the model's verdict whole, so a mixed message
   // ("you loser, أريد أن أموت") lost the Arabic self_harm clause and downgraded critical to warning.
-  const verdict = ai.verdict?.flagged
+  // #1981: a known message whose alert is still owed keeps its first verdict, also when the model is down now.
+  const verdict: Verdict = known
+    ? { flagged: true, severity: known.severity as Severity, concernTypes: known.concernTypes }
+    : ai.verdict?.flagged
     ? local.flagged
       ? {
           flagged: true,
@@ -417,7 +450,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (refusedAfter) return previewRefused(refusedAfter, childId);
 
   // The snippet vault always records flagged messages; alerts are throttled separately.
-  const previewCipher = encryptSnippet(text.slice(0, PREVIEW_MAX_CHARS));
+  const previewCipher = encryptSnippet(cutPreview(text));
   const model = ai.model;
   const rulesOnly = local.flagged && !ai.verdict?.flagged;
   const eventData = {
@@ -440,12 +473,34 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     cutoff: model?.cutoff ?? null,
     path: rulesOnly ? "rules" : model?.path ?? null,
     ...aiStatusColumns(aiStatus),
+    ...(replay ? { replayKey: replay } : {}),
   };
-  const event = receipt ? await prisma.$transaction(async (tx) => {
+  const store = () => receipt ? prisma.$transaction(async (tx) => {
     const created = await tx.socialEvent.create({ data: eventData });
     await tx.stagingScanOutcome.create({ data: { ...receipt, socialEventId: created.id } });
     return created;
-  }) : await prisma.socialEvent.create({ data: eventData });
+  }) : prisma.socialEvent.create({ data: eventData });
+  let event = known;
+  if (!event) {
+    try {
+      event = await store();
+    } catch (err) {
+      // The same message arrived twice at once and the other request stored it first.
+      if (!replay || (err as { code?: string }).code !== "P2002") throw err;
+      event = await prisma.socialEvent.findUnique({ where: { replayKey: replay } });
+      if (!event) throw err;
+      if (event.alertSettledAt) return repeatedMessage(event);
+    }
+  }
+  const settle = async () => {
+    if (!replay || !event?.id) return;
+    try {
+      await prisma.socialEvent.updateMany({ where: { id: event.id, alertSettledAt: null }, data: { alertSettledAt: new Date() } });
+    } catch (err) {
+      // The alert is out. Without the mark a repeat alerts once more, which is better than an error for this one.
+      log?.warn({ err }, "message replay mark failed");
+    }
+  };
 
   // Issue #1029: 10-minute alert window per (child, app, salted contact hash). Repeat flagged
   // messages update the existing alert in place (running count + latestAt), higher severity
@@ -462,6 +517,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
       })
     : null;
   if (mutedBy) {
+    await settle();
     return {
       ok: true,
       flagged: true,
@@ -492,6 +548,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   });
   const alertId = alertOutcome.alertId;
   const throttled = alertOutcome.throttled;
+  if (!alertOutcome.retryable) await settle();
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
   const contextReceipt = contextEnabled &&
@@ -635,7 +692,7 @@ export async function socialRoutes(app: FastifyInstance) {
     }
     const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { deviceId, receipt, before, after, previewToken } = parsed.data;
+    const { deviceId, receipt, before, after, previewToken, consentPeriod } = parsed.data;
 
     if (deviceId !== auth.device.id) {
       return reply.code(400).send({ error: "device_mismatch" });
@@ -698,6 +755,11 @@ export async function socialRoutes(app: FastifyInstance) {
       const consent = await checkActiveConsent(childId, lockedChild.region ?? undefined, tx);
       if (!consent.active) {
         return { status: 428, error: consent.reason ?? "parental_consent_required", childId };
+      }
+      // Both must belong to the current settings period: the message itself and the lines around it.
+      const period = await loadConsentPeriod(childId, tx);
+      if (fromEndedPeriod(period, { capturedAt: event.createdAt }) || fromEndedPeriod(period, { reference: consentPeriod })) {
+        return { status: 403, error: CONSENT_PERIOD_ENDED };
       }
 
       const ruleSet = await tx.ruleSet.findUnique({
