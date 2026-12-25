@@ -207,12 +207,17 @@ export interface StrippedBlockedSiteAlert {
  * Sets `metadata.siteNameDeleted = true` only when a stored site name was actually removed (#2258).
  * Returns `null` when the row already carries no site name (idempotent).
  */
-export function stripBlockedSiteAlert(alert: {
-  metadata?: unknown;
-  dedupeKey?: string | null;
-  title?: string;
-  body?: string;
-}): StrippedBlockedSiteAlert | null {
+export function stripBlockedSiteAlert(
+  alert: {
+    metadata?: unknown;
+    dedupeKey?: string | null;
+    title?: string;
+    body?: string;
+  },
+  options: { markDeleted?: boolean; replaceCopy?: boolean } = {},
+): StrippedBlockedSiteAlert | null {
+  const markDeleted = options.markDeleted ?? true;
+  const replaceCopy = options.replaceCopy ?? true;
   let changed = false;
   let removedSiteName = false;
   const update: StrippedBlockedSiteAlert = {};
@@ -294,13 +299,13 @@ export function stripBlockedSiteAlert(alert: {
     changed = true;
   }
 
-  if (typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
+  if (replaceCopy && typeof alert.title === "string" && !SAFE_WEB_THREAT_TITLES.has(alert.title)) {
     if (DOMAIN_IN_TEXT_RE.test(alert.title)) removedSiteName = true;
     update.title = GENERIC_WEB_THREAT_TITLE;
     changed = true;
   }
 
-  if (typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
+  if (replaceCopy && typeof alert.body === "string" && !SAFE_WEB_THREAT_BODIES.has(alert.body)) {
     if (DOMAIN_IN_TEXT_RE.test(alert.body)) removedSiteName = true;
     update.body = GENERIC_WEB_THREAT_BODY;
     changed = true;
@@ -308,7 +313,7 @@ export function stripBlockedSiteAlert(alert: {
 
   if (!changed) return null;
 
-  if (removedSiteName) {
+  if (markDeleted && removedSiteName) {
     update.metadata = { ...(update.metadata ?? existingMeta ?? {}), siteNameDeleted: true };
   }
   return update;

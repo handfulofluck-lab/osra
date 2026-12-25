@@ -4,7 +4,7 @@ import { Redis } from "ioredis";
 import { getRedis } from "../redis.js";
 import { prisma } from "../db.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
-import { withoutAlertLocation } from "../lib/alertLocation.js";
+import { redactAlertForPermissions } from "../lib/alertSiteNames.js";
 import { scrubRealtimeEvent } from "../lib/searchAlertPublic.js";
 
 // The gateway needs a DEDICATED subscriber connection (psubscribe switches a connection
@@ -110,22 +110,25 @@ async function checkSession(ws: { close: (code: number, reason: string) => void 
 }
 
 /**
- * The delivery-time check for a socket that is not `open` (#402 ruling): the parent row is read for
- * each gated frame, so removing a guardian's permission stops frames on a socket that is already open.
- * It fails closed: no parent id, a database error or a missing permission withholds the frame, and a
- * parent row that no longer exists also closes the socket.
+ * The delivery-time permission check for a socket that is not `open` (#402 ruling): the parent row is
+ * read once per gated frame, so removing a guardian's permission stops frames or redacts fields on a
+ * socket that is already open. Fails closed: no parent id or a database error returns `null` (withhold),
+ * and a parent row that no longer exists closes the socket with 4001.
  */
-async function mayRead(ws: { close: (code: number, reason: string) => void }, reader: SocketReader | undefined, permission: string): Promise<boolean> {
-  if (!reader?.parentId) return false;
+async function readPermissions(
+  ws: { close: (code: number, reason: string) => void },
+  reader: SocketReader | undefined,
+): Promise<"open" | string[] | null> {
+  if (!reader?.parentId) return null;
   try {
     const row = await prisma.parent.findUnique({ where: { id: reader.parentId }, select: { role: true, permissions: true } });
     if (!row) {
       ws.close(4001, "unauthorized");
-      return false;
+      return null;
     }
-    return row.role !== "guardian" || row.permissions.includes(permission);
+    return row.role !== "guardian" ? "open" : row.permissions;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -337,13 +340,25 @@ export function registerRealtime(app: FastifyInstance) {
     // `type` is already parsed above for the log line; an unknown type is never withheld, so a new event
     // is open by default rather than silently dropped.
     const needed = EVENT_PERMISSION[type];
-    // Issue #672 review (Fable B1): an `alert` frame needs `alerts` to read and `location` to keep the
-    // child's place in it. A guardian with `alerts` and not `location` receives the same event with the
-    // five keys removed — withholding the whole frame would hide an SOS from the person given the alerts.
-    // Built once per frame, and only when the payload actually carries a location. Defense-in-depth:
-    // `sos_reminder` publishes a minimal identifier-only payload, and is also stripped here if any
-    // caller ever includes location metadata (osra-security#99).
-    const withoutLocation = type === "alert" || type === "sos_reminder" ? strippedAlertFrame(message) : null;
+    // An `alert` frame needs `alerts` to read, `location` to keep location keys (#672 Fable B1), and
+    // `social` to keep site names (ADR-0014). Each redacted variant is serialised at most once per frame
+    // when a guardian socket without the corresponding permission is connected. Defense-in-depth:
+    // `sos_reminder` publishes a minimal identifier-only payload and goes through the same redaction.
+    const alertFrame = type === "alert" || type === "sos_reminder" ? parseAlertFrame(message) : null;
+    const redactedFrames = new Map<string, string>();
+    const frameForPermissions = (perms: string[]): string => {
+      if (!alertFrame) return message;
+      const hasLocation = perms.includes("location");
+      const hasSocial = perms.includes("social");
+      if (hasLocation && hasSocial) return message;
+      const cacheKey = `${hasLocation ? "L" : "-"}:${hasSocial ? "S" : "-"}`;
+      const cached = redactedFrames.get(cacheKey);
+      if (cached !== undefined) return cached;
+      const redacted = redactAlertForPermissions(alertFrame.payload, perms);
+      const serialized = redacted === alertFrame.payload ? message : JSON.stringify({ ...alertFrame, payload: redacted });
+      redactedFrames.set(cacheKey, serialized);
+      return serialized;
+    };
     let checked = 0;
     for (const ws of set) {
       if (ws.readyState !== 1) continue;
@@ -356,16 +371,14 @@ export function registerRealtime(app: FastifyInstance) {
       }
       if (needed && !reader?.open) {
         checked += 1;
-        // An `alert` frame is gated twice: `alerts` decides whether the frame is sent at all, `location`
-        // whether the place travels with it (#672 Fable B1). The second check runs only for an alert that
-        // has a place to remove, so every other frame and every placeless alert costs one lookup.
-        const frame = withoutLocation
-          ? mayRead(ws, reader, needed).then((ok) =>
-              ok ? mayRead(ws, reader, "location").then((may) => (may ? message : withoutLocation)) : null,
-            )
-          : mayRead(ws, reader, needed).then((ok) => (ok ? message : null));
-        void frame.then((text) => {
-          if (text && ws.readyState === 1) ws.send(text);
+        void readPermissions(ws, reader).then((perms) => {
+          if (perms === null || ws.readyState !== 1) return;
+          if (perms === "open") {
+            ws.send(message);
+            return;
+          }
+          if (!perms.includes(needed)) return;
+          ws.send(frameForPermissions(perms));
         });
         continue;
       }
@@ -378,17 +391,11 @@ export function registerRealtime(app: FastifyInstance) {
   });
 }
 
-/**
- * Issue #672 (Fable B1): the same alert frame with the location keys removed, or `null` when the payload
- * carries no location — then the original message is sent to every reader and no second lookup runs.
- */
-function strippedAlertFrame(message: string): string | null {
+function parseAlertFrame(message: string): { payload: Record<string, unknown>; [key: string]: unknown } | null {
   try {
-    const parsed = JSON.parse(message) as { payload?: { metadata?: unknown } };
-    if (!parsed?.payload) return null;
-    const stripped = withoutAlertLocation(parsed.payload);
-    if (stripped === parsed.payload) return null;
-    return JSON.stringify({ ...parsed, payload: stripped });
+    const parsed = JSON.parse(message) as { payload?: unknown; [key: string]: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.payload || typeof parsed.payload !== "object") return null;
+    return parsed as { payload: Record<string, unknown>; [key: string]: unknown };
   } catch {
     return null;
   }
