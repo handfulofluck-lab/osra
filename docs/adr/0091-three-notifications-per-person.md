@@ -27,6 +27,7 @@ This replaces the rule "repeat lines from the same contact stay silent" of #1430
 5. **The same words notify once in ten minutes** and take no place. They are the same message when the name of the chat
    is the same or when one of the two reads has no name. A read without a name stands for one message only: once a named
    read has claimed it, another name with the same words is a new message. A repeat that is more serious notifies.
+   Names are compared cleaned: spaces, invisible direction marks and a count like "(2 messages)" make no new name.
 6. **Where a repeat goes.** Without a name it is counted on the alert that has the message. Under a name it goes to that
    person's own alert, silently. That alert keeps all three places, and its first notification starts its ten minutes.
 7. **New people as before (#1139).** Three new people per child and app notify; second and third messages take none of

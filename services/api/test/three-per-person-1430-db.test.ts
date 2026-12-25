@@ -245,6 +245,33 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
     expect((await cards()).map((c) => [c.meta.contact, c.count])).toEqual([["Ali", 2], ["Sara", 2], ["", 1]]);
   });
 
+  // Ahmed on #2239, limit 1. Mutant: an unconfirmed name is another name than the confirmed one.
+  it("the same name, once unconfirmed and once confirmed, is one message", async () => {
+    expect([await message("Ali", "x", { uncertain: true }), await message("Ali", "x")]).toEqual([1, 0]);
+    expect([await message("Ali", "y"), await message("Ali", "y", { uncertain: true })]).toEqual([1, 0]);
+    expect(await message("Sara", "x", { uncertain: true })).toBe(1);
+    expect(await sweep(11)).toEqual([]);
+  });
+
+  // Limit 2. Mutant: no name counts as a different name, whichever read comes first.
+  it("no name is not a different name", async () => {
+    expect([await message("Ali", "x"), await message("", "x")]).toEqual([1, 0]);
+    expect([await message("", "y"), await message("Ali", "y")]).toEqual([1, 0]);
+    expect([await message("Ali", "z"), await message("(2 messages)", "z"), await message("\u200f ", "z")]).toEqual([1, 0, 0]);
+  });
+
+  // Limit 3. Mutants: marks, inner spaces or the count stay in the name; any bracket is cut off.
+  it("names are compared without invisible marks, extra spaces and a message count", async () => {
+    expect(await message("Ali Hassan", "x")).toBe(1);
+    for (const same of [
+      "\u200eAli Hassan\u200f", "\u2068Ali\u2069 Hassan", " Ali \u00a0 Hassan ", "Ali Hassan (2 messages)", "Ali Hassan (3 new messages)",
+      "Ali Hassan (2 nouveaux messages)", "Ali Hassan (4 yeni mesaj)", "Ali Hassan (2 pesan baru)", "Ali Hassan (2 mesej)",
+      "Ali Hassan (٣ رسائل)", "Ali Hassan (رسالتان)", "Ali Hassan (2 پیغامات)",
+    ]) expect([same, await message(same, "x", { seconds: 1 })]).toEqual([same, 0]);
+    expect(await message("Ali Hassan (work)", "x")).toBe(1);
+    expect(await message("Ali Hassan (2)", "x")).toBe(1);
+  });
+
   // Ahmed, row 3. Mutants: a repeat never notifies; every repeat of the serious message does.
   it("a more serious repeat notifies at once, and once", async () => {
     expect(await message("Ali", "x")).toBe(1);
@@ -295,11 +322,12 @@ describeDatabase("up to three per person, each message once (ADR-0091)", () => {
     expect(pushes).toBe(1);
   });
 
-  // Codex on #2232. Mutants: the seen lines are counted by position instead of by the waiting ids; or all lines of the
-  // alert must be seen. The serious third message stands behind the waiting ones, so positions would name the wrong lines.
+  // Codex on #2232. Mutants: the seen lines are counted by position instead of by the waiting ids; all lines of the
+  // alert must be seen; or any one seen line is enough. The urgent fifth message stands behind the waiting one, so
+  // positions would name the wrong lines.
   it("with seen lines on, only having seen the waiting message spares the summary", async () => {
     const on = { SUMMARY_SKIPS_SEEN_LINES_ENABLED: "true" } as NodeJS.ProcessEnv;
-    for (const [saw, rounds] of [[["e1", "e2", "e3"], 1], [["e1", "e2", "e3", "e5"], 1], [["e4"], 0]] as const) {
+    for (const [saw, rounds] of [[["e1", "e2", "e3"], 1], [["e1", "e2", "e3", "e5"], 1], [["e1"], 1], [["e4"], 0]] as const) {
       store.clear();
       line = 0;
       await prisma.alert.deleteMany();
