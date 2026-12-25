@@ -1314,7 +1314,7 @@ class EmergencyScreensInstrumentedTest {
                 if (notice == null) tooLate += 1 else cancelled += 1
             },
         ) {
-            pressSosAndGoHome()
+            pressSosAndGoHomeAtOnce()
         }
         SystemClock.sleep(12_000L)
         report("cancelAgain", "cancelled=$cancelled tooLate=$tooLate alerts=${alerts()}")
@@ -1398,6 +1398,17 @@ class EmergencyScreensInstrumentedTest {
         EscapeTestSupport.pressHomeNow(instrumentation)
         assertTrue(inFront("Home is in front first"), eventually { opened(device.launcherPackageName) })
         assertTrue("the countdown holds our screens back on the home screen", SosActivity.isOpenOrOpening)
+    }
+
+    /** The same without UiAutomator between the press and Home: it waits until everything is quiet, and seconds count here. */
+    private fun pressSosAndGoHomeAtOnce() {
+        EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) { tap(R.string.c02_send_sos_row) }
+        val button = checkNotNull(device.wait(Until.findObject(text(R.string.sos_button)), WAIT_MS)) { inFront("SOS is there") }.visibleCenter
+        SystemClock.sleep(SosOpening.REOPEN_AFTER_MS)
+        device.click(button.x, button.y)
+        assertTrue("the countdown runs", eventually { SosCountdown.isCounting })
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        assertTrue("SOS is left", eventually { !SosActivity.isResumed })
     }
 
     /** Child Home is shown once a parent PIN exists; without one the PIN setup comes first. */
