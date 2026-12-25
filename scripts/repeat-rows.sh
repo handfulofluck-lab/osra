@@ -50,6 +50,7 @@ case "${1:-fix}" in
   keepold*) x=1 ;;
   keepold*) x=1 ;;
   keepold*) x=1 ;;
+  keepold*) x=1 ;;
   keep*) rows=$E#aRunningCallBehindThePanelHasNoEnd,$E#aRunningCallBehindThePanelKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#aSilentDialerBehindThePanelKeepsLockAway,$E#emergencyCallStaysInFront; max=10 ;;
   nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=4 ;;
   wait*) rows=$E#howLongThePanelHoldsTheWait; max=3 ;;
@@ -64,6 +65,7 @@ case "${1:-fix}" in
   nolate) rows=$E#aLateReportOfLockDoesNotBringItOverTheDialer; max=6 ;;
   limit*|nolook) rows=$E#thePanelOverTheDialerKeepsLockAway,$E#thePanelOverTheDialerKeepsLockAwayWithoutUsageAccess,$E#theDoubtWithoutUsageAccessEndsWithThePanel,$E#homeFromASentSosGetsLockAtOnce,$E#homeAndThePanelDuringTheWaitForTheDialerEndWithLock,$E#lockComesBackWhenAndroidSaysNothingAfterTheDialer,$E#aLateReportOfLockDoesNotBringItOverTheDialer,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess,$E#aRunningCallBehindThePanelKeepsLockAway,$E#aSilentDialerBehindThePanelKeepsLockAway; max=8 ;;
   panel*) rows=$E#aBlockedAppDoesNotCloseSosOpenedFromTheTile,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=6 ;;
+  veto*) V=$C.LockEscapeInstrumentedTest#al01_e06_; rows=${V}vetoSos_noHomeNoClose,${V}vetoCall_noHomeNoClose,${V}vetoRing_noHomeNoClose,${V}forcedRefusedShadeRecoversWithinLimit; max=200 ;;
   side*) rows=$C.BlockEscapeInstrumentedTest#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$C.SosEscapeInstrumentedTest#aq01_sosCountdownCanBeCanceledAndResistsFastPocketDialTaps; max=15 ;;
   home*) rows=$E#homeRightAfterDarkGetsNoWait,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aSentSosIsBackAfterTheScreenWasOff; max=40 ;;
   wake*) rows=$E#lockIsInFrontWhenTheScreenIsSwitchedOnAgain,$E#lockIsInFrontAfterDarkWithAnotherAppBehindIt,$E#lockIsInFrontAfterDarkWhenSosWasClosed,$E#lockComesWhenSosIsNotBackAfterDark,$E#homeRightAfterDarkGetsNoWait,$E#anotherAppRightAfterDarkGetsNoWait; max=24 ;;
@@ -90,7 +92,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
     echo "FAILED $t | $s" | cut -c1-1500
     echo "LOG BEGIN $n $t"
     awk -v r=" started: $t(" -v e=" finished: $t(" '{l[NR]=$0} index($0,r){b=NR} index($0,e){z=NR} END{if(!b)exit; if(!z)z=NR; for(i=b;i<=z;i++)print l[i]}' log.txt \
-      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|task_removed)|am_(anr|crash|kill)|ActivityTaskManager|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
+      | grep -E 'TestRunner|wm_(create|new_intent|restart|resume|pause|finish|on_create|on_resume|on_paused|on_start|on_stop|task_removed)|OSRA_E06|E06|am_(anr|crash|kill)|ActivityTaskManager|LockRecovery|OsraBlockTrace|AccessibilityMonitor|AndroidRuntime|FATAL' | cut -c1-300 | tail -200
     echo "LOG END $n $t"
   done < failed.txt
 done

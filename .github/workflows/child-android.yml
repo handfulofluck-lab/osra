@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [side1, side2, side3, side4, side5, side6]
+        code: [veto1, veto2, veto3, veto4]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
