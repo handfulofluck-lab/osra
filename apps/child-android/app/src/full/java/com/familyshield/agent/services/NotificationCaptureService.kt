@@ -19,7 +19,6 @@ import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.social.MonitoredApps
 import com.familyshield.agent.social.NotificationCapturePolicy
-import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
 import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.TestChatCaptureGate
@@ -148,30 +147,25 @@ class NotificationCaptureService : NotificationListenerService() {
         ) { appKey, contact ->
             TestChatCaptureGate.allows(this, appKey, contact)
         }
-        captures.forEach { capture ->
-            queue.recordContextLine(
-                appKey = capture.appKey,
-                appPackage = sbn.packageName.orEmpty(),
-                sourceIdentity = "notification:${capture.key}",
-                verifiedChatKey = null,
-                direction = capture.direction,
-                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
-                redactedText = TextRedaction.redact(capture.text),
-                consentPaused = consentState.isPaused(),
-                userId = capture.userId,
-            )
-            queue.enqueue(
-                app = capture.appKey,
-                contact = capture.contact,
-                text = capture.text,
-                nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
-                source = ScanQueuePolicy.SOURCE_NOTIFICATION,
-                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
-                contactUncertain = true,
-                userId = capture.userId,
-                direction = capture.direction,
-            )
-        }
+        if (captures.isEmpty()) return
+        queue.enqueueNotification(
+            captures.map { capture ->
+                SocialScanQueue.NotificationLine(
+                    app = capture.appKey,
+                    appPackage = sbn.packageName.orEmpty(),
+                    contact = capture.contact,
+                    text = capture.text,
+                    redactedText = TextRedaction.redact(capture.text),
+                    atMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
+                    occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                    sourceIdentity = "notification:${capture.key}",
+                    continuesTracked = capture.continuesTracked,
+                    userId = capture.userId,
+                    direction = capture.direction,
+                )
+            },
+            isConsentPaused = consentState::isPaused,
+        )
     }
 
     /**

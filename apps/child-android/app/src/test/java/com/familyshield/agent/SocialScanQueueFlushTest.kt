@@ -434,6 +434,8 @@ class SocialScanQueueFlushTest {
             }
         }
 
+        override suspend fun scanMarksBetween(from: String, until: String): List<String> =
+            synchronized(markers) { markers.filter { it.first == "scan" && it.second >= from && it.second < until }.map { it.second } }
         override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
 
         override suspend fun oldest(limit: Int): List<PendingScanEntity> {

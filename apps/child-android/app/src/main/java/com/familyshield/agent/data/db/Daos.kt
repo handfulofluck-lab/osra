@@ -160,6 +160,13 @@ interface PendingScanDao {
     )
     suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long)
 
+    /** The scan marks from [from] up to, not including, [until], through the primary key. */
+    @Query(
+        "SELECT occurrenceId FROM sms_harvest_occurrences " +
+            "WHERE stage = 'scan' AND occurrenceId >= :from AND occurrenceId < :until",
+    )
+    suspend fun scanMarksBetween(from: String, until: String): List<String>
+
     /**
      * #1435: atomically records the durable occurrence key and inserts the pending scan row in a
      * single SQLite transaction. Returns the new pending-scan row ID, or null when already admitted

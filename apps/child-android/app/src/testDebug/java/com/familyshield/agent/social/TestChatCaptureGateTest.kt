@@ -75,9 +75,9 @@ class TestChatCaptureGateTest {
         val socialSrc = File(appDir, "src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
 
         val notifGateIdx = notifSrc.indexOf("TestChatCaptureGate.allows(")
-        val notifEnqueueIdx = notifSrc.indexOf("queue.enqueue(")
+        val notifEnqueueIdx = notifSrc.indexOf("queue.enqueueNotification(")
         assertTrue("NotificationCaptureService must call TestChatCaptureGate.allows", notifGateIdx >= 0)
-        assertTrue("NotificationCaptureService must gate before queue.enqueue", notifGateIdx < notifEnqueueIdx)
+        assertTrue("NotificationCaptureService must gate before queue.enqueueNotification", notifGateIdx < notifEnqueueIdx)
 
         val callFnStart = notifSrc.indexOf("private fun trackWhatsAppCall(")
         val callFnEnd = notifSrc.indexOf("private fun scheduleSettle(")
