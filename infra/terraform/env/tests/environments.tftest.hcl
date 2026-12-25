@@ -188,6 +188,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.training_data) == 0 && length(aws_cloudwatch_metric_alarm.training_data_failed) == 0 && length(aws_cloudwatch_metric_alarm.training_data_missing) == 0
+    error_message = "with alarms_enabled false there are no AI training set clean-up filters or alarms (#1373)"
+  }
+
+  assert {
     condition     = length(aws_nat_gateway.main) == 1 && length(aws_route_table.private) == 1
     error_message = "staging must keep one NAT gateway and one private route table"
   }
@@ -1320,8 +1325,18 @@ run "production_settings" {
   }
 
   assert {
+    condition     = aws_cloudwatch_log_metric_filter.training_data["training-data-expiry-failed"].pattern == "{ $.event = \"training_data_expiry_failed\" }" && aws_cloudwatch_log_metric_filter.training_data["training-data-expiry-completed"].pattern == "{ $.event = \"training_data_expiry_completed\" }"
+    error_message = "production must count failed and completed AI training set clean-ups (#1373)"
+  }
+
+  assert {
     condition     = length(aws_cloudwatch_metric_alarm.help_request_purge_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_failed[0].threshold == 0 && length(aws_cloudwatch_metric_alarm.help_request_purge_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].period == 3600 && aws_cloudwatch_metric_alarm.help_request_purge_missing[0].evaluation_periods == 1
     error_message = "one failed clean-up, and an hour without a completed one, must both mail the alarm topic (#2031)"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.training_data_failed[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.training_data_failed[0].threshold == 0 && length(aws_cloudwatch_metric_alarm.training_data_missing[0].alarm_actions) == 1 && aws_cloudwatch_metric_alarm.training_data_missing[0].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.training_data_missing[0].period == 3600 && aws_cloudwatch_metric_alarm.training_data_missing[0].evaluation_periods == 1
+    error_message = "one failed training set clean-up, and an hour without a completed one, must both mail the alarm topic (#1373)"
   }
 }
 

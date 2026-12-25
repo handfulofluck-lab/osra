@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -14,6 +12,7 @@ import {
   type TrainingFeedbackRecord,
   type TrainingFeedbackSampleRow,
 } from "../lib/trainingFeedback.js";
+import { createFileBatchArtifactWriter, trainingSetStore, type BatchArtifactWriter } from "../lib/trainingSetStore.js";
 
 /**
  * #1305 item 8 / ADR-0050: monthly real-user feedback training batch.
@@ -36,7 +35,6 @@ import {
 const TICK_MS = 60 * 60_000;
 const CLAIM_TTL_SECONDS = 32 * 24 * 3600;
 const RUNNING_LEASE_MS = 30 * 60_000;
-export const TRAINING_BATCH_SENSITIVITY = "sensitive_user_text_redacted" as const;
 
 export function trainingBatchMinVotes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.TRAINING_BATCH_MIN_VOTES;
@@ -74,73 +72,7 @@ export function previousUtcMonthKey(now: Date = new Date()): string {
   return monthKeyFor(lastOfPrevious);
 }
 
-export interface BatchArtifactInput {
-  runId: string;
-  monthKey: string;
-  jsonl: string;
-  sha256: string;
-  exportedCount: number;
-  threshold: number;
-  createdAt: Date;
-}
-
-export interface BatchArtifactWriter {
-  write(input: BatchArtifactInput): Promise<{ uri: string }>;
-  /** Delete an uncommitted staging artifact (and sibling manifest) if the DB transaction aborts. */
-  cleanup?(uri: string): Promise<void>;
-}
-
-/**
- * Default local-directory artifact writer: writes `<outputDir>/<monthKey>/feedback-batch-<runId>.jsonl`
- * and a sibling `.manifest.json` atomically via temp file + rename.
- *
- * Publication contract (ADR-0050):
- * - In Frankfurt, one dedicated scheduled task (`scripts/run-training-batch.ts`) owns the monthly run
- *   (`TRAINING_BATCH_ENABLED` stays unset/off on API containers).
- * - Files written here are staging files until `runMonthlyTrainingBatch` commits `TrainingBatchRun`
- *   with `status = "exported"` and stamps all included samples. If the DB transaction fails or any
- *   sample/consent is revoked before commit, `cleanup(uri)` deletes both files immediately.
- * - Downstream training jobs must only consume batches recorded as `status = "exported"` in
- *   `TrainingBatchRun` and verified against `artifactSha256`.
- */
-export function createFileBatchArtifactWriter(outputDir: string): BatchArtifactWriter {
-  return {
-    async write(input: BatchArtifactInput): Promise<{ uri: string }> {
-      const monthDir = join(outputDir, input.monthKey);
-      await mkdir(monthDir, { recursive: true });
-      const baseName = `feedback-batch-${input.runId}`;
-      const jsonlPath = join(monthDir, `${baseName}.jsonl`);
-      const jsonlTmp = `${jsonlPath}.tmp`;
-      const manifestPath = join(monthDir, `${baseName}.manifest.json`);
-      const manifestTmp = `${manifestPath}.tmp`;
-
-      await writeFile(jsonlTmp, input.jsonl, "utf8");
-      await rename(jsonlTmp, jsonlPath);
-
-      const manifest = {
-        runId: input.runId,
-        monthKey: input.monthKey,
-        exportedCount: input.exportedCount,
-        threshold: input.threshold,
-        artifactSha256: input.sha256,
-        createdAt: input.createdAt.toISOString(),
-        provenanceKind: "real_user_feedback",
-        sensitivity: TRAINING_BATCH_SENSITIVITY,
-      };
-      await writeFile(manifestTmp, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-      await rename(manifestTmp, manifestPath);
-
-      return { uri: jsonlPath };
-    },
-    async cleanup(uri: string): Promise<void> {
-      const manifestPath = uri.replace(/\.jsonl$/, ".manifest.json");
-      await rm(uri, { force: true });
-      if (manifestPath !== uri) {
-        await rm(manifestPath, { force: true });
-      }
-    },
-  };
-}
+export { TRAINING_BATCH_SENSITIVITY, createFileBatchArtifactWriter } from "../lib/trainingSetStore.js";
 
 export type TrainingBatchStatus =
   | "exported"
@@ -420,12 +352,12 @@ export async function runMonthlyTrainingBatch(
     const artifactSha256 = createHash("sha256").update(jsonl, "utf8").digest("hex");
 
     if (!dryRun) {
-      const outputDir = options.outputDir ?? env.TRAINING_BATCH_OUTPUT_DIR;
       activeWriter =
-        options.writer ?? (outputDir ? createFileBatchArtifactWriter(outputDir) : null);
+        options.writer ??
+        (options.outputDir ? createFileBatchArtifactWriter(options.outputDir) : trainingSetStore(env));
       if (!activeWriter) {
         throw new Error(
-          "training_batch_writer_unconfigured: set TRAINING_BATCH_OUTPUT_DIR or provide a BatchArtifactWriter",
+          "training_batch_writer_unconfigured: set TRAINING_BATCH_BUCKET or TRAINING_BATCH_OUTPUT_DIR, or provide a BatchArtifactWriter",
         );
       }
       const written = await activeWriter.write({

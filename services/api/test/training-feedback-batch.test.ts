@@ -927,6 +927,8 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
       expect(withdrawn.statusCode).toBe(201);
       expect(committedEvents.map((event) => event.action)).toEqual(["granted", "withdrawn"]);
       expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({ where: { parentId: "parent-1" } });
+      // Mutant: wait for the half-hourly run to take the messages out of sets that were already exported.
+      await vi.waitFor(() => expect(prismaMock.trainingBatchRun.findMany).toHaveBeenCalledTimes(1));
     } finally {
       vi.unstubAllEnvs();
     }
