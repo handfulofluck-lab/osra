@@ -347,14 +347,12 @@ class BlockActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (!isFinishing && raisedAtMs > BlockScreenExit.leftAtMs) {
-            com.familyshield.agent.services.AccessibilityMonitorService.blockScreenPaused()
-        }
+        BlockScreenExit.inFront = false
     }
 
     override fun onResume() {
         super.onResume()
-        raisedAtMs = android.os.SystemClock.elapsedRealtime()
+        BlockScreenExit.inFront = true
         // Issue #488: the unlink happened while this screen was in the background.
         if (!settings.isPairedSync()) finish()
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no
@@ -454,9 +452,6 @@ class BlockActivity : ComponentActivity() {
     private fun applicationLabel(pkg: String): String? = runCatching {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrNull()
-
-    /** When this screen was last in front: an own exit after that is the child's choice. */
-    private var raisedAtMs = 0L
 
     private fun goHome() {
         // #741 AB01/AB05: the child chose to leave, so the service must not raise this screen again.
