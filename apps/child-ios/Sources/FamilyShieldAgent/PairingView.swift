@@ -143,6 +143,9 @@ public struct AgentRootView: View {
     /// #661: the server address is for support, so it sits closed at the bottom of the screen.
     @State private var showTechnicalDetails = false
     @StateObject private var ring = RingController.shared
+    /// #2030: the child's SOS. Its screen covers whatever this view shows, so a ring cannot take Cancel away.
+    @StateObject private var sos = SosController.shared
+    @State private var showSos = false
     /// #880: the ringing permission, asked here rather than cold at the first ring.
     @StateObject private var alarmPermission = AlarmRingingPermission(authorizer: AlarmRingingAuthorizer.alarmKit())
     #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
@@ -169,6 +172,10 @@ public struct AgentRootView: View {
                         }
                     } else if let identity, !showRepair {
                         Form {
+                            SosHomeSection(sos: sos) {
+                                sos.start()
+                                showSos = true
+                            }
                             Section(header: Text(L10n.tr("pair_section_title"))) {
                                 Label(L10n.tr("status_paired"), systemImage: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
@@ -187,7 +194,10 @@ public struct AgentRootView: View {
                             }
                             Section {
                                 Button(syncing ? L10n.tr("status_syncing") : L10n.tr("status_sync_now")) {
-                                    Task { await syncNow() }
+                                    Task {
+                                        await syncNow()
+                                        await confirmRemovalWhileOpen()
+                                    }
                                 }
                                 .disabled(syncing)
                                 .accessibilityIdentifier(A11yID.statusSyncNow)
@@ -313,6 +323,9 @@ public struct AgentRootView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $showSos) {
+            SosView(sos: sos) { showSos = false }
+        }
         .onAppear {
             identity = AgentIdentityStore.load()
             pinConfigured = ParentPinStore.isConfigured
@@ -338,6 +351,7 @@ public struct AgentRootView: View {
             await LocationController.shared.reportGrant()
             syncedAt = RuleStore.syncedAt()
             leaveIfUnpaired()
+            await confirmRemovalWhileOpen()
         }
         // The grant changes in Settings or at the prompt; the controller reports it, the screen shows it.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -348,6 +362,7 @@ public struct AgentRootView: View {
             #endif
             // #880: the child may have turned the Alarms permission on (or off) in Settings while we were away.
             alarmPermission.refresh()
+            sos.resume() // #2030: an SOS that is still waiting goes first
             // #690: iOS keeps a backgrounded app alive for hours, so the revocation check runs on resume too.
             Task { await refreshAfterResume() }
         }
@@ -359,6 +374,17 @@ public struct AgentRootView: View {
         guard ResumeRefresh.shouldRefresh(paired: identity != nil, syncing: syncing, last: lastRefresh, now: Date()) else { return }
         lastRefresh = Date()
         await syncNow()
+        await confirmRemovalWhileOpen()
+    }
+
+    /// A first "removed" answer needs a second one a minute later (`DeviceRevocation`). While the app stays open,
+    /// it asks by itself, so nobody has to open it again.
+    private func confirmRemovalWhileOpen() async {
+        guard let wait = DeviceRevocation.secondsUntilDue() else { return }
+        try? await Task.sleep(nanoseconds: UInt64((wait + 1) * 1_000_000_000))
+        guard !Task.isCancelled else { return }
+        await DeviceRevocation.confirmIfDue()
+        leaveIfUnpaired()
     }
 
     /// #602 item 4: what an app open does, on demand (a push wake can take minutes in the background).

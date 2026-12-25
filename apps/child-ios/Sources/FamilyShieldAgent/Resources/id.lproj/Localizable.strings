@@ -127,3 +127,18 @@
 "setup_done_title" = "Perangkat ini terlindungi";
 "setup_done_missing" = "Beberapa izin masih nonaktif";
 "setup_finish" = "Selesai";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values-in/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "Butuh bantuan sekarang?";
+"sos_button" = "SOS";
+"sos_sending" = "Mengirim SOS dalam %@…";
+"sos_stay_calm" = "Tetap tenang — ketuk Batal jika tidak sengaja.";
+"sos_cancel" = "Batal";
+"sos_cancelled" = "SOS dibatalkan.";
+"sos_sending_title" = "Mengirim SOS…";
+"sos_queued_title" = "Dalam antrean. Akan terkirim saat online.";
+"sos_sent_title" = "Peringatan terkirim";
+"sos_sent_body" = "OSRA sudah menerima peringatanmu. Bawa terus ponselmu. Jika kamu dalam bahaya, pergilah ke tempat yang aman.";
+"sos_failed_title" = "SOS tidak dapat dikirim.";
+"sos_retry" = "Coba lagi";
+"sos_close" = "Tutup";

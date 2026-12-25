@@ -118,3 +118,18 @@
 "setup_done_title" = "Cet appareil est protégé";
 "setup_done_missing" = "Certaines autorisations manquent encore";
 "setup_finish" = "Terminé";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values-fr/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "Besoin d’aide maintenant ?";
+"sos_button" = "SOS";
+"sos_sending" = "Envoi du SOS dans %@…";
+"sos_stay_calm" = "Restez calme - appuyez sur Annuler si c’était accidentel.";
+"sos_cancel" = "Annuler";
+"sos_cancelled" = "SOS annulé.";
+"sos_sending_title" = "Envoi du SOS…";
+"sos_queued_title" = "En file d’attente. Sera envoyé dès le retour de la connexion.";
+"sos_sent_title" = "Alerte envoyée";
+"sos_sent_body" = "OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.";
+"sos_failed_title" = "SOS n’a pas pu être envoyé.";
+"sos_retry" = "Réessayez";
+"sos_close" = "Fermer";

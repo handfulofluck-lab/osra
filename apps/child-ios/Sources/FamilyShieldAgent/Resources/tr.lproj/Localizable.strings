@@ -128,3 +128,18 @@
 "setup_done_title" = "Bu cihaz korunuyor";
 "setup_done_missing" = "Bazı izinler hâlâ kapalı";
 "setup_finish" = "Bitti";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values-tr/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "Şu anda yardıma mı ihtiyacın var?";
+"sos_button" = "SOS";
+"sos_sending" = "%@ saniye içinde SOS gönderiliyor…";
+"sos_stay_calm" = "Sakin ol — yanlışlıkla bastıysan İptal'e dokun.";
+"sos_cancel" = "İptal";
+"sos_cancelled" = "SOS iptal edildi.";
+"sos_sending_title" = "SOS gönderiliyor…";
+"sos_queued_title" = "Sıraya alındı. Çevrimiçi olunca gönderilecek.";
+"sos_sent_title" = "Uyarı gönderildi";
+"sos_sent_body" = "OSRA uyarıyı aldı. Telefonunu yanından ayırma. Tehlikedeysen güvenli bir yere git.";
+"sos_failed_title" = "SOS gönderilemedi.";
+"sos_retry" = "Tekrar dene";
+"sos_close" = "Kapat";
