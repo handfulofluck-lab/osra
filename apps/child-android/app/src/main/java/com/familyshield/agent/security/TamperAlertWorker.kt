@@ -74,6 +74,19 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
             return Result.success()
         }
+        // #1636: a warning still waiting from an earlier build, or from before the parent confirmed Xiaomi's battery
+        // page, is no longer true. With Autostart denied, or when either can't be read, the warning goes out.
+        if (type == TYPE_BATTERY_EXEMPTION_LOST &&
+            runCatching {
+                com.familyshield.agent.setup.BatteryExemptionWatch.listIsNoSignOfChoice(
+                    powerKeeperAttested = com.familyshield.agent.setup.MiuiAutostartPolicy.isBatterySaverConfirmed(applicationContext),
+                    autostartAllowed = com.familyshield.agent.setup.MiuiAutostartPolicy.isAutostartReadAsAllowed(applicationContext),
+                )
+            }.getOrDefault(false)
+        ) {
+            Log.i(TAG, "battery_exemption_lost not sent: confirmed by the parent, autostart allowed (#1636)")
+            return Result.success()
+        }
         if (type == TYPE_ACCESSIBILITY_OFF) {
             val eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L)
             if (AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(

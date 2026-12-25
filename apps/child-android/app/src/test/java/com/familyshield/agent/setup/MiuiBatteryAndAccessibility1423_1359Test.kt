@@ -169,6 +169,79 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         assertTrue(pairingSrc.contains("confirmAsPrimary = promoteMiuiBatteryConfirm"))
     }
 
+    // --- #1636: Android's battery list follows OSRA's web filter on Xiaomi, not the parent's choice ---
+
+    @Test
+    fun `once Xiaomi's page was opened only the parent's own confirmation completes the step (#1636)`() {
+        fun step(exempt: Boolean, opened: Boolean, confirmed: Boolean, autostart: Int? = MiuiAutostartPolicy.MODE_ALLOWED) =
+            MiuiAutostartPolicy.evaluateBatteryStep("Redmi", exempt, autostart, batterySaverOpened = opened, batterySaverConfirmed = confirmed)
+
+        // The parent only looked at the page, and PowerKeeper put OSRA on Android's list by itself.
+        val onlyLooked = step(exempt = true, opened = true, confirmed = false)
+        assertFalse("Android's yes is no sign of the parent's choice", onlyLooked.isGranted)
+        assertTrue("the parent is asked", onlyLooked.shouldOfferConfirmation)
+        assertEquals(NextBatteryStep.OPEN_BATTERY_SAVER, onlyLooked.nextStep)
+        assertEquals(BatteryStepUiPhase.MIUI_CONFIRM_DONE, MiuiAutostartPolicy.uiPhase("Redmi", onlyLooked))
+        assertEquals(BatteryGrantSource.UNGRANTED, onlyLooked.grantSource)
+
+        // Confirmed: finished, whatever the list says when the filter comes and goes.
+        for (exempt in listOf(true, false)) {
+            val done = step(exempt, opened = true, confirmed = true)
+            assertTrue("list says $exempt", done.isGranted)
+            assertFalse(done.shouldOfferConfirmation)
+        }
+        assertFalse("a refused Autostart stays first", step(true, opened = true, confirmed = true, autostart = 1).isGranted)
+
+        // Never opened: as before.
+        assertTrue(step(exempt = true, opened = false, confirmed = false).isGranted)
+        assertFalse(step(exempt = false, opened = false, confirmed = false).isGranted)
+        // Other makes never ask.
+        val samsung = MiuiAutostartPolicy.evaluateBatteryStep("samsung", true, null, batterySaverOpened = true, batterySaverConfirmed = false)
+        assertTrue(samsung.isGranted)
+
+        val policy = sourceFile("app/src/main/java/com/familyshield/agent/setup/MiuiAutostartPolicy.kt")
+        assertEquals("only confirmByParent stores it", 1, policy.split("putBoolean(KEY_BATTERY_SAVER_CONFIRMED, true)").size - 1)
+        val log = MiuiAutostartPolicy.formatEvaluationLog("Redmi", true, MiuiAutostartPolicy.MODE_ALLOWED, false, true, false, onlyLooked)
+        assertTrue(log, log.endsWith("missing=miui_battery_saver_unconfirmed"))
+    }
+
+    @Test
+    fun `a new pairing keeps the parent's Xiaomi confirmation, because the setting belongs to the phone (#1636)`() {
+        val settings = sourceFile("app/src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        assertFalse(settings.contains("MiuiAutostartPolicy.clear"))
+        val policy = sourceFile("app/src/main/java/com/familyshield/agent/setup/MiuiAutostartPolicy.kt")
+        assertFalse("nothing removes the stored confirmation", policy.contains(".remove(KEY_"))
+    }
+
+    @Test
+    fun `the battery watch reads Xiaomi's own Autostart answer, not the parent's word (#1636)`() {
+        assertTrue("allowed", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", MiuiAutostartPolicy.MODE_ALLOWED))
+        assertFalse("denied", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", android.app.AppOpsManager.MODE_IGNORED))
+        assertFalse("unreadable", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", null))
+        assertFalse("another make", MiuiAutostartPolicy.isAutostartReadAsAllowed("samsung", MiuiAutostartPolicy.MODE_ALLOWED))
+        for (confirmed in listOf(true, false)) for (allowed in listOf(true, false)) {
+            assertEquals(confirmed && allowed, BatteryExemptionWatch.listIsNoSignOfChoice(confirmed, allowed))
+        }
+        val watchdog = sourceFile("app/src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
+        assertTrue(watchdog.contains("autostartAllowed(): Boolean = MiuiAutostartPolicy.isAutostartReadAsAllowed(context)"))
+    }
+
+    @Test
+    fun `a warning still waiting to be sent is dropped once the battery page is confirmed (#1636)`() {
+        val send = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
+            .substringAfter("private suspend fun doWorkInternal(): Result")
+            .substringBefore("private fun reenqueueWithSlowTlsBackoff")
+        val check = send.indexOf("if (type == TYPE_BATTERY_EXEMPTION_LOST &&")
+        val block = send.substring(check, send.indexOf("if (type == TYPE_ACCESSIBILITY_OFF)", check))
+        // The same decision as the watch, so a refused Autostart is still told.
+        assertTrue(block.contains("BatteryExemptionWatch.listIsNoSignOfChoice("))
+        assertTrue(block.contains("MiuiAutostartPolicy.isBatterySaverConfirmed(applicationContext)"))
+        assertTrue(block.contains("MiuiAutostartPolicy.isAutostartReadAsAllowed(applicationContext)"))
+        assertTrue("unreadable means the warning goes out", block.contains(".getOrDefault(false)"))
+        assertTrue(block.contains("return Result.success()"))
+        assertTrue("before anything is sent", check in 0 until send.indexOf("dispatcher.dispatch(postKey)"))
+    }
+
     // --- #1359: MIUI enabled-but-not-bound accessibility state & Autostart-first route ---
 
     @Test
