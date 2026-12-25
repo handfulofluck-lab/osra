@@ -452,6 +452,37 @@ void main() {
       expect(find.byKey(const ValueKey('messagePreviews-dev-1')), findsNothing);
     });
 
+    // ADR-0090 (#1981): the server says `not_supported` for `notification_scan` on every phone with the Google Play
+    // edition. Mutant: go by that word, and each app reads "Not in this version" under "OSRA checks".
+    testWidgets('an app row never contradicts the line about message previews', (tester) async {
+      for (final (word, state) in [('running', 'Ready'), ('needs_notice', 'Limited')]) {
+        final family = {
+          ...familyMeTwoChildren(),
+          'devices': [
+            {
+              'id': 'dev-1',
+              'childId': 'child-1',
+              'platform': 'android',
+              'model': 'Galaxy S23',
+              'osVersion': '14',
+              'status': 'online',
+              'batteryPct': 55,
+              'messagePreviews': word,
+              'setup': {
+                'reportedAt': '2026-11-26T05:00:00.000Z',
+                'features': {'app_blocking': 'ready', 'notification_scan': 'not_supported'},
+                'missing': <String>[],
+              },
+            },
+          ],
+        };
+        await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+            FakeApiClient(socialRoutes(familyMe: family)), tall: true);
+        await flushFakeHttp(tester);
+        expect(tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data, state, reason: word);
+      }
+    });
+
     // P-17 / Fix 8: an iPhone child's messages are not scanned, and the section says so instead of listing rows.
     testWidgets('an iPhone-only child sees the not-yet line and no app rows', (tester) async {
       final family = {

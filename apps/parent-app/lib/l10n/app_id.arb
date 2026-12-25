@@ -1851,9 +1851,9 @@
   "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
   "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
   "messagePreviewsTitle": "Pratinjau pesan masuk",
-  "messagePreviewsRunning": "OSRA memeriksa pratinjau pesan masuk di ponsel ini.",
-  "messagePreviewsNeedsNotice": "Pemeriksaan tidak berjalan di ponsel ini. Buka OSRA Kids di ponsel tersebut, selesaikan penyiapan, lalu ketuk “Setuju dan lanjutkan” di halaman tentang pratinjau pesan.",
-  "messagePreviewsNeedsAccess": "Pemeriksaan tidak berjalan di ponsel ini karena akses notifikasi nonaktif. Buka OSRA Kids di ponsel tersebut untuk mengizinkannya.",
-  "messagePreviewsNotConfirmed": "Ponsel ini belum mengonfirmasi bahwa pemeriksaan berjalan. Buka OSRA Kids di ponsel tersebut, lalu periksa apakah aplikasinya versi terbaru dan terhubung ke internet.",
-  "messagePreviewsNotAvailable": "Tidak tersedia untuk keluarga Anda. OSRA tidak memeriksa pratinjau pesan di Amerika Serikat, atau jika negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan."
+  "messagePreviewsRunning": "OSRA memeriksa pratinjau pesan masuk di perangkat ini.",
+  "messagePreviewsNeedsNotice": "Pemeriksaan tidak berjalan di perangkat ini. Di OSRA Kids pada perangkat itu, buka pengaturan orang tua, lalu ketuk “Pratinjau pesan masuk”.",
+  "messagePreviewsNeedsAccess": "Pemeriksaan tidak berjalan di perangkat ini karena akses notifikasi nonaktif. Buka OSRA Kids di perangkat itu untuk mengizinkannya.",
+  "messagePreviewsNotConfirmed": "Perangkat ini belum mengonfirmasi bahwa pemeriksaan berjalan. Buka OSRA Kids di perangkat itu, lalu periksa apakah aplikasinya versi terbaru dan terhubung ke internet.",
+  "messagePreviewsNotAvailable": "Tidak tersedia di Amerika Serikat, atau selama negara Anda tidak dapat diketahui. Anda dapat memeriksa zona waktu di Pengaturan."
 }

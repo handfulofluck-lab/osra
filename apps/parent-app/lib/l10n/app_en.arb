@@ -4571,24 +4571,24 @@
   "@messagePreviewsTitle": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: heading of the line; same words as the title of the page in OSRA Kids."
   },
-  "messagePreviewsRunning": "OSRA checks incoming message previews on this phone.",
+  "messagePreviewsRunning": "OSRA checks incoming message previews on this device.",
   "@messagePreviewsRunning": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: this phone is checking."
   },
-  "messagePreviewsNeedsNotice": "Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.",
+  "messagePreviewsNeedsNotice": "Not running on this device. In OSRA Kids there, open the parent settings and tap “Incoming message previews”.",
   "@messagePreviewsNeedsNotice": {
-    "description": "ADR-0090 (#1981), message preview check on one child phone: nobody tapped the button in this pairing. The quoted words are the button 'disclosure_agree' in OSRA Kids; keep them the same."
+    "description": "ADR-0090 (#1981), message preview check on one child phone: the notice was not passed in this pairing. 'Parent settings' is the place in OSRA Kids behind the parent PIN. The quoted words are its button 'disclosure_preview_title'; keep them the same."
   },
-  "messagePreviewsNeedsAccess": "Not running on this phone, because notification access is off. Open OSRA Kids there to allow it.",
+  "messagePreviewsNeedsAccess": "Not running on this device, because notification access is off. Open OSRA Kids there to allow it.",
   "@messagePreviewsNeedsAccess": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: Android's notification access is off for OSRA Kids."
   },
-  "messagePreviewsNotConfirmed": "This phone hasn't confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.",
+  "messagePreviewsNotConfirmed": "This device hasn't confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.",
   "@messagePreviewsNotConfirmed": {
     "description": "ADR-0090 (#1981), message preview check on one child phone: the phone never said, has an old version, or was silent for a day."
   },
-  "messagePreviewsNotAvailable": "Not available for your family. OSRA doesn't check message previews in the United States, or when it can't tell which country you are in. You can check the time zone in Settings.",
+  "messagePreviewsNotAvailable": "Not available in the United States, or while OSRA can't tell your country. You can check the time zone in Settings.",
   "@messagePreviewsNotAvailable": {
-    "description": "ADR-0090 (#1981), message preview check on one child phone: the family is in the United States, or its country isn't known. 'Time zone' and 'Settings' are the names used in this app."
+    "description": "ADR-0090 (#1981), message preview check, once for the family and not for one phone: the family is in the United States, or its country isn't known. 'Time zone' and 'Settings' are the names used in this app."
   }
 }

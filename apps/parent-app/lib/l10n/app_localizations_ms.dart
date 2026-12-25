@@ -6855,21 +6855,21 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get messagePreviewsRunning =>
-      'OSRA menyemak pratonton mesej masuk pada telefon ini.';
+      'OSRA menyemak pratonton mesej masuk pada peranti ini.';
 
   @override
   String get messagePreviewsNeedsNotice =>
-      'Semakan tidak berjalan pada telefon ini. Buka OSRA Kids pada telefon itu, selesaikan persediaan, kemudian ketik “Setuju dan teruskan” pada halaman tentang pratonton mesej.';
+      'Semakan tidak berjalan pada peranti ini. Dalam OSRA Kids pada peranti itu, buka tetapan ibu bapa dan ketik “Pratonton mesej masuk”.';
 
   @override
   String get messagePreviewsNeedsAccess =>
-      'Semakan tidak berjalan pada telefon ini kerana akses pemberitahuan dimatikan. Buka OSRA Kids pada telefon itu untuk membenarkannya.';
+      'Semakan tidak berjalan pada peranti ini kerana akses pemberitahuan dimatikan. Buka OSRA Kids pada peranti itu untuk membenarkannya.';
 
   @override
   String get messagePreviewsNotConfirmed =>
-      'Telefon ini belum mengesahkan bahawa semakan berjalan. Buka OSRA Kids pada telefon itu, kemudian semak sama ada apl itu versi terkini dan disambungkan ke internet.';
+      'Peranti ini belum mengesahkan bahawa semakan berjalan. Buka OSRA Kids pada peranti itu, kemudian semak sama ada apl itu versi terkini dan disambungkan ke internet.';
 
   @override
   String get messagePreviewsNotAvailable =>
-      'Tidak tersedia untuk keluarga anda. OSRA tidak menyemak pratonton mesej di Amerika Syarikat, atau apabila negara anda tidak dapat ditentukan. Anda boleh menyemak zon masa dalam Tetapan.';
+      'Tidak tersedia di Amerika Syarikat, atau selagi negara anda tidak dapat ditentukan. Anda boleh menyemak zon masa dalam Tetapan.';
 }

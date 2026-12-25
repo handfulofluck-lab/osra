@@ -13,8 +13,9 @@ import 'test_app.dart';
 void main() {
   const words = ['running', 'needs_notice', 'needs_access', 'not_confirmed', 'not_available'];
 
-  Device phone(Object? word, {bool awaitingRestart = false}) => Device.fromJson({
-        'id': 'dev-1',
+  Device phone(Object? word,
+          {bool awaitingRestart = false, String id = 'dev-1', Map<String, String> features = const {'lock_screen': 'ready'}}) => Device.fromJson({
+        'id': id,
         'childId': 'child-1',
         'platform': 'android',
         'model': 'Pixel 7a',
@@ -25,7 +26,7 @@ void main() {
         'messagePreviews': word,
         'setup': {
           'reportedAt': '2026-12-25T09:15:00.000Z',
-          'features': {'lock_screen': 'ready'},
+          'features': features,
           'missing': <String>[],
         },
       });
@@ -63,8 +64,7 @@ void main() {
 
   testWidgets('the steps name the place and the button on the child\'s phone', (tester) async {
     await pump(tester, MessagePreviewStatusLine(device: phone('needs_notice')));
-    expect(find.textContaining('Open OSRA Kids there'), findsOneWidget);
-    expect(find.textContaining('“Agree and continue”'), findsOneWidget);
+    expect(find.textContaining('open the parent settings and tap “Incoming message previews”'), findsOneWidget);
     await pump(tester, MessagePreviewStatusLine(device: phone('needs_access')));
     expect(find.textContaining('notification access is off. Open OSRA Kids there'), findsOneWidget);
   });
@@ -82,6 +82,41 @@ void main() {
     expect(line, findsOneWidget);
     await pump(tester, PhoneSetupSection(device: phone(null)));
     expect(line, findsNothing);
+  });
+
+  testWidgets('the line about the country stands once, without a phone\'s name', (tester) async {
+    // Mutants: one line per phone; "Phone setup", which stands once per phone, repeats it.
+    await pump(
+        tester,
+        Column(children: MessagePreviewStatusLine.forDevices(
+            [phone('not_available', id: 'a'), phone('not_available', id: 'b')])));
+    expect(find.textContaining('Not available in the United States'), findsOneWidget);
+    expect(find.textContaining('Pixel'), findsNothing);
+    await pump(tester, PhoneSetupSection(device: phone('not_available')));
+    expect(line, findsNothing);
+  });
+
+  test('"Ready" needs the screen and the notifications, and nothing is said about a phone without a word', () {
+    // Mutants: "ready" from previews alone, from the screen alone, or while protection is starting again.
+    const screen = {'app_blocking': 'ready', 'notification_scan': 'not_supported'};
+    const none = {'app_blocking': 'unavailable', 'notification_scan': 'not_supported'};
+    String? state(Device d) => MessagePreviewStatusLine.chatCheckState(d);
+    expect(state(phone('running', features: screen)), 'ready');
+    expect(state(phone('running', features: none)), 'degraded');
+    expect(state(phone('running', features: screen, awaitingRestart: true)), 'degraded');
+    for (final word in words.skip(1)) {
+      expect(state(phone(word, features: screen)), 'degraded', reason: word);
+      expect(state(phone(word, features: none)), 'unavailable', reason: word);
+    }
+    expect(state(phone(null, features: screen)), isNull);
+  });
+
+  testWidgets('"Phone setup" doesn\'t also call the check "Not in this version"', (tester) async {
+    const features = {'notification_scan': 'not_supported'};
+    await pump(tester, PhoneSetupSection(device: phone('running', features: features)));
+    expect(find.textContaining('Not in this version'), findsNothing);
+    await pump(tester, PhoneSetupSection(device: phone(null, features: features)));
+    expect(find.textContaining('Not in this version'), findsOneWidget);
   });
 
   test('a renamed phone keeps its word and its restart state', () {

@@ -93,6 +93,17 @@ class GalleryFamily {
         },
       };
 
+  /// The same phone with the edition from Google Play, and the server's word about message previews on it.
+  Map<String, dynamic> mayaPlayPhone(String messagePreviews) => {
+        ...mayaPhone,
+        'clientFlavour': 'play',
+        'messagePreviews': messagePreviews,
+        'setup': {
+          ...mayaPhone['setup'] as Map<String, dynamic>,
+          'features': {..._ready, 'notification_scan': 'not_supported', 'call_sms_log': 'not_supported'},
+        },
+      };
+
   /// Omar's tablet needs attention: two steps are missing, it has a second user, an update waits.
   Map<String, dynamic> get omarTablet => {
         'id': 'dev-2',
@@ -121,6 +132,7 @@ class GalleryFamily {
             'app_blocking': 'degraded',
             'screen_time': 'degraded',
             'location': 'unavailable',
+            'notification_scan': 'not_supported',
             'call_sms_log': 'not_supported',
           },
           'missing': ['accessibility', 'battery'],

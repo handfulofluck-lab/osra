@@ -325,14 +325,22 @@ final _child = [
       screen: (_) => Scaffold(
             body: SafeArea(
               child: ListView(padding: const EdgeInsets.all(16), children: [
-                for (final word in ['running', 'needs_notice', 'needs_access', 'not_confirmed', 'not_available'])
+                for (final word in ['running', 'needs_notice', 'needs_access', 'not_confirmed'])
                   MessagePreviewStatusLine(
                     device: models.Device.fromJson({'id': word, 'platform': 'android', 'messagePreviews': word}),
                     deviceName: 'Living room tablet',
                   ),
+                MessagePreviewStatusLine(
+                  device: models.Device.fromJson(
+                      const {'id': 'family', 'platform': 'android', 'messagePreviews': 'not_available'}),
+                ),
               ]),
             ),
           )),
+  for (final (name, word) in [('on', 'running'), ('off', 'needs_notice')])
+    ScreenCase('child-social.previews-$name',
+        route: '/child/child-1/social',
+        routes: (f) => f.routes(me: f.me(devices: [f.mayaPlayPhone(word), f.omarTablet]))),
   const ScreenCase('child-searches', route: '/child/child-1/searches'),
   ScreenCase('child-searches.details-sheet',
       route: '/child/child-1/searches', open: (d) => d.tapText('made-up search about feeling very sad')),

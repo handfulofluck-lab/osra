@@ -6792,21 +6792,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messagePreviewsRunning =>
-      'OSRA checks incoming message previews on this phone.';
+      'OSRA checks incoming message previews on this device.';
 
   @override
   String get messagePreviewsNeedsNotice =>
-      'Not running on this phone. Open OSRA Kids there, finish the setup and tap “Agree and continue” on the page about message previews.';
+      'Not running on this device. In OSRA Kids there, open the parent settings and tap “Incoming message previews”.';
 
   @override
   String get messagePreviewsNeedsAccess =>
-      'Not running on this phone, because notification access is off. Open OSRA Kids there to allow it.';
+      'Not running on this device, because notification access is off. Open OSRA Kids there to allow it.';
 
   @override
   String get messagePreviewsNotConfirmed =>
-      'This phone hasn\'t confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.';
+      'This device hasn\'t confirmed that the check is running. Open OSRA Kids there, and check that it is up to date and connected to the internet.';
 
   @override
   String get messagePreviewsNotAvailable =>
-      'Not available for your family. OSRA doesn\'t check message previews in the United States, or when it can\'t tell which country you are in. You can check the time zone in Settings.';
+      'Not available in the United States, or while OSRA can\'t tell your country. You can check the time zone in Settings.';
 }
