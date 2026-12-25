@@ -1,3 +1,7 @@
+using FamilyShield.Agent.Services.Update;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace FamilyShield.Agent.Services;
 
 /// <summary>Uploads buffered URL log and app usage rows every 5 minutes.</summary>
@@ -14,6 +18,7 @@ public sealed class TelemetryUploader : BackgroundService
     private readonly Func<DateTime> _utcClock;
     private readonly TimeZoneInfo _timeZone;
     private readonly Func<string?> _persistedEnrollmentId;
+    private readonly IUpdateReporter? _updates;
 
     /// <summary>Creates the uploader.</summary>
     public TelemetryUploader(
@@ -25,7 +30,8 @@ public sealed class TelemetryUploader : BackgroundService
         Func<DateTime>? utcClock = null,
         TimeZoneInfo? timeZone = null,
         Func<string?>? persistedEnrollmentId = null,
-        string? configDir = null)
+        string? configDir = null,
+        IUpdateReporter? updates = null)
     {
         _log = log;
         _store = store;
@@ -37,6 +43,7 @@ public sealed class TelemetryUploader : BackgroundService
         var effectiveConfigDir = configDir ?? AppContext.BaseDirectory;
         _persistedEnrollmentId = persistedEnrollmentId ?? (() =>
             EnrollmentStartupGate.ResolvePersistedEnrollmentId(effectiveConfigDir, config.AllowEnvironmentOverrides));
+        _updates = updates;
     }
 
     /// <summary>Uploads batches until the worker stops; failures are logged and retried next cycle.</summary>
@@ -108,7 +115,7 @@ public sealed class TelemetryUploader : BackgroundService
         var nowUtc = UsageWindowSplitter.EnsureUtc(_utcClock());
         var childLocalDate = UsageWindowSplitter.FormatLocalDate(nowUtc, _timeZone);
         var batteryPct = BatteryStatus.GetBatteryPercent();
-        var capabilities = _capabilities?.Current();
+        var capabilities = WithUpdate(_capabilities?.Current());
 
         var batch = _store.GetUnuploadedTelemetry(_config.LocalEnrollmentId);
         batch.BatteryPct = batteryPct;
@@ -228,6 +235,23 @@ public sealed class TelemetryUploader : BackgroundService
             .Select(kv => new TelemetryAppUsageDto { PackageId = kv.Key, Minutes = kv.Value })
             .ToList();
     }
+
+    /// <summary>ADR-0060 (#626): the Windows updater's last check rides the normal report, as on Android and the Mac.</summary>
+    private JsonElement? WithUpdate(JsonElement? capabilities)
+    {
+        if (capabilities is not { ValueKind: JsonValueKind.Object } report || _updates?.Report() is not { } update)
+            return capabilities;
+        try
+        {
+            if (JsonNode.Parse(report.GetRawText()) is not JsonObject node) return report;
+            node["update"] = JsonSerializer.SerializeToNode(update.Json(_updates.ChannelName));
+            return JsonSerializer.SerializeToElement(node);
+        }
+        catch (JsonException)
+        {
+            return report;
+        }
+    }
 }
 
 /// <summary>Maps buffered url_log rows to persisted ActivityEvents (Feature #4).</summary>
@@ -285,6 +309,7 @@ public static class ActivityEventMapper
         }
         return events;
     }
+
 }
 
 /// <summary>Reads the Windows system battery state (100% when there is no battery, e.g. desktops).</summary>

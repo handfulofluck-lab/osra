@@ -1,3 +1,4 @@
+using FamilyShield.Agent.Services.Update;
 namespace FamilyShield.Agent.Services;
 
 /// <summary>Dependency registration for the two OSRA hosts, with UI confined to the tray.</summary>
@@ -56,6 +57,9 @@ public static class DesktopRuntime
         services.AddHostedService<WebFilterProxy>();
         services.AddHostedService<ProcessMonitor>();
         services.AddHostedService<RuleSyncService>();
+        services.AddSingleton<WindowsUpdateRunner>();
+        services.AddSingleton<IUpdateReporter>(provider => provider.GetRequiredService<WindowsUpdateRunner>());
+        services.AddHostedService(provider => provider.GetRequiredService<WindowsUpdateRunner>());
         services.AddHostedService<TelemetryUploader>();
         return services;
     }

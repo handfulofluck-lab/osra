@@ -119,7 +119,7 @@ export const PendingUpdateSchema = z
 export const UPDATE_CHECK_FUTURE_SKEW_MS = 10 * 60 * 1000;
 
 /**
- * ADR-0060 (#1683): the Full updater's last check, one terminal tuple. An unknown `failureCode` is stored as
+ * ADR-0060 (#1683): the Full updater's last check, and the Mac's (#628) and Windows' (#626) from the same schema. An unknown `failureCode` is stored as
  * `other` rather than costing the whole report (a newer agent may name a code this server does not know yet);
  * every other value is enum-only (A2). The phone's clock never orders anything: a `lastCheckAt` more than
  * 10 minutes ahead is replaced by the server's time.
@@ -133,6 +133,8 @@ export const SelfUpdateSchema = z
       .transform((v) => (Date.parse(v) - Date.now() > UPDATE_CHECK_FUTURE_SKEW_MS ? new Date().toISOString() : v)),
     lastResult: z.enum(UPDATE_RESULTS),
     failureCode: z.enum(UPDATE_FAILURE_CODES).catch("other").nullable().optional(),
+    // #626: the build the result is about, when a verified manifest named one (Windows).
+    build: z.number().int().min(1).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -164,7 +166,7 @@ export const CapabilitiesSchema = z
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
     pendingUpdate: PendingUpdateSchema.optional(),
-    // ADR-0060: Full Android only, like `pendingUpdate`.
+    // ADR-0060: Full Android, the Mac (#628) and Windows (#626); see below.
     update: SelfUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
@@ -183,10 +185,13 @@ export const CapabilitiesSchema = z
       if (
         value.updateStatus !== undefined ||
         value.pendingUpdate !== undefined ||
-        value.update !== undefined ||
         value.grants.install_updates !== undefined
       ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
+      }
+      // #628, #626: the Mac and Windows apps update themselves; nothing else outside Full Android does.
+      if (value.update !== undefined && value.client.app !== "agent-macos" && value.client.app !== "agent-desktop") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["update"], message: "only Full Android, the Mac and Windows update themselves" });
       }
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
