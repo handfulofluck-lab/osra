@@ -162,19 +162,53 @@ public sealed class Installer625Tests
     }
 
     [Fact]
-    public void ReleaseSigningScriptTakesTheHelperAndMsiesAndIsTestedWithAMadeUpHelper()
+    public void ReleaseSigningScriptTakesTheHelperPublisherPayloadAndMsiesAndIsTestedWithAMadeUpHelper()
     {
         var root = Directory.GetParent(Directory.GetParent(LocateDesktopRoot())!.FullName)!.FullName;
         var sign = File.ReadAllText(Path.Combine(root, "scripts", "windows-release", "sign-msi.ps1"));
         Assert.Contains("[Parameter(Mandatory = $true)][string]$HelperPath", sign);
+        Assert.Contains("[Parameter(Mandatory = $true)][string]$Publisher", sign);
+        Assert.Contains("[string]$PublishDir = ''", sign);
         Assert.Contains("[string[]]$MsiPath", sign);
         Assert.Contains("& $helper -Path $file", sign);
         Assert.Contains("Get-AuthenticodeSignature", sign);
         Assert.Contains("TimeStamperCertificate", sign);
+        Assert.Contains("SignerCertificate", sign);
+        Assert.Contains("GetNameInfo", sign);
+        Assert.Contains("-cne", sign);
+        Assert.Contains("O=(?:", sign);
+        Assert.Contains("-unsigned\\.msi$", sign);
+        Assert.Contains("Signed MSI already exists", sign);
         Assert.Contains("Get-FileHash", sign);
         var test = File.ReadAllText(Path.Combine(root, "scripts", "windows-release", "test-sign-msi.ps1"));
         Assert.Contains("a failing helper throws", test);
         Assert.Contains("an unsigned file throws", test);
         Assert.Contains("a signature without a time stamp throws", test);
+        Assert.Contains("a missing publisher throws", test);
+        Assert.Contains("a signature from another publisher throws", test);
+        Assert.Contains("a publisher that differs only in case throws", test);
+        Assert.Contains("success prints the certificate organisation", test);
+        Assert.Contains("an existing signed target throws", test);
+        Assert.Contains("signed MSIs exist under names without unsigned", test);
+        Assert.Contains("payload lines are exactly the own files", test);
+        Assert.Contains("the helper was never called for a third-party or data file", test);
+    }
+
+    [Fact]
+    public void BuildScriptSignsThePayloadBeforePackagingAndTheMsiAfterOnlyWhenBothReleaseArgumentsAreGiven()
+    {
+        var script = File.ReadAllText(Path.Combine(LocateDesktopRoot(), "installer", "Build-Msi.ps1"));
+        Assert.Contains("[string]$SignHelperPath = ''", script);
+        Assert.Contains("[string]$Publisher = ''", script);
+        Assert.Contains("Release signing needs both -SignHelperPath and -Publisher.", script);
+        var payloadSign = script.IndexOf("-PublishDir $PublishDir", StringComparison.Ordinal);
+        var wixBuild = script.IndexOf("& $WixPath build $wxsPath", StringComparison.Ordinal);
+        var msiSign = script.IndexOf("-MsiPath $msiPath", StringComparison.Ordinal);
+        Assert.True(payloadSign > 0, "Build-Msi.ps1 must sign the publish payload before packaging");
+        Assert.True(wixBuild > payloadSign, "the payload is signed before wix builds the MSI");
+        Assert.True(msiSign > wixBuild, "the MSI is signed after wix builds it");
+        Assert.Contains("OSRA-Kids-$Version-$RuntimeIdentifier.msi", script);
+        // The publisher's value is set on the release PC and never stored in the repository.
+        Assert.Contains("-Publisher \"<publisher>\"", script);
     }
 }

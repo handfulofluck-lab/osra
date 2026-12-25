@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart' show isRtlLanguageCode;
+import '../rules/app_info_off_notice.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_behind_banner.dart';
 import '../../providers/social_provider.dart';
@@ -27,6 +28,7 @@ import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
 import 'chat_identity_uncertainty.dart';
+import 'quoted_message_text.dart';
 import 'social_context_thread.dart';
 import 'social_vote_controls.dart';
 
@@ -466,7 +468,9 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
-          if (inventoryPending)
+          if (AppInfoOffNotice.forDevices(devices, olderListShown: report.apps.isNotEmpty) case final notice?)
+            notice
+          else if (inventoryPending)
             Padding(
               key: const ValueKey('socialInventoryPending'),
               padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -685,9 +689,9 @@ bool isPlainSearchRow(SocialConcernEvent e) =>
 /// narrow Arabic layout never splits the query inside its quote marks (UI/UX 7259025381).
 String searchRowText(AppLocalizations l10n, String query,
     {required bool breakLine}) {
-  final text = l10n.socialSearchedRow('\u2068$query\u2069');
+  final text = l10n.socialSearchedRow(quotedMessageInline(l10n, query));
   if (!breakLine) return text;
-  final isolate = text.indexOf('\u2068');
+  final isolate = text.indexOf(RegExp('[\u2066-\u2068]'));
   final cut = isolate <= 0 ? -1 : text.lastIndexOf(' ', isolate);
   return cut <= 0 ? text : '${text.substring(0, cut)}\n${text.substring(cut + 1)}';
 }
@@ -786,7 +790,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final contactText = searchEngine != null
         // FSI…PDI isolates the query, so a Latin search keeps its own order and its quote marks inside an
         // Arabic line (frames at 320 px / 200% showed «minecraft / tips» split across the marks without it).
-        ? l10n.socialSearchedRow('\u2068${e.preview}\u2069')
+        ? l10n.socialSearchedRow(quotedMessageInline(l10n, e.preview))
         : socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
     final controls = SocialVoteControls(
       eventId: e.id,
@@ -903,8 +907,12 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                         before: e.contextBefore,
                         after: e.contextAfter,
                       )
-                    : Text(
-                        e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
+                    : SizedBox(
+                        width: double.infinity,
+                        child: QuotedMessageText(
+                          e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview,
+                        ),
+                      ),
               ),
             ),
             Padding(
@@ -1018,7 +1026,7 @@ class CallsSmsSection extends ConsumerWidget {
                         subtitle: e.type == 'lock_period'
                             ? Text(l10n.activityLockRowDetail(_lockAttempts(e)))
                             : e.type == 'sms'
-                                ? Text(_truncateSms(e.bodyPreview))
+                                ? QuotedMessageText(_truncateSms(e.bodyPreview))
                                 // Roadmap 4.5: a brand name, so the same text in both languages and no new
                                 // Arabic to approve (#523 ruled the phone side; the screen has to match).
                                 : (e.source == 'whatsapp'

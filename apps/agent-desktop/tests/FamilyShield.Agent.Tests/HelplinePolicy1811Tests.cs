@@ -122,8 +122,8 @@ public sealed class HelplinePolicy1811Tests : IDisposable
             ChildId = "child-1",
             Severity = "warning",
             Category = "helpline_visit",
-            Title = "Help or crisis service visited",
-            Body = "A help or crisis service was visited.",
+            Title = "Connection to a help or crisis service",
+            Body = "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.",
             DedupeKey = "helpline:childline_uk:2026-12-13",
         };
 
@@ -242,6 +242,9 @@ public sealed class HelplinePolicy1811Tests : IDisposable
         {
             Assert.Equal("helpline_visit", alert.Category);
             Assert.Equal("warning", alert.Severity);
+            // Mutant: words that say the child opened the page.
+            Assert.Equal("Connection to a help or crisis service", alert.Title);
+            Assert.Equal("This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.", alert.Body);
             Assert.NotNull(alert.Metadata);
             Assert.Equal(new[] { "serviceId" }, alert.Metadata!.Keys.ToArray());
             Assert.False(alert.Metadata.ContainsKey("host"));

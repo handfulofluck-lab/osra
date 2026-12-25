@@ -130,7 +130,7 @@ public sealed class LocalRuleStore : IDisposable
     /// Sets/clears the Feature #11 pause flag. The flag is in-memory for the web filter and
     /// persisted in the agent_state table (NOT the ruleset JSON blob) so a rule re-sync cannot
     /// wipe a parent's pause decision and a restart keeps it. Also refreshes status.json.
-    /// #2024: does not set it while the family's plan is paused; a command that waited must not block then.
+    /// #2024: does not set it while the family's plan is paused or after the end; a command that waited must not block then.
     /// </summary>
     public void SetPaused(bool paused)
     {
@@ -280,6 +280,8 @@ public sealed class LocalRuleStore : IDisposable
         var internetResumed = false;
         lock (_gate)
         {
+            // The end wins over a plan pause: only rules that are not "paused" bring protection back.
+            if (_protectionEnded && dto.Service == "paused") return false;
             var servicePaused = dto.Service switch { "paused" => true, "running" => false, _ => _servicePaused };
             if (servicePaused && !_servicePaused && !(dto.ServiceVersion > _serviceVersion)) return false;
             var serviceVersion = dto.Service == "running" ? Math.Max(_serviceVersion, dto.ServiceVersion ?? 0) : _serviceVersion;

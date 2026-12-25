@@ -357,6 +357,11 @@ Connect account. One upload format per track — an APK and an AAB signed differ
 produces install conflicts for testers. State in the upload notes what is deliberately unsupported, from
 the record's "Not verified" section.
 
+**Parent app as an APK.** Google Play takes the AAB, and an AAB build refuses `OSRA_FULL_CHILD_HELP` (the
+"Install anyway" help for OSRA Kids Full, `docs/TESTING.md`). An APK build accepts the switch, because our own
+test APKs need it. Before an APK goes to any store, build it without the switch and check on a phone that the
+pairing page doesn't show that help.
+
 **Windows.** Until the code-signing certificate exists (Phase 5.4,
 `test-guides/PUBLISHING-READINESS.md`:45), the exe is unsigned and SmartScreen will warn. Say so in the
 tester note rather than letting the warning read as tampering.
@@ -486,6 +491,7 @@ Copy into the release PR and tick with evidence, not intention.
 - [ ] R6  merged with the verification line in the merge message
 - [ ] R7  tag created after the merge; tree equality checked
 - [ ] R8  distributed (dist/ + hashes, or maintainer upload) and testers told what is unsupported
+- [ ] R8  Parent app uploaded to a store as an APK (not the AAB): built without OSRA_FULL_CHILD_HELP
 - [ ] R9  post-release smoke by another lane; hygiene output; record closed after the 24 h window
 ```
 

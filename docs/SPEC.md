@@ -725,7 +725,7 @@ POST /v1/devices/:id/apps       (device JWT only; requireFamily device + role `d
                                  active consent required — 428 when withdrawn)
   body: { version: 1,
           apps: [ { packageId, label, isSystem } ] }
-  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*;
+  bounds: ≤ 500 apps; packageId 1..255 chars matching [A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*;
           label ≤ 100 chars (trimmed; blank falls back to packageId);
           duplicate packageIds collapse to the first occurrence.
   → 202 { accepted: true, count, version }
