@@ -6850,4 +6850,26 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'آپ کا جواب محفوظ ہو گیا ہے۔ اس الرٹ کو جائزہ مکمل نشان زد نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String pinOpenUntil(String time) {
+    return '$time تک کھلا ہے';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'جب تک والدین دوبارہ لاک نہ کریں، کھلا رہے گا';
+
+  @override
+  String get pinOpenedWithPin => 'والدین کے PIN سے کھولا گیا';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return '$time پر دوبارہ لاک ہو گیا';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return '$time سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
+  }
 }

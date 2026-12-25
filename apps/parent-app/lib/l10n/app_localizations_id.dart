@@ -6851,4 +6851,26 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Terbuka sampai $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Terbuka sampai orang tua menguncinya lagi';
+
+  @override
+  String get pinOpenedWithPin => 'Dibuka dengan PIN orang tua';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Terkunci lagi pukul $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Seharusnya sudah terkunci lagi sejak $time. Belum dikonfirmasi.';
+  }
 }

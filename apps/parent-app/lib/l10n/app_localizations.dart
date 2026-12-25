@@ -10825,6 +10825,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
   String get alertReviewFailedAnswerSaved;
+
+  /// Child's phone was opened with the parent PIN for a chosen time (#2248). {time} is a clock time.
+  ///
+  /// In en, this message translates to:
+  /// **'Open until {time}'**
+  String pinOpenUntil(String time);
+
+  /// Opened with the parent PIN without an end time (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Open until a parent locks it again'**
+  String get pinOpenUntilParentLocks;
+
+  /// Small line below 'Open until …' (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Opened with the parent PIN'**
+  String get pinOpenedWithPin;
+
+  /// The phone locked again by itself when the chosen time was over (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Locked again at {time}'**
+  String pinLockedAgainAt(String time);
+
+  /// The chosen time is over and the phone hasn't reported that it is locked (#2248).
+  ///
+  /// In en, this message translates to:
+  /// **'Should be locked again since {time}. Not confirmed yet.'**
+  String pinLockNotConfirmed(String time);
 }
 
 class _AppLocalizationsDelegate

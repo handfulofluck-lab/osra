@@ -6849,4 +6849,26 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Jawapan anda telah disimpan. Tidak dapat menanda amaran ini sebagai disemak. Cuba lagi.';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Terbuka hingga $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Terbuka hingga ibu bapa menguncinya semula';
+
+  @override
+  String get pinOpenedWithPin => 'Dibuka dengan PIN ibu bapa';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Dikunci semula pada $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Sepatutnya sudah dikunci semula sejak $time. Belum disahkan.';
+  }
 }

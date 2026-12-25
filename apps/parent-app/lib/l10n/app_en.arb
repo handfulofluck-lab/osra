@@ -4566,5 +4566,40 @@
   "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
   "@alertReviewFailedAnswerSaved": {
     "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "pinOpenUntil": "Open until {time}",
+  "@pinOpenUntil": {
+    "description": "Child's phone was opened with the parent PIN for a chosen time (#2248). {time} is a clock time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pinOpenUntilParentLocks": "Open until a parent locks it again",
+  "@pinOpenUntilParentLocks": {
+    "description": "Opened with the parent PIN without an end time (#2248)."
+  },
+  "pinOpenedWithPin": "Opened with the parent PIN",
+  "@pinOpenedWithPin": {
+    "description": "Small line below 'Open until \u2026' (#2248)."
+  },
+  "pinLockedAgainAt": "Locked again at {time}",
+  "@pinLockedAgainAt": {
+    "description": "The phone locked again by itself when the chosen time was over (#2248).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pinLockNotConfirmed": "Should be locked again since {time}. Not confirmed yet.",
+  "@pinLockNotConfirmed": {
+    "description": "The chosen time is over and the phone hasn't reported that it is locked (#2248).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -67,6 +67,7 @@ export const MOCKED_MODELS = [
   "webVisit",
   "activityEventReceipt",
   "activityGapCounter",
+  "pinOpening",
   "accountDeletionToken",
   "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.

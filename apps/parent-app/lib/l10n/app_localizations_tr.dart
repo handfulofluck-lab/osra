@@ -6833,4 +6833,26 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Yanıtınız kaydedildi. Bu uyarı incelendi olarak işaretlenemedi. Tekrar deneyin.';
+
+  @override
+  String pinOpenUntil(String time) {
+    return '$time saatine kadar açık';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Bir ebeveyn yeniden kilitleyene kadar açık';
+
+  @override
+  String get pinOpenedWithPin => 'Ebeveyn PIN\'iyle açıldı';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Yeniden kilitlendi: $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return '$time itibarıyla yeniden kilitlenmiş olmalı. Henüz onaylanmadı.';
+  }
 }

@@ -6912,4 +6912,26 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertReviewFailedAnswerSaved =>
       'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'Déverrouillé jusqu’à $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'Déverrouillé jusqu’à ce qu’un parent le verrouille à nouveau';
+
+  @override
+  String get pinOpenedWithPin => 'Déverrouillé avec le code parental';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'Verrouillé à nouveau à $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'Devrait être verrouillé à nouveau depuis $time. Pas encore confirmé.';
+  }
 }

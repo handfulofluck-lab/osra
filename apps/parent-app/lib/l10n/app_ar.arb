@@ -2452,5 +2452,10 @@
   "alertReviewOffline": "تعذّر تأكيد المراجعة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "alertReviewRateLimited": "طلبات كثيرة الآن. انتظر قليلًا ثم حاول مرة أخرى.",
   "alertReviewFailed": "تعذّر تأكيد المراجعة. حاول مرة أخرى.",
-  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى."
+  "alertReviewFailedAnswerSaved": "حُفظت إجابتك. تعذّر تأكيد مراجعة هذا التنبيه. حاول مرة أخرى.",
+  "pinOpenUntil": "مفتوح حتى {time}",
+  "pinOpenUntilParentLocks": "مفتوح إلى أن يقفله أحد الوالدين من جديد",
+  "pinOpenedWithPin": "فُتح برمز PIN للوالدين",
+  "pinLockedAgainAt": "قُفل من جديد عند {time}",
+  "pinLockNotConfirmed": "يُفترض أنه مقفل من جديد منذ {time}. لم يتأكد ذلك بعد."
 }

@@ -51,6 +51,7 @@ import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
+import 'pin_opening_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
@@ -389,6 +390,10 @@ class _OverviewTab extends ConsumerWidget {
                           padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
                           child: AwaitingRestartNotice(device: d),
                         ),
+                      PinOpeningNotice(
+                        device: d,
+                        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+                      ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),

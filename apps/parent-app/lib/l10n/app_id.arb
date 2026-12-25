@@ -1849,5 +1849,10 @@
   "alertReviewOffline": "Tidak dapat menandai sebagai sudah ditinjau. Periksa koneksi Anda dan coba lagi.",
   "alertReviewRateLimited": "Terlalu banyak permintaan saat ini. Tunggu sebentar dan coba lagi.",
   "alertReviewFailed": "Tidak dapat menandai sebagai sudah ditinjau. Coba lagi.",
-  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi."
+  "alertReviewFailedAnswerSaved": "Jawaban Anda telah disimpan. Tidak dapat menandai peringatan ini sebagai sudah ditinjau. Coba lagi.",
+  "pinOpenUntil": "Terbuka sampai {time}",
+  "pinOpenUntilParentLocks": "Terbuka sampai orang tua menguncinya lagi",
+  "pinOpenedWithPin": "Dibuka dengan PIN orang tua",
+  "pinLockedAgainAt": "Terkunci lagi pukul {time}",
+  "pinLockNotConfirmed": "Seharusnya sudah terkunci lagi sejak {time}. Belum dikonfirmasi."
 }

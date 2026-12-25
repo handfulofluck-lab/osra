@@ -3966,5 +3966,10 @@
   "alertReviewOffline": "Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.",
   "alertReviewRateLimited": "Trop de demandes pour le moment. Attendez un instant et réessayez.",
   "alertReviewFailed": "Impossible de marquer l’alerte comme examinée. Réessayez.",
-  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez."
+  "alertReviewFailedAnswerSaved": "Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.",
+  "pinOpenUntil": "Déverrouillé jusqu’à {time}",
+  "pinOpenUntilParentLocks": "Déverrouillé jusqu’à ce qu’un parent le verrouille à nouveau",
+  "pinOpenedWithPin": "Déverrouillé avec le code parental",
+  "pinLockedAgainAt": "Verrouillé à nouveau à {time}",
+  "pinLockNotConfirmed": "Devrait être verrouillé à nouveau depuis {time}. Pas encore confirmé."
 }
