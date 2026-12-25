@@ -364,16 +364,16 @@ final class SosDeskTests: XCTestCase {
     // Mutant: a hotel's Wi-Fi page counted as "Alert sent"; or a refusal repeated for a day.
     func testOnlyTheServersStoredAlertCountsAsDelivered() {
         let stored = Data(#"{"alert":{"id":"a1"}}"#.utf8)
-        XCTAssertEqual(SosRules.outcome(status: 201, body: stored), .delivered)
-        XCTAssertEqual(SosRules.outcome(status: 200, body: stored), .delivered)
-        XCTAssertEqual(SosRules.outcome(status: 200, body: Data("<html>".utf8)), .retry)
+        XCTAssertEqual(SosDeliveryPolicy.outcome(status: 201, body: stored), .delivered)
+        XCTAssertEqual(SosDeliveryPolicy.outcome(status: 200, body: stored), .delivered)
+        XCTAssertEqual(SosDeliveryPolicy.outcome(status: 200, body: Data("<html>".utf8)), .retry)
         for status in [401, 403, 408, 429, 500, 503] {
-            XCTAssertEqual(SosRules.outcome(status: status, body: nil), .retry, "\(status)")
+            XCTAssertEqual(SosDeliveryPolicy.outcome(status: status, body: nil), .retry, "\(status)")
         }
         for status in [400, 404, 428] {
-            XCTAssertEqual(SosRules.outcome(status: status, body: nil), .refused, "\(status)")
+            XCTAssertEqual(SosDeliveryPolicy.outcome(status: status, body: nil), .refused, "\(status)")
         }
-        XCTAssertEqual(SosRules.outcome(status: nil, body: nil), .retry)
+        XCTAssertEqual(SosDeliveryPolicy.outcome(status: nil, body: nil), .retry)
     }
 
     // Mutant: a body the server's schema refuses, a missing signature, or a try that hangs past ten seconds.

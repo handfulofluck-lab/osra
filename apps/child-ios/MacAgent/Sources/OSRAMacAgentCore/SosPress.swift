@@ -2,47 +2,18 @@ import Darwin
 import FamilyShieldAgent
 import Foundation
 
-/// The rules of an SOS on the Mac (#2032). They are the iPhone's (#2030) and Android's (`SosDeliveryPolicy.kt`):
-/// the same countdown, gaps, 24-hour limit and key. The iPhone's copy is not on `main` yet; when it is, this type
-/// goes and the Mac uses that one.
+/// The rules of an SOS on the Mac (#2032): the iPhone's (`SosDeliveryPolicy`, #2030), and two of the menu's own.
 public enum SosRules {
+    public typealias Outcome = SosDeliveryPolicy.Outcome
+
     /// Seconds between the press and the send, with Cancel on screen.
-    public static let countdown: TimeInterval = 5
+    public static let countdown = TimeInterval(SosDeliveryPolicy.countdownSeconds)
     /// After a day the SOS is no longer tried (#1507).
-    public static let giveUpAfter: TimeInterval = 24 * 60 * 60
+    public static let giveUpAfter = SosDeliveryPolicy.giveUpAfter
     /// A second press this soon after one that is waiting or has arrived is the same call for help.
     public static let samePress: TimeInterval = 60
     /// An hour-old "Alert sent" must not read as the answer to a new emergency.
     public static let sentShownFor: TimeInterval = 60 * 60
-
-    private static let firstDelays: [TimeInterval] = [2, 4, 10, 20, 40]
-
-    public enum Outcome: Equatable, Sendable { case delivered, retry, refused }
-
-    /// What one answer means. Only the server's own stored alert, a 200 or 201 with `alert.id`, counts as
-    /// delivered: a hotel's Wi-Fi page also answers 200. 401, 403, 408, 429 and 5xx are tried again; any other 4xx
-    /// is a refusal that repeating cannot change.
-    public static func outcome(status: Int?, body: Data?) -> Outcome {
-        switch status {
-        case 200?, 201?:
-            let object = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-            let id = (object?["alert"] as? [String: Any])?["id"] as? String
-            return id?.isEmpty == false ? .delivered : .retry
-        case 401?, 403?, 408?, 429?: return .retry
-        case .some(400..<500): return .refused
-        default: return .retry
-        }
-    }
-
-    /// The gap before the next try. `jitter` is in -1...1 and moves the longer gaps by up to 20 %, so computers that
-    /// lost the same connection do not come back in step.
-    public static func delay(afterAttempts attempts: Int, age: TimeInterval, jitter: Double) -> TimeInterval {
-        let index = max(0, attempts - 1)
-        let old = age >= 30 * 60
-        if !old, index < 2 { return firstDelays[index] }
-        let base = old ? 300 : (index < firstDelays.count ? firstDelays[index] : 60)
-        return base * (1 + 0.2 * min(1, max(-1, jitter)))
-    }
 }
 
 /// A point in time that a changed date cannot move: seconds since this start of the Mac, sleep included.
@@ -94,7 +65,7 @@ public struct SosPress: Codable, Equatable, Sendable {
 
     public init(user: UInt32, childId: String, deviceId: String, pressedAt: Date, moment: SosMoment?, stage: Stage) {
         // One key per press, the same on every try, so the server stores and announces the SOS once.
-        key = "sos:\(deviceId):\(Int64((pressedAt.timeIntervalSince1970 * 1000).rounded()))"
+        key = SosDeliveryPolicy.dedupeKey(deviceId: deviceId, pressedAt: pressedAt)
         self.user = user
         self.childId = childId
         self.deviceId = deviceId
@@ -180,6 +151,6 @@ enum SosSender {
     static func send(_ press: SosPress, identity: AgentIdentity) async -> SosRules.Outcome {
         guard let request = request(press, identity: identity, moment: .now()),
               let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
-        return SosRules.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
+        return SosDeliveryPolicy.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
     }
 }
