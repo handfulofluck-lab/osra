@@ -419,15 +419,15 @@ object MiuiAutostartPolicy {
 
     /**
      * #1636: Android reporting the exemption after the parent opened Xiaomi's battery page is the same answer as
-     * the parent's confirmation, and it has to be kept: PowerKeeper takes OSRA off Android's list again as soon as
-     * the web filter connects, so without this the finished step would fall open and look like a loss.
+     * the parent's confirmation, and it has to be kept: PowerKeeper takes OSRA off Android's list again, mostly
+     * when the web filter connects, so without this the finished step would fall open and look like a loss.
      */
     fun observedGrantCountsAsConfirmation(
         manufacturer: String?,
-        ignoringBatteryOptimizations: Boolean,
+        ignoringBatteryOptimizations: Boolean?,
         batterySaverOpened: Boolean,
         batterySaverConfirmed: Boolean,
-    ): Boolean = isXiaomiFamily(manufacturer) && ignoringBatteryOptimizations && batterySaverOpened && !batterySaverConfirmed
+    ): Boolean = isXiaomiFamily(manufacturer) && ignoringBatteryOptimizations == true && batterySaverOpened && !batterySaverConfirmed
 
     private fun recordObservedGrant(context: Context, nowMs: Long = System.currentTimeMillis()) {
         prefs(context).edit()
@@ -436,6 +436,13 @@ object MiuiAutostartPolicy {
             .apply()
         runCatching { Log.i(TAG, "battery_step confirmed kind=battery_saver_observed") }
     }
+
+    /** #1636: Xiaomi's own Autostart answer is readable and says allowed; the parent's word is not asked. */
+    fun isAutostartReadAsAllowed(manufacturer: String?, op10008Mode: Int?): Boolean =
+        isXiaomiFamily(manufacturer) && classifyState(manufacturer, op10008Mode) == MiuiAutostartState.ALLOWED
+
+    fun isAutostartReadAsAllowed(context: Context): Boolean =
+        isAutostartReadAsAllowed(Build.MANUFACTURER, MiuiBackgroundPopupPolicy.checkOpMode(context, OP_AUTO_START))
 
     fun isGranted(context: Context): Boolean {
         if (!isXiaomiFamily(Build.MANUFACTURER)) return true
@@ -461,10 +468,14 @@ object MiuiAutostartPolicy {
         }
         val autostartConfirmed = isParentConfirmed(context)
         val batterySaverOpened = hasBatterySaverBeenOpened(context)
+        // Read here again: callers pass `true` when Android's service is missing, and that is no observation.
+        val androidSaysExempt = runCatching {
+            context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName)
+        }.getOrNull()
         if (
             observedGrantCountsAsConfirmation(
                 manufacturer = Build.MANUFACTURER,
-                ignoringBatteryOptimizations = ignoringBatteryOptimizations,
+                ignoringBatteryOptimizations = androidSaysExempt,
                 batterySaverOpened = batterySaverOpened,
                 batterySaverConfirmed = isBatterySaverConfirmed(context),
             )

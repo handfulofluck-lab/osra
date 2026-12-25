@@ -14,13 +14,16 @@ package com.familyshield.agent.setup
  * Pure, so the four cases are JVM rows rather than a device run.
  *
  * #1707: a confirmed "not held" on a paired phone whose setup is complete tells the child phone and the parent
- * once per episode, with one exception: a phone whose PowerKeeper step is parent-confirmed on record is held by
- * attestation, stays quiet and is logged once as `attested`.
+ * once per episode, with one exception: a phone whose PowerKeeper step is parent-confirmed on record, and where
+ * Android never reported the exemption on this install, is held by attestation. It stays quiet and is logged once
+ * as `attested`.
  *
- * #1636 (Redmi log, 24 and 25 Dec 2026): that holds also when Android reported the exemption before. PowerKeeper
- * puts OSRA on Android's list about a second after OSRA's web filter disconnects and takes it off about a second
- * after the filter connects, while the parent's "No restrictions" stays set. So on such a phone a "no" follows the
- * filter, not the parent's choice, and is not a loss.
+ * #1636 (Redmi log, 24 and 25 Dec 2026): with Autostart readable and allowed, that holds also when Android
+ * reported the exemption before. PowerKeeper puts OSRA on Android's list and takes it off again by itself, while the
+ * parent's "No restrictions" stays set: twelve times out of twelve about a second after OSRA's web filter
+ * disconnected or connected, and after one restart OSRA stayed on the list with the filter running. So there a "no"
+ * is no sign of the parent's choice, and not a loss. With Autostart denied or unreadable, a phone Android once
+ * exempted is still told (Ahmed's condition 1).
  */
 enum class BatteryExemptionVerdict {
     /** Android reports the exemption now. Nothing to say; the observation is recorded. */
@@ -47,9 +50,8 @@ enum class BatteryExemptionVerdict {
     MISSING,
 
     /**
-     * Android reports none now and the parent-confirmed PowerKeeper step is on record. On MIUI that is what a
-     * completed battery step looks like while the web filter runs, whether or not Android reported the exemption
-     * before, so the phone is held by attestation: logged once, nobody is told.
+     * Android reports none now and the phone is held by attestation ([heldByAttestation]). On MIUI that is what a
+     * completed battery step looks like while the web filter runs: logged once, nobody is told.
      */
     ATTESTED,
 }
@@ -86,12 +88,14 @@ object BatteryExemptionWatch {
      * @param alreadyLogged whether this drop has already been reported since the last positive observation.
      * @param powerKeeperAttested whether the validated parent confirmation of the MIUI PowerKeeper step is on
      * record (`MiuiAutostartPolicy.isBatterySaverConfirmed`), or `null` when that could not be read.
+     * @param autostartAllowed whether Xiaomi's Autostart could be read and is allowed. `false` keeps the older rule.
      */
     fun evaluate(
         observedExemptBefore: Boolean?,
         androidExemptNow: Boolean?,
         alreadyLogged: Boolean?,
         powerKeeperAttested: Boolean?,
+        autostartAllowed: Boolean = false,
     ): BatteryExemptionVerdict = when {
         // Any unreadable input keeps the question open. Codex's #1639 readbacks found three ways this collapsed
         // to `false` — a thrown PowerManager call, a missing service, an unreadable stored flag — and each one
@@ -101,12 +105,23 @@ object BatteryExemptionWatch {
             BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
         alreadyLogged -> BatteryExemptionVerdict.ALREADY_LOGGED
-        // Before the drop: on an attested phone Android's list follows the web filter (#1636).
-        powerKeeperAttested -> BatteryExemptionVerdict.ATTESTED
+        // Before the drop: there Android's list is no sign of the parent's choice (#1636).
+        heldByAttestation(powerKeeperAttested, observedExemptBefore, autostartAllowed) -> BatteryExemptionVerdict.ATTESTED
         observedExemptBefore -> BatteryExemptionVerdict.DROPPED
         // #1707: never observed, no attestation, not held now. Reported once, like a drop.
         else -> BatteryExemptionVerdict.MISSING
     }
+
+    /** The one quiet "not held": confirmed by the parent, and Android's "yes" was never seen or says nothing. */
+    fun heldByAttestation(powerKeeperAttested: Boolean, observedExemptBefore: Boolean, autostartAllowed: Boolean): Boolean =
+        listIsNoSignOfChoice(powerKeeperAttested, autostartAllowed) || (powerKeeperAttested && !observedExemptBefore)
+
+    /**
+     * #1636: Android's battery list changes by itself here, not with the parent's choice. The one decision for the
+     * watch and for an alert that waits in the queue, so both always agree.
+     */
+    fun listIsNoSignOfChoice(powerKeeperAttested: Boolean, autostartAllowed: Boolean): Boolean =
+        powerKeeperAttested && autostartAllowed
 
     /**
      * Whether this evaluation may write the stored flags at all.
@@ -136,8 +151,7 @@ object BatteryExemptionWatch {
      * must still get one notice (Codex, #1636, upgrade case).
      *
      * #1707 (lead's ruling, as amended on PR #1723): a confirmed "not held" is reported, including on a phone
-     * that updated from a build with no baseline. The one quiet "not held" is a phone held by attestation: the
-     * parent-confirmed PowerKeeper step is on record (#1636: also after Android reported the exemption once).
+     * that updated from a build with no baseline. The one quiet "not held" is a phone [heldByAttestation].
      *
      * - any unreadable input: [BatteryNoticeAction.NONE]; an unknown state neither shows nor withdraws: the
      *   `PowerManager` read threw or the service is missing, or the stored shown flag, the pairing state, the
@@ -147,8 +161,8 @@ object BatteryExemptionWatch {
      * - setup not complete yet: `NONE` and nothing is recorded. The battery step is still in front of the
      *   parent, and the first read after setup completes reports it if it is still not held.
      * - already shown for this episode: `NONE`, so boot, update and health sample together show one notice.
-     * - held by attestation: `NONE`, or [BatteryNoticeAction.WITHDRAW] when a notice is still up, so a warning an
-     *   earlier build gave by mistake goes away.
+     * - held by attestation: `NONE`. With Autostart allowed a notice that is still up is withdrawn, so a warning an
+     *   earlier build gave by mistake goes away (#1636).
      */
     fun noticeAction(
         observedExemptBefore: Boolean?,
@@ -157,13 +171,15 @@ object BatteryExemptionWatch {
         paired: Boolean?,
         setupComplete: Boolean?,
         powerKeeperAttested: Boolean?,
+        autostartAllowed: Boolean = false,
     ): BatteryNoticeAction = when {
         observedExemptBefore == null || androidExemptNow == null || noticeShown == null || paired == null ||
             setupComplete == null || powerKeeperAttested == null ->
             BatteryNoticeAction.NONE
         androidExemptNow -> BatteryNoticeAction.WITHDRAW
-        powerKeeperAttested -> if (noticeShown) BatteryNoticeAction.WITHDRAW else BatteryNoticeAction.NONE
+        noticeShown && listIsNoSignOfChoice(powerKeeperAttested, autostartAllowed) -> BatteryNoticeAction.WITHDRAW
         !paired || !setupComplete || noticeShown -> BatteryNoticeAction.NONE
+        heldByAttestation(powerKeeperAttested, observedExemptBefore, autostartAllowed) -> BatteryNoticeAction.NONE
         else -> BatteryNoticeAction.SHOW
     }
 
@@ -181,9 +197,11 @@ object BatteryExemptionWatch {
         paired: Boolean?,
         setupComplete: Boolean?,
         powerKeeperAttested: Boolean?,
+        autostartAllowed: Boolean = false,
     ): Boolean = observedExemptBefore != null && powerKeeperAttested != null &&
         androidExemptNow == false && paired == true && setupComplete == true &&
-        episode.noticeShown && !episode.alertDelivered && !powerKeeperAttested
+        episode.noticeShown && !episode.alertDelivered &&
+        !heldByAttestation(powerKeeperAttested, observedExemptBefore, autostartAllowed)
 
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =

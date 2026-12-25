@@ -44,10 +44,30 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
-    fun anAttestedPhoneThatAndroidOnceExemptedIsStillHeldByAttestation() {
+    fun aConfirmedPhoneWithAutostartAllowedIsHeldAlthoughAndroidOnceExemptedIt() {
         // #1636: PowerKeeper takes OSRA off Android's list whenever the web filter connects. Not a drop.
         assertEquals(
             BatteryExemptionVerdict.ATTESTED,
+            BatteryExemptionWatch.evaluate(
+                observedExemptBefore = true, androidExemptNow = false, alreadyLogged = false, powerKeeperAttested = true,
+                autostartAllowed = true,
+            ),
+        )
+        assertEquals(
+            "Autostart alone is not a confirmation",
+            BatteryExemptionVerdict.DROPPED,
+            BatteryExemptionWatch.evaluate(
+                observedExemptBefore = true, androidExemptNow = false, alreadyLogged = false, powerKeeperAttested = false,
+                autostartAllowed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun anAttestedPhoneThatAndroidOnceExemptedAndNoLongerDoesIsARealDrop() {
+        // Ruling (b) on PR #1723: the attestation does not excuse a drop Android itself showed us.
+        assertEquals(
+            BatteryExemptionVerdict.DROPPED,
             BatteryExemptionWatch.evaluate(
                 observedExemptBefore = true, androidExemptNow = false, alreadyLogged = false, powerKeeperAttested = true,
             ),

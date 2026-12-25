@@ -20,6 +20,8 @@ class BatteryParentAlertDelivery1636Test {
     private class FakePhone : BatteryEpisodeIo {
         var exempt: Boolean? = false
         var attested: Boolean? = false
+        /** `null`: the read throws. The rows from before #1636's new rule leave this at "not allowed". */
+        var autostart: Boolean? = false
         var isPaired: Boolean? = true
         var setup: Boolean? = true
         var observed: Boolean? = false
@@ -58,6 +60,7 @@ class BatteryParentAlertDelivery1636Test {
 
         override fun exemptNow() = read("exempt", read(exempt))
         override fun powerKeeperAttested() = read("attested", attested)
+        override fun autostartAllowed() = autostart ?: error("autostart unreadable")
         override suspend fun paired() = read("paired", isPaired)
         override suspend fun setupComplete() = read("setup", setup)
         override suspend fun observedExemptBefore() = read("observed", observed)
@@ -116,9 +119,10 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
-    fun anAttestedFamilyIsNotWarnedWhenAndroidsListFollowsTheWebFilter() {
+    fun aConfirmedFamilyIsNotWarnedWhenAndroidsListFollowsTheWebFilter() {
         // Redmi log: on the list about a second after the filter disconnects, off it a second after it connects.
         phone.attested = true
+        phone.autostart = true
         repeat(5) {
             phone.exempt = true
             sample()
@@ -131,14 +135,72 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
-    fun aWarningAnEarlierBuildGaveAnAttestedFamilyIsWithdrawnAndItsAlertNoLongerSent() {
+    fun aWarningAnEarlierBuildGaveAConfirmedFamilyIsWithdrawnAndNothingMoreIsSent() {
+        for (delivered in listOf(false, true)) for (observedBefore in listOf(false, true)) {
+            val upgraded = FakePhone().apply {
+                attested = true
+                autostart = true
+                observed = observedBefore
+                logged = true
+                stored = BatteryEpisode(true, 900L, delivered)
+            }
+            repeat(3) {
+                runBlocking { BatteryEpisodeRunner(upgraded) { 5_000L }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE) }
+            }
+            assertEquals(listOf("cancel"), upgraded.steps)
+            assertEquals(BatteryEpisode(), upgraded.stored)
+        }
+    }
+
+    @Test
+    fun aConfirmedFamilyWithAutostartDeniedOrUnreadableIsToldAsBefore() {
+        for (autostart in listOf(false, null)) {
+            val denied = FakePhone().apply {
+                attested = true
+                this.autostart = autostart
+                exempt = true
+            }
+            var clock = 1_000L
+            fun read() = runBlocking {
+                clock += 1_000L
+                BatteryEpisodeRunner(denied) { clock }.run(BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE)
+            }
+            read()
+            denied.exempt = false
+            assertEquals(BatteryExemptionVerdict.DROPPED, read())
+            repeat(3) { read() }
+            assertEquals("autostart=$autostart", 1, denied.notices)
+            assertEquals("autostart=$autostart", 1, denied.parentAlerts.size)
+        }
+    }
+
+    @Test
+    fun aConfirmedFamilyIsOwedNoAlertOnlyWhileAutostartIsAllowed() {
+        for (autostart in listOf(true, false)) {
+            assertEquals(
+                !autostart,
+                BatteryExemptionWatch.parentAlertOutstanding(
+                    observedExemptBefore = true,
+                    androidExemptNow = false,
+                    episode = BatteryEpisode(true, 900L, false),
+                    paired = true,
+                    setupComplete = true,
+                    powerKeeperAttested = true,
+                    autostartAllowed = autostart,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun anAttestedFamilyThatLosesARealExemptionIsTold() {
         phone.attested = true
-        phone.observed = true
-        phone.logged = true
-        phone.stored = BatteryEpisode(true, 900L, false)
-        repeat(3) { sample() }
-        assertEquals(listOf("cancel"), phone.steps)
-        assertEquals(BatteryEpisode(), phone.stored)
+        phone.exempt = true
+        sample()
+        phone.exempt = false
+        assertEquals(BatteryExemptionVerdict.DROPPED, sample())
+        assertEquals(1, phone.notices)
+        assertEquals(1, phone.parentAlerts.size)
     }
 
     @Test
@@ -361,25 +423,8 @@ class BatteryParentAlertDelivery1636Test {
     }
 
     @Test
-    fun noAlertIsOwedToAnAttestedFamilyWhateverAndroidShowedBefore() {
-        for (observed in listOf(true, false)) for (attested in listOf(true, false)) {
-            assertEquals(
-                "observed=$observed attested=$attested",
-                !attested,
-                BatteryExemptionWatch.parentAlertOutstanding(
-                    observedExemptBefore = observed,
-                    androidExemptNow = false,
-                    episode = BatteryEpisode(true, 900L, false),
-                    paired = true,
-                    setupComplete = true,
-                    powerKeeperAttested = attested,
-                ),
-            )
-        }
-    }
-
-    @Test
     fun aRealLossAnHourAfterAnUpdateStillWarnsOnce() {
+        phone.attested = true
         phone.exempt = true
         phone.updatedAt = now
         sample(BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED)

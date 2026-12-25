@@ -270,6 +270,32 @@ describe("the window is per platform (#681: an iPhone is suspended by Apple, not
     expect(data.metadata.silentMinutes).toBe(360);
   });
 
+  it.each(["granted", "missing"])(
+    "tells the parent about a Xiaomi phone that goes quiet, whatever it last said about its battery setting (%s, #1636)",
+    async (battery) => {
+      // On a Xiaomi phone with a confirmed battery page the app no longer warns when Android's battery list says no,
+      // so this alert is the only sign left that the system has stopped OSRA. It must never look at that grant.
+      const redis = getRedis() as unknown as MockRedis;
+      prismaMock.device.findMany.mockResolvedValue([
+        {
+          id: "xiaomi-1", status: "online", lastSeen: new Date(NOW.getTime() - 45 * 60_000), childId: "c3", model: "M2101K7BG",
+          platform: "android", capabilities: { grants: { battery } }, child: { familyId: "f3", displayName: "Alex" },
+        },
+      ]);
+      prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-3", ...data }));
+      redis.set.mockResolvedValueOnce("OK");
+
+      const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+      expect(run.alerted).toEqual(["xiaomi-1"]);
+      expect(prismaMock.device.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: "online", lastSeen: { lt: expect.any(Date) } } }),
+      );
+      const data = prismaMock.alert.create.mock.calls[0][0].data as { severity: string; metadata: { type: string } };
+      expect(data.severity).toBe("critical");
+      expect(data.metadata.type).toBe("device_silent");
+    },
+  );
+
   it("still alerts on an Android phone at 45 minutes, which is the regression this change must not cause", async () => {
     // The candidate query uses the SHORTEST window so Android is not judged by Apple's six hours. If that
     // were wrong, `pm clear` on Android would go silent for six hours — the bypass this job exists to catch.

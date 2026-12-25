@@ -173,11 +173,12 @@ class MiuiBatteryAndAccessibility1423_1359Test {
 
     @Test
     fun `an exemption Android shows after the parent opened Xiaomi's page is kept as the confirmation (#1636)`() {
-        fun counts(maker: String = "Redmi", exempt: Boolean = true, opened: Boolean = true, confirmed: Boolean = false) =
+        fun counts(maker: String = "Redmi", exempt: Boolean? = true, opened: Boolean = true, confirmed: Boolean = false) =
             MiuiAutostartPolicy.observedGrantCountsAsConfirmation(maker, exempt, opened, confirmed)
         assertTrue(counts())
         assertFalse("the page was never opened, so nobody chose anything", counts(opened = false))
         assertFalse(counts(exempt = false))
+        assertFalse("a missing or failing service showed nothing", counts(exempt = null))
         assertFalse("the first confirmation keeps its time", counts(confirmed = true))
         assertFalse("other makes keep Android's own answer", counts(maker = "samsung"))
 
@@ -201,9 +202,26 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         assertFalse("nothing removes the stored confirmation", policy.contains(".remove(KEY_"))
         val kept = policy.substringAfter("fun evaluateForDevice(context: Context, ignoringBatteryOptimizations: Boolean)")
         assertTrue(
+            "only Android's own answer is stored, never a caller's fallback for a missing service",
+            kept.substringBefore("recordObservedGrant(context)").contains("ignoringBatteryOptimizations = androidSaysExempt"),
+        )
+        assertTrue(
             "the observed grant is stored before the step is judged",
             kept.indexOf("recordObservedGrant(context)") in 0 until kept.indexOf("evaluateBatteryStep("),
         )
+    }
+
+    @Test
+    fun `the battery watch reads Xiaomi's own Autostart answer, not the parent's word (#1636)`() {
+        assertTrue("allowed", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", MiuiAutostartPolicy.MODE_ALLOWED))
+        assertFalse("denied", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", android.app.AppOpsManager.MODE_IGNORED))
+        assertFalse("unreadable", MiuiAutostartPolicy.isAutostartReadAsAllowed("Redmi", null))
+        assertFalse("another make", MiuiAutostartPolicy.isAutostartReadAsAllowed("samsung", MiuiAutostartPolicy.MODE_ALLOWED))
+        for (confirmed in listOf(true, false)) for (allowed in listOf(true, false)) {
+            assertEquals(confirmed && allowed, BatteryExemptionWatch.listIsNoSignOfChoice(confirmed, allowed))
+        }
+        val watchdog = sourceFile("app/src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
+        assertTrue(watchdog.contains("autostartAllowed(): Boolean = MiuiAutostartPolicy.isAutostartReadAsAllowed(context)"))
     }
 
     @Test
@@ -213,7 +231,10 @@ class MiuiBatteryAndAccessibility1423_1359Test {
             .substringBefore("private fun reenqueueWithSlowTlsBackoff")
         val check = send.indexOf("if (type == TYPE_BATTERY_EXEMPTION_LOST &&")
         val block = send.substring(check, send.indexOf("if (type == TYPE_ACCESSIBILITY_OFF)", check))
+        // The same decision as the watch, so a refused Autostart is still told.
+        assertTrue(block.contains("BatteryExemptionWatch.listIsNoSignOfChoice("))
         assertTrue(block.contains("MiuiAutostartPolicy.isBatterySaverConfirmed(applicationContext)"))
+        assertTrue(block.contains("MiuiAutostartPolicy.isAutostartReadAsAllowed(applicationContext)"))
         assertTrue("unreadable means the warning goes out", block.contains(".getOrDefault(false)"))
         assertTrue(block.contains("return Result.success()"))
         assertTrue("before anything is sent", check in 0 until send.indexOf("dispatcher.dispatch(postKey)"))

@@ -23,6 +23,9 @@ interface BatteryEpisodeIo {
     fun exemptNow(): Boolean?
     fun powerKeeperAttested(): Boolean?
 
+    /** #1636: Xiaomi's Autostart could be read and is allowed. Denied and unreadable are both `false`. */
+    fun autostartAllowed(): Boolean
+
     /** When the app was last updated, or `null` if it never was. Throws when that cannot be read. */
     fun lastUpdateAtMs(): Long?
     suspend fun paired(): Boolean?
@@ -79,6 +82,8 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
         val observedBefore = runCatching { io.observedExemptBefore() }.getOrNull()
         val logged = runCatching { io.dropLogged() }.getOrNull()
         val attested = runCatching { io.powerKeeperAttested() }.getOrNull()
+        // Not "unknown": without a clear "allowed" the older rule applies and a drop is told.
+        val autostartAllowed = runCatching { io.autostartAllowed() }.getOrDefault(false)
 
         val episode = runCatching { io.episode() }.getOrNull()
         val paired = runCatching { io.paired() }.getOrNull()
@@ -101,6 +106,7 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
             paired = paired,
             setupComplete = setupComplete,
             powerKeeperAttested = attested,
+            autostartAllowed = autostartAllowed,
         )
         // The last read, needed only for an owed alert without an instant. A failed lookup is unknown like any
         // other input; a lookup that finds nothing is a real answer.
@@ -113,7 +119,7 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
             null
         }
 
-        val verdict = BatteryExemptionWatch.evaluate(observedBefore, exemptNow, logged, attested)
+        val verdict = BatteryExemptionWatch.evaluate(observedBefore, exemptNow, logged, attested, autostartAllowed)
         if (BatteryExemptionWatch.authorizesWrites(verdict)) runCatching { io.recordHeld() }
         if (BatteryExemptionWatch.marksDropLogged(verdict)) runCatching { io.markDropLogged() }
         io.log(BatteryExemptionWatch.logLine(verdict, reason))
@@ -125,6 +131,7 @@ class BatteryEpisodeRunner(private val io: BatteryEpisodeIo, private val nowMs: 
             paired = paired,
             setupComplete = setupComplete,
             powerKeeperAttested = attested,
+            autostartAllowed = autostartAllowed,
         )
         when (action) {
             BatteryNoticeAction.SHOW -> {
