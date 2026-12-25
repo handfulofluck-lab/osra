@@ -1898,7 +1898,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device wants to be paired. Allow it only if it is the phone in front of you.';
+    return '$device wants to be paired. Allow it only if it is the device in front of you.';
   }
 
   @override
@@ -4408,20 +4408,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairP05WaitingGeneric => 'Waiting for the child\'s phone…';
 
   @override
-  String get pairP05ConfirmDeviceTitle => 'Confirm this device?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model wants to connect. Confirm to link it.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Confirm and link';
-
-  @override
-  String get pairP05Decline => 'Decline';
-
-  @override
   String get pairP05Connected => 'Phone connected.';
 
   @override
@@ -6731,16 +6717,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'Help and crisis services';
 
   @override
-  String get alertTitleHelplineVisit => 'Help or crisis service visited';
+  String get alertTitleHelplineVisit =>
+      'Connection to a help or crisis service';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service was visited. This service always stays open.';
+    return 'This device tried to connect to $service. This can happen in the background, even if nobody opened the page. This service always stays open.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'A help or crisis service was visited. This service always stays open.';
+      'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.';
 
   @override
   String get usageArchiveTailLabel => 'Before time zone update';

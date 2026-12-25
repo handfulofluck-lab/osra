@@ -1912,7 +1912,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return '$device ingin digandingkan. Benarkan hanya jika telefon tersebut berada di hadapan anda.';
+    return '$device ingin digandingkan. Benarkan hanya jika peranti tersebut berada di hadapan anda.';
   }
 
   @override
@@ -4441,20 +4441,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get pairP05WaitingGeneric => 'Menunggu telefon anak…';
 
   @override
-  String get pairP05ConfirmDeviceTitle => 'Sahkan peranti ini?';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return '$model ingin menyambung. Sahkan untuk memautkannya.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'Sahkan dan pautkan';
-
-  @override
-  String get pairP05Decline => 'Tolak';
-
-  @override
   String get pairP05Connected => 'Telefon disambungkan.';
 
   @override
@@ -6794,16 +6780,16 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleHelplineVisit =>
-      'Perkhidmatan bantuan atau krisis dilawati';
+      'Sambungan ke perkhidmatan bantuan atau krisis';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return '$service telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+    return 'Peranti ini cuba menyambung ke $service. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.';
+      'Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.';
 
   @override
   String get usageArchiveTailLabel => 'Sebelum kemas kini zon masa';

@@ -2050,7 +2050,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pairClaimBody(String device) {
-    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الهاتف الذي أمامك.';
+    return 'يطلب $device الإقران. اسمح به فقط إذا كان هو الجهاز الذي أمامك.';
   }
 
   @override
@@ -4655,20 +4655,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pairP05WaitingGeneric => 'بانتظار هاتف الطفل…';
 
   @override
-  String get pairP05ConfirmDeviceTitle => 'تأكيد هذا الجهاز؟';
-
-  @override
-  String pairP05ConfirmDeviceBody(String model) {
-    return 'يطلب $model الاتصال. أكّد الربط للمتابعة.';
-  }
-
-  @override
-  String get pairP05ConfirmLink => 'التأكيد والربط';
-
-  @override
-  String get pairP05Decline => 'رفض';
-
-  @override
   String get pairP05Connected => 'تم ربط الهاتف.';
 
   @override
@@ -7076,16 +7062,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertCategoryHelplineVisit => 'خدمات المساعدة والطوارئ';
 
   @override
-  String get alertTitleHelplineVisit => 'تمت زيارة خدمة مساعدة أو طوارئ';
+  String get alertTitleHelplineVisit =>
+      'محاولة الوصول إلى خدمة مساعدة أو طوارئ';
 
   @override
   String alertBodyHelplineVisit(String service) {
-    return 'تمت زيارة $service. تبقى هذه الخدمة متاحة دائمًا.';
+    return 'حاول هذا الجهاز الوصول إلى $service. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
   }
 
   @override
   String get alertBodyHelplineVisitNoName =>
-      'تمت زيارة خدمة مساعدة أو طوارئ. تبقى هذه الخدمة متاحة دائمًا.';
+      'حاول هذا الجهاز الوصول إلى خدمة مساعدة أو طوارئ. قد يحدث ذلك في الخلفية، حتى إن لم يفتح أحد الصفحة. تبقى هذه الخدمة متاحة دائمًا.';
 
   @override
   String get usageArchiveTailLabel => 'قبل تحديث المنطقة الزمنية';

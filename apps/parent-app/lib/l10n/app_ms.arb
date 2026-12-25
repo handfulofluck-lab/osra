@@ -506,7 +506,7 @@
   "pairCreateError": "Tidak dapat mencipta kod gandingan. Semak sambungan dan cuba lagi.",
   "pairConsentError": "Pelayan memerlukan persetujuan ibu bapa untuk anak ini sebelum boleh mencipta kod gandingan. Kembali dan tambah anak semula, kemudian cuba lagi.",
   "pairClaimTitle": "Satu peranti meminta untuk menyertai",
-  "pairClaimBody": "{device} ingin digandingkan. Benarkan hanya jika telefon tersebut berada di hadapan anda.",
+  "pairClaimBody": "{device} ingin digandingkan. Benarkan hanya jika peranti tersebut berada di hadapan anda.",
   "pairClaimDeny": "Tolak",
   "pairClaimAllowed": "Dibenarkan. Telefon sedang menyelesaikan gandingan…",
   "pairClaimPaired": "{device} telah digandingkan.",
@@ -1155,10 +1155,6 @@
   "pairP05NewCode": "Kod baharu",
   "pairP05WaitingFor": "Menunggu telefon {child}…",
   "pairP05WaitingGeneric": "Menunggu telefon anak…",
-  "pairP05ConfirmDeviceTitle": "Sahkan peranti ini?",
-  "pairP05ConfirmDeviceBody": "{model} ingin menyambung. Sahkan untuk memautkannya.",
-  "pairP05ConfirmLink": "Sahkan dan pautkan",
-  "pairP05Decline": "Tolak",
   "pairP05Connected": "Telefon disambungkan.",
   "pairP05SendInstallLink": "Hantar pautan pemasangan",
   "pairP05InstallLinkCopied": "Pautan pemasangan disalin untuk dikongsi.",
@@ -1827,8 +1823,8 @@
   "socialAlertLatestContentAt": "Terkini {time}",
   "socialContextFlaggedContentLabel": "Kandungan dibenderakan",
   "alertCategoryHelplineVisit": "Perkhidmatan bantuan dan krisis",
-  "alertTitleHelplineVisit": "Perkhidmatan bantuan atau krisis dilawati",
-  "alertBodyHelplineVisit": "{service} telah dilawati. Perkhidmatan ini sentiasa boleh diakses.",
+  "alertTitleHelplineVisit": "Sambungan ke perkhidmatan bantuan atau krisis",
+  "alertBodyHelplineVisit": "Peranti ini cuba menyambung ke {service}. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.",
   "@alertBodyHelplineVisit": {
     "description": "Alert body when a child visits a crisis or support helpline (#1811).",
     "placeholders": {
@@ -1837,7 +1833,7 @@
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "Satu perkhidmatan bantuan atau krisis telah dilawati. Perkhidmatan ini sentiasa boleh diakses.",
+  "alertBodyHelplineVisitNoName": "Peranti ini cuba menyambung ke perkhidmatan bantuan atau krisis. Ini boleh berlaku di latar belakang, walaupun tiada sesiapa membuka halaman itu. Perkhidmatan ini sentiasa boleh diakses.",
   "usageArchiveTailLabel": "Sebelum kemas kini zon masa",
   "setupMonitoringInAppSearchOnNote": "Aktif untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
   "setupMonitoringInAppSearchOffNote": "Dimatikan untuk profil ini. Anda boleh menukarnya pada bila-bila masa dalam Pemantauan sosial.",
