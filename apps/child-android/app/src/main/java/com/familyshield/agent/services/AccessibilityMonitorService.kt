@@ -1247,13 +1247,31 @@ class AccessibilityMonitorService : AccessibilityService() {
         com.familyshield.agent.commands.LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L
 
     /**
+     * An emergency screen keeps the block screen away. In SOS itself, or with a dialer opening, the raise is over.
+     * But a countdown can run while the child is elsewhere, and between our Home and the home screen Android can
+     * name no window. Then the raise stays, and is looked at again until SOS is back or the countdown is over.
+     */
+    private fun holdOrDropRaise() {
+        if (!SosActivity.canBeLeftForAnotherApp ||
+            com.familyshield.agent.commands.LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L
+        ) {
+            if (raiseToCheck != null) Log.i(BLOCK_TRACE_TAG, "check dropped")
+            cancelDeferredRaise()
+            return
+        }
+        if (blockRaisePolicy.pendingRaise() == null) return
+        main.removeCallbacks(deferredRaise)
+        main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)
+    }
+
+    /**
      * Issue #460: a launcher in front while a raise is deferred means the Home we asked for has landed,
      * so the block screen can go on top of it. Every event also advances the fallback, so a launcher
      * that reports nothing still gets the raise.
      */
     private fun advanceDeferredRaise(frontPackage: String?, snapshot: WindowSnapshot) {
         if (emergencyScreenOpen()) {
-            cancelDeferredRaise()
+            holdOrDropRaise()
             return
         }
         val pendingPkg = blockRaisePolicy.pendingRaise()?.pkg ?: return
@@ -1279,8 +1297,12 @@ class AccessibilityMonitorService : AccessibilityService() {
      * reports no event, that is the app staying blocked with no screen.
      */
     private fun raiseDeferredIfDue() {
-        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || emergencyScreenOpen()) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice()) {
             cancelDeferredRaise()
+            return
+        }
+        if (emergencyScreenOpen()) {
+            holdOrDropRaise()
             return
         }
         val pendingPkg = blockRaisePolicy.pendingRaise()?.pkg ?: return
@@ -1359,7 +1381,6 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01/AB05: one check, one extra raise, no Home; [BlockRaiseCheckPolicy] holds every condition. */
     private fun raiseAgainIfLost() {
         val (pkg, raisedAtMs) = raiseToCheck ?: return
-        raiseToCheck = null
         val startedMs = SystemClock.elapsedRealtime()
         // The window list is cached between events; the answer must be what is on screen now.
         if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
@@ -1393,6 +1414,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             permissionPromptShowing = BlockRaiseCheckPolicy.isPermissionPrompt(snapshot.activePackage) ||
                 snapshot.windows.any { BlockRaiseCheckPolicy.isPermissionPrompt(it.packageName) },
         )
+        raiseToCheck = null // only now: until here it says that the home screen in front is our own
         // Timer delay and our own reading apart (Ahmed, osra-security#186): slow reads would be ours to fix.
         Log.i(BLOCK_TRACE_TAG, "check start=${startedMs - raisedAtMs} reads=${SystemClock.elapsedRealtime() - startedMs}")
         Log.i(BLOCK_TRACE_TAG, "check after=${check.nowMs - raisedAtMs}") // how late the timer ran
@@ -1453,7 +1475,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (found == null) {
             pipCover.update(null)
             clearBlockBackstop()
-            if (sosShowing) cancelDeferredRaise()
+            if (sosShowing) holdOrDropRaise()
             return false
         }
         val (pkg, verdict, step) = found
@@ -1465,7 +1487,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             // #1852 (Claude review): keep pipCover over any floating blocked PiP window while SOS
             // is showing, but never raise full-screen BlockActivity/backstop or send Home over SOS.
             clearBlockBackstop()
-            cancelDeferredRaise()
+            holdOrDropRaise()
             return false
         }
         if (layout == WindowLayout.NORMAL && !step.raise) {
@@ -3291,7 +3313,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (left && !locked && !consentState.isPaused()) enforceVisibleBlocks(snapshot, snapshot.activePackage, windowsReadAgain = fresh)
         // Not over with the first app: the countdown still holds our screens back when the child is on the home screen again.
         if (!left || held && !SosActivity.canBeLeft) {
-            main.postDelayed(sosLeftCheck, if (lookedAt - pausedAt > SOS_LEFT_LOOK_MS) SOS_HELD_CHECK_MS else SOS_LEFT_CHECK_MS)
+            main.postDelayed(sosLeftCheck, SOS_LEFT_CHECK_MS)
         }
     }
 
@@ -3585,7 +3607,6 @@ class AccessibilityMonitorService : AccessibilityService() {
         private const val DIALER_CHECK_MS = 250L
         private const val SOS_LEFT_CHECK_MS = 100L
         private const val SOS_LEFT_LOOK_MS = 3_000L
-        private const val SOS_HELD_CHECK_MS = 250L
         private const val SNAPSHOT_AGE_MS = 100L
         private const val TAG = "AccessibilityMonitor"
 
