@@ -21,6 +21,7 @@ describe("body limit for a request without a valid token", () => {
     await app.register(fastifyJwt, { secret: "test-secret" });
     registerErrorHandler(app);
     registerAnonymousBodyLimit(app);
+    app.post("/who", async (req) => ({ user: req.user ?? null }));
     app.post("/plain", async (req) => ({ size: JSON.stringify(req.body).length, ran: ++ran }));
     await app.register(async (signed) => {
       registerRawBodyParser(signed);
@@ -82,6 +83,16 @@ describe("body limit for a request without a valid token", () => {
         req.end(json(900_000));
         expect((await answer).status).toBe(200);
       }
+    }
+  });
+
+  it("never fills in who is asking: that stays the routes' own check", async () => {
+    // Mutant: use `req.jwtVerify()`. A reset token would then stand in `req.user` before any route looked at it.
+    const reset = app.jwt.sign({ sub: "parent-1", purpose: "password_reset" });
+    for (const headers of [{ authorization: `Bearer ${reset}` }, authHeader(app)] as Record<string, string>[]) {
+      const { req, answer } = start({ ...headers, "transfer-encoding": "chunked" }, "/who");
+      req.end('"x"');
+      expect(await answer).toEqual({ status: 200, body: '{"user":null}' });
     }
   });
 

@@ -14,13 +14,15 @@ import { isBearerSession } from "../lib/sessions.js";
  */
 export const ANONYMOUS_BODY = 64 * 1024;
 
-async function hasSession(req: FastifyRequest): Promise<boolean> {
+/** Leaves `req.user` alone: the routes read it as "already checked", and nothing here checks the session itself. */
+function hasSession(app: FastifyInstance, req: FastifyRequest): boolean {
+  const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  if (!token) return false;
   try {
-    await req.jwtVerify();
+    return isBearerSession(app.jwt.verify<{ purpose?: string }>(token));
   } catch {
     return false;
   }
-  return isBearerSession(req.user as { purpose?: string } | undefined);
 }
 
 const tooLarge = (reply: FastifyReply) => reply.code(413).send({ error: "body_too_large" });
@@ -31,7 +33,7 @@ export function registerAnonymousBodyLimit(app: FastifyInstance): void {
     const declared = req.headers["content-length"];
     // The usual case costs one comparison. A caller that sends more than it declares is cut off by Node itself.
     if (declared === undefined || Number(declared) <= ANONYMOUS_BODY) return;
-    if (await hasSession(req)) return;
+    if (hasSession(app, req)) return;
     if (req.headers.authorization !== undefined) return reply.code(401).send({ error: "unauthorized" });
     return tooLarge(reply);
   });
@@ -39,7 +41,7 @@ export function registerAnonymousBodyLimit(app: FastifyInstance): void {
   // A body without a declared length has to be counted while it arrives.
   app.addHook("preParsing", async (req, _reply, payload) => {
     if (req.headers["transfer-encoding"] === undefined || req.headers["content-length"] !== undefined) return payload;
-    if (await hasSession(req)) return payload;
+    if (hasSession(app, req)) return payload;
     let seen = 0;
     const counted = new Transform({
       transform(chunk: Buffer, _encoding, done) {
