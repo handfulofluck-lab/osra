@@ -1,11 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { lastNewStartFor } from "./marketGate.js";
 
 /**
  * Uploads carry a reference to the family's settings period: the unbroken time in which the child's consent record,
  * or records that follow each other without a gap, has been valid. A renewal keeps the reference. A new record after
- * a withdrawal, an expiry or a change of the family's region starts a new one.
+ * a withdrawal, an expiry or a change of the family's region starts a new one. So does the end of a pause: the age
+ * and time zone rules can close a child whose consent stays valid, and open it again.
  *
  * The phone gets the reference with its rules, keeps it beside what it collects, and sends it back. An item from
  * another period is refused with [CONSENT_PERIOD_ENDED]: final, so the phone deletes the item and does not retry it.
@@ -52,8 +54,16 @@ function periodKey(env: NodeJS.ProcessEnv = process.env): Buffer {
  *
  * A withdrawal stamps every record that is open at that moment, so a stamped record always belongs to an earlier
  * period and is never joined to the current one. That needs no comparison of times written by two servers.
+ *
+ * `newStart` is when protection last started again, from [lastNewStartFor]. One from before the consent says nothing new:
+ * the phone got no reference in between, because its reads are refused while the child is closed.
  */
-export function currentConsentPeriod(childId: string, records: readonly PeriodRecord[], now = new Date()): ConsentPeriod | null {
+export function currentConsentPeriod(
+  childId: string,
+  records: readonly PeriodRecord[],
+  newStart: Date | null,
+  now = new Date(),
+): ConsentPeriod | null {
   const open = records
     .filter((r) => r.revokedAt === null)
     // Newest first. Records of the same moment: the higher ID, so the order of the rows never decides.
@@ -77,10 +87,12 @@ export function currentConsentPeriod(childId: string, records: readonly PeriodRe
   // No record ID: a second record of the same moment would change it. The last withdrawal separates two periods that
   // carry the same start.
   const lastWithdrawal = Math.max(0, ...records.map((r) => r.revokedAt?.getTime() ?? 0));
-  const startedAt = new Date(start);
+  // Only after a pause: every other family keeps the reference their phone already has when this server is updated.
+  const pausedUntil = newStart && newStart.getTime() > start ? [newStart.getTime()] : [];
+  const startedAt = new Date(Math.max(start, ...pausedUntil));
   return {
     reference: createHmac("sha256", periodKey())
-      .update(JSON.stringify(["period", childId, start, lastWithdrawal]))
+      .update(JSON.stringify(["period", childId, start, lastWithdrawal, ...pausedUntil]))
       .digest("base64url"),
     startedAt,
     hasEarlier: records.some((r) => r.grantedAt < startedAt),
@@ -89,13 +101,17 @@ export function currentConsentPeriod(childId: string, records: readonly PeriodRe
 
 export async function loadConsentPeriod(
   childId: string,
-  db: Pick<Prisma.TransactionClient, "consentRecord"> = prisma,
+  db: Pick<Prisma.TransactionClient, "child" | "consentRecord"> = prisma,
+  now: Date = new Date(),
 ): Promise<ConsentPeriod | null> {
-  const records = await db.consentRecord.findMany({
-    where: { childId },
-    select: { id: true, jurisdiction: true, grantedAt: true, expiresAt: true, revokedAt: true },
-  });
-  return currentConsentPeriod(childId, records);
+  const [records, newStart] = await Promise.all([
+    db.consentRecord.findMany({
+      where: { childId },
+      select: { id: true, jurisdiction: true, grantedAt: true, expiresAt: true, revokedAt: true },
+    }),
+    lastNewStartFor(childId, db, now),
+  ]);
+  return currentConsentPeriod(childId, records, newStart, now);
 }
 
 /**

@@ -14,6 +14,9 @@ final class SosTests: XCTestCase {
     private var uploaded: [CLLocation] = []
     private var scheduled: [String] = []
     private var cancelled: [String] = []
+    private var sweeps = 0
+    /// Runs while a try is on its way to the server.
+    private var duringSend: (() -> Void)?
     private var backgroundTime = 0
     private var reconnect: (@MainActor () -> Void)?
     /// How far the clock moves during each second of the countdown.
@@ -39,9 +42,23 @@ final class SosTests: XCTestCase {
             childId: child, familyId: "fam-1", hmacSecret: "hmac")))
     }
 
+    /// A phone that started an hour before the first tap. `dateMoved` is by how much its date was corrected since.
+    private var dateMoved: TimeInterval = 0
+    private var clock: SosClock {
+        let bootedAt = 1_790_000_000 - 3600 + dateMoved
+        return SosClock(ticks: now.timeIntervalSince1970 - bootedAt, bootedAt: bootedAt)
+    }
+
+    private func sentMetadata(_ record: SosRecord, clock: SosClock?) throws -> [String: Any] {
+        let request = try XCTUnwrap(record.request(clock: clock))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        return try XCTUnwrap(body["metadata"] as? [String: Any])
+    }
+
     private func makeController() -> SosController {
         var environment = SosEnvironment()
         environment.now = { self.now }
+        environment.clock = { self.clock }
         environment.jitter = { 0 }
         environment.sleep = { seconds in try await self.pass(seconds) }
         environment.send = { record in await self.answer(record) }
@@ -55,6 +72,7 @@ final class SosTests: XCTestCase {
         }
         environment.scheduleBackground = { record, _ in self.scheduled.append(record.dedupeKey) }
         environment.cancelBackground = { self.cancelled.append($0) }
+        environment.sweepBackground = { self.sweeps += 1 }
         return SosController(environment: environment)
     }
 
@@ -72,6 +90,7 @@ final class SosTests: XCTestCase {
 
     private func answer(_ record: SosRecord) -> SosDeliveryPolicy.Outcome {
         sent.append(record)
+        duringSend?()
         return answers.count > 1 ? answers.removeFirst() : answers[0]
     }
 
@@ -117,9 +136,9 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosDeliveryPolicy.delay(afterAttempts: 1, age: 31 * 60), 300)
         XCTAssertEqual(SosDeliveryPolicy.delay(afterAttempts: 6, age: 60, jitter: 5), 72, "jitter is at most 20 %")
         let day: TimeInterval = 24 * 60 * 60
-        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(now: now + day - 1, pressedAt: now))
-        XCTAssertFalse(SosDeliveryPolicy.shouldKeepTrying(now: now + day, pressedAt: now))
-        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(now: now - 3600, pressedAt: now), "clock set back")
+        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(age: day - 1))
+        XCTAssertFalse(SosDeliveryPolicy.shouldKeepTrying(age: day))
+        XCTAssertTrue(SosDeliveryPolicy.shouldKeepTrying(age: -3600), "clock set back")
     }
 
     // MARK: - Position
@@ -200,22 +219,43 @@ final class SosTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(duringSend, 1)
     }
 
-    /// The phone froze the app mid-countdown: opening it later must not send a new SOS by itself.
-    func testAFrozenCountdownNeverFiresLater() async {
+    /// iOS froze the app mid-countdown: the SOS goes out when the app runs again, with the time of the tap everywhere.
+    /// Mutant: build the record with the time of the send -> the parent sees a wrong time and the day starts anew.
+    func testAFrozenCountdownSendsWithTheTimeOfTheTap() async throws {
         countdownStep = 600
+        cached = fix(ageSeconds: 10)
+        let tap = now
         let sos = makeController()
         sos.start()
-        await wait("cancelled") { sos.phase == .cancelled }
-        XCTAssertTrue(sent.isEmpty)
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(now, tap.addingTimeInterval(600), "it does not count the other four seconds first")
+        XCTAssertEqual(sent.count, 1)
+        let record = try XCTUnwrap(sent.first)
+        XCTAssertEqual(record.pressedAt, tap)
+        XCTAssertEqual(record.dedupeKey, SosDeliveryPolicy.dedupeKey(deviceId: "dev-1", pressedAt: tap))
+        XCTAssertEqual(record.metadata["tappedAt"], SosLocation.iso(tap))
+        // The position keeps its own time, and its age is the age at the send.
+        XCTAssertEqual(record.metadata["takenAt"], SosLocation.iso(tap.addingTimeInterval(-10)))
+        XCTAssertEqual(record.metadata["ageSeconds"], "610")
     }
 
-    /// Mutant: read the start time inside the countdown task -> a freeze before its first turn is not counted.
+    /// Mutant: read the press time inside the countdown task -> a freeze before its first turn is not counted.
     func testAFreezeBeforeTheFirstSecondCountsFromTheTap() async {
-        fresh = fix(ageSeconds: 0)
+        let tap = now
         let sos = makeController()
         sos.start()
         now += 31 // nothing has awaited yet, so no task of this press has run
-        await wait("cancelled") { sos.phase == .cancelled && self.backgroundTime == 0 }
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(now, tap.addingTimeInterval(31), "sent at once")
+        XCTAssertEqual(sent.map(\.pressedAt), [tap])
+    }
+
+    func testCancelBeforeTheFreezeStillCounts() async {
+        fresh = fix(ageSeconds: 0)
+        let sos = makeController()
+        sos.start()
+        sos.cancel()
+        now += 31
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(sos.phase, .cancelled)
         XCTAssertTrue(sent.isEmpty)
@@ -223,13 +263,44 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty)
     }
 
-    /// The limit does not touch a countdown that is only a little late: 20 seconds late and 5 seconds long still goes.
+    /// The same day as for an SOS that waits for a connection, counted from the tap.
+    func testAFrozenPressGoesOutForADayAndNotLonger() async {
+        let day = SosDeliveryPolicy.giveUpAfter
+        let sos = makeController()
+        sos.start()
+        now += day - 1
+        await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
+        XCTAssertEqual(sent.count, 1)
+
+        fresh = fix(ageSeconds: 0)
+        sos.start()
+        now += day
+        await wait("not sent") { sos.phase == .failed && self.backgroundTime == 0 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(uploaded.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    func testAFrozenPressNeverGoesToAnotherFamily() async {
+        let sos = makeController()
+        sos.start()
+        now += 600
+        pair(device: "dev-2", child: "child-2")
+        await wait("not sent") { sos.phase == .failed && self.backgroundTime == 0 }
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+    }
+
+    /// A short hiccup still counts down all five seconds, so the child can cancel.
     func testAShortDelayBeforeTheFirstSecondStillSends() async {
+        let tap = now
         let sos = makeController()
         sos.start()
         now += 20
         await wait("sent") { sos.phase == .delivered && self.backgroundTime == 0 }
-        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(now, tap.addingTimeInterval(25))
+        XCTAssertEqual(sent.map(\.pressedAt), [tap])
     }
 
     // MARK: - The queue
@@ -248,16 +319,27 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty, "nothing with a position stays behind")
     }
 
+    /// Mutant: show the "sent" words while the phone is sending or offline -> a child relies on an alert nobody has.
     func testOfflineItWaitsAndGoesWhenTheConnectionReturns() async {
         answers = [.retry, .delivered]
         let sos = makeController()
+        var titleWhileSending: String?
+        sos.environment.send = { record in
+            if titleWhileSending == nil { titleWhileSending = SosText.title(await sos.phase) }
+            return await self.answer(record)
+        }
         sos.start()
         await wait("queued") { sos.phase == .queued }
+        XCTAssertEqual(titleWhileSending, L10n.tr("sos_sending_title"))
+        XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_queued_title"))
+        XCTAssertNil(SosText.detail(sos.phase))
         XCTAssertEqual(SosPendingStore.load().count, 1)
         XCTAssertEqual(scheduled.count, 1, "iOS has it too, for when the app is suspended")
         await wait("watching the connection") { self.reconnect != nil }
         reconnect?()
         await wait("delivered") { sos.phase == .delivered }
+        XCTAssertEqual(SosText.title(sos.phase), L10n.tr("sos_sent_title"))
+        XCTAssertEqual(SosText.detail(sos.phase), L10n.tr("sos_sent_body"))
         XCTAssertEqual(Set(sent.map(\.dedupeKey)).count, 1, "the same SOS, so parents get one alert")
         XCTAssertEqual(cancelled, [sent[0].dedupeKey])
     }
@@ -323,6 +405,72 @@ final class SosTests: XCTestCase {
         XCTAssertTrue(SosPendingStore.load().isEmpty)
     }
 
+    /// Mutant: drop the check in `settle` -> an SOS that was on its way during the unpairing is saved again.
+    func testUnpairingDuringATrySavesNothingAgain() async {
+        answers = [.retry]
+        duringSend = { AgentIdentityStore.clear() }
+        let sos = makeController()
+        sos.start()
+        await wait("failed") { sos.phase == .failed }
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        XCTAssertTrue(scheduled.isEmpty, "iOS gets nothing of an unpaired phone")
+    }
+
+    /// Mutant: end the waiting ones one by one -> the second is saved again when the first one goes.
+    func testUnpairingDropsEveryWaitingSosAtOnce() async {
+        answers = [.retry]
+        let sos = makeController()
+        for count in 1...2 {
+            sos.start()
+            await wait("queued \(count)") { self.scheduled.count == count && sos.phase == .queued }
+        }
+        XCTAssertEqual(SosPendingStore.load().count, 2)
+        AgentIdentityStore.clear()
+        sos.pairingCleared()
+        XCTAssertEqual(sos.phase, .failed)
+        XCTAssertTrue(sos.records.isEmpty)
+        XCTAssertTrue(SosPendingStore.load().isEmpty)
+        XCTAssertEqual(Set(cancelled), Set(scheduled))
+        XCTAssertEqual(sweeps, 1)
+    }
+
+    func testClearingThePairingTellsTheAppAndAnEmptyListDoesNot() {
+        var told = 0
+        SosPendingStore.onCleared = { told += 1 }
+        defer { SosPendingStore.onCleared = nil }
+        SosPendingStore.save([])
+        XCTAssertEqual(told, 0)
+        let identity = AgentIdentityStore.load()!
+        SosPendingStore.onCleared = {
+            told += 1
+            XCTAssertNil(AgentIdentityStore.load(), "the identity goes first")
+        }
+        AgentIdentityStore.clear()
+        XCTAssertEqual(told, 1)
+        SosPendingStore.onCleared = { told += 1 }
+        XCTAssertTrue(AgentIdentityStore.saveNewPairing(identity))
+        XCTAssertEqual(told, 2)
+    }
+
+    func testEveryLaunchSweepsAlsoWithNothingWaiting() {
+        makeController().resume()
+        XCTAssertEqual(sweeps, 1)
+    }
+
+    func testOnlyTheFilesOfASavedSosStay() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = SosUploadFiles(folder: folder)
+        for key in ["sos:dev-1:1", "sos:dev-1:2"] { try Data("{}".utf8).write(to: XCTUnwrap(files.url(key))) }
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("other.json"))
+        XCTAssertFalse(files.areLocked)
+        files.removeAll(except: ["sos:dev-1:2"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+                       ["other.json", "sos-dev-1-2.json"])
+    }
+
     func testAnUploadIosFinishedSettlesTheSos() async {
         answers = [.retry]
         let sos = makeController()
@@ -356,6 +504,80 @@ final class SosTests: XCTestCase {
     }
 
     /// A parent's Lock or Pause exempts OSRA Kids, and the SOS itself reads no rule, lock or plan.
+    // MARK: - How long it waited
+
+    /// Mutant: subtract two dates -> a phone whose date is corrected while a fresh SOS waits makes it look hours old.
+    func testTheWaitIgnoresTheDateAndARestartGivesNoValue() {
+        let tap = SosClock(ticks: 1000, bootedAt: 5000)
+        XCTAssertEqual(SosClock(ticks: 1060, bootedAt: 5000.4).waitedMs(since: tap), 60_000)
+        XCTAssertEqual(SosClock(ticks: 1000 + 8 * 3600, bootedAt: 5001).waitedMs(since: tap), 8 * 3_600_000, "asleep")
+        for correction: TimeInterval in [3 * 3600, -3 * 3600] {
+            XCTAssertNil(SosClock(ticks: 1060, bootedAt: 5000 + correction).waitedMs(since: tap))
+        }
+        // Restarted: the count began again, and may already be past the old one.
+        XCTAssertNil(SosClock(ticks: 40, bootedAt: 6100).waitedMs(since: tap))
+        XCTAssertNil(SosClock(ticks: 9000, bootedAt: 6100).waitedMs(since: tap))
+    }
+
+    /// Mutant: count the 24 hours by the date -> correcting the date ends an SOS that is ten minutes old.
+    func testADateMovedByTwoDaysDoesNotEndAWaitingSos() async {
+        answers = [.retry]
+        let sos = makeController()
+        sos.start()
+        await wait("queued") { sos.phase == .queued }
+        now += 600 + 2 * SosDeliveryPolicy.giveUpAfter
+        dateMoved = 2 * SosDeliveryPolicy.giveUpAfter
+        answers = [.delivered]
+        reconnect?()
+        await wait("delivered") { sos.phase == .delivered }
+        XCTAssertEqual(Set(sent.map(\.dedupeKey)).count, 1)
+    }
+
+    func testTheAgeComesFromTheCountAndOnlyAfterARestartFromTheDate() {
+        let tap = SosClock(ticks: 1000, bootedAt: 5000)
+        func age(_ clock: SosClock?, tapClock: SosClock?) -> TimeInterval {
+            SosDeliveryPolicy.age(now: now + 90_000, pressedAt: now, clock: clock, tapClock: tapClock)
+        }
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 5000), tapClock: tap), 600)
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 94_400), tapClock: tap), 600, "date corrected")
+        XCTAssertEqual(age(SosClock(ticks: 40, bootedAt: 94_960), tapClock: tap), 90_000, "restarted")
+        XCTAssertEqual(age(nil, tapClock: tap), 90_000)
+        XCTAssertEqual(age(SosClock(ticks: 1600, bootedAt: 5000), tapClock: nil), 90_000, "saved by an older version")
+    }
+
+    func testEveryTryCarriesHowLongTheSosHasWaited() async throws {
+        let sos = makeController()
+        sos.start()
+        now += 8 * 3600
+        await wait("sent") { sos.phase == .delivered }
+        let record = try XCTUnwrap(sent.first)
+        XCTAssertEqual(try sentMetadata(record, clock: clock)["waitedMs"] as? String, "28800000")
+        now += 60
+        XCTAssertEqual(try sentMetadata(record, clock: clock)["waitedMs"] as? String, "28860000", "read at every try")
+        XCTAssertNil(try sentMetadata(record, clock: nil)["waitedMs"])
+        XCTAssertNotNil(try sentMetadata(record, clock: nil)["tappedAt"])
+    }
+
+    /// The saved SOS keeps the clock of its tap, and one that an older version saved is still read.
+    func testASavedSosKeepsItsClock() throws {
+        let identity = try XCTUnwrap(AgentIdentityStore.load())
+        SosPendingStore.save([SosRecord(identity: identity, deviceModel: "iPhone", pressedAt: now, tapClock: clock, fix: nil)])
+        let saved = try XCTUnwrap(SosPendingStore.load().first)
+        XCTAssertEqual(saved.tapClock, clock)
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        old["tapClock"] = nil
+        let read = try JSONDecoder().decode(SosRecord.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.tapClock)
+        XCTAssertNil(try sentMetadata(read, clock: clock)["waitedMs"])
+    }
+
+    /// The real clock of the machine that runs the test can be read and does not go back.
+    func testTheClockOfThePhoneCanBeRead() throws {
+        let first = try XCTUnwrap(SosClock.now())
+        let waited = try XCTUnwrap(XCTUnwrap(SosClock.now()).waitedMs(since: first))
+        XCTAssertTrue((0..<5000).contains(waited), "\(waited)")
+    }
+
     func testLockPauseAndThePlanCannotStopAnSos() throws {
         XCTAssertTrue(ShieldSet.alwaysAllowedBundleIdentifiers.contains(ShieldSet.osraBundleIdentifier))
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -377,5 +599,25 @@ final class SosTests: XCTestCase {
         XCTAssertEqual(SosText.home(.queued), L10n.tr("sos_queued_title"))
         XCTAssertNil(SosText.home(.idle))
         XCTAssertNotEqual(SosText.title(.queued), SosText.title(.delivered))
+
+        // After an SOS no language tells a child to stay where they are: that place can be the danger.
+        let sentTitles = [
+            "en": "Alert sent",
+            "ar": "أُرسل التنبيه",
+            "fr": "Alerte envoyée",
+            "id": "Peringatan terkirim",
+            "ms": "Amaran dihantar",
+            "tr": "Uyarı gönderildi",
+            "ur": "الرٹ بھیج دیا گیا",
+        ]
+        XCTAssertEqual(Set(sentTitles.keys), Set(SharedLanguage.supportedLanguages))
+        for (language, title) in sentTitles {
+            XCTAssertEqual(L10n.tr("sos_sent_title", language: language), title)
+            // It names OSRA as the one that has the alert; nothing says that a parent has seen it.
+            let body = L10n.tr("sos_sent_body", language: language)
+            XCTAssertTrue(body.contains(language == "ar" ? "استلم تطبيق أسرة التنبيه." : "OSRA"), "\(language): \(body)")
+        }
+        XCTAssertEqual(L10n.tr("sos_sent_body", language: "en"),
+                       "OSRA received the alert. Keep your phone with you. If you are in danger, go to a safe place.")
     }
 }
