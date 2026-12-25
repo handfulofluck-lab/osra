@@ -82,7 +82,7 @@
     <value>Terlalu banyak cubaan. Cuba lagi dalam {0} minit, atau tanya ibu bapa anda.</value>
   </data>
   <data name="ServiceNotAnswering" xml:space="preserve">
-    <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika tidak membantu, mulakan semula komputer.</value>
+    <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika masih tidak berjaya, mulakan semula komputer.</value>
   </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
