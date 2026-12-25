@@ -200,6 +200,7 @@ The daemon looks at the child's running programs every two seconds and ends the 
 running routine blocks. It recognises an app by its bundle identifier and by the identifier it was signed with. The
 menu tells the child which app and why.
 
+- When a routine closes several apps, each gets its own window and its own time to save.
 - An app opened while it is blocked closes at once. One that was already open is asked to quit and gets 20 seconds, so
   the child can save their work. The window that says so is at the top of the screen, clear of the app's own "Save?"
   question, and stays until the app has closed.
@@ -245,7 +246,8 @@ adds the time, and closes an app whose minutes for the day are used up, in the w
   A video that runs in front does count.
 - The parent gets identifiers and whole minutes in dated windows with the heartbeat (`usageWindows`, #1729). A window
   never crosses midnight. It is kept on disk until the server has stored it, for up to 29 days. One that the server
-  refuses three times by itself is dropped, so it can't hold up the others.
+  refuses three times by itself is dropped, so it can't hold up the others. One that is only ahead of the server's
+  clock is kept.
 - Without a pairing or the family's consent nothing is counted, and the count is deleted.
 - Minutes are counted on this Mac alone: an hour on the phone does not shorten the hour here.
 - `screen_time` is still reported `unavailable` until the signed rows below pass.

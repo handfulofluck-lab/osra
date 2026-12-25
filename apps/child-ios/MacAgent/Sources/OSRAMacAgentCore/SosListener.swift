@@ -72,9 +72,9 @@ final class MenuAnswers: NSObject, MenuService {
         }
     }
 
-    func closedApp(reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void) {
+    func closedApp(after number: Int, reply: @escaping (Int, Int32, String, String, String, Bool, Bool) -> Void) {
         Task { [apps, user] in
-            let app = await apps.closedApp(of: user)
+            let app = await apps.closedApp(of: user, after: number)
             reply(app.number, app.pid, app.name, app.routine, app.until, app.wasOpen, app.isLimit)
         }
     }
