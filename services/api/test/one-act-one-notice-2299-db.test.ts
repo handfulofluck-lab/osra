@@ -21,7 +21,13 @@ if (target && (!["127.0.0.1", "localhost", "::1"].includes(target.hostname) ||
 }
 const schemaUrl = target ? (() => { const u = new URL(target.toString()); u.searchParams.set("schema", SCHEMA); return u.toString(); })() : "";
 
-const sent = vi.hoisted(() => ({ pushes: [] as { id: string; title: string }[], published: [] as string[] }));
+type Sent = { id: string; title: string };
+/** `accepted` answers for the push service: how many of the family's two phones took the push. */
+const sent = vi.hoisted(() => ({
+  pushes: [] as { id: string; title: string }[],
+  published: [] as string[],
+  accepted: async (_alert: { id: string; title: string }): Promise<number> => 2,
+}));
 vi.mock("../src/db.js", async () => {
   const { PrismaClient } = await import("@prisma/client");
   const raw = process.env.OSRA_TEST_DATABASE_URL;
@@ -37,7 +43,10 @@ vi.mock("../src/realtime/gateway.js", () => ({
   publishFamilyEvent: vi.fn(async (_family: string, event: { payload: { id: string } }) => { sent.published.push(event.payload.id); }),
 }));
 vi.mock("../src/lib/push/notify.js", () => ({
-  notifyParentsOfAlert: vi.fn(async (_family: string, alert: { id: string; title: string }) => { sent.pushes.push(alert); }),
+  notifyParentsOfAlert: vi.fn(async (_family: string, alert: Sent) => {
+    sent.pushes.push(alert);
+    return { recipients: 2, delivered: await sent.accepted(alert), pruned: 0, skipped: null };
+  }),
 }));
 
 const { prisma } = await import("../src/db.js");
@@ -109,6 +118,7 @@ describeDatabase("#2299: one act, one notification", () => {
   beforeEach(() => {
     sent.pushes.length = 0;
     sent.published.length = 0;
+    sent.accepted = async () => 2;
   });
 
   afterEach(() => {
@@ -140,6 +150,8 @@ describeDatabase("#2299: one act, one notification", () => {
     expect(deduplicated).toBe(false);
     expect(await prisma.alert.findUniqueOrThrow({ where: { id: alert.id } }))
       .toMatchObject({ title: "accessibility off", severity: "critical", acknowledged: false, heldDuringSetup: false });
+    // Mutant: without sequence 0 the Parent app shows this row with the next push for any other alert.
+    expect(alert.metadata).toMatchObject({ pushDeliverySeq: 0 });
     expect(sent.published).toContain(alert.id);
   });
 
@@ -258,8 +270,185 @@ describeDatabase("#2299: one act, one notification", () => {
   it("an act that rings even with notifications off is never silent", async () => {
     const { act, report } = await phone();
     await report(["accessibility"]);
-    await act("accessibility", { metadata: { accessibilityState: "enabled_but_not_bound" } });
+    const { alert } = await act("accessibility", { metadata: { accessibilityState: "enabled_but_not_bound" } });
     expect(rang()).toEqual([NOTICE, "accessibility off"]);
+    expect(alert.metadata).not.toHaveProperty("pushDeliverySeq");
+  });
+
+  // Codex, private review. Mutants: an act that must ring leaves the notice waiting, and the next one is silent; a retry
+  // of the same act uses the notice up.
+  it("the first act uses the notice up, also when it must ring; a retry doesn't", async () => {
+    const { act, report } = await phone();
+    const bypass = { accessibilityState: "enabled_but_not_bound" };
+    await report(["accessibility"]);
+    await act("accessibility", { metadata: bypass });
+    await act("accessibility");
+    expect(rang()).toEqual([NOTICE, "accessibility off", "accessibility off"]);
+
+    sent.pushes.length = 0;
+    const other = await phone();
+    await other.act("accessibility", { key: "bypass-1", metadata: bypass });
+    await other.report([]);
+    await other.report(["accessibility"]);
+    await other.act("accessibility", { key: "bypass-1", metadata: bypass });
+    await other.act("accessibility");
+    expect(rang()).toEqual(["accessibility off", NOTICE]);
+  });
+
+  describe("told means that a push was accepted (Ahmed, 8074932760)", () => {
+    // Mutant: the mark counts as soon as the act is stored.
+    it("the act reached no phone: the notice rings, once", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async () => 0;
+      await act("accessibility");
+      sent.accepted = async () => 2;
+      await report(["accessibility"]);
+      await report(["accessibility"]);
+      expect(rang()).toEqual(["accessibility off", NOTICE]);
+      // Mutant: the notice waits for an act that has already come, and swallows a new one.
+      await act("accessibility");
+      expect(rang()).toEqual(["accessibility off", NOTICE, "accessibility off"]);
+    });
+
+    // Mutant: the notice silences the act as soon as it is stored.
+    it("the notice reached no phone: the act rings, and then the reports stay quiet", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async () => 0;
+      await report(["accessibility"]);
+      sent.accepted = async () => 2;
+      await act("accessibility");
+      await report(["accessibility"]);
+      expect(rang()).toEqual([NOTICE, "accessibility off"]);
+    });
+
+    // Mutant: every phone must have been reached.
+    it.each(["act first", "notice first"])("one of two phones reached: quiet (%s)", async (order) => {
+      const { act, report } = await phone();
+      sent.accepted = async () => 1;
+      const both = [() => act("accessibility"), () => report(["accessibility"])];
+      for (const run of order === "act first" ? both : both.reverse()) await run();
+      expect(rang()).toHaveLength(1);
+    });
+
+    // A server that stops leaves the row and nothing else. Mutant: a result is assumed.
+    it.each(["act", "notice"])("the server stops between storing and sending the %s: the next one rings", async (first) => {
+      const { act, report } = await phone();
+      const both = [() => act("accessibility"), () => report(["accessibility"])];
+      const [one, other] = first === "act" ? both : both.reverse();
+      sent.accepted = async () => { throw new Error("stopped"); };
+      await one!().catch(() => undefined);
+      sent.accepted = async () => 2;
+      await other!();
+      expect(rang()).toHaveLength(2);
+    });
+
+    // Mutant: the lock is held while the push is sent. Then the report inside waits until the transaction times out.
+    it("a report between storing and sending of the act rings; after that all is quiet", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async (alert) => {
+        if (alert.title !== NOTICE) await report(["accessibility"]);
+        return 2;
+      };
+      await act("accessibility");
+      await report(["accessibility"]);
+      expect(rang()).toEqual(["accessibility off", NOTICE]);
+      await act("accessibility");
+      expect(rang()).toEqual(["accessibility off", NOTICE, "accessibility off"]);
+    });
+
+    it("an act between storing and sending of the notice rings and uses the notice up", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async (alert) => {
+        if (alert.title === NOTICE) await act("accessibility");
+        return 2;
+      };
+      await report(["accessibility"]);
+      await act("accessibility");
+      expect(rang()).toEqual([NOTICE, "accessibility off", "accessibility off"]);
+    });
+
+    // Mutant: a result counts for whatever the row says by then.
+    it("a result that comes late doesn't count for a later notice", async () => {
+      const { act, report } = await phone();
+      let late = true;
+      sent.accepted = async () => {
+        if (!late) return 0;
+        late = false;
+        await report([]);
+        await report(["accessibility"]); // a new notice, which reaches nobody
+        return 2;
+      };
+      await report(["accessibility"]);
+      await act("accessibility");
+      expect(rang()).toEqual([NOTICE, NOTICE, "accessibility off"]);
+    });
+
+    // Mutant: a result marks every permission the notice still waits for, not only those of its own sending.
+    it("a later notice that arrives doesn't make up for the earlier one", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async () => 0;
+      await report(["accessibility"]);
+      sent.accepted = async () => 2;
+      await report(["accessibility", "overlay"]);
+      await act("overlay");
+      expect(rang()).toEqual([NOTICE, NOTICE]);
+      await act("accessibility");
+      expect(rang()).toEqual([NOTICE, NOTICE, "accessibility off"]);
+    });
+
+    // Mutant: the mark is written onto an act that was closed in the meantime.
+    it("a result that comes after the permission was given back opens nothing", async () => {
+      const { act, report } = await phone();
+      sent.accepted = async (alert) => {
+        if (alert.title !== NOTICE) await report([]);
+        return 2;
+      };
+      const { alert } = await act("accessibility");
+      expect((await prisma.alert.findUniqueOrThrow({ where: { id: alert.id } })).metadata).not.toHaveProperty("openGrantRang");
+      await report(["accessibility"]);
+      expect(rang()).toEqual(["accessibility off", NOTICE]);
+    });
+
+    // Mutant: the result is written from the row as it was sent. The report's change would be lost.
+    it("the result waits for a report that holds the device lock, and keeps what the report wrote", async () => {
+      const { act, report, notice, device } = await phone();
+      let holder: Promise<unknown> = Promise.resolve();
+      sent.accepted = async () => {
+        let locked!: () => void;
+        const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+        holder = prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "Device" WHERE "id" = ${device.id} FOR NO KEY UPDATE`;
+          locked();
+          const row = await tx.alert.findFirstOrThrow({ where: { deviceId: device.id } });
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await tx.alert.update({ where: { id: row.id }, data: { metadata: { ...(row.metadata as object), written: true } } });
+        });
+        await isLocked;
+        return 2;
+      };
+      await report(["accessibility"]);
+      await holder;
+      expect((await notice())!.metadata).toMatchObject({ written: true, awaitingAct: { accessibility: { rang: true } } });
+      await act("accessibility");
+      expect(rang()).toEqual([NOTICE]);
+    });
+
+    it("a result that can't be written is no error, and the next one rings", async () => {
+      const { act, report } = await phone();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      vi.spyOn(prisma, "$executeRaw").mockRejectedValueOnce(new Error("no database"));
+      expect((await act("overlay")).deduplicated).toBe(false);
+      await report(["overlay"]);
+      expect(rang()).toEqual(["overlay off", NOTICE]);
+      sent.accepted = async () => {
+        vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("no database"));
+        return 2;
+      };
+      await report(["overlay", "web_filter"]);
+      sent.accepted = async () => 2;
+      await act("web_filter");
+      expect(rang()).toEqual(["overlay off", NOTICE, NOTICE, "web_filter off"]);
+    });
   });
 
   // Mutant: the acts of a child's other phone count.
@@ -351,13 +540,17 @@ describeDatabase("#2299: one act, one notification", () => {
     expect(rang()).toEqual(["overlay off"]);
   });
 
-  it("the act and two reports at the same moment: one notification, whoever is first", async () => {
+  // A report that falls between storing and sending of the act rings as well: one too many is better than none.
+  it("the act and two reports at the same moment: one or two notifications, and quiet from then on", async () => {
     for (let round = 0; round < 12; round++) {
       sent.pushes.length = 0;
       const { act, report } = await phone();
       const both = [() => act("accessibility"), () => report(["accessibility"]), () => report(["accessibility"])];
       await Promise.all((round % 2 ? both : both.reverse()).map((run) => run()));
-      expect(rang()).toHaveLength(1);
+      expect([1, 2]).toContain(rang().length);
+      const before = rang().length;
+      await report(["accessibility"]);
+      expect(rang()).toHaveLength(before);
     }
   });
 

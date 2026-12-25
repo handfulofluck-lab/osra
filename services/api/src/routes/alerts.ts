@@ -508,6 +508,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliveries: _pushDeliveries,
       summaryGroupedInto: _summaryGroupedInto,
       openGrant: _openGrant,
+      openGrantRang: _openGrantRang,
       awaitingAct: _awaitingAct,
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};

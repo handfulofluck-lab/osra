@@ -1812,7 +1812,7 @@ first 50 stay on the bell until the next visit.
 
 **One act, one notification (ADR-0092).** On the server run `test/one-act-one-notice-2299-db.test.ts` (needs
 `OSRA_TEST_DATABASE_URL`) and `test/device-setup-one-notice-1208.test.ts`. The first covers both orders, the act and two
-reports at the same moment, and every case that must still ring. A new alert type for a required permission belongs in
+reports at the same moment, pushes that reach no phone, and every case that must still ring. A new alert type for a required permission belongs in
 `TAMPER_GRANT` (`src/lib/deviceSetup.ts`), or it rings next to the notice.
 
 **What became of a review (#1908).** Run

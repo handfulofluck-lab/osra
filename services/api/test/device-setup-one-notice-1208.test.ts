@@ -313,6 +313,11 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     beforeEach(() => {
       deviceRow.setupCompletedAt = START;
       deviceRow.capabilities = caps(ALL);
+      // The one raw statement of these rows: a push of the act was accepted.
+      prismaMock.$executeRaw.mockImplementation(async (_strings: TemplateStringsArray, id: string) => {
+        Object.assign(alerts.find((a) => a.id === id)!.metadata as object, { openGrantRang: true });
+        return 1;
+      });
       prismaMock.alert.findMany.mockImplementation(async () =>
         alerts.filter((a) => typeof (a.metadata as Record<string, unknown>).openGrant === "string"));
     });
@@ -342,8 +347,9 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
 
     // Mutant: the fields are taken from the request.
     it("a phone can't write the server's own fields", async () => {
-      await post({ type: "protection_screen_opened", openGrant: "overlay", awaitingAct: { overlay: new Date().toISOString() } });
+      await post({ type: "protection_screen_opened", openGrant: "overlay", openGrantRang: true, awaitingAct: {} });
       expect(alerts[0].metadata).not.toHaveProperty("openGrant");
+      expect(alerts[0].metadata).not.toHaveProperty("openGrantRang");
       expect(alerts[0].metadata).not.toHaveProperty("awaitingAct");
     });
 
