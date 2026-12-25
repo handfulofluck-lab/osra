@@ -3436,6 +3436,15 @@ class AppLocalizationsMs extends AppLocalizations {
   String get blockedSiteNameDeleted => 'Nama laman dipadamkan selepas 90 hari.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'Pemilik keluarga anda boleh memberi anda akses kepada nama laman.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName membuka laman yang mungkin tidak sesuai dengan usianya.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Had harian dicapai';
 
   @override

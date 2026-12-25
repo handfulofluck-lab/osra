@@ -101,8 +101,6 @@ en | 320-200 | setup-pair.pending | shortened | Connect Maya's phone
 en | 390-100 | alerts | shortened | This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page. Site names aren't collected yet, so only the block is shown.
 en | 390-100 | alerts | shortened | This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.
 en | 390-100 | settings-delete-account | shortened | Type your email to confirm: parent@example.com
-fr | 320-200 | alert-search | wordBroken | Risque possible d’automutilation
-fr | 320-200 | alert-social | wordBroken | # messages préoccupants sur WhatsApp
 fr | 320-200 | alerts | shortened | Cet appareil a essayé de se connecter à un service d’aide ou d’urgence. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Ce service reste toujours accessible.
 fr | 320-200 | alerts | shortened | Cet appareil a essayé de se connecter à un site bloqué, et OSRA l’en a empêché. Cela peut se produire en arrière-plan, même si personne n’a ouvert la page. Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.
 fr | 320-200 | alerts | shortened | Il reste # étapes de configuration sur le téléphone de Omar après # minutes: Service d’accessibilité, Batterie : sans restriction.
@@ -246,9 +244,7 @@ fr | 390-100 | setup-pair.not-yet-available | shortened | Connectez le télépho
 fr | 390-100 | setup-pair.paired | shortened | Connectez le téléphone de Maya
 fr | 390-100 | setup-pair.pending | shortened | Connectez le téléphone de Maya
 id | 320-200 | alert-access | wordBroken | Maya meminta izin menggunakan roblox
-id | 320-200 | alert-search | wordBroken | Kemungkinan risiko menyakiti diri
 id | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
-id | 320-200 | alert-social | wordBroken | # pesan mengkhawatirkan di WhatsApp
 id | 320-200 | alert-social.block-dialog | wordBroken | Bantu Maya memblokir Unknown number
 id | 320-200 | alerts | shortened | Anak Anda telah mencapai batas waktu layar.
 id | 320-200 | alerts | shortened | Discord dibuka untuk pertama kali di ponsel Maya.
@@ -352,10 +348,8 @@ id | 390-100 | alerts | shortened | Perangkat ini mencoba terhubung ke situs yan
 id | 390-100 | alerts | shortened | Ponsel Omar masih memiliki # langkah penyiapan yang tersisa setelah # menit: Layanan Aksesibilitas, Baterai: tidak dibatasi.
 id | 390-100 | settings-delete-account | shortened | Ketik email Anda untuk konfirmasi: parent@example.com
 ms | 320-200 | alert-access | wordBroken | Maya meminta untuk menggunakan roblox
-ms | 320-200 | alert-search | wordBroken | Kemungkinan risiko mencederakan diri
 ms | 320-200 | alert-search.reviewed | wordBroken | Disemak
 ms | 320-200 | alert-setup | wordBroken | Perlindungan diganggu
-ms | 320-200 | alert-social | wordBroken | # mesej membimbangkan di WhatsApp
 ms | 320-200 | alerts | shortened | Anak anda telah mencapai had masa skrin.
 ms | 320-200 | alerts | shortened | Carian yang membimbangkan telah dibuat pada Google.
 ms | 320-200 | alerts | shortened | Discord telah dibuka buat kali pertama pada telefon Maya.
@@ -476,7 +470,6 @@ ms | 390-100 | alerts | shortened | Telefon Omar masih mempunyai # langkah perse
 ms | 390-100 | settings-delete-account | shortened | Taip e-mel anda untuk mengesahkan: parent@example.com
 tr | 320-200 | alert-access | wordBroken | Maya, roblox uygulamasını kullanmak istiyor
 tr | 320-200 | alert-search | boxTooSmall | Kendine zarar verme
-tr | 320-200 | alert-social | wordBroken | WhatsApp uygulamasında # endişe verici mesaj
 tr | 320-200 | alert-update | wordBroken | OSRA Kids güncellemesi yüklenmedi
 tr | 320-200 | alerts | shortened | # dakika geçmesine rağmen Omar için telefon kurulumunda # adım kaldı: Erişilebilirlik servisi, Pil: kısıtlamasız.
 tr | 320-200 | alerts | shortened | Bu cihaz bir yardım veya kriz hizmetine bağlanmaya çalıştı. Bu, sayfayı kimse açmasa bile arka planda gerçekleşebilir. Bu hizmet her zaman açık kalır.

@@ -919,6 +919,8 @@
   "alertActionBlockSiteFailed": "Tidak dapat memblokir situs ini. Coba lagi.",
   "blockedSiteNamesNotCollected": "Nama situs belum dikumpulkan, sehingga hanya pemblokiran yang ditampilkan.",
   "blockedSiteNameDeleted": "Nama situs dihapus setelah 90 hari.",
+  "blockedSiteNameWithheld": "Pemilik keluarga dapat memberi Anda akses ke nama situs.",
+  "alertBodySuggestiveSiteNoName": "{childName} membuka situs yang mungkin tidak sesuai usianya.",
   "alertTitleDailyLimit": "Batas harian tercapai",
   "alertTitleAppBlocked": "Aplikasi diblokir",
   "alertTitleTimeRequest": "Permintaan waktu tambahan",

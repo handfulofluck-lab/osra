@@ -3462,6 +3462,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le nom du site est supprimé après 90 jours.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'Le propriétaire de votre famille peut vous donner accès aux noms des sites.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName a ouvert un site qui pourrait ne pas convenir à son âge.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Limite quotidienne atteinte';
 
   @override

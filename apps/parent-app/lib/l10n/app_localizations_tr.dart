@@ -3422,6 +3422,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get blockedSiteNameDeleted => 'Sitenin adı 90 gün sonra silinir.';
 
   @override
+  String get blockedSiteNameWithheld =>
+      'Aile sahibiniz size site adlarına erişim verebilir.';
+
+  @override
+  String alertBodySuggestiveSiteNoName(String childName) {
+    return '$childName, yaşına uygun olmayabilecek bir site açtı.';
+  }
+
+  @override
   String get alertTitleDailyLimit => 'Günlük sınıra ulaşıldı';
 
   @override
