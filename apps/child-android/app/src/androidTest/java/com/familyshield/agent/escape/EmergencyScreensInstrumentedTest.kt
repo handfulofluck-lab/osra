@@ -328,17 +328,8 @@ class EmergencyScreensInstrumentedTest {
         }
     }
 
-    /** What the service itself can read now: the panel is active, and no window of an app is listed. */
-    private fun onlyPanelInSight(): Boolean {
-        var only = false
-        instrumentation.runOnMainSync {
-            val service = service()
-            if (android.os.Build.VERSION.SDK_INT >= 33) service.clearCache()
-            val named = service.windows.mapNotNull { it.root?.packageName?.toString() }
-            only = service.rootInActiveWindow?.packageName == "com.android.systemui" && named.all { it == "com.android.systemui" }
-        }
-        return only
-    }
+    private fun dialerResumed(sinceMs: Long) =
+        logSince(sinceMs).any { "wm_on_resume_called" in it.second && "EmergencyDialer" in it.second }
 
     private fun panelInFront() = "NotificationShade" in EscapeTestSupport.focusSummary(instrumentation)
 
@@ -355,9 +346,11 @@ class EmergencyScreensInstrumentedTest {
         val info = service().serviceInfo
         val events = info.eventTypes
         fun listen(types: Int) = instrumentation.runOnMainSync { service().serviceInfo = info.apply { eventTypes = types } }
+        var begun = 0L
         try {
             panelOverTheDialer(
                 before = {
+                    begun = System.currentTimeMillis()
                     listen(0)
                     instrumentation.runOnMainSync {
                         @Suppress("UNCHECKED_CAST")
@@ -374,18 +367,25 @@ class EmergencyScreensInstrumentedTest {
                 panelOpen = {
                     // The panel covers the dialer before the service looks for the first time. From then on it looks by itself.
                     // The dialer closes the panel while it is still opening, so the child pulls it down again.
+                    assertTrue(inFront("the dialer opens"), eventually { dialerResumed(begun) })
                     assertTrue(inFront("only the panel is in sight"), eventually {
-                        onlyPanelInSight() || run {
-                            EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-                            SystemClock.sleep(300L)
-                            onlyPanelInSight()
-                        }
+                        if (!panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                        SystemClock.sleep(500L)
+                        panelInFront()
                     })
-                    instrumentation.runOnMainSync { hook().set(service(), null) }
                     val look = AccessibilityMonitorService::class.java.getDeclaredField("dialerCheck").apply { isAccessible = true }
                     instrumentation.runOnMainSync { (look.get(service()) as Runnable).run() }
                 },
-                meanwhile = { listen(events) },
+                meanwhile = {
+                    // The panel really was open over the dialer all this time, so what the service was told is what there is.
+                    // With Lock over it the row fails below, with its times.
+                    if (!LockActivity.isShowing) {
+                        assertTrue(inFront("the panel is still open over the dialer"), panelInFront())
+                        assertTrue(inFront("the dialer is behind the panel"), "EmergencyDialer" in EscapeTestSupport.focusSummary(instrumentation))
+                    }
+                    instrumentation.runOnMainSync { hook().set(service(), null) }
+                    listen(events)
+                },
             )
         } finally {
             instrumentation.runOnMainSync { hook().set(service(), null) }
