@@ -6926,4 +6926,25 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[ای میل ایڈریس]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return '$time تک کھلا ہے';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks => 'والدین کے دوبارہ لاک کرنے تک کھلا ہے';
+
+  @override
+  String get pinOpenedWithPin => 'والدین کے PIN سے کھولا گیا';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return '$time پر دوبارہ لاک ہو گیا';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return '$time سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔';
+  }
 }

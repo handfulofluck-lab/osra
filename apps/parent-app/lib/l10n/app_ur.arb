@@ -1919,5 +1919,10 @@
   "quotedMaskDate": "[تاریخ]",
   "quotedMaskNumber": "[نمبر]",
   "quotedMaskPhone": "[فون نمبر]",
-  "quotedMaskEmail": "[ای میل ایڈریس]"
+  "quotedMaskEmail": "[ای میل ایڈریس]",
+  "pinOpenUntil": "{time} تک کھلا ہے",
+  "pinOpenUntilParentLocks": "والدین کے دوبارہ لاک کرنے تک کھلا ہے",
+  "pinOpenedWithPin": "والدین کے PIN سے کھولا گیا",
+  "pinLockedAgainAt": "{time} پر دوبارہ لاک ہو گیا",
+  "pinLockNotConfirmed": "{time} سے دوبارہ لاک ہونا چاہیے۔ ابھی تصدیق نہیں ہوئی۔"
 }
