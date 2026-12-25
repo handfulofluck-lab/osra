@@ -84,6 +84,12 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids yanıt vermiyor. Bir dakika bekleyip tekrar deneyin. Bu işe yaramazsa bilgisayarı yeniden başlatın.</value>
   </data>
+  <data name="NeedsParentTitle" xml:space="preserve">
+    <value>OSRA Kids için bir ebeveyn gerekiyor</value>
+  </data>
+  <data name="NeedsParentText" xml:space="preserve">
+    <value>OSRA Kids bu bilgisayardaki ayarlarını okuyamıyor. Bir ebeveynden OSRA Kids’i kaldırıp yeniden yüklemesini isteyin.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Kilidi aç</value>
   </data>

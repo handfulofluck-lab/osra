@@ -84,6 +84,12 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids tidak bertindak balas. Tunggu seminit, kemudian cuba lagi. Jika tidak membantu, mulakan semula komputer.</value>
   </data>
+  <data name="NeedsParentTitle" xml:space="preserve">
+    <value>OSRA Kids memerlukan ibu bapa</value>
+  </data>
+  <data name="NeedsParentText" xml:space="preserve">
+    <value>OSRA Kids tidak dapat membaca tetapannya pada komputer ini. Minta ibu bapa membuang OSRA Kids dan memasangnya semula.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Buka kunci</value>
   </data>

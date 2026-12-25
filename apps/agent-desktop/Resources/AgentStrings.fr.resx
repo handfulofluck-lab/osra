@@ -84,6 +84,12 @@
   <data name="ServiceNotAnswering" xml:space="preserve">
     <value>OSRA Kids ne répond pas. Attendez une minute, puis réessayez. Si cela ne suffit pas, redémarrez l’ordinateur.</value>
   </data>
+  <data name="NeedsParentTitle" xml:space="preserve">
+    <value>OSRA Kids a besoin d’un parent</value>
+  </data>
+  <data name="NeedsParentText" xml:space="preserve">
+    <value>OSRA Kids ne peut pas lire ses paramètres sur cet ordinateur. Demandez à un parent de désinstaller OSRA Kids et de le réinstaller.</value>
+  </data>
   <data name="OverlayUnlockButton" xml:space="preserve">
     <value>Déverrouiller</value>
   </data>

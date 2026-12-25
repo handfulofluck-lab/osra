@@ -80,7 +80,18 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal("""{"paired":true,"pinSet":true}""", Service().State()!.Payload!.Value.GetRawText());
     }
 
-    private FileStream Hold() => new(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+    private string CopyPath => Path.Combine(_dir, AgentConfig.CopyName);
+
+    /// <summary>Another program holds the file and its copy.</summary>
+    private Held Hold() => new([.. new[] { FilePath, CopyPath }.Select(path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))]);
+
+    private sealed class Held(FileStream[] files) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var file in files) file.Dispose();
+        }
+    }
 
     // Mutants: say "not paired" or "no PIN" while the file cannot be read; count a try; claim; forget what was known.
     [Fact]
@@ -121,6 +132,54 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal(new PairingAnswer(PairingStatus.failed),
             await service.PairAsync(7, "123456", Pin, administrator: true, () => { }, CancellationToken.None));
         Assert.Equal(damaged, File.ReadAllText(FilePath));
+    }
+
+    // Mutants: show the page to an administrator, who then cannot repair anything; take the child's lock away; ask nobody for
+    // a parent; say it while another program only holds the files; lock Windows itself for the administrator.
+    [Theory]
+    [InlineData(false, false, "needs_parent")]
+    [InlineData(true, false, "state")]
+    [InlineData(false, true, "needs_parent")]
+    [InlineData(true, true, "needs_parent")]
+    public async Task WithBothFilesDamagedALockStaysOnlyForWhoeverCannotRepairIt(bool locked, bool administrator, string expected)
+    {
+        using var process = Process.GetCurrentProcess();
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
+        Config().Save(_dir);
+        var restrictions = new DesktopRestrictionState();
+        if (locked) restrictions.ObserveDevice(new TrayMessage(TrayMessageKind.@lock), DateTime.UtcNow.AddMinutes(-5));
+        var pairing = Service();
+        var fallback = new CountingFallback();
+        using var server = Server(restrictions, pairing, store, process, administrator, fallback);
+        var session = new InteractiveSession(process.SessionId, WindowsIdentity.GetCurrent().User!.Value, IsActive: true);
+        using (Hold()) Assert.Null(server.Greeting(pairing, session));
+
+        File.WriteAllText(FilePath, "{");
+        File.WriteAllText(CopyPath, "");
+        Assert.Equal(expected, Assert.Single(server.Greeting(pairing, session)!).Kind.ToString());
+        await server.EnforceFallback();
+        Assert.Equal(locked && !administrator && process.SessionId > 0 ? 1 : 0, fallback.Locks);
+        Assert.Equal(PinAnswer.CannotCheck, pairing.CheckPin(Pin));
+    }
+
+    // Mutant: ask the rights of this sign-in instead of the group's own list.
+    [Fact]
+    public void WindowsItselfSaysWhoIsAnAdministrator()
+    {
+        Assert.False(LocalAdministrators.Contains("S-1-5-32-546"));
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") // the build machine's account is one
+            Assert.True(LocalAdministrators.Contains(WindowsIdentity.GetCurrent().User!.Value));
+    }
+
+    private sealed class CountingFallback : IDesktopSessionFallback
+    {
+        public int Locks { get; private set; }
+
+        public Task LockWorkstation(int sessionId)
+        {
+            Locks++;
+            return Task.CompletedTask;
+        }
     }
 
     // The real pipe. Mutants: greet with "no PIN"; send the lock without a greeting; count the tray as connected meanwhile.
@@ -312,6 +371,7 @@ public sealed class ServicePairingTests : IDisposable
         Assert.Equal(new PinReply(PinAnswer.Wait, 1), service.CheckPin(Pin));
 
         File.Delete(FilePath);
+        File.Delete(CopyPath);
         Assert.Equal(PairingStatus.paired, (await service.PairAsync(1, "123456", "7391", false, () => { }, CancellationToken.None)).Status);
         Assert.Equal(PinAnswer.Right, service.CheckPin("7391"));
     }
@@ -348,9 +408,11 @@ public sealed class ServicePairingTests : IDisposable
 
         Assert.True(Config().Save(_dir, (temp, path) => File.Move(temp, path, overwrite: true), protect: true));
         AssertProtected();
+        AssertProtected(CopyPath);
         // Written again over the old file.
         Assert.True(Config("7391").Save(_dir, (temp, path) => File.Move(temp, path, overwrite: true), protect: true));
         AssertProtected();
+        AssertProtected(CopyPath);
 
         // A file as an earlier version left it.
         File.Delete(FilePath);
@@ -368,9 +430,9 @@ public sealed class ServicePairingTests : IDisposable
         Assert.False(File.Exists(FilePath));
     }
 
-    private void AssertProtected()
+    private void AssertProtected(string? path = null)
     {
-        var security = new FileInfo(FilePath).GetAccessControl();
+        var security = new FileInfo(path ?? FilePath).GetAccessControl();
         Assert.True(security.AreAccessRulesProtected);
         Assert.Equal("S-1-5-32-544", security.GetOwner(typeof(SecurityIdentifier))!.Value);
         var allowed = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
@@ -442,14 +504,16 @@ public sealed class ServicePairingTests : IDisposable
         }
     }
 
-    private static TrayServerWorker Server(DesktopRestrictionState restrictions, ServicePairing pairing, LocalRuleStore store, Process process)
+    private static TrayServerWorker Server(DesktopRestrictionState restrictions, ServicePairing pairing, LocalRuleStore store, Process process,
+        bool administrator = false, IDesktopSessionFallback? fallback = null)
     {
         var config = new AgentConfig { ApiBase = "https://unit.test" };
         return new TrayServerWorker(
             new FakeSessions(process.SessionId, WindowsIdentity.GetCurrent().User!.Value), new RealServerFactory(),
             NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
             new ApiClient(new HttpClient(new SuccessHandler()) { BaseAddress = new Uri(config.ApiBase!) }, config), config,
-            new TrayServerEvents { Pairing = pairing }, new FakeRegistry(process.Id), restrictions, new FakeFallback(), store: store);
+            new TrayServerEvents { Pairing = pairing }, new FakeRegistry(process.Id), restrictions, fallback ?? new FakeFallback(), store: store,
+            isAdministrator: _ => administrator);
     }
 
     private sealed class RealServerFactory : ITrayServerFactory

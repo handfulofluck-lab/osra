@@ -17,6 +17,7 @@ public sealed class ServicePairing
     private readonly object _file = new();
     private volatile TrayMessage? _pairedState;
     private volatile string? _pairing;
+    private volatile bool _damaged;
 
     /// <summary>Starts the paired part of the service.</summary>
     public Func<int, CancellationToken, Task> Paired { get; }
@@ -40,6 +41,11 @@ public sealed class ServicePairing
     internal string? Pairing => _pairing;
 
     /// <summary>
+    /// The last look found the file and its copy damaged, and nothing is known from before. Only a new installation helps.
+    /// </summary>
+    internal bool NeedsParent => _damaged && _pairedState is null;
+
+    /// <summary>
     /// What a tray may know. While the file cannot be read, the last known pairing stays; null when there is none, and then
     /// nobody may be told "not paired" or "no PIN".
     /// </summary>
@@ -52,6 +58,7 @@ public sealed class ServicePairing
         catch (PairingFileException ex)
         {
             _log.LogWarning("{Reason} The last known state stays", ex.Message);
+            _damaged = ex.Damaged;
             return _pairedState;
         }
     }
@@ -59,6 +66,7 @@ public sealed class ServicePairing
     private TrayMessage Say(AgentConfig? config)
     {
         var state = TrayMessages.State(paired: config is not null, pinSet: ParentPinPolicy.IsStoredHash(config?.ParentPin));
+        _damaged = false;
         _pairedState = config is null ? null : state;
         _pairing = config?.LocalEnrollmentId;
         return state;

@@ -67,6 +67,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly TrayServerEvents _events;
     private readonly LocalRuleStore? _store;
     private PageDue? _toldPage;
+    private readonly Func<string, bool> _isAdministrator;
     private readonly ITrayProcessRegistry? _processRegistry;
     private readonly DesktopRestrictionState _restrictions;
     private readonly IDesktopSessionFallback _fallback;
@@ -95,9 +96,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         DesktopRestrictionState? restrictions = null, IDesktopSessionFallback? fallback = null,
         Func<DateTime>? clock = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
         IPipeSquatProbe? squatProbe = null, IReadOnlyList<TimeSpan>? pipeRetryBackoff = null,
-        LocalRuleStore? store = null)
+        LocalRuleStore? store = null, Func<string, bool>? isAdministrator = null)
     {
         _store = store;
+        _isAdministrator = isAdministrator ?? LocalAdministrators.Contains;
         _sessions = sessions;
         _factory = factory;
         _log = log;
@@ -191,7 +193,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         _slots.Remove(session.SessionId);
                     }
                     var slot = new SessionSlot(session, server, HandleMessage, _log, _restrictions, _clock,
-                        _events.Pairing is { } pairing ? () => Greeting(pairing) : null);
+                        _events.Pairing is { } pairing ? () => Greeting(pairing, session) : null);
                     if (pending is not null)
                     {
                         foreach (var message in pending) slot.Enqueue(message);
@@ -241,10 +243,31 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     }
 
     /// <summary>What every connection begins with: the state, then the page that is due. Null: the pairing is not known yet.</summary>
-    private IReadOnlyList<TrayMessage>? Greeting(ServicePairing pairing)
+    internal IReadOnlyList<TrayMessage>? Greeting(ServicePairing pairing, InteractiveSession session)
     {
-        if (pairing.State() is not { } state) return null;
+        if (pairing.State() is not { } state)
+        {
+            if (!pairing.NeedsParent) return null;
+            // A lock stays, but not for whoever can remove OSRA and install it again: nothing else ends this.
+            return _restrictions.Stands(session.SessionId) && !IsAdministrator(session)
+                ? [TrayMessages.State(paired: true, pinSet: true)]
+                : [new TrayMessage(TrayMessageKind.needs_parent)];
+        }
         return DueNow(pairing) is { } due ? [state, TrayMessages.Page(due)] : [state];
+    }
+
+    /// <summary>Asked from Windows, never from the program in the account. Not known counts as no.</summary>
+    private bool IsAdministrator(InteractiveSession session)
+    {
+        try
+        {
+            return _isAdministrator(session.UserSid);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Could not find out whether session {SessionId} belongs to an administrator", session.SessionId);
+            return false;
+        }
     }
 
     /// <summary>Null when the service does not know it; then the page in the account stays as it is.</summary>
@@ -284,6 +307,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             try
             {
                 if (!_restrictions.NeedsFallback(session.SessionId, _clock())) continue;
+                if (_events.Pairing is { NeedsParent: true } && IsAdministrator(session)) continue;
                 await _fallback.LockWorkstation(session.SessionId);
                 if (_restrictions.MarkFallback(session.SessionId, _clock()))
                 {
@@ -411,10 +435,11 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             // Everybody's tray learns it, so a second pairing window closes too. First the state: the PIN is set by then.
             if (answer.Status == PairingStatus.paired && _events.Pairing is { } paired)
             {
-                if (Greeting(paired) is { } greeting)
-                    lock (_gate)
-                        foreach (var slot in _slots.Values)
-                            foreach (var message in greeting) slot.Enqueue(message);
+                foreach (var session in ListSessions())
+                    if (Greeting(paired, session) is { } greeting)
+                        lock (_gate)
+                            if (_slots.TryGetValue(session.SessionId, out var slot))
+                                foreach (var message in greeting) slot.Enqueue(message);
             }
             Reply(answer);
         }
@@ -539,6 +564,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                 connection = await _server.AcceptAsync(linked.Token);
                 // First of all: a lock that follows can only be shown when the tray knows that a PIN is set. While the service
                 // does not know it, the tray does not count as connected, so a lock comes as the lock screen of Windows.
+                var withoutLock = false;
                 if (_greeting is not null)
                 {
                     _greeted = true; // before the greeting is made: a change from now on follows it
@@ -546,9 +572,10 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                     while ((greeting = _greeting()) is null) await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
                     foreach (var message in greeting)
                         await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
+                    withoutLock = greeting.Any(message => message.Kind == TrayMessageKind.needs_parent);
                 }
                 _restrictions.MarkConnected(_session.SessionId, _clock());
-                foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
+                if (!withoutLock) foreach (var message in _restrictions.MessagesFor(_session.SessionId, _clock()))
                     await TrayProtocol.WriteAsync(connection.Stream, message, TrayDirection.ToTray, linked.Token);
                 var incoming = ReadIncoming(connection, linked.Token);
                 var outgoing = WriteOutgoing(connection, linked.Token);

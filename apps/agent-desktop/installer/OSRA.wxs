@@ -70,7 +70,7 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="ignore" />
-    <!-- #1133: a removal takes the pairing file with it; an update keeps it. An update removes the old version first, and only
+    <!-- #1133: a removal takes the pairing file and its copy with it; an update keeps it. An update removes the old version first, and only
          UPGRADINGPRODUCTCODE tells the two apart. Without a folder in this property, Windows Installer leaves the file
          alone. It does the deleting itself, so a removal that fails half-way puts the file back. -->
     <SetProperty Id="PairingFolder" Value="[INSTALLFOLDER]" Before="RemoveFiles" Sequence="execute"
@@ -109,6 +109,8 @@
         </CreateFolder>
         <RemoveFile Id="PairingFile" Name="agent.config.json" Property="PairingFolder" On="uninstall" />
         <RemoveFile Id="PairingFileHalfWritten" Name="agent.config.json.tmp" Property="PairingFolder" On="uninstall" />
+        <RemoveFile Id="PairingCopy" Name="agent.config.copy.json" Property="PairingFolder" On="uninstall" />
+        <RemoveFile Id="PairingCopyHalfWritten" Name="agent.config.copy.json.tmp" Property="PairingFolder" On="uninstall" />
       </Component>
 
       <Component Id="OsraServiceComponent">
@@ -150,6 +152,7 @@
         <Exclude Files="$(var.PublishDir)\OSRA.Service.exe" />
         <Exclude Files="$(var.PublishDir)\OSRA.exe" />
         <Exclude Files="$(var.PublishDir)\agent.config.json" />
+        <Exclude Files="$(var.PublishDir)\agent.config.copy.json" />
         <Exclude Files="$(var.PublishDir)\*.pdb" />
       </Files>
     </ComponentGroup>
