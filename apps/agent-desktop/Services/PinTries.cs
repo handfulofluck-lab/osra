@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
 namespace FamilyShield.Agent.Services;
@@ -7,6 +8,8 @@ namespace FamilyShield.Agent.Services;
 /// The count of wrong PINs for this computer, shared by every page that asks for the PIN. The rule is Android's
 /// <c>PinLockout.kt</c>: from the fifth wrong PIN on there is a wait of 1, 5, 15 and then 60 minutes, in which no PIN is
 /// checked, and only the right PIN clears the count. A test keeps the numbers the same on both.
+/// A file that is no count, or one that has gone, starts a new count with the longest wait: a family without internet has a
+/// way in, and nobody gains a try. A file that cannot be opened or written is no such case: then no PIN is checked.
 /// </summary>
 public sealed class PinTries
 {
@@ -19,20 +22,23 @@ public sealed class PinTries
     private readonly ProtectedDataFile _file;
     private readonly Func<long> _runningMs;
     private readonly Func<string> _thisStart;
+    private readonly PinCountMark _mark;
     private readonly ILogger _log;
     private readonly object _gate = new();
     private bool _idle;
 
     public PinTries(ILogger<PinTries> log)
-        : this(new ProtectedDataFile(ProtectedDataFile.InDataFolder("pin-tries.json")), () => Environment.TickCount64, WindowsStart.Id, log) { }
+        : this(new ProtectedDataFile(ProtectedDataFile.InDataFolder("pin-tries.json")), () => Environment.TickCount64, WindowsStart.Id, PinCountMark.InRegistry, log) { }
 
     /// <param name="runningMs">Windows' running clock. Setting the date or the time does not move it; sleep counts.</param>
     /// <param name="thisStart">Another value after each restart of Windows.</param>
-    internal PinTries(ProtectedDataFile file, Func<long> runningMs, Func<string> thisStart, ILogger log)
+    /// <param name="mark">Whether this computer has kept a count before.</param>
+    internal PinTries(ProtectedDataFile file, Func<long> runningMs, Func<string> thisStart, PinCountMark mark, ILogger log)
     {
         _file = file;
         _runningMs = runningMs;
         _thisStart = thisStart;
+        _mark = mark;
         _log = log;
     }
 
@@ -117,12 +123,12 @@ public sealed class PinTries
     private State Counted(State before)
     {
         var failures = before.Failures == int.MaxValue ? before.Failures : before.Failures + 1;
-        var wait = WaitAfter(failures);
+        var wait = WaitAfter((int)Math.Min(int.MaxValue, (long)failures + before.HeadStart));
         return before with
         {
             Failures = failures,
             LeftMs = (long)wait.TotalMilliseconds,
-            Owed = wait > TimeSpan.Zero ? [.. before.Owed.Append(new OwedAlert(Guid.NewGuid().ToString("N"), failures)).TakeLast(MaxOwed)] : before.Owed,
+            Owed = wait > TimeSpan.Zero ? [.. before.Owed.Append(new OwedAlert(Guid.NewGuid().ToString("N"), failures, (int)wait.TotalMinutes)).TakeLast(MaxOwed)] : before.Owed,
         };
     }
 
@@ -138,24 +144,49 @@ public sealed class PinTries
 
     private State Load()
     {
-        if (_file.Read() is not { } text) return new State();
-        var state = JsonSerializer.Deserialize<State>(text, Json) ?? throw new InvalidDataException("The count is empty.");
-        if (state.Failures < 0 || state.LeftMs < 0 || state.LeftMs > Waits[^1].TotalMilliseconds || state.Owed is null ||
-            state.Owed.Any(owed => owed is null || string.IsNullOrEmpty(owed.Wait) || owed.WrongPins <= FreeTries))
-            throw new InvalidDataException("The count is not one that OSRA writes.");
-        return state;
+        // An error here means that the file could not be opened, for example because another program holds it: it may be a good
+        // count, so it is tried again and never replaced.
+        var text = _file.Read();
+        if (text is null && !_mark.Read()) return new State();
+        if (text is not null && Count(text) is { } state)
+        {
+            if (!_mark.Read()) _mark.Write();
+            return state;
+        }
+        _log.LogWarning("The count of PIN tries was {What}; a new one starts with a wait", text is null ? "gone" : "damaged");
+        return Save(new State
+        {
+            HeadStart = FreeTries + Waits.Length - 1,
+            LeftMs = (long)Waits[^1].TotalMilliseconds,
+            Owed = [new OwedAlert(Guid.NewGuid().ToString("N"), 0, (int)Waits[^1].TotalMinutes)],
+        });
     }
 
-    private void Save(State state)
+    private static State? Count(string text)
+    {
+        State? state;
+        try { state = JsonSerializer.Deserialize<State>(text, Json); }
+        catch (JsonException) { return null; }
+        return state is { Failures: >= 0, HeadStart: >= 0, LeftMs: >= 0, Owed: not null } && state.LeftMs <= Waits[^1].TotalMilliseconds &&
+            state.Owed.All(owed => owed is { WrongPins: >= 0, Minutes: > 0 } && !string.IsNullOrEmpty(owed.Wait)) ? state : null;
+    }
+
+    private State Save(State state)
     {
         _idle = false;
         // Always with the moment it is written, so that no caller can leave the time out.
-        _file.Write(JsonSerializer.Serialize(state with { AtMs = _runningMs(), Start = _thisStart() }, Json));
+        var saved = state with { AtMs = _runningMs(), Start = _thisStart() };
+        _file.Write(JsonSerializer.Serialize(saved, Json));
+        _mark.Write();
+        return saved;
     }
 
     private sealed record State
     {
-        public int Failures { get; init; }
+        /// <summary>Only wrong PINs that somebody entered, because the parents read this number.</summary>
+        [JsonRequired] public int Failures { get; init; }
+        /// <summary>After a damaged count: the next wrong PIN has the longest wait again.</summary>
+        public int HeadStart { get; init; }
         public long LeftMs { get; init; }
         public long AtMs { get; init; }
         public string? Start { get; init; }
@@ -165,7 +196,31 @@ public sealed class PinTries
 
 /// <summary>A wait that the parents have not heard about yet.</summary>
 /// <param name="Wait">Its own name, written with the count: the server takes a repeated alert for the same one, and never another wait.</param>
-internal sealed record OwedAlert(string Wait, int WrongPins);
+/// <param name="WrongPins">Zero when the wait comes from a damaged count and not from a wrong PIN.</param>
+internal sealed record OwedAlert(string Wait, int WrongPins, int Minutes);
+
+/// <summary>
+/// Whether this computer has kept a count before. It is kept apart from the file, so that a file that has gone can be told from
+/// the first start of a version that counts.
+/// </summary>
+internal sealed record PinCountMark(Func<bool> Read, Action Write)
+{
+    private const string Key = @"SOFTWARE\OSRA";
+    private const string Name = "PinCountKept";
+
+    /// <summary>Only SYSTEM and administrators may write here.</summary>
+    public static readonly PinCountMark InRegistry = new(
+        () =>
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(Key);
+            return key?.GetValue(Name) is 1;
+        },
+        () =>
+        {
+            using var key = Registry.LocalMachine.CreateSubKey(Key, writable: true);
+            if (key.GetValue(Name) is not 1) key.SetValue(Name, 1, RegistryValueKind.DWord);
+        });
+}
 
 /// <summary>Tells one start of Windows from the next.</summary>
 internal static class WindowsStart
@@ -200,21 +255,24 @@ internal sealed class PinTriesService : BackgroundService
         _log = log;
     }
 
-    /// <summary>The words and the type are Android's, so the parents' app shows both the same way.</summary>
+    /// <summary>The words and the type of a wait are Android's, so the parents' app shows both the same way.</summary>
     internal static AlertDto Alert(AgentConfig config, OwedAlert owed)
     {
-        var minutes = (int)PinTries.WaitAfter(owed.WrongPins).TotalMinutes;
+        var damaged = owed.WrongPins == 0;
+        var type = damaged ? "parent_pin_count_reset" : "parent_pin_locked";
         return new AlertDto
         {
             DeviceId = config.DeviceId,
             ChildId = config.ChildId,
             Severity = "critical",
             Category = "tamper",
-            Title = "Too many wrong parent-PIN tries",
-            Body = $"Parent PIN locked for {minutes} minute(s) after {owed.WrongPins} wrong tries.",
-            Metadata = new Dictionary<string, object> { ["type"] = "parent_pin_locked" },
-            AttemptCount = owed.WrongPins,
-            DedupeKey = $"{config.DeviceId}|parent_pin_locked|{owed.Wait}",
+            Title = damaged ? "The parent PIN is paused on this computer" : "Too many wrong parent-PIN tries",
+            Body = damaged
+                ? "OSRA Kids couldn't read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time."
+                : $"Parent PIN locked for {owed.Minutes} minute(s) after {owed.WrongPins} wrong {(owed.WrongPins == 1 ? "try" : "tries")}.",
+            Metadata = new Dictionary<string, object> { ["type"] = type },
+            AttemptCount = damaged ? null : owed.WrongPins,
+            DedupeKey = $"{config.DeviceId}|{type}|{owed.Wait}",
         };
     }
 

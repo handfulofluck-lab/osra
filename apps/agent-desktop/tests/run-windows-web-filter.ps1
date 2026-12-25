@@ -224,10 +224,11 @@ function Get-Page($Browser, [string]$Site) {
         $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
         if ($page -notlike 'chromewebdata|*') { return $page }
-        # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        # The browser's own error page, and its driver said nothing. The page names the reason in its data, sometimes before
+        # it writes it, and sometimes a moment later.
         $null = Wait-Until 10 {
             $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
-                    script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
+                    script = 'const d = window.loadTimeDataRaw, e = document.querySelector(".error-code"); return (d && d.errorCode) || (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
             $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
         }
         $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value

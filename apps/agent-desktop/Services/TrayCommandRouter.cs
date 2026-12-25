@@ -47,7 +47,7 @@ public sealed class TrayUserActions
     private bool _pinRefusalLogged;
 
     internal Action<string, string> ShowOverlay;
-    internal Action HideOverlay = LockOverlay.Hide;
+    internal Action HideOverlay = LockOverlay.HideAll;
     internal Action RingAction = Ring;
     internal Func<TimeSpan, CancellationToken, Task> Delay = Task.Delay;
     internal Action<bool> SosResult = _ => { };
@@ -56,7 +56,7 @@ public sealed class TrayUserActions
     public TrayUserActions(ServiceLink service, LocalRuleStore store, ILogger<TrayUserActions> log)
     {
         _service = service;
-        ShowOverlay = (title, message) => LockOverlay.Show(title, message, service.CheckPinAsync);
+        ShowOverlay = (title, message) => LockOverlay.Show(LockReason.Parent, title, message, service.CheckPinAsync);
         _store = store;
         _log = log;
     }

@@ -67,7 +67,7 @@
     <value>Ebeveyniniz bu bilgisayara izin vermeden kodun süresi doldu. Yeni bir kod isteyin.</value>
   </data>
   <data name="PinCannotCheck" xml:space="preserve">
-    <value>OSRA Kids şu anda PIN'i kontrol edemiyor. Ebeveyniniz bu bilgisayarın kilidini telefonundan açabilir.</value>
+    <value>OSRA Kids şu anda PIN’i kontrol edemiyor. Ebeveyniniz bu bilgisayarın kilidini telefonundan açabilir.</value>
   </data>
   <data name="PinWaitOne" xml:space="preserve">
     <value>Çok fazla deneme yapıldı. 1 dakika sonra tekrar deneyin veya ebeveyninizden yardım isteyin.</value>

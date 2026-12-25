@@ -30,8 +30,9 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 6. **A stored PIN hash with fewer than 120,000 rounds counts as no PIN.** OSRA has never written one.
 7. **The PIN pages share one count, with Android's numbers** (`PinLockout.kt`). The service keeps it in
    `%ProgramData%\OSRA\pin-tries.json`, writes each try before it checks it, and measures a wait with Windows' running clock,
-   never with the date. After a restart the wait that was left goes on. Without a count no PIN is checked. An unlock from the
-   parents' phone never asks for the count.
+   never with the date. After a restart the wait that was left goes on. A file that is no count, or one that has gone,
+   starts a new count with a wait of an hour, and the parents get a message of its own. While the file cannot be opened or
+   written, no PIN is checked. An unlock from the parents' phone never asks for the count.
 8. **A removal deletes the file, an update keeps it.** Windows Installer deletes it itself, so a removal that fails puts it back.
 
 ## Alternatives
@@ -46,5 +47,5 @@ finish a pairing: the parent allowed the computer on the phone, and then the fil
 - A pairing now works from an account without administrator rights.
 - When the service is not running, the right PIN does not open the lock page either. The way out is a restart of the computer, and the page says so.
 - The service checks one PIN at a time for each signed-in person.
-- Known limit: two accounts signed in at once, and a shutdown with Windows' fast startup, are not covered by an automatic test of the shared count. Both are rows of the check by hand.
+- Known limit: two accounts signed in at once, sleep, hibernation, and a shutdown with Windows' fast startup, are not covered by an automatic test of the shared count. They are rows of the check by hand.
 - A debug build does not protect the file, because a developer runs both programs without administrator rights.

@@ -3,6 +3,16 @@ using System.Windows.Forms;
 
 namespace FamilyShield.Agent.Services;
 
+/// <summary>Why the lock page is there. With two reasons, the first one's page is shown.</summary>
+internal enum LockReason
+{
+    /// <summary>A parent locked or paused the computer, or the time that a parent gave is over.</summary>
+    Parent,
+
+    /// <summary>Bedtime or the daily screen time.</summary>
+    ScreenTime,
+}
+
 /// <summary>
 /// Process-wide topmost full-screen PIN overlay used for parent-initiated locks, bedtime, and the
 /// screen-time limit. Covers all monitors (WIN-01), suppresses Alt+F4 / SC_CLOSE, and unlocks
@@ -13,20 +23,30 @@ internal static class LockOverlay
     private static readonly OverlayController Instance = new();
 
     /// <summary>
-    /// Shows the overlay across all screens (re-asserts when already visible). The caller has made sure that a PIN is set:
-    /// a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry.
+    /// Shows the page for this reason across all screens (re-asserts when it is visible). The caller has made sure that a PIN is
+    /// set: a lock that no PIN opens must not arm. <paramref name="check"/> asks the service about each entry.
     /// </summary>
-    public static void Show(string title, string message, Func<string, Task<PinReply>> check) =>
-        Instance.Show(title, message, check);
+    public static void Show(LockReason reason, string title, string message, Func<string, Task<PinReply>> check) =>
+        Instance.Show(reason, new Page(title, message, check));
 
-    /// <summary>Hides the overlay when visible.</summary>
-    public static void Hide() => Instance.Hide();
+    /// <summary>One reason is over. The page stays while there is another.</summary>
+    public static void Hide(LockReason reason) => Instance.Hide(reason);
+
+    /// <summary>Every reason is over.</summary>
+    public static void HideAll() => Instance.CloseAll();
+
+    /// <summary>The titles of the pages that are open now, for the tests.</summary>
+    internal static string[] OpenTitles() => Instance.OpenTitles();
+
+    private sealed record Page(string Title, string Message, Func<string, Task<PinReply>> Check);
 
     private sealed class OverlayController : IDisposable
     {
         private readonly ManualResetEventSlim _ready = new();
         private readonly object _startGate = new();
         private readonly List<OverlayForm> _forms = new();
+        private readonly SortedDictionary<LockReason, Page> _reasons = new();
+        private LockReason _shown;
         private SynchronizationContext? _context;
         private Thread? _thread;
 
@@ -47,56 +67,73 @@ internal static class LockOverlay
             }
         }
 
-        public void Show(string title, string message, Func<string, Task<PinReply>> check)
+        public void Show(LockReason reason, Page page)
         {
             EnsureStarted();
-            if (_context is null) return;
-            _context.Send(_ =>
-            {
-                lock (_forms)
-                {
-                    // Re-assert if already open
-                    if (_forms.Count > 0 && _forms.All(f => !f.IsDisposed))
-                    {
-                        foreach (var f in _forms)
-                        {
-                            f.TopMost = true;
-                            f.BringToFront();
-                        }
-                        return;
-                    }
-
-                    CloseAllInternal();
-
-                    var screens = Screen.AllScreens;
-                    if (screens.Length == 0) return;
-
-                    foreach (var screen in screens)
-                    {
-                        var isPrimary = screen.Primary;
-                        var form = new OverlayForm(CloseAll, check, title, message, screen, showPinInput: isPrimary || screens.Length == 1);
-                        _forms.Add(form);
-                        form.Show();
-                    }
-                }
-            }, null);
+            Change(() => _reasons[reason] = page);
         }
 
-        public void CloseAll()
+        public void Hide(LockReason reason) => Change(() => _reasons.Remove(reason));
+
+        public void CloseAll() => Change(_reasons.Clear);
+
+        public string[] OpenTitles()
+        {
+            string[] titles = [];
+            _context?.Send(_ => { lock (_forms) titles = [.. _forms.Where(f => !f.IsDisposed).Select(f => f.Text)]; }, null);
+            return titles;
+        }
+
+        private void Change(Action change)
         {
             if (_context is null) return;
             _context.Send(_ =>
             {
                 lock (_forms)
                 {
-                    CloseAllInternal();
+                    change();
+                    Present();
                 }
             }, null);
         }
 
-        private void CloseAllInternal()
+        /// <summary>The page of the first reason. Another one opens before the old one closes, so the desktop is never free in between.</summary>
+        private void Present()
         {
-            foreach (var f in _forms)
+            if (_reasons.Count == 0)
+            {
+                Close(_forms);
+                return;
+            }
+            var (reason, page) = _reasons.First();
+            if (_shown == reason && _forms.Count > 0 && _forms.All(f => !f.IsDisposed))
+            {
+                foreach (var f in _forms)
+                {
+                    f.TopMost = true;
+                    f.BringToFront();
+                }
+                return;
+            }
+
+            var screens = Screen.AllScreens;
+            if (screens.Length == 0) return;
+            var before = _forms.ToList();
+            _forms.Clear();
+            _shown = reason;
+            foreach (var screen in screens)
+            {
+                var form = new OverlayForm(CloseAll, page.Check, page.Title, page.Message, screen,
+                    showPinInput: screen.Primary || screens.Length == 1);
+                _forms.Add(form);
+                form.Show();
+            }
+            Close(before);
+        }
+
+        private static void Close(List<OverlayForm> forms)
+        {
+            foreach (var f in forms)
             {
                 try
                 {
@@ -107,10 +144,8 @@ internal static class LockOverlay
                     // already closed
                 }
             }
-            _forms.Clear();
+            forms.Clear();
         }
-
-        public void Hide() => CloseAll();
 
         public void Dispose()
         {

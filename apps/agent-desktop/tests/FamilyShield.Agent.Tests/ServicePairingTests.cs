@@ -24,7 +24,8 @@ public sealed class ServicePairingTests : IDisposable
     }
 
     private PinTries Tries() => new(new ProtectedDataFile(Path.Combine(_dir, "tries", "pin-tries.json"), directoryIsTrusted: _ => true),
-        () => Environment.TickCount64, () => "this start", NullLogger.Instance);
+        () => Environment.TickCount64, () => "this start",
+        new PinCountMark(() => false, () => { }), NullLogger.Instance);
 
     private string FilePath => Path.Combine(_dir, AgentConfig.FileName);
 
