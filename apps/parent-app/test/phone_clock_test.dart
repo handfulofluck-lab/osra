@@ -1,0 +1,133 @@
+import 'dart:io';
+
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/date_formatting.dart';
+import 'package:familyshield_parent/core/phone_clock.dart';
+import 'package:familyshield_parent/features/alerts/app_alert_presentation.dart';
+import 'package:familyshield_parent/features/alerts/alerts_screen.dart' show formatAlertDetailTime;
+import 'package:familyshield_parent/features/children/command_history_screen.dart' show formatCommandTime;
+import 'package:familyshield_parent/features/children/consent_screen.dart' show formatConsentTime;
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart' show formatLastSeen;
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/push/background_push.dart' show buildWake;
+import 'package:familyshield_parent/push/alert_notification.dart';
+import 'package:familyshield_parent/widgets/time_entry.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// UI/UX Bureau, 24 Dec 2026 (#1613, #2168): every time in the app follows the phone's 12 or 24-hour clock.
+void main() {
+  setUpAll(configureDateFormatting);
+
+  final at = DateTime(2026, 11, 14, 21, 5);
+
+  // The test clock is read together with the text size, which tells the app that a setting changed.
+  void setClock(WidgetTester tester, bool use24) {
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = use24;
+    tester.platformDispatcher.textScaleFactorTestValue = use24 ? 1.01 : 1;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+  }
+
+  Future<BuildContext> pump(WidgetTester tester, Locale locale, bool use24) async {
+    setClock(tester, use24);
+    await tester.pumpWidget(MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const RememberPhoneClock(child: Scaffold()),
+    ));
+    await tester.pumpAndSettle();
+    return tester.element(find.byType(Scaffold));
+  }
+
+  for (final use24 in [false, true]) {
+    for (final locale in AppLocalizations.supportedLocales) {
+      testWidgets('$locale: every page writes one time the same way, 24-hour phone: $use24', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final context = await pump(tester, locale, use24);
+        final l10n = AppLocalizations.of(context);
+        final clock = phoneClockLabel(context, at);
+
+        expect(phoneClockText(at, localeName: l10n.localeName, use24Hour: use24), clock,
+            reason: 'a notification and a page write the same time');
+        for (final shown in [
+          formatLastSeen(context, at),
+          formatConsentTime(context, at),
+          formatCommandTime(context, at),
+          formatAlertDetailTime(at, l10n: l10n, localeName: l10n.localeName, use24Hour: use24),
+          accessResolvedLine(
+            l10n: l10n,
+            resolution: 'allowed',
+            identity: (name: 'Maps', installed: null, packageFallback: false),
+            use24Hour: use24,
+            resolvedAt: at,
+          ),
+        ]) {
+          expect(shown, contains(clock));
+          expect(shown, isNot(matches(RegExp('[٠-٩۰-۹]'))));
+        }
+        if (locale.languageCode == 'en') expect(clock, contains(use24 ? '21:05' : '9:05\u00A0PM'));
+      });
+    }
+  }
+
+  group('a notification is written without a screen', () {
+    // Mutant: read the setting from the engine in the background, where Android answers "12-hour" on every phone.
+    testWidgets('the app saves the clock of the phone, and saves it again when it changes', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      expect(savedPhoneUses24Hour(prefs), isTrue, reason: 'before the first save, the clock it always had');
+
+      await pump(tester, const Locale('en'), false);
+      expect(savedPhoneUses24Hour(prefs), isFalse);
+
+      setClock(tester, true);
+      await tester.pumpAndSettle();
+      expect(savedPhoneUses24Hour(prefs), isTrue);
+    });
+
+    // Mutant: leave `use24Hour` out of either call in `buildWake`.
+    for (final (use24, clock) in [(false, '9:05\u00A0PM'), (true, '21:05')]) {
+      testWidgets('the background wake uses the saved clock, 24-hour phone: $use24', (tester) async {
+        SharedPreferences.setMockInitialValues({'app_locale': 'en', kPhoneUses24HourKey: use24});
+        final wake = await tester.runAsync(buildWake);
+
+        final late = Alert.fromJson({
+          'id': 'a',
+          'childId': 'c',
+          'category': 'tamper',
+          'severity': 'warning',
+          'title': '',
+          'body': '',
+          'createdAt': at.toUtc().toIso8601String(),
+        });
+        expect(wake!.lateLine!(NotificationDelivery(alert: late, createdAt: at)), contains(clock));
+
+        final restart = Alert.fromJson({
+          'id': 'b',
+          'childId': 'c',
+          'category': 'device_restarted',
+          'severity': 'warning',
+          'title': '',
+          'body': '',
+          'createdAt': at.toUtc().toIso8601String(),
+          'metadata': {
+            'bodyKey': 'alertBodyDeviceRestarted',
+            'bodyParams': {'model': 'Pixel 9', 'bootedAt': at.toUtc().toIso8601String(), 'gapMinutes': 5},
+          },
+        });
+        expect(wake.toVisible(restart).body, contains(clock));
+      });
+    }
+  });
+
+  test('no page writes a fixed 24-hour time', () {
+    final fixed = RegExp(r"add_Hms?\(|DateFormat\.Hms?\(|DateFormat\('[^']*HH:mm");
+    final found = [
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart') && fixed.hasMatch(file.readAsStringSync())) file.path,
+    ];
+    expect(found, isEmpty, reason: 'use phoneClockLabel, phoneDayAndClock or phoneClockText');
+  });
+}

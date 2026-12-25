@@ -18,6 +18,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
+import '../../widgets/time_entry.dart' show phoneClockLabel;
 import 'child_location_view.dart';
 import 'family_map_screen.dart'
     show
@@ -857,14 +858,6 @@ class _EarlierTodaySheet extends ConsumerWidget {
   final String title;
   const _EarlierTodaySheet({required this.child, required this.title});
 
-  String _hhmm(DateTime? ts) {
-    if (ts == null) return '';
-    final local = ts.toLocal();
-    return ltrIsolate(
-      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}',
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -909,7 +902,7 @@ class _EarlierTodaySheet extends ConsumerWidget {
                         dense: true,
                         leading: const Icon(Icons.place_outlined, size: 18),
                         title: PlaceNameText(ping: p, maxLines: 1),
-                        trailing: Text(_hhmm(p.timestamp)),
+                        trailing: Text(p.timestamp == null ? '' : phoneClockLabel(context, p.timestamp!)),
                       );
                     },
                   ),

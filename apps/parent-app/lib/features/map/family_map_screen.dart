@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
@@ -21,6 +20,7 @@ import '../../widgets/error_retry_view.dart';
 import '../../widgets/fitting_text.dart';
 import '../children/command_messages.dart';
 import '../children/command_queued_snack.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 import 'child_location_view.dart';
 import 'location_p13_screen.dart';
 
@@ -210,7 +210,7 @@ class ChildMapSheet extends ConsumerWidget {
             Text(context.l10n.familyMapLastUpdate(
               ping.timestamp == null
                   ? context.l10n.familyMapLastUpdateUnknown
-                  : DateFormat.yMMMd(context.localeName).add_Hms().format(ping.timestamp!.toLocal()),
+                  : phoneDayAndClock(context, ping.timestamp!),
             )),
             const SizedBox(height: AppSpace.xs),
             // Karim 22 Nov: the phone's own reverse geocoder names the place; never raw coordinates.

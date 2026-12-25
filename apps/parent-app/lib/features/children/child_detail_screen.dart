@@ -54,6 +54,7 @@ import 'about_device_sheet.dart';
 import 'awaiting_restart_notice.dart';
 import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
+import '../rules/rules_editor_screen.dart' show displayTimeOnPhoneClock, parseTime;
 import 'birth_date_field.dart';
 
 /// The server asks for the same permission (`PATCH /v1/family/children/:id`).
@@ -1328,7 +1329,8 @@ Widget? _windowNote(
           WindowKind.bedtime => l10n.bedtime,
           WindowKind.routine => window.routineName ?? l10n.tabRoutines,
         },
-        window.endsAt,
+        // Shown in the phone's clock, like the rule itself.
+        displayTimeOnPhoneClock(context, parseTime(window.endsAt, TimeOfDay.fromDateTime(now))),
       ),
       key: ValueKey('blocked-now-$packageId'),
       style: Theme.of(context)
@@ -1552,7 +1554,7 @@ class _HistoryScrubberState extends ConsumerState<_HistoryScrubber> {
                           Text(
                             ts == null
                                 ? l10n.accuracyUnknown
-                                : '${DateFormat.Hm(context.localeName).format(ts.toLocal())} · '
+                                : '${phoneClockLabel(context, ts)} · '
                                     '${l10n.accuracyShort(ping.accuracyM.round())}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -2069,9 +2071,10 @@ class AlertTile extends ConsumerWidget {
                   now: ref.watch(clockProvider)(),
                   forceDate: alert.timeRequestExpired,
                 )
-              : firstStrongIsolate(
-                  '${normalizeDigits(DateFormat.MMMd(context.localeName).format(alert.createdAt!.toLocal()))} '
-                  '${phoneClockLabel(context, alert.createdAt!)}',
+              : phoneDayAndClock(
+                  context,
+                  alert.createdAt!,
+                  day: DateFormat.MMMd(context.localeName),
                 );
       final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked

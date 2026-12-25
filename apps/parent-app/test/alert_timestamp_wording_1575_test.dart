@@ -554,13 +554,13 @@ void main() {
         final recordedToday = formatAlertLocalTime(
           todayAt0015,
           l10n: l10n,
-          localeName: code,
+          localeName: code, use24Hour: true,
           now: fixedNow,
         );
         final sentToday = formatAlertLocalTime(
           todayAt0015,
           l10n: l10n,
-          localeName: code,
+          localeName: code, use24Hour: true,
           now: fixedNow,
           sent: true,
         );

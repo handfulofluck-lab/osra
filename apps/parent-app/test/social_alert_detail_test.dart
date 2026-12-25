@@ -303,7 +303,7 @@ void main() {
           find.byKey(const ValueKey('alertDetailChildDevice')), findsOneWidget);
       expect(find.textContaining('Alex'), findsOneWidget);
       expect(find.textContaining('Pixel 7a'), findsOneWidget);
-      expect(find.textContaining('09:05'), findsOneWidget);
+      expect(find.textContaining('9:05\u00A0AM'), findsOneWidget);
       expect(find.textContaining('Flagged for review in'), findsOneWidget);
       // Security invariant: vault excerpt must NEVER appear on the alert detail screen.
       expect(find.textContaining('Synthetic vault excerpt'), findsNothing);

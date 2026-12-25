@@ -844,6 +844,7 @@ class _P14AlertRowCard extends ConsumerWidget {
         alert,
         l10n: l10n,
         localeName: context.localeName,
+        use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
         now: now,
         childName: childName,
         viewerIsOwner:

@@ -213,24 +213,24 @@ void main() {
       expect(api.calls('GET', '/v1/location/child-1/history'), hasLength(1));
       expect(find.text("Today's route"), findsOneWidget);
       // Sorted ascending → starts at the earliest ping.
-      expect(find.textContaining('08:00'), findsOneWidget);
+      expect(find.textContaining('8:00'), findsOneWidget);
       expect(find.textContaining('±12\u00a0m'), findsOneWidget);
 
       // ▶ steps 15 min of timeline: 08:00 → nearest to 08:15 is 08:20.
       await tester.tap(find.byTooltip('Forward 15 min'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:20'), findsOneWidget);
+      expect(find.textContaining('8:20'), findsOneWidget);
 
       // Drag the slider fully right → last ping (08:40).
       await tester.drag(find.byType(Slider), const Offset(800, 0));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:40'), findsOneWidget);
+      expect(find.textContaining('8:40'), findsOneWidget);
       expect(find.textContaining('±20\u00a0m'), findsOneWidget);
 
       // ◀ steps back: 08:40 → nearest to 08:25 is 08:20.
       await tester.tap(find.byTooltip('Back 15 min'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('08:20'), findsOneWidget);
+      expect(find.textContaining('8:20'), findsOneWidget);
     });
 
     testWidgets('empty history shows the empty state', (tester) async {

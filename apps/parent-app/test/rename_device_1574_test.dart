@@ -167,7 +167,7 @@ void main() {
       );
       final arBody = restart.format(
         AppLocalizationsAr(),
-        localeName: 'ar',
+        localeName: 'ar', use24Hour: true,
         now: DateTime.utc(2026, 12, 7, 10, 10),
       );
       expect(arBody, contains(firstStrongIsolate('هاتف المدرسة')));

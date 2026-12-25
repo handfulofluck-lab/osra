@@ -199,6 +199,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                               primary.createdAt!,
                               l10n: l10n,
                               localeName: context.localeName,
+                              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                               now: nowProvider?.call(),
                             ),
                             style: theme.textTheme.bodySmall
@@ -340,6 +341,7 @@ class _AdditionalSearchRow extends StatelessWidget {
                       item.createdAt!,
                       l10n: l10n,
                       localeName: context.localeName,
+                      use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
                       now: nowProvider?.call(),
                     ),
                     style: theme.textTheme.bodySmall

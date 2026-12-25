@@ -290,6 +290,7 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
               l10n: l10n,
               resolution: _resolution,
               identity: widget.identity,
+              use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
               resolvedByName: _resolvedByName,
               resolvedAt: _resolvedAt,
             ),

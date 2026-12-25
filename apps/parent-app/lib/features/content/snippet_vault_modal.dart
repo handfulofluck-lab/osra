@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
@@ -9,6 +8,7 @@ import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_vote_controls.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 /// Severity indicator colour for the vault modal: the pinned dot role for the
 /// icon and the readable role for the severity chip label.
@@ -86,9 +86,7 @@ class SnippetVaultModal extends StatelessWidget {
     final sevColor = snippetSeverityColor(severity, context);
     final sevText = context.tokens.severityText(severity);
     final formattedTime = timestamp != null
-        ? DateFormat.yMMMd(context.localeName)
-            .add_Hms()
-            .format(timestamp!.toLocal())
+        ? phoneDayAndClock(context, timestamp!)
         : null;
 
     return DraggableScrollableSheet(

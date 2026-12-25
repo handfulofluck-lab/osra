@@ -385,7 +385,7 @@ void main() {
         RestartAlertText.tryFormat(
           restartAlert,
           l10n: lookupAppLocalizations(const Locale('tr')),
-          localeName: 'tr',
+          localeName: 'tr', use24Hour: true,
           now: now,
         ),
         isNot(contains('نوفمبر')),

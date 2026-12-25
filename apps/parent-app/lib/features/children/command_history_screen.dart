@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
@@ -9,6 +8,7 @@ import '../../theme/app_tokens.dart';
 import 'command_messages.dart';
 import 'pending_command_watcher.dart';
 import '../../providers/family_provider.dart';
+import '../../widgets/time_entry.dart' show phoneDayAndClock;
 
 IconData commandStatusIcon(String status) => switch (status) {
       'acked' => Icons.check_circle,
@@ -33,7 +33,7 @@ Color commandStatusColor(BuildContext context, String status) {
 
 String formatCommandTime(BuildContext context, DateTime? at) => at == null
     ? context.l10n.timeUnknown
-    : DateFormat.yMMMd(context.localeName).add_Hm().format(at.toLocal());
+    : phoneDayAndClock(context, at);
 
 /// Plan 3.6: per-device command delivery status, read from the durable queue's
 /// parent-only history endpoint. Non-destructive; refresh with pull-to-refresh.
