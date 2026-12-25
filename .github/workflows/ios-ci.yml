@@ -213,7 +213,7 @@ jobs:
               "FamilyShieldAgentTests.RuleSyncTests/testEmptyOrMissingListKeepsPreviousExclusions",
               "FamilyShieldAgentTests.RuleSyncTests/testOptingOutOfHelplineRefreshOnlyFetchesRules",
               "FamilyShieldAgentTests.RuleSyncTests/testBlocklistConsentWithdrawalClearsHelplinesAndSkipsApply",
-              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationUnpairsAndClearsHelplines",
+              "FamilyShieldAgentTests.RuleSyncTests/testBlocklistRevocationAloneKeepsPairingRulesAndHelplines",
               "FamilyShieldAgentTests.RuleSyncTests/testOldPairingCannotWriteHelplinesAfterRePair",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationStopsWithoutAlert",
               "FamilyShieldAgentTests.RingCommandTests/testDeviceRevocationWaitsForDelayedStopWithoutAlert",
@@ -255,13 +255,16 @@ jobs:
           # #1839 adds one deterministic delayed-stop revocation case (475 -> 476).
           # #1805 adds four Screen Time capability reporting cases (476 -> 480).
           # #771 adds fourteen decimal-digit, PIN, pairing-code and keycap input cases (480 -> 494).
-          # #2030 adds 23 SOS cases (494 -> 517).
-          # #2031 adds 17 Ask-for-help cases (517 -> 534).
-          # #1179 adds four child home and block screen cases (534 -> 538).
+          # #690 adds eight cases for a removal that is confirmed twice (494 -> 502).
+          # #2030 adds 23 SOS cases (502 -> 525).
+          # #990 adds one case for a shield nobody confirmed (525 -> 526).
+          # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
+          # #2031 adds 17 Ask-for-help cases (540 -> 557).
+          # #1179 adds four child home and block screen cases (557 -> 561).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 538:
-              print(f"macOS test count changed: expected 538, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 538:
+          if len(tests) != 561:
+              print(f"macOS test count changed: expected 561, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 561:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -283,6 +286,15 @@ jobs:
       - name: Check the launchd job description
         run: plutil -lint apps/child-ios/MacAgent/launchd/com.osratech.agent.plist
 
+      # Mac step (iii), #988: the filter's bundle description and entitlements are linted here for the same reason
+      # the launchd plist is — a typo in either is invisible until a signed Mac refuses to load the extension.
+      - name: Check the filter extension's bundle description and entitlements
+        run: |
+          plutil -lint apps/child-ios/MacAgent/FilterExtension/Info.plist
+          plutil -lint apps/child-ios/MacAgent/FilterExtension/OSRAFilter.entitlements
+          plutil -lint apps/child-ios/MacAgent/Host/Info.plist
+          plutil -lint apps/child-ios/MacAgent/Host/OSRAMacHost.entitlements
+
       - name: Build the Mac agent
         working-directory: apps/child-ios/MacAgent
         run: swift build
@@ -290,6 +302,33 @@ jobs:
       - name: Test the Mac agent
         working-directory: apps/child-ios/MacAgent
         run: swift test
+
+      # Mac step (iii), #988: the signed route is a system extension inside a host app, which SwiftPM cannot
+      # produce. This compiles that layout — the host's activation delegate, the extension's entry point, the
+      # generated project and the embedded-bundle shape — with code signing disabled, so a mistake in any of them
+      # is caught here rather than on the test Mac. Signing and activation stay a device row.
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }} for the Mac host
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Mac host and its system extension (unsigned)
+        working-directory: apps/child-ios/MacAgent
+        run: |
+          xcodegen --version
+          xcodegen generate --spec project.yml
+          xcodebuild \
+            -project OSRAMacAgent.xcodeproj \
+            -scheme OSRAMacHost \
+            -configuration Release \
+            -derivedDataPath .build/hostDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          # XcodeGen once emptied these files; the checked-in ones are what the bundles must be built from.
+          git diff --exit-code -- Host FilterExtension
+          ./scripts/check-filter-bundle.sh .build/hostDerivedData/Build/Products/Release/OSRAMacHost.app
 
   test-ios:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
@@ -593,7 +632,7 @@ jobs:
       - uses: pnpm/action-setup@v4   # version from package.json "packageManager", as in api.yml
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Install the API

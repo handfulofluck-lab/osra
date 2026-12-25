@@ -60,12 +60,72 @@ object ShadePolicy {
     /** #741 AL01: state-checked dismissals after the FINAL pulse, per shade episode (about 8 s more). */
     const val MAX_SHADE_FOLLOWUPS = 8
 
+    /** #741 AL01 / osra-security#161: slower ongoing watch after the single Home fallback. */
+    const val SHADE_FOLLOWUP_INTERVAL_MS = 1_000L
+    const val SHADE_SLOW_FOLLOWUP_MS = 2_500L
+
+    /** #741 AL01 / osra-security#161: bounded post-Home Lock raise + recheck schedule. */
+    const val SHADE_POST_HOME_RAISE_DELAY_MS = 120L
+    const val SHADE_POST_HOME_RECHECK_1_MS = 350L
+    const val SHADE_POST_HOME_RECHECK_2_MS = 600L
+
     /**
      * After the fixed pulses, dismiss again only while the shade still holds focus, Lock is on, no call
-     * is ringing, and the episode's budget is not spent. The budget keeps it bounded, never a loop.
+     * is ringing, and either the initial 8-step budget is not spent or a single Home fallback has already
+     * run in this episode (one Home per episode, then keep looking more slowly until Lock has focus).
      */
-    fun shouldFollowUp(locked: Boolean, callRinging: Boolean, shadeFocused: Boolean, followUpsDone: Int): Boolean =
-        shouldRecheck(locked, callRinging) && shadeFocused && followUpsDone < MAX_SHADE_FOLLOWUPS
+    fun shouldFollowUp(
+        locked: Boolean,
+        callRinging: Boolean,
+        shadeFocused: Boolean,
+        followUpsDone: Int,
+        homeFallbacksDone: Int = 0,
+    ): Boolean =
+        shouldRecheck(locked, callRinging) && shadeFocused &&
+            (followUpsDone < MAX_SHADE_FOLLOWUPS || homeFallbacksDone >= MAX_SHADE_HOME_FALLBACKS)
+
+    fun followUpDelayMs(followUpsDone: Int): Long =
+        if (followUpsDone < MAX_SHADE_FOLLOWUPS) SHADE_FOLLOWUP_INTERVAL_MS else SHADE_SLOW_FOLLOWUP_MS
+
+    /**
+     * #741 AL01 / osra-security#161: immediately after Home fallback fires, raise LockActivity
+     * only while Lock is still active and every protected-screen veto is clear.
+     */
+    fun shouldRaiseLockAfterShadeHome(
+        locked: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        locked && !keyguardLocked && !sosShowing && !inCall && !pinGateShowing && !alarmRinging
+
+    /**
+     * #741 AL01 / osra-security#161: after raising Lock right after Home, check again shortly
+     * afterwards and raise once more if a late-landing Home buried LockActivity.
+     */
+    fun shouldRecheckRaiseLockAfterShadeHome(
+        lockHasFocus: Boolean,
+        shadeFocused: Boolean,
+        locked: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        (!lockHasFocus || shadeFocused) &&
+            shouldRaiseLockAfterShadeHome(locked, keyguardLocked, sosShowing, inCall, pinGateShowing, alarmRinging)
+
+    /**
+     * #741 AL01 / osra-security#161: reset the shade-episode counters (including the single-Home
+     * budget) only when Lock genuinely holds focus AND a fresh window check confirmed no shade
+     * panel is present (`panelWindowPresent == false`). A momentary focus return while the panel
+     * is still open (`true`) or unreadable (`null`) fails closed and keeps the episode open.
+     */
+    fun shouldResetShadeEpisode(lockHasFocus: Boolean, panelWindowPresent: Boolean?): Boolean =
+        lockHasFocus && panelWindowPresent == false
 
     /**
      * #741 AL01 E06 (hosted emulator, #1873 at b92123ce): after the immediate dismissals raced SystemUI's own expand
@@ -165,8 +225,118 @@ object ShadePolicy {
         inCall: Boolean,
         pinGateShowing: Boolean,
         alarmRinging: Boolean,
+        homeFallbacksDone: Int = 0,
+        hasPanelMarker: Boolean = false,
     ): Boolean =
-        followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && lockShowing &&
-            !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS &&
+        followUpsDone >= SHADE_RESYNC_FROM_FOLLOWUP && !dismissed && focusedShadeWindow && hasPanelMarker &&
+            lockShowing && !keyguardLocked && resyncsDone < MAX_SHADE_RESYNCS && homeFallbacksDone == 0 &&
             !sosShowing && !inCall && !pinGateShowing && !alarmRinging
+
+    /** #741 / osra-security#161: API 34 only until device evidence covers another Android version. */
+    const val SHADE_HOME_FALLBACK_API = 34
+
+    /** #741 / osra-security#161: at most one Home fallback attempt per shade episode. */
+    const val MAX_SHADE_HOME_FALLBACKS = 1
+
+    /**
+     * #741 / osra-security#161: strictly gated fallback when SystemUI's notification shade stays
+     * focused over Lock and platform dismissal is refused because action 15 is not registered.
+     *
+     * Every condition is mandatory and fails closed on unreadable (`null`) inputs:
+     * - [buildSwitchEnabled]: build-time constant (always `false` in release builds).
+     * - [apiLevel]: strictly [SHADE_HOME_FALLBACK_API] (API 34).
+     * - [dismissRefused]: the preceding `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` returned `false`.
+     * - [panelCollapsed]: `true` when node-scoped `ACTION_COLLAPSE` already succeeded (skips Home).
+     * - [homeFallbacksDone]: strictly `< MAX_SHADE_HOME_FALLBACKS` (at most 1 per shade episode).
+     * - [focusedShadeWindow]: fresh read confirmed focused SystemUI `TYPE_SYSTEM` window (`true` only).
+     * - [hasPanelMarker]: fresh read in that same window found a reviewed [PANEL_MARKER_IDS] node (`true` only).
+     * - [hasDismissAction15]: fresh `getSystemActions()` read confirmed action 15 is absent (`false` only;
+     *   `true` or unreadable `null` refuses).
+     * - All existing vetoes read fresh immediately before the call:
+     *   [locked], [lockShowing], ![keyguardLocked], ![sosShowing], ![inCall], ![pinGateShowing], ![alarmRinging].
+     */
+    fun shouldFallbackHomeForShade(
+        buildSwitchEnabled: Boolean,
+        apiLevel: Int,
+        dismissRefused: Boolean,
+        panelCollapsed: Boolean,
+        homeFallbacksDone: Int,
+        focusedShadeWindow: Boolean?,
+        hasPanelMarker: Boolean?,
+        hasDismissAction15: Boolean?,
+        locked: Boolean,
+        lockShowing: Boolean,
+        keyguardLocked: Boolean,
+        sosShowing: Boolean,
+        inCall: Boolean,
+        pinGateShowing: Boolean,
+        alarmRinging: Boolean,
+    ): Boolean =
+        buildSwitchEnabled &&
+            apiLevel == SHADE_HOME_FALLBACK_API &&
+            dismissRefused &&
+            !panelCollapsed &&
+            homeFallbacksDone < MAX_SHADE_HOME_FALLBACKS &&
+            focusedShadeWindow == true &&
+            hasPanelMarker == true &&
+            hasDismissAction15 == false &&
+            locked &&
+            lockShowing &&
+            !keyguardLocked &&
+            !sosShowing &&
+            !inCall &&
+            !pinGateShowing &&
+            !alarmRinging
+
+    /**
+     * #741 / osra-security#161: executes the fresh-read gate and dispatches [performHome] only when
+     * every positive check and veto passes at call time. Returns `null` when skipped (without invoking
+     * [performHome]), or the boolean result of [performHome] when dispatched.
+     *
+     * Kept pure/injectable so JVM tests exercise the exact call-time dispatch path — including a veto
+     * (e.g., SOS, PIN gate, Ring, call, keyguard) activating between the refused dismissal and the press.
+     */
+    fun executeShadeHomeFallback(
+        buildSwitchEnabled: Boolean,
+        apiLevel: Int,
+        dismissRefused: Boolean,
+        panelCollapsed: Boolean,
+        homeFallbacksDone: Int,
+        readFocusedShadeAndMarker: () -> Pair<Boolean?, Boolean?>,
+        readHasDismissAction15: () -> Boolean?,
+        readLocked: () -> Boolean,
+        readLockShowing: () -> Boolean,
+        readKeyguardLocked: () -> Boolean,
+        readSosShowing: () -> Boolean,
+        readInCall: () -> Boolean,
+        readPinGateShowing: () -> Boolean,
+        readAlarmRinging: () -> Boolean,
+        onBeforePerformHome: () -> Unit = {},
+        performHome: () -> Boolean,
+    ): Boolean? {
+        if (!buildSwitchEnabled || apiLevel != SHADE_HOME_FALLBACK_API) return null
+        if (!dismissRefused || panelCollapsed || homeFallbacksDone >= MAX_SHADE_HOME_FALLBACKS) return null
+        val (focusedShadeWindow, hasPanelMarker) = readFocusedShadeAndMarker()
+        val hasDismissAction15 = readHasDismissAction15()
+        val allowed = shouldFallbackHomeForShade(
+            buildSwitchEnabled = buildSwitchEnabled,
+            apiLevel = apiLevel,
+            dismissRefused = dismissRefused,
+            panelCollapsed = panelCollapsed,
+            homeFallbacksDone = homeFallbacksDone,
+            focusedShadeWindow = focusedShadeWindow,
+            hasPanelMarker = hasPanelMarker,
+            hasDismissAction15 = hasDismissAction15,
+            locked = readLocked(),
+            lockShowing = readLockShowing(),
+            keyguardLocked = readKeyguardLocked(),
+            sosShowing = readSosShowing(),
+            inCall = readInCall(),
+            pinGateShowing = readPinGateShowing(),
+            alarmRinging = readAlarmRinging(),
+        )
+        if (!allowed) return null
+        onBeforePerformHome()
+        return performHome()
+    }
 }
