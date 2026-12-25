@@ -3,7 +3,7 @@
 - **Status:** proposed.
 - **Date:** 2026-12-26
 - **Deciders:** the scope is on #1133; Ahmed holds the R3 key. Claude drafted this record while building it.
-- **Related:** #1133, #1132 (the PIN is stored as a hash), ADR-0010 and ADR-0037 (parent PIN), ADR-0041 D6 (installer), #625.
+- **Related:** #1133, #1132, ADR-0041 D6 (installer), #625.
 - **Scope:** the Windows computer app. The reasons that concern security are in the private security repository, not here.
 
 ## Context
