@@ -1036,6 +1036,22 @@ class EmergencyScreensInstrumentedTest {
         assertTrue("the blocked app is gone within a second: $goneAfter", goneAfter.all { it <= 1_000L })
     }
 
+    @Test
+    fun howLongThePanelHoldsTheWait() {
+        usageAccess(false)
+        lock()
+        val since = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        steadyPanelOverTheDialer(since)
+        val begin = SystemClock.elapsedRealtime()
+        var panelGone = 0L
+        while (SystemClock.elapsedRealtime() - begin < 300_000L && !LockActivity.isShowing) {
+            if (panelGone == 0L && !panelInFront()) panelGone = SystemClock.elapsedRealtime() - begin
+            SystemClock.sleep(500L)
+        }
+        report("panelHolds", "lock=${LockActivity.isShowing} afterMs=${SystemClock.elapsedRealtime() - begin} panelGone=$panelGone ${inFront("now")}")
+    }
+
     /** SOS is pressed and the child is on the home screen. SOS comes back once in the two seconds after its tap, so not before. */
     private fun pressSosAndGoHome() {
         openSosAndPress()

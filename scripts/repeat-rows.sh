@@ -29,6 +29,8 @@ S='app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService
 L='app/src/main/java/com/familyshield/agent/enforcement/LockState.kt'
 def sub(p,a,b):
     s=open(p).read(); assert s.count(a)==1,(a,s.count(a)); open(p,'w').write(s.replace(a,b))
+A='app/src/main/java/com/familyshield/agent/sos/SosActivity.kt'
+if which.startswith('nohold'): sub(A,'!resumed.isShowing && opening.canBeLeft(SystemClock.elapsedRealtime(), pending = false)','false')
 if which.startswith('noanswer'): sub(L,'(lastReported == null || isDialer(lastReported))','(lastReported != null && isDialer(lastReported))')
 if which=='nocall': sub(S,'if (inCall || calls.isRinging() || shadeAudioModeNormal() == false) return true','Unit')
 E
@@ -42,6 +44,9 @@ end=$((SECONDS + ${2:-3000})); n=0; max=999
 E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
+  hold*) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen,$E#aBlockedAppDuringTheCountdownDoesNotStopTheAlert,$E#aBlockHeldBackForTheCountdownComesByItself,$E#homeFromASentSosGetsLockAtOnce,$E#homeWhileTheAlertWaitsForTheNetwork,$E#homeAndStraightBackKeepsSosInFront,$E#aRemovedSosScreenComesBackOnce; max=12 ;;
+  nohold) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=4 ;;
+  wait*) rows=$E#howLongThePanelHoldsTheWait; max=3 ;;
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   near*) rows=$E#aSilentDialerBehindThePanelKeepsLockAway; max=60 ;;
   call*) rows=$E#aRunningCallBehindThePanelKeepsLockAway,$E#anAppFromThePanelBringsLockBackWithoutUsageAccess; max=60 ;;
@@ -70,7 +75,7 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
   grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
-  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
+  grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (appInCountdown|blockInCountdown|cancelAgain|sosOnLock|panelHolds|sosArrived|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   case $1 in noanswer*) true ;; *) false ;; esac && grep -E "Lock starts|the dialer is" log.txt | awk 'NR>0' | cut -c1-330 | tail -60
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS: stack=/{s=$0; sub(/.*stack=/,"",s)} /STATUS_CODE: -[0-9]/{print t "\t" s; s=""}' out.txt > failed.txt
