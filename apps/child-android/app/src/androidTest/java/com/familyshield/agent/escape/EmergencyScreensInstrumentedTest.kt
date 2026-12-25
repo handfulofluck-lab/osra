@@ -950,11 +950,11 @@ class EmergencyScreensInstrumentedTest {
         try {
             // As a child does it: the panel is open first, and the tile is in it.
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            val there = eventually {
+            val (w, h) = device.displayWidth to device.displayHeight
+            val there = (1..3).any {
                 EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
-                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || run {
-                    // Android can open the tiles on their last page. The new tile is on the first, so go back a page.
-                    val (w, h) = device.displayWidth to device.displayHeight
+                // Android can open the tiles on their last page of three. The new tile is on the first, so go back page by page.
+                device.wait(Until.hasObject(By.desc(label)), 2_000L) == true || (1..3).any {
                     device.swipe(w / 5, h * 2 / 5, w * 4 / 5, h * 2 / 5, 20)
                     device.wait(Until.hasObject(By.desc(label)), 1_000L) == true
                 }
@@ -1369,7 +1369,14 @@ class EmergencyScreensInstrumentedTest {
             "cancelAgain", limitMs = 1_000L,
             whileOpen = {
                 // Lock closes the panel, so the button is pressed for the child, as soon as the other app is up.
-                val notice = notices.activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+                // The notice comes when Android has stopped the SOS screen, which can be a moment after the other app is up.
+                val looked = SystemClock.uptimeMillis()
+                var notice: android.app.Notification? = null
+                while (notice == null && SosCountdown.isCounting) {
+                    notice = notices.activeNotifications.singleOrNull { it.id == SosCountdownNotice.NOTIFICATION_ID }?.notification
+                    if (notice == null) SystemClock.sleep(20L)
+                }
+                report("noticeWait", "${SystemClock.uptimeMillis() - looked} found=${notice != null}")
                 notice?.actions?.single()?.actionIntent?.send()
                 // On a slow emulator the countdown can be over before: then the alert goes out, as it should.
                 if (notice == null) tooLate += 1 else cancelled += 1
