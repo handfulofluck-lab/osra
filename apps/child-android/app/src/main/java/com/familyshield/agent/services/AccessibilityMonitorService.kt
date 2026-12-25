@@ -360,6 +360,9 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** #741 AB01/AB05: the raise to check once, as package and monotonic time ([raiseAgainIfLost]). */
     private var raiseToCheck: Pair<String, Long>? = null
     private val raiseCheck = Runnable { raiseAgainIfLost() }
+    private val lookAfterRaise = Runnable { lookForBlockedApp() }
+    private var looks = 0
+    private var raisedForLookMs = 0L
 
     /** #741 AB01: the app only an event names, since when (monotonic), and the reads so far ([LateEventRead]). */
     private class LateEvent(val pkg: String, val sinceMs: Long, var reads: Int = 0)
@@ -1263,10 +1266,47 @@ class AccessibilityMonitorService : AccessibilityService() {
         raiseToCheck = raise.pkg to SystemClock.elapsedRealtime()
         main.removeCallbacks(raiseCheck)
         main.postDelayed(raiseCheck, BlockRaiseCheckPolicy.CHECK_DELAY_MS)
+        lookWhenSpacingIsOver()
+    }
+
+    private fun lookWhenSpacingIsOver() {
+        looks = 0
+        raisedForLookMs = SystemClock.elapsedRealtime()
+        main.removeCallbacks(lookAfterRaise)
+        main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AFTER_RAISE_MS)
+    }
+
+    /**
+     * #741 AB01: events that came while the spacing between two raises still ran led to nothing, and a quiet app sends no
+     * more of them. So one look when the spacing is over: a blocked app that is in front by then is left like any other.
+     * That can be too early by a moment: our block screen is already on its way out and the app not there yet. Then it is
+     * looked at again, at most [BlockRaisePolicy.MAX_LOOKS] times in all. It ends at the
+     * first look that finds our block screen in front, or an app that is not blocked.
+     */
+    private fun lookForBlockedApp() {
+        looks += 1
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice() || SosActivity.isShowing) return
+        // Lock, a ring and the PIN page have the screen first, as with any event.
+        if (isEffectiveLockActive() || Ringer.isRinging || GuardGateState.showing) return
+        // The window list is cached between events; the answer must be what is on screen now.
+        if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() }
+        val snapshot = windowSnapshot()
+        val active = snapshot.activePackage
+        if (active != null && active != packageName && rules.verdict(active).decision != RuleRepository.Decision.ALLOW) {
+            Log.i(BLOCK_TRACE_TAG, "look after raise: blocked app in front, look $looks")
+            enforceVisibleBlocks(snapshot, active, windowsReadAgain = true)
+            return
+        }
+        // Android tells our screen that it is paused only after the next app was started, so the second look asks for itself.
+        val onItsWayOut = looks == 1 || !BlockScreenExit.inFront
+        val somethingElse = active != null && active != packageName && active !in packageFacts.homePackages() && active != "com.android.systemui"
+        if (looks >= BlockRaisePolicy.MAX_LOOKS || !onItsWayOut || somethingElse || BlockScreenExit.leftAtMs >= raisedForLookMs) return
+        main.postDelayed(lookAfterRaise, BlockRaisePolicy.LOOK_AGAIN_MS)
     }
 
     private fun cancelRaiseCheck() {
         main.removeCallbacks(raiseCheck)
+        main.removeCallbacks(lookAfterRaise)
         raiseToCheck = null
     }
 
@@ -1457,6 +1497,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 main.postDelayed(deferredRaise, BlockRaisePolicy.DEFAULT_HOME_FALLBACK_MS)
             } else {
                 raiseBlockOrTimeLimit(pkg, blocked, verdict.reason)
+                if (layout == WindowLayout.NORMAL) lookWhenSpacingIsOver()
             }
         }
         if (step.reportBypass) {
@@ -2583,7 +2624,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 heldNow = { specialAccessHeld() },
             )
         }
-        if (!settings.isPairedSync()) {
+        // After a final end the app may be removed like any other, so nothing guards these screens.
+        if (!settings.isPairedSync() || consentState.removalReleased()) {
             clearGuardBackstop()
             return
         }

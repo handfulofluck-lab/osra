@@ -797,6 +797,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapPreview => 'Map preview';
 
   @override
+  String get mapLoadFailed => 'Couldn\'t load the map.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Couldn\'t load location history. Check your connection and try again.';
 
@@ -3682,6 +3685,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get phoneSetupUpdateStale =>
       'This phone could not check for the latest OSRA Kids update.';
+
+  @override
+  String get phoneSetupRulesNotActive =>
+      'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.';
 
   @override
   String get grantNotificationListener => 'Notification access';
