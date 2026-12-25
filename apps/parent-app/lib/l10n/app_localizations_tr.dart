@@ -6850,5 +6850,5 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get noConnectionStaysSignedIn =>
-      'Bu telefonda oturum açık kalır. OSRA bağlanmayı denemeye devam ediyor.';
+      'Bu telefonda oturumunuz açık kalır. OSRA tekrar bağlanmaya çalışıyor.';
 }

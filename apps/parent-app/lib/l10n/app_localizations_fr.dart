@@ -6929,5 +6929,5 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get noConnectionStaysSignedIn =>
-      'Ce téléphone reste connecté à votre compte. OSRA continue d’essayer de se connecter.';
+      'Votre session reste ouverte sur ce téléphone. OSRA essaie toujours de se connecter.';
 }
