@@ -224,10 +224,13 @@ class PairingActivity : ComponentActivity() {
 
     /** #442: app information stays on the phone until someone agrees. The setup list can ask again. */
     private fun declineAppInfo() {
-        AppInfoSharing.decline(this)
+        AppInfoSharing.decline(this, beforePairing = hasNoPairing())
         skippedPermissionSteps.add(OnboardingPolicy.Grant.USAGE_ACCESS)
         sendAppInfoState()
     }
+
+    /** Only a clear "no pairing" counts: an answer on a phone that can't tell is not carried into the next pairing. */
+    private fun hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())
 
     /** #442: tells the server now, and after Agree sends the first list, instead of at the next 15-minute tick. */
     private fun sendAppInfoState() {
@@ -2167,7 +2170,7 @@ class PairingActivity : ComponentActivity() {
             DisclosureTopic.ACCESSIBILITY ->
                 grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
             DisclosureTopic.APP_INFO -> {
-                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday())
+                AppInfoSharing.agree(this, minutesToday = rules.totalMinutesUsedToday(), beforePairing = hasNoPairing())
                 sendAppInfoState()
                 if (grants.isGranted(OnboardingPolicy.Grant.USAGE_ACCESS)) {
                     onPermissionOrActionReturned()

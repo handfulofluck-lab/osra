@@ -842,7 +842,11 @@ class AgentSettings internal constructor(
             publishDecision(runCatching { classifyReadOnly(saveLockHeld = true) }.getOrElse { cachedDecision })
             onBeforeCredentialWriteForTesting?.invoke()
 
-            if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
+            // #442: before the credentials, so no upload can reach the new family under an answer from an earlier pairing.
+            val answerReady = testAfterSaveHook != null ||
+                com.familyshield.agent.setup.AppInfoSharing.takeOverForPairing(context)
+            if (!answerReady || !secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) {
+                if (testAfterSaveHook == null) com.familyshield.agent.setup.AppInfoSharing.pairingNotStored(context)
                 tokenCache = null
                 tokenLoaded = false
                 publishDecision(runCatching { classifyReadOnly(saveLockHeld = false) }.getOrElse { cachedDecision })

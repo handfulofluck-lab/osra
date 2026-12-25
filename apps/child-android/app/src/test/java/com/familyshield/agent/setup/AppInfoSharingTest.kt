@@ -120,6 +120,20 @@ class AppInfoSharingTest {
         assertTrue(body(source("data/AgentSettings.kt"), "suspend fun clearPairing(").contains("AppInfoSharing.clear(context)"))
     }
 
+    /** What it does is in `RemovedAndPairedAgainTest`. Mutants: take over after the credentials; mark every answer as given in setup. */
+    @Test
+    fun `an answer is taken over before the new credentials, and marked only on a phone without a pairing`() {
+        inOrder(
+            body(source("data/AgentSettings.kt"), "suspend fun savePairing("),
+            "AppInfoSharing.takeOverForPairing(context)",
+            "if (!answerReady || !secureWriter.writePairing(",
+            "AppInfoSharing.pairingNotStored(context)",
+            "return@withLock false",
+        )
+        assertEquals(2, pairing.split("beforePairing = hasNoPairing())").size - 1)
+        assertTrue(pairing.contains("hasNoPairing(): Boolean = PairingClassifier.canStartSave(settings.currentDecisionSnapshot())"))
+    }
+
     @Test
     fun `the privacy policy is on every disclosure and in parent settings`() {
         assertEquals("https://osratech.com/privacy/", PrivacyPolicyLink.URL)
