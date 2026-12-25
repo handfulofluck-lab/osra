@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,6 +57,7 @@ import 'push/foreground_push.dart';
 import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
+import 'widgets/fitting_text.dart';
 
 const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
@@ -355,6 +358,9 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   final lifecycle = AppLifecycleListener(
     onResume: () {
       refreshSocial();
+      if (ref.read(authProvider).isAuthenticated) {
+        unawaited(ref.read(apiClientProvider).renewSessionIfOld());
+      }
       if (defaultTargetPlatform == TargetPlatform.iOS &&
           ref.read(authProvider).isAuthenticated) {
         ref.invalidate(locationProvider);
@@ -449,7 +455,7 @@ class FamilyShieldApp extends ConsumerWidget {
       // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
       builder: (context, child) {
         AppCopy.set(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
+        return LargeTextTheme(child: child ?? const SizedBox.shrink());
       },
       ),
     );

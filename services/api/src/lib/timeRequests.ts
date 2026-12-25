@@ -80,6 +80,11 @@ export async function resolveTimeRequest(
   decision: TimeDecision,
 ) {
   const result = await prisma.$transaction(async (tx) => {
+    // The child before its alert, the order its deletion takes them in: a grant may create the child's rules row,
+    // which needs the child, and the two would wait for each other. KEY SHARE, so ordinary changes go on.
+    const owner = await tx.alert.findUnique({ where: { id: alertId }, select: { childId: true } });
+    if (!owner?.childId) return { status: "not_found" } as const;
+    await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${owner.childId} FOR KEY SHARE`;
     // Serialize all decisions for this alert, including retries. Keep the grant, command
     // rows, server-owned receipt and acknowledgement together until commit.
     const [locked] = await tx.$queryRaw<{ id: string }[]>`

@@ -48,8 +48,8 @@ export interface DeviceBuildView {
   previousBuild: number | null;
   lastSeen: string;
   pending: boolean;
-  /** The Full updater's last check (ADR-0060 decision 6), when the device reported one. */
-  update: { channel: string; lastCheckAt: string; lastResult: string; failureCode: string | null } | null;
+  /** The self-updater's last check (ADR-0060 decision 6), when the device reported one. */
+  update: { channel: string; lastCheckAt: string; lastResult: string; failureCode: string | null; build: number | null } | null;
   history: Array<{ app: string; version: string; build: number; flavour: string; osVersion: string | null; firstSeenAt: string }>;
 }
 
@@ -75,6 +75,7 @@ function updateBlock(capabilities: unknown): DeviceBuildView["update"] {
     lastCheckAt: u.lastCheckAt,
     lastResult: u.lastResult,
     failureCode: typeof u.failureCode === "string" ? u.failureCode : null,
+    build: typeof u.build === "number" ? u.build : null,
   };
 }
 

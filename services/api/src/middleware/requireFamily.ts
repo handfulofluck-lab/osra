@@ -40,18 +40,26 @@ interface RequireFamilyOptions {
   hidePending?: boolean;
 }
 
+/**
+ * What a device, alert, place or event carries of its child. #1372: the date and year of birth are left out, because
+ * these rows are answered to phones as well as to parents.
+ */
+export const CHILD_REF = {
+  select: { id: true, familyId: true, displayName: true, avatarUrl: true, createdAt: true },
+} as const;
+
 const loaders: Record<
   FamilyScopedModel,
   (id: string) => Promise<FamilyScopedResource | null>
 > = {
   child: async (id) => prisma.child.findUnique({ where: { id } }),
-  device: async (id) => prisma.device.findUnique({ where: { id }, include: { child: true } }),
-  geofence: async (id) => prisma.geofence.findUnique({ where: { id }, include: { child: true } }),
+  device: async (id) => prisma.device.findUnique({ where: { id }, include: { child: CHILD_REF } }),
+  geofence: async (id) => prisma.geofence.findUnique({ where: { id }, include: { child: CHILD_REF } }),
   alert: async (id) => prisma.alert.findUnique({
     where: { id },
-    include: { child: true, timeRequestResolution: true, accessRequestResolution: true },
+    include: { child: CHILD_REF, timeRequestResolution: true, accessRequestResolution: true },
   }),
-  socialEvent: async (id) => prisma.socialEvent.findUnique({ where: { id }, include: { child: true } }),
+  socialEvent: async (id) => prisma.socialEvent.findUnique({ where: { id }, include: { child: CHILD_REF } }),
 };
 
 function resourceFamilyId(resource: FamilyScopedResource): string | undefined {
@@ -69,9 +77,13 @@ import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | "pinOpening"> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, pinOpening, ...others } = device;
+  // #2248: only what a parent reads, and only where the query asked for it.
+  const rest: Record<string, any> = pinOpening && !pinOpening.closedAt
+    ? { ...others, pinOpening: { openedAt: pinOpening.openedAt, openUntil: pinOpening.openUntil, lockedAgainAt: pinOpening.lockedAgainAt } }
+    : others;
   if (typeof rest.status === "string") {
     return { ...rest, status: effectiveDeviceStatus(rest) } as any;
   }

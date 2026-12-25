@@ -148,6 +148,10 @@ object SetupCompletionStore {
         return stored == current
     }
 
+    /** True when setup completion has been recorded for any non-blank device id on this install. */
+    fun hasAnyCompletedDevice(context: Context): Boolean =
+        !prefs(context).getString(KEY_COMPLETED_DEVICE_ID, null).isNullOrBlank()
+
     fun isUpgradeSeededForDevice(context: Context, deviceId: String?): Boolean {
         val current = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         val stored = prefs(context).getString(KEY_UPGRADE_SEEDED_DEVICE_ID, null)?.trim()

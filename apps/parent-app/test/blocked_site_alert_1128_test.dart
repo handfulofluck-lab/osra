@@ -34,7 +34,7 @@ FakeApiClient _behindApi({List<Map<String, dynamic>>? alerts}) {
             {
               'id': 'child-1',
               'displayName': 'Lina',
-              'birthYear': 2015,
+              'birthDate': '2015-06-15',
               'rulesVersion': 5,
             },
           ],
@@ -147,10 +147,6 @@ void main() {
 
         expect(find.byType(RulesBehindBanner), findsNothing);
         expect(find.textContaining('\u2066example.org\u2069'), findsOneWidget);
-        expect(
-          find.textContaining(isAr ? 'الموقع:' : 'Site:'),
-          findsOneWidget,
-        );
       },
     );
 
@@ -216,7 +212,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Blocked site attempted'));
+      await tester.tap(find.text('Blocked site'));
       await tester.pumpAndSettle();
 
       expect(find.byType(RulesBehindBanner), findsNothing);

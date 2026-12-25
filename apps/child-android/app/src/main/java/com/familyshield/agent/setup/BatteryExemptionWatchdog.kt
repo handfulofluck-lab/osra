@@ -77,7 +77,7 @@ object BatteryExemptionWatchdog {
         /** #1707: the validated parent confirmation of the MIUI PowerKeeper step. */
         override fun powerKeeperAttested(): Boolean = MiuiAutostartPolicy.isBatterySaverConfirmed(context)
 
-        override suspend fun paired(): Boolean = settings.isPaired()
+        override suspend fun paired(): Boolean? = settings.classifyPairingState().pairedOrUnknown()
 
         /**
          * Whether this pairing finished its required setup once. The upgrade seed runs first, exactly as the alert

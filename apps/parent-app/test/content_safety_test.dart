@@ -16,6 +16,7 @@ import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
 import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
+import 'birth_date_picker.dart';
 import 'fake_api_client.dart';
 import 'rules_editor_dirty.dart';
 import 'test_app.dart';
@@ -328,7 +329,7 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Child name'), 'Alex');
-    await tester.enterText(find.widgetWithText(TextField, 'Birth year'), '2014');
+    await pickBirthDate(tester, const ValueKey('addChildBirthDate'), DateTime(2014, 5, 20));
     await tester.tap(find.widgetWithText(FilledButton, 'Add child'));
     await flushFakeHttp(tester);
 
@@ -353,7 +354,7 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Child name'), 'Alex');
-    await tester.enterText(find.widgetWithText(TextField, 'Birth year'), '2014');
+    await pickBirthDate(tester, const ValueKey('addChildBirthDate'), DateTime(2014, 5, 20));
     await tester.tap(find.widgetWithText(FilledButton, 'Add child'));
     await flushFakeHttp(tester);
 

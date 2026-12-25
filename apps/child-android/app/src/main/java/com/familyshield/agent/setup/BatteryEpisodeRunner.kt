@@ -54,6 +54,19 @@ interface BatteryEpisodeIo {
 }
 
 /**
+ * Whether the phone is paired, or `null` while that can't be told: the stores can't be read right now, or a pairing
+ * is being saved. "Not paired" here would let a sample with an unreadable input change what the phone remembers.
+ */
+internal fun PairingDecision.pairedOrUnknown(): Boolean? = when (state) {
+    PairingLifecycleState.PAIRED -> canSignAndUpload
+    PairingLifecycleState.UNPAIRED, PairingLifecycleState.PAIRING_REQUIRED -> false
+    PairingLifecycleState.UNCLASSIFIED,
+    PairingLifecycleState.TEMPORARILY_UNAVAILABLE,
+    PairingLifecycleState.TRANSITION_IN_PROGRESS,
+    -> null
+}
+
+/**
  * #1636: one evaluation of the battery exemption, from the reads to the child notice and the parent alert.
  *
  * The notice is shown once per episode. The parent alert is *delivered* once per episode: it is queued with the

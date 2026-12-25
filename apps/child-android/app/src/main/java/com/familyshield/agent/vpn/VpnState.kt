@@ -46,7 +46,7 @@ object VpnState {
     fun isFilterLost(context: Context, settings: AgentSettings, consent: ConsentState): Boolean {
         val epoch = consent.pauseEpoch()
         return FilterLossPolicy.isLost(
-            lossEpoch(prefs(context)), isEnabled(context), settings.isPairedSync(), consent.isPaused(), epoch,
+            lossEpoch(prefs(context)), isEnabled(context), settings.isManagedWhenAlreadyActiveSync(), consent.isPaused(), epoch,
         )
     }
 
@@ -64,7 +64,7 @@ object VpnState {
             recordedEpoch = lossEpoch(prefs),
             wasEstablished = wasEstablished,
             enabled = isEnabled(context),
-            paired = settings.isPairedSync(),
+            paired = settings.isManagedWhenAlreadyActiveSync(),
             consentPaused = consent.isPaused(),
             consentEpoch = epoch,
         )
