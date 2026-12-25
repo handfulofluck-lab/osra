@@ -232,6 +232,7 @@ public sealed class WebFilterServiceTests : IDisposable
         Assert.Equal([("www.bad.example", 1), ("worse.example", 1), ("www.bad.example", 2)],
             _api.Alerts.Select(a => ((string)a.Metadata!["domain"], a.AttemptCount!.Value)));
         Assert.All(_api.Alerts, a => Assert.Equal(("web_threat", "info"), (a.Category, a.Severity)));
+        Assert.All(_api.Alerts, AssertBlockedSiteWords);
         Assert.Equal("domain:www.bad.example:2026-12-24", _api.Alerts[2].DedupeKey);
         await Visit("www.bad.example", Now.AddDays(1));
         Assert.Equal(1, _api.Alerts[3].AttemptCount);
@@ -249,7 +250,15 @@ public sealed class WebFilterServiceTests : IDisposable
         await Visit("worse.example", Now.AddMinutes(10));
         Assert.Equal([1, 2], _api.Alerts.Select(a => a.AttemptCount!.Value));
         Assert.All(_api.Alerts, a => Assert.Equal("web:2026-12-24", a.DedupeKey));
+        Assert.All(_api.Alerts, AssertBlockedSiteWords);
         Assert.All(_api.Alerts, a => Assert.DoesNotContain("example", System.Text.Json.JsonSerializer.Serialize(a)));
+    }
+
+    // Mutants: words that say the child opened the page; the site's name in the title or the text.
+    private static void AssertBlockedSiteWords(AlertDto alert)
+    {
+        Assert.Equal("Blocked site", alert.Title);
+        Assert.Equal("This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.", alert.Body);
     }
 
     // Mutant: report OSRA's own names or an enforcement host that a family's rule happens to block.
