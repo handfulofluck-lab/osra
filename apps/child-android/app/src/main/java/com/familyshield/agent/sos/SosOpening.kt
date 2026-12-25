@@ -64,7 +64,7 @@ class SosOpening {
 
     fun isCounting(nowElapsedMs: Long): Boolean = countingSinceMs.within(COUNT_LIMIT_MS, nowElapsedMs)
 
-    /** The countdown itself, for our own Home and our own screens: shorter than [isCounting], so it is no way out. */
+    /** The countdown itself, for our own Home and our own screens: shorter than [isCounting]. Another app in front ends it. */
     fun holdsForCountdown(nowElapsedMs: Long): Boolean = countingSinceMs.within(OPEN_LIMIT_MS, nowElapsedMs)
 
     /**

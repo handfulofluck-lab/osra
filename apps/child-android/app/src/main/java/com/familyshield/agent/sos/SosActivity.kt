@@ -422,6 +422,10 @@ class SosActivity : ComponentActivity() {
                 pending = latest?.get()?.let { it.progress.isPending(it.machine.state) } ?: true,
             )
 
+        /** The same while a countdown runs or its alert is on its way. That goes on, but only [canBeLeft] lets Home end it. */
+        internal val canBeLeftForAnotherApp: Boolean
+            get() = !resumed.isShowing && opening.canBeLeft(SystemClock.elapsedRealtime(), pending = false)
+
         internal fun endWaitAfterDark() = opening.endWaitAfterDark()
 
         internal fun noteCounting() {

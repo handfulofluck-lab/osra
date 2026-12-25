@@ -88,6 +88,16 @@ class SosOpenedAgainTest {
     }
 
     @Test
+    fun `one rule for Lock and block screens says that the child left SOS`() {
+        // Mutant: a countdown that keeps one of our screens away while another app is in front.
+        val service = java.io.File("src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt").readText()
+        val rule = service.substringAfter("private fun childLeftSos(").substringBefore("private fun enforceLockState(")
+        assertTrue("SosActivity.canBeLeftForAnotherApp" in rule && "isAnotherAppOverSos(" in rule && "blockRaisePolicy.pendingRaise() != null" in rule)
+        assertTrue("fun emergencyScreenOpen(): Boolean = SosActivity.isOpenOrOpening && !childLeftSos(windowSnapshot())" in service)
+        assertEquals(3, Regex("SosActivity\\.isOpenOrOpening && !childLeftSos\\(snapshot\\)").findAll(service).count())
+    }
+
+    @Test
     fun `an alert is pending until the server has it`() {
         val progress = SosDeliveryProgress()
         assertFalse("never pressed", progress.isPending(SosStateMachine.State.Idle))
