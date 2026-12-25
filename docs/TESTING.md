@@ -1822,8 +1822,9 @@ long previews.
 From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
 `pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
 every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
-uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
-alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+uninstall alerts, the silence alert) meets the deletion of the same child in both orders, and so does a grant of extra
+time. Expected: the deletion always finishes, no alert is left behind, no error is logged. A child deleted during the
+silence check, or an alert that cannot be stored, does not stop the check for the other devices. Rule for new code: call `lockDeviceWithOwner`
 (`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
 a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
