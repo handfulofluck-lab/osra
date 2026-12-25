@@ -188,6 +188,7 @@ String formatGeneralAlertBody(
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
     'alertBodyUnpairedByParentPin',
+    'alertBodyParentPinSet',
     'alertBodyUnlockedByParentPin',
   };
 
@@ -239,6 +240,9 @@ String formatGeneralAlertBody(
       if (childName.isNotEmpty) {
         return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
       }
+    case 'alertBodyParentPinSet':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) return l10n.alertBodyParentPinSet(firstStrongIsolate(childName));
     case 'alertBodyUnlockedByParentPin':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyUnlockedByParentPin(isolateDeviceLabel(model));

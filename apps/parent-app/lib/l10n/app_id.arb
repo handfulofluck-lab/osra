@@ -1612,6 +1612,8 @@
   "playProtectAnimDone": "Diperbarui",
   "alertTitleUnlockedByParentPin": "Dibuka dengan PIN orang tua",
   "alertBodyUnlockedByParentPin": "{device} dibuka dengan PIN orang tua. Jika bukan orang tua yang melakukannya, ganti PIN-nya.",
+  "alertTitleParentPinSet": "PIN orang tua telah dibuat",
+  "alertBodyParentPinSet": "PIN orang tua telah dibuat di OSRA Kids pada ponsel {childName}. Jika bukan orang tua yang melakukannya, ganti PIN-nya.",
   "alertTitleUnpairedByParentPin": "Ponsel terputus",
   "alertBodyUnpairedByParentPin": "Ponsel {childName} telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.",
   "socialAppSecondCopy": "{app} (salinan kedua)",

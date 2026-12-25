@@ -45,6 +45,9 @@ import { recordSeenLines, SeenLinesSchema, withoutSkippedSummaries } from "../li
 import { hasReadableHelpRequests } from "../lib/helpRequests.js";
 import { blockSiteFromAlert, emptyBlockSiteSchema } from "../lib/suggestiveSite.js";
 
+/** Alert `metadata.type`: the first parent PIN was set on a phone that was connected before. Only the phone sends it. */
+const PARENT_PIN_SET = "parent_pin_set";
+
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
   title?: unknown;
@@ -521,6 +524,13 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // Only the child's own phone knows that its first parent PIN was set. The alert reaches every parent, also one who
+    // switched pushes off, so nobody else may send it.
+    if (metadata.type === PARENT_PIN_SET) {
+      if (!auth.device) return reply.code(403).send({ error: "parent_pin_set_device_only" });
+      if (category !== "tamper") return reply.code(400).send({ error: "parent_pin_set_requires_tamper" });
+    }
+
     // #2024: written by `POST /v1/devices/:id/pin-unlock` alone; it reaches parents who switched pushes off.
     if (metadata.type === UNLOCKED_BY_PARENT_PIN) {
       return reply.code(403).send({ error: "unlocked_by_parent_pin_server_only" });
@@ -700,6 +710,15 @@ export async function alertsRoutes(app: FastifyInstance) {
       effectiveSeverity = "critical";
     }
 
+    // The words are the server's own: nothing the phone wrote reaches the parent.
+    const isParentPinSet = acceptedMetadata.type === PARENT_PIN_SET;
+    if (isParentPinSet) {
+      acceptedMetadata = { type: PARENT_PIN_SET };
+      effectiveTitle = "A parent PIN was set";
+      effectiveBody = `A parent PIN was set in OSRA Kids on ${child.displayName}'s phone. If no parent did this, change the PIN.`;
+      effectiveSeverity = "warning";
+    }
+
     if (isAccessibilityRestored) {
       acceptedMetadata = {
         type: "accessibility_restored",
@@ -786,7 +805,9 @@ export async function alertsRoutes(app: FastifyInstance) {
             ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
             : isUnpairedByParentPin
               ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
-              : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+              : isParentPinSet
+                ? { bodyKey: "alertBodyParentPinSet" as const, params: { childName: child.displayName } }
+                : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
       // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
       // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it

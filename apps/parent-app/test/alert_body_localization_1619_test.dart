@@ -227,6 +227,33 @@ void main() {
     }
   });
 
+  // Mutant: drop the case or the title mapping -> a parent reads the English line or "tampering".
+  test('a first parent PIN on a connected phone names the child in every language', () {
+    final alert = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyParentPinSet',
+      bodyParams: const {'childName': 'Zayd'},
+      extraMeta: const {'type': 'parent_pin_set'},
+    );
+    final titles = <String>{};
+    final bodies = <String>{};
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final body = formatGeneralAlertBody(alert, l10n: l10n, localeName: code);
+      expect(body, contains('Zayd'), reason: code);
+      expect(body, contains(code == 'ar' ? 'أسرة للأطفال' : 'OSRA Kids'), reason: code);
+      expect(body, isNot(contains('SERVER')), reason: code);
+      bodies.add(body);
+      final title = l10n.alertTitleFor('tamper', 'x', isEnglish: code == 'en', tamperType: 'parent_pin_set');
+      expect(title, isNot(l10n.alertTitleTamper), reason: code);
+      titles.add(title);
+    }
+    expect(titles, hasLength(kSupportedLanguageCodes.length));
+    expect(bodies, hasLength(kSupportedLanguageCodes.length));
+    final unnamed = keyedAlert(category: 'tamper', bodyKey: 'alertBodyParentPinSet');
+    expect(formatGeneralAlertBody(unnamed, l10n: catalogs['ar']!, localeName: 'ar'), isEmpty);
+  });
+
   test('missing required params on parameterized #1619 keys fail closed on non-English locales (zero English leak)', () {
     const missingCases = <(String, String)>[
       ('tamper', 'alertBodyDeviceReplaced'),

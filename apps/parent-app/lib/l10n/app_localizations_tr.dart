@@ -6006,6 +6006,14 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get alertTitleParentPinSet => 'Bir ebeveyn PIN\'i belirlendi';
+
+  @override
+  String alertBodyParentPinSet(String childName) {
+    return '$childName adlı çocuğun telefonundaki OSRA Kids uygulamasında bir ebeveyn PIN\'i belirlendi. Bunu bir ebeveyn yapmadıysa PIN\'i değiştirin.';
+  }
+
+  @override
   String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
 
   @override
