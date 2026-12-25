@@ -418,7 +418,7 @@
   "alwaysAllowedDesc": "یہ ایپس سونے کے وقت، اسکول کے اوقات، وقفے اور روٹینز کے دوران کھلی رہتی ہیں۔",
   "alwaysOpenHow": "ہمیشہ کھلی ایپس اپنے بچے کے iPhone پر OSRA Kids میں سیٹ کریں۔",
   "alwaysOpenNow": "{count, plural, one{آپ کی منتخب کردہ 1 ایپ کھلی رہتی ہے} other{آپ کی منتخب کردہ {count} ایپس کھلی رہتی ہیں}}",
-  "alwaysOpenCount": "{device}: زیادہ سے زیادہ 20 میں سے {count} ایپس ہمیشہ کھلی ہیں۔ آخری تبدیلی: {date}",
+  "alwaysOpenCount": "{count, plural, one{{device}: زیادہ سے زیادہ 20 میں سے 1 ایپ ہمیشہ کھلی ہے۔ آخری تبدیلی: {date}} other{{device}: زیادہ سے زیادہ 20 میں سے {count} ایپس ہمیشہ کھلی ہیں۔ آخری تبدیلی: {date}}}",
   "alwaysOpenStayToo": "ہمیشہ کھلی ایپس بھی کھلی رہتی ہیں۔",
   "alwaysAllowedAndroidOnly": "یہ صرف Android ڈیوائسز پر لاگو ہوتا ہے۔",
   "iphoneWindowTitle": "iPhone بلاک کریں",

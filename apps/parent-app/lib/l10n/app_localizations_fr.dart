@@ -1536,7 +1536,15 @@ class AppLocalizationsFr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$device : $countString apps toujours ouvertes sur 20 au maximum. Dernière modification : $date';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$device : $countString apps toujours ouvertes sur 20 au maximum. Dernière modification : $date',
+      one:
+          '$device : $countString app toujours ouverte sur 20 au maximum. Dernière modification : $date',
+    );
+    return '$_temp0';
   }
 
   @override

@@ -792,7 +792,7 @@
   "alwaysAllowedDesc": "Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.",
   "alwaysOpenHow": "Définissez les apps toujours ouvertes dans OSRA Kids, sur l’iPhone de votre enfant.",
   "alwaysOpenNow": "{count, plural, one{{count} app que vous avez choisie reste ouverte} other{{count} apps que vous avez choisies restent ouvertes}}",
-  "alwaysOpenCount": "{device} : {count} apps toujours ouvertes sur 20 au maximum. Dernière modification : {date}",
+  "alwaysOpenCount": "{count, plural, one{{device} : {count} app toujours ouverte sur 20 au maximum. Dernière modification : {date}} other{{device} : {count} apps toujours ouvertes sur 20 au maximum. Dernière modification : {date}}}",
   "alwaysOpenStayToo": "Les apps toujours ouvertes restent aussi accessibles.",
   "alwaysAllowedAndroidOnly": "Cela s’applique uniquement aux appareils Android.",
   "iphoneWindowTitle": "Bloquer l’iPhone",

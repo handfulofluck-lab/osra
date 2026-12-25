@@ -1520,7 +1520,15 @@ class AppLocalizationsUr extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$device: زیادہ سے زیادہ 20 میں سے $countString ایپس ہمیشہ کھلی ہیں۔ آخری تبدیلی: $date';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$device: زیادہ سے زیادہ 20 میں سے $countString ایپس ہمیشہ کھلی ہیں۔ آخری تبدیلی: $date',
+      one:
+          '$device: زیادہ سے زیادہ 20 میں سے 1 ایپ ہمیشہ کھلی ہے۔ آخری تبدیلی: $date',
+    );
+    return '$_temp0';
   }
 
   @override

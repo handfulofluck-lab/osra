@@ -173,6 +173,15 @@ void main() {
     });
   }
 
+  test('French and Urdu have a form of their own for one app', () {
+    final fr = lookupAppLocalizations(const Locale('fr')), ur = lookupAppLocalizations(const Locale('ur'));
+    expect(fr.alwaysOpenCount('X', 1, 'D'), 'X : 1 app toujours ouverte sur 20 au maximum. Dernière modification : D');
+    expect(fr.alwaysOpenCount('X', 0, 'D'), contains('0 app toujours ouverte'));
+    expect(fr.alwaysOpenCount('X', 3, 'D'), contains('3 apps toujours ouvertes'));
+    expect(ur.alwaysOpenCount('X', 1, 'D'), contains('1 ایپ ہمیشہ کھلی ہے'));
+    expect(ur.alwaysOpenCount('X', 3, 'D'), contains('3 ایپس ہمیشہ کھلی ہیں'));
+  });
+
   test('an answer without a number counts as no answer', () {
     expect(DeviceSetup.fromJson({'alwaysOpen': {'apps': 'many'}}).alwaysOpen, isNull);
     expect(DeviceSetup.fromJson({'alwaysOpen': {'apps': 2}}).alwaysOpen, (apps: 2, changedAt: null));
