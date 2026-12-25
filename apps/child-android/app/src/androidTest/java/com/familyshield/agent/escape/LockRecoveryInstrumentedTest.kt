@@ -275,7 +275,8 @@ class LockRecoveryInstrumentedTest {
             openSosWithoutLock()
             receive("lock", "lock-3")
         }
-        assertTrue("the lock is stored", LockState.isActive(app))
+        // Another reader of the app may have fetched the command; then it is stored a moment later.
+        assertTrue("the lock is stored", eventually { LockState.isActive(app) })
         assertEquals("not reported while it waits", emptyList<String>(), acksOf("lock-3"))
         if (argument("dieWhileLockWaits")) {
             Log.i("OsraLockWaits", "killed while the lock waits")
@@ -304,6 +305,25 @@ class LockRecoveryInstrumentedTest {
         assertTrue("answered as not applied", eventually { acksOf("lock-3").any { it.contains("lock_withdrawn") } })
     }
 
+    /** A lock given before an unlock, but read after it, must not lock the phone again. A lock given later does. */
+    @Test
+    fun aLockGivenBeforeTheUnlockDoesNotLock() {
+        val unlocked = System.currentTimeMillis()
+        receive("unlock", "unlock-5", unlocked)
+        assertTrue(inFront("the unlock"), device.wait(Until.gone(text(R.string.lock_locked_title)), EscapeTestSupport.DEFAULT_TIMEOUT_MS))
+
+        receive("lock", "lock-5", unlocked - 60_000L)
+        assertTrue("the older lock is answered", eventually { acksOf("lock-5").isNotEmpty() })
+        assertTrue(acksOf("lock-5").first(), acksOf("lock-5").first().contains("lock_withdrawn"))
+        assertFalse(inFront("lock after the unlock"), lockComesBack())
+        assertFalse(LockState.isActive(app))
+
+        receive("lock", "lock-6", unlocked + 1L)
+        assertTrue("the newer lock is answered", eventually { acksOf("lock-6").isNotEmpty() })
+        assertTrue(acksOf("lock-6").first(), acksOf("lock-6").first().contains("\"status\":\"ok\""))
+        assertTrue(inFront("the newer lock"), lockComesBack())
+    }
+
     private fun argument(name: String) = InstrumentationRegistry.getArguments().getString(name) == "true"
 
     private fun openSosWithoutLock() {
@@ -313,8 +333,8 @@ class LockRecoveryInstrumentedTest {
         }
     }
 
-    private fun receive(type: String, id: String) {
-        server.commands.add("""{"id":"$id","type":"$type","payload":{},"ts":"2026-01-01T00:00:00.000Z"}""")
+    private fun receive(type: String, id: String, givenAt: Long = System.currentTimeMillis()) {
+        server.commands.add("""{"id":"$id","type":"$type","payload":{},"ts":"${java.time.Instant.ofEpochMilli(givenAt)}"}""")
         runBlocking { entry.commandPoller().pollOnce() }
         assertTrue("$type is fetched", eventually { server.commands.isEmpty() })
     }

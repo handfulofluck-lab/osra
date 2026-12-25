@@ -20,6 +20,7 @@ object LockState {
     private const val KEY_SINCE = "since_ms"
     private const val KEY_WAITING = "waiting_lock_ids"
     private const val KEY_WITHDRAWN = "withdrawn_lock_ids"
+    private const val KEY_UNLOCK_ISSUED = "newest_unlock_issued_ms"
     private const val MAX_IDS = 20
 
     fun set(context: Context, mode: String, nowMs: Long = System.currentTimeMillis()) {
@@ -73,6 +74,22 @@ object LockState {
 
     fun isWithdrawn(context: Context, commandId: String): Boolean = commandId in ids(context, KEY_WITHDRAWN)
 
+    /** When the parent gave the newest unlock, by the server's clock. Commands without a readable time change nothing. */
+    @Synchronized
+    fun noteUnlock(context: Context, issuedAtIso: String?) {
+        val issued = issuedMs(issuedAtIso) ?: return
+        if (issued > prefs(context).getLong(KEY_UNLOCK_ISSUED, 0L)) {
+            prefs(context).edit().putLong(KEY_UNLOCK_ISSUED, issued).commit()
+        }
+    }
+
+    /** A Lock given before the newest unlock can still arrive after it. The unlock was the parent's last word. */
+    fun isOlderThanUnlock(context: Context, issuedAtIso: String?): Boolean =
+        LockEnforcementPolicy.isOlderThanUnlock(issuedMs(issuedAtIso), prefs(context).getLong(KEY_UNLOCK_ISSUED, 0L))
+
+    private fun issuedMs(iso: String?): Long? =
+        iso?.trim()?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+
     private fun ids(context: Context, key: String): List<String> =
         prefs(context).getString(key, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
 
@@ -89,6 +106,10 @@ object LockState {
  * emergency dialer, and never over our own windows (that would loop).
  */
 object LockEnforcementPolicy {
+    /** Both times are the server's. Without a time for the Lock it counts as new; the same time is not older. */
+    fun isOlderThanUnlock(lockIssuedMs: Long?, newestUnlockMs: Long): Boolean =
+        lockIssuedMs != null && lockIssuedMs < newestUnlockMs
+
     /** Pre-#1183 overlay mode retired by network-only pause (#1183/#1240 B2). */
     const val LEGACY_PAUSED_INTERNET_MODE = "paused_internet"
 

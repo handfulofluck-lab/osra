@@ -144,7 +144,7 @@ class CommandDispatcher @Inject constructor(
         issuedAtIso: String?,
     ): CommandOutcome =
         when (type) {
-            "lock" -> lock(commandId?.takeIf { it.isNotBlank() })
+            "lock" -> lock(commandId?.takeIf { it.isNotBlank() }, issuedAtIso)
             "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // #1445 (Claude 7370842551): legacy `resume` clears any leftover manual overlay ONLY
             // and never lifts an active scheduled bedtime lock; only an explicit parent `unlock`
@@ -473,11 +473,15 @@ class CommandDispatcher @Inject constructor(
      * A lock is stored at once. While SOS, the emergency dialer or a call is open it is not shown, `lockNow()` is not
      * called and nothing is acked, so the parent sees it as delivered and not as done. The ack follows when it is applied.
      */
-    private fun lock(commandId: String? = null): CommandOutcome {
+    private fun lock(commandId: String? = null, issuedAtIso: String? = null): CommandOutcome {
         if (commandId != null && com.familyshield.agent.enforcement.LockState.isWithdrawn(context, commandId)) {
             return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCK_WITHDRAWN)
         }
         synchronized(waitingLock) {
+            // Commands can be read by two readers at once, and an unconfirmed one is offered again.
+            if (com.familyshield.agent.enforcement.LockState.isOlderThanUnlock(context, issuedAtIso)) {
+                return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCK_WITHDRAWN)
+            }
             // The server offers an unacked command again; the lock that waits is still the same one.
             if (waitingLock.job?.isActive != true) {
                 com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_LOCKED)
@@ -589,6 +593,11 @@ class CommandDispatcher @Inject constructor(
             handledAt = java.time.ZonedDateTime.now(),
         )?.let { windowId ->
             com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
+        }
+        // Together, so an older Lock on another thread comes either before both or after both.
+        synchronized(waitingLock) {
+            com.familyshield.agent.enforcement.LockState.noteUnlock(context, issuedAtIso)
+            com.familyshield.agent.enforcement.LockState.clear(context)
         }
         return clearManualOverlay()
     }
