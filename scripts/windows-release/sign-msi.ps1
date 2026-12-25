@@ -16,8 +16,9 @@ Two kinds of file can be given:
 
 For every signed file: calls the helper with -Path, stops at the first error, then checks with
 Get-AuthenticodeSignature that the status is Valid, that the signature carries a time stamp, and that the
-signer's certificate simple name equals -Publisher. The publisher's value is set on the release PC and never
-stored here. It prints only the file name (relative to the publish folder for payload files) and its SHA-256.
+signer's certificate simple name equals -Publisher exactly (case-sensitive). The publisher's value is set on
+the release PC and never stored here. It prints only the file name (relative to the publish folder for payload
+files), its SHA-256 and the organisation field (O) of the verified signer certificate's subject.
 
 .PARAMETER HelperPath
 Path of the signing helper on the release computer (required, no default in the repository).
@@ -74,20 +75,26 @@ function Confirm-Signed {
         throw "Signature has no signer certificate for $File"
     }
     $actual = $signer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-    if ($actual -ne $expectedPublisher) {
+    if ($actual -cne $expectedPublisher) {
         throw "Signature publisher is not ours for $File (found '$actual')"
     }
+    # The organisation shown in the release log is the O field of the certificate Windows just verified, never a parameter.
+    $subject = [string]$signer.Subject
+    $match = [regex]::Match($subject, '(?:^|,\s*)O=(?:"([^"]*)"|([^,]*))')
+    if (-not $match.Success) { return '' }
+    if ($match.Groups[1].Success) { return $match.Groups[1].Value }
+    return $match.Groups[2].Value.Trim()
 }
 
 function Invoke-Sign {
     param([string]$file)
 
     $global:LASTEXITCODE = 0
-    & $helper -Path $file
+    $null = & $helper -Path $file
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
         throw "Signing helper failed for $file (exit $LASTEXITCODE)"
     }
-    Confirm-Signed -File $file
+    return (Confirm-Signed -File $file)
 }
 
 function Get-PayloadFiles {
@@ -130,9 +137,9 @@ if ($payloadFiles.Count -eq 0 -and $files.Count -eq 0) {
 }
 
 foreach ($entry in $payloadFiles) {
-    Invoke-Sign -File $entry.Path
+    $organisation = Invoke-Sign -File $entry.Path
     $sha256 = (Get-FileHash -Path $entry.Path -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Output ("{0}  SHA256 {1}" -f $entry.Name, $sha256)
+    Write-Output ("{0}  SHA256 {1}  Organisation {2}" -f $entry.Name, $sha256, $organisation)
 }
 
 foreach ($file in $files) {
@@ -145,11 +152,11 @@ foreach ($file in $files) {
         }
     }
 
-    Invoke-Sign -File $file
+    $organisation = Invoke-Sign -File $file
 
     if ($signed -ne $file) {
         Move-Item -Path $file -Destination $signed
     }
     $sha256 = (Get-FileHash -Path $signed -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Output ("{0}  SHA256 {1}" -f (Split-Path -Leaf $signed), $sha256)
+    Write-Output ("{0}  SHA256 {1}  Organisation {2}" -f (Split-Path -Leaf $signed), $sha256, $organisation)
 }

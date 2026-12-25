@@ -134,6 +134,8 @@ public sealed class Installer625Tests
         Assert.Contains("TimeStamperCertificate", sign);
         Assert.Contains("SignerCertificate", sign);
         Assert.Contains("GetNameInfo", sign);
+        Assert.Contains("-cne", sign);
+        Assert.Contains("O=(?:", sign);
         Assert.Contains("-unsigned\\.msi$", sign);
         Assert.Contains("Signed MSI already exists", sign);
         Assert.Contains("Get-FileHash", sign);
@@ -143,6 +145,8 @@ public sealed class Installer625Tests
         Assert.Contains("a signature without a time stamp throws", test);
         Assert.Contains("a missing publisher throws", test);
         Assert.Contains("a signature from another publisher throws", test);
+        Assert.Contains("a publisher that differs only in case throws", test);
+        Assert.Contains("success prints the certificate organisation", test);
         Assert.Contains("an existing signed target throws", test);
         Assert.Contains("signed MSIs exist under names without unsigned", test);
         Assert.Contains("payload lines are exactly the own files", test);
