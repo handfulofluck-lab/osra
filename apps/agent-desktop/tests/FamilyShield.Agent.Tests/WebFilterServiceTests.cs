@@ -249,6 +249,132 @@ public sealed class WebFilterServiceTests : IDisposable
         }
     }
 
+    // Something new of the same kind within the hour, after a pause (#2024). Mutants: keep the hour for an alert that never
+    // arrived; forget it for one that did.
+    [Theory]
+    [InlineData("failed, pause", 2, false)]
+    [InlineData("arrived, pause", 1, false)]
+    [InlineData("pause", 2, false)]
+    [InlineData("pause, failed", 2, false)]
+    [InlineData("pause, arrived", 2, false)]
+    [InlineData("failed, pause", 2, true)]
+    [InlineData("arrived, pause", 1, true)]
+    [InlineData("pause", 2, true)]
+    [InlineData("pause, failed", 2, true)]
+    [InlineData("pause, arrived", 2, true)]
+    public void OnlyAnAlertThatArrivedUsesUpTheHour(string order, int alerts, bool cannotRun) => WithoutAContext(() =>
+    {
+        _service.Tick(Now);
+        var answer = _api.Held = new TaskCompletionSource<bool>();
+        Trouble(cannotRun, Now.AddMinutes(1));
+        _api.Held = null;
+        foreach (var step in order.Split(", "))
+        {
+            if (step == "pause") Pause(Now.AddMinutes(2));
+            else answer.SetResult(step == "arrived");
+        }
+        Resume(Now.AddMinutes(3));
+        Assert.Single(_api.Alerts); // nothing new has happened yet
+        Trouble(cannotRun, Now.AddMinutes(4));
+        Assert.Equal(alerts, _api.Alerts.Count);
+        Trouble(cannotRun, Now.AddMinutes(6));
+        Assert.Equal(alerts, _api.Alerts.Count);
+        Assert.All(_api.Alerts, alert => Assert.Equal(cannotRun ? "proxy_failed" : "proxy_disabled", alert.Metadata!["type"]));
+    });
+
+    // The new alert is answered first and the one from before the pause after it, the other way round. Mutant: let any
+    // answer speak for the latest alert.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void AnOldAnswerNeverSpeaksForANewAlert(bool newArrives, bool cannotRun) => WithoutAContext(() =>
+    {
+        _service.Tick(Now);
+        var old = _api.Held = new TaskCompletionSource<bool>();
+        Trouble(cannotRun, Now.AddMinutes(1));
+        Pause(Now.AddMinutes(2));
+        Resume(Now.AddMinutes(3));
+        var fresh = _api.Held = new TaskCompletionSource<bool>();
+        Trouble(cannotRun, Now.AddMinutes(4));
+        Assert.Equal(2, _api.Alerts.Count);
+        _api.Held = null;
+        fresh.SetResult(newArrives);
+        old.SetResult(!newArrives);
+
+        // One that failed goes again after a minute; one that arrived keeps its whole hour.
+        Trouble(cannotRun, Now.AddMinutes(6));
+        Assert.Equal(newArrives ? 2 : 3, _api.Alerts.Count);
+        if (!newArrives) return;
+        Trouble(cannotRun, Now.AddMinutes(63));
+        Assert.Equal(2, _api.Alerts.Count);
+        Trouble(cannotRun, Now.AddMinutes(65));
+        Assert.Equal(3, _api.Alerts.Count);
+    });
+
+    /// <summary>Somebody takes the rule away. It comes back, or it cannot and the filter does not run.</summary>
+    private void Trouble(bool cannotRun, DateTime at)
+    {
+        _filter.Firewall.Active = false;
+        _filter.Firewall.Fails = cannotRun ? new InvalidOperationException("refused") : null;
+        _service.Tick(at);
+        _filter.Firewall.Fails = null;
+    }
+
+    private void Pause(DateTime at)
+    {
+        _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+        _service.Tick(at);
+        Assert.True(_filter.Off);
+    }
+
+    private void Resume(DateTime at)
+    {
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(at);
+        Assert.True(_filter.On);
+    }
+
+    /// <summary>The filter's own code then runs inside SetResult, so it is done when SetResult returns.</summary>
+    private static void WithoutAContext(Action test)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            test();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    // #2024. Mutant: count a bypass that nobody was told, because the pause began during the check, as this hour's.
+    [Fact]
+    public void ABypassFoundWhileThePauseBeginsDoesNotUseUpTheHour()
+    {
+        _service.Tick(Now);
+        _filter.Computer.Registry.Set(FakeComputer.Key4 + FakeComputer.Wifi, "NameServer", "");
+        _filter.Computer.Refuses = _ =>
+        {
+            _store.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 1 });
+            return false;
+        };
+        _service.Tick(Now.AddMinutes(1));
+        Assert.True(_store.ServicePaused);
+        Assert.Empty(_api.Alerts);
+
+        _filter.Computer.Refuses = _ => false;
+        _store.Sync(new RuleSetDto { Service = "running", ServiceVersion = 2 });
+        _service.Tick(Now.AddMinutes(2));
+        Assert.Empty(_api.Alerts);
+        _filter.Firewall.Active = false;
+        _service.Tick(Now.AddMinutes(3));
+        Assert.Equal("proxy_disabled", Assert.Single(_api.Alerts).Metadata!["type"]);
+    }
+
     [Fact]
     public void AComputerWithTheFilterSwitchedOffForTestsIsNotTouched()
     {
