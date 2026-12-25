@@ -391,6 +391,36 @@ public enum RoutinePlan {
         let routines = RuleStore.routineSchedules()
         return zip(activityNames(for: routines), routines).first { $0.0 == activity }?.1
     }
+
+    /// Brings the monitored routine activities in line with `routines`, and returns the ones that were refused.
+    /// `start` throws when the system refuses an interval; `stop` clears the shields and ends the monitoring.
+    ///
+    /// #1627: a routine the parent said no to for the iPhone is stopped and not registered, so it cannot take one of
+    /// the few places iOS gives or make the whole sync count as refused. It keeps its number: the stored list and
+    /// the names of the others do not move.
+    static func sync(_ routines: [RuleStore.RoutineSchedule], monitored: [String], stop: ([String]) -> Void,
+                     start: (_ name: String, _ from: DateComponents, _ to: DateComponents) throws -> Void) -> [String] {
+        let wanted = zip(activityNames(for: routines), routines).filter { $0.1.blocksIphone != false }
+        let stale = monitored.filter { name in name.hasPrefix("routine.") && !wanted.contains { $0.0 == name } }
+        if !stale.isEmpty { stop(stale) }
+        var refused: [String] = []
+        for (name, routine) in wanted {
+            guard let from = parseHHMM(routine.startTime), let to = parseHHMM(routine.endTime) else {
+                refused.append("\(routine.name): bad time")
+                stop([name])
+                continue
+            }
+            do {
+                try start(name, DateComponents(hour: from.hour, minute: from.minute),
+                          DateComponents(hour: to.hour, minute: to.minute))
+            } catch {
+                // Without an interval nothing would end the shield.
+                refused.append("\(routine.name): \(error.localizedDescription)")
+                stop([name])
+            }
+        }
+        return refused
+    }
 }
 
 /// Stopping activities without leaving a shield behind: a running interval keeps its shield in its own

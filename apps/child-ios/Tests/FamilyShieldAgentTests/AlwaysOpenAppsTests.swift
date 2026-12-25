@@ -4,8 +4,8 @@ import XCTest
 /// #1627: the apps a parent keeps open, with plain strings as tokens. The shields themselves are rows on a real iPhone.
 ///
 /// Mutants: a category accepted; a 21st app accepted; an unreadable choice opening something; the choice surviving the
-/// family that made it; a change with the same count sent as "no change"; a shield that forgets the choice; "Pause
-/// internet" keeping an app online.
+/// family that made it; a change with the same count sent as "no change"; a choice of no apps
+/// left out of the report instead of sent as 0; a shield that forgets the choice; "Pause internet" keeping an app online.
 final class AlwaysOpenAppsTests: XCTestCase {
 
     private typealias Choice = AlwaysOpenChoice<String>
@@ -76,6 +76,23 @@ final class AlwaysOpenAppsTests: XCTestCase {
         XCTAssertEqual(sent["apps"] as? Int, 1)
         XCTAssertEqual(sent["revision"] as? String, first.revision.uuidString)
         XCTAssertNil(json(nil), "the server then keeps the last number")
+    }
+
+    func testAParentWhoGoesBackToNoAppsIsReportedAsZero() throws {
+        func report() -> CapabilityReport.AlwaysOpen? { CapabilityReport.AlwaysOpen.saved(String.self, defaults: defaults) }
+        XCTAssertNil(report(), "nobody chose yet")
+        XCTAssertTrue(AlwaysOpenStore.save(try choice(["a", "b", "c"]), defaults: defaults))
+        let three = try XCTUnwrap(report())
+        XCTAssertEqual(three.apps, 3)
+
+        XCTAssertTrue(AlwaysOpenStore.save(try choice([]), defaults: defaults))
+        let none = try XCTUnwrap(report(), "without the field the server would keep the 3")
+        XCTAssertNotEqual(none.revision, three.revision)
+        let sent = CapabilityReport(client: .init(version: "0.1.0", build: 7, flavour: .testflight), screenTime: .approved,
+                                    location: .background, backgroundRefreshOn: true, groups: [], alwaysOpen: none)
+            .json["alwaysOpen"] as? [String: Any]
+        XCTAssertEqual(sent?["apps"] as? Int, 0)
+        XCTAssertEqual(sent?["revision"] as? String, none.revision.uuidString)
     }
 
     func testALockKeepsTheAppsOpenAndPauseInternetDoesNot() {

@@ -254,12 +254,13 @@ jobs:
           # #2030 adds 23 SOS cases (502 -> 525).
           # #990 adds one case for a shield nobody confirmed (525 -> 526).
           # #2030 adds 14 cases for an SOS that iOS froze (526 -> 540).
-          # #1627 adds ten cases for school hours and routines on an iPhone (540 -> 550), and six for the
-          # always-open apps (550 -> 556).
+          # #2030 adds five cases for an SOS answer after a relaunch (540 -> 545).
+          # #1627 adds twelve cases for school hours and routines on an iPhone (545 -> 557), and seven for the
+          # always-open apps (557 -> 564).
           # The exact count catches a suite that silently stops being discovered.
-          if len(tests) != 556:
-              print(f"macOS test count changed: expected 556, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 556:
+          if len(tests) != 564:
+              print(f"macOS test count changed: expected 564, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 564:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

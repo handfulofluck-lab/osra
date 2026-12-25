@@ -187,7 +187,7 @@ public final class ScreenTimeController {
 
     /// Registers one daily activity per routine (`RoutinePlan`), school hours included; the monitor applies the shield
     /// only on the routine's weekdays (`ShieldPolicy`). Activities nobody needs any more are stopped, their shields
-    /// cleared. Returns the routines the system refused.
+    /// cleared; so is a routine the parent said no to for the iPhone. Returns the routines the system refused.
     ///
     /// #1627: an activity that stays is not stopped first. Starting the same name replaces its schedule; a stop ends a
     /// running interval, and that end could clear the shield after this sync wrote it. The shield of this moment is
@@ -196,32 +196,17 @@ public final class ScreenTimeController {
     public func scheduleRoutines(_ routines: [RuleStore.RoutineSchedule]) -> [String] {
         guard ensureAuthorized(#function) else { return [] }
         let center = DeviceActivityCenter()
-        let names = RoutinePlan.activityNames(for: routines)
-        Self.stop(center.activities.filter { $0.rawValue.hasPrefix("routine.") && !names.contains($0.rawValue) },
-                  center: center)
-        var refused: [String] = []
-        for (routine, name) in zip(routines, names) {
-            guard let start = parseHHMM(routine.startTime), let end = parseHHMM(routine.endTime) else {
-                refused.append("\(routine.name): bad time")
-                Self.stop([DeviceActivityName(name)], center: center)
-                continue
-            }
-            // Daily repeating; an end earlier than the start runs past midnight.
-            let schedule = DeviceActivitySchedule(
-                intervalStart: DateComponents(hour: start.hour, minute: start.minute),
-                intervalEnd: DateComponents(hour: end.hour, minute: end.minute),
-                repeats: true
-            )
-            do {
-                try center.startMonitoring(DeviceActivityName(name), during: schedule)
+        return RoutinePlan.sync(
+            routines,
+            monitored: center.activities.map(\.rawValue),
+            stop: { Self.stop($0.map { DeviceActivityName($0) }, center: center) },
+            start: { name, from, to in
+                // Daily repeating; an end earlier than the start runs past midnight.
+                try center.startMonitoring(DeviceActivityName(name),
+                                           during: DeviceActivitySchedule(intervalStart: from, intervalEnd: to, repeats: true))
                 RoutineShield.apply(ShieldPolicy.running(activity: name), to: name)
-            } catch {
-                // Without an interval nothing would end the shield.
-                refused.append("\(routine.name): \(error.localizedDescription)")
-                Self.stop([DeviceActivityName(name)], center: center)
             }
-        }
-        return refused
+        )
     }
 
     /// Removes every rule shield and schedule (consent withdrawn, or unpaired), including the shield of an
@@ -322,9 +307,7 @@ extension CapabilityReport {
         return CapabilityReport(client: .current(), screenTime: screenTime, location: location,
                                 backgroundRefreshOn: app.backgroundRefreshStatus == .available,
                                 groups: groups,
-                                alwaysOpen: AlwaysOpenStore.load(ApplicationToken.self).map {
-                                    AlwaysOpen(apps: $0.apps.count, revision: $0.revision)
-                                })
+                                alwaysOpen: AlwaysOpen.saved(ApplicationToken.self))
     }
 }
 #endif

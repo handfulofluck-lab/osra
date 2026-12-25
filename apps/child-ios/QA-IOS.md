@@ -217,7 +217,8 @@ The agent now fetches the parent's rules and stores them where the extensions re
   - Bedtime is one daily activity. Each routine is also **one daily activity** (`routine.<index>`,
     `RoutinePlan`), and the weekday check runs when the interval starts. An overnight routine is judged by the day
     it started on. So a seven-day routine costs one activity against `DeviceActivityCenter`'s per-app cap, not
-    seven.
+    seven. A routine with `blocksIphone: false` isn't registered at all; its old activity and shield are cleared,
+    and the other routines keep their number (`RoutinePlan.sync`).
   - Any activity the system refuses is recorded in one place (`RuleStore.unscheduled()`) and logged once.
 - **Stopping never leaves a shield on.** A running interval keeps its shield in its own named store. Before
   monitoring stops (stale routines, or a 428), each store is cleared first (`ActivityTeardown`).

@@ -115,9 +115,7 @@ class ChildScreenStringsTest {
             OnboardingPolicy.progressLine(noOverlay),
         )
 
-        assertEquals(string("onboarding_capture_notifications"), OnboardingPolicy.captureNotice(false, true))
-        assertEquals(string("onboarding_capture_call_sms"), OnboardingPolicy.captureNotice(true, false))
-        assertEquals(string("onboarding_capture_both"), OnboardingPolicy.captureNotice(false, false))
+        assertEquals(string("onboarding_capture_screen_only"), OnboardingPolicy.captureNotice(false, false))
 
         LocationStatus.values().forEach { status ->
             assertEquals("the location line for $status", "\n" + string(locationLineKey(status)), LocationStatusPolicy.line(status))

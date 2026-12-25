@@ -58,6 +58,14 @@ public enum AlwaysOpenStore {
     public static var suite: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 }
 
+extension CapabilityReport.AlwaysOpen {
+    /// What the server learns about the saved choice. A parent who went back to no apps is reported as 0; only a phone
+    /// where nobody ever chose, or an unreadable choice, leaves the field out.
+    static func saved<Token: Codable & Hashable>(_ type: Token.Type, defaults: UserDefaults? = AlwaysOpenStore.suite) -> Self? {
+        AlwaysOpenStore.load(type, defaults: defaults).map { Self(apps: $0.apps.count, revision: $0.revision) }
+    }
+}
+
 #if os(iOS)
 /// The exceptions the parent's choice adds to a shield that covers every app. A blocked group has a store and a shield of
 /// its own, and shields add up, so an app that is both chosen here and in a blocked group stays blocked.
