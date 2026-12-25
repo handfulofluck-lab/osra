@@ -98,7 +98,22 @@ The daemon reports from that, never from its own copy of the policy:
 | `ready` | not reported by any build yet (`FilterStatus.coverageProven`) |
 
 Known limits: SafeSearch cannot be enforced by a content filter (it cannot redirect); blocked categories need the
-blocklist pack; a new rule applies to new connections, not to one already open.
+blocklist pack; a connection opened while the family had no web rule at all has no recorded name, so the first rule
+does not end it.
+
+### Pause internet (#990)
+
+`pause_internet` writes the pause into the same policy file. The extension looks at the file every two seconds, ends
+the open connections the new policy forbids, and then says which version it holds. Only then is the command
+acknowledged. Without that answer the command stays unacknowledged ("waiting" for the parent), the request is kept
+in `pause-state.json`, and it takes effect when the filter is back. A Mac with no filter answers
+`filter_not_installed`.
+
+During a pause these stay reachable: OSRA's server (for Resume), the helplines, address look-ups (DNS, DHCP) and the
+home network. A pause ends by itself after 24 hours, the iPhone's rule; the extension checks this too, so it holds
+even if the daemon has died. A Mac removed from the family is released at once: no pause, no blocked sites.
+
+`pause_internet` is still reported `unavailable` until the signed row below passes.
 
 **Signing** needs two Developer ID profiles, both with Network Extensions: `com.osratech.agent.filter` and
 `com.osratech.agent.host` (which also needs System Extension). `scripts/build-filter-extension.sh` builds, embeds
@@ -111,6 +126,10 @@ the profiles and signs. `scripts/check-filter-bundle.sh` checks the shape of the
 | Notarise, copy to `/Applications`, run `…/OSRAMacHost activate`, allow both prompts | `result: extension_active`, `result: filter_on`; `status` prints `filter: on` |
 | `log stream --predicate 'subsystem == "com.osratech.agent"' --level info` | `event=filter_started`, `event=policy_applied version=N`; no `policy_unreadable` or `liveness_write_failed` |
 | Block a site in the parent app, open it in Safari, Chrome, Firefox and Edge | it does not load; other sites do; a listed helpline still opens |
+| Play a video, then pause the internet in the parent app | the video stops within about a minute (one poll); `event=pause_applied`; new pages do not load in any browser; a helpline does |
+| Resume | pages load again; `event=resume_applied` |
+| Restart the Mac during a pause | still paused, and Resume still works |
+| With no pause: a video call, a large download, a copy to a network drive | all work at normal speed (every internet connection now stays under the filter) |
 | Read the next heartbeat in the parent app | web filter `degraded` |
 | Run `OSRAMacHost deactivate` | `result: extension_removed`; within 5 minutes `web_filter` is `unavailable` |
 
@@ -147,6 +166,6 @@ log stream --predicate 'subsystem == "com.osratech.agent"' --level info
 
 ## Not in this step
 
-The pairing window and the parent PIN (step iv), pause internet (#990), the lock overlay and app blocking
+The pairing window and the parent PIN (step iv), the lock overlay and app blocking
 (iv), the Safeguard check (v), the notarised installer and `SMAppService` registration (vi), push wake, and
 the `child_account_admin` capability.

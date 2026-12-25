@@ -8,6 +8,7 @@ import { deviceDisplayName } from "../deviceDisplayName.js";
 import { lockDeviceWithOwner } from "../deviceOwnerLock.js";
 import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
+import { planSecondRemovalWake } from "./second-removal-wake.js";
 
 /**
  * Parent notification policy (Phase 2a). Given an alert, decide which parents' devices receive a
@@ -925,4 +926,6 @@ export function wakeRevokedDeviceDetached(target: RevokedDeviceWakeTarget): void
   } catch {
     /* best-effort wake must never fail a completed revocation */
   }
+  void planSecondRemovalWake(target).catch((err) =>
+    console.warn("[push] second removal wake not planned", err instanceof Error ? err.name : "unknown"));
 }

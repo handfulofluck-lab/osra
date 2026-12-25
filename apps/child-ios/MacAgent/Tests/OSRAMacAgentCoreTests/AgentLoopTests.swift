@@ -217,4 +217,46 @@ final class AgentLoopTests: XCTestCase {
             for marker in Self.markers { XCTAssertFalse(line.contains(marker), "\(marker) reached the log: \(line)") }
         }
     }
+
+    // #990. Mutant: ending a pause only after the server answered, so a Mac that cannot reach it stays paused.
+    func testThePauseIsReconciledBeforeAnythingNeedsTheNetwork() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .inconclusive(0)
+        var dependencies = world.dependencies
+        dependencies.reconcilePause = { world.calls.append("reconcile") }
+        _ = await AgentLoop(dependencies).tick(now: start)
+        XCTAssertEqual(world.calls, ["reconcile", "prove"])
+    }
+
+    // Mutant: forgetting the pairing but not the policy: a Mac removed from the family stays blocked or paused
+    // with no parent who could end it.
+    func testAMacThatLeavesTheFamilyIsReleased() async {
+        let world = World()
+        var released = 0
+        var dependencies = world.dependencies
+        dependencies.release = { released += 1 }
+        let loop = AgentLoop(dependencies)
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 1, "not paired")
+
+        world.identity = identity()
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 1, "paired: the policy stays")
+        world.drain.revoked = true
+        _ = await loop.tick(now: start)
+        XCTAssertEqual(released, 2, "removed by the parent")
+    }
+
+    // Mutant: a removal that is confirmed at the proof, after a restart, leaves the Mac blocked or paused.
+    func testARemovalConfirmedAtTheProofReleasesTheMac() async {
+        let world = World()
+        world.identity = identity()
+        world.proof = .refused("device_revoked")
+        world.removalConfirmed = true
+        var dependencies = world.dependencies
+        dependencies.release = { world.calls.append("release") }
+        _ = await AgentLoop(dependencies).tick(now: start)
+        XCTAssertEqual(world.calls, ["prove", "release"])
+    }
 }
