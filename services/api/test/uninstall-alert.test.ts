@@ -8,6 +8,13 @@ import {
 } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
 import { runDeviceSilenceCheck, uninstallProbeStep } from "../src/jobs/deviceSilence.js";
+import {
+  buildAppUninstalledAlertInput,
+  isAppUninstalledAlert,
+  raiseAppUninstalledAlert,
+  uninstallDedupeKey,
+  type RaiseUninstallAlertInput,
+} from "../src/lib/uninstallAlert.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 import { expectKeyedAlertBody } from "./alertBody.js";
@@ -36,9 +43,9 @@ class FakeProvider implements PushProvider {
 }
 
 const NOW = new Date("2026-12-01T08:00:00.000Z");
-const EXPECTED_TITLE = "OSRA was uninstalled";
+const EXPECTED_TITLE = "OSRA Kids may have been removed";
 const EXPECTED_BODY_LINA =
-  "OSRA was uninstalled from Lina's Redmi Note 13.";
+  "Check OSRA Kids on Lina's Redmi Note 13. Protection may have stopped. Open the app on that device to check.";
 
 /**
  * #1305 Item 23 (Batch B4): prompt critical parent alert when OSRA can no longer reach a child's
@@ -55,8 +62,10 @@ const EXPECTED_BODY_LINA =
  *         (rotated token race) or on transient/non-unregistered errors breaks the false-positive guards.
  * - M-U4: omitting proactive wake probe on quiet devices or admin-removed-then-silent escalation
  *         breaks the silence-watch tests.
- * - M-U5: the copy is Ahmed's 1 Dec decision (#1388 7323557871): "OSRA was uninstalled" /
- *         "OSRA was uninstalled from {childName}'s {model}."; changing it breaks the wording assertions.
+ * - M-U5: the copy is the wording settled on osra-security#213 (Claude lead 7986473843, owner
+ *         confirmation 7987995695): "OSRA Kids may have been removed" /
+ *         "Check OSRA Kids on {childName}'s {model}. Protection may have stopped. Open the app on
+ *         that device to check."; changing it breaks the wording assertions.
  * - M-U6: clearing `pushToken` outside the transaction before inserting the alert (and swallowing
  *         insert failure) breaks the transient-insert-failure atomic rollback + retry test.
  * - M-U7: marking a post-admin-removal silent device `offline` before inserting the alert or
@@ -395,7 +404,7 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
         signal: "admin_removed_then_silent",
       }),
     });
-    expect(String(created.body)).toContain("OSRA was uninstalled from");
+    expect(String(created.body)).toContain("Check OSRA Kids on Lina's Redmi Note 13.");
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",
@@ -596,5 +605,99 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
     // A longer first step skips the rungs below it.
     expect(uninstallProbeStep(15 * min, 15)).toBe(0);
     expect(uninstallProbeStep(21 * min, 15)).toBe(1);
+  });
+
+  it("osra-security#213 wording: severity, delivery, dedupe, keys and params are unchanged", () => {
+    const base: RaiseUninstallAlertInput = {
+      deviceId: "dev-redmi",
+      childId: "child-1",
+      familyId: "fam-1",
+      childName: "Lina",
+      model: "Redmi Note 13",
+      signal: "push_unregistered",
+      discriminator: "cmd-1",
+    };
+    const input = buildAppUninstalledAlertInput(base);
+    expect(input).toMatchObject({
+      deviceId: "dev-redmi",
+      childId: "child-1",
+      familyId: "fam-1",
+      severity: "critical",
+      category: "tamper",
+      title: "OSRA Kids may have been removed",
+      body: "Check OSRA Kids on Lina's Redmi Note 13. Protection may have stopped. Open the app on that device to check.",
+      bodyKey: "alertBodyAppUninstalled",
+      params: { childName: "Lina", model: "Redmi Note 13" },
+      metadata: { type: "app_uninstalled", signal: "push_unregistered", model: "Redmi Note 13" },
+      childName: "Lina",
+      dedupeKey: "app_uninstalled:dev-redmi:cmd-1",
+      heldDuringSetup: false,
+    });
+    expect(uninstallDedupeKey("dev-redmi", "cmd-1")).toBe("app_uninstalled:dev-redmi:cmd-1");
+    // Delivery flags stay absent: no skipPush, no parent exclusion, no aggregate count.
+    expect(input.skipPush).toBeUndefined();
+    expect(input.excludeParentId).toBeUndefined();
+    expect(input.attemptCount).toBeUndefined();
+    // Every signal keeps the same critical type and dedupe key shape.
+    for (const signal of ["push_unregistered", "admin_removed_then_silent", "agent_reported"] as const) {
+      const built = buildAppUninstalledAlertInput({ ...base, signal });
+      expect(built.severity).toBe("critical");
+      expect(built.category).toBe("tamper");
+      expect(built.dedupeKey).toBe("app_uninstalled:dev-redmi:cmd-1");
+      expect(built.metadata).toMatchObject({ type: "app_uninstalled", signal });
+    }
+    // Blank params fall back exactly as before.
+    const blank = buildAppUninstalledAlertInput({ ...base, childName: "  ", model: "" });
+    expect(blank.params).toEqual({ childName: "your child", model: "device" });
+    expect(blank.body).toBe(
+      "Check OSRA Kids on your child's device. Protection may have stopped. Open the app on that device to check.",
+    );
+    expect(isAppUninstalledAlert({ category: "tamper", metadata: input.metadata })).toBe(true);
+  });
+
+  it("osra-security#213 wording: a repeat with the same discriminator deduplicates without creating or pushing again", async () => {
+    const existing = {
+      id: "alert-existing",
+      childId: "child-1",
+      familyId: "fam-1",
+      deviceId: "dev-redmi",
+      severity: "critical",
+      category: "tamper",
+      title: EXPECTED_TITLE,
+      body: EXPECTED_BODY_LINA,
+      dedupeKey: "app_uninstalled:dev-redmi:cmd-1",
+      attemptCount: 1,
+      metadata: {
+        type: "app_uninstalled",
+        signal: "push_unregistered",
+        model: "Redmi Note 13",
+        bodyKey: "alertBodyAppUninstalled",
+        bodyParams: { childName: "Lina", model: "Redmi Note 13" },
+      },
+      createdAt: NOW,
+    };
+    prismaMock.alert.findFirst.mockResolvedValue(existing);
+    const provider = new FakeProvider(() => ({ ok: true }));
+    setPushProviders([provider]);
+
+    const result = await raiseAppUninstalledAlert({
+      deviceId: "dev-redmi",
+      childId: "child-1",
+      familyId: "fam-1",
+      childName: "Lina",
+      model: "Redmi Note 13",
+      signal: "push_unregistered",
+      discriminator: "cmd-1",
+    });
+
+    expect(result.deduplicated).toBe(true);
+    expect(result.alert.id).toBe("alert-existing");
+    expect(prismaMock.alert.findFirst).toHaveBeenCalledWith({
+      where: { deviceId: "dev-redmi", category: "tamper", dedupeKey: "app_uninstalled:dev-redmi:cmd-1" },
+    });
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.update).not.toHaveBeenCalled();
+    expect(provider.sent).toHaveLength(0);
+    expect(isAppUninstalledAlert(existing)).toBe(true);
   });
 });

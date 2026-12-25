@@ -3470,7 +3470,8 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleDataCleared => 'Data OSRA Kids dikosongkan pada telefon';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA Kids telah dinyahpasang';
+  String get alertTitleAppUninstalled =>
+      'OSRA Kids mungkin telah dialih keluar';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -4294,7 +4295,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA Kids telah dinyahpasang daripada $model milik $childName.';
+    return 'Semak OSRA Kids pada $model milik $childName. Perlindungan mungkin telah berhenti. Buka apl pada peranti tersebut untuk menyemak.';
   }
 
   @override
