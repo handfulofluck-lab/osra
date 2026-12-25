@@ -200,6 +200,7 @@ try {
     Send-Entry $page 'Unlock' @($digits); Start-Sleep 3
     Assert-Ok "after a restart of the service the right PIN has to wait too ($(Get-Words $page))" ((Get-Words $page) -like '*Too many tries*' -and @(Get-TypingWindows) -contains $page)
     while ($watch.Elapsed.TotalSeconds -lt 65) { Start-Sleep 1 }
+    Show-Look 'after the minute'
     Send-Entry $page 'Unlock' @($digits)
     Assert-Ok 'after the minute the right PIN opens the page' (Wait-Until 20 { @(Get-TypingWindows).Count -eq 0 })
     # The lock itself is still on; without this the service would lock the desktop when the tray goes away.
