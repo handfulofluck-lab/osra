@@ -53,8 +53,13 @@ only and are read there for a repeat, so there is no second table that ties a co
 If the server stopped between the alert and its marker, the repeat first looks for an alert that counts this event
 already: `primarySocialEventId` for the event that opened the alert, `appliedDeferredIds` for the others. The displayed
 list `sourceEventIds` isn't used, because it keeps 25 only. If there is one, the event isn't counted again. The push may
-be what was missing, so the alert is announced once more if this event opened it or is critical, with the same delivery
-identity.
+be what was missing, so the alert is announced once more, with the same delivery identity, if this event was to notify:
+
+- **A message** (ADR-0091): unless it waits for the summary, or nobody has been told about this alert yet. When the
+  alert no longer names who waits (more than 25) and a summary is due, only a critical message is announced.
+- **A search:** if it opened the alert or is critical.
+
+A repeat takes none of the three places a person has in ten minutes.
 
 ### 4. Order of the checks
 
@@ -97,5 +102,7 @@ the 8 days, and the phone's half gets one for its limit. If the phone's limit is
 
 - One ID per waiting row, made in the transaction that saves the row.
 - `event_id_reused`: a new ID once, then an ordinary refusal.
+- After a few 503 replies the phone sends the items of a batch one by one and puts the failing one aside, so one item the
+  server can never store doesn't hold up the rest (Ahmed, #2245).
 - Searches are kept in memory today and are lost after a few retries. They need a queue of their own; its limits are
   Karim's decision.

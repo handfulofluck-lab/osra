@@ -53,6 +53,7 @@ const hooks = vi.hoisted(() => ({
   check: null as null | (() => Promise<void>),
   beforeAlert: null as null | (() => Promise<void>),
   afterAlert: null as null | (() => Promise<void>),
+  push: null as null | (() => Promise<void>),
   checks: 0,
   pushes: [] as string[],
 }));
@@ -90,6 +91,9 @@ vi.mock("../src/lib/push/notify.js", async (original) => {
   return {
     ...real,
     notifyParentsOfAlert: async (...args: Parameters<typeof real.notifyParentsOfAlert>) => {
+      const held = hooks.push;
+      hooks.push = null;
+      await held?.();
       hooks.pushes.push(String((args[1] as { id?: string }).id));
       return real.notifyParentsOfAlert(...args);
     },
@@ -106,6 +110,7 @@ const { purgeUploadReceipts, UPLOAD_RECEIPT_RETENTION_MS } = await import("../sr
 const describeDatabase = databaseUrl ? describe.sequential : describe.skip;
 
 const FLAGGED = "seriously you should kill yourself";
+const WARNING_SEARCH = "vape shop";
 const HARMLESS = "see you at the park";
 const stop = async () => { throw new Error("the server stopped here"); };
 
@@ -149,7 +154,7 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
     return { id: row.id, secret };
   };
   beforeEach(async () => {
-    Object.assign(hooks, { check: null, beforeAlert: null, afterAlert: null, checks: 0, pushes: [] });
+    Object.assign(hooks, { check: null, beforeAlert: null, afterAlert: null, push: null, checks: 0, pushes: [] });
     familyId = (await prisma.family.create({ data: { name: "Upload test", region: "US", timezone: "UTC" } })).id;
     parentId = (await prisma.parent.create({
       data: { familyId, email: `${crypto.randomUUID()}@example.invalid`, passwordHash: "not-a-login", displayName: "Owner", role: "owner" },
@@ -437,6 +442,92 @@ describeDatabase("an upload sent again after a lost reply (#1603)", () => {
       await prisma.$executeRawUnsafe('ALTER TABLE "UploadReceipt_away" RENAME TO "UploadReceipt"');
     }
     expect((await counts()).entries).toBe(1);
+  });
+
+  it("announces a search again only if it opened the alert or made it critical", async () => {
+    const attempt = async (query: string) => {
+      const event = id();
+      hooks.afterAlert = stop;
+      expect((await search(event, query)).statusCode).toBe(503);
+      const before = hooks.pushes.length;
+      const severity = (await search(event, query)).json().severity;
+      return { severity, announced: hooks.pushes.length - before };
+    };
+    expect(await attempt(WARNING_SEARCH)).toEqual({ severity: "warning", announced: 1 });
+    expect(await attempt(`${WARNING_SEARCH} now`)).toEqual({ severity: "warning", announced: 0 });
+    expect(await attempt("how to kill myself")).toEqual({ severity: "critical", announced: 1 });
+  });
+
+  /** ADR-0091: three different messages of one person notify at once, the fourth waits, the same words again do neither. */
+  describe("and three notifications per person", () => {
+    const line = (n: number) => `you are such a loser, number ${"abcdefgh"[n]}`;
+    const cards = async () => (await prisma.alert.findMany({ where: { childId }, orderBy: { createdAt: "asc" } }))
+      .map((alert) => alert.metadata as Record<string, unknown>);
+    /** The server stops at this point of the first attempt; the phone sends the same upload again. */
+    const again = async (at: "push" | "afterAlert", text: string, over: object = {}) => {
+      const event = id();
+      hooks[at] = stop;
+      expect((await scan(event, text, over)).statusCode).toBe(503);
+      const before = { counts: await counts(), cards: await cards(), pushes: hooks.pushes.length };
+      expect((await scan(event, text, over)).json()).toMatchObject({ flagged: true, severity: "warning" });
+      return { before, announced: hooks.pushes.length - before.pushes };
+    };
+
+    it("counts a second read of the same words once, also when the server stopped before the mark", async () => {
+      await scan(id(), line(0));
+      const { announced } = await again("afterAlert", line(0));
+      expect(await counts()).toEqual({ entries: 2, alerts: 1, counted: 2 });
+      expect(announced).toBeLessThanOrEqual(1);
+    });
+
+    it("a repeated upload takes none of the three places", async () => {
+      const { before } = await again("afterAlert", line(0));
+      expect((await cards())[0]).toMatchObject({ noticesLeft: 2, pushDeliveryId: before.cards[0]!.pushDeliveryId });
+      const pushes = hooks.pushes.length;
+      await scan(id(), line(1));
+      await scan(id(), line(2));
+      expect(hooks.pushes).toHaveLength(pushes + 2);
+      await scan(id(), line(3));
+      expect(hooks.pushes).toHaveLength(pushes + 2);
+      expect(await cards()).toEqual([expect.objectContaining({ flaggedCount: 4, pushedCount: 3, noticesLeft: 0, summaryPending: true })]);
+    });
+
+    it("the second message is announced by the next attempt when the server stopped before its notification", async () => {
+      await scan(id(), line(0));
+      const { before, announced } = await again("push", line(1));
+      expect(before.cards[0]).toMatchObject({ flaggedCount: 2, pushedCount: 2, summaryPending: false });
+      expect(announced).toBe(1);
+      // The same delivery, so a phone that did get it shows nothing new.
+      expect(await cards()).toEqual(before.cards);
+    });
+
+    it("a message that waits for the summary still waits", async () => {
+      for (const n of [0, 1, 2]) await scan(id(), line(n));
+      const { before, announced } = await again("afterAlert", line(3));
+      expect(before.cards[0]).toMatchObject({ flaggedCount: 4, pushedCount: 3, summaryPending: true });
+      expect(announced).toBe(0);
+      expect(await cards()).toEqual(before.cards);
+    });
+
+    it.each([["warning", line(3), 0], ["critical", FLAGGED, 1]] as const)("a %s message is announced again only if critical, when the alert can't name who waits", async (_severity, text, announced) => {
+      await scan(id(), line(0));
+      const event = id();
+      hooks.afterAlert = stop;
+      expect((await scan(event, text)).statusCode).toBe(503);
+      const [card] = await cards();
+      await prisma.alert.updateMany({ where: { childId }, data: { metadata: { ...card, summaryPending: true, flaggedCount: 40, waitingSourceEventIds: null } as object } });
+      const before = hooks.pushes.length;
+      await scan(event, text);
+      expect(hooks.pushes).toHaveLength(before + announced);
+    });
+
+    it("the same words on a card of their own still notify nobody", async () => {
+      await scan(id(), line(0), { contact: "" });
+      const { before, announced } = await again("afterAlert", line(0), { contact: "Ali" });
+      expect(before.cards).toHaveLength(2);
+      expect(before.cards[1]).toMatchObject({ pushDeliverySeq: 0, pushedCount: 1 });
+      expect(announced).toBe(0);
+    });
   });
 
   it("deletes receipts after eight days, and with the phone", async () => {

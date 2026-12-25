@@ -175,6 +175,8 @@ model Parent {
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+  seenSocialLines SocialLineSeen[]
+  alertSummarySkips AlertSummarySkip[]
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -771,6 +773,7 @@ model SocialEvent {
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
+  seenBy        SocialLineSeen[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
   /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
@@ -792,6 +795,33 @@ model SocialEvent {
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+}
+
+/// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute
+/// summary reads it, and no other parent is told. Goes after two days, with the event, or with the parent.
+model SocialLineSeen {
+  parentId      String
+  socialEventId String
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  parent        Parent      @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  socialEvent   SocialEvent @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, socialEventId])
+  @@index([socialEventId])
+  @@index([createdAt])
+}
+
+/// ADR-0088 (#1139): a summary that was not sent to this parent, who had seen every line in it. `GET /v1/alerts`
+/// leaves that delivery out for this parent, so a later wake does not announce it either. Goes with the alert.
+model AlertSummarySkip {
+  parentId   String
+  alertId    String
+  deliveryId String
+  parent     Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  alert      Alert  @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, alertId, deliveryId])
+  @@index([alertId])
 }
 
 /// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
@@ -1008,6 +1038,7 @@ model Alert {
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
   accessRequestResolution AccessRequestResolution?
+  summarySkips AlertSummarySkip[]
   @@index([childId, createdAt])
   @@index([familyId, createdAt])
   @@index([childId, lastActivityAt, id])
