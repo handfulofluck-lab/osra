@@ -36,8 +36,9 @@ open(p,'w').write(s.replace(a,''))
 E
   [ $? = 0 ] || exit 1
 fi
+case "${1:-fix}" in noagain*|nosoon) sed -i 's/LOOKS_AFTER_BLOCK_SCREEN: Int = 4/LOOKS_AFTER_BLOCK_SCREEN: Int = 0/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt; grep -q 'BLOCK_SCREEN: Int = 0' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;; esac
 case "${1:-fix}" in ev*) python3 ../../scripts/arm-event.py || exit 1 ;; esac
-case "${1:-fix}" in fast*|soonfast*|sh*)
+case "${1:-fix}" in fast*|soonfast*|sh*|noagain*)
   sed -i 's/MAX_FALLBACK_WAITS: Int = 6/MAX_FALLBACK_WAITS: Int = 1/' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt
   grep -q 'MAX_FALLBACK_WAITS: Int = 1$' app/src/main/java/com/familyshield/agent/enforcement/BlockRaisePolicy.kt || exit 1 ;;
 esac
@@ -53,6 +54,7 @@ case "${1:-fix}" in
   calls*) max=60; rows=$E#emergencyCallStaysInFront,$E#callAParentStaysInFront,$E#emergencyCallFromTheLocationScreenStaysInFront,$E#anotherAppEndsTheWaitForTheDialer,$E#fiveTapsEndWithTheDialerInFront ;;
   other*) rows=$E#anotherAppEndsTheWaitForTheDialer,$E#homeDuringTheWaitForTheDialerEndsWithLock; max=40 ;;
   soon*|nosoon) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=12; [ $1 = nosoon ] && max=4 ;;
+  noagain*) rows=$C.BlockEscapeInstrumentedTest#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=30 ;;
   evgap*|shgap*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedRightAfterTheBlockScreenIsBlockedAgain; max=25 ;;
   evside*|shside*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=25 ;;
   again*|fast*) B=$C.BlockEscapeInstrumentedTest; rows=$B#ab01_blockedAppOpenedAgainBeforeTheBlockScreenIsGoneAtOnce,$B#ab01_blockedAppOpenedAgainAfterALateCheckIsCoveredAtOnce,$B#ab01_homeOverTheBlockScreenBringsItBackOnceAsOneAttempt,$B#ab01_e03_recentsReopenOfBlockedAppShowsBlockActivity; max=12 ;;
