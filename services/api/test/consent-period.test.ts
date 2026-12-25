@@ -146,6 +146,18 @@ describe("a pause while consent stays valid", () => {
     expect(fromEndedPeriod(second, { reference: first.reference, capturedAt: day(13) })).toBe(true);
   });
 
+  it("keeps the references that phones got before pauses counted", () => {
+    // Taken from the version before (#2140), with the fixed key of a development server.
+    for (const name of ["VAULT_KEY", "INTERNAL_HMAC_SECRET"]) vi.stubEnv(name, "");
+    const unbroken = "EjW7pQqvPUDHmTlJL0GdmM9YCZhJgeFfIADAR0sKVNs";
+    expect(after(null).reference).toBe(unbroken);
+    expect(after(new Date(Date.UTC(2020, 0, 1))).reference).toBe(unbroken);
+    const withdrawn = [rec("a", 1, { revoked: 5 }), rec("b", 6)];
+    expect(currentConsentPeriod("child-1", withdrawn, null, NOW)!.reference).toBe("YHr7yZck0VZGhLO9spWonSYLhoRBorwDFg5UeIktaDk");
+    // A real pause still ends them.
+    expect(after(day(8)).reference).not.toBe(unbroken);
+  });
+
   it("changes nothing when it ended before this consent began", () => {
     // Mutant: counting it anyway gives a family whose child turned 13 long ago a new reference with every change.
     expect(after(new Date(day(1).getTime() - 1))).toEqual(after(null));

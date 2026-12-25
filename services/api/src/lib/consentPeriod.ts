@@ -87,11 +87,12 @@ export function currentConsentPeriod(
   // No record ID: a second record of the same moment would change it. The last withdrawal separates two periods that
   // carry the same start.
   const lastWithdrawal = Math.max(0, ...records.map((r) => r.revokedAt?.getTime() ?? 0));
-  const pausedUntil = newStart && newStart.getTime() > start ? newStart.getTime() : 0;
-  const startedAt = new Date(Math.max(start, pausedUntil));
+  // Only after a pause: every other family keeps the reference their phone already has when this server is updated.
+  const pausedUntil = newStart && newStart.getTime() > start ? [newStart.getTime()] : [];
+  const startedAt = new Date(Math.max(start, ...pausedUntil));
   return {
     reference: createHmac("sha256", periodKey())
-      .update(JSON.stringify(["period", childId, start, lastWithdrawal, pausedUntil]))
+      .update(JSON.stringify(["period", childId, start, lastWithdrawal, ...pausedUntil]))
       .digest("base64url"),
     startedAt,
     hasEarlier: records.some((r) => r.grantedAt < startedAt),
