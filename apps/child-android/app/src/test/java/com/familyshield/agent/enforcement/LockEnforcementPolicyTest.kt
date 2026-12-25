@@ -622,4 +622,13 @@ class LockEnforcementPolicyTest {
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
         }
     }
+
+    @Test
+    fun `a lock given before the newest unlock is older, one given at the same time or later is not`() {
+        assertTrue(LockEnforcementPolicy.isOlderThanUnlock(lockIssuedMs = 999L, newestUnlockMs = 1_000L))
+        assertFalse(LockEnforcementPolicy.isOlderThanUnlock(lockIssuedMs = 1_000L, newestUnlockMs = 1_000L))
+        assertFalse(LockEnforcementPolicy.isOlderThanUnlock(lockIssuedMs = 1_001L, newestUnlockMs = 1_000L))
+        assertFalse(LockEnforcementPolicy.isOlderThanUnlock(lockIssuedMs = null, newestUnlockMs = 1_000L))
+        assertFalse(LockEnforcementPolicy.isOlderThanUnlock(lockIssuedMs = 1L, newestUnlockMs = 0L))
+    }
 }
