@@ -3706,6 +3706,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu telefon en son OSRA Kids güncellemesini denetleyemedi.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Son kurallarınız bu iPhone\'da henüz etkin değil. İnternete bağlıyken bu iPhone\'da OSRA Kids\'i açın; uygulama yeniden deneyecektir.';
+
+  @override
   String get grantNotificationListener => 'Bildirim erişimi';
 
   @override

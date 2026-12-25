@@ -329,7 +329,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
@@ -1797,6 +1797,16 @@ its own sentence in the footer, and Retry only where it can help. "Reviewed" sho
 After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
 write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
 long previews.
+
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
+alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
 ### Parent session identity boundary (ADR-0067)
 

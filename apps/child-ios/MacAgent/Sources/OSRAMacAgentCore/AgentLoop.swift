@@ -61,6 +61,8 @@ public final class AgentLoop {
         public var syncRules: () async -> Sync
         /// Returns the HTTP status, 0 when offline.
         public var heartbeat: (AgentIdentity) async -> Int
+        /// Asks the rules route when a "removed" answer waits for its second one; true when this Mac let go.
+        public var confirmRemoval: () async -> Bool
         public var childAccount: () -> ChildAccount.Kind?
         public var log: (String) -> Void
 
@@ -69,6 +71,7 @@ public final class AgentLoop {
                     drain: @escaping () async -> Drain,
                     syncRules: @escaping () async -> Sync,
                     heartbeat: @escaping (AgentIdentity) async -> Int,
+                    confirmRemoval: @escaping () async -> Bool = { false },
                     childAccount: @escaping () -> ChildAccount.Kind? = { nil },
                     log: @escaping (String) -> Void) {
             self.loadIdentity = loadIdentity
@@ -76,6 +79,7 @@ public final class AgentLoop {
             self.drain = drain
             self.syncRules = syncRules
             self.heartbeat = heartbeat
+            self.confirmRemoval = confirmRemoval
             self.childAccount = childAccount
             self.log = log
         }
@@ -110,6 +114,9 @@ public final class AgentLoop {
                 enter(.paired)
                 if let kind = deps.childAccount() { deps.log("child_account=\(kind.rawValue)") }
             case .refused(let reason):
+                // The server also refuses the secret of a removed Mac. After a restart between the two "removed"
+                // answers the poll is never reached, so the second one is asked for here.
+                if await deps.confirmRemoval() { return removedByParent() }
                 enter(.secretRefused, detail: "reason=\(reason)")
                 return Cadence.refused
             case .clockSkew:
@@ -123,11 +130,7 @@ public final class AgentLoop {
 
         let drained = await deps.drain()
         if drained.revoked {
-            // The parent removed this Mac; the shared code has already cleared the pairing.
-            deps.log("event=removed_by_parent")
-            forgetPairing()
-            enter(.notPaired)
-            return Cadence.unpaired
+            return removedByParent()
         }
         if drained.handled > 0 || drained.refused > 0 {
             deps.log("event=commands handled=\(drained.handled) refused=\(drained.refused)")
@@ -159,6 +162,14 @@ public final class AgentLoop {
     private func isDue(_ last: Date?, every interval: TimeInterval, now: Date) -> Bool {
         guard let last else { return true }
         return now.timeIntervalSince(last) >= interval
+    }
+
+    /// The parent removed this Mac; the shared code has already cleared the pairing.
+    private func removedByParent() -> TimeInterval {
+        deps.log("event=removed_by_parent")
+        forgetPairing()
+        enter(.notPaired)
+        return Cadence.unpaired
     }
 
     private func forgetPairing() {
@@ -198,6 +209,10 @@ extension AgentLoop.Dependencies {
                 let snapshot = PolicySnapshotStore().read()
                 let status = FilterObservation.current(safeSearchRequested: snapshot?.policy.safeSearchEnforced ?? false)
                 return await HeartbeatClient().send(identity, report: MacCapabilityReport(filterStatus: status))
+            },
+            confirmRemoval: {
+                await DeviceRevocation.confirmIfDue()
+                return AgentIdentityStore.load() == nil
             },
             childAccount: { MacAgentState.childUser().map(ChildAccount.kind(ofUser:)) },
             log: log

@@ -3717,6 +3717,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Telefon ini tidak dapat menyemak kemas kini OSRA Kids terkini.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Peraturan terbaharu anda belum aktif pada iPhone ini. Buka OSRA Kids pada iPhone itu semasa ia dalam talian, dan apl akan mencuba lagi.';
+
+  @override
   String get grantNotificationListener => 'Akses pemberitahuan';
 
   @override

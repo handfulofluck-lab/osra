@@ -116,3 +116,18 @@
 "ring_pin_title" = "والدین کا PIN";
 "ring_notification_title" = "آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں";
 "ring_notification_body" = "OSRA Kids کھولیں تاکہ آپ کے والدین یہاں والدین کا PIN درج کر سکیں۔";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values-ur/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "کیا آپ کو ابھی مدد کی ضرورت ہے؟";
+"sos_button" = "SOS";
+"sos_sending" = "⁨%@⁩ میں SOS بھیجا جا رہا ہے…";
+"sos_stay_calm" = "پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔";
+"sos_cancel" = "منسوخ کریں";
+"sos_cancelled" = "SOS منسوخ کر دیا گیا۔";
+"sos_sending_title" = "SOS بھیجا جا رہا ہے…";
+"sos_queued_title" = "قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔";
+"sos_sent_title" = "الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں";
+"sos_sent_body" = "OSRA کو الرٹ موصول ہو گیا ہے۔";
+"sos_failed_title" = "SOS بھیجا نہیں جا سکا۔";
+"sos_retry" = "دوبارہ کوشش کریں";
+"sos_close" = "بند کریں";
