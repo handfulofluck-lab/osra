@@ -374,12 +374,12 @@ describe("a phone with no stored edition", () => {
   });
 });
 
-describe("context lines for a Play preview", () => {
+describe("the messages around a flagged Play preview", () => {
   beforeEach(() => {
     vi.stubEnv("OSRA_DEPLOYMENT_SCOPE", "staging");
     vi.stubEnv("SOCIAL_MESSAGE_CONTEXT_ENABLED", "true");
   });
-  const upload = async (origin: string | null, previewTokenValue?: string) => {
+  const upload = async (origin: string | null, over: Record<string, unknown> = {}) => {
     prismaMock.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
       strings.join("").includes('"SocialEvent"')
         ? [{ id: "ev-1", childId: "child-1", app: "whatsapp", origin, contextCipher: null, createdAt: new Date() }]
@@ -387,20 +387,30 @@ describe("context lines for a Play preview", () => {
     prismaMock.socialEvent.update.mockResolvedValue({});
     return signed("/v1/social/context", {
       deviceId: "dev-1", receipt: issueContextReceipt({ eventId: "ev-1", childId: "child-1", deviceId: "dev-1" }),
-      before: [{ text: "made-up line", direction: "inbound" }], ...(previewTokenValue ? { previewToken: previewTokenValue } : {}),
+      before: [{ text: "made-up line", direction: "inbound" }], ...over,
     });
   };
 
-  it("need the current token; lines for any other event do not", async () => {
-    // Mutant: skipping the check here lets lines from after a stop in through the side door.
-    const refused = await upload("play_preview");
-    expect(refused.statusCode).toBe(403);
-    expect(refused.json()).toEqual({ error: "preview_not_current" });
+  it("are never stored, whatever the phone sends along; those of any other event are", async () => {
+    // Mutant: accepting them with a current token keeps previews the family was told are not kept.
+    for (const over of [{}, { previewToken: (await permission()).tokens.whatsapp }]) {
+      const refused = await upload("play_preview", over);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json()).toEqual({ error: "preview_context_not_kept" });
+    }
     expect(prismaMock.socialEvent.update).not.toHaveBeenCalled();
-    expect((await upload("play_preview", (await permission()).tokens.whatsapp)).statusCode).toBe(200);
-    w.enabled = false;
-    expect((await upload("play_preview", "old")).json()).toEqual({ error: "incoming_previews_off" });
     expect((await upload(null)).statusCode).toBe(200);
+    expect(prismaMock.socialEvent.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("are not asked for: a flagged preview gets no receipt, the same message from Full does", async () => {
+    // Mutant: a receipt for a preview invites the phone to send its neighbours.
+    const preview = await scan(item((await permission()).tokens.whatsapp));
+    expect(preview.json()).toMatchObject({ flagged: true });
+    expect(preview.json()).not.toHaveProperty("contextReceipt");
+    w.flavour = "full";
+    const full = await scan(item(undefined), "child-android/1.2.0+2132 (full)");
+    expect(full.json()).toMatchObject({ flagged: true, contextReceipt: expect.any(String) });
   });
 });
 
