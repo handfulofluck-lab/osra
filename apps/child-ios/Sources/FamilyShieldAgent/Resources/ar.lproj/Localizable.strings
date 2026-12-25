@@ -117,3 +117,18 @@
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
 "ring_dismiss" = "فتح تطبيق أسرة للأطفال";
 "ring_alert_ok" = "حسنًا";
+
+/* #2030 SOS: the Android child app's approved lines, word for word (values-ar/strings.xml). %@ is the seconds left, digits 0-9. */
+"sos_need_help" = "هل تحتاج إلى مساعدة الآن؟";
+"sos_button" = "استغاثة";
+"sos_sending" = "إرسال الاستغاثة بعد ⁨%@⁩…";
+"sos_stay_calm" = "لا تقلق. إذا ضغطت بالخطأ فاضغط «إلغاء».";
+"sos_cancel" = "إلغاء";
+"sos_cancelled" = "أُلغيت الاستغاثة.";
+"sos_sending_title" = "جارٍ إرسال الاستغاثة…";
+"sos_queued_title" = "الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.";
+"sos_sent_title" = "أُرسل التنبيه. ابقَ في مكانك";
+"sos_sent_body" = "استلم تطبيق أسرة التنبيه.";
+"sos_failed_title" = "تعذّر إرسال الاستغاثة.";
+"sos_retry" = "حاول مرة أخرى";
+"sos_close" = "إغلاق";

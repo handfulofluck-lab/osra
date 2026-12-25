@@ -75,14 +75,6 @@ final class RingRecoveryTests: XCTestCase {
         XCTFail("timed out waiting for \(what)", file: file, line: line)
     }
 
-    private func waitForGate(_ opened: () -> Bool) async {
-        for _ in 0..<20 {
-            if opened() { return }
-            await Task.yield()
-        }
-        XCTFail("the asynchronous gate was not reached")
-    }
-
     private func pairForTransport() {
         XCTAssertTrue(AgentIdentityStore.save(AgentIdentity(
             apiBaseURL: URL(string: "https://api.example.invalid")!, deviceToken: "device-jwt", deviceId: "dev-1",
@@ -231,7 +223,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let resumed = Task { await controller.resume() }
-        await waitForGate { release != nil }
+        await waitUntil("the restart report to reach its gate") { release != nil }
         await controller.stop(.pinVerified)
         XCTAssertNil(controller.state)
         release?()
@@ -317,7 +309,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let stopped = Task { await controller.stop(.parentCommand) }
-        await waitForGate { release != nil }
+        await waitUntil("the stop report to reach its gate") { release != nil }
         await controller.start(replacement)
         release?()
         await stopped.value
@@ -335,7 +327,7 @@ final class RingRecoveryTests: XCTestCase {
         }
         let controller = controller()
         let started = Task { await controller.start(id) }
-        await waitForGate { release != nil }
+        await waitUntil("the first scheduling to reach its gate") { release != nil }
         await controller.stopForUnpair()
         release?()
         await started.value
@@ -358,7 +350,7 @@ final class RingRecoveryTests: XCTestCase {
             }
         }
         let launchResume = Task { await recreated.resume() }
-        await waitForGate { release != nil }
+        await waitUntil("the launch resume to reach the scheduling gate") { release != nil }
         let intentResume = Task { await recreated.resume() }
         await flushTasks()
         release?()
@@ -381,16 +373,35 @@ final class RingRecoveryTests: XCTestCase {
         }
         backend.scheduled = []
         backend.emit([])
-        await waitForGate { release != nil }
-        let intentResume = Task { await controller.resume() }
-        await flushTasks()
+        await waitUntil("the re-arm to reach the scheduling gate") { release != nil }
+        // The resume runs to its end while the re-arm is still held: it sees that a scheduling is under
+        // way and leaves the dismissal to it. Waiting for that end makes sure that the two overlap.
+        let intentFinished = RingFlag()
+        let intentResume = Task {
+            await controller.resume()
+            intentFinished.isSet = true
+        }
+        await waitUntil("the stop intent's resume to finish while the re-arm is held") { intentFinished.isSet }
         release?()
-        _ = await intentResume.value
-        await flushTasks()
+        await intentResume.value
+        // Audio starts three times: with the ring, with the resume, and as the last step of the re-arm.
+        await waitUntil("the re-arm to report the dismissal and finish") {
+            !reporter.calls.isEmpty && audioPlayer.startCalls >= 3
+        }
+        // The assertions below also say that no second alarm and no second report follow. Nothing marks
+        // the moment when something did not happen, so this stays a fixed wait: 100 ms of real time,
+        // where a late second one would show up.
+        try? await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(backend.scheduled, [id])
         XCTAssertEqual(controller.state?.dismissalCount, 1)
         XCTAssertEqual(reporter.calls.map(\.state), [.childDismissed])
     }
+}
+
+/// Set by a task in a test when it has finished.
+@MainActor
+private final class RingFlag {
+    var isSet = false
 }
 
 /// #1744: what the cancellation-aware sender saw. A class, so the sender closure only holds a reference.
