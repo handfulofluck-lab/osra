@@ -324,13 +324,20 @@ class EmergencyScreensInstrumentedTest {
         }
     }
 
-    /** The dialer closes the panel while it is still opening, so the child pulls it down again until it stays. */
+    /**
+     * The dialer closes the panel once it is drawn, up to two seconds after its start on a fresh phone. So the child pulls
+     * it down again until it has stayed for two and a half seconds.
+     */
     private fun steadyPanelOverTheDialer(sinceMs: Long) {
         assertTrue(inFront("the dialer opens"), eventually { dialerResumed(sinceMs) })
+        var openSince = SystemClock.elapsedRealtime()
         assertTrue(inFront("the panel is open"), eventually {
-            if (!panelInFront()) EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
-            SystemClock.sleep(500L)
-            panelInFront()
+            if (!panelInFront()) {
+                EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+                openSince = SystemClock.elapsedRealtime()
+            }
+            SystemClock.sleep(200L)
+            SystemClock.elapsedRealtime() - openSince >= 2_500L && panelInFront()
         })
     }
 
