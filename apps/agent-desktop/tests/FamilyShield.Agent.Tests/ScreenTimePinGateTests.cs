@@ -66,6 +66,25 @@ public sealed class ScreenTimePinGateTests : IDisposable
             BonusMinutesToday = bonusMinutesToday,
         });
 
+    // #2024. Mutant: drop the ServicePaused check.
+    [Fact]
+    public void ALimitThatIsShowingGoesAwayWhenThePlanIsPaused()
+    {
+        SyncRules(bedtimeStart: "21:00", bedtimeEnd: "07:00");
+        var observed = new Observed();
+        var enforcer = Enforcer("4821", observed);
+        enforcer.Evaluate(BedtimeNow);
+        Assert.Single(observed.ShownPins);
+
+        var paused = new RuleSetDto { Service = "paused", ServiceVersion = 1, ScreenTime = new ScreenTimeRuleDto { BedtimeStart = "21:00", BedtimeEnd = "07:00" } };
+        _store.Sync(paused);
+        var hidden = observed.Hidden;
+        enforcer.Evaluate(BedtimeNow);
+        Assert.Single(observed.ShownPins);
+        Assert.Equal(1, observed.WorkstationLocks);
+        Assert.Equal(hidden + 1, observed.Hidden);
+    }
+
     [Fact]
     public void BedtimeRefusesToArmWithoutAParentPin()
     {

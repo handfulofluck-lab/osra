@@ -45,6 +45,7 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        SosBackgroundUploader.install() // #2030: first, so a waiting SOS is sent before anything else starts
         application.registerForRemoteNotifications()
         NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil,
                                                queue: .main) { _ in SharedLanguage.record() }
@@ -76,7 +77,14 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// #2030: iOS sent a waiting SOS while the app was suspended or closed, and hands over the server's answer.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        SosBackgroundUploader.shared.handleEvents(identifier: identifier, completion: completionHandler)
+    }
+
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        SosController.shared.resume()
         Task { @MainActor in await LocationController.shared.reportGrant() }
     }
 
@@ -87,6 +95,7 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        SosController.shared.resume()
         Task {
             // Under iOS's ~30 s budget for a woken app: past the deadline the drain is cancelled and the wake
             // answers .failed, and the next wake or launch drains again (the queue keeps unacked commands).

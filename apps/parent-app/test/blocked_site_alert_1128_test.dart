@@ -34,7 +34,7 @@ FakeApiClient _behindApi({List<Map<String, dynamic>>? alerts}) {
             {
               'id': 'child-1',
               'displayName': 'Lina',
-              'birthYear': 2015,
+              'birthDate': '2015-06-15',
               'rulesVersion': 5,
             },
           ],

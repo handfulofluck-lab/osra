@@ -38,6 +38,9 @@ mark sits before the name, at the name's cap height times 1.6. Keep clear space 
 - Put text inside an app icon.
 - Redraw it by hand. Change `scripts/brand/render.mjs` and render again.
 
+One exception: Android's small notification icon is the same mark in one colour, because Android draws it from its
+shape only.
+
 ## 5. Files
 
 `scripts/brand/render.mjs` is the one source. It writes:

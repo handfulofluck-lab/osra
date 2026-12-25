@@ -167,7 +167,10 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
     String resolution,
   ) async {
     final at = widget.nowProvider?.call() ?? DateTime.now();
-    container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+    container.read(alertsSeenProvider.notifier).markAcknowledged(
+          alertId,
+          reviewed: widget.alert.id == alertId ? widget.alert : null,
+        );
     container.invalidate(alertsProvider);
     container.invalidate(unacknowledgedAlertsProvider);
     container.invalidate(unacknowledgedCountProvider);
