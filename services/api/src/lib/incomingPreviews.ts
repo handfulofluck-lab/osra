@@ -1,18 +1,26 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
+import { DEFAULT_RULESET } from "./defaultRules.js";
+import { chatCheckAvailability, resolveMarket, type MarketSignals } from "./marketGate.js";
+import { normalizeSocialMonitoring } from "./ruleSync.js";
 
 /**
- * ADR-0076 (#1981): optional checks of incoming message previews.
+ * ADR-0090 (#1981): checks of incoming message previews on phones with OSRA Kids from Google Play. They have no
+ * switch of their own. A preview is accepted when all of this is true:
  *
- * Two switches, both off until a parent turns them on: one on the family, and one per child and app. A preview
- * is admitted only when the family value is literally `true` and the child's map holds a literal `true` for that
- * app. Anything missing, malformed or unknown is off. Active consent is checked separately by the caller.
+ * 1. previews are released on this server ([incomingPreviewsReleased]);
+ * 2. the family is known to be outside the United States;
+ * 3. consent is active;
+ * 4. "Agree and continue" was tapped on this phone in this pairing, under the consent in force;
+ * 5. Android's notification access is on;
+ * 6. "Social monitoring" is on for the app.
+ *
+ * Anything missing, malformed or unknown is off.
  */
 
-/** The apps a preview switch exists for. Same keys as `MonitoredApps.APP_KEYS` on Android. */
+/** The apps whose previews may be read. Same keys as `MonitoredApps.APP_KEYS` on Android. */
 export const INCOMING_PREVIEW_APPS = [
   "whatsapp", "instagram", "tiktok", "snapchat", "twitter", "discord", "roblox",
   "line", "youtube", "telegram", "reddit", "messenger", "facebook", "facebook_lite",
@@ -22,51 +30,22 @@ export type IncomingPreviewApp = (typeof INCOMING_PREVIEW_APPS)[number];
 /** The reason a refused preview upload carries. It is permanent: the phone deletes the row and never retries it. */
 export const INCOMING_PREVIEWS_OFF = "incoming_previews_off";
 
-export type IncomingPreviewMap = Partial<Record<IncomingPreviewApp, boolean>>;
-
-/** What a rules save may carry. An app without a switch is refused, so a parent never sees a choice that does nothing. */
-export const IncomingPreviewMapSchema = z.object(
-  Object.fromEntries(INCOMING_PREVIEW_APPS.map((app) => [app, z.boolean().optional()])) as Record<
-    IncomingPreviewApp,
-    z.ZodOptional<z.ZodBoolean>
-  >,
-).strict();
-
-/** The family switch: an explicit value, and the family version the parent was looking at. */
-export const FamilyIncomingPreviewsSchema = z
-  .object({
-    incomingPreviewsEnabled: z.boolean(),
-    incomingPreviewsVersion: z.number().int().min(0),
-  })
-  .strict();
-
-export interface FamilyPreviewState {
-  incomingPreviewsEnabled: boolean;
-  incomingPreviewsVersion: number;
+/**
+ * Off unless `INCOMING_PREVIEWS_ENABLED=true`, for the whole server. It stays off for families until the lawyer has
+ * signed the new wording and it is online (Karim, 25 Dec 2026).
+ */
+export function incomingPreviewsReleased(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.INCOMING_PREVIEWS_ENABLED === "true";
 }
 
-export const FAMILY_PREVIEW_SELECT = { incomingPreviewsEnabled: true, incomingPreviewsVersion: true } as const;
-
-/** The stored family value. A missing row or a value that is not literally `true` is off. */
-export function familyPreviewState(family: unknown): FamilyPreviewState {
-  const row = (family ?? {}) as Partial<Record<keyof FamilyPreviewState, unknown>>;
-  const version = row.incomingPreviewsVersion;
-  return {
-    incomingPreviewsEnabled: row.incomingPreviewsEnabled === true,
-    incomingPreviewsVersion: typeof version === "number" && Number.isSafeInteger(version) && version >= 0 ? version : 0,
-  };
-}
-
-/** The stored child map, reduced to supported apps with real booleans. */
-export function readPreviewMap(raw: unknown): IncomingPreviewMap {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: IncomingPreviewMap = {};
-  for (const app of INCOMING_PREVIEW_APPS) {
-    if (!Object.hasOwn(raw, app)) continue;
-    const value = (raw as Record<string, unknown>)[app];
-    if (typeof value === "boolean") out[app] = value;
-  }
-  return out;
+/**
+ * Whether previews may be read in this family's country. The United States is out, and so is a family whose country is
+ * not known. Unlike the other market gates this one also holds on the test server, so it can be tested there.
+ */
+export function previewMarketOpen(signals: MarketSignals | null | undefined): boolean {
+  if (!signals) return false;
+  const market = resolveMarket(signals);
+  return market !== null && market !== "US" && chatCheckAvailability(signals).available;
 }
 
 /** The switch an upload's app name belongs to. */
@@ -75,18 +54,23 @@ export function previewAppKey(appName: string): string {
   return key === "x" ? "twitter" : key;
 }
 
-/** True only when both switches are on for this app. */
-export function incomingPreviewAllowed(family: unknown, map: unknown, appName: string): boolean {
-  if (!familyPreviewState(family).incomingPreviewsEnabled) return false;
-  return (readPreviewMap(map) as Record<string, boolean | undefined>)[previewAppKey(appName)] === true;
+/**
+ * The apps whose "Social monitoring" is on, as the parent sees it: a chat app without a stored choice shows as on in
+ * the Parent app and is on for the phone. A child without a rules row has the defaults. A damaged map is off.
+ */
+export function previewAppsOn(ruleSet: { socialMonitoring?: unknown } | null | undefined): Set<IncomingPreviewApp> {
+  const raw = ruleSet ? ruleSet.socialMonitoring : DEFAULT_RULESET.socialMonitoring;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return new Set();
+  const map: Record<string, unknown> = normalizeSocialMonitoring(raw);
+  return new Set(INCOMING_PREVIEW_APPS.filter((app) => !Object.hasOwn(map, app) || map[app] === true));
 }
 
 /**
- * Whether the preview switches decide this upload.
+ * Whether the preview rules decide this upload.
  *
  * OSRA Kids Full checks notifications under its own rules, and those must not change. The edition is the one stored
  * on the device record. The request's own client line may only add the check, never remove it: a phone stored as
- * Full or with no edition that calls itself `play` is held to the switches, and a phone stored as `play` stays held
+ * Full or with no edition that calls itself `play` is held to them, and a phone stored as `play` stays held
  * to them whatever the request says.
  */
 export function previewSwitchesApply(input: {
@@ -125,51 +109,7 @@ export function editionUnconfirmed(source: string | undefined, device: { clientF
   return storeListenerReleased() && source === "notification" && !device.clientFlavour && !device.legacyFullSeenAt;
 }
 
-/** The apps a save turns on: requested `true` where the stored value is not `true`. */
-export function newlyEnabledApps(requested: IncomingPreviewMap, stored: IncomingPreviewMap): IncomingPreviewApp[] {
-  return INCOMING_PREVIEW_APPS.filter((app) => requested[app] === true && stored[app] !== true);
-}
-
-/** True when a save would change what is on. An absent app is off, so an explicit `false` for it changes nothing. */
-export function changesPreviews(requested: IncomingPreviewMap, stored: IncomingPreviewMap): boolean {
-  return INCOMING_PREVIEW_APPS.some((app) => requested[app] !== undefined && requested[app] !== (stored[app] ?? false));
-}
-
-export type PreviewSaveRefusal = { status: 400 | 409; body: Record<string, unknown> };
-
-/**
- * The rule for a child save that carries the map. The caller has already compared `expectedRulesVersion`.
- *
- * Turning an app **on** must name the family version the parent saw, and the family switch must be on now. So an
- * old screen cannot switch an app on after another adult turned the feature off, even if it was turned back on
- * since. Turning an app off needs neither, only the rules version.
- *
- * A save that repeats the stored switches needs no version at all: a client that sends back the whole rules object
- * it read must keep working, whether or not it knows this feature.
- */
-export function previewSaveRefusal(input: {
-  requested: IncomingPreviewMap;
-  stored: IncomingPreviewMap;
-  expectedRulesVersion: number | undefined;
-  expectedFamilyVersion: number | undefined;
-  family: FamilyPreviewState;
-}): PreviewSaveRefusal | null {
-  if (!changesPreviews(input.requested, input.stored)) return null;
-  if (input.expectedRulesVersion === undefined) return { status: 400, body: { error: "rules_version_required" } };
-  if (newlyEnabledApps(input.requested, input.stored).length === 0) return null;
-  if (input.expectedFamilyVersion === undefined) {
-    return { status: 400, body: { error: "incoming_previews_version_required" } };
-  }
-  if (input.expectedFamilyVersion !== input.family.incomingPreviewsVersion) {
-    return { status: 409, body: { error: "incoming_previews_version_conflict", ...input.family } };
-  }
-  if (!input.family.incomingPreviewsEnabled) {
-    return { status: 409, body: { error: "incoming_previews_family_off", ...input.family } };
-  }
-  return null;
-}
-
-/** How often each app's switch changed. Anything that is not a count reads as zero. */
+/** How often each app's "Social monitoring" switch changed. Anything that is not a count reads as zero. */
 export type PreviewRevisions = Partial<Record<IncomingPreviewApp, number>>;
 
 export function readPreviewRevisions(raw: unknown): PreviewRevisions {
@@ -183,15 +123,15 @@ export function readPreviewRevisions(raw: unknown): PreviewRevisions {
   return out;
 }
 
-/** The revisions after a save: one higher for every app whose switch changes, in either direction. */
+/** The revisions a rules save stores: one higher for every app whose switch changes, in either direction. */
 export function nextPreviewRevisions(
-  revisions: PreviewRevisions,
-  stored: IncomingPreviewMap,
-  next: IncomingPreviewMap,
+  stored: { socialMonitoring?: unknown; incomingPreviewRevisions?: unknown } | null | undefined,
+  nextSocialMonitoring: unknown,
 ): PreviewRevisions {
-  const out = { ...revisions };
+  const out = readPreviewRevisions(stored?.incomingPreviewRevisions);
+  const [before, after] = [previewAppsOn(stored), previewAppsOn({ socialMonitoring: nextSocialMonitoring })];
   for (const app of INCOMING_PREVIEW_APPS) {
-    if ((stored[app] ?? false) !== (next[app] ?? false)) out[app] = (out[app] ?? 0) + 1;
+    if (before.has(app) !== after.has(app)) out[app] = (out[app] ?? 0) + 1;
   }
   return out;
 }
@@ -212,15 +152,28 @@ function previewKey(env: NodeJS.ProcessEnv = process.env): Buffer {
 const keyed = (parts: Array<string | number>) =>
   createHmac("sha256", previewKey()).update(JSON.stringify(parts)).digest("base64url");
 
-/** Everything the permission depends on, read from the server's own records. */
+/** What the server stored about previews on one phone. */
+export interface PreviewPhone {
+  id: string;
+  previewDisclosureId: string | null;
+  previewAccess: boolean | null;
+  previewRevision: number;
+  previewReportedAt: Date | null;
+}
+
+/** Everything the permission of a child depends on, read from the server's own records. */
 export interface PreviewPermissionState {
-  family: FamilyPreviewState;
-  map: IncomingPreviewMap;
+  childId: string;
+  released: boolean;
+  marketOpen: boolean;
+  apps: ReadonlySet<IncomingPreviewApp>;
   revisions: PreviewRevisions;
   /** A new row starts its revisions again, so its id is part of the token. */
   ruleSetId: string;
   consentId: string | null;
   consentReason: string | null;
+  /** The child's phones. A phone that isn't here has no permission. */
+  phones: ReadonlyMap<string, PreviewPhone>;
 }
 
 export async function loadPreviewPermission(
@@ -230,59 +183,162 @@ export async function loadPreviewPermission(
   const child = await db.child.findUnique({
     where: { id: childId },
     select: {
-      family: { select: { ...FAMILY_PREVIEW_SELECT, region: true } },
-      ruleSet: { select: { id: true, incomingPreviews: true, incomingPreviewRevisions: true } },
+      family: { select: { region: true, timezone: true, timezoneSource: true } },
+      ruleSet: { select: { id: true, socialMonitoring: true, incomingPreviewRevisions: true } },
+      devices: {
+        select: { id: true, previewDisclosureId: true, previewAccess: true, previewRevision: true, previewReportedAt: true },
+      },
     },
   });
   const consent = await checkActiveConsent(childId, child?.family?.region, db);
   return {
-    family: familyPreviewState(child?.family),
-    map: readPreviewMap(child?.ruleSet?.incomingPreviews),
+    childId,
+    released: incomingPreviewsReleased(),
+    marketOpen: previewMarketOpen(child?.family),
+    apps: child ? previewAppsOn(child.ruleSet) : new Set(),
     revisions: readPreviewRevisions(child?.ruleSet?.incomingPreviewRevisions),
     ruleSetId: child?.ruleSet?.id ?? "",
     consentId: consent.active ? consent.consent?.id ?? null : null,
     consentReason: consent.active ? null : consent.reason ?? "parental_consent_required",
+    phones: new Map((child?.devices ?? []).map((phone) => [phone.id, phone])),
   };
 }
 
 /**
- * The current permission for one phone and app, or null when previews are not allowed. The phone compares it for
- * equality only. It differs after every accepted change of consent, the family switch or this app's switch, also
- * when everything ends on again, because each of the three leaves a new id or a higher number behind.
+ * The notice this phone must have passed, or null while previews are not offered to it. It changes with the pairing and
+ * with every new consent, not with a switch. A phone shows the notice as a step of its setup only while it has this id.
  */
-export function previewToken(state: PreviewPermissionState, deviceId: string, childId: string, app: string): string | null {
-  if (!state.consentId || !incomingPreviewAllowed(state.family, state.map, app)) return null;
-  const key = previewAppKey(app);
+export function previewDisclosureId(state: PreviewPermissionState, deviceId: string): string | null {
+  if (!state.released || !state.marketOpen || !state.consentId || !state.phones.has(deviceId)) return null;
+  return keyed(["disclosure", deviceId, state.childId, state.consentId]);
+}
+
+/** True when the current notice was passed on this phone and Android's notification access is on. */
+function phoneReady(state: PreviewPermissionState, deviceId: string): boolean {
+  const current = previewDisclosureId(state, deviceId);
+  const phone = state.phones.get(deviceId);
+  return current !== null && phone?.previewDisclosureId === current && phone.previewAccess === true;
+}
+
+/**
+ * The current permission for one phone and app, or null when previews are not allowed. The phone compares it for
+ * equality only. It differs after every accepted change of consent, the app's switch, the notice or the access, also
+ * when everything ends on again, because each of them leaves a new id or a higher number behind.
+ */
+export function previewToken(state: PreviewPermissionState, deviceId: string, app: string): string | null {
+  const key = previewAppKey(app) as IncomingPreviewApp;
+  if (!state.apps.has(key) || !phoneReady(state, deviceId)) return null;
   return keyed([
-    "token", deviceId, childId, key, state.consentId, state.family.incomingPreviewsVersion,
-    state.ruleSetId, state.revisions[key as IncomingPreviewApp] ?? 0,
+    "token", deviceId, state.childId, key, state.consentId ?? "", state.ruleSetId, state.revisions[key] ?? 0,
+    state.phones.get(deviceId)?.previewRevision ?? 0,
   ]);
 }
 
 /** Every app that is allowed now, with its token. An app that is not allowed is absent. */
-export function previewTokens(state: PreviewPermissionState, deviceId: string, childId: string): Record<string, string> {
+export function previewTokens(state: PreviewPermissionState, deviceId: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const app of INCOMING_PREVIEW_APPS) {
-    const token = previewToken(state, deviceId, childId, app);
+    const token = previewToken(state, deviceId, app);
     if (token) out[app] = token;
   }
   return out;
 }
 
-/** Changes with the pairing and with every new consent, not with a switch. A new value means: show the disclosure again. */
-export function previewDisclosureId(state: PreviewPermissionState, deviceId: string, childId: string): string | null {
-  return state.consentId ? keyed(["disclosure", deviceId, childId, state.consentId]) : null;
-}
-
 /** Why a Play preview is refused right now, or null when it is allowed. */
 export function previewUploadRefusal(
   state: PreviewPermissionState,
-  input: { deviceId: string | undefined; childId: string; app: string; token: string | undefined },
+  input: { deviceId: string | undefined; app: string; token: string | undefined },
 ): string | null {
   if (state.consentReason) return state.consentReason;
-  if (!incomingPreviewAllowed(state.family, state.map, input.app)) return INCOMING_PREVIEWS_OFF;
-  const current = input.deviceId ? previewToken(state, input.deviceId, input.childId, input.app) : null;
+  const key = previewAppKey(input.app) as IncomingPreviewApp;
+  if (!state.released || !state.marketOpen || !state.apps.has(key)) return INCOMING_PREVIEWS_OFF;
+  const current = input.deviceId ? previewToken(state, input.deviceId, input.app) : null;
   if (!current || !input.token) return PREVIEW_NOT_CURRENT;
   const [a, b] = [Buffer.from(current), Buffer.from(input.token)];
   return a.length === b.length && timingSafeEqual(a, b) ? null : PREVIEW_NOT_CURRENT;
+}
+
+/** An unchanged report is written again only after this long: the phone asks at every message. */
+const REPORT_REFRESH_MS = 10 * 60_000;
+
+/**
+ * Stores what a phone says: the notice passed on it, and whether notification access is on. Only the current notice
+ * counts; any other id, and none, is stored as "not passed". Returns the state to answer from.
+ */
+export async function recordPreviewReport(
+  childId: string,
+  deviceId: string,
+  report: { agreedDisclosureId: string | null; notificationAccess: boolean },
+  now: Date = new Date(),
+): Promise<PreviewPermissionState> {
+  for (let attempt = 0; ; attempt += 1) {
+    const state = await loadPreviewPermission(childId);
+    const phone = state.phones.get(deviceId);
+    if (!phone) return state;
+    const current = previewDisclosureId(state, deviceId);
+    const passed = current !== null && report.agreedDisclosureId === current ? current : null;
+    const changed = phone.previewDisclosureId !== passed || phone.previewAccess !== report.notificationAccess;
+    const fresh = phone.previewReportedAt !== null && now.getTime() - phone.previewReportedAt.getTime() < REPORT_REFRESH_MS;
+    if (!changed && fresh) return state;
+    // Compared with the revision that was read, so two reports at once cannot leave a change without a new number.
+    const written = await prisma.device.updateMany({
+      where: { id: deviceId, previewRevision: phone.previewRevision },
+      data: {
+        previewDisclosureId: passed,
+        previewAccess: report.notificationAccess,
+        previewReportedAt: now,
+        ...(changed ? { previewRevision: { increment: 1 } } : {}),
+      },
+    });
+    if (written.count > 0) return loadPreviewPermission(childId);
+    if (attempt === 2) throw new Error("preview report kept changing");
+  }
+}
+
+/** How old a phone's word may be and still count as "running". A sleeping phone can be silent for hours. */
+export const PREVIEW_REPORT_MAX_AGE_MS = 24 * 60 * 60_000;
+
+/** What the Parent app says about one phone. It never says "running" on a guess. */
+export type MessagePreviewStatus =
+  | "running"
+  /** The notice was not passed in this pairing, or consent was given again since. */
+  | "needs_agreement"
+  /** The notice was passed, and Android's notification access is off. */
+  | "needs_access"
+  /** The phone has never said, as an older OSRA Kids, or not for a day. */
+  | "not_confirmed"
+  /** Previews are not offered in this family's country, or the country is not known. */
+  | "not_available";
+
+/** Null: nothing to say, because previews are not released, protection is off, or every chat app is switched off. */
+export function messagePreviewStatus(state: PreviewPermissionState, deviceId: string, now: Date): MessagePreviewStatus | null {
+  if (!state.released || state.consentReason || state.apps.size === 0) return null;
+  if (!state.marketOpen) return "not_available";
+  const phone = state.phones.get(deviceId);
+  if (!phone?.previewReportedAt) return "not_confirmed";
+  if (phone.previewDisclosureId !== previewDisclosureId(state, deviceId)) return "needs_agreement";
+  if (phone.previewAccess !== true) return "needs_access";
+  return now.getTime() - phone.previewReportedAt.getTime() > PREVIEW_REPORT_MAX_AGE_MS ? "not_confirmed" : "running";
+}
+
+type StatusDevice = { id: string; childId: string; platform: string; clientFlavour?: string | null };
+
+/** The status of every phone with OSRA Kids from Google Play. A device that isn't in the map gets no line. */
+export async function messagePreviewStatuses(
+  devices: readonly StatusDevice[],
+  now: Date = new Date(),
+): Promise<Map<string, MessagePreviewStatus>> {
+  const out = new Map<string, MessagePreviewStatus>();
+  // OSRA Kids Full reads notifications under its own rules, and an iPhone has none to read.
+  const phones = incomingPreviewsReleased()
+    ? devices.filter((d) => d.platform === "android" && d.clientFlavour === "play")
+    : [];
+  await Promise.all([...new Set(phones.map((d) => d.childId))].map(async (childId) => {
+    const state = await loadPreviewPermission(childId);
+    for (const phone of phones.filter((d) => d.childId === childId)) {
+      const status = messagePreviewStatus(state, phone.id, now);
+      if (status) out.set(phone.id, status);
+    }
+  }));
+  return out;
 }

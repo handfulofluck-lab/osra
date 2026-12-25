@@ -21,6 +21,7 @@ import {
   UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { clearOpenUpdateBlockedAlertsForBuild } from "../lib/updateBlockedRecovery.js";
+import { messagePreviewStatuses } from "../lib/incomingPreviews.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -739,8 +740,13 @@ export async function deviceRoutes(app: FastifyInstance) {
     // ADR-0034 decision 3: each device carries its "Phone setup" projection. `stale` is the server's
     // judgement (A4) and `not_supported` is recomputed from the build table (A1), so the screen cannot be
     // talked into greying out a fault by a modified agent.
+    const previews = await messagePreviewStatuses(devices);
     return {
-      devices: devices.map((d) => ({ ...sanitizeDevice(d), setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }) })),
+      devices: devices.map((d) => ({
+        ...sanitizeDevice(d),
+        setup: setupFor({ capabilities: d.capabilities, capabilitiesReportedAt: d.capabilitiesReportedAt }),
+        ...(previews.has(d.id) ? { messagePreviews: previews.get(d.id) } : {}),
+      })),
     };
   });
 

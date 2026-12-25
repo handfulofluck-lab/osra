@@ -1,6 +1,6 @@
 # ADR-0076 — Optional incoming message previews on Play (evaluation before any change to ADR-0021 decision 1)
 
-- **Status** — Proposed, 17 December 2026. Decision belongs to Karim, through Codex, after the evaluation below.
+- **Status** — Proposed, 17 December 2026. Decision belongs to Karim, through Codex, after the evaluation below. Item 4 (the two switches) is replaced by [ADR-0090](0090-message-previews-without-their-own-switch.md), 25 December 2026.
 - **Relates to** [ADR-0021](0021-play-policy-review-child-agent.md) decision 1 (no notification listener in `play`). If accepted, this ADR supersedes decision 1 **for this one feature only**; every other part of ADR-0021 stays in force. ADR-0021 is not edited.
 - **Also reads** [ADR-0016](0016-play-vs-full-flavors-and-notification-capture.md) (shared logic, flavor binding), [ADR-0053](0053-flagged-message-context-window.md) (redacted context and drop triggers), [ADR-0065](0065-android-search-in-both-editions.md) (a feature in both editions behind a Play disclosure and Karim's approval of the live form).
 

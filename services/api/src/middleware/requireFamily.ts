@@ -75,11 +75,14 @@ import { getRedis } from "../redis.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
 import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
+/** ADR-0090: the raw preview columns. A parent gets the one word the server makes of them (`messagePreviews`). */
+type PreviewColumn = "previewDisclosureId" | "previewAccess" | "previewRevision" | "previewReportedAt";
+
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel" | "legacyFullSeenAt" | PreviewColumn> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, legacyFullSeenAt: _legacy, previewDisclosureId: _pd, previewAccess: _pa, previewRevision: _pr, previewReportedAt: _pt, ...rest } = device;
   if (typeof rest.status === "string") {
     return { ...rest, status: effectiveDeviceStatus(rest) } as any;
   }

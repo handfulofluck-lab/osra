@@ -86,6 +86,7 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 | Switch | What it would collect | Default | Production |
 |---|---|---|---|
 | `SITE_NAMES_ENABLED` | host names of sites visited, and the host in blocked-site alerts | off (`api/src/lib/siteNames.ts:12-14`) | refused (`scripts/check-production-taskdef.mjs:102`) |
+| `INCOMING_PREVIEWS_ENABLED` | incoming message previews on phones with OSRA Kids from Google Play (ADR-0090) | off (`api/src/lib/incomingPreviews.ts`, `incomingPreviewsReleased`); no Play build reads them yet | refused (`scripts/check-production-taskdef.mjs`) |
 | `SOCIAL_MESSAGE_CONTEXT_ENABLED` | 3 messages before and after a flagged one | off in the app (`apps/child-android/app/build.gradle.kts:151`) and the API (`api/src/lib/socialMessageContext.ts:59-61`) | refused (`check-production-taskdef.mjs:114`) |
 | `CONSENT_AI_IMPROVEMENT_VISIBLE` | the AI-training opt-in, and with it `TrainingFeedbackSample` | off (`api/src/lib/consentCopy.ts:202-204`) | refused (`check-production-taskdef.mjs:106`) |
 | `TRAINING_BATCH_ENABLED` | the monthly export of training samples | off (`api/src/jobs/trainingFeedbackBatch.ts:59-61`) | allowed, must be `true` or `false` (`check-production-taskdef.mjs:165-167`) |
