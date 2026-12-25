@@ -105,7 +105,8 @@ public enum AgentIdentityStore {
     public static func clear() {
         RuleStore.clear()
         PushTokenRegistrar.forget()
-        SosPendingStore.clear()
+        // Last: while the identity is still there, a try that ends now would save its SOS again.
+        defer { SosPendingStore.clear() }
         secrets.delete(Keys.deviceToken)
         secrets.delete(Keys.hmacSecret)
         guard let defaults = UserDefaults(suiteName: suiteName) else { return }

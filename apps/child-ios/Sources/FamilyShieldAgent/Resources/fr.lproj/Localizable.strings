@@ -116,8 +116,8 @@
 "sos_cancelled" = "SOS annulé.";
 "sos_sending_title" = "Envoi du SOS…";
 "sos_queued_title" = "En file d’attente. Sera envoyé dès le retour de la connexion.";
-"sos_sent_title" = "Alerte envoyée – restez où vous êtes";
-"sos_sent_body" = "OSRA a reçu l’alerte.";
+"sos_sent_title" = "Alerte envoyée";
+"sos_sent_body" = "OSRA a reçu l’alerte. Gardez votre téléphone avec vous. Si vous êtes en danger, allez dans un endroit sûr.";
 "sos_failed_title" = "SOS n’a pas pu être envoyé.";
 "sos_retry" = "Réessayez";
 "sos_close" = "Fermer";

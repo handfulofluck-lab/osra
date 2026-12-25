@@ -175,7 +175,7 @@ class PhoneSetupSection extends StatelessWidget {
           ],
           if (setup.updateStale)
             _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
-          if (setup.pendingUpdate case final pending?) ...[
+          if (setup.pendingUpdate case final pending? when showsFullChildHelp) ...[
             const SizedBox(height: AppSpace.sm),
             PlayProtectUpdateCard.updateWaiting(
               childName: childName,
