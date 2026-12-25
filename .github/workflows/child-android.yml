@@ -154,7 +154,8 @@ jobs:
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
-          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+          # Four lint variants and the dex merges run at the same time here and ran out of the project's 2 GB.
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
       - name: Debug APKs have the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
@@ -448,7 +449,7 @@ jobs:
           import os, pathlib, sys, xml.etree.ElementTree as ET
 
           mode = os.environ.get("E06_MODE", "").strip()
-          min_tests = 1 if mode else 52
+          min_tests = 1 if mode else 65
           root = pathlib.Path("apps/child-android/app/build/outputs/androidTest-results/connected")
           xml_files = sorted(root.rglob("TEST-*.xml")) if root.exists() else []
           if not xml_files:

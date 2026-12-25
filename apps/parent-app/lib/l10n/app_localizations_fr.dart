@@ -810,6 +810,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mapPreview => 'Aperçu de la carte';
 
   @override
+  String get mapLoadFailed => 'Impossible de charger la carte.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.';
 
@@ -1551,6 +1554,17 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get installedAppsEmptyHint =>
       'La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).';
+
+  @override
+  String get appInfoOffTitle => 'Applications et temps d’écran non reçus';
+
+  @override
+  String get appInfoOffBody =>
+      'Le téléphone de votre enfant ne les envoie pas. Pour les activer, ouvrez OSRA Kids sur ce téléphone et terminez la configuration. Vous avez besoin du code parental. Les règles que vous avez définies fonctionnent toujours.';
+
+  @override
+  String get appInfoOffOlderList =>
+      'Les applications affichées ici proviennent du dernier envoi de la liste ; elle n’est peut-être plus à jour.';
 
   @override
   String get appPickerIosEmptyTitle => 'Aucune app choisie pour le moment';
@@ -3739,6 +3753,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
+
+  @override
   String get grantNotificationListener => 'Accès aux notifications';
 
   @override
@@ -5074,10 +5092,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insightsLimitRingsTitle => 'Les limites d’aujourd’hui';
 
   @override
-  String get insightsDailyBudgetLabel => 'Budget journalier';
+  String get insightsDailyBudgetLabel => 'Budget quotidien';
 
   @override
-  String get insightsNoDailyLimit => 'Pas de limite journalière';
+  String get insightsNoDailyLimit => 'Pas de limite quotidienne';
 
   @override
   String insightsBonusIncluded(String minutes) {
@@ -5193,7 +5211,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insightsTrendTitle => 'Tendance quotidienne';
 
   @override
-  String get insightsTrendLimitLine => 'Limite journalière';
+  String get insightsTrendLimitLine => 'Limite quotidienne';
 
   @override
   String insightsTrendPeakAndAvg(String peak, String avg) {
@@ -5560,6 +5578,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other: '$minutes minutes',
       one: '1 minute',
+      zero: '0 minute',
     );
     return '$_temp0';
   }
@@ -5594,12 +5613,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String dailyLimitDuration(String duration) {
-    return 'Limite journalière: $duration';
+    return 'Limite quotidienne de $duration';
   }
 
   @override
   String weekendLimitDuration(String duration) {
-    return 'Limite week-end: $duration';
+    return 'Limite week-end de $duration';
   }
 
   @override
@@ -6873,4 +6892,38 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get childNoLongerAvailable =>
       'OSRA n’est plus disponible pour cet enfant.';
+
+  @override
+  String get alertReviewPending => 'Marquage comme examinée…';
+
+  @override
+  String get alertReviewNewMessage =>
+      'Un autre message a été signalé. Examinez-le pour retirer cette alerte.';
+
+  @override
+  String get alertReviewSeeMessage => 'Voir le message';
+
+  @override
+  String get alertReviewUpdated =>
+      'Cette alerte a été mise à jour. Vérifiez-la à nouveau avant de la marquer comme examinée.';
+
+  @override
+  String get alertReviewNotAllowed =>
+      'Votre réponse a été enregistrée. Demandez au propriétaire de la famille de vous autoriser à marquer les alertes comme examinées.';
+
+  @override
+  String get alertReviewOffline =>
+      'Impossible de marquer l’alerte comme examinée. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get alertReviewRateLimited =>
+      'Trop de demandes pour le moment. Attendez un instant et réessayez.';
+
+  @override
+  String get alertReviewFailed =>
+      'Impossible de marquer l’alerte comme examinée. Réessayez.';
+
+  @override
+  String get alertReviewFailedAnswerSaved =>
+      'Votre réponse a été enregistrée. Impossible de marquer cette alerte comme examinée. Réessayez.';
 }
