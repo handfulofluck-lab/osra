@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
 import { DEFAULT_RULESET } from "./defaultRules.js";
 import { chatCheckAvailability, resolveMarket, type MarketSignals } from "./marketGate.js";
-import { normalizeSocialMonitoring } from "./ruleSync.js";
+import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
 
 /**
  * ADR-0090 (#1981): checks of incoming message previews on phones with OSRA Kids from Google Play. They have no

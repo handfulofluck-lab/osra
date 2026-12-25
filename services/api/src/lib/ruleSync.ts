@@ -8,6 +8,9 @@ import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled, suggestiveSiteAlertsEnabled } from "./siteNames.js";
 import { activityV2Enabled } from "./activityV2.js";
 import { normalizeE164Phone } from "./sms/index.js";
+import { normalizeSocialMonitoring } from "./socialMonitoringMap.js";
+
+export { normalizeSocialMonitoring };
 
 /** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
 export interface RequestDecisionProjection {
@@ -194,16 +197,6 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
   const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
-}
-
-/** Normalize legacy `"x"` socialMonitoring key to canonical `"twitter"` when `"twitter"` is absent (#1036). */
-export function normalizeSocialMonitoring(raw: unknown): Record<string, boolean> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, boolean> = { ...(raw as Record<string, boolean>) };
-  if (!Object.hasOwn(out, "twitter") && Object.hasOwn(out, "x") && typeof out.x === "boolean") {
-    out.twitter = out.x;
-  }
-  return out;
 }
 
 /** Map a flat Prisma RuleSet row to the nested API shape shared with agents. */
