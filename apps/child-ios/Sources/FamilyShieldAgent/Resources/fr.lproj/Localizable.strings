@@ -66,10 +66,10 @@
 "pin_parents_only" = "Réservé aux parents.";
 /* #2248: how long the parent PIN opens the phone. */
 "pin_open_title" = "Combien de temps ce téléphone doit-il rester ouvert ?";
-"pin_open_note" = "À la fin de ce délai, il se verrouille de nouveau tout seul.";
+"pin_open_note" = "Une fois le temps écoulé, il se verrouille de nouveau tout seul.";
 "pin_open_15_minutes" = "15 minutes";
 "pin_open_1_hour" = "1 heure";
-"pin_open_until_locked" = "Jusqu’à ce qu’un parent le verrouille de nouveau";
+"pin_open_until_locked" = "Jusqu’à ce qu’un parent le reverrouille";
 "pin_too_short" = "Le code doit comporter au moins 4 chiffres.";
 "pin_too_long" = "Le code doit comporter au plus 8 chiffres.";
 "pin_not_digits" = "Le code ne doit contenir que des chiffres.";

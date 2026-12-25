@@ -71,7 +71,7 @@
 "pin_parents_only" = "Yalnızca ebeveynler için.";
 /* #2248: how long the parent PIN opens the phone. */
 "pin_open_title" = "Bu telefon ne kadar süre açık kalsın?";
-"pin_open_note" = "Süre dolduğunda telefon kendiliğinden yeniden kilitlenir.";
+"pin_open_note" = "Süre dolduğunda kendiliğinden yeniden kilitlenir.";
 "pin_open_15_minutes" = "15 dakika";
 "pin_open_1_hour" = "1 saat";
 "pin_open_until_locked" = "Bir ebeveyn yeniden kilitleyene kadar";
