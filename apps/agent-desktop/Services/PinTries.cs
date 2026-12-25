@@ -88,8 +88,8 @@ public sealed class PinTries
     /// Writes down how much of a wait is left. After a restart of Windows the running clock begins at zero, and the wait goes
     /// on from what was written last. The date is never asked: a child may be able to change it.
     /// </summary>
-    /// <returns>The waits that the parents have not heard about, by the number of wrong PINs before each.</returns>
-    internal IReadOnlyList<int> KeepTime()
+    /// <returns>The waits that the parents have not heard about.</returns>
+    internal IReadOnlyList<OwedAlert> KeepTime()
     {
         lock (_gate)
         {
@@ -102,12 +102,12 @@ public sealed class PinTries
         }
     }
 
-    internal void Told(int wrongPins)
+    internal void Told(string wait)
     {
         lock (_gate)
         {
             var state = Now(Load());
-            Save(state with { Owed = [.. state.Owed.Where(owed => owed != wrongPins)] });
+            Save(state with { Owed = [.. state.Owed.Where(owed => owed.Wait != wait)] });
         }
     }
 
@@ -122,7 +122,7 @@ public sealed class PinTries
         {
             Failures = failures,
             LeftMs = (long)wait.TotalMilliseconds,
-            Owed = wait > TimeSpan.Zero ? [.. before.Owed.Append(failures).Distinct().TakeLast(MaxOwed)] : before.Owed,
+            Owed = wait > TimeSpan.Zero ? [.. before.Owed.Append(new OwedAlert(Guid.NewGuid().ToString("N"), failures)).TakeLast(MaxOwed)] : before.Owed,
         };
     }
 
@@ -140,7 +140,8 @@ public sealed class PinTries
     {
         if (_file.Read() is not { } text) return new State();
         var state = JsonSerializer.Deserialize<State>(text, Json) ?? throw new InvalidDataException("The count is empty.");
-        if (state.Failures < 0 || state.LeftMs < 0 || state.LeftMs > Waits[^1].TotalMilliseconds || state.Owed is null)
+        if (state.Failures < 0 || state.LeftMs < 0 || state.LeftMs > Waits[^1].TotalMilliseconds || state.Owed is null ||
+            state.Owed.Any(owed => owed is null || string.IsNullOrEmpty(owed.Wait) || owed.WrongPins <= FreeTries))
             throw new InvalidDataException("The count is not one that OSRA writes.");
         return state;
     }
@@ -158,9 +159,13 @@ public sealed class PinTries
         public long LeftMs { get; init; }
         public long AtMs { get; init; }
         public string? Start { get; init; }
-        public int[] Owed { get; init; } = [];
+        public OwedAlert[] Owed { get; init; } = [];
     }
 }
+
+/// <summary>A wait that the parents have not heard about yet.</summary>
+/// <param name="Wait">Its own name, written with the count: the server takes a repeated alert for the same one, and never another wait.</param>
+internal sealed record OwedAlert(string Wait, int WrongPins);
 
 /// <summary>Tells one start of Windows from the next.</summary>
 internal static class WindowsStart
@@ -181,14 +186,14 @@ internal sealed class PinTriesService : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
     private readonly PinTries _tries;
-    private readonly Func<int, CancellationToken, Task<bool>> _tell;
+    private readonly Func<OwedAlert, CancellationToken, Task<bool>> _tell;
     private readonly ILogger<PinTriesService> _log;
     private readonly SemaphoreSlim _wake = new(0, 1);
 
     public PinTriesService(PinTries tries, ApiClient api, AgentConfig config, ILogger<PinTriesService> log)
-        : this(tries, (wrongPins, ct) => api.PostAlert(Alert(config, wrongPins), ct), log) { }
+        : this(tries, (owed, ct) => api.PostAlert(Alert(config, owed), ct), log) { }
 
-    internal PinTriesService(PinTries tries, Func<int, CancellationToken, Task<bool>> tell, ILogger<PinTriesService> log)
+    internal PinTriesService(PinTries tries, Func<OwedAlert, CancellationToken, Task<bool>> tell, ILogger<PinTriesService> log)
     {
         _tries = tries;
         _tell = tell;
@@ -196,9 +201,9 @@ internal sealed class PinTriesService : BackgroundService
     }
 
     /// <summary>The words and the type are Android's, so the parents' app shows both the same way.</summary>
-    internal static AlertDto Alert(AgentConfig config, int wrongPins)
+    internal static AlertDto Alert(AgentConfig config, OwedAlert owed)
     {
-        var minutes = (int)PinTries.WaitAfter(wrongPins).TotalMinutes;
+        var minutes = (int)PinTries.WaitAfter(owed.WrongPins).TotalMinutes;
         return new AlertDto
         {
             DeviceId = config.DeviceId,
@@ -206,9 +211,10 @@ internal sealed class PinTriesService : BackgroundService
             Severity = "critical",
             Category = "tamper",
             Title = "Too many wrong parent-PIN tries",
-            Body = $"Parent PIN locked for {minutes} minute(s) after {wrongPins} wrong tries.",
+            Body = $"Parent PIN locked for {minutes} minute(s) after {owed.WrongPins} wrong tries.",
             Metadata = new Dictionary<string, object> { ["type"] = "parent_pin_locked" },
-            AttemptCount = wrongPins,
+            AttemptCount = owed.WrongPins,
+            DedupeKey = $"{config.DeviceId}|parent_pin_locked|{owed.Wait}",
         };
     }
 
@@ -239,10 +245,10 @@ internal sealed class PinTriesService : BackgroundService
     {
         try
         {
-            foreach (var wrongPins in _tries.KeepTime())
+            foreach (var owed in _tries.KeepTime())
             {
-                if (!await _tell(wrongPins, cancellationToken)) return; // no network: again in a moment
-                _tries.Told(wrongPins);
+                if (!await _tell(owed, cancellationToken)) return; // no network: again in a moment
+                _tries.Told(owed.Wait);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -157,9 +157,11 @@ public sealed class PinTriesTests : IDisposable
         var tries = Tries();
         var network = false;
         var told = new List<int>();
-        using var service = new PinTriesService(tries, (wrongPins, _) =>
+        var names = new List<string>();
+        using var service = new PinTriesService(tries, (owed, _) =>
         {
-            if (network) told.Add(wrongPins);
+            names.Add(owed.Wait);
+            if (network) told.Add(owed.WrongPins);
             return Task.FromResult(network);
         }, NullLogger<PinTriesService>.Instance);
 
@@ -177,20 +179,29 @@ public sealed class PinTriesTests : IDisposable
         await service.Tick(CancellationToken.None);
         await service.Tick(CancellationToken.None);
         Assert.Equal([5, 6], told);
+        // Mutant: a new name for each time it is sent. The same alert has the same name, another wait has another.
+        Assert.Equal(2, names.Distinct().Count());
 
         // The fifth try was the right one: no wait, and nothing to tell.
         Wrong(tries, 4);
         Assert.Equal(PinAnswer.Right, tries.Check(() => true));
         await service.Tick(CancellationToken.None);
         Assert.Equal([5, 6], told);
+
+        // Mutant: name a wait by its number only. This is the fifth wrong PIN again, and another wait.
+        Wrong(tries, 5);
+        await service.Tick(CancellationToken.None);
+        Assert.Equal([5, 6, 5], told);
+        Assert.Equal(3, names.Distinct().Count());
     }
 
     [Fact]
     public void TheAlertIsAndroids()
     {
-        var alert = PinTriesService.Alert(new AgentConfig { DeviceId = "device-1", ChildId = "child-1" }, 6);
+        var alert = PinTriesService.Alert(new AgentConfig { DeviceId = "device-1", ChildId = "child-1" }, new OwedAlert("wait-a", 6));
         Assert.Equal(("tamper", "critical", "parent_pin_locked"), (alert.Category, alert.Severity, alert.Metadata!["type"]));
         Assert.Equal("Parent PIN locked for 5 minute(s) after 6 wrong tries.", alert.Body);
+        Assert.Equal("device-1|parent_pin_locked|wait-a", alert.DedupeKey);
         var android = File.ReadAllText(Path.Combine(Path.GetDirectoryName(AndroidSource())!, "TamperAlertWorker.kt"));
         Assert.Contains($"TYPE_PIN_LOCKOUT to \"{alert.Title}\"", android);
         Assert.Contains("const val TYPE_PIN_LOCKOUT = \"parent_pin_locked\"", android);
