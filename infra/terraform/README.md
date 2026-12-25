@@ -806,15 +806,16 @@ logged. A request that is not valid HTTP counts as refused too. The resolver's o
 endpoint therefore allows `s3:GetObject` on `prod-eu-central-1-starport-layer-bucket`, next to our own release bucket,
 and nothing else: no write and no list. Without it no task starts.
 
-**Store payments go the same way** (`services/api/src/egress/stores.ts`, #815). `POST /store` takes one of four questions
-and, but for the third, the purchase it is about. No address, header, product or text is accepted:
+**Store payments go the same way** (`services/api/src/egress/stores.ts`, #815). `POST /store` takes one of five questions
+and, but for `google_keys`, the purchase it is about. No address, header, product or text is accepted:
 
 | Question | What the exit does | What goes back |
 |---|---|---|
 | `google_check` | Reads that purchase at Google | State, period, expiry, product, family reference, replaced purchase, renewal, confirmation |
 | `google_confirm` | Reads it, and confirms it only if Google says it is paid and unconfirmed. The product comes from Google | Done or refused |
+| `google_charge` | Reads that purchase and its latest order at Google (#1477) | The order number, amount, currency, time, and whether it was paid, a trial or a test |
 | `google_keys` | Fetches Google's public signing keys, at most every 5 minutes. Without them the API would refuse every Google notice | The keys |
-| `apple_check` | Asks Apple for that purchase's status | The same fields as `google_check` |
+| `apple_check` | Asks Apple for that purchase's status | The same fields as `google_check`, and what the latest transaction cost |
 
 The Google sign-in and the Apple key are in the exit's task only. No answer, or no exit, reads as "the store did not
 answer": the plan stays as it is. The log holds the store, the question, the decision and a fixed reason, never the

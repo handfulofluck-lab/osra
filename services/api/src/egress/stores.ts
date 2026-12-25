@@ -1,11 +1,12 @@
 import { fromHttp } from "@aws-sdk/credential-provider-http";
 import { AppStoreUnavailable, createAppStoreStatusReader } from "../lib/billing/apple.js";
 import { PlayUnavailable, PurchaseRejected, createPlayClient, type BillingTransport, type PlayClient, type VerifiedPurchase } from "../lib/billing/google.js";
+import { StoreCharge } from "../lib/billing/charge.js";
 import { createFederatedTokenProvider } from "../lib/billing/googleFederation.js";
 import { ASKS, PURCHASE_SHAPE, PurchaseAnswer, type StoreAsk } from "../lib/billing/storeExit.js";
 
 /**
- * The exit's store questions (ADR-0077 D1, #637, #815). Four fixed ones, each to a fixed address of Google or Apple. The
+ * The exit's store questions (ADR-0077 D1, #637, #815). Five fixed ones, each to a fixed address of Google or Apple. The
  * caller chooses the store and the purchase. The Google sign-in and the Apple key live in this service's task only.
  *
  * A log line holds the store, the question, the decision and one of our own fixed reasons, never the purchase.
@@ -71,6 +72,7 @@ export function createStoreDesk(options: StoreDeskOptions): (body: Record<string
     if (ask === "google_keys") return { keys: await googleKeys() };
     // `parse` drops every other field, so a new one never leaves here by itself.
     if (ask === "apple_check") return { purchase: PurchaseAnswer.parse(await options.apple!(purchase)) };
+    if (ask === "google_charge") return { charge: StoreCharge.parse(await options.play!.readCharge(purchase)) };
     const found = await options.play!.verifySubscription(purchase);
     if (ask === "google_check") return { purchase: PurchaseAnswer.parse(found) };
     // Confirming tells Google that the plan was delivered. Only for a purchase Google itself calls paid and waiting.

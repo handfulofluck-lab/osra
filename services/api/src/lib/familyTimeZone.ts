@@ -6,7 +6,7 @@ import { utcOffsetMinutes } from "./digestSchedule.js";
 import { getEmailSender, type EmailMessage } from "./email/index.js";
 import { timeZoneCheckEmail, timeZoneProtectionEndedEmail } from "./email/templates.js";
 import { expireCommandsBeforeNewStart, expireEndedCommands } from "./deviceCommands.js";
-import { childGate, closedByTimeZone, isUsUnder13, lastNewStart, type MarketSignals } from "./marketGate.js";
+import { childGateWith, closedByTimeZone, isUsUnder13, lastNewStart, STORED_CONSENT_SELECT, type MarketSignals } from "./marketGate.js";
 import { publishChildRules } from "./ruleSync.js";
 
 /**
@@ -19,6 +19,7 @@ import { publishChildRules } from "./ruleSync.js";
  */
 const CHILD_SELECT = {
   id: true, displayName: true, birthDate: true, protectionEndConfirmedAt: true, protectionRestartedAt: true,
+  consents: { select: STORED_CONSENT_SELECT },
 } as const;
 type GateChild = Prisma.ChildGetPayload<{ select: typeof CHILD_SELECT }>;
 export type NamedChild = { id: string; displayName: string };
@@ -30,7 +31,7 @@ export function awaitingTimeZoneAnswer(
   children: ReadonlyArray<GateChild>, family: MarketSignals,
 ): NamedChild[] {
   if (family.timezoneSource !== "device") return [];
-  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByTimeZone(c.birthDate, family)).map(named);
+  return children.filter((c) => c.protectionEndConfirmedAt === null && closedByTimeZone(c, family)).map(named);
 }
 
 export type TimeZoneResult =
@@ -59,8 +60,8 @@ export async function chooseFamilyTimeZone(input: {
     // The new zone can hide that a birthday opened the child: write that start down first.
     const byBirthday = new Map<string, Date>();
     for (const child of before.children) {
-      const wasOpen = childGate(child.birthDate, before) === null;
-      const staysOpen = childGate(child.birthDate, after) === null;
+      const wasOpen = childGateWith(child, before) === null;
+      const staysOpen = childGateWith(child, after) === null;
       if (!staysOpen && (wasOpen || awaiting.has(child.id))) closing.push(child);
       if (staysOpen && !wasOpen) opening.push(child);
       const start = lastNewStart({ ...child, family: before }, now);

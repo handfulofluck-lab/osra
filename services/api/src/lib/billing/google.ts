@@ -1,15 +1,16 @@
 /**
  * Google Play Developer API client for the family plan (ADR-0041 D2, issue #620).
  *
- * Two calls, both through an injectable [BillingTransport] so a test passes fixtures and no socket is
- * opened: `purchases.subscriptionsv2.get` (what the purchase is) and
- * `purchases.subscriptions.acknowledge` (tell Play we delivered it).
+ * Its calls all go through an injectable [BillingTransport] so a test passes fixtures and no socket is
+ * opened: `purchases.subscriptionsv2.get` (what the purchase is), `purchases.subscriptions.acknowledge` (tell Play we
+ * delivered it) and `orders.get` (what the latest period cost, #1477).
  *
  * No credential lives here: the caller supplies a function that answers a short-lived access token
  * (`googleFederation.ts`, #685).
  */
 import { timingSafeEqual } from "node:crypto";
 import type { EntitlementState } from "../entitlement.js";
+import { StoreCharge, decimalAmount } from "./charge.js";
 
 /** `(url, init) => Response`. The default is global `fetch`; tests inject a fixture table. */
 export type BillingTransport = (url: string, init: RequestInit) => Promise<Response>;
@@ -38,6 +39,8 @@ export interface VerifiedPurchase {
   /** Whether any line item is set to renew. A cancelled-but-paid purchase is `active` and `false`. */
   autoRenews: boolean;
   acknowledgementState: "pending" | "acknowledged" | "unknown";
+  /** What this period cost, when the store says so with the purchase. Apple does; for Play see [PlayClient.readCharge]. */
+  charge?: StoreCharge;
 }
 
 /**
@@ -73,6 +76,8 @@ export class PlayUnavailable extends Error {
 export interface PlayClient {
   verifySubscription(purchaseToken: string): Promise<VerifiedPurchase>;
   acknowledgeSubscription(purchaseToken: string, productId: string): Promise<void>;
+  /** What Google charged for the latest paid period of this purchase. */
+  readCharge(purchaseToken: string): Promise<StoreCharge>;
 }
 
 export interface PlayClientOptions {
@@ -121,11 +126,13 @@ const SUBSCRIPTION_STATES: Readonly<Record<string, EntitlementState>> = {
 };
 
 interface SubscriptionPurchaseV2 {
+  /** Present only on a purchase by a licence tester. */
+  testPurchase?: object | null;
   subscriptionState?: string;
   acknowledgementState?: string;
   linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string | null } | null;
-  lineItems?: Array<{ productId?: string; expiryTime?: string; latestSuccessfulOrderId?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null }> | null;
+  lineItems?: Array<{ productId?: string; expiryTime?: string; latestSuccessfulOrderId?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean } | null; offerPhase?: { freeTrial?: object | null } | null }> | null;
 }
 
 function acknowledgementState(raw: string | undefined): VerifiedPurchase["acknowledgementState"] {
@@ -176,6 +183,39 @@ export function normaliseSubscriptionPurchase(raw: unknown, purchaseToken: strin
   };
 }
 
+/** Everything but a processed order is money we don't have. An unknown state is refused, never guessed. */
+const ORDER_STATES: Readonly<Record<string, StoreCharge["state"]>> = {
+  PENDING: "waiting",
+  PROCESSED: "paid",
+  CANCELED: "refunded",
+  PENDING_REFUND: "refunded",
+  PARTIALLY_REFUNDED: "refunded",
+  REFUNDED: "refunded",
+};
+
+/** Turn an `orders.get` body into a [StoreCharge]. The order must be for the purchase we asked about. */
+function normaliseOrder(raw: unknown, purchase: { token: string; order: string; trial: boolean; test: boolean }): StoreCharge {
+  const order = (raw ?? {}) as {
+    orderId?: string; purchaseToken?: string; state?: string; createTime?: string;
+    total?: { currencyCode?: string; units?: string | number; nanos?: number };
+  };
+  if (order.orderId !== purchase.order || order.purchaseToken !== purchase.token) throw new PurchaseRejected("order_of_another_purchase");
+  const state = ORDER_STATES[order.state ?? ""];
+  if (!state) throw new PurchaseRejected("unknown_order_state");
+  const at = Date.parse(order.createTime ?? "");
+  const charge = StoreCharge.safeParse({
+    ref: order.orderId,
+    amount: decimalAmount(String(order.total?.units ?? 0), order.total?.nanos ?? 0, 9),
+    currency: order.total?.currencyCode,
+    chargedAt: Number.isNaN(at) ? null : new Date(at).toISOString(),
+    state,
+    trial: purchase.trial,
+    test: purchase.test,
+  });
+  if (!charge.success) throw new PurchaseRejected("unreadable_order");
+  return charge.data;
+}
+
 /**
  * A status Play answered that is not a purchase we can use. `400`/`404`/`410` mean the token is unknown
  * or spent (forged, replayed, or from another package); `401`/`403` mean *our* credential is wrong,
@@ -217,18 +257,33 @@ export function createPlayClient(options: PlayClientOptions): PlayClient {
     }
   }
 
+  async function read(path: string, what: string): Promise<unknown> {
+    const res = await call(`${appPath}/${path}`, { method: "GET" });
+    if (!res.ok) throw failureFor(res.status, what);
+    try {
+      return await res.json();
+    } catch {
+      throw new PlayUnavailable(`${what}_unreadable_body`);
+    }
+  }
+  const readSubscription = (token: string) => read(`purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`, "verify");
+
   return {
     async verifySubscription(purchaseToken: string): Promise<VerifiedPurchase> {
-      const url = `${appPath}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`;
-      const res = await call(url, { method: "GET" });
-      if (!res.ok) throw failureFor(res.status, "verify");
-      let body: unknown;
-      try {
-        body = await res.json();
-      } catch {
-        throw new PlayUnavailable("verify_unreadable_body");
-      }
-      return normaliseSubscriptionPurchase(body, purchaseToken);
+      return normaliseSubscriptionPurchase(await readSubscription(purchaseToken), purchaseToken);
+    },
+
+    async readCharge(purchaseToken: string): Promise<StoreCharge> {
+      const body = await readSubscription(purchaseToken);
+      const { periodRef: order } = normaliseSubscriptionPurchase(body, purchaseToken);
+      if (!order) throw new PurchaseRejected("no_order");
+      const { testPurchase, lineItems } = body as SubscriptionPurchaseV2;
+      return normaliseOrder(await read(`orders/${encodeURIComponent(order)}`, "order"), {
+        token: purchaseToken,
+        order,
+        trial: (lineItems ?? []).some((item) => item?.offerPhase?.freeTrial != null),
+        test: testPurchase != null,
+      });
     },
 
     async acknowledgeSubscription(purchaseToken: string, productId: string): Promise<void> {

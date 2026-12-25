@@ -1316,6 +1316,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "ruleSet",
   "geofence",
   "consentRecord",
+  // #1477: the notices a parent opened and agreed to for this child.
+  "usChildConsent",
   // Plan 2.7: who allowed or refused which phone for this child.
   "pairingDecision",
   // #1372: who corrected this child's birth year.
@@ -1365,6 +1367,7 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.ruleSet.deleteMany({ where: { childId } }),
     prisma.geofence.deleteMany({ where: { childId } }),
     prisma.consentRecord.deleteMany({ where: { childId } }),
+    prisma.usChildConsent.deleteMany({ where: { childId } }),
     prisma.pairingDecision.deleteMany({ where: { childId } }),
     prisma.childBirthYearChange.deleteMany({ where: { childId } }),
     prisma.child.delete({ where: { id: childId } }),

@@ -329,7 +329,7 @@ describe("usage model — reads and rollup", () => {
       "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "helpRequest", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
       // #1531: the mute rows are child-scoped and must be erased with the child.
       "socialSenderMute", "socialEvent", "installRequest",
-      "webVisit", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "childBirthYearChange", "child",
+      "webVisit", "appUsageDaily", "appUsageLocalDaily", "usageTelemetryWindow", "device", "ruleSet", "geofence", "consentRecord", "usChildConsent", "pairingDecision", "childBirthYearChange", "child",
     ]);
   });
 });

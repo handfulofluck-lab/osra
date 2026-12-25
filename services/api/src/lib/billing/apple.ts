@@ -24,6 +24,7 @@ import {
 } from "@apple/app-store-server-library";
 import type { EntitlementState } from "../entitlement.js";
 import { APPLE_ROOT_CA_G3 } from "./appleRoot.js";
+import { StoreCharge, decimalAmount } from "./charge.js";
 import { PurchaseRejected, type VerifiedPurchase } from "./google.js";
 
 export interface AppStorePurchase extends VerifiedPurchase {
@@ -111,8 +112,25 @@ function describe(
     autoRenews: renewal ? renewal.autoRenewStatus === 1 : state === "active",
     acknowledgementState: "acknowledged",
     signedAt,
+    ...chargeOf(tx),
     ...(state === "refunded" ? { refundedAt: tx.revocationDate } : {}),
   };
+}
+
+/** What Apple charged for this transaction, or nothing when it did not say. `price` is in thousandths. */
+function chargeOf(tx: JWSTransactionDecodedPayload): { charge?: StoreCharge } {
+  const { price } = tx;
+  if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 0) return {};
+  const charge = StoreCharge.safeParse({
+    ref: tx.transactionId,
+    amount: decimalAmount(String(Math.floor(price / 1000)), price % 1000, 3),
+    currency: tx.currency,
+    chargedAt: new Date(tx.purchaseDate!).toISOString(),
+    state: tx.revocationDate ? "refunded" : "paid",
+    trial: tx.offerDiscountType === "FREE_TRIAL",
+    test: tx.environment === Environment.SANDBOX,
+  });
+  return charge.success ? { charge: charge.data } : {};
 }
 
 type Work = <T>(work: (verifier: SignedDataVerifier) => Promise<T>) => Promise<T>;

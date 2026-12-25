@@ -36,6 +36,7 @@ export const MOCKED_MODELS = [
   "helpRequest",
   "accessRequestResolution",
   "consentRecord",
+  "usChildConsent",
   // ADR-0059 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
   "locationPing",
@@ -55,6 +56,7 @@ export const MOCKED_MODELS = [
   "refundedPurchase",
   "unansweredRefund",
   "replacedPurchase",
+  "familyCharge",
   "parentPushToken",
   "deviceCommand",
   "childInternetOperation",
@@ -104,6 +106,7 @@ function makePrismaMock() {
   // #1729: retention and telemetry window guards default to empty/zero so existing tests stay isolated.
   mock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
   mock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
+  mock.familyCharge.findMany.mockResolvedValue([]);
   return mock;
 }
 
@@ -304,6 +307,7 @@ export function resetPrismaMock(): void {
   prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
   prismaMock.usageTelemetryWindow.deleteMany.mockResolvedValue({ count: 0 });
   prismaMock.helpRequest.deleteMany.mockResolvedValue({ count: 0 });
+  prismaMock.familyCharge.findMany.mockResolvedValue([]);
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",

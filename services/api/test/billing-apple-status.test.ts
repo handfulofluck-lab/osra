@@ -72,6 +72,21 @@ describe("asking Apple for one subscription's status (#815)", () => {
     expect(await reader(says(answer(item(4, {}, { gracePeriodExpiresDate })))).read("100")).toMatchObject({ expiryTime: new Date(gracePeriodExpiresDate).toISOString() });
   });
 
+  // #1477: a parent is told this amount, so it comes from the signed transaction or not at all.
+  it("reads what was charged from the signed transaction", async () => {
+    const charge = async (tx: Row) => (await reader(says(answer(item(1, tx)))).read("100")).charge;
+    const paid = { price: 4990, currency: "USD" };
+    expect(await charge(paid)).toEqual({
+      ref: "101", amount: "4.99", currency: "USD", chargedAt: new Date(END - 30 * DAY).toISOString(), state: "paid", trial: false, test: false,
+    });
+    expect(await charge({ ...paid, price: 5000 })).toMatchObject({ amount: "5" });
+    expect(await charge({ ...paid, price: 0, offerDiscountType: "FREE_TRIAL" })).toMatchObject({ amount: "0", trial: true });
+    expect(await charge({ ...paid, revocationDate: Date.now() })).toMatchObject({ state: "refunded" });
+    for (const missing of [{}, { price: 4990 }, { ...paid, price: -1 }, { ...paid, currency: "dollars" }]) expect(await charge(missing)).toBeUndefined();
+    const sandbox = { environment: "Sandbox" };
+    expect((await reader(says(answer(item(1, { ...paid, ...sandbox }, sandbox))), true).read("sandbox:100")).charge).toMatchObject({ test: true });
+  });
+
   it("picks the purchase it asked for among the customer's others", async () => {
     const other = item(2, { originalTransactionId: "900" }, { originalTransactionId: "900" }, { originalTransactionId: "900" });
     expect(await reader(says(answer(other, item(1)))).read("100")).toMatchObject({ storeRef: "100", state: "active" });

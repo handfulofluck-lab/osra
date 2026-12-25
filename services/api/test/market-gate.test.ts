@@ -10,11 +10,13 @@ import { checkActiveConsent, checkConsentRecord } from "../src/lib/consent.js";
 import { DEFAULT_RULESET } from "../src/lib/defaultRules.js";
 import {
   aiModelLearningReleased, CHAT_CHECK_RELEASED_MARKETS, CHAT_CHECK_RULE_KEYS, chatCheckAvailability, childGate,
-  closeChatCheckSwitches, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, US_UNDER_13_PAIRING_RELEASED,
+  closeChatCheckSwitches, hasUsConsent, LEGAL_FLAGS, marketOfTimeZone, releaseGatesEnforced, resolveMarket, US_UNDER_13_PAIRING_RELEASED,
+  usConsentStepOn, usConsentText,
 } from "../src/lib/marketGate.js";
 import { filterAgentRules } from "../src/lib/ruleSync.js";
 import { evaluateTrainingEligibility } from "../src/lib/trainingFeedback.js";
-import { familyRoutes } from "../src/routes/family.js";
+import { SIGNED_US_CONSENT_TEXT } from "../src/lib/usConsentText.js";
+import { CONSENT_METHODS, familyRoutes } from "../src/routes/family.js";
 
 const PROD = { NODE_ENV: "production" } as NodeJS.ProcessEnv;
 const NOW = new Date("2026-12-23T12:00:00Z");
@@ -54,7 +56,9 @@ describe("#1372 reviewed release constants", () => {
     expect(hits).toEqual([]);
     const gate = readFileSync(join(src, "lib/marketGate.ts"), "utf8");
     expect(gate).not.toContain("pre_consent_training_archive");
-    expect([...gate.matchAll(/\benv\.(\w+)/g)].map((m) => m[1]).filter((v) => !["NODE_ENV", "OSRA_DEPLOYMENT_SCOPE"].includes(v!))).toEqual([]);
+    // US_CHILD_CONSENT_ENABLED only counts where the gates don't apply; "#1477 the consent step and the gate" proves it.
+    const known = ["NODE_ENV", "OSRA_DEPLOYMENT_SCOPE", "US_CHILD_CONSENT_ENABLED"];
+    expect([...gate.matchAll(/\benv\.(\w+)/g)].map((m) => m[1]).filter((v) => !known.includes(v!))).toEqual([]);
   });
 
   it("applies in production and only the synthetic stacks are exempt", () => {
@@ -194,6 +198,38 @@ describe("#1372 child gate (E-06: date of birth and region manipulation)", () =>
     expect((await checkActiveConsent("child-1", "US")).active).toBe(false);
     prismaMock.child.findUnique.mockResolvedValue({ birthDate: new Date(Date.UTC(new Date().getUTCFullYear() - 15, 5, 15)), family: US });
     expect((await checkActiveConsent("child-1", "US")).active).toBe(true);
+  });
+});
+
+describe("#1477 the consent step and the gate", () => {
+  const under10 = new Date(Date.UTC(new Date().getUTCFullYear() - 9, 0, 1));
+  const staging = { NODE_ENV: "production", OSRA_DEPLOYMENT_SCOPE: "staging" };
+
+  // The release constant and the signed text are the only way in production. Mutant: read the setting first.
+  it("no setting opens it in production, not even for a stored consent", () => {
+    expect(SIGNED_US_CONSENT_TEXT).toBeNull();
+    const env = { ...PROD, US_CHILD_CONSENT_ENABLED: "1" };
+    expect([usConsentStepOn(env), usConsentText(env)]).toEqual([false, null]);
+    expect(childGate(under10, US, new Date(), env, true)).toBe("not_yet_available");
+  });
+
+  it("elsewhere the setting closes the child until the parent consents, and without it nothing changes", () => {
+    const on = { ...staging, US_CHILD_CONSENT_ENABLED: "1" };
+    expect(childGate(under10, US, new Date(), staging)).toBeNull();
+    expect(childGate(under10, US, new Date(), on)).toBe("not_yet_available");
+    expect(childGate(under10, US, new Date(), on, true)).toBeNull();
+    expect(childGate(under10, UAE, new Date(), on)).toBeNull();
+    expect(usConsentText(on)?.version).toMatch(/^placeholder/);
+  });
+
+  it("only the server's own method counts, while it is neither withdrawn nor expired", () => {
+    const record = { method: "store_payment_notice", revokedAt: null, expiresAt: null };
+    expect(hasUsConsent([record])).toBe(true);
+    for (const over of [{ method: "checkbox_attestation" }, { method: "credit_card" }, { revokedAt: new Date() }, { expiresAt: new Date(0) }]) {
+      expect(hasUsConsent([{ ...record, ...over }])).toBe(false);
+    }
+    expect(hasUsConsent(undefined)).toBe(false);
+    expect(CONSENT_METHODS as readonly string[]).not.toContain(record.method); // no app can send it
   });
 });
 

@@ -66,6 +66,8 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   familyInvite: (s) => ({ familyId: s.familyId }),
   familyPurchase: (s) => ({ familyId: s.familyId }),
   replacedPurchase: (s) => ({ familyId: s.familyId }),
+  // #1477: what the store charged, for the parent of a US child under 13.
+  familyCharge: (s) => ({ familyId: s.familyId }),
   digestRecipient: (s) => ({ familyId: s.familyId }),
   digestSend: (s) => ({ familyId: s.familyId }),
   digestPrefs: (s) => ({ familyId: s.familyId }),
@@ -143,6 +145,7 @@ export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
   childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
   consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
+  usChildConsent: "which notice the owner agreed to for the child, the proof behind its consent record; it is child data and goes with the child",
 };
 
 const deleteManyOf = (model: string): DeleteMany =>

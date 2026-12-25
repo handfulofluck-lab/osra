@@ -31,6 +31,7 @@ import { getEmailSender } from "../lib/email/index.js";
 import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
+import { exportCharges, withdrawUsConsent } from "../lib/usChildConsent.js";
 import { privacySummary } from "../lib/privacySummary.js";
 import { helpRequestCutoff } from "../lib/helpRequests.js";
 import { decryptSnippet } from "../lib/snippetVault.js";
@@ -563,6 +564,7 @@ export async function familyRoutes(app: FastifyInstance) {
     // by locking the Child row before revoking ConsentRecord rows.
     const updated = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      await withdrawUsConsent(tx, id, now);
       return tx.consentRecord.updateMany({
         where: { childId: id, revokedAt: null },
         data: { revokedAt: now },
@@ -610,6 +612,7 @@ export async function familyRoutes(app: FastifyInstance) {
             alerts: { where: { heldDuringSetup: false } },
             pairingDecisions: true,
             birthYearChanges: true,
+            usConsents: true,
             // #2031: only what this parent may read in the app: named by the child's screen and not expired.
             helpRequests: { where: { recipientIds: { has: user.sub }, createdAt: { gt: helpRequestCutoff() } } },
           },
@@ -617,6 +620,7 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
+    const charges = await exportCharges(family.id);
     reply.header("Content-Disposition", `attachment; filename="osra-export-${family.id}.json"`);
     // Strip internal secrets and push tokens from the export too.
     const exportChildren = family.children.map((c) => ({
@@ -630,7 +634,7 @@ export async function familyRoutes(app: FastifyInstance) {
     }));
     return {
       exportedAt: new Date().toISOString(),
-      family: { ...family, parents: family.parents.map(sanitizeParent), children: exportChildren },
+      family: { ...family, parents: family.parents.map(sanitizeParent), children: exportChildren, charges },
     };
   });
 
