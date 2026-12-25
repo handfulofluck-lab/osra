@@ -17,6 +17,7 @@ import 'frame_capture.dart';
 const _arabic = 'نلتقي يوم [date] الساعة الخامسة أمام المدرسة ولا تخبر أحدًا';
 const _arabicMaskFirst = '[phone] هذا رقمي الجديد';
 const _english = 'Meet me on [date] behind the school, call [phone] and tell no one!';
+const _elongated = '[date] ـمرحبا نلتقي غدًا';
 const _urdu = 'کل [date] کو اسکول کے پیچھے ملو';
 
 void main() {
@@ -82,6 +83,11 @@ void main() {
       // Mutant: the mask's own Latin letters count.
       expect(quotedMessageDirection(_arabicMaskFirst), TextDirection.rtl);
       expect(quotedMessageDirection('[email] [num] شكرًا'), TextDirection.rtl);
+      // Mutant: only the scripts themselves, so a leading elongation mark counts as a Latin letter.
+      for (final text in ['ـمرحبا', _elongated, '۱۲۳ ـسلام']) {
+        expect(quotedMessageDirection(text), TextDirection.rtl, reason: text);
+      }
+      expect(quotedMessageDirection('[email] 123 Hello'), TextDirection.ltr);
       // Digits, Arabic digits, emoji and a mask alone have no direction. Mutant: Arabic digits count as letters.
       for (final text in ['2026 10:30', '٢٠٢٦', '😀 !!', '[date]', '']) {
         expect(quotedMessageDirection(text), isNull, reason: text);
@@ -91,6 +97,7 @@ void main() {
     for (final (code, text, want) in [
       ('en', _arabic, TextDirection.rtl),
       ('en', _arabicMaskFirst, TextDirection.rtl),
+      ('en', _elongated, TextDirection.rtl),
       ('en', _urdu, TextDirection.rtl),
       ('ar', _english, TextDirection.ltr),
       ('ur', _english, TextDirection.ltr),

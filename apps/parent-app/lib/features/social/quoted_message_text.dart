@@ -8,8 +8,9 @@ import '../../l10n/l10n.dart';
 final RegExp _mask = RegExp(r'\[(?:date|num|phone|email)\]');
 
 final RegExp _letter = RegExp(r'\p{L}', unicode: true);
+// Extensions, because the Arabic elongation mark (U+0640) is a letter that several scripts share.
 final RegExp _rtlLetter = RegExp(
-  r'[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]',
+  r'[\p{Script_Extensions=Arabic}\p{Script_Extensions=Hebrew}\p{Script_Extensions=Syriac}\p{Script_Extensions=Thaana}\p{Script_Extensions=Nko}]',
   unicode: true,
 );
 
