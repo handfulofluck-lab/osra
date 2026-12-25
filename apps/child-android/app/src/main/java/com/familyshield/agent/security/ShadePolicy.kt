@@ -339,4 +339,22 @@ object ShadePolicy {
         onBeforePerformHome()
         return performHome()
     }
+
+    /**
+     * The wait for a dialer is over and Lock is about to come up, with the notification panel still open. Home closes the
+     * panel, so Lock opens in front of nothing. Same switch and Android version as [executeShadeHomeFallback], and every
+     * veto is read right before the press. Returns `null` when nothing was pressed: Lock then opens as before.
+     */
+    fun executeHomeBeforeLock(
+        buildSwitchEnabled: Boolean,
+        apiLevel: Int,
+        readFocusedShadeAndMarker: () -> Pair<Boolean?, Boolean?>,
+        readMayRaiseLock: () -> Boolean,
+        performHome: () -> Boolean,
+    ): Boolean? {
+        if (!buildSwitchEnabled || apiLevel != SHADE_HOME_FALLBACK_API) return null
+        val (focusedShadeWindow, hasPanelMarker) = readFocusedShadeAndMarker()
+        if (focusedShadeWindow != true || hasPanelMarker != true || !readMayRaiseLock()) return null
+        return performHome()
+    }
 }

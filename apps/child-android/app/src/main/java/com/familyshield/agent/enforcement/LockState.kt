@@ -213,6 +213,15 @@ object LockEnforcementPolicy {
             .none { it != "com.android.systemui" && it != ownPackage && isEmergencyOrSystemExempt(it, facts) }
     }
 
+    /** A dialer or a call is on the screen, also behind the notification panel. */
+    fun hasCallOrEmergencyWindow(snapshot: WindowSnapshot, ownPackage: String, facts: PackageFacts): Boolean =
+        (snapshot.windows.map { it.packageName } + snapshot.activePackage).any { pkg ->
+            !pkg.isNullOrBlank() &&
+                pkg != ownPackage &&
+                pkg != "com.android.systemui" &&
+                isEmergencyOrSystemExempt(pkg, facts)
+        }
+
     /**
      * Another app is in front of SOS, also behind the notification panel. The home screen is none. This counts during a
      * countdown too, where [isSosLeftFor] would let the home screen end it.
@@ -441,14 +450,7 @@ object LockEnforcementPolicy {
         if (callRinging || inCall || alarmRinging || protectedOwnScreenShowing) return false
         val active = snapshot.activePackage
         if (active == ownPackage && ownWindowClass in PROTECTED_OWN_CLASSES) return false
-        val hasCallOrEmergencyWindow = snapshot.windows.any { window ->
-            val pkg = window.packageName
-            !pkg.isNullOrBlank() &&
-                pkg != ownPackage &&
-                pkg != "com.android.systemui" &&
-                isEmergencyOrSystemExempt(pkg, facts)
-        }
-        if (hasCallOrEmergencyWindow) return false
+        if (hasCallOrEmergencyWindow(snapshot, ownPackage, facts)) return false
         if (shouldReraise(mode, snapshot, ownPackage, facts, alwaysAllowedPackages, ownWindowClass)) {
             return true
         }

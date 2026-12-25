@@ -195,6 +195,7 @@ class EmergencyScreensInstrumentedTest {
             "homeFocused=${home?.minus(dialer)} lockStarted=${started?.minus(dialer)} lockShown=${shown - dialer} " +
                 "lockFocused=${lock - dialer} onHome=$onHome over3s=${onHome > 3_000L}",
         )
+        assertEquals("no panel, no Home of ours", 1, homesSince(begin))
         // The wait for the dialer is 3 s, and Lock needs a moment to open after it.
         assertTrue("Lock starts ${started?.minus(dialer)} ms after the tap", started != null && started - dialer <= 3_100L)
         // The first picture: 4 s on a simulated phone, agreed on 25 Dec 2026 for simulated phones only.
@@ -523,6 +524,47 @@ class EmergencyScreensInstrumentedTest {
 
     private fun usageAccess(allowed: Boolean) {
         EscapeTestSupport.runShell(instrumentation, "appops set ${app.packageName} GET_USAGE_STATS ${if (allowed) "allow" else "ignore"}")
+    }
+
+    /** SOS or a call comes up during the wait, with the panel open. Nothing presses Home on them. */
+    @Test
+    fun anSosDuringTheWaitWithThePanelOpenGetsNoHome() = noHomeOfOursDuringTheWait(sosStays = true) {
+        SosActivity.noteOpening()
+        app.startActivity(Intent(app, SosActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    @Test
+    fun aCallDuringTheWaitWithThePanelOpenGetsNoHome() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        try {
+            noHomeOfOursDuringTheWait(sosStays = false, isUp = { audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION }) {
+                callMode(audio, true)
+            }
+        } finally {
+            callMode(audio, false)
+        }
+    }
+
+    private fun noHomeOfOursDuringTheWait(sosStays: Boolean, isUp: () -> Boolean = { true }, comesUp: () -> Unit) {
+        lock()
+        val begin = System.currentTimeMillis()
+        tap(R.string.lock_emergency_call)
+        EscapeTestSupport.pressHomeNow(instrumentation)
+        EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-notifications")
+        SystemClock.sleep(1_000L)
+        val cameUp = System.currentTimeMillis() - begin
+        comesUp()
+        var notUp: Long? = null
+        repeat(40) {
+            SystemClock.sleep(100L)
+            if (notUp == null && !isUp()) notUp = System.currentTimeMillis() - begin
+        }
+        val homes = homesSince(begin)
+        val log = logSince(begin)
+        report("vetoed", "sos=$sosStays cameUp=$cameUp notUp=$notUp ours=${log.count { "Home first, then Lock" in it.second }} ${drawing(log, begin)}")
+        assertTrue("it was there the whole time, or this proves nothing: gone after $notUp ms", notUp == null)
+        assertEquals("only the child's own Home", 1, homes)
+        if (sosStays) assertTrue(inFront("SOS is in front"), SosActivity.isResumed)
     }
 
     /**

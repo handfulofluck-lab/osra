@@ -312,7 +312,17 @@ class AccessibilityMonitorService : AccessibilityService() {
      * now the only copy, and `classify()` reads it by the foreground package.
      */
     private val lastClassByPkg = HashMap<String, String>()
-    private val dialerCheck = Runnable { lookAgain() }
+    private val dialerCheck = Runnable {
+        afterDialerWait = true
+        try {
+            lookAgain()
+        } finally {
+            afterDialerWait = false
+        }
+    }
+
+    /** This look is one of the wait for the dialer. Only when the wait is over does it get as far as raising Lock. */
+    private var afterDialerWait = false
     private val sosHoldOver = Runnable { lookAgain() }
 
     /** A look fell on a dark or locked phone. It is made when the child uses the phone again. */
@@ -3232,6 +3242,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) {
             return
         }
+        if (afterDialerWait && homeBeforeLock()) return
         lastReraiseMs = System.currentTimeMillis()
         val lastReported = LockEnforcementPolicy.lastReportedApp(
             lastSeenMsByPkg, packageName, com.familyshield.agent.commands.LockActivity.dialerOpening.tappedUptimeMs,
@@ -3252,6 +3263,35 @@ class AccessibilityMonitorService : AccessibilityService() {
                     }
                 },
         )
+    }
+
+    /** The panel is still open: Home first, which closes it, and Lock right after, with the same later checks. */
+    private fun homeBeforeLock(): Boolean {
+        val homeSent = ShadePolicy.executeHomeBeforeLock(
+            buildSwitchEnabled = BuildConfig.SHADE_HOME_FALLBACK_ENABLED && BuildConfig.DEBUG,
+            apiLevel = Build.VERSION.SDK_INT,
+            readFocusedShadeAndMarker = { readFocusedShadePanelMarker() },
+            readMayRaiseLock = {
+                Log.i(TAG, "the panel is open when the wait is over, audio mode normal: ${shadeAudioModeNormal()}")
+                // The windows are read again here: a dialer that came up behind the panel gets no Home.
+                val now = windowSnapshot()
+                !LockEnforcementPolicy.hasCallOrEmergencyWindow(now, packageName, packageFacts) && !dialerBehindPanel(now) &&
+                    ShadePolicy.shouldRaiseLockAfterShadeHome(
+                        locked = isEffectiveLockActive(),
+                        keyguardLocked = shadeKeyguardLocked(),
+                        sosShowing = emergencyScreenOpen(),
+                        inCall = ShadePolicy.callBlocksShadeResync(shadeAudioModeNormal(), calls.isRinging()),
+                        pinGateShowing = GuardGateState.showing,
+                        alarmRinging = Ringer.isRinging,
+                    )
+            },
+            performHome = { performGlobalAction(GLOBAL_ACTION_HOME) },
+        ) == true
+        if (homeSent) {
+            onShadeHomeFallbackDispatched()
+            Log.i(TAG, "Home first, then Lock")
+        }
+        return homeSent
     }
 
     /**
