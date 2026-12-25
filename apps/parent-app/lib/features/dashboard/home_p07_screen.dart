@@ -1856,10 +1856,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildLock(
-    List<Device> lockableDevices,
+    List<Device> devices,
     bool currentlyLocked,
   ) async {
-    if (_busyLock || lockableDevices.isEmpty) return;
+    // [devices] can hold a computer that is there only to be unlocked; a new lock never goes to it.
+    final targets = currentlyLocked
+        ? devices
+        : [for (final d in devices) if (deviceRunsControl(d, 'lock_screen')) d];
+    if (_busyLock || targets.isEmpty) return;
     final l10n = context.l10n;
     final command = currentlyLocked ? 'unlock' : 'lock';
     final send = ++_lockSend;
@@ -1871,7 +1875,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       final api = ref.read(apiClientProvider).raw;
       // The server answers 200 also when it refuses the command at once (`status: failed` and a reason).
       String? refusal;
-      for (final d in lockableDevices) {
+      for (final d in targets) {
         final body = (await api.post(
           '/v1/devices/${d.id}/command',
           data: {'command': command},
@@ -1892,7 +1896,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           ScaffoldMessenger.of(context),
           message: '$actionText · ${l10n.homeSentToPhone}',
           undoLabel: l10n.undo,
-          onUndo: () => unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
+          onUndo: () => unawaited(_toggleChildLock(targets, !currentlyLocked)),
         );
       }
     } catch (e) {
@@ -1906,7 +1910,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       if (mounted) setState(() => _busyLock = false);
       // From here the command history decides what the button offers, once it holds this command. An Undo in
       // the meantime is a send of its own and settles this itself.
-      for (final d in lockableDevices) {
+      for (final d in targets) {
         if (!mounted) break;
         try {
           await ref.read(deviceCommandHistoryProvider(d.id).future);

@@ -163,6 +163,35 @@ void main() {
     expect(api.calls('POST', '/v1/devices/pc/command'), isEmpty);
   });
 
+  testWidgets('a new Lock and its Undo leave out a locked computer that can no longer lock', (tester) async {
+    final histories = <String, List<Map<String, dynamic>>>{'pc': [command('lock', 'acked', 1)]};
+    final sent = <String>[];
+    await pumpCard(tester, [device('phone', 'android'), device('pc', 'macos')], histories, answer: (id, type) {
+      sent.add('$id=$type');
+      histories[id] = [command(type, 'acked', 2 + sent.length)];
+      return {'status': 'pending'};
+    });
+    await tapLock(tester);
+    expect(sent, ['phone=lock']);
+
+    await tester.tap(find.text('Undo'));
+    await flushHttp(tester);
+    expect(sent, ['phone=lock', 'phone=unlock']);
+  });
+
+  testWidgets('Unlock reaches a locked computer that can no longer lock', (tester) async {
+    final sent = <String>[];
+    await pumpCard(tester, [device('phone', 'android'), device('pc', 'macos')], {
+      'phone': [command('lock', 'acked', 1)],
+      'pc': [command('lock', 'acked', 1)],
+    }, answer: (id, type) {
+      sent.add('$id=$type');
+      return {'status': 'pending'};
+    });
+    await tapLock(tester);
+    expect(sent, ['phone=unlock', 'pc=unlock']);
+  });
+
   test('standingLock: an unlock that failed leaves the lock in place', () {
     DeviceCommand c(String type, String status, int minute) => DeviceCommand.fromJson(command(type, status, minute));
     expect(standingLock([c('unlock', 'failed', 2), c('lock', 'acked', 1)]), StandingLock.locked);
