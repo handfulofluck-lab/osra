@@ -1,0 +1,151 @@
+import CoreLocation
+import Foundation
+
+/// #2030: the rules of an iPhone SOS, on the contract the Android agent already uses (`sos/SosDeliveryPolicy.kt`,
+/// `sos/SosLocationPolicy.kt`): `POST /v1/alerts/internal` with category `sos`. Pure, so the macOS suite holds them.
+public enum SosDeliveryPolicy {
+    /// Seconds between the press and the send, with Cancel on screen (Android `DEFAULT_COUNTDOWN_MS`).
+    public static let countdownSeconds = 5
+
+    /// A countdown the phone froze for longer than this never fires when it wakes: a press from an hour ago must
+    /// not send a new SOS because the app was opened again.
+    public static let staleCountdown: TimeInterval = 30
+
+    /// Android's `PERSISTENT_GIVE_UP_AFTER_MS` (#1507): after a day the SOS is no longer tried.
+    public static let giveUpAfter: TimeInterval = 24 * 60 * 60
+
+    /// Once the SOS is this old, the tries come every `slowDelay` instead of every minute (Android's values).
+    static let freshWindow: TimeInterval = 30 * 60
+    static let slowDelay: TimeInterval = 5 * 60
+    private static let earlyDelays: [TimeInterval] = [2, 4, 10, 20, 40]
+    private static let steadyDelay: TimeInterval = 60
+
+    public enum Outcome: Equatable { case delivered, retry, refused }
+
+    /// What one answer means. **Only the server's own stored alert counts as delivered**: a 200 or 201 that carries
+    /// `alert.id`. A 200 from anything else (a hotel Wi-Fi page) is not an acknowledgement, so the SOS is tried again;
+    /// the dedupe key makes a second copy harmless. 401, 403, 408, 429 and 5xx are tried again, as on Android; any
+    /// other 4xx is the server's refusal, and repeating the same alert cannot change it.
+    public static func outcome(status: Int?, body: Data?) -> Outcome {
+        guard let status else { return .retry }
+        switch status {
+        case 200, 201: return storedAlert(body) ? .delivered : .retry
+        case 401, 403, 408, 429: return .retry
+        case 400..<500: return .refused
+        default: return .retry
+        }
+    }
+
+    private static func storedAlert(_ body: Data?) -> Bool {
+        guard let body, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let alert = object["alert"] as? [String: Any], let id = alert["id"] as? String else { return false }
+        return !id.isEmpty
+    }
+
+    /// The gap before the next try. `jitter` is in -1...1 and moves the longer gaps by up to 20 %, so phones that
+    /// lost the same outage do not come back in step.
+    public static func delay(afterAttempts attempts: Int, age: TimeInterval, jitter: Double = 0) -> TimeInterval {
+        let index = max(0, attempts - 1)
+        if age < freshWindow, index < 2 { return earlyDelays[index] }
+        let base = age >= freshWindow ? slowDelay : (index < earlyDelays.count ? earlyDelays[index] : steadyDelay)
+        return base * (1 + 0.2 * min(1, max(-1, jitter)))
+    }
+
+    /// A clock set backwards counts as fresh, never as expired.
+    public static func shouldKeepTrying(now: Date, pressedAt: Date) -> Bool {
+        now.timeIntervalSince(pressedAt) < giveUpAfter
+    }
+
+    /// One key per press, the same on every try, so the server stores and announces the SOS once.
+    public static func dedupeKey(deviceId: String, pressedAt: Date) -> String {
+        "sos:\(deviceId):\(Int64((pressedAt.timeIntervalSince1970 * 1000).rounded()))"
+    }
+}
+
+/// Where the phone was, as the five flat keys the server validates (`services/api/src/lib/alertLocation.ts`).
+/// A missing or impossible position gives no keys and never holds the alert back.
+public enum SosLocation {
+    public static func metadata(_ fix: CLLocation?, now: Date) -> [String: String] {
+        // Core Location marks an invalid position with a negative horizontal accuracy.
+        guard let fix, fix.horizontalAccuracy >= 0, CLLocationCoordinate2DIsValid(fix.coordinate),
+              fix.timestamp.timeIntervalSince1970 > 0 else { return [:] }
+        return [
+            "lat": decimal(fix.coordinate.latitude, places: 6),
+            "lng": decimal(fix.coordinate.longitude, places: 6),
+            "accuracyM": decimal(fix.horizontalAccuracy, places: 1),
+            "takenAt": iso(fix.timestamp),
+            "ageSeconds": String(Int(max(0, now.timeIntervalSince(fix.timestamp)))),
+        ]
+    }
+
+    /// The newer of the two positions; either can be missing.
+    public static func newest(_ a: CLLocation?, _ b: CLLocation?) -> CLLocation? {
+        guard let a else { return b }
+        guard let b else { return a }
+        return a.timestamp >= b.timestamp ? a : b
+    }
+
+    /// Plain digits with a point in every language: the server refuses an exponent, a comma or Arabic digits.
+    private static func decimal(_ value: Double, places: Int) -> String {
+        String(format: "%.\(places)f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    static func iso(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+}
+
+/// One press of the SOS button, exactly as it is sent on every try.
+public struct SosRecord: Codable, Equatable {
+    public let dedupeKey: String
+    public let childId: String
+    public let deviceId: String
+    public let title: String
+    public let pressedAt: Date
+    public let metadata: [String: String]
+    /// Tries that ended without an answer that settles it.
+    public var attempts: Int
+
+    public init(identity: AgentIdentity, deviceModel: String, pressedAt: Date, fix: CLLocation?) {
+        dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId: identity.deviceId, pressedAt: pressedAt)
+        childId = identity.childId
+        deviceId = identity.deviceId
+        title = "SOS from \(deviceModel)"
+        self.pressedAt = pressedAt
+        // The time of the press travels too: a queued SOS can arrive hours later, also without a position.
+        metadata = SosLocation.metadata(fix, now: pressedAt)
+            .merging(["deviceId": identity.deviceId, "tappedAt": SosLocation.iso(pressedAt)]) { old, _ in old }
+        attempts = 0
+    }
+
+    /// The signed request, or nil while the pairing cannot be read. Signed anew on every try: the server refuses a
+    /// signature older than five minutes and any nonce it has seen.
+    func request() -> URLRequest? {
+        AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret()).makeRequest(
+            category: "sos", severity: "critical", title: title, body: "Your child pressed the SOS button",
+            childId: childId, metadata: metadata, dedupeKey: dedupeKey)
+    }
+}
+
+/// Every SOS still waiting for the server, in the app group, so it survives the app closing and a restart.
+public enum SosPendingStore {
+    static let key = "sos.pending"
+    private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
+
+    public static func load() -> [SosRecord] {
+        guard let data = defaults?.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([SosRecord].self, from: data)) ?? []
+    }
+
+    public static func save(_ records: [SosRecord]) {
+        guard !records.isEmpty else { return clear() }
+        guard let data = try? JSONEncoder().encode(records) else { return }
+        defaults?.set(data, forKey: key)
+    }
+
+    public static func clear() {
+        defaults?.removeObject(forKey: key)
+    }
+}

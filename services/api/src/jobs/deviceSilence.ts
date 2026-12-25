@@ -4,6 +4,7 @@ import { getRedis } from "../redis.js";
 import { raiseAlert } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
+import { lockDeviceWithOwner } from "../lib/deviceOwnerLock.js";
 import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
 import { deviceDisplayName } from "../lib/deviceDisplayName.js";
 import { protectionRunningSince } from "../lib/consent.js";
@@ -377,6 +378,10 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       let txResult: { marked: boolean; dispatch: null | (() => Promise<void>) };
       try {
         txResult = await prisma.$transaction(async (tx) => {
+          // The device's family and child first, as every writer does. Gone meanwhile: nothing to mark or tell.
+          if (!(await lockDeviceWithOwner(tx, { deviceId: d.id, childId: d.childId, familyId: d.child.familyId }))) {
+            return { marked: false, dispatch: null };
+          }
           const marked = await tx.device.updateMany({
             // A heartbeat can refresh lastSeen without changing the online status.
             where: { id: d.id, status: "online", lastSeen: d.lastSeen },

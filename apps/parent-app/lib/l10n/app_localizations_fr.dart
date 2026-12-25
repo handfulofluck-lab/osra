@@ -810,6 +810,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mapPreview => 'Aperçu de la carte';
 
   @override
+  String get mapLoadFailed => 'Impossible de charger la carte.';
+
+  @override
   String get locationHistoryLoadFailed =>
       'Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.';
 
@@ -3750,6 +3753,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA Kids.';
 
   @override
+  String get phoneSetupRulesNotActive =>
+      'Vos dernières règles ne sont pas encore actives sur cet iPhone. Ouvrez OSRA Kids sur l’appareil pendant qu’il est connecté à Internet : l’app réessaiera.';
+
+  @override
   String get grantNotificationListener => 'Accès aux notifications';
 
   @override
@@ -5085,10 +5092,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insightsLimitRingsTitle => 'Les limites d’aujourd’hui';
 
   @override
-  String get insightsDailyBudgetLabel => 'Budget journalier';
+  String get insightsDailyBudgetLabel => 'Budget quotidien';
 
   @override
-  String get insightsNoDailyLimit => 'Pas de limite journalière';
+  String get insightsNoDailyLimit => 'Pas de limite quotidienne';
 
   @override
   String insightsBonusIncluded(String minutes) {
@@ -5204,7 +5211,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get insightsTrendTitle => 'Tendance quotidienne';
 
   @override
-  String get insightsTrendLimitLine => 'Limite journalière';
+  String get insightsTrendLimitLine => 'Limite quotidienne';
 
   @override
   String insightsTrendPeakAndAvg(String peak, String avg) {
@@ -5571,6 +5578,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other: '$minutes minutes',
       one: '1 minute',
+      zero: '0 minute',
     );
     return '$_temp0';
   }
@@ -5605,12 +5613,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String dailyLimitDuration(String duration) {
-    return 'Limite journalière: $duration';
+    return 'Limite quotidienne de $duration';
   }
 
   @override
   String weekendLimitDuration(String duration) {
-    return 'Limite week-end: $duration';
+    return 'Limite week-end de $duration';
   }
 
   @override
