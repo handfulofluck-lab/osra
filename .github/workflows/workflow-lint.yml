@@ -24,7 +24,7 @@ jobs:
           fetch-tags: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       # osra-security#26, #609: no secret in the history or the tree. gitleaks is built from its Go module
       # at a pinned version (the Go checksum database verifies it), with the repo's own `.gitleaks.toml`
       # (default rules plus two reviewed fixtures) and `.gitleaksignore` (one reviewed historical line).
@@ -326,6 +326,13 @@ jobs:
         # needs them. Each rule has a case that fails without it, including a label trying to lower the tier.
         run: |
           node scripts/verified-gate-policy.mjs --selftest | tee /dev/stderr | grep -q '^verified-gate policy self-test: [0-9]* cases pass$'
+
+      - name: Every tamper alert has a title of its own in the Parent app (#2167)
+        # A parent who was finishing the setup read "Protection tampered with": the phone sent a type the app had no
+        # title for. The senders and the titles live in different suites, so the check runs here, on every PR.
+        run: |
+          node scripts/check-alert-titles.mjs --selftest
+          node scripts/check-alert-titles.mjs
 
       - name: Check documentation links resolve
         # A documentation set is only navigable if its links work; a moved guide rots the index
