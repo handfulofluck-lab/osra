@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -181,6 +182,50 @@ class SocialScanQueueFlushTest {
         queue.flush()
 
         assertTrue(posts.single().items.single().contactUncertain)
+    }
+
+    @Test
+    fun `persists and forwards senderIsService boolean without adding any address field (#1575)`() = runBlocking {
+        // Mutant: dropping senderIsService between PendingScanEntity and SocialScanDto makes service/private SMS indistinguishable on the server.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts, CompletableDeferred())
+
+        val now = System.currentTimeMillis()
+        queue.enqueueDurable(
+            app = "sms",
+            contact = "TelcoOne",
+            text = "Prepaid balance reminder",
+            nowMs = now,
+            source = "sms",
+            occurrenceId = "sms-service-1",
+            senderIsService = true,
+        )
+        queue.enqueueDurable(
+            app = "sms",
+            contact = "+97455123456",
+            text = "Private message text",
+            nowMs = now + 10L,
+            source = "sms",
+            occurrenceId = "sms-person-1",
+            senderIsService = false,
+        )
+        queue.enqueueDurable(
+            app = "whatsapp",
+            contact = "MOBILECO",
+            text = "Chat message without address report",
+            nowMs = now + 20L,
+            source = "screen",
+            occurrenceId = "wa-null-1",
+        )
+
+        queue.flush()
+
+        val items = posts.single().items
+        assertEquals(3, items.size)
+        assertEquals(true, items[0].senderIsService)
+        assertEquals(false, items[1].senderIsService)
+        assertNull(items[2].senderIsService)
     }
 
     @Test

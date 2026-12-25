@@ -426,7 +426,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
     // site or app, requests, tamper and anything unknown get none.
     final coachCard = coachCardForAlert(
-        alert.category, _concernTypesOf(alert), alertFlaggedDirection(alert));
+      alert.category,
+      _concernTypesOf(alert),
+      alertFlaggedDirection(alert),
+      alert.senderIsService,
+      alert.severity,
+    );
     showDialog(
       context: context,
       builder: (dialogContext) {

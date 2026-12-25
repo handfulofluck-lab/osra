@@ -162,4 +162,27 @@ describe("#1531 the vote's mute kind depends on the source (osra-security#121)",
     expect(muteKindForVote("whatsapp", "DHL123")).toBe("person");
     expect(muteKindForVote("telegram", "Mum")).toBe("person");
   });
+
+  // #1575: Full SMS address classification overrides display-name heuristics in both directions,
+  // while absent/null preserves legacy behavior, "@" email-to-SMS stays person, and non-SMS never becomes a permanent business mute.
+  // Mutant: ignoring senderIsService in muteKindForVote fails "TelcoOne"+true (becomes person) and "MOBILECO"+false (becomes business);
+  // removing the "@" guard in classifySender turns short uppercase "A@B.CO" into business.
+  it("#1575: explicit SMS address classification wins over display name in both directions, and @ stays person", () => {
+    // Mixed-case operator address ("TelcoOne") reported as service -> business mute.
+    expect(muteKindForVote("sms", "TelcoOne", true)).toBe("business");
+    expect(muteKindForVote("sms", "CarrierTwo", true)).toBe("business");
+    // Private phone number saved under a company-looking display name ("MOBILECO", "PARCEL123", "12345") -> person template mute.
+    expect(muteKindForVote("sms", "MOBILECO", false)).toBe("person");
+    expect(muteKindForVote("sms", "PARCEL123", false)).toBe("person");
+    expect(muteKindForVote("sms", "12345", false)).toBe("person");
+    // Email-to-SMS addresses ("@") with null/absent report stay person even when short and uppercase.
+    expect(muteKindForVote("sms", "someone@example.invalid", null)).toBe("person");
+    expect(muteKindForVote("sms", "A@B.CO", null)).toBe("person");
+    // Absent/null (older app) preserves legacy display-name classification.
+    expect(muteKindForVote("sms", "MOBILECO", null)).toBe("business");
+    expect(muteKindForVote("sms", "TelcoOne", null)).toBe("person");
+    expect(muteKindForVote("sms", "MOBILECO", undefined)).toBe("business");
+    // Chat apps stay person even if senderIsService=true is passed (osra-security#121).
+    expect(muteKindForVote("whatsapp", "TelcoOne", true)).toBe("person");
+  });
 });

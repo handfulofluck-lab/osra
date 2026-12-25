@@ -221,6 +221,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final flaggedDirection = newestIsMissing
         ? null
         : alertFlaggedDirection(alert, null, groupEvents);
+    final senderIsService = newestIsMissing
+        ? null
+        : alertSenderIsService(alert, null, groupEvents);
     final senderLine = alert.isContentSocialAlert
         ? (contactName != null ? firstStrongIsolate(contactName) : null)
         : socialContactHeaderLine(l10n, flaggedDirection, contactDisplay);
@@ -229,6 +232,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           flaggedDirection: flaggedDirection,
           category: alert.category,
           concernTypes: concernTypes,
+          senderIsService: senderIsService,
         );
 
     final latestAt = alert.effectiveTimestamp;
@@ -253,7 +257,13 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
     final footerReady = !eventsAsync.isLoading || eventsAsync.hasValue;
     final hasReviewNotice = ref.watch(
         alertReviewProvider(alert.id).select((review) => review.outcome != null));
-    final coachCard = coachCardFor(alert.category, concernTypes, flaggedDirection);
+    final coachCard = coachCardForSender(
+      alert.category,
+      concernTypes: concernTypes,
+      flaggedDirection: flaggedDirection,
+      senderIsService: senderIsService,
+      severity: alert.severity,
+    );
 
     return SeenLinesScope(
       key: ValueKey('p15SeenLines-${alert.id}'),
@@ -495,14 +505,16 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ),
         const SizedBox(height: AppSpace.lg),
 
-        // 3. Calm guidance.
-        Container(
-          key: _coachKey,
-          child: CoachCardSection(card: coachCard),
-        ),
-        const SizedBox(height: AppSpace.lg),
+        // 3. Calm guidance (#1575: hidden for non-protected concerns from a reported service sender).
+        if (coachCard != null) ...[
+          Container(
+            key: _coachKey,
+            child: CoachCardSection(card: coachCard),
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
 
-        // 4. Four calm action tiles (Fix 2: "Help {child} block {contact}", no Call as primary).
+        // 4. Calm action tiles (Fix 2: "Help {child} block {contact}", no Call as primary).
         Text(
           l10n.p15ActionsHeader,
           style: theme.textTheme.titleMedium?.copyWith(
@@ -511,19 +523,21 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ),
         ),
         const SizedBox(height: AppSpace.sm),
-        _ActionTile(
-          tileKey: const ValueKey('p15Action-talk'),
-          icon: Icons.chat_bubble_outline,
-          title: l10n.p15TalkWithChild(childName),
-          onTap: () {
-            final ctx = _coachKey.currentContext;
-            if (ctx != null) {
-              Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250));
-            }
-          },
-        ),
-        if (showHelpBlock) ...[
+        if (coachCard != null) ...[
+          _ActionTile(
+            tileKey: const ValueKey('p15Action-talk'),
+            icon: Icons.chat_bubble_outline,
+            title: l10n.p15TalkWithChild(childName),
+            onTap: () {
+              final ctx = _coachKey.currentContext;
+              if (ctx != null) {
+                Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250));
+              }
+            },
+          ),
           const SizedBox(height: AppSpace.xs),
+        ],
+        if (showHelpBlock) ...[
           _ActionTile(
             tileKey: const ValueKey('p15Action-helpBlock'),
             icon: Icons.person_off_outlined,
@@ -535,8 +549,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
               appDisplay: appDisplay,
             ),
           ),
+          const SizedBox(height: AppSpace.xs),
         ],
-        const SizedBox(height: AppSpace.xs),
         _ActionTile(
           tileKey: const ValueKey('p15Action-limits'),
           icon: Icons.timer_outlined,

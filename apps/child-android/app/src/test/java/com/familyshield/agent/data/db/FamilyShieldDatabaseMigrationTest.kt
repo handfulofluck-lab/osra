@@ -11,7 +11,7 @@ class FamilyShieldDatabaseMigrationTest {
         val database = File("src/main/java/com/familyshield/agent/data/db/FamilyShieldDatabase.kt").readText()
         val storage = File("src/main/java/com/familyshield/agent/di/StorageModule.kt").readText()
 
-        assertTrue(database.contains("version = 9"))
+        assertTrue(database.contains("version = 10"))
         assertTrue(database.contains("val MIGRATION_4_5: Migration = object : Migration(4, 5)"))
         assertTrue(database.contains("ALTER TABLE `pending_scans` ADD COLUMN `contactUncertain` INTEGER NOT NULL DEFAULT 0"))
         assertTrue(database.contains("val MIGRATION_5_6: Migration = object : Migration(5, 6)"))
@@ -22,10 +22,13 @@ class FamilyShieldDatabaseMigrationTest {
         assertTrue(database.contains("ALTER TABLE `pending_scans` ADD COLUMN `direction` TEXT"))
         assertTrue(database.contains("val MIGRATION_8_9: Migration = object : Migration(8, 9)"))
         assertTrue(database.contains("ALTER TABLE `pending_scans` ADD COLUMN `scanScope` TEXT"))
+        assertTrue(database.contains("val MIGRATION_9_10: Migration = object : Migration(9, 10)"))
+        assertTrue(database.contains("ALTER TABLE `pending_scans` ADD COLUMN `senderIsService` INTEGER"))
         assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_4_5"))
         assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_5_6"))
         assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_6_7"))
         assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_7_8"))
         assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_8_9"))
+        assertTrue(storage.contains("FamilyShieldDatabase.MIGRATION_9_10"))
     }
 }

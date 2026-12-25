@@ -807,6 +807,9 @@ model SocialEvent {
   contactUncertain Boolean @default(false)
   /// Direction of this flagged line as supplied by the agent. Null means unconfirmed.
   direction     String?
+  /// #1575: boolean reported by Full SMS from the raw sender address (alphanumeric or <= 6 digits).
+  /// Null means not reported (older app or non-SMS source); never stores the raw address itself.
+  senderIsService Boolean?
   /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
   /// never used as a training sample, and its context upload is held to the preview switches.
   origin        String?
