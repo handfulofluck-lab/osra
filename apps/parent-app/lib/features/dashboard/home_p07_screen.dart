@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../children/awaiting_restart_notice.dart';
+import '../children/command_messages.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
@@ -25,7 +27,9 @@ import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
+import '../settings/timezone_question.dart';
 import '../../widgets/error_retry_view.dart';
+import '../alerts/alert_review.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../settings/phone_verify_screen.dart';
@@ -34,6 +38,7 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/child_platform.dart' show noDeviceSendsMinutes;
 import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
@@ -120,19 +125,27 @@ bool isValidUsageDay(String? day) {
 @immutable
 class HomeTimeSummary {
   final int usedMinutes;
+
+  /// Today's stored limit before any extra time; `0` when none is set.
+  final int baseLimitMinutes;
   final int effectiveLimitMinutes;
   final int remainingMinutes;
   final double progress;
   final bool amountAvailable;
   final bool limitAvailable;
 
+  /// #442: there is no amount because no device of this child sends its screen time.
+  final bool appInfoOff;
+
   const HomeTimeSummary({
     required this.usedMinutes,
+    this.baseLimitMinutes = 0,
     required this.effectiveLimitMinutes,
     required this.remainingMinutes,
     required this.progress,
     this.amountAvailable = true,
     this.limitAvailable = true,
+    this.appInfoOff = false,
   });
 }
 
@@ -156,6 +169,7 @@ HomeTimeSummary computeHomeTimeSummary({
   bool amountValid = true,
   bool rulesKnown = true,
   bool bonusHistoryKnown = true,
+  bool appInfoOff = false,
 }) {
   final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
   final wallNow = familyWallClock(now, offset);
@@ -210,7 +224,10 @@ HomeTimeSummary computeHomeTimeSummary({
           reportedDay.year == wallNow.year &&
           reportedDay.month == wallNow.month &&
           reportedDay.day == wallNow.day);
-  final amountAvailable = amountValid && currentUsage;
+  // #442: minutes sent before the phone stopped sending are still true; a zero without a sender is not.
+  final nothingSent =
+      appInfoOff && !(amountValid && currentUsage && usedMinutes > 0);
+  final amountAvailable = amountValid && currentUsage && !nothingSent;
   final safeUsed = amountAvailable && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
@@ -221,11 +238,13 @@ HomeTimeSummary computeHomeTimeSummary({
   final limitAvailable = rulesKnown && (!finiteBase || bonusHistoryKnown);
   return HomeTimeSummary(
     usedMinutes: safeUsed,
+    baseLimitMinutes: baseLimit,
     effectiveLimitMinutes: effectiveLimit,
     remainingMinutes: remaining,
     progress: progress,
     amountAvailable: amountAvailable,
     limitAvailable: limitAvailable,
+    appInfoOff: nothingSent,
   );
 }
 
@@ -581,6 +600,11 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               AppSpace.xl,
             ),
             children: [
+              if (overview.family.timezoneQuestion != null)
+                TimeZoneQuestionCard(
+                  family: overview.family,
+                  margin: const EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               if (overview.children.isNotEmpty) ...[
                 _ChildFilterChipsRow(
                   children: overview.children,
@@ -1217,7 +1241,9 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
           .read(apiClientProvider)
           .raw
           .post('/v1/alerts/$alertId/ack');
-      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container
+          .read(alertsSeenProvider.notifier)
+          .markAcknowledged(alertId, reviewed: widget.alert);
       container.invalidate(unacknowledgedAlertsProvider);
       container.invalidate(unacknowledgedCountProvider);
       container.invalidate(alertsProvider);
@@ -1287,7 +1313,9 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
         container.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/$alertId/ack');
-      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container
+          .read(alertsSeenProvider.notifier)
+          .markAcknowledged(alertId, reviewed: widget.alert);
       container.invalidate(unacknowledgedAlertsProvider);
       container.invalidate(unacknowledgedCountProvider);
       container.invalidate(alertsProvider);
@@ -1388,19 +1416,24 @@ class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
 
 class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
   bool _acknowledging = false;
-  final Set<String> _acknowledgedIds = <String>{};
+
+  /// The versions reviewed here, by alert id. A version that arrives later stays on the card.
+  final Map<String, Alert> _reviewed = {};
+
+  bool _isReviewed(Alert alert) {
+    final reviewed = _reviewed[alert.id];
+    return reviewed != null && !alert.isNewerThan(reviewed);
+  }
 
   bool get _allCurrentAcknowledged =>
       widget.alerts.isNotEmpty &&
-      widget.alerts.every(
-        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
-      );
+      widget.alerts.every((a) => a.acknowledged || _isReviewed(a));
 
   @override
   void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final currentIds = {for (final a in widget.alerts) a.id};
-    _acknowledgedIds.retainWhere(currentIds.contains);
+    _reviewed.removeWhere((id, _) => !currentIds.contains(id));
   }
 
   /// #1562 (UI/UX Bureau 7447294404): Mark (all) as reviewed hides the alerts here at once and offers
@@ -1413,13 +1446,13 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final targets = [
       for (final alert in widget.alerts)
-        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+        if (!alert.acknowledged && !_isReviewed(alert)) alert,
     ];
     if (targets.isEmpty) return;
     setState(() {
       _acknowledging = true;
       for (final alert in targets) {
-        _acknowledgedIds.add(alert.id);
+        _reviewed[alert.id] = alert;
       }
     });
 
@@ -1439,7 +1472,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
         if (mounted) {
           setState(() {
             for (final alert in targets) {
-              _acknowledgedIds.remove(alert.id);
+              _reviewed.remove(alert.id);
             }
             _acknowledging = false;
           });
@@ -1448,38 +1481,41 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
       }
     }
 
-    Object? firstError;
-    final newlyAcknowledged = <String>[];
-    final failed = <String>[];
+    (Alert, Object)? firstError;
+    (Alert, Object)? firstChanged;
+    var reviewedAny = false;
+    final kept = <String>[];
     try {
       for (final alert in targets) {
+        // It grew while Undo was on the screen: the parent has not seen this version.
+        final newer = mounted &&
+            widget.alerts.any((a) => a.id == alert.id && a.isNewerThan(alert));
         try {
-          await container
-              .read(apiClientProvider)
-              .raw
-              .post('/v1/alerts/${alert.id}/ack');
-          container
-              .read(alertsSeenProvider.notifier)
-              .markAcknowledged(alert.id);
+          if (newer) throw AlertChangedException(grew: alert.isSocialAlert);
+          await postAlertReview(container, alert);
           container.invalidate(alertByIdProvider(alert.id));
-          newlyAcknowledged.add(alert.id);
+          reviewedAny = true;
+        } on AlertChangedException catch (e) {
+          firstChanged ??= (alert, e);
+          kept.add(alert.id);
         } catch (e) {
-          firstError ??= e;
-          failed.add(alert.id);
+          firstError ??= (alert, e);
+          kept.add(alert.id);
         }
       }
-      if (failed.isNotEmpty && mounted) {
-        setState(() => _acknowledgedIds.removeAll(failed));
+      if (kept.isNotEmpty && mounted) {
+        setState(() => _reviewed.removeWhere((id, _) => kept.contains(id)));
       }
-      if (newlyAcknowledged.isNotEmpty) {
+      if (reviewedAny || firstChanged != null) {
         container.invalidate(unacknowledgedAlertsProvider);
         container.invalidate(unacknowledgedCountProvider);
         container.invalidate(alertsProvider);
         container.invalidate(familyProvider);
       }
-      if (firstError != null) {
-        messenger?.showSnackBar(SnackBar(
-          content: Text(friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed)),
+      final problem = firstError ?? firstChanged;
+      if (problem != null && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(alertReviewErrorText(l10n, problem.$2, problem.$1)),
         ));
       }
     } finally {
@@ -1510,7 +1546,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
     // #1562 (UI/UX Bureau 7447294404, Codex #1562 review): an alert marked reviewed leaves the card at once,
     // during the Undo window too; Undo brings it back. Only the rest of the list stays on the card.
     final alerts =
-        widget.alerts.where((a) => !_acknowledgedIds.contains(a.id)).toList();
+        widget.alerts.where((a) => !_isReviewed(a)).toList();
     if (alerts.isEmpty) return const SizedBox.shrink();
     final overview = widget.overview;
     final now = widget.now;
@@ -1687,6 +1723,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   bool _busyInternet = false;
   bool _busyLock = false;
   bool? _optimisticLocked;
+  int _lockSend = 0;
 
   @override
   void dispose() {
@@ -1829,26 +1866,39 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
   }
 
   Future<void> _toggleChildLock(
-    List<Device> lockableDevices,
+    List<Device> devices,
     bool currentlyLocked,
   ) async {
-    if (_busyLock || lockableDevices.isEmpty) return;
+    // [devices] can hold a computer that is there only to be unlocked; a new lock never goes to it.
+    final targets = currentlyLocked
+        ? devices
+        : [for (final d in devices) if (deviceRunsControl(d, 'lock_screen')) d];
+    if (_busyLock || targets.isEmpty) return;
     final l10n = context.l10n;
     final command = currentlyLocked ? 'unlock' : 'lock';
+    final send = ++_lockSend;
     setState(() {
       _busyLock = true;
       _optimisticLocked = !currentlyLocked;
     });
     try {
       final api = ref.read(apiClientProvider).raw;
-      for (final d in lockableDevices) {
-        await api.post(
+      // The server answers 200 also when it refuses the command at once (`status: failed` and a reason).
+      String? refusal;
+      for (final d in targets) {
+        final body = (await api.post(
           '/v1/devices/${d.id}/command',
           data: {'command': command},
-        );
+        ))
+            .data;
+        if (body is Map && body['status'] == 'failed') {
+          refusal ??= commandRefusalText(l10n, command, d.effectiveName, body['reason'], devicePlatform: d.platform);
+        }
         ref.invalidate(deviceCommandHistoryProvider(d.id));
       }
-      if (mounted) {
+      if (mounted && refusal != null) {
+        showErrorSnackBar(context, refusal);
+      } else if (mounted) {
         final actionText = currentlyLocked
             ? l10n.homeUnlockAllDevices
             : l10n.homeLockAllDevices;
@@ -1856,12 +1906,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
           ScaffoldMessenger.of(context),
           message: '$actionText · ${l10n.homeSentToPhone}',
           undoLabel: l10n.undo,
-          onUndo: () => unawaited(_toggleChildLock(lockableDevices, !currentlyLocked)),
+          onUndo: () => unawaited(_toggleChildLock(targets, !currentlyLocked)),
         );
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _optimisticLocked = null);
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, e, () => l10n.commandFailed),
@@ -1869,6 +1918,15 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       }
     } finally {
       if (mounted) setState(() => _busyLock = false);
+      // From here the command history decides what the button offers, once it holds this command. An Undo in
+      // the meantime is a send of its own and settles this itself.
+      for (final d in targets) {
+        if (!mounted) break;
+        try {
+          await ref.read(deviceCommandHistoryProvider(d.id).future);
+        } catch (_) {}
+      }
+      if (mounted && send == _lockSend) setState(() => _optimisticLocked = null);
     }
   }
 
@@ -1903,7 +1961,12 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     // #1089: an iPhone joins Lock / Pause internet only once its own report says `ready`.
     final lockableDevices = [
       for (final d in devices)
-        if (deviceRunsControl(d, 'lock_screen')) d,
+        if (deviceRunsControl(d, 'lock_screen') ||
+            // A computer that can no longer lock can still be unlocked.
+            (_isComputer(d) &&
+                standingLock(ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const []) ==
+                    StandingLock.locked))
+          d,
     ];
     final iosLockReady = iosOnly && lockableDevices.isNotEmpty;
     // U104: +15/+30 on an iPhone needs #1278 proven on a device first; flip once its row passes.
@@ -1938,13 +2001,22 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             const <Geofence>[]
         : const <Geofence>[];
 
-    final derivedLocked = lockableDevices.isNotEmpty &&
-        lockableDevices.every((d) {
-          final h = ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ??
-              const <DeviceCommand>[];
-          return _isDeviceAckedLocked(h);
-        });
-    final isLocked = _optimisticLocked ?? derivedLocked;
+    final lockHistories = [
+      for (final d in lockableDevices)
+        ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ?? const <DeviceCommand>[],
+    ];
+    // "Paused" under the child's name is a fact: every device has confirmed the lock.
+    final isLocked = lockHistories.isNotEmpty && lockHistories.every(_isDeviceAckedLocked);
+    // The button offers the way back as soon as a lock is on its way. A device that refused it doesn't count.
+    final standing = lockHistories.map(standingLock).toList();
+    final offersUnlock = _optimisticLocked ??
+        (isLocked || (standing.contains(StandingLock.locked) && !standing.contains(StandingLock.none)));
+    // A button that does nothing is worse than none: a computer shows only what it can do (#627).
+    final onlyComputers = devices.isNotEmpty && devices.every(_isComputer);
+    final showLock = !onlyComputers || lockableDevices.isNotEmpty;
+    final showInternet = !onlyComputers ||
+        internetPaused ||
+        devices.any((d) => deviceRunsControl(d, 'pause_internet'));
 
     final stateLabel = resolveHomeChildStateLabel(
       l10n: l10n,
@@ -1964,9 +2036,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
       amountValid: child.screenTimeTodayMinutesValid,
       rulesKnown: rulesKnown,
       bonusHistoryKnown: bonusHistoryKnown,
+      appInfoOff: noDeviceSendsMinutes(devices),
     );
 
-    final offlineDevices = [for (final d in devices) if (!d.isOnline) d];
+    final offlineDevices = [for (final d in devices) if (!d.isOnline && !d.awaitingRestart) d];
+    final awaitingDevices = [for (final d in devices) if (d.awaitingRestart) d];
     final seenLine = _buildSeenAndBatteryLine(l10n, primaryDevice, now);
 
     return Card(
@@ -2000,16 +2074,19 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                             firstStrongIsolate(child.displayName),
                             style: text.titleMedium,
                           ),
-                          const SizedBox(height: AppSpace.xxs),
-                          Text(
-                            stateLabel,
-                            key: ValueKey('homeChildState-${child.id}'),
-                            style: text.labelMedium?.copyWith(
-                              color: isLocked
-                                  ? tokens.warn
-                                  : tokens.onSurfaceVariant,
+                          // Not while no device has come back: then no rule is known to act.
+                          if (awaitingDevices.isEmpty || awaitingDevices.length < devices.length) ...[
+                            const SizedBox(height: AppSpace.xxs),
+                            Text(
+                              stateLabel,
+                              key: ValueKey('homeChildState-${child.id}'),
+                              style: text.labelMedium?.copyWith(
+                                color: isLocked
+                                    ? tokens.warn
+                                    : tokens.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          ],
                           if (seenLine != null) ...[
                             const SizedBox(height: AppSpace.xxs),
                             Text(
@@ -2027,6 +2104,14 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 ),
               ),
             ),
+            for (final d in awaitingDevices)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+                child: AwaitingRestartNotice(
+                  device: d,
+                  deviceName: resolveDeviceDisplayName(d, ref.watch(deviceDisplayNameOverridesProvider)).effectiveName,
+                ),
+              ),
             if (offlineDevices.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               for (final d in offlineDevices)
@@ -2053,6 +2138,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               _HomeTimeLeftBlock(
                 childId: child.id,
                 summary: timeSummary,
+                devices: devices,
               ),
             if (_bonusSentWaitingAck) ...[
               const SizedBox(height: AppSpace.xs),
@@ -2110,7 +2196,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               internetBusy: _busyInternet || ref.watch(internetPostingProvider(child.id)),
               internetPaused: internetPaused,
               lockBusy: _busyLock,
-              isLocked: isLocked,
+              isLocked: offersUnlock,
+              showLock: showLock,
+              showInternet: showInternet,
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
               onPlus60: () => _scheduleBonusGrant(60),
@@ -2124,7 +2212,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                 restOfToday: true,
               ),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
-              onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
+              onToggleLock: () => _toggleChildLock(lockableDevices, offersUnlock),
               onIosNotYetTap: () {
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -2260,10 +2348,12 @@ class _OfflineDevicePill extends ConsumerWidget {
 class _HomeTimeLeftBlock extends StatelessWidget {
   final String childId;
   final HomeTimeSummary summary;
+  final List<Device> devices;
 
   const _HomeTimeLeftBlock({
     required this.childId,
     required this.summary,
+    required this.devices,
   });
 
   @override
@@ -2287,7 +2377,9 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final String spoken;
 
     if (!summary.amountAvailable) {
-      final unavailable = l10n.homeRecordedUnavailable;
+      final unavailable = summary.appInfoOff
+          ? l10n.appInfoOffTitle
+          : l10n.homeRecordedUnavailable;
       final limitLine = !summary.limitAvailable
           ? limitUnavailable
           : summary.effectiveLimitMinutes >= kNoLimitMinutes
@@ -2295,7 +2387,9 @@ class _HomeTimeLeftBlock extends StatelessWidget {
               : summary.effectiveLimitMinutes <= 0
                   ? noDailyLimitSet
                   : limitOnly;
-      spoken = '$unavailable $limitLine';
+      spoken = summary.appInfoOff
+          ? '$unavailable. $limitLine'
+          : '$unavailable $limitLine';
       children = [
         Text(
           unavailable,
@@ -2385,14 +2479,38 @@ class _HomeTimeLeftBlock extends StatelessWidget {
       spoken = '$spokenPrefix. $caveat';
     }
 
+    // #442: a total that misses a phone says which one.
+    final missing = summary.appInfoOff
+        ? const <String>[]
+        : [
+            for (final d in devices)
+              if (d.appInfoOff)
+                devices.length > 1 && d.effectiveName.trim().isNotEmpty
+                    ? '${isolateDeviceLabel(d.effectiveName.trim())} · ${l10n.appInfoOffTitle}'
+                    : l10n.appInfoOffTitle,
+          ];
+
     return Semantics(
       container: true,
-      label: spoken,
+      // Each part is read as its own sentence, so a phone's name doesn't run on from the limit.
+      label: [
+        for (final part in [spoken, ...missing]) RegExp(r'[.۔]$').hasMatch(part) ? part : '$part.',
+      ].join(' '),
       excludeSemantics: true,
       child: Column(
         key: ValueKey('homeTimeBlock-$childId'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+        children: [
+          ...children,
+          for (final (i, line) in missing.indexed) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              line,
+              key: ValueKey('homeTimeMissingPhone-$childId-$i'),
+              style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -2400,12 +2518,37 @@ class _HomeTimeLeftBlock extends StatelessWidget {
 
 /// #1089: whether [device] can run the control behind [feature] (`lock_screen`, `pause_internet`).
 ///
-/// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
+/// Android always can. A Windows PC or a Mac can when its own report says `ready` or `degraded` (#627). An iPhone can only once its own capability report says `ready`: the server keeps
 /// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
 /// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
 /// The legacy dashboard uses the same capability rule for retries.
-bool deviceRunsControl(Device device, String feature) =>
-    device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
+bool deviceRunsControl(Device device, String feature) {
+  final state = device.setup?.feature(feature);
+  if (_isComputer(device)) return state == 'ready' || state == 'degraded';
+  return device.platform.toLowerCase() != 'ios' || state == 'ready';
+}
+
+bool _isComputer(Device device) => const {'windows', 'macos'}.contains(device.platform.toLowerCase());
+
+/// What the newest lock or unlock of one device amounts to for Home's button: a lock that is confirmed or on
+/// its way, one that failed or expired, or nothing to undo.
+enum StandingLock { none, locked, refused }
+
+StandingLock standingLock(List<DeviceCommand> history) {
+  DeviceCommand? newest;
+  for (final c in history) {
+    if (c.type != 'lock' && c.type != 'unlock') continue;
+    // An unlock that never worked leaves the lock before it in place.
+    if (c.type == 'unlock' && (c.status == 'failed' || c.status == 'expired')) continue;
+    final created = c.createdAt, latest = newest?.createdAt;
+    if (newest == null || (created != null && (latest == null || created.isAfter(latest)))) newest = c;
+  }
+  return switch ((newest?.type, newest?.status)) {
+    ('lock', 'pending' || 'delivered' || 'acked') => StandingLock.locked,
+    ('lock', _) => StandingLock.refused,
+    _ => StandingLock.none,
+  };
+}
 
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
@@ -2419,6 +2562,8 @@ class _ChildActionGroup extends StatelessWidget {
   final bool internetPaused;
   final bool lockBusy;
   final bool isLocked;
+  final bool showLock;
+  final bool showInternet;
   final VoidCallback onPlus15;
   final VoidCallback onPlus30;
   final VoidCallback onPlus60;
@@ -2444,6 +2589,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.internetPaused,
     required this.lockBusy,
     required this.isLocked,
+    this.showLock = true,
+    this.showInternet = true,
     required this.onPlus15,
     required this.onPlus30,
     required this.onPlus60,
@@ -2619,7 +2766,7 @@ class _ChildActionGroup extends StatelessWidget {
         label: l10n.homeBonusPlus2h,
         onPressed: bonusBusy ? null : onPlus120,
       ),
-      _actionButton(
+      if (showInternet) _actionButton(
         context,
         key: ValueKey('homeActionPauseInternet-$childId'),
         icon: internetPaused ? Icons.wifi : Icons.wifi_off,
@@ -2630,7 +2777,7 @@ class _ChildActionGroup extends StatelessWidget {
         highlighted: internetPaused,
         iosReady: iosInternetReady,
       ),
-      _actionButton(
+      if (showLock) _actionButton(
         context,
         key: ValueKey('homeActionLock-$childId'),
         icon: isLocked ? Icons.lock_open : Icons.lock_outline,
@@ -2688,7 +2835,7 @@ class _ChildActionGroup extends StatelessWidget {
             else if (rest.length >= 2)
               pairRow(rest)
             else if (rest.isNotEmpty)
-              rest.first,
+              SizedBox(width: double.infinity, child: rest.first),
           ],
         );
       },

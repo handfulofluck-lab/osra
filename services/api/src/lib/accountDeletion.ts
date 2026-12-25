@@ -81,6 +81,9 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
   phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
+  // ADR-0088: which flagged lines a parent saw, and the summaries not sent because of it.
+  socialLineSeen: (s) => ({ parentId: { in: s.parentIds } }),
+  alertSummarySkip: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
   emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
@@ -99,6 +102,8 @@ export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> 
   mfaResetRequest: (s) => ({ parentId: s.parentId }),
   phoneVerificationChallenge: (s) => ({ parentId: s.parentId }),
   parentPushToken: (s) => ({ parentId: s.parentId }),
+  socialLineSeen: (s) => ({ parentId: s.parentId }),
+  alertSummarySkip: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
@@ -136,6 +141,7 @@ export async function consentHeldElsewhere(parentIds: string[], familyId: string
 export const KEPT_ON_PARENT_DELETION: Record<string, string> = {
   revokedToken: KEPT_ON_DELETION.revokedToken,
   pairingDecision: "the child's record of who allowed or refused a phone; it is child data and goes with the child",
+  childBirthYearChange: "the child's record of who corrected the date of birth; it is child data and goes with the child",
   consentRecord: "the child's consent record; a non-owner holds none in their own family, and one held elsewhere refuses the deletion (consentHeldElsewhere)",
 };
 

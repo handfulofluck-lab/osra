@@ -930,11 +930,29 @@ abstract class AppLocalizations {
   /// **'Child name'**
   String get childNameLabel;
 
-  /// No description provided for @birthYearLabel.
+  /// No description provided for @birthDateLabel.
   ///
   /// In en, this message translates to:
-  /// **'Birth year'**
-  String get birthYearLabel;
+  /// **'Date of birth'**
+  String get birthDateLabel;
+
+  /// No description provided for @birthDateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA\'s age rules use this date.'**
+  String get birthDateHelp;
+
+  /// No description provided for @birthDateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your child\'s date of birth. OSRA is for children under 18.'**
+  String get birthDateRequired;
+
+  /// No description provided for @birthDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth missing'**
+  String get birthDateMissing;
 
   /// No description provided for @childFallback.
   ///
@@ -990,11 +1008,11 @@ abstract class AppLocalizations {
   /// **'Edit rules'**
   String get editRules;
 
-  /// No description provided for @bornYear.
+  /// No description provided for @bornOn.
   ///
   /// In en, this message translates to:
-  /// **'Born {year}'**
-  String bornYear(int year);
+  /// **'Born {date}'**
+  String bornOn(String date);
 
   /// No description provided for @socialMonitoringTitle.
   ///
@@ -1404,6 +1422,12 @@ abstract class AppLocalizations {
   /// **'Map preview'**
   String get mapPreview;
 
+  /// No description provided for @mapLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the map.'**
+  String get mapLoadFailed;
+
   /// No description provided for @locationHistoryLoadFailed.
   ///
   /// In en, this message translates to:
@@ -1482,17 +1506,143 @@ abstract class AppLocalizations {
   /// **'Tick the box to confirm you\'re this child\'s parent or guardian.'**
   String get p04GuardianRequired;
 
-  /// No description provided for @p04AgeLabel.
+  /// No description provided for @editBirthDateTitle.
   ///
   /// In en, this message translates to:
-  /// **'Age'**
-  String get p04AgeLabel;
+  /// **'Correct date of birth'**
+  String get editBirthDateTitle;
 
-  /// No description provided for @p04AgeRange.
+  /// No description provided for @editBirthDateNote.
   ///
   /// In en, this message translates to:
-  /// **'Enter an age from {min} to {max}.'**
-  String p04AgeRange(String min, String max);
+  /// **'OSRA\'s age rules use this date, so a change can turn features on or off. OSRA keeps a record of the change.'**
+  String get editBirthDateNote;
+
+  /// No description provided for @editBirthDateLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This date of birth can\'t be changed here. Write to {email} for help.'**
+  String editBirthDateLocked(String email);
+
+  /// No description provided for @editBirthDateWouldEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'This date would end OSRA for this child, so it wasn\'t saved. Check the date. Only the family owner can confirm it.'**
+  String get editBirthDateWouldEnd;
+
+  /// No description provided for @endOsraTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this date right?'**
+  String get endOsraTitle;
+
+  /// No description provided for @endOsraBody.
+  ///
+  /// In en, this message translates to:
+  /// **'With the birth date {date}, OSRA ends for {child}. Rules, Lock, location, alerts and SOS all stop. You can\'t change the date back in the app.'**
+  String endOsraBody(String date, String child);
+
+  /// No description provided for @endOsraZoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this time zone right?'**
+  String get endOsraZoneTitle;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA ends for {children}. Rules, Lock, location, alerts and SOS all stop.'**
+  String endOsraZoneBody(String zone, String children);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for {child}'**
+  String endOsraConfirmChild(String child);
+
+  /// No description provided for @endOsraConfirmChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for these children'**
+  String get endOsraConfirmChildren;
+
+  /// No description provided for @alertTitleTimeZoneCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the family\'s time zone'**
+  String get alertTitleTimeZoneCheck;
+
+  /// #1372: the owner put the time zone right and protection started again
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection is on again'**
+  String get alertTitleProtectionOnAgain;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'The family\'s time zone was changed, and OSRA works for {child} again. Check that each device is protected.'**
+  String alertBodyProtectionOnAgain(String child);
+
+  /// #1372: protection is on again, but this iPhone has not come back. Screen Time is Apple's name.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this iPhone yet. Open OSRA Kids on it and allow Screen Time again.'**
+  String get awaitingRestartIphone;
+
+  /// #1372: the same for an Android phone or a Windows computer
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA doesn\'t protect this device yet. Open OSRA Kids on it and check that it is connected to the internet.'**
+  String get awaitingRestartDevice;
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the time zone {zone}, OSRA has stopped for {child}. Is this time zone right? Open the OSRA app to answer.'**
+  String alertBodyTimeZoneCheckOwner(String zone, String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA has stopped for {child}. The family owner is asked to check it.'**
+  String alertBodyTimeZoneCheck(String child);
+
+  /// #1372
+  ///
+  /// In en, this message translates to:
+  /// **'With the family\'s time zone, OSRA ends for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyTimeZoneEnded(String child);
+
+  /// No description provided for @endOsraOthersTold.
+  ///
+  /// In en, this message translates to:
+  /// **'The other parents are told.'**
+  String get endOsraOthersTold;
+
+  /// No description provided for @endOsraConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'End OSRA for this child'**
+  String get endOsraConfirm;
+
+  /// No description provided for @goBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Go back'**
+  String get goBack;
+
+  /// No description provided for @alertTitleProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection has ended'**
+  String get alertTitleProtectionEnded;
+
+  /// No description provided for @alertBodyProtectionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} confirmed a date of birth that ends OSRA for {child}. Rules, Lock, location, alerts and SOS no longer work on {child}\'s devices.'**
+  String alertBodyProtectionEnded(String who, String child);
 
   /// No description provided for @p04AddTitle.
   ///
@@ -2544,6 +2694,24 @@ abstract class AppLocalizations {
   /// **'The list appears after the child device\'s next check-in (up to 15 minutes).'**
   String get installedAppsEmptyHint;
 
+  /// #442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not receiving apps and screen time'**
+  String get appInfoOffTitle;
+
+  /// #442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language.
+  ///
+  /// In en, this message translates to:
+  /// **'Your child\'s phone isn\'t sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.'**
+  String get appInfoOffBody;
+
+  /// #442: added under appInfoOffBody when an earlier list is still shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The apps shown here are from the last time the list was sent, so it may be out of date.'**
+  String get appInfoOffOlderList;
+
   /// No description provided for @appPickerIosEmptyTitle.
   ///
   /// In en, this message translates to:
@@ -2991,7 +3159,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairClaimBody.
   ///
   /// In en, this message translates to:
-  /// **'{device} wants to be paired. Allow it only if it is the phone in front of you.'**
+  /// **'{device} wants to be paired. Allow it only if it is the device in front of you.'**
   String pairClaimBody(String device);
 
   /// No description provided for @pairClaimDeny.
@@ -3969,7 +4137,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildIntro.
   ///
   /// In en, this message translates to:
-  /// **'Enter your child\'s name and birth year. Choose how you gave parental consent — the server requires consent before a child can be added.'**
+  /// **'Enter your child\'s name and date of birth. Choose how you gave parental consent — the server requires consent before a child can be added.'**
   String get onboardingChildIntro;
 
   /// No description provided for @onboardingChildNameRequired.
@@ -3977,12 +4145,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your child\'s name.'**
   String get onboardingChildNameRequired;
-
-  /// No description provided for @onboardingBirthYearInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a birth year between 1900 and this year.'**
-  String get onboardingBirthYearInvalid;
 
   /// No description provided for @onboardingAddChildContinue.
   ///
@@ -3993,7 +4155,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Your child\'s name and birth year are stored on your family\'s server. They are used only for protection and reports.'**
+  /// **'Your child\'s name and date of birth are stored on your family\'s server. The name is used only for protection and reports. The date of birth is used only to apply age rules and to end protection when your child becomes an adult.'**
   String get onboardingChildPrivacy;
 
   /// No description provided for @onboardingExistingChildren.
@@ -4017,7 +4179,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingChildInvalid.
   ///
   /// In en, this message translates to:
-  /// **'The server could not add this child. Check the name and birth year, then try again.'**
+  /// **'The server could not add this child. Check the name and date of birth, then try again.'**
   String get onboardingChildInvalid;
 
   /// No description provided for @onboardingChildFailed.
@@ -5952,6 +6114,12 @@ abstract class AppLocalizations {
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
+  /// No description provided for @phoneSetupRulesNotActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.'**
+  String get phoneSetupRulesNotActive;
+
   /// No description provided for @grantNotificationListener.
   ///
   /// In en, this message translates to:
@@ -6901,30 +7069,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for the child\'s phone…'**
   String get pairP05WaitingGeneric;
-
-  /// No description provided for @pairP05ConfirmDeviceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm this device?'**
-  String get pairP05ConfirmDeviceTitle;
-
-  /// No description provided for @pairP05ConfirmDeviceBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} wants to connect. Confirm to link it.'**
-  String pairP05ConfirmDeviceBody(String model);
-
-  /// No description provided for @pairP05ConfirmLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm and link'**
-  String get pairP05ConfirmLink;
-
-  /// No description provided for @pairP05Decline.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get pairP05Decline;
 
   /// No description provided for @pairP05Connected.
   ///
@@ -10571,19 +10715,19 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleHelplineVisit.
   ///
   /// In en, this message translates to:
-  /// **'Help or crisis service visited'**
+  /// **'Connection to a help or crisis service'**
   String get alertTitleHelplineVisit;
 
-  /// Alert body when a child visits a crisis or support helpline (#1811).
+  /// Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.
   ///
   /// In en, this message translates to:
-  /// **'{service} was visited. This service always stays open.'**
+  /// **'This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String alertBodyHelplineVisit(String service);
 
   /// No description provided for @alertBodyHelplineVisitNoName.
   ///
   /// In en, this message translates to:
-  /// **'A help or crisis service was visited. This service always stays open.'**
+  /// **'This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.'**
   String get alertBodyHelplineVisitNoName;
 
   /// Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842).
@@ -10627,6 +10771,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA is no longer available for this child.'**
   String get childNoLongerAvailable;
+
+  /// While the server is asked to mark an alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Marking as reviewed…'**
+  String get alertReviewPending;
+
+  /// The review was refused because one more message was flagged in the same alert (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Another message was flagged. Review it to clear this alert.'**
+  String get alertReviewNewMessage;
+
+  /// Button in the notice about another flagged message. Scrolls up to that message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'See message'**
+  String get alertReviewSeeMessage;
+
+  /// The review was refused because the alert changed, with no new message (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'This alert was updated. Check it again before marking it as reviewed.'**
+  String get alertReviewUpdated;
+
+  /// This guardian may answer but may not mark alerts as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. Ask your family owner to let you mark alerts as reviewed.'**
+  String get alertReviewNotAllowed;
+
+  /// The review could not be sent: no connection (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Check your connection and try again.'**
+  String get alertReviewOffline;
+
+  /// The server refused the review because of too many requests (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests right now. Wait a little and try again.'**
+  String get alertReviewRateLimited;
+
+  /// The server failed to mark the alert as reviewed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t mark as reviewed. Try again.'**
+  String get alertReviewFailed;
+
+  /// The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908).
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was saved. We couldn\'t mark this alert as reviewed. Try again.'**
+  String get alertReviewFailedAnswerSaved;
 }
 
 class _AppLocalizationsDelegate
