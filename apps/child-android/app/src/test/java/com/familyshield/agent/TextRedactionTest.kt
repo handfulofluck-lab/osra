@@ -10,6 +10,15 @@ import org.junit.Test
 class TextRedactionTest {
 
     @Test
+    fun `keep surrounding Arabic text and handle decimal digits consistently`() {
+        // Mutant: a JVM ASCII-only digit class leaves these numeric runs visible.
+        assertEquals("أرسل رمز التحقق [num]", TextRedaction.redact("أرسل رمز التحقق ٤٥٦٧٨"))
+        assertEquals("اتصل [phone]", TextRedaction.redact("اتصل ۰۱۲۳۴۵۶۷۸۹"))
+        assertEquals("Call [phone]", TextRedaction.redact("Call 202-555-0123"))
+        assertEquals("Send me [num]", TextRedaction.redact("Send me 92343"))
+    }
+
+    @Test
     fun `email address is replaced`() {
         assertEquals(
             "reach me at [email] please",

@@ -1,0 +1,1 @@
+- Android Child applies consistent formatting to sensitive text in social safety checks, including decimal digits written in Arabic. The Google Play permission set is unchanged. See osra-security#191 for review evidence. Device and release verification remain pending.

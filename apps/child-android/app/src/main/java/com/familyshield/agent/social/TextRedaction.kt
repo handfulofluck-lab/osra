@@ -12,8 +12,8 @@ object TextRedaction {
 
     private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
     // NOTE: needs at least 8 chars (start digit + 6 separators/digits + end digit); short codes survive.
-    private val PHONE = Regex("\\+?\\d[\\d().\\-\\s]{6,}\\d")
-    private val DIGIT_RUN = Regex("\\d{4,}")
+    private val PHONE = Regex("\\+?\\p{Nd}[\\p{Nd}().\\-\\s]{6,}\\p{Nd}")
+    private val DIGIT_RUN = Regex("\\p{Nd}{4,}")
 
     /** Returns [text] with emails, phone numbers and 4+ digit runs replaced by fixed tokens. */
     fun redact(text: String): String =

@@ -250,7 +250,10 @@ class SocialScanQueue @Inject constructor(
         if (text.isBlank()) return true
         return mutex.withLock {
             if (!isValid()) return@withLock false
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
+            // The screen and notification copies must match in either arrival order.
+            // Occurrence IDs still distinguish separate messages with the same formatted body.
+            val body = TextRedaction.redact(text)
+            if (!dedupe.canEnqueue(app, contact, body, nowMs, source, occurrenceId, userId = userId)) return@withLock true
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
@@ -258,7 +261,7 @@ class SocialScanQueue @Inject constructor(
             val entity = com.familyshield.agent.data.db.PendingScanEntity(
                 app = app,
                 contact = contact,
-                text = text,
+                text = body,
                 source = source,
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
@@ -278,7 +281,7 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+            dedupe.record(app, contact, body, nowMs, source, occurrenceId, userId = userId)
             if (newlyInserted) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
@@ -334,7 +337,8 @@ class SocialScanQueue @Inject constructor(
                         deviceId = deviceId,
                         app = row.app,
                         contact = row.contact,
-                        text = row.text,
+                        // Also cover pending rows retained across an app upgrade.
+                        text = TextRedaction.redact(row.text),
                         source = row.source,
                         contactUncertain = row.contactUncertain,
                         secondCopy = if (row.secondCopy) true else null,
