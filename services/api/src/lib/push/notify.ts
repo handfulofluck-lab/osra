@@ -5,8 +5,10 @@ import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
 import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 import { deviceDisplayName } from "../deviceDisplayName.js";
+import { lockDeviceWithOwner } from "../deviceOwnerLock.js";
 import { rememberUnreadCritical } from "./unread-critical.js";
 import { releaseRingDismissalPush, reserveRingDismissalPush, ringMetadataObject } from "./ring-dismissal.js";
+import { planSecondRemovalWake } from "./second-removal-wake.js";
 
 /**
  * Parent notification policy (Phase 2a). Given an alert, decide which parents' devices receive a
@@ -776,7 +778,12 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string, com
         // transiently, the transaction rolls back so `pushToken` stays intact and the next wake or
         // probe retries cleanly without silently dropping the alert.
         const { storeAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
+        const owner = { deviceId, childId: device.childId, familyId: device.child!.familyId };
         const txResult = await prisma.$transaction(async (tx) => {
+          // The device's family and child first, as every writer does. Gone meanwhile: nothing to clear or tell.
+          if (!(await lockDeviceWithOwner(tx, owner))) {
+            return { cleared: false, dispatch: null as null | (() => Promise<void>) };
+          }
           const cleared = await tx.device.updateMany({
             where: { id: deviceId, pushToken: device.pushToken },
             data: { pushToken: null, status: "offline" },
@@ -919,4 +926,6 @@ export function wakeRevokedDeviceDetached(target: RevokedDeviceWakeTarget): void
   } catch {
     /* best-effort wake must never fail a completed revocation */
   }
+  void planSecondRemovalWake(target).catch((err) =>
+    console.warn("[push] second removal wake not planned", err instanceof Error ? err.name : "unknown"));
 }
