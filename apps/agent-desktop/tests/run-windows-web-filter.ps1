@@ -213,8 +213,18 @@ function Close-Browser($Browser) {
 function Get-Page($Browser, [string]$Site) {
     try {
         Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/url" @{ url = "http://$Site/" } | Out-Null
-        return [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+        $page = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
                 script = 'return location.hostname + "|" + document.title;'; args = @() })
+        if ($page -notlike 'chromewebdata|*') { return $page }
+        # The browser's own error page, and its driver said nothing. The page names the reason, sometimes a moment later.
+        $null = Wait-Until 10 {
+            $script:text = [string](Invoke-Driver $Browser 'Post' "/session/$($Browser.Session)/execute/sync" @{
+                    script = 'const e = document.querySelector(".error-code"); return (e && e.textContent.trim()) || document.body.innerText;'; args = @() })
+            $script:text -cmatch '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b'
+        }
+        $code = [regex]::Match($script:text, '\b(ERR_[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z_]+)\b').Value
+        if ($code) { return "error page: $code" }
+        return "error page without a code: $($script:text.Substring(0, [math]::Min(300, $script:text.Length)))"
     } catch {
         return 'error: ' + (Get-Reason $_ 300)
     }
@@ -343,7 +353,8 @@ try {
         Assert-Ok "child: $($browser.Name) opens the allowed site" $opened
         if (-not $opened) { continue } # its other rows would prove nothing
         $page = Get-Page $browser $blocked
-        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound')
+        # On its page Chrome writes DNS_PROBE_FINISHED_NXDOMAIN for ERR_NAME_NOT_RESOLVED, once it has asked again itself.
+        Assert-Ok "child: $($browser.Name) does not open the blocked site, with its own encrypted DNS chosen ($page)" ($page -match 'ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_INVALID|dnsNotFound|error page: DNS_PROBE_FINISHED_NXDOMAIN$')
     }
 
     # --- 3. A change is repaired --------------------------------------------------------------

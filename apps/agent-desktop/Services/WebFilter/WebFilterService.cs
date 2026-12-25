@@ -131,7 +131,8 @@ internal sealed class WebFilterService : BackgroundService
         Quietly(_controller.Suspend);
         _store.FilterRunning = false;
         _retryAtUtc = now + RetryAfterFailure;
-        _cannotRun.Raise(now);
+        // #2024: a pause can begin while the filter starts. An alert that nobody hears then must not use up the hour.
+        if (!_store.ServicePaused) _cannotRun.Raise(now);
     }
 
     /// <summary>
