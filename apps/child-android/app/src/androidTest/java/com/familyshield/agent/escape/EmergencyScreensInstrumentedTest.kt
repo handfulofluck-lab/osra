@@ -265,7 +265,7 @@ class EmergencyScreensInstrumentedTest {
             lockIsBackOverAnotherApp(
                 "appFromPanel", limitMs = 1_000L,
                 start = {
-                    val notice = checkNotNull(device.wait(Until.findObject(By.text(NOTICE)), WAIT_MS)) { "the notice is in the panel" }
+                    val notice = checkNotNull(device.wait(Until.findObject(By.text(NOTICE)), WAIT_MS)) { "the notice is in the panel: ${inPanel()}" }
                     notice.click()
                 },
             ) {
@@ -870,10 +870,11 @@ class EmergencyScreensInstrumentedTest {
         try {
             // As a child does it: the panel is open first, and the tile is in it.
             val label = Pattern.compile(".*" + Pattern.quote(app.getString(R.string.sos_tile_label)) + ".*", Pattern.DOTALL)
-            assertTrue("the tile is in the panel", eventually {
+            val there = eventually {
                 EscapeTestSupport.runShell(instrumentation, "cmd statusbar expand-settings")
                 device.wait(Until.hasObject(By.desc(label)), 2_000L) == true
-            })
+            }
+            assertTrue("the tile is in the panel: ${if (there) "" else inPanel()}", there)
             sosSurvives { EscapeTestSupport.runShell(instrumentation, "cmd statusbar click-tile $tile") }
         } finally {
             EscapeTestSupport.runShell(instrumentation, "cmd statusbar remove-tile $tile")
@@ -1050,6 +1051,11 @@ class EmergencyScreensInstrumentedTest {
         EscapeTestSupport.seedParentCode(app)
         app.startActivity(Intent(app, PairingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /** What Android's panel shows, for the message of a row that looks for something in it. */
+    private fun inPanel(): List<String> = device.findObjects(By.pkg("com.android.systemui")).mapNotNull { seen ->
+        runCatching { (seen.text ?: seen.contentDescription)?.take(40) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }.distinct()
 
     private fun openSosAndPress() {
         EscapeTestSupport.awaitActivityResumed(app, SosActivity::class.java) {
