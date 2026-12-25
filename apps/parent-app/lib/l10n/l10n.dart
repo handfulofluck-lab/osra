@@ -135,6 +135,12 @@ extension AppLocalizationsLabels on AppLocalizations {
     return names.join(', ');
   }
 
+  /// Names in one line. Arabic joins with «و», as in [schoolDaysList].
+  String nameList(List<String> names) {
+    if (localeName.startsWith('ar')) return names.join(' و');
+    return names.join(isRtlLanguageCode(localeName) ? '، ' : ', ');
+  }
+
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
         'gambling' => categoryGambling,
@@ -225,8 +231,22 @@ extension AppLocalizationsLabels on AppLocalizations {
             'app_uninstalled' => alertTitleAppUninstalled,
             'protection_removed_for_uninstall' =>
               alertTitleProtectionRemovedForUninstall,
+            'protection_ended' => alertTitleProtectionEnded,
+            'time_zone_check' => alertTitleTimeZoneCheck,
+            'protection_on_again' => alertTitleProtectionOnAgain,
             'setup_complete' => alertTitleSetupComplete,
-            'setup_incomplete' => alertTitleSetupIncomplete,
+            // The server's 30-minute check sends the first; the phone, and the server after setup, the second (#2167).
+            'setup_incomplete' ||
+            'setup_incomplete_permissions' =>
+              alertTitleSetupIncomplete,
+            // The server's own type for a permission that goes missing after setup was completed.
+            'permission_missing' => alertTitlePermissionMissing,
+            'miui_launch_blocked' => alertTitlePhoneBlockedScreen,
+            // The same device paired again, not a new one.
+            'device_replaced' => alertTitleDeviceReplaced,
+            'tray_pipe_create_failed' => alertTitleComputerPartNotStarted,
+            'tray_offline_fallback' => alertTitleComputerLocked,
+            'restriction_store_write_failed' => alertTitleRestrictionNotSaved,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
             'accessibility_restored' => alertTitleAccessibilityRestored,
@@ -238,6 +258,8 @@ extension AppLocalizationsLabels on AppLocalizations {
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
             'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
+            // #2024: a locked child phone was opened with the parent PIN.
+            'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,

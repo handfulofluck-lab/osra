@@ -130,7 +130,7 @@ class RuleRepositoryRefreshTest {
         val allowDiskReadToFinish = CountDownLatch(1)
         val diskReads = AtomicInteger(0)
 
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
         Mockito.`when`(consent.isPaused()).thenReturn(false)
         Mockito.`when`(blocklist.apps()).thenReturn(emptyMap())
         Mockito.`when`(settings.childId()).thenReturn(null)
@@ -176,7 +176,7 @@ class RuleRepositoryRefreshTest {
         val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
         val diskReads = AtomicInteger(0)
 
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
         Mockito.`when`(consent.isPaused()).thenReturn(false)
         Mockito.`when`(settings.childId()).thenReturn(null)
         Mockito.`when`(settings.rulesJson()).thenAnswer {
@@ -217,7 +217,7 @@ class RuleRepositoryRefreshTest {
         val attempts = AtomicInteger(0)
         val firstFailureDone = CountDownLatch(1)
 
-        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(true)
         Mockito.`when`(consent.isPaused()).thenReturn(false)
         Mockito.`when`(blocklist.apps()).thenReturn(emptyMap())
         Mockito.`when`(settings.childId()).thenReturn(null)
@@ -251,7 +251,7 @@ class RuleRepositoryRefreshTest {
         val initReadDone = CountDownLatch(1)
 
         Mockito.`when`(settings.childId()).thenReturn(null)
-        Mockito.`when`(settings.isPairedSync()).thenReturn(false)
+        Mockito.`when`(settings.isManagedWhenAlreadyActiveSync()).thenReturn(false)
         Mockito.`when`(consent.isPaused()).thenReturn(false)
         Mockito.`when`(settings.rulesJson()).thenAnswer {
             val v = persistedJson.get()

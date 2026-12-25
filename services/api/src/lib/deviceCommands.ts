@@ -70,8 +70,17 @@ const COALESCED_TYPES = new Set(["rules_updated"]);
 /** The command that ends a held state, and the one it ends. */
 export const ENDS: Readonly<Record<string, string>> = { unlock: "lock", resume: "pause", resume_internet: "pause_internet" };
 
+/** #2248: a parent's confirmed word on the whole phone ends the time chosen with the PIN; the internet switch doesn't. */
+const ENDS_PIN_OPENING: ReadonlySet<string> = new Set(["lock", "unlock", "pause", "resume"]);
+
+/** Both commands of the pair a type belongs to, or null for a command without a counterpart. */
+function pairOf(type: string): [string, string] | null {
+  const pair = Object.entries(ENDS).find((entry) => entry.includes(type));
+  return pair ?? null;
+}
+
 /** `result.reason` of a command that a later one ended before the phone confirmed it. */
-const SUPERSEDED = "superseded";
+export const SUPERSEDED = "superseded";
 
 /**
  * #2024: Unlock ends every older Lock that nobody confirmed, Lock every such Unlock, and so on. Otherwise one whose
@@ -263,6 +272,7 @@ export async function enqueueDeviceCommand(
   }
   const ttl = opts.ttlSeconds ?? ttlFor(type);
   const isInternetCommand = type === "pause_internet" || type === "resume_internet";
+  const pair = pairOf(type);
   const nowFn = opts.now ?? Date.now;
   // #1647 follow-up: serialize non-coalesced command enqueue with `retireSupersededDevices`
   // under the shared per-device lifecycle advisory lock so a Lock/Ring cannot be created on
@@ -272,10 +282,8 @@ export async function enqueueDeviceCommand(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${deviceLifecycleLockKey(deviceId)}))`;
     }
     let createdAt: Date | undefined;
-    let expiresAt: Date | undefined;
     if (isInternetCommand) {
-      // #969: internet commands take the shared child lock, re-read the device's paired state after
-      // the lock, and use a per-device monotonic createdAt (max(now, latest internet command + 1 ms)).
+      // #969: internet commands take the shared child lock and re-read the device's paired state after the lock.
       const initial = await tx.device.findUnique({ where: { id: deviceId }, select: { childId: true } });
       if (initial) {
         await tx.$queryRaw`SELECT id FROM "Child" WHERE id = ${initial.childId} FOR UPDATE`;
@@ -289,15 +297,18 @@ export async function enqueueDeviceCommand(
           err.code = "device_not_paired";
           throw err;
         }
-        const latest = await tx.deviceCommand.findFirst({
-          where: { deviceId, type: { in: ["pause_internet", "resume_internet"] } },
-          orderBy: { createdAt: "desc" },
-          select: { createdAt: true },
-        });
-        const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
-        createdAt = new Date(timestamp);
-        expiresAt = new Date(timestamp + ttl * 1000);
       }
+    }
+    if (pair) {
+      // #969, #2249: a time of its own for each command of a pair. Everybody reads "newest wins" from `createdAt`, and
+      // a Lock and an Unlock written in the same millisecond had no order: the older one could come out on top.
+      const latest = await tx.deviceCommand.findFirst({
+        where: { deviceId, type: { in: pair } },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      const timestamp = Math.max(nowFn(), latest ? latest.createdAt.getTime() + 1 : 0);
+      createdAt = new Date(timestamp);
     }
     if (type === "stop_ring" || type === "consent_revoked") {
       await tx.deviceCommand.updateMany({
@@ -369,6 +380,68 @@ export async function peekPendingCommands(deviceId: string): Promise<DeviceComma
     orderBy: { createdAt: "asc" },
   });
   return rows.map(toMessage);
+}
+
+/**
+ * Commands a parent may issue that reduce restriction on the child, so they never require active consent. They also
+ * reach the phone while protection is off.
+ *
+ * `show_reset_code` is not in this set because it is not parent-issueable. It is safe-direction by ADR-0031 decision
+ * 2.3 (it restricts nothing), but that classification belongs to the internal producer, not to a set that answers
+ * "may this parent send it".
+ */
+export const SAFE_DIRECTION_COMMANDS: ReadonlySet<string> = new Set(["unlock", "resume", "resume_internet", "sos_clear", "stop_ring"]);
+
+/** What a parent sent for a protection that has ended. None of it may act later, also not after a new start. */
+const ENDED_COMMANDS = ["lock", "pause", "pause_internet", "ring", "locate_now", "bonus_time", "wind_down"];
+
+/**
+ * The safe commands that wait for a phone whose protection is off, claimed as usual. Each is handed out once and not
+ * offered again: an old Unlock must not open a phone that was locked again after a new start.
+ */
+export async function claimReleaseCommands(deviceId: string): Promise<DeviceCommandMessage[]> {
+  const now = new Date();
+  const rows = await prisma.$queryRaw<Row[]>`
+    UPDATE "DeviceCommand"
+    SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
+    WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
+      AND "type" = ANY(${[...SAFE_DIRECTION_COMMANDS]})
+    RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
+  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toMessage);
+}
+
+/** [claimReleaseCommands] for `?peek=1`: shown, not claimed. */
+export async function peekReleaseCommands(deviceId: string): Promise<DeviceCommandMessage[]> {
+  return (await peekPendingCommands(deviceId)).filter((command) => SAFE_DIRECTION_COMMANDS.has(command.type));
+}
+
+/** Whether this row is a safe command of this device, which may be claimed while protection is off. */
+export async function isReleaseCommand(deviceId: string, commandId: string): Promise<boolean> {
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId }, select: { deviceId: true, type: true } });
+  return row?.deviceId === deviceId && SAFE_DIRECTION_COMMANDS.has(row.type);
+}
+
+/** Expire every waiting command of an ended protection, delivered but unconfirmed ones too. */
+export async function expireEndedCommands(childId: string): Promise<void> {
+  await prisma.deviceCommand.updateMany({
+    where: { device: { childId }, type: { in: ENDED_COMMANDS }, status: { in: ["pending", "delivered"] } },
+    data: { status: "expired" },
+  });
+  // #2248: with the protection gone, nothing locks the phone again.
+  await prisma.pinOpening.deleteMany({ where: { device: { childId } } });
+}
+
+/**
+ * Before protection starts again: [expireEndedCommands] once more, because a Lock sent in the same moment as the end
+ * can be stored after it. A safe command that was already handed out is closed as well, so it is not offered a second
+ * time after a new Lock. One that still waits stays: the parent wants that phone open.
+ */
+export async function expireCommandsBeforeNewStart(childId: string): Promise<void> {
+  await expireEndedCommands(childId);
+  await prisma.deviceCommand.updateMany({
+    where: { device: { childId }, type: { in: [...SAFE_DIRECTION_COMMANDS] }, status: "delivered" },
+    data: { status: "expired" },
+  });
 }
 
 /**
@@ -471,7 +544,14 @@ export async function ackDeviceCommand(
   // is one of the two moments it must stop existing (the other is expiry, swept by the job). Clearing
   // is unconditional on the outcome and leaves the status/ack fields above untouched.
   await prisma.deviceCommand.updateMany({ where: { id: commandId, type: "show_reset_code" }, data: { payload: {} } });
-  return prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  const row = await prisma.deviceCommand.findUnique({ where: { id: commandId } });
+  // Only a command sent after the PIN: the late answer to an older one says nothing about the opening.
+  if (row && outcome === "ok" && ENDS_PIN_OPENING.has(row.type)) {
+    await prisma.pinOpening.updateMany({
+      where: { deviceId, closedAt: null, openedAt: { lt: row.createdAt } }, data: { closedAt: new Date() },
+    });
+  }
+  return row;
 }
 
 /**

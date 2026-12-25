@@ -21,7 +21,7 @@ class FullPackageReplacedReceiverTest {
         val settings = Mockito.mock(AgentSettings::class.java)
         val api = Mockito.mock(ApiService::class.java)
         assertEquals(UpdateRecordResult.WRITTEN, FullUpdateState(context).recordCheckResult("test", 1_000L, "installed"))
-        Mockito.`when`(settings.isPaired()).thenAnswer {
+        Mockito.`when`(settings.isManagedToStartNew()).thenAnswer {
             assertEquals("the shared alert gate must run before any new tuple commit", 1, preferences.commitCount)
             false
         }
@@ -29,7 +29,7 @@ class FullPackageReplacedReceiverTest {
         // Mutant: record installed after the shared receiver refuses an unpaired broadcast.
         ExposedReceiver().callAlert(context, api, settings)
 
-        Mockito.verify(settings).isPaired()
+        Mockito.verify(settings).isManagedToStartNew()
         Mockito.verifyNoInteractions(api)
         assertEquals(1, preferences.commitCount)
     }
@@ -42,12 +42,12 @@ class FullPackageReplacedReceiverTest {
         val settings = Mockito.mock(AgentSettings::class.java)
         val api = Mockito.mock(ApiService::class.java)
         assertEquals(UpdateRecordResult.WRITTEN, FullUpdateState(context).recordCheckResult("test", 1_000L, "installed"))
-        Mockito.`when`(settings.isPaired()).thenReturn(true)
+        Mockito.`when`(settings.isManagedToStartNew()).thenReturn(true)
 
         // Mutant: let the subclass bypass genuineSelfReplace after super.alert returns.
         ExposedReceiver().callAlert(context, api, settings)
 
-        Mockito.verify(settings).isPaired()
+        Mockito.verify(settings).isManagedToStartNew()
         Mockito.verifyNoInteractions(api)
         assertEquals(1, preferences.commitCount)
     }

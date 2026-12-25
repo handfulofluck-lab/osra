@@ -413,7 +413,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("com.google.firebase:firebase-messaging-ktx:24.0.0")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // #741: not below 1.1.3. Older versions throw when the first write creates the file during a read
+    // (SettingsFirstWriteRace741Test), and the app then crashes at its first start.
+    implementation("androidx.datastore:datastore-preferences:1.1.3")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
@@ -443,6 +445,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.14.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Runs the pairing, PIN and settings code on real Android classes. Tests only; not in any build.
+    testImplementation("org.robolectric:robolectric:4.13")
 
     // #741: on-emulator child-escape instrumentation tests (PIN gate + Ring). Kept strictly under
     // androidTestImplementation so the app's Play/Full merged manifests (ADR-0021) stay untouched.
@@ -451,6 +455,19 @@ dependencies {
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+// Robolectric's Android runtime comes through Gradle like every other dependency, so the tests download nothing.
+val robolectricAndroid: Configuration by configurations.creating
+dependencies { robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i6") }
+val copyRobolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric-android"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-android").get().asFile.absolutePath)
 }
 
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from

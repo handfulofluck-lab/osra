@@ -175,6 +175,8 @@ model Parent {
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+  seenSocialLines SocialLineSeen[]
+  alertSummarySkips AlertSummarySkip[]
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
@@ -335,7 +337,18 @@ model Child {
   id          String          @id @default(dbgenerated("gen_random_uuid()"))
   familyId    String
   displayName String
+  /// The year of `birthDate`, kept for older apps that read it. No age rule uses it.
   birthYear   Int
+  /// #1372: decides the under-13 and age-18 rules. Null only for a child added before the column; never guessed.
+  /// Answered to the family's parents only: never to a phone, a log, a push or an AI prompt.
+  birthDate   DateTime?       @db.Date
+  /// #1372: when, and by which parent id, the owner confirmed a date of birth or a time zone that ends OSRA for this
+  /// child. Null while the child is open, and while nobody has confirmed.
+  protectionEndConfirmedAt DateTime? @db.Timestamptz(3)
+  protectionEndConfirmedBy String?
+  /// When protection last started again after it had been off: consent given again, or a time zone put right. Null when
+  /// it never stopped. A device that has not reported since then is shown as not protected yet.
+  protectionRestartedAt    DateTime? @db.Timestamptz(3)
   avatarUrl   String?
   createdAt   DateTime        @default(now())
   family      Family          @relation(fields: [familyId], references: [id], onDelete: NoAction)
@@ -346,6 +359,7 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  birthYearChanges ChildBirthYearChange[]
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
@@ -361,6 +375,23 @@ model Child {
 
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([familyId])
+}
+
+/// #1372: who corrected a child's date of birth, from what, to what and when, because it decides whether OSRA may
+/// process the child's data at all. Child data: erased with the child and included in the family export.
+model ChildBirthYearChange {
+  id        String   @id @default(uuid())
+  familyId  String
+  childId   String
+  parentId  String
+  fromYear  Int
+  toYear    Int
+  fromDate  DateTime? @db.Date
+  toDate    DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  child     Child    @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -444,6 +475,8 @@ model Device {
   /// reports — a device that has never reported must not produce a warning in the parent app.
   appliedRulesVersion Int?
   appsVersion    Int?
+  /// #442: whether the phone sends its app list and screen time. Null: it has never said, which is not "off".
+  appInfoShared  Boolean?
   /// Issue #221: the location grant an Android agent last reported in its telemetry upload —
   /// `background` | `while_in_use` | `none` (src/lib/locationGrant.ts). Null until the agent has
   /// reported once, which must be treated as "unknown", never as "missing": an older agent that
@@ -476,6 +509,10 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+  activityReceipts   ActivityEventReceipt[]
+  uploadReceipts     UploadReceipt[]
+  activityGapCounter ActivityGapCounter?
+  pinOpening PinOpening?
 
   @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
@@ -505,6 +542,29 @@ model DeviceApp {
 
   @@unique([deviceId, packageId])
   @@index([deviceId])
+}
+
+/// #2248: the newest time this phone was opened with the parent PIN. The row goes when protection ends and with the
+/// device. Once the opening is over it stays, closed, so that a late report of an older one can't take its place.
+model PinOpening {
+  deviceId String @id
+  /// The phone's own id of this opening; its `pin-relock` carries the same one.
+  reportId String
+  openedAt DateTime @db.Timestamptz(3)
+  /// The end of the chosen time by the server's clock. Null: until a parent locks it again.
+  openUntil DateTime? @db.Timestamptz(3)
+  /// What the PIN ended on the server: `lock`, `pause`, `pause_internet`. Empty for a bedtime alone.
+  ended String[]
+  /// When the push at the end of the time was sent (`jobs/pinReturnWake.ts`).
+  wokenAt DateTime? @db.Timestamptz(3)
+  /// When the phone locked again by itself, as it reported.
+  lockedAgainAt DateTime? @db.Timestamptz(3)
+  /// When it stopped counting: a parent's later Lock, Unlock, Pause or Resume was confirmed, or nothing was left to
+  /// lock again. The Parent app shows nothing for it.
+  closedAt DateTime? @db.Timestamptz(3)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([openUntil])
 }
 
 /// Durable device command queue (Phase 2b, ADR-0012). Source of truth for "did the lock reach the
@@ -643,6 +703,67 @@ model UsageTelemetryWindow {
   @@index([createdAt])
 }
 
+/// ADR-0068 (#1912): what the server decided about one event of the v2 activity route, so a repeated upload
+/// is answered the same way and stored once. Holds no payload: no site, no lock detail. Kept 8 days
+/// (`jobs/activityReceiptPurge.ts`) and removed with the device.
+model ActivityEventReceipt {
+  deviceId  String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId   String
+  /// `stored` | `discarded`. `duplicate` and `retry` are wire answers and are never written here.
+  outcome   String
+  /// Why it was discarded: `stale` | `future` | `site_disabled` | `excluded` | `invalid`.
+  reason    String?
+  /// When the event happened; set only for `stored`.
+  storedTs  DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0089 (#1603): what the server answered for a message or search a phone sent with its own ID. No text in it.
+/// Deleted after 8 days and with the device.
+model UploadReceipt {
+  deviceId      String
+  /// `scan` | `search`.
+  route         String
+  /// Lowercase canonical UUID minted by the phone.
+  eventId       String
+  /// Keyed digest of the content, so an ID used for other content never gets this answer.
+  fingerprint   String
+  /// The request that may store the answer. A repeat takes over with a new token when `claimedAt` is a minute old.
+  claimToken    String
+  claimedAt     DateTime @db.Timestamptz(3)
+  /// Null while the item is being checked.
+  flagged       Boolean?
+  /// The stored event. No foreign key: when the event is deleted, the answer stays and nothing is stored again.
+  socialEventId String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, route, eventId])
+  @@index([createdAt])
+}
+
+/// ADR-0068 §7 (#1912): how many events a phone had to drop or let expire before it could send them. One row
+/// per device; `last*` are the numbers applied at `lastSeq`, so a repeated batch is counted once.
+model ActivityGapCounter {
+  deviceId        String   @id
+  lastSeq         Int      @default(0)
+  lastDroppedUrl  Int      @default(0)
+  lastDroppedLock Int      @default(0)
+  lastExpiredUrl  Int      @default(0)
+  lastExpiredLock Int      @default(0)
+  droppedUrl      BigInt   @default(0)
+  droppedLock     BigInt   @default(0)
+  expiredUrl      BigInt   @default(0)
+  expiredLock     BigInt   @default(0)
+  updatedAt       DateTime @default(now()) @db.Timestamptz(3)
+  device          Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+}
+
 /// Phase 2c (ADR-0013): one row per URL visit (from ActivityEvent type "url"), queryable as browsing
 /// history without scanning the JSON event log. Subject to the raw-data retention window.
 model WebVisit {
@@ -669,9 +790,14 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
+  seenBy        SocialLineSeen[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
   /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
@@ -684,9 +810,42 @@ model SocialEvent {
   /// ADR-0076 (#1981): `play_preview` for a message preview from the Play edition, else null. Such an event is
   /// never used as a training sample, and its context upload is held to the preview switches.
   origin        String?
+  /// #1981: keyed digest of this message with its own time (`replayKey` in `messageReplay.ts`), so a phone that
+  /// reads it again after a restart doesn't store or report it twice. Null when the phone sent no message time.
+  replayKey     String?  @unique
+  /// When the alert for this message was dealt with. Set only when a repeat can be recognised, by `replayKey` or by an
+  /// `UploadReceipt`; while null, a repeat still alerts.
+  alertSettledAt DateTime?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+}
+
+/// ADR-0088 (#1139): this parent had this flagged line on the screen, in the alert's details. Only the ten-minute
+/// summary reads it, and no other parent is told. Goes after two days, with the event, or with the parent.
+model SocialLineSeen {
+  parentId      String
+  socialEventId String
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  parent        Parent      @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  socialEvent   SocialEvent @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, socialEventId])
+  @@index([socialEventId])
+  @@index([createdAt])
+}
+
+/// ADR-0088 (#1139): a summary that was not sent to this parent, who had seen every line in it. `GET /v1/alerts`
+/// leaves that delivery out for this parent, so a later wake does not announce it either. Goes with the alert.
+model AlertSummarySkip {
+  parentId   String
+  alertId    String
+  deliveryId String
+  parent     Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  alert      Alert  @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, alertId, deliveryId])
+  @@index([alertId])
 }
 
 /// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
@@ -903,6 +1062,7 @@ model Alert {
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
   accessRequestResolution AccessRequestResolution?
+  summarySkips AlertSummarySkip[]
   @@index([childId, createdAt])
   @@index([familyId, createdAt])
   @@index([childId, lastActivityAt, id])
@@ -981,6 +1141,9 @@ model ConsentRecord {
   expiresAt         DateTime?
   revokedAt         DateTime?
   thirdPartySharing Boolean  @default(false)
+  /// Legal pack Schedule 3.6: "under_13" or "13_to_17" on the day of consent, never the date of birth. Null on
+  /// records made before this column existed.
+  ageGroup          String?
   child             Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
   parent            Parent   @relation(fields: [parentId], references: [id], onDelete: NoAction)
 
