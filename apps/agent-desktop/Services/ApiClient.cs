@@ -59,18 +59,22 @@ public class ApiClient
         }
     }
 
-    /// <summary>GETs the rule set for a child from /v1/rules/{childId}; null when unavailable.</summary>
-    public async Task<RuleSetDto?> GetRules(string childId, CancellationToken ct = default)
+    /// <summary>GETs the rule set for a child from /v1/rules/{childId}. A 428 is an answer too.</summary>
+    public Task<DeviceRead<RuleSetDto>> GetRules(string childId, CancellationToken ct = default) =>
+        Read<RuleSetDto>($"/v1/rules/{Uri.EscapeDataString(childId)}", ct);
+
+    private async Task<DeviceRead<T>> Read<T>(string path, CancellationToken ct) where T : class
     {
         try
         {
-            using var res = await _http.GetAsync($"/v1/rules/{Uri.EscapeDataString(childId)}", ct);
-            if (!res.IsSuccessStatusCode) return null;
-            return await res.Content.ReadFromJsonAsync<RuleSetDto>(JsonOptions, ct);
+            using var res = await _http.GetAsync(path, ct);
+            if (res.IsSuccessStatusCode) return new(await res.Content.ReadFromJsonAsync<T>(JsonOptions, ct), null);
+            var status = (int)res.StatusCode;
+            return new(null, PausedAnswer.Parse(status, status == 428 ? await res.Content.ReadAsStringAsync(ct) : null));
         }
         catch (Exception)
         {
-            return null;
+            return new(null, null);
         }
     }
 
@@ -153,20 +157,12 @@ public class ApiClient
         }
     }
 
-    /// <summary>GETs pending commands from /v1/devices/{deviceId}/commands; empty when unavailable.</summary>
-    public async Task<IReadOnlyList<DeviceCommandDto>> GetCommands(string deviceId, CancellationToken ct = default)
-    {
-        try
-        {
-            using var res = await _http.GetAsync($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time", ct);
-            if (!res.IsSuccessStatusCode) return [];
-            return await res.Content.ReadFromJsonAsync<List<DeviceCommandDto>>(JsonOptions, ct) ?? [];
-        }
-        catch (Exception)
-        {
-            return [];
-        }
-    }
+    /// <summary>
+    /// GETs pending commands from /v1/devices/{deviceId}/commands. <c>release=1</c> says that this build runs the safe
+    /// commands inside a 428; without it the server keeps them waiting.
+    /// </summary>
+    public Task<DeviceRead<List<DeviceCommandDto>>> GetCommands(string deviceId, CancellationToken ct = default) =>
+        Read<List<DeviceCommandDto>>($"/v1/devices/{Uri.EscapeDataString(deviceId)}/commands?ack=bonus_time&release=1", ct);
 
     internal async Task<bool> PostBonusReceipt(string deviceId, string commandId, bool applied, CancellationToken ct)
     {

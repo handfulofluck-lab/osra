@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — Gandingkan peranti ini</value>
+    <value>OSRA Kids — Gandingkan peranti ini</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>Kod gandingan:</value>
@@ -70,13 +70,13 @@
     <value>Buka kunci</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — Dikunci</value>
+    <value>OSRA Kids — Dikunci</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>PC ini dikunci oleh ibu bapa. Minta ibu bapa memasukkan PIN.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — Dijeda</value>
+    <value>OSRA Kids — Dijeda</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>PC ini dijeda oleh ibu bapa. Minta ibu bapa menyambungnya semula atau memasukkan PIN.</value>
@@ -91,7 +91,7 @@
     <value>Had masa skrin telah dicapai. Minta ibu bapa memasukkan PIN.</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>OK</value>
@@ -109,7 +109,7 @@
     <value>Belum dihantar</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>Disekat oleh OSRA</value>
+    <value>Disekat oleh OSRA Kids</value>
   </data>
   <data name="SosSentBody" xml:space="preserve">
     <value>OSRA telah menerima amaran tersebut. Jika anda dalam bahaya, pergi ke tempat yang selamat.</value>

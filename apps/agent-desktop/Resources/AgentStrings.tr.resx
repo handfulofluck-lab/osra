@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>OSRA</value>
+    <value>OSRA Kids</value>
   </data>
   <data name="PairingTitle" xml:space="preserve">
-    <value>OSRA — Bu cihazı eşleştir</value>
+    <value>OSRA Kids — Bu cihazı eşleştir</value>
   </data>
   <data name="PairingCodeLabel" xml:space="preserve">
     <value>Eşleştirme kodu:</value>
@@ -70,13 +70,13 @@
     <value>Kilidi aç</value>
   </data>
   <data name="OverlayLockedTitle" xml:space="preserve">
-    <value>OSRA — Kilitli</value>
+    <value>OSRA Kids — Kilitli</value>
   </data>
   <data name="OverlayLockedMessage" xml:space="preserve">
     <value>Bu bilgisayar bir ebeveyn tarafından kilitlendi. Kilidi açmak için bir ebeveynden PIN’i girmesini isteyin.</value>
   </data>
   <data name="OverlayPausedTitle" xml:space="preserve">
-    <value>OSRA — Duraklatıldı</value>
+    <value>OSRA Kids — Duraklatıldı</value>
   </data>
   <data name="OverlayPausedMessage" xml:space="preserve">
     <value>Bu bilgisayar bir ebeveyn tarafından duraklatıldı. Devam ettirmesi veya PIN’i girmesi için bir ebeveynden yardım isteyin.</value>
@@ -91,7 +91,7 @@
     <value>Ekran süresi sınırına ulaşıldı. Bir ebeveynden PIN’i girmesini isteyin.</value>
   </data>
   <data name="SosToastTitle" xml:space="preserve">
-    <value>OSRA SOS</value>
+    <value>OSRA Kids SOS</value>
   </data>
   <data name="SosToastOk" xml:space="preserve">
     <value>Tamam</value>
@@ -109,7 +109,7 @@
     <value>Henüz gönderilmedi</value>
   </data>
   <data name="WebFilterBlockedHeading" xml:space="preserve">
-    <value>OSRA tarafından engellendi</value>
+    <value>OSRA Kids tarafından engellendi</value>
   </data>
   <data name="SosSentBody" xml:space="preserve">
     <value>OSRA uyarıyı aldı. Tehlikedeysen güvenli bir yere git.</value>
