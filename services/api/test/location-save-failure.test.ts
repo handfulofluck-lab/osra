@@ -138,12 +138,14 @@ describe("POST /v1/location/ping when the position cannot be saved", () => {
       expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     });
 
-    it("when the alert cannot be stored after a good save, the answer stays 201", async () => {
-      // Mutant: 503 here (the phone would store the same positions a second time).
-      prismaMock.alert.create.mockRejectedValue(dbError("P1001"));
-      const [res] = await upload();
-      expect(res.statusCode).toBe(201);
-      expect(prismaMock.locationPing.createManyAndReturn).toHaveBeenCalledTimes(1);
+    it("when the alert cannot be stored the answer is 503, and the repeat stores the position and one alert", async () => {
+      // Mutant: 201 here. The save is undone together with the alert (location-freshness-db.test.ts), so a
+      // phone that is told 201 would throw away positions the server does not have.
+      prismaMock.alert.create.mockRejectedValueOnce(dbError("P2010"));
+      const answers = await upload(2);
+      expect(answers.map((res) => res.statusCode)).toEqual([503, 201]);
+      expect(prismaMock.alert.create).toHaveBeenCalledTimes(2);
+      expect(routinePushes()).toBe(1);
     });
   });
 
