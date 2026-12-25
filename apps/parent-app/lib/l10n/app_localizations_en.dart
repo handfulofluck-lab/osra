@@ -4271,6 +4271,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'OSRA couldn\'t show the lock screen on $model for at least two minutes $when. An error can cause this too. Please check the computer yourself.';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'OSRA couldn\'t show the lock screen on $model for at least two minutes. An error can cause this too. Please check the computer yourself.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.';
 

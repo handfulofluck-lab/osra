@@ -4313,6 +4313,16 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'OSRA $when کم از کم دو منٹ تک $model پر لاک اسکرین نہیں دکھا سکا۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'OSRA کم از کم دو منٹ تک $model پر لاک اسکرین نہیں دکھا سکا۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'آپ کے بچے کی ڈیوائس پر OSRA کا تحفظ بند کرنے کے لیے والدین کا PIN استعمال کیا گیا، چنانچہ اب ایپ کو اَن انسٹال کیا جا سکتا ہے۔ اگر یہ آپ یا کسی دوسرے والدین نے نہیں کیا تو ڈیوائس چیک کریں۔';
 

@@ -33,6 +33,8 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyDataCleared',
   'alertBodyAppUninstalled',
   'alertBodyLockScreenMissing',
+  'alertBodyLockScreenMissingAt',
+  'alertBodyLockScreenWasMissing',
   'alertBodyProtectionRemovedForUninstall',
   'alertBodyChildDeleted',
   'alertBodyProtectionEnded',

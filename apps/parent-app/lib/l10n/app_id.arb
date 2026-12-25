@@ -1123,6 +1123,8 @@
   "alertBodyDataCleared": "OSRA Kids dipasang ulang di {model}. Perlindungannya nonaktif hingga dipasangkan kembali.",
   "alertBodyAppUninstalled": "Pemasangan OSRA Kids dicopot dari {model} milik {childName}.",
   "alertBodyLockScreenMissing": "OSRA saat ini tidak dapat menampilkan layar kunci di {model} dan terus mencoba. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.",
+  "alertBodyLockScreenMissingAt": "OSRA tidak dapat menampilkan layar kunci di {model} selama setidaknya dua menit {when}. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.",
+  "alertBodyLockScreenWasMissing": "OSRA tidak dapat menampilkan layar kunci di {model} selama setidaknya dua menit. Kesalahan teknis juga dapat menyebabkan hal ini. Harap periksa sendiri komputer tersebut.",
   "alertBodyProtectionRemovedForUninstall": "PIN orang tua digunakan untuk menonaktifkan perlindungan OSRA di perangkat anak Anda, sehingga aplikasi kini dapat dicopot. Jika bukan Anda atau orang tua lain yang melakukannya, periksa perangkat tersebut.",
   "accessRequestTitle": "{child} meminta izin menggunakan {app}",
   "accessRequestBlockedTitle": "{app} diblokir di ponsel {child}",

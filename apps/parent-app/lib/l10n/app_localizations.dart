@@ -6877,6 +6877,18 @@ abstract class AppLocalizations {
   /// **'OSRA can\'t show the lock screen on {model} right now and keeps trying. An error can cause this too. Please check the computer yourself.'**
   String alertBodyLockScreenMissing(String model);
 
+  /// #628: the alert arrived ten minutes or more after the lock screen was missing. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime, for example: at 21:40.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA couldn\'t show the lock screen on {model} for at least two minutes {when}. An error can cause this too. Please check the computer yourself.'**
+  String alertBodyLockScreenMissingAt(String model, String when);
+
+  /// #628: the same when nobody knows for certain when it was.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA couldn\'t show the lock screen on {model} for at least two minutes. An error can cause this too. Please check the computer yourself.'**
+  String alertBodyLockScreenWasMissing(String model);
+
   /// No description provided for @alertBodyProtectionRemovedForUninstall.
   ///
   /// In en, this message translates to:

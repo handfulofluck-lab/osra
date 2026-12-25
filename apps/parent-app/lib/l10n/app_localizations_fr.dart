@@ -4344,6 +4344,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'OSRA n’a pas pu afficher l’écran de verrouillage sur $model pendant au moins deux minutes $when. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'OSRA n’a pas pu afficher l’écran de verrouillage sur $model pendant au moins deux minutes. Une erreur peut aussi en être la cause. Veuillez vérifier l’ordinateur vous-même.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.';
 

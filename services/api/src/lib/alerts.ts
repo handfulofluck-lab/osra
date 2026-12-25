@@ -76,6 +76,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
   alertBodyLockScreenMissing: ["model"],
+  alertBodyLockScreenMissingAt: ["model", "missingAt"],
+  alertBodyLockScreenWasMissing: ["model"],
   alertBodyProtectionRemovedForUninstall: [],
   alertBodyProtectionEnded: ["who", "child"],
   alertBodyTimeZoneEnded: ["child"],

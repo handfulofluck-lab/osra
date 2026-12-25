@@ -2603,6 +2603,27 @@
       }
     }
   },
+  "alertBodyLockScreenMissingAt": "OSRA couldn't show the lock screen on {model} for at least two minutes {when}. An error can cause this too. Please check the computer yourself.",
+  "@alertBodyLockScreenMissingAt": {
+    "description": "#628: the alert arrived ten minutes or more after the lock screen was missing. {when} is alertAtTime, alertYesterdayAtTime or alertOnDateAtTime, for example: at 21:40.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyLockScreenWasMissing": "OSRA couldn't show the lock screen on {model} for at least two minutes. An error can cause this too. Please check the computer yourself.",
+  "@alertBodyLockScreenWasMissing": {
+    "description": "#628: the same when nobody knows for certain when it was.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {

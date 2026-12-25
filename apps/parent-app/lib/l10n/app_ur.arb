@@ -1123,6 +1123,8 @@
   "alertBodyDataCleared": "{model} پر OSRA Kids دوبارہ انسٹال کیا گیا۔ دوبارہ جوڑنے تک اس کا تحفظ بند تھا۔",
   "alertBodyAppUninstalled": "{childName} کے {model} سے OSRA Kids اَن انسٹال کر دیا گیا۔",
   "alertBodyLockScreenMissing": "OSRA اس وقت {model} پر لاک اسکرین نہیں دکھا پا رہا اور کوشش جاری رکھے ہوئے ہے۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔",
+  "alertBodyLockScreenMissingAt": "OSRA {when} کم از کم دو منٹ تک {model} پر لاک اسکرین نہیں دکھا سکا۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔",
+  "alertBodyLockScreenWasMissing": "OSRA کم از کم دو منٹ تک {model} پر لاک اسکرین نہیں دکھا سکا۔ اس کی وجہ کوئی خرابی بھی ہو سکتی ہے۔ براہ کرم کمپیوٹر خود چیک کر لیں۔",
   "alertBodyProtectionRemovedForUninstall": "آپ کے بچے کی ڈیوائس پر OSRA کا تحفظ بند کرنے کے لیے والدین کا PIN استعمال کیا گیا، چنانچہ اب ایپ کو اَن انسٹال کیا جا سکتا ہے۔ اگر یہ آپ یا کسی دوسرے والدین نے نہیں کیا تو ڈیوائس چیک کریں۔",
   "accessRequestTitle": "{child} نے {app} استعمال کرنے کی اجازت مانگی ہے",
   "accessRequestBlockedTitle": "{child} کے فون پر {app} کو بلاک کر دیا گیا",

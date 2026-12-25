@@ -241,9 +241,13 @@ no child's account was named, or the daemon doesn't answer, it is shown.
 During a Lock or a bedtime the daemon adds up the time in which the child's screen isn't covered. At two minutes the
 parent gets one alert for that Lock or bedtime ("The lock screen isn't showing"), and the report to the parent says so
 until it ends. The alert also covers short returns and a restart, and without internet it waits and is sent once.
+It carries how long it waited, sleep included. From ten minutes on, the parent reads when it was instead of "right now";
+after a restart of the Mac nobody knows that for certain, so the alert says no time.
 
 | Test-Mac row | Expect |
 |---|---|
+| The menu held back for two minutes during a Lock with the Wi-Fi off, then Wi-Fi on after 15 minutes | one alert, with the time at which the two minutes were up |
+| The same, with a restart of the Mac before Wi-Fi on | one alert, without a time |
 | Lock for five minutes on a Mac that works | no alert, no `event=screen_not_covered` in the log |
 
 ## Usage and daily limits per app (#628)

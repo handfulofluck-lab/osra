@@ -1123,6 +1123,8 @@
   "alertBodyDataCleared": "OSRA Kids telah dipasang semula pada {model}. Perlindungannya dimatikan sehingga ia digandingkan semula.",
   "alertBodyAppUninstalled": "OSRA Kids telah dinyahpasang daripada {model} milik {childName}.",
   "alertBodyLockScreenMissing": "OSRA tidak dapat memaparkan skrin kunci pada {model} sekarang dan terus mencuba. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.",
+  "alertBodyLockScreenMissingAt": "OSRA tidak dapat memaparkan skrin kunci pada {model} selama sekurang-kurangnya dua minit {when}. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.",
+  "alertBodyLockScreenWasMissing": "OSRA tidak dapat memaparkan skrin kunci pada {model} selama sekurang-kurangnya dua minit. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.",
   "alertBodyProtectionRemovedForUninstall": "PIN ibu bapa telah digunakan untuk mematikan perlindungan OSRA pada peranti anak anda, jadi apl ini kini boleh dinyahpasang. Jika anda atau ibu bapa lain tidak melakukannya, semak peranti tersebut.",
   "accessRequestTitle": "{child} meminta untuk menggunakan {app}",
   "accessRequestBlockedTitle": "{app} telah disekat pada telefon {child}",

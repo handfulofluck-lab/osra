@@ -68,6 +68,9 @@ export const ALERT_BODY_KEYS = [
   "alertBodyAppUninstalled",
   // #628: a computer could not put up the lock screen for a Lock or a bedtime.
   "alertBodyLockScreenMissing",
+  // The same when it arrives late: with the time, or without one that is certain.
+  "alertBodyLockScreenMissingAt",
+  "alertBodyLockScreenWasMissing",
   "alertBodyProtectionRemovedForUninstall",
   // #1372: the owner confirmed a date of birth that ends OSRA for a child.
   "alertBodyProtectionEnded",

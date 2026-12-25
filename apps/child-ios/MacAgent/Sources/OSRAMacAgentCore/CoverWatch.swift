@@ -19,6 +19,8 @@ public actor CoverWatch {
         var loadAlerts: () -> [Alert]
         var saveAlerts: ([Alert]) -> Void
         var now: () -> Date
+        /// Counts sleep too, and a changed date can't move it.
+        var moment: () -> SosMoment?
         var log: (String) -> Void
     }
 
@@ -31,13 +33,20 @@ public actor CoverWatch {
         var childId: String
         var deviceId: String
         var episode: String
+        /// When the two minutes were up. An alert stored by an older version has none.
+        var moment: SosMoment?
 
-        var payload: [String: Any] {
-            ["childId": childId, "deviceId": deviceId, "category": "tamper", "severity": "warning",
-             "title": "The lock screen isn't showing", "body": "OSRA can't show the lock screen on this computer.",
-             "metadata": ["type": "lock_screen_missing"],
-             // The same for every try and after a restart of the daemon, so the parent gets one alert.
-             "dedupeKey": "lock_screen_missing:\(deviceId):\(episode)"]
+        /// `waitedMs` lets the server say when it was, as for an SOS. It is left out after a restart of the Mac.
+        func payload(moment current: SosMoment?) -> [String: Any] {
+            var metadata = ["type": "lock_screen_missing"]
+            if let moment, let waited = current?.since(moment) {
+                metadata["waitedMs"] = String(Int64((waited * 1000).rounded()))
+            }
+            return ["childId": childId, "deviceId": deviceId, "category": "tamper", "severity": "warning",
+                    "title": "The lock screen isn't showing", "body": "OSRA can't show the lock screen on this computer.",
+                    "metadata": metadata,
+                    // The same for every try and after a restart of the daemon, so the parent gets one alert.
+                    "dedupeKey": "lock_screen_missing:\(deviceId):\(episode)"]
         }
     }
 
@@ -101,8 +110,11 @@ public actor CoverWatch {
         guard let identity = environment.identity() else { return }
         raisedFor = episode
         environment.log("event=screen_not_covered")
-        let alert = Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode)
-        if !waiting.contains(alert) { keep(waiting + [alert]) }
+        // One that waits since before a restart of the daemon keeps its own time.
+        if !waiting.contains(where: { $0.deviceId == identity.deviceId && $0.episode == episode }) {
+            keep(waiting + [Alert(childId: identity.childId, deviceId: identity.deviceId, episode: episode,
+                                  moment: environment.moment())])
+        }
         lastTry = .distantPast
     }
 
@@ -136,7 +148,7 @@ extension CoverWatch.Environment {
             isChildOnScreen: { console.childOnScreen() != nil },
             identity: { AgentRuntime.loadIdentity() },
             send: { alert, identity in
-                guard let request = SosSender.request(payload: alert.payload, identity: identity),
+                guard let request = SosSender.request(payload: alert.payload(moment: .now()), identity: identity),
                       let (data, response) = try? await URLSession.shared.data(for: request) else { return .retry }
                 return SosRules.outcome(status: (response as? HTTPURLResponse)?.statusCode, body: data)
             },
@@ -145,6 +157,7 @@ extension CoverWatch.Environment {
             loadAlerts: { MacAgentState.coverAlerts() },
             saveAlerts: { MacAgentState.setCoverAlerts($0) },
             now: { Date() },
+            moment: { .now() },
             log: log
         )
     }

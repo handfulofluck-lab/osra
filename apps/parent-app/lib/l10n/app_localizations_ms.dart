@@ -4304,6 +4304,16 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
+  String alertBodyLockScreenMissingAt(String model, String when) {
+    return 'OSRA tidak dapat memaparkan skrin kunci pada $model selama sekurang-kurangnya dua minit $when. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.';
+  }
+
+  @override
+  String alertBodyLockScreenWasMissing(String model) {
+    return 'OSRA tidak dapat memaparkan skrin kunci pada $model selama sekurang-kurangnya dua minit. Ralat juga boleh menyebabkannya. Sila periksa sendiri komputer itu.';
+  }
+
+  @override
   String get alertBodyProtectionRemovedForUninstall =>
       'PIN ibu bapa telah digunakan untuk mematikan perlindungan OSRA pada peranti anak anda, jadi apl ini kini boleh dinyahpasang. Jika anda atau ibu bapa lain tidak melakukannya, semak peranti tersebut.';
 
