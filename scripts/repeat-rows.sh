@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Trial branch only, never merged: the SOS and dialer rows, over and over, on one emulator. $1 = fix, or without (the fix taken out).
 set -u
+case "${1:-fix}" in kill*)
+  n=0; ok=0; while [ $SECONDS -lt 2700 ] && [ $n -lt 40 ]; do n=$((n+1)); if bash ../../scripts/check-unlock-after-kill.sh; then ok=$((ok+1)); fi; done; echo "KILLS $ok of $n"; exit 0 ;;
+esac
+case "${1:-fix}" in gradle*) exec python3 ../../scripts/run-e06-2004-rows.py ;; esac
 if [ "${1:-fix}" = without ]; then
   python3 - <<'E'
 p='app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt'
@@ -44,6 +48,9 @@ end=$((SECONDS + ${2:-3000})); n=0; max=999; case ${1:-fix} in full*) max=1 ;; e
 E=$C.EmergencyScreensInstrumentedTest
 rows=$E,$C.LockRecoveryInstrumentedTest,$C.SosEscapeInstrumentedTest
 case "${1:-fix}" in
+  net*) rows=$E#homeWhileTheAlertWaitsForTheNetwork; max=300 ;;
+  order*) rows=$C.LockRecoveryInstrumentedTest#aLockGivenBeforeTheUnlockDoesNotLock,$C.LockRecoveryInstrumentedTest#anUnlockEndsALockThatWaits,$C.LockRecoveryInstrumentedTest#anUnlockEndsALockThatWaitedBeforeARestart,$C.LockRecoveryInstrumentedTest#aLockCommandWaitsForSos; max=60 ;;
+  clear*) rows=$E#aParentsClearLeavesANewerCountdownAlone,$E#theNoticeStaysInThePanel,$E#cancelInTheNotificationStopsTheSos,$E#cancelAtTheEndOfTheCountdownStillWins; max=60 ;;
   hold*) rows=$E#anotherAppDuringTheCountdownGetsLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen,$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#sosOnTheLockOverACountdownShowsTheSameCountdown,$E#anSosArrivesUnderLock,$E#comingBackShowsTheSameCountdown,$E#cancelInTheNotificationStopsTheSos,$E#aBlockedAppDuringTheCountdownDoesNotStopTheAlert,$E#anSosArrivesWhenTheChildLeavesAfterOneSecond; max=8 ;;
   cancel*) rows=$E#cancellingAgainAndAgainIsNoWayAroundLock,$E#aBlockedAppDuringTheCountdownGetsItsBlockScreen; max=8 ;;
   end*|noend) rows=$E#thePanelOverTheDialerHasAnEnd,$E#thePanelOverTheDialerHasAnEndWithoutUsageAccess; max=8 ;;
@@ -79,7 +86,11 @@ while [ $SECONDS -lt $end ] && [ $n -lt $max ]; do
   fi
   adb shell am instrument -w -r -e restMs $rest -e class $rows com.osratech.child.test/androidx.test.runner.AndroidJUnitRunner > out.txt 2>&1
   adb logcat -d -b main,system,events,crash -v time > log.txt
-  grep -E 'am_anr' log.txt | cut -c1-200 | sed 's/^/ANR /'
+  grep -E 'am_anr|is not responding|ANR in|Input dispatching timed out|keyDispatchingTimedOut|OsraMainThread' log.txt | grep -v 'OsraMainThread.*watching' | cut -c1-300 | tail -150 | sed 's/^/ANR /'
+  if grep -qE 'INSTRUMENTATION_RESULT: (short|long)Msg|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' out.txt; then
+    echo "ENDED EARLY $n"; grep -E 'Msg=|INSTRUMENTATION_(FAILED|ABORTED)|STATUS: test=' out.txt | tail -5
+    echo "LOG BEGIN $n ended"; tail -2500 log.txt | cut -c1-300; echo "LOG END $n ended"
+  fi
   grep -E '^OK|^Tests run|INSTRUMENTATION_FAILED|STATUS: (otherAlerts|sosBack|forced|appInCountdown|blockInCountdown|cancelAgain|sosOnLock|comingBack|cancel|sosArrived|appFromPanel|callBehindPanel|callEnded|doubtEnds|panelOverDialer|measured|noEvents|homeInWait|panelInWait|noticeWait|firstTwoSeconds|afterDark|homeTimes|sosBack|otherApp|covered|leftCountdown)' out.txt
   case $1 in noanswer*) true ;; *) false ;; esac && grep -E "Lock starts|the dialer is" log.txt | awk 'NR>0' | cut -c1-330 | tail -60
   awk '/STATUS: test=/{t=$0; sub(/.*test=/,"",t)} /STATUS_CODE: 0/{print "PASSED " t}' out.txt
