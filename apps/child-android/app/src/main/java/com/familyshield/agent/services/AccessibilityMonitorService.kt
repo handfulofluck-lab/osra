@@ -1280,7 +1280,8 @@ class AccessibilityMonitorService : AccessibilityService() {
      * #741 AB01: events that came while the spacing between two raises still ran led to nothing, and a quiet app sends no
      * more of them. So one look when the spacing is over: a blocked app that is in front by then is left like any other.
      * That can be too early by a moment: our block screen is already on its way out and the app not there yet. Then it is
-     * looked at again, at most [BlockRaisePolicy.MAX_LOOKS] times in all, until something is in front that is not blocked.
+     * looked at again, at most [BlockRaisePolicy.MAX_LOOKS] times in all. It ends at the
+     * first look that finds our block screen in front, or an app that is not blocked.
      */
     private fun lookForBlockedApp() {
         looks += 1
