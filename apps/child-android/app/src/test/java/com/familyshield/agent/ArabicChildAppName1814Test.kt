@@ -77,6 +77,7 @@ class ArabicChildAppName1814Test {
         // The 6 keys explicitly ruled correct by Arabic Bureau (#1814) because they
         // refer to the parent app or the OSRA service, not the child Android app.
         val parentOrServiceKeys = setOf(
+            "disclosure_app_info_closing",
             "reset_code_intro",
             "reset_code_intro_unnamed",
             "reset_code_safety",
@@ -126,6 +127,7 @@ class ArabicChildAppName1814Test {
             "disclosure_accessibility_point_search",
             "disclosure_location_intro",
             "disclosure_web_filter_intro",
+            "disclosure_app_info_intro",
         )
     }
 }
