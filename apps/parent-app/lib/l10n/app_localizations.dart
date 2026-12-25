@@ -6114,6 +6114,12 @@ abstract class AppLocalizations {
   /// **'This phone could not check for the latest OSRA Kids update.'**
   String get phoneSetupUpdateStale;
 
+  /// No description provided for @phoneSetupRulesNotActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.'**
+  String get phoneSetupRulesNotActive;
+
   /// No description provided for @grantNotificationListener.
   ///
   /// In en, this message translates to:

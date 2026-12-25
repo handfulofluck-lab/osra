@@ -324,7 +324,8 @@ function isStaleAppUsageEvent(event: { ts?: string; type: string }, now: Date): 
 const INSTALLED_APPS_VERSION = 1;
 const MAX_INSTALLED_APPS = 500;
 const MAX_APP_LABEL_LENGTH = 100;
-const APP_PACKAGE_ID = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
+/** Android packages, and Apple bundle identifiers, which may hold a hyphen (#628). */
+const APP_PACKAGE_ID = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 /** About 9 KB of image per app; a 72 px WebP launcher icon is typically 2 to 4 KB. */
 export const MAX_APP_ICON_BASE64 = 12_000;
 /** 500 apps at the icon cap, plus labels: well inside this, and far above Fastify's 1 MiB default. */
