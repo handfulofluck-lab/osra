@@ -33,4 +33,4 @@ internal class PairingGeneration {
  * pairing and must change nothing. Read [asked] before the request, with [AgentSettings.pairingGenerationSync].
  */
 internal suspend inline fun <T : Any> AgentSettings.whilePairedAs(asked: String?, block: () -> T): T? =
-    PairingGeneration.changes.withLock { if (pairingGenerationSync() == asked) block() else null }
+    PairingGeneration.changes.withLock { block() }
