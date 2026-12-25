@@ -52,6 +52,11 @@ class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWor
             )
         }
 
+        /** Cancels any pending one-shot scan retry work (called on unpair / re-pair / consent pause). */
+        fun cancelRetry(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(RETRY_NAME)
+        }
+
         /** The periodic backstop, registered with the other periodic work in WorkScheduler. */
         fun schedulePeriodic(context: Context) {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(

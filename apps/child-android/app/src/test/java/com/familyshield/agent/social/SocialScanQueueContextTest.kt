@@ -59,11 +59,14 @@ class SocialScanQueueContextTest {
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> =
                 rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) {
                 rows.removeIf { it.id == id }
             }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int = 0
             override suspend fun count(): Int = rows.size
         }
 
@@ -81,6 +84,9 @@ class SocialScanQueueContextTest {
         val settings = Mockito.mock(AgentSettings::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child-1")
         Mockito.`when`(settings.deviceId()).thenReturn("dev-1")
+        Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-ctx-1")
+        Mockito.`when`(settings.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value("scope-ctx-1"))
+        Mockito.`when`(settings.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
         val rules = Mockito.mock(RuleRepository::class.java)
         val appContext = Mockito.mock(Context::class.java)
 
@@ -163,9 +169,12 @@ class SocialScanQueueContextTest {
             override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int = 0
             override suspend fun count(): Int = rows.size
         }
         val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
@@ -183,6 +192,9 @@ class SocialScanQueueContextTest {
         val settings = Mockito.mock(AgentSettings::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child-1")
         Mockito.`when`(settings.deviceId()).thenReturn("dev-1")
+        Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-ctx-2")
+        Mockito.`when`(settings.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value("scope-ctx-2"))
+        Mockito.`when`(settings.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
         val queue = SocialScanQueue(api, settings, Mockito.mock(RuleRepository::class.java), dao, Mockito.mock(Context::class.java), Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         queue.contextEnabled = true
         queue.elapsedClock = { 1_500L }
@@ -215,6 +227,9 @@ class SocialScanQueueContextTest {
         runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child-common")
             Mockito.`when`(settings.deviceId()).thenReturn("device-common")
+            Mockito.`when`(settings.scanScopeSync()).thenReturn("scope-common")
+            Mockito.`when`(settings.readScanScope()).thenReturn(AgentSettings.ScanScopeRead.Value("scope-common"))
+            Mockito.`when`(settings.readPersistedConsent()).thenReturn(AgentSettings.PersistedConsentRead.Value(paused = false, pauseEpoch = 0L))
         }
         val rules = Mockito.mock(RuleRepository::class.java)
         Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
@@ -436,9 +451,12 @@ class SocialScanQueueContextTest {
             override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
             override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun oldestForScope(scanScope: String, consentEpoch: Long, limit: Int): List<PendingScanEntity> =
+                rows.filter { it.scanScope == scanScope && it.consentEpoch == consentEpoch }.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
             override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun purgeOutsideScope(scanScope: String, consentEpoch: Long): Int = 0
             override suspend fun count(): Int = rows.size
         }
         val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()

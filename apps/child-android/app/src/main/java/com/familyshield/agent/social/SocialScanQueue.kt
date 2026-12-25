@@ -50,7 +50,7 @@ class SocialScanQueue @Inject constructor(
     private val rules: RuleRepository,
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-    consent: com.familyshield.agent.data.ConsentState,
+    private val consent: com.familyshield.agent.data.ConsentState,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -59,11 +59,66 @@ class SocialScanQueue @Inject constructor(
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
     private var flushDelayMs: Long = Long.MAX_VALUE
+    private var consecutiveTransientFailures: Int = 0
     private var contextExpiryJob: Job? = null
+
+    /** Overridable in JVM tests where WorkManager is not initialized. */
+    internal var retryScheduler: (android.content.Context) -> Unit = { ctx ->
+        runCatching { ScanFlushWorker.scheduleRetry(ctx) }
+    }
+
+    /** Overridable in JVM tests to assert retry cancellation on consent revocation / unpair. */
+    internal var retryCanceller: (android.content.Context) -> Unit = { ctx ->
+        runCatching { ScanFlushWorker.cancelRetry(ctx) }
+    }
+
+    /** Wall-clock source (overridable in JVM tests for deterministic freshness / cutoff checks). */
+    internal var wallClock: () -> Long = System::currentTimeMillis
+
+    /** Overridable suspension seam right after context upload dequeue and before transport handoff (JVM tests). */
+    internal var beforeContextUploadDispatch: suspend () -> Unit = {}
+
+    /** Overridable wrapper around [MessageContextBuffer.drainExpired] so JVM tests can exercise expiry-tail dispatch on the real timer. */
+    internal var drainExpiredContext: (Long) -> List<MessageContextBuffer.ContextUpload> = { now ->
+        contextBuffer.drainExpired(now)
+    }
+
+    /** Overridable hook right after expiry timer delay and before acquiring [contextLock] (JVM superseded-timer tests). */
+    internal var beforeExpiryTimerLock: suspend () -> Unit = {}
+
+    /** Overridable observer invoked when an async cleanup or enqueue coroutine launches (JVM completion-boundary tests). */
+    internal var onCleanupJobLaunched: ((Job) -> Unit)? = null
+    internal var onEnqueueJobLaunched: ((Job) -> Unit)? = null
+
+    /** Immutable capture-time snapshot bound before any coroutine launch or mutex wait. */
+    data class ObservationScope(
+        val scanScope: String?,
+        val pairingGeneration: String?,
+        val consentEpoch: Long,
+        val consentPaused: Boolean,
+    )
+
+    private var lastObservedScanScope: String? = null
+
+    /** Captures an immutable local scope snapshot synchronously at observation time. */
+    fun captureObservationScope(): ObservationScope = ObservationScope(
+        scanScope = settings.scanScopeSync(),
+        pairingGeneration = settings.pairingGenerationSync(),
+        consentEpoch = consent.pauseEpoch(),
+        consentPaused = consent.isPaused(),
+    )
 
     /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
+    private val contextScopeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private data class ContextDispatchOrigin(
+        val contextGeneration: Long,
+        val consentEpoch: Long,
+        val pairingGeneration: String?,
+        val pausedAtOrigin: Boolean,
+    )
 
     /** Staging-only switch (defaults to BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED = false in production). */
     @Volatile
@@ -86,15 +141,30 @@ class SocialScanQueue @Inject constructor(
     internal val stagedContextSink: StagedChatLineSink = object : StagedChatLineSink {
         override fun onLine(line: StagedChatLine) {
             if (!contextEnabled) return
-            val uploads = synchronized(contextLock) {
+            val (uploads, origin) = synchronized(contextLock) {
+                val snap = ContextDispatchOrigin(
+                    contextGeneration = contextScopeGeneration.get(),
+                    consentEpoch = consent.pauseEpoch(),
+                    pairingGeneration = settings.pairingGenerationSync(),
+                    pausedAtOrigin = consent.isPaused(),
+                )
                 val out = contextBuffer.recordLine(line)
                 rescheduleContextExpiryLocked(line.observedAtElapsedMs)
-                out
+                out to snap
             }
             if (uploads.isNotEmpty()) {
                 scope.launch {
+                    beforeContextUploadDispatch()
                     for (upload in uploads) {
-                        sendContextUpload(upload)
+                        if (!isContextOriginValid(origin, upload.pairingGeneration)) {
+                            onAllContextInvalidated()
+                            break
+                        }
+                        sendContextUpload(
+                            upload = upload,
+                            originPairingGeneration = origin.pairingGeneration,
+                            isAuthorized = { isContextOriginValid(origin, upload.pairingGeneration) },
+                        )
                     }
                 }
             }
@@ -111,9 +181,19 @@ class SocialScanQueue @Inject constructor(
     init {
         settings.addPairingListener { _, _ ->
             onAllContextInvalidated()
+            val job = scope.launch {
+                cleanupAfterScopeTransition()
+            }
+            onCleanupJobLaunched?.invoke(job)
         }
         consent.addListener { paused ->
-            if (paused) onAllContextInvalidated()
+            if (paused) {
+                onAllContextInvalidated()
+                val job = scope.launch {
+                    cleanupAfterScopeTransition()
+                }
+                onCleanupJobLaunched?.invoke(job)
+            }
         }
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
@@ -213,7 +293,8 @@ class SocialScanQueue @Inject constructor(
         direction: Direction? = null,
     ) {
         if (text.isBlank()) return
-        scope.launch {
+        val observedScope = captureObservationScope()
+        val job = scope.launch {
             enqueueDurable(
                 app,
                 contact,
@@ -224,15 +305,17 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain,
                 userId = userId,
                 direction = direction,
+                observedScope = observedScope,
             )
         }
+        onEnqueueJobLaunched?.invoke(job)
     }
 
     /**
      * #1435/#1800: suspending durable queue admission under [mutex]. Returns `true` only once the row
      * is durably inserted into Room or its occurrence was already admitted (including after a restart),
-     * and `false` if rate-limited or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
-     * hold their watermark and retry on the next harvest.
+     * and `false` if rate-limited, scope-invalidated, or if the Room write failed so callers (such as
+     * [com.familyshield.agent.comms.CommsLogger]) can hold their watermark and retry on the next harvest.
      */
     suspend fun enqueueDurable(
         app: String,
@@ -246,11 +329,41 @@ class SocialScanQueue @Inject constructor(
         userId: Int = 0,
         direction: Direction? = null,
         isValid: () -> Boolean = { true },
+        observedScope: ObservationScope = captureObservationScope(),
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
+            if (observedScope.consentPaused || consent.isPaused()) return@withLock false
+            if (consent.pauseEpoch() != observedScope.consentEpoch) return@withLock false
+            if (settings.pairingGenerationSync() != observedScope.pairingGeneration) return@withLock false
             if (!isValid()) return@withLock false
-            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId)) return@withLock true
+            val activeScope = when (val read = settings.readScanScope()) {
+                is AgentSettings.ScanScopeRead.Value -> read.scope
+                is AgentSettings.ScanScopeRead.Unpaired -> {
+                    clearPendingLocked(purgeAll = true)
+                    return@withLock false
+                }
+                is AgentSettings.ScanScopeRead.ReadFailed -> return@withLock false
+            }
+            if (observedScope.scanScope != null && observedScope.scanScope != activeScope) return@withLock false
+            if (settings.pairingGenerationSync() != observedScope.pairingGeneration) return@withLock false
+            val persistedConsent = when (val c = settings.readPersistedConsent()) {
+                is AgentSettings.PersistedConsentRead.Value -> c
+                is AgentSettings.PersistedConsentRead.ReadFailed -> return@withLock false
+            }
+            if (persistedConsent.paused ||
+                persistedConsent.pauseEpoch != observedScope.consentEpoch ||
+                persistedConsent.pauseEpoch != consent.pauseEpoch()
+            ) {
+                return@withLock false
+            }
+            if (lastObservedScanScope != null && lastObservedScanScope != activeScope) {
+                dedupe.clear()
+            }
+            lastObservedScanScope = activeScope
+            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId, userId = userId, scanScope = activeScope)) {
+                return@withLock true
+            }
             if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
@@ -264,6 +377,8 @@ class SocialScanQueue @Inject constructor(
                 contactUncertain = contactUncertain,
                 secondCopy = userId > 0,
                 direction = directionToScanWire(direction),
+                scanScope = activeScope,
+                consentEpoch = observedScope.consentEpoch,
             )
             val insertionResult = runCatching {
                 if (ScanQueuePolicy.hasDurableOccurrenceIdentity(source, occurrenceId)) {
@@ -278,18 +393,20 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false
             }
             val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId)
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId, userId = userId, scanScope = activeScope)
             if (newlyInserted) {
                 if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
                         rememberOccurrenceLocked(insertedRowId, occurrenceId)
                     }
                 }
-                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
+                trimToCapacityLocked()
+                val baseDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
                     OPEN_CHAT_FLUSH_DELAY_MS
                 } else {
                     FLUSH_DELAY_MS
                 }
+                val targetDelayMs = ScanQueuePolicy.transientFlushDelayMs(baseDelayMs, consecutiveTransientFailures)
                 if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
                     flushJob?.cancel()
                     flushDelayMs = targetDelayMs
@@ -302,31 +419,109 @@ class SocialScanQueue @Inject constructor(
 
     /**
      * Sends the oldest queued rows (serialized), [ScanQueuePolicy.ITEMS_PER_REQUEST] per request (#490).
-     * A row is deleted when the server answers `ok` for it, kept with `attempts + 1` otherwise, and purged by [ScanQueuePolicy.shouldKeep]'s limits; when a network failure leaves
-     * rows behind, [ScanFlushWorker] is scheduled to retry under a network constraint.
+     * A row is deleted when the server answers `ok` (or an immediate-drop refusal), counted down via
+     * `attempts + 1` only on permanent rejections (4xx other than 429 or per-item `ok: false`), and
+     * retained without burning `attempts` on transient outages (network, 5xx, 429, mismatched reply)
+     * until [ScanQueuePolicy.MAX_AGE_MS] expires. Consent revocation and unpair/re-pair always purge
+     * queued rows immediately. When rows remain after a transient outage or partial backlog drain,
+     * [ScanFlushWorker] is scheduled to follow up.
      */
     suspend fun flush() {
         val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
+        var flushScopeCheck: (suspend () -> Boolean)? = null
         mutex.withLock {
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
             flushDelayMs = Long.MAX_VALUE
-            val now = System.currentTimeMillis()
-            runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
+            if (consent.isPaused()) {
+                clearPendingLocked(purgeAll = true)
+                return@withLock
+            }
+            val activeScope = when (val read = settings.readScanScope()) {
+                is AgentSettings.ScanScopeRead.Value -> read.scope
+                is AgentSettings.ScanScopeRead.Unpaired -> {
+                    clearPendingLocked(purgeAll = true)
+                    return@withLock
+                }
+                is AgentSettings.ScanScopeRead.ReadFailed -> {
+                    // Storage read failed: fail closed — send nothing and delete nothing.
+                    return@withLock
+                }
+            }
+            val childId = runCatching { settings.childId() }
                 .onFailure { if (it is CancellationException) throw it }
-            val batch = runCatching { dao.oldest(ScanQueuePolicy.BATCH_SIZE) }
+                .getOrElse { return@withLock }
+            val deviceId = runCatching { settings.deviceId() }
                 .onFailure { if (it is CancellationException) throw it }
-                .getOrDefault(emptyList())
-            if (batch.isEmpty()) return@withLock
-            val childId = settings.childId()
-            val deviceId = settings.deviceId()
+                .getOrElse { return@withLock }
             if (childId == null || deviceId == null) {
-                if (contextEnabled) synchronized(contextLock) { clearContextStateLocked() }
-                return@withLock // not paired: keep the rows for after pairing
+                clearPendingLocked(purgeAll = true)
+                return@withLock
+            }
+            val persistedConsent = when (val c = settings.readPersistedConsent()) {
+                is AgentSettings.PersistedConsentRead.Value -> c
+                is AgentSettings.PersistedConsentRead.ReadFailed -> return@withLock
+            }
+            val startConsentEpoch = consent.pauseEpoch()
+            if (persistedConsent.paused || persistedConsent.pauseEpoch != startConsentEpoch) {
+                // Persisted consent does not match an active authorized state (delayed/failed write or
+                // out-of-order completion): fail closed with zero transport dispatch.
+                return@withLock
+            }
+            val startPairingGeneration = settings.pairingGenerationSync()
+            val isAuthorizedScope: suspend () -> Boolean = {
+                !consent.isPaused() &&
+                    consent.pauseEpoch() == startConsentEpoch &&
+                    settings.pairingGenerationSync() == startPairingGeneration &&
+                    settings.childId() == childId &&
+                    settings.deviceId() == deviceId &&
+                    when (val s = settings.readScanScope()) {
+                        is AgentSettings.ScanScopeRead.Value -> s.scope == activeScope
+                        else -> false
+                    } &&
+                    when (val c = settings.readPersistedConsent()) {
+                        is AgentSettings.PersistedConsentRead.Value -> !c.paused && c.pauseEpoch == startConsentEpoch
+                        else -> false
+                    }
+            }
+            flushScopeCheck = isAuthorizedScope
+            if (lastObservedScanScope != null && lastObservedScanScope != activeScope) {
+                dedupe.clear()
+            }
+            lastObservedScanScope = activeScope
+            // Delete out-of-scope and pre-v9 migrated rows BEFORE selecting any batch; fail closed if cleanup throws.
+            val scopePurge = runCatching { dao.purgeOutsideScope(activeScope, startConsentEpoch) }
+            if (scopePurge.isFailure) {
+                if (scopePurge.exceptionOrNull() is CancellationException) throw scopePurge.exceptionOrNull()!!
+                return@withLock
+            }
+            val now = wallClock()
+            val purgeCutoff = ScanQueuePolicy.purgeCutoffMs(
+                nowMs = now,
+                consentResumedAtMs = consent.resumedAtMs(),
+            )
+            val ttlPurge = runCatching { dao.purge(purgeCutoff, ScanQueuePolicy.MAX_ATTEMPTS) }
+            if (ttlPurge.isFailure) {
+                if (ttlPurge.exceptionOrNull() is CancellationException) throw ttlPurge.exceptionOrNull()!!
+                return@withLock
+            }
+            // Scope selection itself, then verify each row's stamp in memory before dispatch.
+            val rawBatch = runCatching { dao.oldestForScope(activeScope, startConsentEpoch, ScanQueuePolicy.BATCH_SIZE) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: return@withLock
+            val batch = rawBatch.filter { it.scanScope == activeScope && it.consentEpoch == startConsentEpoch }
+            if (batch.isEmpty()) {
+                consecutiveTransientFailures = 0
+                return@withLock
+            }
+            if (!isAuthorizedScope()) {
+                cleanInvalidatedScopeLocked(batch)
+                return@withLock
             }
             // #490: one request per ITEMS_PER_REQUEST rows, not one per row; each row is settled by its
-            // own answer, so one bad capture never drops the others.
+            // own answer, so one bad capture never drops the others. Revalidate consent/pairing scope
+            // before every network request so an invalidated scope never begins another request.
             val outcome = ScanBatchSender<com.familyshield.agent.data.db.PendingScanEntity>(
                 toDto = { row ->
                     SocialScanDto(
@@ -341,20 +536,53 @@ class SocialScanQueue @Inject constructor(
                         direction = row.direction,
                     )
                 },
-                post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
-                isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
+                post = { items ->
+                    try {
+                        api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results
+                    } catch (e: retrofit2.HttpException) {
+                        if (e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED &&
+                            settings.pairingGenerationSync() == startPairingGeneration
+                        ) {
+                            consent.onPollStatus(e.code())
+                        }
+                        throw e
+                    }
+                },
+                isPermanentRejection = { e ->
+                    e is retrofit2.HttpException &&
+                        e.code() in 400..499 &&
+                        e.code() != 429 &&
+                        e.code() != com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED
+                },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
+                isAuthorizationAborted = { e ->
+                    e is retrofit2.HttpException &&
+                        e.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED
+                },
+                shouldContinue = isAuthorizedScope,
             ).send(batch)
+            // If consent was withdrawn, consent epoch rotated, HTTP 428 arrived, or pairing changed
+            // before/during send, purge invalidated rows/context and never schedule a retry for the old scope.
+            if (outcome.abortedByScope || !isAuthorizedScope()) {
+                contextUploads.clear()
+                cleanInvalidatedScopeLocked(batch)
+                return@withLock
+            }
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
-                sendTimestamps.addLast(System.currentTimeMillis())
+                sendTimestamps.addLast(wallClock())
                 val occurrenceId = synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.delete(row.id) }
                 // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
                 if (row.app != CommsSmsScanPolicy.APP_KEY) {
-                    row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                    row.contact?.let { maybeAlertUnknownContact(it, row.app, isAuthorizedScope) }
+                }
+                if (!isAuthorizedScope()) {
+                    contextUploads.clear()
+                    cleanInvalidatedScopeLocked(batch)
+                    return@withLock
                 }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
@@ -369,6 +597,11 @@ class SocialScanQueue @Inject constructor(
                     if (upload != null) contextUploads += upload
                 }
             }
+            if (!isAuthorizedScope()) {
+                contextUploads.clear()
+                cleanInvalidatedScopeLocked(batch)
+                return@withLock
+            }
             // osra-security#113 (#1435): server refused for good (monitoring switch off / invalid SMS source / 403) —
             // delete at once so no second send occurs.
             for (row in outcome.dropped) {
@@ -377,30 +610,145 @@ class SocialScanQueue @Inject constructor(
                 }
                 runCatching { dao.delete(row.id) }
             }
-            // The server will never take these: count them down to the drop.
+            // Permanent rejections only: count them down towards MAX_ATTEMPTS.
+            // Transient failures (`outcome.failed`: network, 5xx, 429, mismatched reply) are retained
+            // without incrementing `attempts` so outages within MAX_AGE_MS never purge queued captures.
             for (row in outcome.rejected) {
                 synchronized(contextLock) {
                     pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
-            for (row in outcome.failed) runCatching { dao.bumpAttempts(row.id) }
             if (contextEnabled) {
                 synchronized(contextLock) {
                     rescheduleContextExpiryLocked(nowElapsed)
                 }
             }
             val networkFailure = outcome.failed.isNotEmpty()
+            consecutiveTransientFailures = if (networkFailure) {
+                (consecutiveTransientFailures + 1).coerceAtMost(10)
+            } else {
+                0
+            }
             val remaining = runCatching { dao.count() }.getOrDefault(0)
-            if (ScanQueuePolicy.retryLater(networkFailure, remaining)) ScanFlushWorker.scheduleRetry(context)
+            if (ScanQueuePolicy.shouldScheduleFollowUp(networkFailure, outcome.sent.size, remaining)) {
+                retryScheduler(context)
+            }
         }
+        val scopeCheck = flushScopeCheck ?: return
+        val flushPairingGen = settings.pairingGenerationSync()
         for (upload in contextUploads) {
-            sendContextUpload(upload)
+            val uploadAuthorized: suspend () -> Boolean = {
+                val liveGen = settings.pairingGenerationSync()
+                scopeCheck() && (upload.pairingGeneration.isEmpty() || liveGen == null || liveGen == upload.pairingGeneration)
+            }
+            if (!uploadAuthorized()) {
+                onAllContextInvalidated()
+                break
+            }
+            sendContextUpload(
+                upload = upload,
+                originPairingGeneration = flushPairingGen,
+                isAuthorized = uploadAuthorized,
+            )
         }
     }
 
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
+
+    internal suspend fun cleanupAfterScopeTransition() {
+        mutex.withLock {
+            cleanupAfterScopeTransitionLocked()
+        }
+    }
+
+    private suspend fun cleanupAfterScopeTransitionLocked() {
+        if (consent.isPaused()) {
+            clearPendingLocked(purgeAll = true)
+            return
+        }
+        when (val liveScope = settings.readScanScope()) {
+            is AgentSettings.ScanScopeRead.Unpaired -> clearPendingLocked(purgeAll = true)
+            is AgentSettings.ScanScopeRead.ReadFailed -> {
+                // Storage read failed: stop active flush/retries and clear transient memory, but delete nothing.
+                resetInMemoryStateLocked()
+            }
+            is AgentSettings.ScanScopeRead.Value -> {
+                // Already active under a live scope (e.g. delayed callback from a prior pairing/withdrawal):
+                // purge ONLY out-of-scope rows so valid captures belonging to the new scope are preserved.
+                resetInMemoryStateLocked()
+                lastObservedScanScope = liveScope.scope
+                runCatching { dao.purgeOutsideScope(liveScope.scope, consent.pauseEpoch()) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+    }
+
+    private suspend fun cleanInvalidatedScopeLocked(batch: List<com.familyshield.agent.data.db.PendingScanEntity>) {
+        if (consent.isPaused()) {
+            clearPendingLocked(purgeAll = true)
+            return
+        }
+        when (val liveScope = settings.readScanScope()) {
+            is AgentSettings.ScanScopeRead.Unpaired -> {
+                clearPendingLocked(purgeAll = true)
+            }
+            is AgentSettings.ScanScopeRead.ReadFailed -> {
+                resetInMemoryStateLocked()
+            }
+            is AgentSettings.ScanScopeRead.Value -> {
+                resetInMemoryStateLocked()
+                lastObservedScanScope = liveScope.scope
+                runCatching { dao.purgeOutsideScope(liveScope.scope, consent.pauseEpoch()) }
+                    .onFailure { if (it is CancellationException) throw it }
+                for (row in batch) {
+                    if (row.scanScope != liveScope.scope || row.consentEpoch != consent.pauseEpoch()) {
+                        runCatching { dao.delete(row.id) }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun resetInMemoryStateLocked() {
+        val callerJob = currentCoroutineContext()[Job]
+        if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
+        flushJob = null
+        flushDelayMs = Long.MAX_VALUE
+        consecutiveTransientFailures = 0
+        dedupe.clear()
+        onAllContextInvalidated()
+        retryCanceller(context)
+    }
+
+    private suspend fun clearPendingLocked(purgeAll: Boolean) {
+        resetInMemoryStateLocked()
+        if (purgeAll) {
+            lastObservedScanScope = null
+            runCatching { dao.purge(Long.MAX_VALUE, 0) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    private suspend fun trimToCapacityLocked() {
+        val total = runCatching { dao.count() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(0)
+        val overflow = total - ScanQueuePolicy.MAX_PENDING_ROWS
+        if (overflow <= 0) return
+        val evict = runCatching { dao.oldest(overflow) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(emptyList())
+        for (row in evict) {
+            synchronized(contextLock) {
+                pendingOccurrences.remove(row.id)
+            }
+            runCatching { dao.delete(row.id) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
 
     private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
         pendingOccurrences.remove(rowId)
@@ -412,10 +760,24 @@ class SocialScanQueue @Inject constructor(
     }
 
     private fun clearContextStateLocked() {
+        contextScopeGeneration.incrementAndGet()
         contextBuffer.onAllInvalidated()
         pendingOccurrences.clear()
         contextExpiryJob?.cancel()
         contextExpiryJob = null
+    }
+
+    private suspend fun isContextOriginValid(
+        origin: ContextDispatchOrigin,
+        uploadPairingGeneration: String,
+    ): Boolean {
+        if (origin.pausedAtOrigin || consent.isPaused()) return false
+        if (contextScopeGeneration.get() != origin.contextGeneration) return false
+        if (consent.pauseEpoch() != origin.consentEpoch) return false
+        val livePairingGen = settings.pairingGenerationSync()
+        if (livePairingGen != origin.pairingGeneration) return false
+        if (uploadPairingGeneration.isNotEmpty() && livePairingGen != null && livePairingGen != uploadPairingGeneration) return false
+        return settings.childId() != null && settings.deviceId() != null
     }
 
     private fun rescheduleContextExpiryLocked(nowElapsedMs: Long) {
@@ -425,20 +787,56 @@ class SocialScanQueue @Inject constructor(
         val delayMs = contextBuffer.nextExpiryDelayMs(nowElapsedMs) ?: return
         contextExpiryJob = scope.launch {
             delay(delayMs)
-            val expired = synchronized(contextLock) {
-                val now = elapsedClock()
-                val drained = contextBuffer.drainExpired(now)
-                rescheduleContextExpiryLocked(now)
-                drained
-            }
-            for (upload in expired) {
-                sendContextUpload(upload)
+            beforeExpiryTimerLock()
+            val selfJob = currentCoroutineContext()[Job]
+            val drainedResult = synchronized(contextLock) {
+                if (contextExpiryJob !== selfJob) {
+                    // Superseded by a replacement timer or invalidated while waking; leave replacement untouched.
+                    null
+                } else {
+                    // Clear only this owning timer reference by identity before rescheduling so we neither
+                    // cancel ourselves nor cancel a replacement timer.
+                    contextExpiryJob = null
+                    val snap = ContextDispatchOrigin(
+                        contextGeneration = contextScopeGeneration.get(),
+                        consentEpoch = consent.pauseEpoch(),
+                        pairingGeneration = settings.pairingGenerationSync(),
+                        pausedAtOrigin = consent.isPaused(),
+                    )
+                    val now = elapsedClock()
+                    val drained = drainExpiredContext(now)
+                    rescheduleContextExpiryLocked(now)
+                    drained to snap
+                }
+            } ?: return@launch
+            val (expired, origin) = drainedResult
+            if (expired.isNotEmpty()) {
+                beforeContextUploadDispatch()
+                for (upload in expired) {
+                    if (!isContextOriginValid(origin, upload.pairingGeneration)) {
+                        onAllContextInvalidated()
+                        break
+                    }
+                    sendContextUpload(
+                        upload = upload,
+                        originPairingGeneration = origin.pairingGeneration,
+                        isAuthorized = { isContextOriginValid(origin, upload.pairingGeneration) },
+                    )
+                }
             }
         }
     }
 
-    private suspend fun sendContextUpload(upload: MessageContextBuffer.ContextUpload) {
+    private suspend fun sendContextUpload(
+        upload: MessageContextBuffer.ContextUpload,
+        originPairingGeneration: String? = settings.pairingGenerationSync(),
+        isAuthorized: suspend () -> Boolean = { !consent.isPaused() && settings.childId() != null && settings.deviceId() != null },
+    ) {
         if (!contextEnabled || (upload.before.isEmpty() && upload.after.isEmpty())) return
+        if (!isAuthorized()) {
+            onAllContextInvalidated()
+            return
+        }
         val deviceId = settings.deviceId() ?: return
         runCatching {
             api.postSocialContext(
@@ -449,6 +847,13 @@ class SocialScanQueue @Inject constructor(
                     after = upload.after.takeIf { it.isNotEmpty() }?.map { it.toDto() },
                 ),
             )
+        }.onFailure { error ->
+            if (error is retrofit2.HttpException && error.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                if (settings.pairingGenerationSync() == originPairingGeneration) {
+                    consent.onPollStatus(error.code())
+                }
+                onAllContextInvalidated()
+            }
         }
     }
 
@@ -463,7 +868,12 @@ class SocialScanQueue @Inject constructor(
         )
 
     /** Raises at most one unknown_contact alert per hour for a numeric contact not in the allowlist. */
-    private suspend fun maybeAlertUnknownContact(contact: String, app: String) {
+    private suspend fun maybeAlertUnknownContact(
+        contact: String,
+        app: String,
+        isAuthorized: suspend () -> Boolean = { !consent.isPaused() && settings.childId() != null && settings.deviceId() != null },
+    ) {
+        if (!isAuthorized()) return
         val digits = contact.filter { it.isDigit() }
         if (digits.length < Allowlist.MIN_NUMBER_DIGITS) return // a name, not a number
         val allowlist = rules.contactAllowlist()
@@ -471,6 +881,7 @@ class SocialScanQueue @Inject constructor(
         val now = System.currentTimeMillis()
         val last = lastAlertAt[digits]
         if (last != null && now - last < ALERT_THROTTLE_MS) return
+        if (!isAuthorized()) return
         lastAlertAt[digits] = now
         val childId = settings.childId() ?: return
         runCatching {
@@ -485,6 +896,13 @@ class SocialScanQueue @Inject constructor(
                     metadata = mapOf("contact" to digits),
                 ),
             )
+        }.onFailure { error ->
+            if (error is retrofit2.HttpException && error.code() == com.familyshield.agent.data.ConsentPolicy.HTTP_PRECONDITION_REQUIRED) {
+                if (isAuthorized()) {
+                    consent.onPollStatus(error.code())
+                }
+                onAllContextInvalidated()
+            }
         }
     }
 
