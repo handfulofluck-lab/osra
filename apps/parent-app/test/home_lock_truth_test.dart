@@ -2,6 +2,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,7 +63,10 @@ void main() {
     });
     final overview = FamilyOverview.fromJson(me);
     await tester.pumpWidget(ProviderScope(
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 25, 7)),
+      ],
       child: MaterialApp(
         theme: AppTheme.light,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -190,6 +194,47 @@ void main() {
     });
     await tapLock(tester);
     expect(sent, ['phone=unlock', 'pc=unlock']);
+  });
+
+  group('a refusal that comes later', () {
+    Finder line(String id) => find.byKey(ValueKey('homeLockRefused-$id'));
+    Finder inLine(String id, String text) => find.descendant(of: line(id), matching: find.textContaining(text));
+
+    testWidgets('is told under the buttons with its reason, on the device that refused', (tester) async {
+      await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
+        'phone': [command('lock', 'acked', 1)],
+        'tablet': [
+          {
+            ...command('lock', 'failed', 1),
+            'result': {'reason': 'lock_screen_unavailable'},
+          },
+        ],
+      });
+      expect(line('phone'), findsNothing);
+      expect(inLine('tablet', 'tablet'), findsOneWidget);
+      expect(inLine('tablet', "Lock · Couldn't run on device"), findsOneWidget);
+      expect(inLine('tablet', "The lock can't hold on your child's phone"), findsOneWidget);
+    });
+
+    testWidgets('one device is not named, and an unlock that ran out is told too', (tester) async {
+      await pumpCard(tester, [device('phone', 'android')], {
+        'phone': [command('unlock', 'expired', 2), command('lock', 'acked', 1)],
+      });
+      expect(inLine('phone', 'Latest: Unlock · Expired'), findsOneWidget);
+      expect(inLine('phone', 'phone'), findsNothing);
+      expect(state(tester), 'Paused');
+    });
+
+    testWidgets('goes when a newer command is on its way, and after a day', (tester) async {
+      await pumpCard(tester, [device('phone', 'android'), device('tablet', 'android')], {
+        'phone': [command('lock', 'pending', 2), command('lock', 'failed', 1)],
+        'tablet': [
+          {...command('lock', 'failed', 1), 'createdAt': '2026-12-24T06:59:00.000Z'},
+        ],
+      });
+      expect(line('phone'), findsNothing);
+      expect(line('tablet'), findsNothing);
+    });
   });
 
   test('standingLock: an unlock that failed leaves the lock in place', () {
