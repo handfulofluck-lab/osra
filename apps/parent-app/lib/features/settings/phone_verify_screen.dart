@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import 'phone_mfa_messages.dart';
 import 'reauth_dialog.dart';
 
@@ -173,7 +174,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     final isWhatsApp = activeChannel == 'whatsapp';
     final resendDisabled = _busy || _resendSecondsLeft > 0;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.isChange ? l10n.phoneChangeTitle : l10n.phoneVerifyTitle)),
+      appBar: fittingAppBar(context, title: widget.isChange ? l10n.phoneChangeTitle : l10n.phoneVerifyTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),
@@ -186,21 +187,24 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
               ),
               const SizedBox(height: AppSpace.md),
             ],
-            TextField(
-              key: const ValueKey('phoneNumberField'),
-              controller: _phone,
-              enabled: !_busy && challenge == null,
-              keyboardType: TextInputType.phone,
-              autofillHints: const [AutofillHints.telephoneNumber],
-              // A phone number reads left to right in an Arabic layout too.
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: l10n.phoneNumberLabel,
-                helperText: l10n.phoneNumberHelper(isolateLtr(kPhoneExample)),
-                helperMaxLines: 3,
-                hintText: kPhoneExample,
-                hintTextDirection: TextDirection.ltr,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            FittingLabel(
+              label: l10n.phoneNumberLabel,
+              builder: (context, label) => TextField(
+                key: const ValueKey('phoneNumberField'),
+                controller: _phone,
+                enabled: !_busy && challenge == null,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                // A phone number reads left to right in an Arabic layout too.
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: label,
+                  helperText: l10n.phoneNumberHelper(isolateLtr(kPhoneExample)),
+                  helperMaxLines: 3,
+                  hintText: kPhoneExample,
+                  hintTextDirection: TextDirection.ltr,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
               ),
             ),
             const SizedBox(height: AppSpace.md),
@@ -222,24 +226,27 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('phoneCodeField'),
-                controller: _code,
-                enabled: !_busy,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                maxLength: 6,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(
-                  labelText: l10n.phoneCodeLabel,
-                  counterText: '',
-                  errorText: error != null && kCodeFieldErrors.contains(error)
-                      ? phoneMfaErrorText(l10n, error, channel: activeChannel)
-                      : null,
-                  errorMaxLines: 3,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+              FittingLabel(
+                label: l10n.phoneCodeLabel,
+                builder: (context, label) => TextField(
+                  key: const ValueKey('phoneCodeField'),
+                  controller: _code,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: 6,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    counterText: '',
+                    errorText: error != null && kCodeFieldErrors.contains(error)
+                        ? phoneMfaErrorText(l10n, error, channel: activeChannel)
+                        : null,
+                    errorMaxLines: 3,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  ),
+                  onSubmitted: (_) => _confirm(),
                 ),
-                onSubmitted: (_) => _confirm(),
               ),
               const SizedBox(height: AppSpace.sm),
               FilledButton(

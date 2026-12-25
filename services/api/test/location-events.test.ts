@@ -40,10 +40,6 @@ describe("POST /v1/location/ping — realtime fan-out (issue #253)", () => {
     prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD_ID });
     prismaMock.device.update.mockResolvedValue({});
     prismaMock.geofence.findMany.mockResolvedValue([]);
-    prismaMock.locationPing.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
-      id: "ping-1",
-      ...data,
-    }));
   });
 
   it("publishes exactly one `location` event per upload, with the child id and no coordinates", async () => {
@@ -85,7 +81,8 @@ describe("POST /v1/location/ping — realtime fan-out (issue #253)", () => {
     });
 
     expect(res.statusCode).toBe(201);
-    expect(prismaMock.locationPing.create).toHaveBeenCalledTimes(3);
+    expect(prismaMock.locationPing.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(prismaMock.locationPing.createManyAndReturn.mock.calls[0][0].data).toHaveLength(3);
     expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
     await app.close();
   });
@@ -102,7 +99,7 @@ describe("POST /v1/location/ping — realtime fan-out (issue #253)", () => {
     });
 
     expect(res.statusCode).toBe(428);
-    expect(prismaMock.locationPing.create).not.toHaveBeenCalled();
+    expect(prismaMock.locationPing.createManyAndReturn).not.toHaveBeenCalled();
     expect(publishFamilyEvent).not.toHaveBeenCalled();
     await app.close();
   });

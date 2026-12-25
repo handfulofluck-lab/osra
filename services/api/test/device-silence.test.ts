@@ -198,7 +198,13 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 // healthy phone could be flagged between two reports. The window is now validated against the
 // cadence the server mirrors, and the hardware row uses an explicit test-only override.
 describe("the window is per platform (#681: an iPhone is suspended by Apple, not by us)", () => {
-  beforeEach(() => resetPrismaMock());
+  beforeEach(() => {
+    resetPrismaMock();
+    // Protection has been on for a long time for every child these rows use. Without consent the watch says nothing.
+    prismaMock.consentRecord.findMany.mockResolvedValue(
+      ["c1", "c2", "c3"].map((childId) => ({ childId, grantedAt: new Date("2026-01-01T00:00:00.000Z"), expiresAt: null, revokedAt: null })),
+    );
+  });
 
   it("gives Android the scheduling window and Apple six hours", () => {
     // Android reports on a cadence we control, so 30 minutes of silence is news — the `pm clear` case.

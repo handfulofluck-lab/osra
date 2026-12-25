@@ -28,6 +28,7 @@ from eval.prompt import parse_categories
 from model import _severity
 from staging_own_model import (
     APPROVED_PROMPT_SHA256,
+    MAX_TEXT_CHARS,
     STOCKHOLM_REGION,
     consented_staging_scoring,
     score_cpu,
@@ -41,7 +42,9 @@ PRIVATE_ENDPOINT_URL = re.compile(
     r"https://vpce-[a-f0-9]+(?:-[a-z0-9]+)?\.bedrock-runtime\."
     rf"{REGION}\.vpce\.amazonaws\.com"
 )
-MAX_REQUEST_BYTES = 8192
+# MAX_TEXT_CHARS as JSON with every character escaped to six bytes, and room for the other fields.
+MAX_REQUEST_BYTES = 131_072
+MAX_FIXTURE_TEXT_BYTES = 1024
 MAX_APPROVAL_WINDOW = timedelta(hours=1)
 MAX_INFERENCE_SECONDS = 2
 STAGING_OWN_INFERENCE_SECONDS = 9
@@ -61,7 +64,7 @@ router = APIRouter()
 class StagingQaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=1024)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     trace_id: UUID4
     include_provider_outcomes: bool = Field(default=False, strict=True)
     consented_staging: bool = Field(default=False, strict=True)
@@ -86,6 +89,8 @@ class ScoredOutcome(BaseModel):
     severity: Literal["info", "warning", "critical"]
     categories: dict[str, float]
     flagged_categories: list[str]
+    parts_read: int | None = None
+    parts_total: int | None = None
 
 
 def requires_hybrid_second_look(lang: str | None, config=None) -> bool:
@@ -353,7 +358,8 @@ async def analyze_staging_qa(request: Request) -> StagingQaResponse | ProviderRe
     except (ValidationError, UnicodeEncodeError):
         raise HTTPException(status_code=422, detail="invalid_request") from None
     # A caller and collector on different rollout modes must never exchange model results.
-    if len(text_bytes) > 1024 or data.consented_staging != consented:
+    # Only the consented mode, which never leaves our own models, takes a long text.
+    if data.consented_staging != consented or (not consented and len(text_bytes) > MAX_FIXTURE_TEXT_BYTES):
         raise HTTPException(status_code=422, detail="invalid_request")
     if digests is not None and hashlib.sha256(text_bytes).hexdigest() not in digests:
         raise HTTPException(status_code=403, detail="fixture_not_approved")

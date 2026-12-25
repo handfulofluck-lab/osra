@@ -17,6 +17,7 @@ import 'create_account_screen.dart';
 import 'forgot_password_screen.dart';
 import 'mfa_recovery_screen.dart';
 import '../../api/phone_mfa_api.dart';
+import '../../widgets/fitting_text.dart';
 import '../settings/phone_mfa_messages.dart';
 import '../settings/phone_verify_screen.dart' show kCodeFieldErrors, phoneEnding;
 
@@ -283,28 +284,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: AppSpace.md),
                 ],
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(
-                    labelText: l10n.emailLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                FittingLabel(
+                  label: l10n.emailLabel,
+                  builder: (context, label) => TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),
-                TextField(
-                  controller: _password,
-                  obscureText: _obscured,
-                  autofillHints: const [AutofillHints.password],
-                  decoration: InputDecoration(
-                    labelText: l10n.passwordLabel,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    suffixIcon: IconButton(
-                      key: const ValueKey('togglePassword'),
-                      tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
-                      icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscured = !_obscured),
+                FittingLabel(
+                  label: l10n.passwordLabel,
+                  iconsInField: 1,
+                  builder: (context, label) => TextField(
+                    controller: _password,
+                    obscureText: _obscured,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: InputDecoration(
+                      labelText: label,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      suffixIcon: IconButton(
+                        key: const ValueKey('togglePassword'),
+                        tooltip: _obscured ? l10n.showPassword : l10n.hidePassword,
+                        icon: Icon(_obscured ? Icons.visibility : Icons.visibility_off),
+                        onPressed: () => setState(() => _obscured = !_obscured),
+                      ),
                     ),
                   ),
                 ),

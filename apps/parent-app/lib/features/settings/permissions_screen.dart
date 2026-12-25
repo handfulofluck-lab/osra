@@ -21,7 +21,7 @@ class PermissionsScreen extends ConsumerWidget {
   const PermissionsScreen({super.key});
 
   String _statusLabel(AppLocalizations l10n, Device device) =>
-      device.status == 'online' ? l10n.statusOnline : l10n.statusOffline;
+      device.awaitingRestart ? '' : (device.status == 'online' ? l10n.statusOnline : l10n.statusOffline);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

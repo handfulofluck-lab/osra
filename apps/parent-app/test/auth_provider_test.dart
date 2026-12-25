@@ -24,7 +24,7 @@ const _familyMe = {
     'mfaEnabled': false,
   },
   'children': [
-    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthYear': 2013, 'screenTimeTodayMinutes': 45},
+    {'id': 'child-1', 'familyId': 'fam-1', 'displayName': 'Alex', 'birthDate': '2013-06-15', 'screenTimeTodayMinutes': 45},
   ],
   'devices': [
     {

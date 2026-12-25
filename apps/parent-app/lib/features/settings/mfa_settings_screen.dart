@@ -9,6 +9,7 @@ import '../../providers/mfa_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/fitting_text.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../auth/mfa_reset_request_screen.dart';
@@ -124,7 +125,7 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
     // list, not an error (see mfaResetPendingProvider).
     final pendingResets = ref.watch(mfaResetPendingProvider).valueOrNull ?? const <MfaResetPendingRequest>[];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mfaSettingsTitle)),
+      appBar: fittingAppBar(context, title: l10n.mfaSettingsTitle),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpace.lg),

@@ -136,15 +136,20 @@ public final class MacInternetPause: DeviceShielding, @unchecked Sendable {
         _ = confirm()
     }
 
-    /// The Mac belongs to no family any more: nothing stays paused or blocked.
-    public func release() {
+    /// The Mac belongs to no family any more: nothing stays paused or blocked. The loop calls this on every cycle
+    /// without a pairing, so a failure is tried again, and a start finds what a crash left behind. False on failure.
+    @discardableResult
+    public func release() -> Bool {
         stateStore.clear()
-        // Nothing was ever published on a Mac that was never paired; do not create the file for it.
-        guard policyStore.read() != nil else { return }
+        // Nothing was ever published on a Mac that was never paired; do not create the file for it. A file that
+        // cannot be read is replaced: a running filter keeps the last policy it read.
+        guard FileManager.default.fileExists(atPath: policyStore.url.path) else { return true }
         do {
             if try MacPolicyPublisher.clear(store: policyStore, now: now()).changed { log("event=policy_released") }
+            return true
         } catch {
             log("event=policy_release_failed")
+            return false
         }
     }
 

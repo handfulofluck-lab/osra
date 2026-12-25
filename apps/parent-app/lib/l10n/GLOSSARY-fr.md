@@ -34,7 +34,7 @@ Terms in this table govern copy that actually ships in OSRA across Parent, Andro
 | Block / Allow (apps & websites) | **bloquer** / **autoriser** | App and website rules (`Bloquer` / `Autoriser`, `Bloqué`). Never use *verrouiller* for apps or websites. |
 | Ring device / Stop ringing | **faire sonner le téléphone** / **arrêter la sonnerie** | Keep ringing and locking as distinct actions. Short action buttons use **Faire sonner** (`ring`, `commandRing`). |
 | Screen time (duration) | **temps d’écran** | Lowercase for OSRA duration/limits (`Temps d’écran` in title-case tab/section headers). Distinct from Apple’s system setting *Temps d’écran* (see OS table). |
-| Daily limit | **Limite quotidienne** | Canonical OSRA daily-limit label across Parent and Android (`dailyLimit`, `alertTitleDailyLimit`, `stNoLimitSet`, `c05_rule_daily_limit_title`). *Existing Parent split tracked separately: 3 keys currently use `Limite journalière`.* |
+| Daily limit | **Limite quotidienne** | Canonical OSRA daily-limit label across Parent and Android (`dailyLimit`, `dailyLimitDuration`, `alertTitleDailyLimit`, `stNoLimitSet`, `insightsTrendLimitLine`, `insightsNoDailyLimit`, `c05_rule_daily_limit_title`; companion Insights header `insightsDailyBudgetLabel`: `Budget quotidien`). |
 | App limits (OSRA) | **limites d’utilisation** | OSRA per-app limits (`appsFilterLimited`, `youtubeRestrictedDesc`, iOS `screen_time_footer_off/on`; Child Android blocked reason uses `Limite d’application atteinte`, action sheet uses `Limite de temps`). |
 | Bedtime | **Heure du coucher** | Routine label across Parent, Android, and Windows (`bedtime`, `c02_reason_bedtime`, `OverlayBedtimeMessage`). |
 | School days | **Jours d’école** | Schedule label (`stSchoolDays`). |

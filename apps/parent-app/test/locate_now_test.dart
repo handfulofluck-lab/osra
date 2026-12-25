@@ -2,6 +2,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
+import 'package:familyshield_parent/features/map/map_engine.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:flutter/material.dart';
@@ -206,6 +207,7 @@ void main() {
         placemarkLookupProvider.overrideWithValue(
           (_, __, ___) async => const [Placemark(locality: 'Dubai')],
         ),
+        osmTestMapsProvider.overrideWithValue(true),
       ],
     );
 

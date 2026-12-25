@@ -216,3 +216,9 @@ variable "email_domain" {
   type        = string
   default     = ""
 }
+
+variable "ai_engine_enabled" {
+  description = "Create the image repository and the model release store for production's private AI service (ai_engine.tf, ADR-0077). Ignored outside production."
+  type        = bool
+  default     = false
+}

@@ -18,7 +18,7 @@ void main() {
   });
 
   const child = Child(
-      id: 'child-1', familyId: 'fam-1', displayName: 'Alex', birthYear: 2013);
+      id: 'child-1', familyId: 'fam-1', displayName: 'Alex');
   const device = Device(
     id: 'dev-1',
     childId: 'child-1',
