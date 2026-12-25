@@ -7195,4 +7195,26 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get quotedMaskEmail => '[بريد إلكتروني]';
+
+  @override
+  String pinOpenUntil(String time) {
+    return 'مفتوح حتى $time';
+  }
+
+  @override
+  String get pinOpenUntilParentLocks =>
+      'مفتوح إلى أن يقفله أحد الوالدين من جديد';
+
+  @override
+  String get pinOpenedWithPin => 'فُتح برمز PIN للوالدين';
+
+  @override
+  String pinLockedAgainAt(String time) {
+    return 'قُفل من جديد عند $time';
+  }
+
+  @override
+  String pinLockNotConfirmed(String time) {
+    return 'يُفترض أنه مقفل من جديد منذ $time. لم يتأكد ذلك بعد.';
+  }
 }
