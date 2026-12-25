@@ -336,7 +336,7 @@ params and generic lock-screen bodies. These are software gates, not a handset r
 
 | Need | Where it lives here |
 |---|---|
-| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 20 (`.github/workflows/api.yml:64-66`), and `C:\KARIM\tools\node` holds 20.18.1 if you need that exact version |
+| Node + pnpm | this host runs **node 24.19.0** on `PATH` with pnpm 9.0.0 (`packageManager`); CI pins node 24 (`.github/workflows/api.yml`), the same major version as the server image |
 | PostgreSQL | Windows service `OSRA-Postgres` (auto-start) or `C:\KARIM\start-pg.bat` |
 | Redis | `C:\KARIM\tools\redis\redis-server.exe --port 6379` |
 | JDK 17 + Android SDK | `C:\KARIM\tools\jdk-17`, `C:\KARIM\tools\android-sdk` (`ANDROID_HOME` **must** be set, or gradle fails with "SDK location not found") |
@@ -1120,11 +1120,25 @@ on the packaged app and confirm it prints `false`.
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
 use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+An `ipa` build is a store build: the wrapper stops it when the key is absent or `OSRA_TEST_OSM_MAPS` is set.
 The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
 signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**Google's map only.** The privacy text names Google Maps only, so every Parent map screen draws Google's map
+or says that the map can't load and offers "Open in Maps" (`lib/features/map/map_engine.dart`). A test build
+without a Google key can draw OpenStreetMap with `--dart-define=OSRA_TEST_OSM_MAPS=true`; it is off by default.
+A store build stops with that switch on or without a Google key: on Android a build signed with the upload key
+(`android/app/build.gradle.kts`, proved in `parent-app.yml`), on iPhone an `ipa` (`ios/build-with-maps-test.sh`).
+Run `flutter test test/store_map_test.dart`; it also refuses a map ID, which costs money per load. A test can't
+draw Google's map. The hardware row, on the S23 and the test iPhone: the child's own page, Location with All and
+with one child, the Family map, and "Show on map" from an SOS alert each show Google's map with the pin and the
+accuracy circle; dragging the child's map stops it following and the target button brings the child back.
+Also check Location with All and the Family map on a build that carries the store's signing certificate (on
+Android the one Google Play signs with). A Google key that doesn't know that certificate leaves an empty map, and
+those two screens have no "Open in Maps" button over the map when there are several children.
 
 **iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
 The test checks that an authenticated iOS Parent refreshes the cached latest child location and
@@ -1790,6 +1804,16 @@ its own sentence in the footer, and Retry only where it can help. "Reviewed" sho
 After the screen is closed only a failure that can be retried is told. Set `OSRA_FRAME_DIR` to a folder to
 write a picture of every state in all seven languages. `test/preview-cut.test.ts` in the API covers the cut of
 long previews.
+
+### Device alerts and the deletion of a child take turns
+
+From `services/api`, with `OSRA_TEST_DATABASE_URL` set, run
+`pnpm exec vitest run test/device-owner-lock-db.test.ts test/device-setup-order-db.test.ts`. On a real Postgres,
+every writer that changes a device and stores an alert for it (setup reminder, phone's setup notice, the two
+uninstall alerts) meets the deletion of the same child in both orders. Expected: the deletion always finishes, no
+alert is left behind, no error is logged. Rule for new code: call `lockDeviceWithOwner`
+(`src/lib/deviceOwnerLock.ts`) first in such a transaction. The control row takes the device first and must end in
+a Postgres deadlock; if it stops doing so, the other rows prove nothing.
 
 ### Parent session identity boundary (ADR-0067)
 
