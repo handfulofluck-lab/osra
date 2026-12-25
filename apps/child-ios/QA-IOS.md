@@ -204,6 +204,9 @@ The agent now fetches the parent's rules and stores them where the extensions re
     (`com.apple.mobilephone`, as Android's essential-apps rule #165);
   - a routine with only `blockedApps` shields those;
   - a routine shields nothing on a day it doesn't run.
+  - **the parent's answer for the iPhone comes first** (#1627): a routine with `blocksIphone: true` shields everything
+    whatever its lists say, `false` shields nothing. Without an answer the two rows above apply. **School hours** with
+    `schoolHoursOnIphone: true` run as one more routine that shields everything; without it they do nothing.
 - **Enforcement** needs Screen Time authorization (`ScreenTimeController.applyRules`):
   - The monitor applies the policy with `.all(except:)`. A bundle id with no token stays shielded, which fails
     closed.

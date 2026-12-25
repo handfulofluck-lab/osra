@@ -185,18 +185,25 @@ public final class ScreenTimeController {
         case unscheduled([String])
     }
 
-    /// Registers one daily activity per routine (`RoutinePlan`); the monitor applies the shield only on the
-    /// routine's weekdays (`ShieldPolicy`). Stale routine activities are stopped first, their shields cleared.
-    /// Returns the routines the system refused.
+    /// Registers one daily activity per routine (`RoutinePlan`), school hours included; the monitor applies the shield
+    /// only on the routine's weekdays (`ShieldPolicy`). Activities nobody needs any more are stopped, their shields
+    /// cleared. Returns the routines the system refused.
+    ///
+    /// #1627: an activity that stays is not stopped first. Starting the same name replaces its schedule; a stop ends a
+    /// running interval, and that end could clear the shield after this sync wrote it. The shield of this moment is
+    /// written here too, so a changed or deleted window counts at once.
     @discardableResult
     public func scheduleRoutines(_ routines: [RuleStore.RoutineSchedule]) -> [String] {
         guard ensureAuthorized(#function) else { return [] }
         let center = DeviceActivityCenter()
-        Self.stop(center.activities.filter { $0.rawValue.hasPrefix("routine.") }, center: center)
+        let names = RoutinePlan.activityNames(for: routines)
+        Self.stop(center.activities.filter { $0.rawValue.hasPrefix("routine.") && !names.contains($0.rawValue) },
+                  center: center)
         var refused: [String] = []
-        for (routine, name) in zip(routines, RoutinePlan.activityNames(for: routines)) {
+        for (routine, name) in zip(routines, names) {
             guard let start = parseHHMM(routine.startTime), let end = parseHHMM(routine.endTime) else {
                 refused.append("\(routine.name): bad time")
+                Self.stop([DeviceActivityName(name)], center: center)
                 continue
             }
             // Daily repeating; an end earlier than the start runs past midnight.
@@ -207,8 +214,11 @@ public final class ScreenTimeController {
             )
             do {
                 try center.startMonitoring(DeviceActivityName(name), during: schedule)
+                RoutineShield.apply(ShieldPolicy.running(activity: name), to: name)
             } catch {
+                // Without an interval nothing would end the shield.
                 refused.append("\(routine.name): \(error.localizedDescription)")
+                Self.stop([DeviceActivityName(name)], center: center)
             }
         }
         return refused
