@@ -18,9 +18,8 @@ class SosRetryWiringTest {
         .substringAfter("private fun sendSos()", missingDelimiterValue = "")
         .substringBefore("private suspend fun lastKnownFix()", missingDelimiterValue = "")
 
-    private val deliver = source
-        .substringAfter("private suspend fun deliver(")
-        .substringBefore("private suspend fun lastKnownFix()")
+    private val deliver = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosDelivery.kt")
+        .substringAfter("suspend fun deliver(")
 
     @Test
     fun `sendSos sends one identity for every retry of the tap`() {
@@ -50,18 +49,37 @@ class SosRetryWiringTest {
 
     @Test
     fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
-        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)")
+        val enqueueAt = deliver.indexOf("var queued = enqueue(alert, sentAtMs, delivery)")
         val loopAt = deliver.indexOf("while (true)")
         assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
-        val successBlock = deliver.substringAfter("api.postInternalAlert(alert)").substringBefore("return")
+        val successBlock = deliver.substringAfter("post(alert)").substringBefore("return")
         assertTrue(
             "a fast-try success cancels this tap's queue",
-            successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
+            successBlock.contains("finish(alert, true)"),
         )
         assertTrue(
             "an unconfirmed first enqueue is tried again before the activity lets go",
-            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)"),
+            deliver.contains("if (!queued) queued = enqueue(alert, sentAtMs, delivery)"),
         )
+    }
+
+    @Test
+    fun `the page hands the real queue, the real server call and the shared pairing question to the delivery`() {
+        assertTrue(source.contains("pairing = { SosPairingPolicy.step(settings, it.deviceId, it.childId) }"))
+        assertTrue(source.contains("post = { api.postInternalAlert(it) }"))
+        assertTrue(source.contains("SosRetryWorker.enqueue(applicationContext, alert, tappedAtMs, delivery)"))
+        assertTrue(source.contains("finish = { alert, delivered -> SosRetryWorker.finish(applicationContext, alert.dedupeKey, delivered) }"))
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
+        assertTrue(worker.contains("SosPairingPolicy.step(entry.agentSettings(), queued.alert.deviceId, queued.alert.childId)"))
+        val onHold = worker.substringAfter("if (step != SosPairingStep.SEND) {").substringBefore("} else {")
+        assertTrue("the queue keeps the SOS and asks again later", onHold.trim() == "SosDeliveryPolicy.Outcome.RETRY")
+    }
+
+    @Test
+    fun `try again is there before anything can fail`() {
+        val before = sendSos.substringBefore("private suspend fun send(")
+        val retryAt = before.indexOf("retry = { if (delivery.retry()) scope.launch { send(sentAtMs, delivery) } }")
+        assertTrue(retryAt in 0 until before.indexOf("scope.launch { send(sentAtMs, delivery) }\n        requestFreshFix()"))
     }
 
     @Test
@@ -99,7 +117,7 @@ class SosRetryWiringTest {
         assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
         assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
         assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
-        assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
+        assertTrue(deliver.indexOf("post(alert)") < deliver.indexOf("delivery.delivered()"))
     }
 
     @Test

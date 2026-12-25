@@ -55,7 +55,7 @@ class TelemetryWorker(
             // delay the upload above; only paired phones are watched.
             runCatching {
                 val settings = entryPoint.agentSettings()
-                if (settings.isPaired()) {
+                if (settings.isSignAndUploadAllowed()) {
                     BatteryExemptionWatchdog.check(
                         applicationContext,
                         settings,

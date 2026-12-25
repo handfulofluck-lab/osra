@@ -238,8 +238,8 @@ void main() {
       expect(subWrap.midWordBreak, isFalse);
       expect(subWrap.longestTokenWidth, lessThan(subWrap.boxMaxWidth));
       if (narrow) {
-        // Documented 5-line wrap at 320 px / 200% inside the 160 px subtitle box.
-        expect(subWrap.lines.length, 5);
+        // Documented 4-line wrap at 320 px / 200% inside the 200 px subtitle box.
+        expect(subWrap.lines.length, 4);
       }
     });
   }

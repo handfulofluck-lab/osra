@@ -242,6 +242,8 @@ class SocialScanQueueFlushTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child")
         Mockito.`when`(settings.deviceId()).thenReturn("device")
+        stubPairedSettings(settings, "child:device")
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
         val queue = SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         val now = System.currentTimeMillis()
 
@@ -391,7 +393,23 @@ class SocialScanQueueFlushTest {
         return runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child")
             Mockito.`when`(settings.deviceId()).thenReturn("device")
+            stubPairedSettings(settings, "child:device")
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
             SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
+        }
+    }
+
+    private fun stubPairedSettings(settings: AgentSettings, scope: String) {
+        val pairedDecision = com.familyshield.agent.setup.PairingDecision(
+            state = com.familyshield.agent.setup.PairingLifecycleState.PAIRED,
+            canSignAndUpload = true,
+            managed = com.familyshield.agent.setup.ManagedDecision.MANAGED,
+            mayCollect = true,
+            scanScopeDecision = com.familyshield.agent.setup.ScanScopeDecision.Value(scope),
+            collectScope = scope,
+        )
+        runBlocking {
+            Mockito.`when`(settings.classifyPairingState(Mockito.any(), Mockito.any())).thenReturn(pairedDecision)
         }
     }
 
@@ -462,6 +480,16 @@ class SocialScanQueueFlushTest {
             return synchronized(data) { data.sortedBy { it.createdAt }.take(limit) }
         }
 
+        override suspend fun oldestForScope(scope: String, limit: Int): List<PendingScanEntity> {
+            oldestEntered.complete(Unit)
+            when {
+                suspendOldest -> awaitCancellation()
+                cancelOldest -> throw CancellationException("DAO cancelled")
+            }
+            yield()
+            return synchronized(data) { data.filter { it.scanScope == scope }.sortedBy { it.createdAt }.take(limit) }
+        }
+
         override suspend fun delete(id: Long) {
             yield()
             synchronized(data) { data.removeAll { it.id == id } }
@@ -476,6 +504,26 @@ class SocialScanQueueFlushTest {
         }
 
         override suspend fun count(): Int = synchronized(data) { data.size }
+
+        override suspend fun countForScope(scope: String): Int = synchronized(data) { data.count { it.scanScope == scope } }
+
+        override suspend fun deleteOtherScopes(scope: String): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.scanScope != scope }
+            before - data.size
+        }
+
+        override suspend fun deleteForApp(app: String): Int = synchronized(data) {
+            val before = data.size
+            data.removeAll { it.app == app }
+            before - data.size
+        }
+
+        override suspend fun deleteAll(): Int = synchronized(data) {
+            val before = data.size
+            data.clear()
+            before
+        }
 
         override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int {
             yield()
@@ -497,6 +545,7 @@ class SocialScanQueueFlushTest {
             text = "synthetic scan fixture",
             source = "notification",
             createdAt = System.currentTimeMillis(),
+            scanScope = "child:device",
         )
     }
 }
