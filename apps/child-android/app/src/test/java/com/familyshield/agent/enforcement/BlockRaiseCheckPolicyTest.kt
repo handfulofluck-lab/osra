@@ -149,6 +149,22 @@ class BlockRaiseCheckPolicyTest {
         assertTrue("consent, SOS and the service stopping drop the check too", cancel.contains("cancelRaiseCheck()"))
     }
 
+    /**
+     * Mutant: drop the raise whenever an emergency screen counts as open. Between our Home and the home screen Android
+     * can name no window, and during a countdown the blocked app was then gone without its block screen.
+     */
+    @Test
+    fun `a countdown the child has left holds the raise, and SOS or a dialer drops it`() {
+        val hold = service.substringAfter("private fun holdOrDropRaise()").substringBefore("\n    }")
+        val left = hold.indexOf("!SosActivity.canBeLeftForAnotherApp")
+        val drop = hold.indexOf("cancelDeferredRaise()")
+        assertTrue(left in 0 until drop)
+        assertTrue(hold.indexOf("dialerOpening.remainingMs(") in left until drop)
+        assertTrue("looked at again", hold.indexOf("main.postDelayed(deferredRaise, BlockRaisePolicy.HOME_RECHECK_MS)") > drop)
+        assertEquals("two ways to a raise, and two in the search for blocked apps", 4, Regex("""\bholdOrDropRaise\(\)\n""").findAll(service.replace("private fun holdOrDropRaise()", "")).count())
+        assertTrue("the check still knows its raise while it reads the screen", check.indexOf("sosShowing = emergencyScreenOpen()") < check.indexOf("raiseToCheck = null"))
+    }
+
     /** Mutant: feed a constant for any of these, and the exception exists only on paper. */
     @Test
     fun `every condition is read fresh from its own source`() {

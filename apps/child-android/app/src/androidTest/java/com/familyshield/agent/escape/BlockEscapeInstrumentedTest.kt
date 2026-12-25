@@ -339,7 +339,9 @@ class BlockEscapeInstrumentedTest {
             val deadline = SystemClock.elapsedRealtime() + 5_000L
             while (raiseCheckDueInMs() != null && SystemClock.elapsedRealtime() < deadline) device.waitForIdle(250L)
             device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 1_000L)
-            assertTrue("the service has checked", blockOrder.read().contains("service check after="))
+            // An event in between can end the check before its time, and for the same reason. Without either the row says nothing.
+            val order = blockOrder.read()
+            assertTrue("the service has checked", "service check after=" in order || "service check dropped" in order)
             if (!notForced.get()) {
                 assertEquals("no block screen while SOS opens", 0, raisedAgain())
                 assertFalse("nothing of ours in front", device.hasObject(By.pkg(targetContext.packageName)))
