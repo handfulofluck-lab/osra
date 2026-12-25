@@ -4,6 +4,8 @@ On Android, OSRA may report location, app use, installed apps, device protection
 
 Unless your parent turns it off, OSRA also reads searches you make in supported browsers and apps on Android. Your parent can see them. They are kept for 90 days.
 
+On Android, OSRA checks the web address in your browser to block pages. If your device tries to connect to a help or crisis service on OSRA’s list, your parent can get an alert with its name. This can happen in the background, even if nobody opened the page. Your parent can also see which sites were blocked and which sites you visit, with the time, but not the full address or the page. The list can include sites that an app or a page contacted in the background. If a site may not suit your age, your parent can get an alert with its name. OSRA keeps the names of blocked and visited sites for 90 days, and an alert about a help or crisis service for up to 12 months.
+
 For the cloud version of Chat Check, selected words are sent securely to OSRA’s computers in Frankfurt after phone numbers, email addresses and long numbers are masked. Automatic safety rules look for concerns such as bullying, threats, sexual approaches or self-harm. If nothing concerning is found, the words are discarded after checking. If something concerning is found, your parent can receive a safety alert and a short excerpt of up to 240 characters. Your parent does not receive a complete chat transcript from this feature.
 
 The Google Play app does not read SMS/MMS or calls. On iPhone, OSRA does not read chats. OSRA does not look through your photos, listen to you, or read your parent’s messages. OSRA does not show you behavioral ads or sell your family’s data.
