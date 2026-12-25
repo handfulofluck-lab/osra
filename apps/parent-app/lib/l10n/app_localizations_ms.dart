@@ -4632,7 +4632,7 @@ class AppLocalizationsMs extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return 'Pada $device, hanya $countString laman pertama dalam senarai ini dikira.';
+    return 'Pada $device, hanya $countString laman pertama dalam senarai ini yang terpakai.';
   }
 
   @override
