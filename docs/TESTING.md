@@ -1010,22 +1010,23 @@ Commands are for PowerShell, opened as administrator.
 | # | Step | What should be seen | Way back |
 |---|---|---|---|
 | 1 | Before installing: `Get-DnsClientServerAddress \| Out-File C:\dns-before.txt` | The file lists each connection | None needed |
-| 2 | Install OSRA Kids, pair it with the test child, sign in as the child, wait 2 minutes | The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 12 |
+| 2 | Install OSRA Kids, pair it with the test child, sign in as the child, wait 2 minutes | The sites are right in Chrome, Edge and Firefox. `Get-DnsClientServerAddress` starts with `127.0.0.1` for the Wi-Fi | Step 13 |
 | 3 | On the home router's Wi-Fi: `Resolve-DnsName example.com`, and look whether the Wi-Fi's IPv6 row in `Get-DnsClientServerAddress` has servers | `0.0.0.0`. With IPv6 servers in the row, it starts with `::1`. Without them, write "router gives no IPv6 DNS" | None needed |
-| 4 | Change to the second Wi-Fi, wait 1 minute, then back to the first | On both, the sites are right. No sign-in or error page from OSRA | Choose the first Wi-Fi again |
-| 5 | Close the lid (or Start, Power, Sleep) for 5 minutes, then open it and sign in | Within 1 minute the sites are right | None needed |
-| 6 | Sleep again, and wake it where only the second Wi-Fi is in reach (switch the first one off) | Within 1 minute the sites are right | Switch the first Wi-Fi on |
-| 7 | Settings, Network & internet, **Mobile hotspot** on. Connect the other device | The other device opens `wikipedia.org`. On the computer the sites are right. Write down whether `example.com` opens on the other device: OSRA does not promise either | Mobile hotspot off |
-| 8 | Only if a company's VPN is at hand: connect it as the child | The sites are right, or the VPN does not connect. Write down which program and what happened | Disconnect the VPN |
-| 9 | Restart the computer, sign in as the child | Within 2 minutes the sites are right | None needed |
-| 10 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
-| 11 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
-| 12 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
+| 4 | A real home network with IPv6, for example the home router or a phone's hotspot. `Test-Connection ipv6.google.com` answers when the network has it | As the child, `https://example.com` stays closed and `https://wikipedia.org` opens in Chrome, Edge and Firefox. If no network at hand has IPv6, write "not tested": the check is then not complete | None needed |
+| 5 | Change to the second Wi-Fi, wait 1 minute, then back to the first | On both, the sites are right. No sign-in or error page from OSRA | Choose the first Wi-Fi again |
+| 6 | Close the lid (or Start, Power, Sleep) for 5 minutes, then open it and sign in | Within 1 minute the sites are right | None needed |
+| 7 | Sleep again, and wake it where only the second Wi-Fi is in reach (switch the first one off) | Within 1 minute the sites are right | Switch the first Wi-Fi on |
+| 8 | Settings, Network & internet, **Mobile hotspot** on. Connect the other device | The other device opens `wikipedia.org`. On the computer the sites are right. Write down whether `example.com` opens on the other device: OSRA does not promise either | Mobile hotspot off |
+| 9 | Only if a company's VPN is at hand: connect it as the child | The sites are right, or the VPN does not connect. Write down which program and what happened | Disconnect the VPN |
+| 10 | Restart the computer, sign in as the child | Within 2 minutes the sites are right | None needed |
+| 11 | Port taken: `Stop-Service 'OSRA Service'`, then `$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 53))`, then `Start-Service 'OSRA Service'` | Both sites open. On the phone: the alert "The web filter was disconnected", and "Not available" for the web filter on the computer's page | `$u.Close()`. Within 2 minutes the sites are right, and about 5 minutes later the phone says "Limited" |
+| 12 | `taskkill /F /IM OSRA.Service.exe` four times, each time after `Get-Service 'OSRA Service'` says Running again (after about 15 seconds, 1 minute and 5 minutes). Write down the time of the fourth | It stays stopped. Both sites open. 30 to 35 minutes later the phone gets "Device stopped reporting" | Restart the computer: within 2 minutes the sites are right |
+| 13 | As administrator: Settings, Apps, Installed apps, OSRA Kids, Uninstall | Both sites open at once, and again after a restart. `Get-DnsClientServerAddress` shows the same as `C:\dns-before.txt`, on the same Wi-Fi | None needed |
 
-The waiting in step 11 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
+The waiting in step 12 is the longest part. Write the results down meanwhile: date, name, Windows version (`winver`), the
 workflow run, and for each step "as expected" or what happened instead. They go into #624.
 
-**Way back for everything:** uninstall OSRA Kids as in step 12. If a site still does not open, run
+**Way back for everything:** uninstall OSRA Kids as in step 13. If a site still does not open, run
 `Get-NetAdapter | Set-DnsClientServerAddress -ResetServerAddresses` and restart the computer. At the end remove the computer
 from the test family in OSRA Parent.
 
