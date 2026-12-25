@@ -267,7 +267,7 @@ final class AgentLoopTests: XCTestCase {
     func testARemovalConfirmedAtTheProofReleasesTheMac() async {
         let world = World()
         world.identity = identity()
-        world.proof = .refused("device_revoked")
+        world.proof = .refused("device_has_no_secret")
         world.removalConfirmed = true
         var dependencies = world.dependencies
         dependencies.release = { world.calls.append("release") }

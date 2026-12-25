@@ -84,7 +84,7 @@ final class RemovedMacStopsFilteringTests: XCTestCase {
 
     // Mutant: the same for a removal found at start.
     func testARemovalFoundAtStartEmptiesTheFilter() async {
-        proof = .refused("unknown_device")
+        proof = .refused("device_has_no_secret")
         await makeLoop().tick(now: clock)
         XCTAssertTrue(isEmpty)
     }
