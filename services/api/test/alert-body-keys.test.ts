@@ -322,6 +322,7 @@ describe("alert localization defaults (#1148)", () => {
     ["tamper", { type: "tray_pipe_create_failed" }, "alertBodyComputerPartNotStarted"],
     ["tamper", { type: "tray_offline_fallback" }, "alertBodyComputerLocked"],
     ["tamper", { type: "restriction_store_write_failed" }, "alertBodyRestrictionNotSaved"],
+    ["tamper", { type: "parent_pin_count_reset" }, "alertBodyPinPaused"],
     ["vpn_detected", {}, "alertBodyVpnDetected"],
     ["install_request", {}, "alertBodyInstallNoName"],
     ["app_first_used", {}, "alertBodyAppFirstUsedNoName"],

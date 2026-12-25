@@ -110,6 +110,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyComputerPartNotStarted: [],
   alertBodyComputerLocked: [],
   alertBodyRestrictionNotSaved: [],
+  alertBodyPinPaused: [],
   alertBodyUnknownContact: [],
   alertBodyRingGeneric: [],
   alertBodyGeneric: [],
@@ -155,6 +156,7 @@ function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey
     if (type === "tray_pipe_create_failed") return { bodyKey: "alertBodyComputerPartNotStarted", params: {} };
     if (type === "tray_offline_fallback") return { bodyKey: "alertBodyComputerLocked", params: {} };
     if (type === "restriction_store_write_failed") return { bodyKey: "alertBodyRestrictionNotSaved", params: {} };
+    if (type === "parent_pin_count_reset") return { bodyKey: "alertBodyPinPaused", params: {} };
     if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
     if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
     if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };

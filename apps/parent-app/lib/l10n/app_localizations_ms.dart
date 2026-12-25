@@ -6933,4 +6933,12 @@ class AppLocalizationsMs extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Sepatutnya sudah dikunci semula sejak $time. Belum disahkan.';
   }
+
+  @override
+  String get alertTitlePinPaused =>
+      'PIN ibu bapa dihentikan sementara pada komputer ini';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa.';
 }

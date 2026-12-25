@@ -234,6 +234,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'unlocked_by_parent_pin' => alertTitleUnlockedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
+            'parent_pin_count_reset' => alertTitlePinPaused,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
             'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
             'overlay_revoked' => alertTitleOverlayRevoked,

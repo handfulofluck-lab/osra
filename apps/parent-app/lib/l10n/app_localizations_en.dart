@@ -6870,4 +6870,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String pinLockNotConfirmed(String time) {
     return 'Should be locked again since $time. Not confirmed yet.';
   }
+
+  @override
+  String get alertTitlePinPaused => 'The parent PIN is paused on this computer';
+
+  @override
+  String get alertBodyPinPaused =>
+      'OSRA Kids couldn\'t read its count of PIN tries. To be safe, the parent PIN works again in 1 hour. You can unlock the computer from your phone at any time.';
 }

@@ -3981,5 +3981,7 @@
   "pinOpenUntilParentLocks": "Ouvert jusqu’à ce qu’un parent le reverrouille",
   "pinOpenedWithPin": "Ouvert avec le code PIN parental",
   "pinLockedAgainAt": "Verrouillé de nouveau à {time}",
-  "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé."
+  "pinLockNotConfirmed": "Devrait être verrouillé de nouveau depuis {time}. Pas encore confirmé.",
+  "alertTitlePinPaused": "Le code parental est en pause sur cet ordinateur",
+  "alertBodyPinPaused": "OSRA Kids n’a pas pu lire le nombre de tentatives de code PIN. Par sécurité, le code parental fonctionnera de nouveau dans 1 heure. Vous pouvez déverrouiller l’ordinateur depuis votre téléphone à tout moment."
 }

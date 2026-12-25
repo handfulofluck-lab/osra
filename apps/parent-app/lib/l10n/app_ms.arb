@@ -1871,5 +1871,7 @@
   "pinOpenUntilParentLocks": "Terbuka hingga ibu bapa menguncinya semula",
   "pinOpenedWithPin": "Dibuka dengan PIN ibu bapa",
   "pinLockedAgainAt": "Dikunci semula pada {time}",
-  "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan."
+  "pinLockNotConfirmed": "Sepatutnya sudah dikunci semula sejak {time}. Belum disahkan.",
+  "alertTitlePinPaused": "PIN ibu bapa dihentikan sementara pada komputer ini",
+  "alertBodyPinPaused": "OSRA Kids tidak dapat membaca bilangan cubaan PIN. Demi keselamatan, PIN ibu bapa akan berfungsi semula dalam 1 jam. Anda boleh membuka kunci komputer daripada telefon anda pada bila-bila masa."
 }
