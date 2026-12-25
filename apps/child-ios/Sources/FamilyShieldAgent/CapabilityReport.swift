@@ -56,14 +56,27 @@ public struct CapabilityReport: Equatable {
     /// Nil when the groups could not be read: the report then leaves the field out, and the server keeps the last
     /// groups (a report without `groups` never erases them). An empty list says "no groups".
     public var groups: [Group]?
+    /// #1627: how many apps the parent keeps always open; nil until a choice was saved, or when it can't be read.
+    public var alwaysOpen: AlwaysOpen?
+
+    public struct AlwaysOpen: Equatable {
+        public var apps: Int
+        public var revision: UUID
+
+        public init(apps: Int, revision: UUID) {
+            self.apps = apps
+            self.revision = revision
+        }
+    }
 
     public init(client: Client, screenTime: ScreenTimeStatus, location: LocationGrant, backgroundRefreshOn: Bool,
-                groups: [Group]?) {
+                groups: [Group]?, alwaysOpen: AlwaysOpen? = nil) {
         self.client = client
         self.screenTime = screenTime
         self.location = location
         self.backgroundRefreshOn = backgroundRefreshOn
         self.groups = groups
+        self.alwaysOpen = alwaysOpen
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
@@ -110,6 +123,9 @@ public struct CapabilityReport: Equatable {
         ]
         if let groups {
             body["groups"] = Self.wireGroups(groups)
+        }
+        if let alwaysOpen {
+            body["alwaysOpen"] = ["apps": alwaysOpen.apps, "revision": alwaysOpen.revision.uuidString] as [String: Any]
         }
         return body
     }

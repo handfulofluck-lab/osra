@@ -92,6 +92,14 @@
 "groups_error_choose" = "Pilih sekurang-kurangnya satu apl, kategori atau laman web.";
 "groups_error_name" = "Berikan nama untuk kumpulan ini.";
 "groups_error_max" = "Maksimum 20 kumpulan sahaja dibenarkan.";
+"always_open" = "Apl sentiasa terbuka";
+"always_open_status_footer" = "Ibu bapa sahaja: pilih apl yang kekal terbuka pada iPhone ini.";
+"always_open_count" = "%1$d daripada %2$d";
+"always_open_footer" = "Apl ini kekal terbuka semasa telefon dikunci, waktu tidur, waktu sekolah dan rutin, serta selepas had harian tamat. Apl dalam kumpulan yang disekat kekal disekat. Menjeda internet juga menutupnya.";
+"always_open_remove" = "Alih keluar semua";
+"always_open_error_single" = "Pilih apl satu demi satu, bukan kategori atau laman web.";
+"always_open_error_max" = "Pilih maksimum %d apl.";
+"always_open_error_save" = "Apl tidak dapat disimpan. Cuba lagi.";
 
 /* #602 Status screen: child name, last sync, Sync now. */
 "status_child_name" = "Anak";

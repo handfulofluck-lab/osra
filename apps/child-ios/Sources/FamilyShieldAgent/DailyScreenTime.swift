@@ -428,7 +428,8 @@ enum DailyScreenTimeMonitor {
         }
         let exceptions = ShieldPolicy.exemptions(alwaysAllowed: RuleStore.alwaysAllowedApps(),
                                                  allowed: RuleStore.allowedApps())
-        store.shield.applicationCategories = .all(except: TokenResolver.applicationTokens(forBundleIdentifiers: exceptions))
+        store.shield.applicationCategories = .all(except: TokenResolver.applicationTokens(forBundleIdentifiers: exceptions)
+            .union(AlwaysOpenApps.tokens()))
         store.shield.webDomainCategories = .all()
     }
 

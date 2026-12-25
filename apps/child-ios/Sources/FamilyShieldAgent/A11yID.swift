@@ -26,6 +26,7 @@ public enum A11yID {
     public static let statusLocation = "status.location"
     public static let statusLocationButton = "status.location.button"
     public static let statusGroups = "status.groups"
+    public static let statusAlwaysOpen = "status.alwaysOpen"
     public static let statusRepair = "status.repair"
     public static let statusTechnicalDetails = "status.technicalDetails"
 
@@ -59,6 +60,12 @@ public enum A11yID {
     public static let groupsNewAdd = "groups.new.add"
     public static let groupsError = "groups.error"
 
+    // Always-open apps (#1627)
+    public static let alwaysOpenChosen = "alwaysOpen.chosen"
+    public static let alwaysOpenChoose = "alwaysOpen.choose"
+    public static let alwaysOpenRemove = "alwaysOpen.remove"
+    public static let alwaysOpenError = "alwaysOpen.error"
+
     /// A control in one group's section, keyed by the group's id so a script can find a group it created.
     public static func group(_ id: String, _ part: GroupPart) -> String { "groups.\(id).\(part.rawValue)" }
 
@@ -75,5 +82,6 @@ public enum A11yID {
         pinSetReason, pinNew, pinRepeat, pinSetError, pinSave, pinGate, pinGateMessage, pinContinue, ringView,
         sosOpen, sosHomeStatus, sosTitle, sosStart, sosCancel, sosRetry, sosClose,
         groupsNewName, groupsNewChoose, groupsNewChosen, groupsNewAdd, groupsError,
+        statusAlwaysOpen, alwaysOpenChosen, alwaysOpenChoose, alwaysOpenRemove, alwaysOpenError,
     ]
 }

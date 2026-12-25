@@ -258,10 +258,20 @@ public struct AgentRootView: View {
                             }
                             #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
                             Section {
-                                NavigationLink(L10n.tr("groups")) { AppGroupsEntry() }
-                                    .accessibilityIdentifier(A11yID.statusGroups)
+                                NavigationLink(L10n.tr("groups")) {
+                                    PinProtectedPage(title: L10n.tr("groups")) { AppGroupsView() }
+                                }
+                                .accessibilityIdentifier(A11yID.statusGroups)
                             } footer: {
                                 Text(L10n.tr("groups_status_footer"))
+                            }
+                            Section {
+                                NavigationLink(L10n.tr("always_open")) {
+                                    PinProtectedPage(title: L10n.tr("always_open")) { AlwaysOpenView() }
+                                }
+                                .accessibilityIdentifier(A11yID.statusAlwaysOpen)
+                            } footer: {
+                                Text(L10n.tr("always_open_status_footer"))
                             }
                             #endif
                             Section {
@@ -419,20 +429,22 @@ public struct AgentRootView: View {
     }
 }
 #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
-/// The PIN first, then the groups (ADR-0037).
-struct AppGroupsEntry: View {
+/// The PIN first, then the parent's page (ADR-0037): the app groups, and the always-open apps (#1627).
+struct PinProtectedPage<Page: View>: View {
+    let title: String
+    @ViewBuilder let page: () -> Page
     @State private var unlocked = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if unlocked {
-                AppGroupsView()
+                page()
             } else {
-                PinGateView(title: L10n.tr("groups")) { unlocked = true }
+                PinGateView(title: title) { unlocked = true }
             }
         }
-        // Relocks when the app leaves the screen, so a parent cannot leave the groups open by accident.
+        // Relocks when the app leaves the screen, so a parent cannot leave the page open by accident.
         .onChange(of: scenePhase) { phase in
             if phase == .background { unlocked = false }
         }
