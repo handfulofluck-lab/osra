@@ -8,6 +8,7 @@ final class PinReturnTests: XCTestCase {
     private var ends: [ShieldSet: Date] = [:]
     private var schedules: [String: DateInterval] = [:]
     private var refusesSchedule = false
+    private var refusedSchedule: String?
     private var refusesShield = false
     private var freshLocks = 0
     private var calendar = Calendar(identifier: .gregorian)
@@ -34,7 +35,7 @@ final class PinReturnTests: XCTestCase {
         var platform = PinReturn.Platform()
         platform.end = { [unowned self] in ends[$0] }
         platform.schedule = { [unowned self] name, from, to in
-            guard !refusesSchedule else { return false }
+            guard !refusesSchedule, name != refusedSchedule else { return false }
             schedules[name] = DateInterval(start: from, end: to)
             return true
         }
@@ -189,6 +190,43 @@ final class PinReturnTests: XCTestCase {
         let untilLocked = await open(nil, at: at(5, 16))
         XCTAssertEqual(untilLocked, .open)
         XCTAssertNil(PinReturn.load())
+    }
+
+    /// Mutant: stop the refused schedules only -> the first return is gone with them, because the names are the same.
+    func testASecondChoiceThatIsRefusedKeepsTheFirstReturn() async {
+        lock(until: at(6, 12))
+        await open(15, at: at(5, 21, 20))
+        shielded[bedtime] = .apps
+        refusedSchedule = "osraReturn.bedtime.bedtime"
+        let second = await PinUnlock.unlock(for: 60, id: UUID(), shield: shield, now: at(5, 21, 30), clock: clock(10),
+                                            calendar: calendar)
+        XCTAssertEqual(second, .refused)
+        XCTAssertEqual(PinReturn.load()?.minutes, 15)
+        XCTAssertEqual(schedules, ["osraReturn.osraLock": DateInterval(start: at(5, 21, 35), end: at(6, 12))])
+        XCTAssertNil(shielded["osraLock"])
+        // Not even the first one is taken again: locked at once, and the Lock keeps its end.
+        refusesSchedule = true
+        let third = await PinUnlock.unlock(for: 60, id: UUID(), shield: shield, now: at(5, 21, 31), clock: clock(11),
+                                           calendar: calendar)
+        XCTAssertEqual(third, .refused)
+        XCTAssertNotNil(shielded["osraLock"])
+        XCTAssertEqual(PinReports.load().compactMap(\.locked), [true])
+        check(at(6, 11, 59), clock(870))
+        XCTAssertNotNil(shielded["osraLock"])
+        check(at(6, 12), clock(871))
+        XCTAssertNil(shielded["osraLock"])
+    }
+
+    /// Mutant: skip whatever runs -> the next rule sync opens the single apps too.
+    func testARoutineForSingleAppsIsNeverSkipped() async {
+        store([routine("08:00", "15:00"), routine("09:00", "18:00", allowed: [], blocked: ["com.example.game"])])
+        shielded["routine.0"] = [.apps, .websites]
+        await open(15, at: at(5, 10))
+        XCTAssertTrue(isSkipped("routine.0", at(5, 10, 5)))
+        XCTAssertFalse(isSkipped("routine.1", at(5, 10, 5)))
+        XCTAssertEqual(schedules, ["osraReturn.routines": DateInterval(start: at(5, 10, 15), end: at(5, 15))])
+        check(at(5, 10, 15), clock(15))
+        XCTAssertEqual(Array(shielded.keys), ["routine.0"])
     }
 
     func testAShieldThatDoesNotComeBackIsTriedAgain() async {

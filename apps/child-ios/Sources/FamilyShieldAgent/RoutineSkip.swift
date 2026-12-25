@@ -8,7 +8,7 @@ enum RoutineSkip {
     private static let untilKey = "rules.routinesSkippedUntil"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
-    /// One routine running now.
+    /// One routine that holds the whole phone now.
     struct Run: Equatable {
         /// Its activity and its Screen Time store.
         let name: String
@@ -32,6 +32,7 @@ enum RoutineSkip {
         defaults?.removeObject(forKey: untilKey)
     }
 
+    /// Without the routines that block single apps: the PIN never ends those.
     static func runs(at now: Date, calendar: Calendar = .current) -> [Run] {
         let routines = RuleStore.routineSchedules()
         return zip(RoutinePlan.activityNames(for: routines), routines).compactMap { name, routine in
@@ -44,7 +45,9 @@ enum RoutineSkip {
                       let to = calendar.date(bySettingHour: end.hour, minute: end.minute, second: 0, of: endDay),
                       from <= now, now < to else { continue }
                 let weekday = calendar.component(.weekday, from: from)
-                guard routine.swiftWeekdays.contains(weekday) else { continue }
+                guard case .allExcept = ShieldPolicy.decide(
+                    activity: name, weekday: weekday, alwaysAllowed: RuleStore.alwaysAllowedApps(),
+                    allowed: RuleStore.allowedApps(), routines: routines) else { continue }
                 return Run(name: name, time: DateInterval(start: from, end: to), weekday: weekday)
             }
             return nil

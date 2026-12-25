@@ -168,8 +168,27 @@ enum PinReturn {
         if !isReady {
             platform.unschedule(items.map { prefix + $0.name })
             defaults?.set(earlier, forKey: key)
+            scheduleAgain(now: now, clock: clock, calendar: calendar)
         }
         return isReady
+    }
+
+    /// After a second choice that iOS refused: its schedules had replaced those of the first one. Without them nothing
+    /// would bring the Lock back while OSRA Kids is closed, so then it comes back at once.
+    private static func scheduleAgain(now: Date, clock: SosClock?, calendar: Calendar) {
+        guard let opening = load() else { return }
+        var left: TimeInterval = 0
+        if !opening.isOver, let start = opening.clock, let waited = clock?.waitedMs(since: start) {
+            left = TimeInterval(opening.minutes * 60) - TimeInterval(waited) / 1000
+        }
+        let back = now.addingTimeInterval(left)
+        let isReady = opening.items.allSatisfy { item in
+            // What is back already needs its end only, and the interval may have begun in the past.
+            item.isBack
+                ? platform.schedule(prefix + item.name, min(now, item.end.addingTimeInterval(-shortestInterval)), item.end)
+                : platform.schedule(prefix + item.name, back, max(item.end, back.addingTimeInterval(shortestInterval)))
+        }
+        if !opening.isOver, !isReady || left <= 0 { lockAgain(now: now, clock: clock, calendar: calendar) }
     }
 
     /// True while the PIN keeps this store open for a time.
@@ -186,12 +205,22 @@ enum PinReturn {
             if defaults?.data(forKey: key) != nil, platform.freshLock() { clear() }
             return
         }
-        guard !opening.isOver else { return }
+        guard !opening.isOver else { return endLocks(now: now) }
         // No value after a restart or a changed date, which look the same here. Both end the time.
         if let start = opening.clock, let waited = clock?.waitedMs(since: start), waited < Int64(opening.minutes) * 60_000 {
             return
         }
         lockAgain(now: now, clock: clock, calendar: calendar)
+    }
+
+    /// The end of a Lock that came back, should iOS not have called the extension for it.
+    private static func endLocks(now: Date) {
+        guard var opening = load() else { return }
+        let over = opening.items.filter { $0.isBack && $0.end <= now }
+        guard !over.isEmpty else { return }
+        over.compactMap { ShieldSet(rawValue: $0.name) }.forEach(platform.clear)
+        opening.items.removeAll(where: over.contains)
+        opening.items.isEmpty ? clear() : save(opening)
     }
 
     private static func lockAgain(now: Date, clock: SosClock?, calendar: Calendar) {
@@ -227,11 +256,7 @@ enum PinReturn {
             return RuleStore.isBedtime(at: now, calendar: calendar) ? platform.startWindow(name, 1) : nil
         }
         RoutineSkip.end()
-        let runs = RoutineSkip.runs(at: now, calendar: calendar).filter {
-            // One that blocks single apps was never opened.
-            if case .allExcept = ShieldPolicy.current(activity: $0.name, weekday: $0.weekday, now: now) { return true }
-            return false
-        }
+        let runs = RoutineSkip.runs(at: now, calendar: calendar)
         return runs.isEmpty ? nil : runs.map { platform.startWindow($0.name, $0.weekday) }.allSatisfy { $0 }
     }
 
