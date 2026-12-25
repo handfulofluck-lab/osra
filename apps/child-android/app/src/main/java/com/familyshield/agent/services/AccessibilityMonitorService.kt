@@ -1067,7 +1067,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     private fun enforceFilterRecovery(snapshot: WindowSnapshot, foreground: String?): Boolean {
         if (requiredGrantsIncompleteForPairedDevice() ||
             !VpnState.isFilterLost(this, settings, consentState) ||
-            isEffectiveLockActive() || Ringer.isRinging || SosActivity.isOpenOrOpening ||
+            isEffectiveLockActive() || Ringer.isRinging || SosActivity.isOpenOrOpening && !childLeftSos(snapshot) ||
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         ) {
             updateFilterRecoveryCovers(emptySet())
@@ -1169,7 +1169,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             lockActive = LockState.isActive(this),
             ringing = Ringer.isRinging,
             keyguardLocked = keyguardLocked,
-            protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening,
+            protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !childLeftSos(snapshot),
             snapshot = snapshot,
             fallbackPackage = foreground,
             activeWindowClass = activeClass,
@@ -1243,7 +1243,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /** SOS, or a dialer that was just opened from Lock: no block screen over it and no Home of ours. */
-    private fun emergencyScreenOpen(): Boolean = SosActivity.isOpenOrOpening ||
+    private fun emergencyScreenOpen(): Boolean = SosActivity.isOpenOrOpening && !childLeftSos(windowSnapshot()) ||
         com.familyshield.agent.commands.LockActivity.dialerOpening.remainingMs(SystemClock.elapsedRealtime()) > 0L
 
     /**
@@ -3202,7 +3202,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 alwaysAllowedPackages = alwaysAllowed,
                 ownWindowClass = resolveOwnLockWindowClass(),
                 lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
-                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening,
+                protectedOwnScreenShowing = GuardGateState.showing || SosActivity.isOpenOrOpening && !childLeftSos(snapshot),
                 callRinging = calls.isRinging(),
                 inCall = inCall,
                 alarmRinging = Ringer.isRinging,
@@ -3222,7 +3222,13 @@ class AccessibilityMonitorService : AccessibilityService() {
         startActivity(
             Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode),
+                .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode)
+                .apply {
+                    val left = SosActivity.pausedAtMs
+                    if (SosActivity.isOpenOrOpening && left != null) {
+                        putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_SOS_LEFT_AT_MS, left)
+                    }
+                },
         )
     }
 
@@ -3264,21 +3270,28 @@ class AccessibilityMonitorService : AccessibilityService() {
         return true
     }
 
-    /** SOS left the front. The first event of what came instead can take a second, so we look ourselves for a moment. */
+    /**
+     * SOS left the front. The first event of what came instead can take a second, so we look ourselves for a moment. While a
+     * countdown holds our screens back we look until that is over: the child can open another app later, and it may be quiet.
+     */
     private fun checkSosLeft() {
         val pausedAt = SosActivity.pausedAtMs ?: return
-        if (SosActivity.isResumed || !isEffectiveLockActive() || isDarkOrLocked() ||
-            SystemClock.uptimeMillis() - pausedAt > SOS_LEFT_LOOK_MS
+        val locked = isEffectiveLockActive()
+        val held = SosActivity.isOpenOrOpening
+        if (SosActivity.isResumed || isDarkOrLocked() || !locked && !held ||
+            !held && SystemClock.uptimeMillis() - pausedAt > SOS_LEFT_LOOK_MS
         ) return
         val lookedAt = SystemClock.uptimeMillis()
         val fresh = android.os.Build.VERSION.SDK_INT >= 33 && runCatching { clearCache() }.getOrDefault(false)
         val snapshot = windowSnapshot()
         // Without the cache the name in front is from now, as good as an event of that app.
         if (fresh) snapshot.activePackage?.let { lastSeenMsByPkg[it] = lookedAt }
-        if (childLeftSos(snapshot)) {
-            enforceLockState(snapshot, snapshot.activePackage)
-        } else {
-            main.postDelayed(sosLeftCheck, SOS_LEFT_CHECK_MS)
+        val left = childLeftSos(snapshot)
+        if (left && locked) enforceLockState(snapshot, snapshot.activePackage)
+        if (left && !locked && !consentState.isPaused()) enforceVisibleBlocks(snapshot, snapshot.activePackage, windowsReadAgain = fresh)
+        // Not over with the first app: the countdown still holds our screens back when the child is on the home screen again.
+        if (!left || held && !SosActivity.canBeLeft) {
+            main.postDelayed(sosLeftCheck, if (lookedAt - pausedAt > SOS_LEFT_LOOK_MS) SOS_HELD_CHECK_MS else SOS_LEFT_CHECK_MS)
         }
     }
 
@@ -3361,12 +3374,25 @@ class AccessibilityMonitorService : AccessibilityService() {
     /** When each app last reported something, or was read in front without the cache. */
     private val lastSeenMsByPkg = HashMap<String, Long>()
 
-    /** Home or another app is in front of an SOS that has nothing pending, on a phone that is on and unlocked. */
+    /**
+     * Home or another app is in front of an SOS that has nothing pending, on a phone that is on and unlocked. Another app
+     * counts during a countdown too: the countdown and its alert go on, but they keep none of our screens away from the app.
+     */
     private fun childLeftSos(snapshot: WindowSnapshot): Boolean =
-        SosActivity.canBeLeft &&
-            LockEnforcementPolicy.isSosLeftFor(snapshot, packageName, packageFacts, SosActivity.pausedAtMs) { lastSeenMsByPkg[it] } &&
+        (SosActivity.canBeLeft &&
+            LockEnforcementPolicy.isSosLeftFor(snapshot, packageName, packageFacts, SosActivity.pausedAtMs) { lastSeenMsByPkg[it] } ||
+            SosActivity.canBeLeftForAnotherApp &&
+            anotherAppOverSos(snapshot)) &&
             getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+
+    /** Or the home screen that we sent ourselves to make room for the block screen of such an app. */
+    private fun anotherAppOverSos(snapshot: WindowSnapshot): Boolean {
+        val pausedAt = SosActivity.pausedAtMs
+        val ourHome = blockRaisePolicy.pendingRaise() != null || raiseToCheck != null
+        return LockEnforcementPolicy.isAnotherAppOverSos(snapshot, packageName, packageFacts, pausedAt) { lastSeenMsByPkg[it] } ||
+            ourHome && LockEnforcementPolicy.isSosLeftFor(snapshot, packageName, packageFacts, pausedAt) { lastSeenMsByPkg[it] }
+    }
 
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = effectiveLockMode()
@@ -3559,6 +3585,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         private const val DIALER_CHECK_MS = 250L
         private const val SOS_LEFT_CHECK_MS = 100L
         private const val SOS_LEFT_LOOK_MS = 3_000L
+        private const val SOS_HELD_CHECK_MS = 250L
         private const val SNAPSHOT_AGE_MS = 100L
         private const val TAG = "AccessibilityMonitor"
 

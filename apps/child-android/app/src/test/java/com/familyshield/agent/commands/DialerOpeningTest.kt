@@ -167,6 +167,28 @@ class DialerOpeningTest {
         assertFalse("a dialer beside it", sosLeft(HOME, HOME, DIALER))
     }
 
+    private fun appOverSos(active: String?, vararg windows: String, pausedAt: Long? = 1_000L, named: Long? = 1_001L) =
+        LockEnforcementPolicy.isAnotherAppOverSos(
+            WindowSnapshot(active, windows.map { VisibleWindow(it, inPictureInPicture = false) }), OWN, facts, pausedAt,
+        ) { named }
+
+    @Test
+    fun `during a countdown another app ends SOS and the home screen does not`() {
+        assertTrue(appOverSos(GAME, GAME))
+        assertTrue("named after it, without a window list", appOverSos(GAME))
+        assertTrue("behind the panel", appOverSos("com.android.systemui", "com.android.systemui", GAME))
+        assertFalse(appOverSos(HOME, HOME))
+        assertFalse("home behind the panel", appOverSos("com.android.systemui", HOME))
+        assertFalse("only the panel", appOverSos("com.android.systemui"))
+        assertFalse("no window is named", appOverSos(null))
+        assertFalse("our own window", appOverSos(OWN, OWN, GAME))
+        assertFalse("the dialer", appOverSos(DIALER, DIALER))
+        assertFalse("a dialer beside it", appOverSos(GAME, GAME, DIALER))
+        assertFalse("a dialer behind the panel", appOverSos("com.android.systemui", GAME, DIALER))
+        assertFalse("an old name", appOverSos(GAME, named = 999L))
+        assertFalse("SOS never left the front", appOverSos("com.android.systemui", GAME, pausedAt = null))
+    }
+
     @Test
     fun `the system UI in front is no dialer`() {
         assertFalse(LockEnforcementPolicy.isDialerInFront(WindowSnapshot("com.android.systemui", emptyList()), facts))
