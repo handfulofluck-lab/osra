@@ -196,10 +196,10 @@ export default {
       description: "Install OSRA Kids on your child's Mac and pair it with the OSRA app on your phone.",
       kicker: "Mac",
       h1: "OSRA Kids for Mac",
-      lede: "The rules you set in the OSRA app, on your child's Mac: limits, bedtime and a web filter.",
+      lede: "The rules you set in the OSRA app, on your child's Mac: app limits, bedtime and a web filter.",
       does: [
         "Filters the web in every browser",
-        "Blocks the apps you block, and applies screen time and bedtime with a lock screen",
+        "Blocks the apps you block, closes an app when its time for the day is used up, and applies bedtime and Lock with a lock screen",
         "Lets your child send you an SOS",
         "Tells you if OSRA is stopped or removed",
         "In seven languages: Arabic, English, French, Indonesian, Malay, Turkish and Urdu",
@@ -212,7 +212,7 @@ export default {
       ],
       pair: [
         "On your phone, open your child in the OSRA app and tap Add a computer, then Mac.",
-        "In OSRA Kids on the Mac, choose the account your child uses, then type the six-digit code from your phone.",
+        "In OSRA Kids on the Mac, type the six-digit code from your phone, then choose the account your child uses.",
         "Tap Allow on your phone when it asks. The Mac now follows your child's rules.",
       ],
       admin: "Your child needs a standard account on this computer. An administrator can turn OSRA off. If your child is an administrator today, the OSRA app shows you how to change it, before it shows the code.",
