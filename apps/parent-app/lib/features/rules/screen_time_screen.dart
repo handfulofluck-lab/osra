@@ -182,17 +182,24 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
 
   Future<void> _togglePause(bool paused) async {
     final l10n = context.l10n;
+    final target = _childId;
+    final unsent = UnsavedChildNotice.internet(context, childId: target, pause: !paused);
     setState(() => _pausing = true);
     try {
       if (paused) {
-        await resumeInternet(ref, _childId);
+        await resumeInternet(ref, target);
       } else {
-        await pauseInternet(ref, _childId);
+        await pauseInternet(ref, target);
       }
-    } on ControlsRefusal catch (r) {
-      if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, r.error, () => l10n.commandFailed));
     } catch (e) {
-      if (mounted) showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.commandFailed));
+      if (mounted && target == _childId) {
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.commandFailed),
+        );
+      } else {
+        unsent.show();
+      }
     } finally {
       if (mounted) setState(() => _pausing = false);
     }

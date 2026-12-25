@@ -1885,6 +1885,16 @@ class AppLocalizationsMs extends AppLocalizations {
       'Tidak dapat menyimpan perubahan anda. Perubahan anda masih di sini — cuba lagi.';
 
   @override
+  String unsentChildPause(String child) {
+    return 'Tidak dapat menghentikan sementara internet untuk $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Tidak dapat menyambung semula internet untuk $child.';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return 'Tidak dapat menyimpan perubahan anda untuk $child.';
   }

@@ -1869,6 +1869,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t save your changes. Your changes are still here — try again.';
 
   @override
+  String unsentChildPause(String child) {
+    return 'Couldn\'t pause the internet for $child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'Couldn\'t resume the internet for $child.';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return 'Couldn\'t save your change for $child.';
   }

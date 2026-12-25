@@ -1888,6 +1888,16 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔';
 
   @override
+  String unsentChildPause(String child) {
+    return '$child کے لیے انٹرنیٹ روکا نہیں جا سکا۔';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return '$child کے لیے انٹرنیٹ بحال نہیں ہو سکا۔';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return '$child کے لیے آپ کی تبدیلی محفوظ نہیں ہو سکی۔';
   }

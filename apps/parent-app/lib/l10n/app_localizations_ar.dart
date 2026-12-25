@@ -2019,6 +2019,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر حفظ التغييرات. ما زالت تغييراتك هنا، فحاول مرة أخرى.';
 
   @override
+  String unsentChildPause(String child) {
+    return 'تعذّر إيقاف الإنترنت مؤقتًا لـ$child.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return 'تعذّر استئناف الإنترنت لـ$child.';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return 'تعذّر حفظ التغيير الخاص بـ$child.';
   }

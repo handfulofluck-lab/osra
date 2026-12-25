@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:familyshield_parent/app.dart';
 import 'package:familyshield_parent/app_messenger.dart';
 import 'package:familyshield_parent/core/session_scope.dart';
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
@@ -27,6 +28,7 @@ void main() {
 
   late Completer<Object?> answer;
   Completer<Object?>? readAnswer;
+  late bool internetPaused;
   late FakeApiClient api;
   late ProviderContainer container;
   late GoRouter router;
@@ -35,6 +37,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({'social_new_apps_banner_dismissed_v1': true});
     readAnswer = null;
+    internetPaused = false;
     Object? held(RecordedRequest _) => FakeDeferred(answer.future);
     api = FakeApiClient({
       ...standardRoutes(),
@@ -42,16 +45,18 @@ void main() {
         'GET /v1/rules/$id': (_) => id == first && readAnswer != null
             ? FakeDeferred(readAnswer!.future)
             : {...ruleSetPayload(id, contactAllowlist: ['111']), 'rulesVersion': 4},
-        'GET /v1/controls/children/$id/status': (_) => {'paused': false},
+        'GET /v1/controls/children/$id/status': (_) => {'paused': internetPaused},
       },
       'PATCH /v1/rules/$first': held,
       'PATCH /v1/rules/$second': held,
       'PUT /v1/rules/$first': held,
       'POST /v1/controls/children/$first/bonus': held,
+      'POST /v1/controls/children/$first/pause': held,
+      'POST /v1/controls/children/$first/resume': held,
     });
   });
 
-  Future<void> pump(WidgetTester tester, String page, {bool screenReader = false, String child = first, String? address}) async {
+  Future<void> pump(WidgetTester tester, String page, {bool screenReader = false, String child = first, String? address, bool newHome = true}) async {
     // Made here, not in setUp: an answer has to complete on the test's own clock.
     answer = Completer<Object?>();
     tester.view.physicalSize = const Size(1200, 4000);
@@ -59,7 +64,7 @@ void main() {
     addTearDown(tester.view.reset);
     container = ProviderContainer(overrides: [
       apiClientProvider.overrideWithValue(api),
-      p07HomeEnabledProvider.overrideWithValue(true),
+      p07HomeEnabledProvider.overrideWithValue(newHome),
       clockProvider.overrideWithValue(() => DateTime(2026, 11, 26, 10)),
     ]);
     addTearDown(container.dispose);
@@ -407,6 +412,115 @@ void main() {
       final button = tester.widget<ButtonStyleButton>(
           find.ancestor(of: extra('+15 min'), matching: find.bySubtype<ButtonStyleButton>()));
       expect(button.onPressed, isNotNull);
+    });
+  });
+
+  group('internet pause (#2275)', () {
+    const alex = '\u{2068}Alex\u{2069}';
+    int sent(String verb) => api.calls('POST', '/v1/controls/children/$first/$verb').length;
+
+    Future<void> onHome(WidgetTester tester) async {
+      await pump(tester, '', address: '/');
+      await tap(tester, key('homeActionPauseInternet-$first'));
+      await frames(tester);
+    }
+
+    Future<void> onScreenTime(WidgetTester tester) async {
+      await pump(tester, 'screen-time');
+      await tap(tester, key('screenTimePause'));
+      await frames(tester);
+    }
+
+    for (final (paused, verb, line) in [
+      (false, 'pause', en.unsentChildPause(alex)),
+      (true, 'resume', en.unsentChildResume(alex)),
+    ]) {
+      testWidgets('a failed $verb after leaving Screen time names the child', (tester) async {
+        internetPaused = paused;
+        await onScreenTime(tester);
+        expect(sent(verb), 1);
+        router.go('/child/$second/reports');
+        await frames(tester);
+        answer.complete(failure);
+        await frames(tester);
+        expect(find.text(line), findsOneWidget);
+        await tester.tap(find.text(en.unsavedChildChangeOpen));
+        await tester.pumpAndSettle();
+        expect(router.routerDelegate.currentConfiguration.last.matchedLocation, '/child/$first/screen-time');
+        expect(sent(verb), 1);
+      });
+
+      testWidgets('a failed $verb from Home names the child, Home gone or covered', (tester) async {
+        internetPaused = paused;
+        await onHome(tester);
+        expect(sent(verb), 1);
+        router.push('/child/$second/reports');
+        await frames(tester);
+        answer.complete(failure);
+        await frames(tester);
+        expect(find.text(line), findsOneWidget);
+        expect(find.text(en.internetChangeFailed), findsNothing);
+      });
+    }
+
+    testWidgets('another child chip counts as moving on', (tester) async {
+      await onScreenTime(tester);
+      await tester.tap(find.byType(ChoiceChip).last);
+      await frames(tester);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(en.unsentChildPause(alex)), findsOneWidget);
+    });
+
+    testWidgets('on the same page the old words stay', (tester) async {
+      await onScreenTime(tester);
+      answer.complete(failure);
+      await frames(tester);
+      expect(notice, findsNothing);
+      expect(find.text(en.commandFailed), findsOneWidget);
+    });
+
+    testWidgets('on Home the old words stay', (tester) async {
+      await onHome(tester);
+      answer.complete(failure);
+      await frames(tester);
+      expect(notice, findsNothing);
+      expect(find.text(en.internetChangeFailed), findsOneWidget);
+    });
+
+    for (final (name, start) in [('Home', onHome), ('Screen time', onScreenTime)]) {
+      testWidgets('a pause from $name that works after leaving says nothing', (tester) async {
+        await start(tester);
+        router.go('/family');
+        await frames(tester);
+        answer.complete({'ok': true});
+        await frames(tester);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('a pause from $name that fails after a sign-out says nothing', (tester) async {
+        await start(tester);
+        router.go('/family');
+        await frames(tester);
+        container.read(sessionScopeControllerProvider).advance();
+        answer.complete(failure);
+        await frames(tester);
+        expect(notice, findsNothing);
+      });
+    }
+
+    testWidgets('the older Home (without P-07) names the child too', (tester) async {
+      await pump(tester, '', address: '/', newHome: false);
+      await tap(tester, find.byType(InternetPill).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, en.pause));
+      await frames(tester);
+      expect(sent('pause'), 1);
+      router.go('/family');
+      await frames(tester);
+      answer.complete(failure);
+      await frames(tester);
+      expect(find.text(en.unsentChildPause(alex)), findsOneWidget);
     });
   });
 }

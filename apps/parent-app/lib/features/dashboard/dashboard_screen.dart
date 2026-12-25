@@ -22,6 +22,7 @@ import '../../theme/app_tokens.dart';
 import '../../push/notification_permission_service.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/unsaved_child_notice.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
 import '../children/add_child_p04_screen.dart';
@@ -780,6 +781,7 @@ Future<void> toggleInternetWithConfirm(
     ),
   );
   if (confirmed != true || !context.mounted || ref.read(internetPostingProvider(child.id))) return;
+  final unsent = UnsavedChildNotice.internet(context, childId: child.id, pause: !paused);
   try {
     if (retry != null) {
       // Join an active read or check again even if no live update arrived.
@@ -798,21 +800,16 @@ Future<void> toggleInternetWithConfirm(
     } else {
       await pauseInternet(ref, child.id);
     }
-  } on ControlsRefusal catch (r) {
+  } catch (e) {
     // #441 review: the pill is the main entry to pause/resume, so it needs the same sentence as the
     // device card — and it must not print `ControlsRefusal(428)`, which is what '$e' became.
-    if (context.mounted) {
+    if (context.mounted && pageIsShown(context)) {
       showErrorSnackBar(
         context,
-        friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
+        friendlyErrorText(l10n, e is ControlsRefusal ? e.error : e, () => l10n.internetChangeFailed),
       );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
-      );
+    } else {
+      unsent.show();
     }
   }
 }

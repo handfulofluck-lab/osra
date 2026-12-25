@@ -1881,6 +1881,16 @@ class AppLocalizationsTr extends AppLocalizations {
       'Değişiklikleriniz kaydedilemedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.';
 
   @override
+  String unsentChildPause(String child) {
+    return '$child için internet duraklatılamadı.';
+  }
+
+  @override
+  String unsentChildResume(String child) {
+    return '$child için internet yeniden açılamadı.';
+  }
+
+  @override
   String unsavedChildChange(String child) {
     return '$child için yaptığınız değişiklik kaydedilemedi.';
   }
