@@ -51,8 +51,13 @@ try {
 finally {
     if ($clientProcess -and -not $clientProcess.HasExited) {
         Stop-Process -Id $clientProcess.Id -Force
+        if (-not $clientProcess.WaitForExit(30000)) { throw 'The probe client did not end within 30 seconds.' }
     }
     if ($created) {
+        # Taken before the stop: Windows forgets the number, but this object stays on the right process.
+        $serviceId = (Get-CimInstance Win32_Service -Filter "Name='$serviceName'").ProcessId
+        $serviceProcess = if ($serviceId) { Get-Process -Id $serviceId -ErrorAction SilentlyContinue }
+        if ($serviceProcess) { $null = $serviceProcess.Handle }
         & sc.exe stop $serviceName | Out-Null
         & sc.exe delete $serviceName | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Could not delete the CI-only service.' }
@@ -63,9 +68,22 @@ finally {
             }
             Start-Sleep -Milliseconds 250
         }
+        # A stopped service can hold its files a moment longer. One that never ends is a real fault, so this stays red.
+        if ($serviceProcess -and -not $serviceProcess.WaitForExit(30000)) {
+            throw "The service's process $serviceId did not end within 30 seconds after the stop."
+        }
     }
     if (Test-Path -LiteralPath $probeDir) {
-        Remove-Item -Recurse -Force $probeDir
+        # Windows itself may still be reading a file, for example to scan it.
+        $removeDeadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ($true) {
+            try { Remove-Item -Recurse -Force $probeDir -ErrorAction Stop; break }
+            catch {
+                if ([DateTime]::UtcNow -ge $removeDeadline) { throw }
+                Write-Output "The probe directory is still in use: $($_.Exception.Message)"
+                Start-Sleep -Seconds 1
+            }
+        }
     }
     if (Test-Path -LiteralPath $probeDir) {
         throw 'The probe directory still exists after cleanup.'
