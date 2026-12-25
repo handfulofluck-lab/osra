@@ -26,7 +26,7 @@ class IphoneWebFilterLines extends StatelessWidget {
         color: context.tokens.onSurface,
         lines: [
           for (final d in devices)
-            if (blocksAdultSitesOnIphone(d)) context.l10n.webFilterIphoneCan(ltrIsolate(d.effectiveName.trim())),
+            if (blocksAdultSitesOnIphone(d)) context.l10n.webFilterIphoneCan(isolateDeviceLabel(d.effectiveName.trim())),
         ],
       );
 }
@@ -46,7 +46,7 @@ class IphoneSiteLimitLines extends StatelessWidget {
           for (final d in devices)
             if (d.setup?.iphoneWebFilter case final filter?)
               if (allowed ? filter.maxAllowedSites : filter.maxBlockedSites case final max when count > max)
-                context.l10n.webSitesFirstOnly(max, ltrIsolate(d.effectiveName.trim())),
+                context.l10n.webSitesFirstOnly(max, isolateDeviceLabel(d.effectiveName.trim())),
         ],
       );
 }

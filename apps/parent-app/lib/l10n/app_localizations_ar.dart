@@ -1519,7 +1519,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enforceSafeSearch => 'تفعيل البحث الآمن';
 
   @override
-  String get youtubeRestrictedMode => 'الوضع المحظور في يوتيوب';
+  String get youtubeRestrictedMode => 'وضع تقييد المحتوى في يوتيوب';
 
   @override
   String get youtubeRestrictedDesc =>
@@ -4914,7 +4914,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get webFilterIphoneBrowsers =>
-      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن والوضع المحظور في يوتيوب فلا يتوفران بعد على آيفون.';
+      'على آيفون، يعمل ذلك في Safari والمتصفحات الأخرى. أما البحث الآمن ووضع تقييد المحتوى في يوتيوب فلا يتوفران بعد على آيفون.';
 
   @override
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';

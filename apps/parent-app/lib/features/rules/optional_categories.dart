@@ -60,7 +60,7 @@ class NotBlockedOnNote extends StatelessWidget {
         children: [
           for (final phone in phones)
             Text(
-              context.l10n.webCategoryNotBlockedOn(ltrIsolate(phone)),
+              context.l10n.webCategoryNotBlockedOn(isolateDeviceLabel(phone)),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.warn),
             ),
         ],

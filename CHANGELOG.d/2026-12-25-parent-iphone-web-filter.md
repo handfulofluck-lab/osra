@@ -3,3 +3,4 @@
 - When a child has only iPhones, a category that no iPhone blocks says "Not on iPhone" instead of a green "Blocked".
 - A list with more sites than an iPhone takes says how many of them count.
 - At large text, a category's state moves under its name, so words are no longer broken in the middle.
+- In Arabic, YouTube Restricted Mode now has the name Google uses.

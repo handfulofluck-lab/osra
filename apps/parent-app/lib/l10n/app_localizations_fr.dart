@@ -4660,7 +4660,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String webFilterIphoneCan(String device) {
-    return 'Sur $device, OSRA peut bloquer uniquement les sites pour adultes et les sites que vous ajoutez.';
+    return 'Sur $device, OSRA ne peut bloquer que les sites pour adultes et ceux que vous ajoutez.';
   }
 
   @override
@@ -4677,7 +4677,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get webFilterIphoneBrowsers =>
-      'Sur iPhone, cela fonctionne dans Safari et d’autres navigateurs. SafeSearch et le mode restreint YouTube ne sont pas encore disponibles sur iPhone.';
+      'Sur iPhone, cela fonctionne dans Safari et d’autres navigateurs. SafeSearch et le mode restreint de YouTube ne sont pas encore disponibles sur iPhone.';
 
   @override
   String get p12NotBlockingYet => 'Blocage pas encore actif';

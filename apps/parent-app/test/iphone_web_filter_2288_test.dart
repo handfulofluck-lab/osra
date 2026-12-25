@@ -1,6 +1,9 @@
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/rules/iphone_web_filter.dart';
+import 'package:familyshield_parent/features/rules/optional_categories.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
@@ -146,6 +149,25 @@ void main() {
       expect(_in('drugs', 'Allowed'), findsOneWidget);
     });
   }
+
+  testWidgets('a phone name written in Arabic keeps its own direction in every line', (tester) async {
+    const name = 'هاتف سارة 2';
+    final iphone = Device.fromJson({
+      ...(_family(const [_new])['devices'] as List).last as Map<String, dynamic>,
+      'displayName': name,
+    });
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(extensions: const [AppTokens.light]),
+      home: Column(children: [
+        IphoneWebFilterLines(devices: [iphone]),
+        IphoneSiteLimitLines(devices: [iphone], count: 51, allowed: false),
+        NotBlockedOnNote(category: 'lgbtq', phones: const [name]),
+      ]),
+    ));
+    expect(find.textContaining('\u2068$name\u2069'), findsNWidgets(3));
+  });
 
   testWidgets('a category that no iPhone blocks can still be switched off and on', (tester) async {
     await _pump(tester, [_new]);
