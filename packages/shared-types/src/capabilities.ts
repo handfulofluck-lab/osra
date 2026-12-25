@@ -144,6 +144,16 @@ export interface AppGroupReport {
   sites: number;
 }
 
+/** #1627: how many single apps a parent can keep open on an iPhone during a Lock, bedtime, the daily limit, school hours and routines. */
+export const ALWAYS_OPEN_APPS_MAX = 20;
+
+/** #1627: that choice as the iPhone reports it. The apps are opaque tokens that never leave the phone, so it is a count. */
+export interface AlwaysOpenReport {
+  apps: number;
+  /** A random UUID the phone makes with every saved choice, so the server sees a change that keeps the count. */
+  revision: string;
+}
+
 /** ADR-0034 decision 1: the whole report. */
 export interface DeviceCapabilitiesV1 {
   client: CapabilityClient;
@@ -157,6 +167,8 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** #1627, `child-ios` only and optional: a report without it keeps the stored one. */
+  alwaysOpen?: AlwaysOpenReport;
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
   /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
@@ -252,6 +264,8 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  /** #1627: absent until the iPhone has reported a choice. [changedAt] is the server's time, never the phone's. */
+  alwaysOpen?: { apps: number; changedAt: string | null };
   updateStatus?: DeviceCapabilitiesV1["updateStatus"];
   pendingUpdate?: PendingUpdateReport;
 }
