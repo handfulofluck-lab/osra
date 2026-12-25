@@ -280,6 +280,7 @@ class GalleryFamily {
             body: 'A blocked site was opened.',
             metadata: {'bodyKey': 'alertBodyWebThreat'}),
         alert('al-setup', 'warning', 'tamper', const Duration(hours: 3), child: 'child-2', device: 'dev-2', metadata: {
+          'type': 'setup_incomplete',
           'bodyKey': 'alertBodySetupIncomplete',
           'bodyParams': {'childName': 'Omar', 'count': 2},
           'missing': ['accessibility', 'battery'],
