@@ -183,6 +183,27 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
     await prisma.refundedPurchase.deleteMany();
   });
 
+  // Mutant: leave the time of the claim out of `overtaken`.
+  it("does not use an answer once the purchase is due to be asked about again", async () => {
+    await stored("grace", at(-2 * HOUR));
+    says["token-1"] = async () => {
+      await prisma.familyPurchase.updateMany({ data: { nextCheckAt: at(5 * HOUR) } });
+      return { state: "expired", expiryTime: at(-2 * HOUR).toISOString() };
+    };
+    expect(await run()).toMatchObject({ asked: 1, repaired: 0, unchanged: 1 });
+    expect(await row()).toMatchObject({ status: "grace", nextCheckAt: at(5 * HOUR) });
+  });
+
+  // Mutant: undo a refund whenever none is on record, not only when the store reversed it.
+  it("an old message never undoes a refund, even if its record is missing", async () => {
+    await stored("active", at(DAY), { periodRef: "order-1" });
+    await refundEntitlement({ ...purchase("token-1", at(DAY), { periodRef: "order-1" }), effectiveAt: now.toISOString(), cause: "refund" });
+    await prisma.refundedPurchase.deleteMany();
+    await stored("active", at(DAY), { periodRef: "order-1", effectiveAt: at(-60 * DAY).toISOString() });
+    expect(await row()).toMatchObject({ status: "refunded" });
+    expect(await plan()).toBeNull();
+  });
+
   it("keeps counting the silence when Google repeats what we knew without a date", async () => {
     await stored("on_hold", at(-2 * HOUR));
     const before = await row();
@@ -400,6 +421,17 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       expect(await prisma.refundedPurchase.findMany()).toEqual([expect.objectContaining({ reversed: true })]);
     });
 
+    // Mutant: do not hand the claimed row to the refund.
+    it("a refund without a date of its own never outranks a reversal that arrives during the question", async () => {
+      await bought("grace", at(-2 * HOUR));
+      await paidAgain({ effectiveAt: at(-DAY).toISOString() });
+      await prisma.familyPurchase.updateMany({ data: { nextCheckAt: at(-1000) } });
+      meanwhile = () => paidAgain({ effectiveAt: at(-2000).toISOString(), reversesRefund: true });
+      answer = month("101", at(28 * DAY), { state: "refunded" });
+      expect(await ask()).toMatchObject({ asked: 1, repaired: 0, unchanged: 1, unresolved: 0 });
+      expect(await plan()).toBe("family");
+    });
+
     it("a long queue in one store leaves room for the other", async () => {
       await bought("grace", at(-2 * HOUR));
       const mine = await row();
@@ -426,6 +458,29 @@ describeDatabase("asking Google again about a purchase whose notice got lost (re
       answer = month("101", at(28 * DAY));
       await ask();
       expect([askedApple, asked.length]).toEqual([["100"], MAX_PER_RUN / 2]);
+
+      // Google alone: the refunds may take the whole hour, and then no purchase is asked about on top.
+      await prisma.unansweredRefund.updateMany({ data: { nextTryAt: at(-1000) } });
+      await stored("grace", at(-2 * HOUR), {}, "due");
+      for (let i = 0; i < MAX_PER_RUN; i++) {
+        await keepUnansweredRefund({ storeRef: `token-${i}`, orderHash: hashStoreRef("order-2"), refundedAt: at(0).toISOString() }, at(-2 * HOUR));
+      }
+      asked = [];
+      await run();
+      expect([asked.length, asked.includes("due")]).toEqual([MAX_PER_RUN, false]);
+      await prisma.unansweredRefund.deleteMany();
+    });
+
+    // Mutant: end the whole run when Google is down.
+    it("is asked even when Google is down and a Google refund waits", async () => {
+      await stored("grace", at(-2 * HOUR));
+      await prisma.unansweredRefund.deleteMany();
+      await keepUnansweredRefund({ storeRef: "token-1", orderHash: hashStoreRef("order-1"), refundedAt: at(0).toISOString() }, at(-2 * HOUR));
+      says["token-1"] = new PlayUnavailable("verify_status_503");
+      await bought("grace", at(-2 * HOUR));
+      answer = month("101", at(28 * DAY));
+      expect(await ask()).toMatchObject({ repaired: 1 });
+      expect([askedApple, asked]).toEqual([["100"], ["token-1"]]);
       await prisma.unansweredRefund.deleteMany();
     });
 

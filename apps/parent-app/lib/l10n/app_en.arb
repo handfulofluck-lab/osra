@@ -472,6 +472,7 @@
     }
   },
   "mapPreview": "Map preview",
+  "mapLoadFailed": "Couldn't load the map.",
   "locationHistoryLoadFailed": "Couldn't load location history. Check your connection and try again.",
   "noLocationHistoryToday": "No location history for today",
   "todaysRoute": "Today's route",
@@ -854,6 +855,18 @@
   "essentialAppRow": "Always allowed (needed for calls and safety)",
   "installedAppsEmpty": "No apps reported yet",
   "installedAppsEmptyHint": "The list appears after the child device's next check-in (up to 15 minutes).",
+  "appInfoOffTitle": "Not receiving apps and screen time",
+  "@appInfoOffTitle": {
+    "description": "#442: shown where the app list or screen time would be, when nobody has chosen Agree in OSRA Kids on the child's phone."
+  },
+  "appInfoOffBody": "Your child's phone isn't sending them. To turn them on, open OSRA Kids on that phone and finish the setup. You need the parent PIN. The rules you set still work.",
+  "@appInfoOffBody": {
+    "description": "#442: 'finish the setup' stands for the buttons Finish setup and Finish protection in OSRA Kids; use the same verb as they do in this language."
+  },
+  "appInfoOffOlderList": "The apps shown here are from the last time the list was sent, so it may be out of date.",
+  "@appInfoOffOlderList": {
+    "description": "#442: added under appInfoOffBody when an earlier list is still shown."
+  },
   "appPickerIosEmptyTitle": "No apps chosen yet",
   "appPickerIosEmptyBody": "Open OSRA Kids on {child}'s iPhone and choose the apps you want to manage. They'll appear here.",
   "installedAppsNoMatch": "No apps match your search.",
@@ -1104,7 +1117,7 @@
   "pairCreateError": "Could not create a pairing code. Check the connection and try again.",
   "pairConsentError": "The server needs parental consent for this child before it can create a pairing code. Go back and add the child again, then retry.",
   "pairClaimTitle": "A device is asking to join",
-  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the phone in front of you.",
+  "pairClaimBody": "{device} wants to be paired. Allow it only if it is the device in front of you.",
   "@pairClaimBody": {
     "placeholders": {
       "device": {
@@ -1883,7 +1896,7 @@
   "mfaResetStageWitnessBodyResumed": "If an 8-digit code is shown on your child's phone, enter it below. If another owner or co-parent is approving instead, they must do it from their app; this request moves on when that happens.",
   "digestPrefsSendHourLabel": "Send hour",
   "alertTitleSos": "SOS pressed",
-  "alertTitleBlockedSite": "Blocked site attempted",
+  "alertTitleBlockedSite": "Blocked site",
   "alertTitleSuggestiveSite": "Visited a website that may not suit their age",
   "alertBodySuggestiveSite": "{childName} opened {site}.",
   "alertActionBlockSite": "Block this site",
@@ -1904,14 +1917,6 @@
     "description": "Disabled action after the site is present in the child blocked-site rules.",
     "placeholders": {
       "childName": {
-        "type": "String"
-      }
-    }
-  },
-  "blockedSiteDomainLine": "Site: {domain}",
-  "@blockedSiteDomainLine": {
-    "placeholders": {
-      "domain": {
         "type": "String"
       }
     }
@@ -2070,6 +2075,7 @@
   "grantUsbDebugging": "USB debugging off",
   "grantInstallUpdates": "Allow OSRA Kids to install its updates",
   "phoneSetupUpdateStale": "This phone could not check for the latest OSRA Kids update.",
+  "phoneSetupRulesNotActive": "Your latest rules are not active on this iPhone yet. Open OSRA Kids on it while it is online, and it will try again.",
   "grantNotificationListener": "Notification access",
   "grantFullScreenIntent": "Full-screen alerts",
   "grantMiuiPopup": "Background pop-up windows",
@@ -2781,17 +2787,6 @@
     }
   },
   "pairP05WaitingGeneric": "Waiting for the child's phone…",
-  "pairP05ConfirmDeviceTitle": "Confirm this device?",
-  "pairP05ConfirmDeviceBody": "{model} wants to connect. Confirm to link it.",
-  "@pairP05ConfirmDeviceBody": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "pairP05ConfirmLink": "Confirm and link",
-  "pairP05Decline": "Decline",
   "pairP05Connected": "Phone connected.",
   "pairP05SendInstallLink": "Send install link",
   "pairP05InstallLinkCopied": "Install link copied to share.",
@@ -3855,7 +3850,12 @@
       }
     }
   },
-  "alertBodyWebThreat": "Your child tried to open a blocked site.",
+  "alertBodyWebThreat": "This device tried to connect to a blocked site, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "alertBodyWebThreatNamed": "This device tried to connect to {site}, and OSRA stopped it. This can happen in the background, even if nobody opened the page.",
+  "@alertBodyWebThreatNamed": {
+    "description": "Blocked site alert when site names are on. The filter sees that the device asked for the address, never whether a person opened the page. site is a bare domain.",
+    "placeholders": { "site": { "type": "String" } }
+  },
   "alertBodyAppBlocked": "Your child tried to open a blocked app.",
   "alertBodyScreenTimeExceeded": "Your child reached their screen-time limit.",
   "alertBodyGeofenceGeneric": "Your child's location changed around a saved place.",
@@ -4494,17 +4494,17 @@
     "description": "Header label inside the alert detail preview box for flagged video/watch content (#1798)."
   },
   "alertCategoryHelplineVisit": "Help and crisis services",
-  "alertTitleHelplineVisit": "Help or crisis service visited",
-  "alertBodyHelplineVisit": "{service} was visited. This service always stays open.",
+  "alertTitleHelplineVisit": "Connection to a help or crisis service",
+  "alertBodyHelplineVisit": "This device tried to connect to {service}. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "@alertBodyHelplineVisit": {
-    "description": "Alert body when a child visits a crisis or support helpline (#1811).",
+    "description": "Alert body when a child's device looks up a crisis or support service (#1811). It must not say that the child visited it: apps can look it up in the background.",
     "placeholders": {
       "service": {
         "type": "String"
       }
     }
   },
-  "alertBodyHelplineVisitNoName": "A help or crisis service was visited. This service always stays open.",
+  "alertBodyHelplineVisitNoName": "This device tried to connect to a help or crisis service. This can happen in the background, even if nobody opened the page. This service always stays open.",
   "usageArchiveTailLabel": "Before time zone update",
   "@usageArchiveTailLabel": {
     "description": "Subtitle on the separate pre-cutover partial UTC day row in Usage History (#1842)."
@@ -4831,5 +4831,57 @@
   "usConsentPair": "Pair the device",
   "@usConsentPair": {
     "description": "Button after the consent is complete; goes back to pairing."
+  },
+  "alertReviewPending": "Marking as reviewed…",
+  "@alertReviewPending": {
+    "description": "While the server is asked to mark an alert as reviewed (#1908)."
+  },
+  "alertReviewNewMessage": "Another message was flagged. Review it to clear this alert.",
+  "@alertReviewNewMessage": {
+    "description": "The review was refused because one more message was flagged in the same alert (#1908)."
+  },
+  "alertReviewSeeMessage": "See message",
+  "@alertReviewSeeMessage": {
+    "description": "Button in the notice about another flagged message. Scrolls up to that message (#1908)."
+  },
+  "alertReviewUpdated": "This alert was updated. Check it again before marking it as reviewed.",
+  "@alertReviewUpdated": {
+    "description": "The review was refused because the alert changed, with no new message (#1908)."
+  },
+  "alertReviewNotAllowed": "Your answer was saved. Ask your family owner to let you mark alerts as reviewed.",
+  "@alertReviewNotAllowed": {
+    "description": "This guardian may answer but may not mark alerts as reviewed (#1908)."
+  },
+  "alertReviewOffline": "Couldn't mark as reviewed. Check your connection and try again.",
+  "@alertReviewOffline": {
+    "description": "The review could not be sent: no connection (#1908)."
+  },
+  "alertReviewRateLimited": "Too many requests right now. Wait a little and try again.",
+  "@alertReviewRateLimited": {
+    "description": "The server refused the review because of too many requests (#1908)."
+  },
+  "alertReviewFailed": "Couldn't mark as reviewed. Try again.",
+  "@alertReviewFailed": {
+    "description": "The server failed to mark the alert as reviewed (#1908)."
+  },
+  "alertReviewFailedAnswerSaved": "Your answer was saved. We couldn't mark this alert as reviewed. Try again.",
+  "@alertReviewFailedAnswerSaved": {
+    "description": "The answer to 'Was OSRA right to flag this?' was saved, the review after it failed (#1908)."
+  },
+  "quotedMaskDate": "[date]",
+  "@quotedMaskDate": {
+    "description": "Stands in a quoted message of the child where OSRA hides a full date. Keep the square brackets."
+  },
+  "quotedMaskNumber": "[number]",
+  "@quotedMaskNumber": {
+    "description": "Stands in a quoted message of the child where OSRA hides a long number. Keep the square brackets."
+  },
+  "quotedMaskPhone": "[phone number]",
+  "@quotedMaskPhone": {
+    "description": "Stands in a quoted message of the child where OSRA hides a phone number. Keep the square brackets."
+  },
+  "quotedMaskEmail": "[email address]",
+  "@quotedMaskEmail": {
+    "description": "Stands in a quoted message of the child where OSRA hides an email address. Keep the square brackets."
   }
 }

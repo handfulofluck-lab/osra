@@ -37,7 +37,8 @@ const { setEmailSender } = await import("../src/lib/email/index.js");
 const { checkActiveConsent, protectionRunningSince } = await import("../src/lib/consent.js");
 const { updateChildProfile } = await import("../src/lib/childProfile.js");
 const { awaitingTimeZoneAnswer } = await import("../src/lib/familyTimeZone.js");
-const { gateEndKind } = await import("../src/lib/marketGate.js");
+const { gateEndKind, lastNewStartFor } = await import("../src/lib/marketGate.js");
+const { loadConsentPeriod } = await import("../src/lib/consentPeriod.js");
 const { defaultRuleSetRow } = await import("../src/lib/defaultRules.js");
 const { grantEntitlement, refundEntitlement, revokeEntitlement } = await import("../src/lib/entitlement.js");
 const { agreeToUsConsentNotice, completeUsConsents, exportCharges, openUsConsentNotice, usConsentStatus, withdrawUsConsent } = await import("../src/lib/usChildConsent.js");
@@ -410,6 +411,30 @@ describeDatabase("the parent's consent for a US child under 13 (real Postgres)",
     const older = new Date(Date.UTC(underTen.getUTCFullYear() - 5, 0, 1));
     expect(await updateChildProfile({ childId, parentId: ownerId, data: { birthDate: older } })).toMatchObject({ ok: true });
     expect((await prisma.child.findUniqueOrThrow({ where: { id: childId } })).protectionRestartedAt).toEqual(protectionRestartedAt);
+  });
+
+  // The phone's uploads carry the period's reference. Mutants: the 13th birthday starts a period although the parent had
+  // consented; a consent withdrawn later no longer counts for that day.
+  it("the 13th birthday starts nothing new for a child whose parent consented, so nothing collected is thrown away", async () => {
+    const DAY = 86_400_000;
+    const soon13 = new Date(Date.now() + 4 * DAY);
+    const birthDate = new Date(Date.UTC(soon13.getUTCFullYear() - 13, soon13.getUTCMonth(), soon13.getUTCDate()));
+    const later = new Date(Date.now() + 10 * DAY);
+    const without = await addChild({ birthDate, birthYear: birthDate.getUTCFullYear() });
+    const child = await addChild({ birthDate, birthYear: birthDate.getUTCFullYear() });
+    await agree(child);
+    await paidPeriod(order("1"));
+    await run();
+    expect(await open(child)).toBe(true);
+    const before = await loadConsentPeriod(child);
+    expect((await loadConsentPeriod(child, prisma, later))!.reference).toBe(before!.reference);
+    expect((await lastNewStartFor(without, prisma, later))!.getTime()).toBeGreaterThan(Date.now());
+
+    const start = await lastNewStartFor(child, prisma, later);
+    await prisma.consentRecord.updateMany({ where: { childId: child }, data: { revokedAt: new Date(Date.now() + 8 * DAY) } });
+    expect(await lastNewStartFor(child, prisma, later)).toEqual(start);
+    await prisma.consentRecord.updateMany({ where: { childId: child }, data: { revokedAt: new Date() } });
+    expect((await lastNewStartFor(child, prisma, later))!.getTime()).toBeGreaterThan(Date.now());
   });
 
   // The rule from #2102. Mutants: no lock on the child; the date emptied outside the transaction.
