@@ -41,4 +41,26 @@ public static class DataFolder
         Directory.Move(legacy, current);
         return true;
     }
+
+    /// <summary>
+    /// The program in an account needs no store of its own (#1133), so whatever lies there goes. The service's store lives in
+    /// the folder of Windows' own SYSTEM account.
+    /// </summary>
+    public static void RemoveAccountsStore(string? folder = null)
+    {
+        // Never the service's own, should this program ever run as SYSTEM.
+        if (folder is null && System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem) return;
+        foreach (var name in new[] { "agent.db", "agent.db-journal", "agent.db-wal", "agent.db-shm", "status.json" })
+        {
+            try
+            {
+                File.Delete(Path.Combine(folder ?? DefaultPath, name));
+            }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"OSRA: could not remove {name} from this account's folder; the next start tries again: {ex.Message}");
+            }
+        }
+    }
 }

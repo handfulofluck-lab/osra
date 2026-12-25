@@ -111,15 +111,6 @@ public sealed class RuleSetDto
     /// Missing means off.
     /// </summary>
     [JsonPropertyName("siteNames")] public bool SiteNames { get; set; }
-
-    /// <summary>Between the service and its tray only: protection has ended. Never taken from the server's rules.</summary>
-    [JsonPropertyName("localProtectionEnded")] public bool LocalProtectionEnded { get; set; }
-
-    /// <summary>Between the service and its tray only: the pairing that these rules belong to.</summary>
-    [JsonPropertyName("localPairing")] public string? LocalPairing { get; set; }
-
-    /// <summary>Between the service and its tray only: the service has no rules of this pairing yet.</summary>
-    [JsonPropertyName("localNoRules")] public bool LocalNoRules { get; set; }
 }
 
 /// <summary>Wire shape of one blocklist category entry inside the pack (SPEC-ADDENDUM Feature #1).</summary>

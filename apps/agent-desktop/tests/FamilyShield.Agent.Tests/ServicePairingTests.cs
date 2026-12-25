@@ -181,7 +181,7 @@ public sealed class ServicePairingTests : IDisposable
         {
             var link = new ServiceLink(pairingFileExists: true);
             var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance)
+            var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance)
             {
                 ShowOverlay = (title, _) => shown.TrySetResult(title),
             };
@@ -190,43 +190,43 @@ public sealed class ServicePairingTests : IDisposable
         }
     }
 
-    // The real pipe, without internet. Mutants: send no rules with the connection; send them without their pairing; keep what
-    // the account has from another pairing; send no minutes, or only with the connection.
+    // The real pipe, without internet. Mutants: say nothing with the connection, or nothing when it changes; decide from the
+    // rules of another pairing; close the page before the account has heard that none is due.
     [Fact]
-    public async Task ANewConnectionBringsTheRulesAndTheMinutesOfThisPairing()
+    public async Task ANewConnectionHearsWhichPageIsDue()
     {
         using var gate = TrayPipeTestGate.Acquire();
         using var process = Process.GetCurrentProcess();
-        using var service = Store("service");
-        using var account = Store("account");
+        using var service = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "service.db"), Path.Combine(_dir, "status.json"));
         var limit = TimeSpan.FromSeconds(20);
         Config().Save(_dir);
-        account.CommitEnrollmentBoundary("an earlier pairing", hasFractionalCarry: false);
-        account.EndProtection();
-        service.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
-        service.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45 } });
-        service.AddAppMinutes("made-up", 44);
+        service.CommitEnrollmentBoundary("an earlier pairing", hasFractionalCarry: false);
+        service.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 1 } });
+        service.AddAppMinutes("made-up", 5);
         var link = new ServiceLink(pairingFileExists: true);
-        var actions = new TrayUserActions(link, account, NullLogger<TrayUserActions>.Instance);
+        PageDue? whenUnlocked = null;
+        var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance) { HideOverlay = () => whenUnlocked = link.PageDue };
         using var client = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), actions,
             NullLogger<TrayPipeClientWorker>.Instance, link: link);
         using var server = Server(new DesktopRestrictionState(), Service(), service, process);
         await server.StartAsync(CancellationToken.None);
         await client.StartAsync(CancellationToken.None);
 
-        await Until(() => link.ScreenTime?.Used == 44);
-        Assert.False(account.ServicePaused);
-        Assert.Equal("enrollment-1", account.CommittedEnrollmentId());
-        Assert.Equal(45, account.Current!.DailyLimitMinutes);
-
-        service.AddAppMinutes("made-up", 1);
+        await Until(() => link.PageDue is not null);
+        Assert.Equal(PageDue.none, link.PageDue);
+        service.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
+        service.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 1 } });
+        service.AddAppMinutes("made-up", 5);
+        await Until(() => link.PageDue == PageDue.used_up);
         service.AddBonusMinutes(10);
-        await Until(() => link.ScreenTime is { Used: 45, Bonus: 10 });
+        await Until(() => link.PageDue == PageDue.none);
+
+        service.EndProtection();
+        await server.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        await Until(() => whenUnlocked is not null);
+        Assert.Equal(PageDue.released, whenUnlocked);
         await client.StopAsync(CancellationToken.None);
         await server.StopAsync(CancellationToken.None);
-
-        LocalRuleStore Store(string name) => new(NullLogger<LocalRuleStore>.Instance,
-            Path.Combine(_dir, name + ".db"), Path.Combine(_dir, name + ".json"));
 
         async Task Until(Func<bool> done)
         {
@@ -236,55 +236,6 @@ public sealed class ServicePairingTests : IDisposable
                 Assert.True(watch.Elapsed < limit);
                 await Task.Delay(100);
             }
-        }
-    }
-
-    // Mutants: take "no rules yet" for "no rules"; lose the rules or the end of protection with a restart of the service.
-    [Fact]
-    public void WhatTheServiceSaysAboutItsRulesOutlastsARestart()
-    {
-        var path = Path.Combine(_dir, "rules.db");
-        LocalRuleStore Open(string file) => new(NullLogger<LocalRuleStore>.Instance, file, Path.Combine(_dir, "status.json"));
-        using var account = Open(Path.Combine(_dir, "account.db"));
-        using (var service = Open(path))
-        {
-            service.CommitEnrollmentBoundary("enrollment-1", hasFractionalCarry: false);
-            Assert.True(service.RulesForTray().LocalNoRules);
-            account.TakeFromService(service.RulesForTray());
-            Assert.Null(account.Current);
-            service.Sync(new RuleSetDto
-            {
-                Service = "running",
-                ServiceVersion = 3,
-                ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45, WeekendLimitMinutes = 90, BedtimeStart = "21:05", BedtimeEnd = "07:00" },
-                WebFilter = new WebFilterRuleDto { BlockedDomains = ["site.example"] },
-            });
-        }
-        using (var service = Open(path))
-        {
-            account.TakeFromService(service.RulesForTray());
-            var taken = account.Current!;
-            Assert.Equal((45, 90, new TimeOnly(21, 5), new TimeOnly(7, 0)),
-                (taken.DailyLimitMinutes, taken.WeekendLimitMinutes, taken.BedtimeStart, taken.BedtimeEnd));
-            // Mutant: write the family's sites into a folder that the child can read.
-            Assert.Empty(taken.BlockedDomains);
-            service.Sync(new RuleSetDto { Service = "paused", ServiceVersion = 4 });
-            account.TakeFromService(service.RulesForTray());
-            Assert.True(account.ServicePaused);
-            service.Sync(new RuleSetDto { Service = "running", ServiceVersion = 5, ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 45 } });
-            account.TakeFromService(service.RulesForTray());
-            Assert.False(account.ServicePaused);
-            account.TakeFromService(new RuleSetDto { LocalNoRules = true, LocalPairing = "enrollment-1" });
-            Assert.Equal(45, account.Current!.DailyLimitMinutes);
-            service.EndProtection();
-        }
-        using (var service = Open(path))
-        {
-            account.TakeFromService(service.RulesForTray());
-            Assert.True(account.ProtectionEnded);
-            account.TakeFromService(new RuleSetDto { LocalNoRules = true, LocalPairing = "enrollment-2" });
-            Assert.False(account.ProtectionEnded);
-            Assert.Null(account.Current);
         }
     }
 
@@ -437,7 +388,7 @@ public sealed class ServicePairingTests : IDisposable
         var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "rules.db"), Path.Combine(_dir, "status.json"));
         using var process = Process.GetCurrentProcess();
         var link = new ServiceLink(pairingFileExists: false);
-        var actions = new TrayUserActions(link, store, NullLogger<TrayUserActions>.Instance);
+        var actions = new TrayUserActions(link, NullLogger<TrayUserActions>.Instance);
         var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         actions.ShowOverlay = (title, _) => shown.TrySetResult(title);
         var pairing = Service((_, _, _, onWaiting, _) => { onWaiting(); return Task.FromResult<AgentConfig?>(Config()); });
@@ -474,7 +425,7 @@ public sealed class ServicePairingTests : IDisposable
             restrictions.ObserveDevice(new TrayMessage(TrayMessageKind.@lock), DateTime.UtcNow);
             await client.StopAsync(CancellationToken.None);
             var newLink = new ServiceLink(pairingFileExists: true);
-            var newActions = new TrayUserActions(newLink, store, NullLogger<TrayUserActions>.Instance);
+            var newActions = new TrayUserActions(newLink, NullLogger<TrayUserActions>.Instance);
             newActions.ShowOverlay = (title, _) => shown.TrySetResult(title);
             using var newClient = new TrayPipeClientWorker(new TrayPipeClient(new AcceptingVerifier()), newActions,
                 NullLogger<TrayPipeClientWorker>.Instance, link: newLink);

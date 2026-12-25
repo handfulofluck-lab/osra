@@ -274,7 +274,6 @@ public sealed class LocalRuleStore : IDisposable
     /// </summary>
     public bool Sync(RuleSetDto dto)
     {
-        if (dto.LocalProtectionEnded) return EndProtection();
         var snapshot = RuleSetMapper.FromDto(dto);
         EnsureOpen();
         var internetResumed = false;
@@ -348,52 +347,6 @@ public sealed class LocalRuleStore : IDisposable
         if (internetResumed) AgentStatus.Write(false, _filterRunning, _statusPath);
         FilterChanged?.Invoke();
         return true;
-    }
-
-    /// <summary>
-    /// The service's side: what a tray needs, together with the pairing it belongs to. A tray only shows pages, so it gets
-    /// the times and nothing about sites or apps: every person can read their own account's folder.
-    /// </summary>
-    internal RuleSetDto RulesForTray()
-    {
-        EnsureOpen();
-        lock (_gate)
-        {
-            var rules = new RuleSetDto { LocalPairing = ReadAgentState(CommittedEnrollmentIdStateKey) };
-            if (_protectionEnded)
-            {
-                rules.LocalProtectionEnded = true;
-            }
-            else if (_current is { } current)
-            {
-                rules.ScreenTime = new ScreenTimeRuleDto
-                {
-                    DailyLimitMinutes = current.DailyLimitMinutes,
-                    WeekendLimitMinutes = current.WeekendLimitMinutes,
-                    BedtimeStart = current.BedtimeStart?.ToString("HH:mm", CultureInfo.InvariantCulture),
-                    BedtimeEnd = current.BedtimeEnd?.ToString("HH:mm", CultureInfo.InvariantCulture),
-                };
-                // The service has already decided about the plan. A pause must be newer than every "running" the tray has seen.
-                rules.Service = _servicePaused ? "paused" : "running";
-                rules.ServiceVersion = _servicePaused ? _serviceVersion + 1 : _serviceVersion;
-            }
-            else
-            {
-                rules.LocalNoRules = true;
-            }
-            return rules;
-        }
-    }
-
-    /// <summary>
-    /// The tray's side. Whatever this account has kept from another pairing goes first, the mark that protection has ended
-    /// included. Without rules from the service the tray keeps what belongs to this pairing, and invents nothing.
-    /// </summary>
-    internal void TakeFromService(RuleSetDto rules)
-    {
-        if (rules.LocalPairing is { Length: > 0 } pairing && !EnrollmentMatches(pairing))
-            CommitEnrollmentBoundary(pairing, hasFractionalCarry: false);
-        if (!rules.LocalNoRules) Sync(rules);
     }
 
     /// <summary>

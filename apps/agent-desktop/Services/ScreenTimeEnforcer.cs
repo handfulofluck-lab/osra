@@ -2,13 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace FamilyShield.Agent.Services;
 
-/// <summary>Enforces the daily screen-time budget (topmost overlay) and the bedtime window (workstation lock).</summary>
+/// <summary>Shows the page that the service says is due: the used-up day (topmost overlay) or bedtime (workstation lock too).</summary>
 public sealed class ScreenTimeEnforcer : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(60);
 
     private readonly ILogger<ScreenTimeEnforcer> _log;
-    private readonly LocalRuleStore _store;
     private readonly ServiceLink _service;
     private bool _pinRefusalLogged;
 
@@ -25,15 +24,14 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     internal string? LastArmRefusal { get; private set; }
 
     /// <summary>Creates the enforcer.</summary>
-    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, LocalRuleStore store, ServiceLink service)
+    public ScreenTimeEnforcer(ILogger<ScreenTimeEnforcer> log, ServiceLink service)
     {
         _log = log;
-        _store = store;
         _service = service;
         ShowOverlay = (title, message) => LockOverlay.Show(LockReason.ScreenTime, title, message, service.CheckPinAsync);
     }
 
-    /// <summary>Evaluates the rule set every 60 s until the worker stops; failures are logged, never thrown.</summary>
+    /// <summary>Asks what is due every 60 s until the worker stops; failures are logged, never thrown.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -61,15 +59,11 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         }
     }
 
-    private void Evaluate() => Evaluate(DateTime.Now);
-
-    /// <summary>
-    /// One enforcement pass at <paramref name="now"/>; internal so the gate is testable without
-    /// waiting for the 60 s timer.
-    /// </summary>
-    internal void Evaluate(DateTime now)
+    /// <summary>One pass; internal so it is testable without waiting for the timer.</summary>
+    internal void Evaluate()
     {
-        if (_store.ServicePaused)
+        var due = _service.PageDue;
+        if (due == PageDue.released)
         {
             HideOverlay(); // #2024
             return;
@@ -83,40 +77,22 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             return;
         }
 
-        var rules = _store.Current;
-        if (rules is null) return;
-
-        // Bedtime enforcement (WIN-02): lock workstation AND assert agent-owned PIN overlay
-        var inBedtime = rules.BedtimeStart is { } bedtimeStart && rules.BedtimeEnd is { } bedtimeEnd &&
-            TimeWindows.IsInWindow(TimeOnly.FromDateTime(now), bedtimeStart, bedtimeEnd);
-
-        if (inBedtime)
+        switch (due)
         {
-            _log.LogInformation("Bedtime window active ({Start}-{End}); locking workstation and asserting PIN overlay",
-                rules.BedtimeStart, rules.BedtimeEnd);
-            LockWorkstationAction();
-            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
-            return;
-        }
-
-        // The service counts for the whole computer. This account's own store has no minutes in it.
-        var counted = _service.ScreenTime is { } time && time.Day == DateOnly.FromDateTime(now) ? time : null;
-        var limit = EffectiveLimit(rules, now.DayOfWeek, counted?.Bonus ?? _store.BonusMinutesOn(now));
-        if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
-        {
-            HideOwnPage();
-            return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
-        }
-
-        var used = counted?.Used ?? _store.MinutesUsedToday();
-        if (used >= limit)
-        {
-            _log.LogInformation("Screen-time limit reached: {Used}/{Limit} minutes; showing PIN overlay", used, limit);
-            ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
-        }
-        else
-        {
-            HideOwnPage();
+            case null:
+                break; // the service has not said anything yet, so the page stays as it is
+            case PageDue.bedtime:
+                _log.LogInformation("Bedtime; locking workstation and asserting PIN overlay");
+                LockWorkstationAction();
+                ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayBedtimeMessage());
+                break;
+            case PageDue.used_up:
+                _log.LogInformation("The time of the day is used up; showing PIN overlay");
+                ShowOverlay(AgentStrings.AppName(), AgentStrings.OverlayScreenTimeMessage());
+                break;
+            default:
+                HideOwnPage();
+                break;
         }
     }
 
@@ -143,16 +119,6 @@ public sealed class ScreenTimeEnforcer : BackgroundService
                 ParentPinPolicy.MinLength, ParentPinPolicy.MaxLength);
         }
         return false;
-    }
-
-    /// <summary>
-    /// Effective cap for <paramref name="day"/>, including grants recorded for that day.
-    /// </summary>
-    internal static int EffectiveLimit(RuleSetSnapshot rules, DayOfWeek day, int bonusMinutes)
-    {
-        var baseline = rules.EffectiveDailyLimit(day);
-        if (baseline <= 0) return 0;
-        return (int)Math.Min(RuleSetSnapshot.NoDailyLimitMinutes, (long)baseline + Math.Max(0, bonusMinutes));
     }
 
     [DllImport("user32.dll")]

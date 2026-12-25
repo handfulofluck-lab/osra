@@ -31,12 +31,28 @@ public sealed class ScreenTimePinGateTests : IDisposable
         public int WorkstationLocks { get; set; }
     }
 
-    private ScreenTimeEnforcer Enforcer(bool pinSet, Observed observed) => Enforcer(ServiceLinks.Told(pinSet), observed);
+    /// <summary>Both halves: the service decides from its store, and the program in the account shows it.</summary>
+    private sealed class Both(LocalRuleStore store, ServiceLink link, ScreenTimeEnforcer enforcer)
+    {
+        public string? LastArmRefusal => enforcer.LastArmRefusal;
 
-    private ScreenTimeEnforcer Enforcer(ServiceLink link, Observed observed)
+        public void Evaluate(DateTime now)
+        {
+            link.Handle(TrayMessages.Page(DuePage.At(store, now)));
+            enforcer.Evaluate();
+        }
+    }
+
+    private Both Enforcer(bool pinSet, Observed observed)
+    {
+        var link = ServiceLinks.Told(pinSet);
+        return new Both(_store, link, Enforcer(link, observed));
+    }
+
+    private static ScreenTimeEnforcer Enforcer(ServiceLink link, Observed observed)
     {
         var enforcer = new ScreenTimeEnforcer(
-            NullLogger<ScreenTimeEnforcer>.Instance, _store, link);
+            NullLogger<ScreenTimeEnforcer>.Instance, link);
         enforcer.ShowOverlay = (_, message) => observed.Shown.Add(message);
         enforcer.HideOverlay = () => observed.Hidden++;
         enforcer.HideOwnPage = () => observed.OwnHidden++;
@@ -155,20 +171,45 @@ public sealed class ScreenTimePinGateTests : IDisposable
         Assert.Null(enforcer.LastArmRefusal);
     }
 
-    // Mutants: ask only this account's own store, which counts nothing; take yesterday's count; leave the extra time out.
-    [Theory]
-    [InlineData(0, 60, 0, true)]
-    [InlineData(0, 59, 0, false)]
-    [InlineData(0, 70, 15, false)]
-    [InlineData(-1, 90, 0, false)]
-    public void TheServicesCountDecidesAboutTheDailyLimit(int day, int used, int bonus, bool shown)
+    // Mutants: take "nothing said yet" for "nothing due", and close the page; forget the last answer.
+    [Fact]
+    public void TheProgramInTheAccountShowsTheLastAnswerAndDecidesNothing()
     {
-        SyncRules(dailyLimitMinutes: 60);
         var observed = new Observed();
         var link = ServiceLinks.Told(true);
-        link.Handle(TrayMessages.ScreenTime(new ScreenTimeToday(DateOnly.FromDateTime(DaytimeNow).AddDays(day), used, bonus)));
-        Enforcer(link, observed).Evaluate(DaytimeNow);
-        Assert.Equal(shown ? 1 : 0, observed.Shown.Count);
+        var enforcer = Enforcer(link, observed);
+        enforcer.Evaluate();
+        Assert.Equal((0, 0, 0), (observed.Shown.Count, observed.Hidden, observed.OwnHidden));
+
+        link.Handle(TrayMessages.Page(PageDue.used_up));
+        enforcer.Evaluate();
+        link.Disconnected();
+        enforcer.Evaluate();
+        Assert.Equal(2, observed.Shown.Count);
+        link.Handle(TrayMessages.Page(PageDue.none));
+        enforcer.Evaluate();
+        Assert.Equal((2, 0, 1), (observed.Shown.Count, observed.Hidden, observed.OwnHidden));
+    }
+
+    // Mutants: let the page of a used-up day stay after a parent has given more time, or away when that is used too; carry
+    // the minutes over midnight.
+    [Fact]
+    public void ExtraTimeAndMidnightEndTheUsedUpDay()
+    {
+        var now = new DateTime(2026, 10, 19, 12, 0, 0, DateTimeKind.Utc);
+        using var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance, Path.Combine(_dir, "clock.db"),
+            Path.Combine(_dir, "clock.json"), () => now, TimeZoneInfo.Utc);
+        store.Sync(new RuleSetDto { ScreenTime = new ScreenTimeRuleDto { DailyLimitMinutes = 60 } });
+        store.AddAppMinutes("made-up", 60);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        store.AddBonusMinutes(15, now);
+        Assert.Equal(PageDue.none, DuePage.At(store, now));
+        store.AddAppMinutes("made-up", 15);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        now = now.Date.AddDays(1).AddMinutes(-1);
+        Assert.Equal(PageDue.used_up, DuePage.At(store, now));
+        now = now.AddMinutes(1);
+        Assert.Equal(PageDue.none, DuePage.At(store, now));
     }
 
     // Mutant (#1577): removing the `>= 1440` no-limit bypass in ScreenTimeEnforcer.Evaluate arms the

@@ -62,6 +62,18 @@ public sealed class ForegroundActivityAccumulatorTests : IDisposable
         Assert.Equal("demo", row.Process);
     }
 
+    // Mutant: count the time between two samples whatever it is. A night asleep would use up the next day.
+    [Fact]
+    public void ALongGapIsNotUse()
+    {
+        var start = new DateTime(2026, 7, 16, 12, 0, 0, DateTimeKind.Utc);
+        _accumulator.AddSample(7, "demo", start);
+        _accumulator.AddSample(7, "demo", start.AddHours(3));
+        Assert.Equal(0, _store.MinutesUsedToday("demo"));
+        for (var i = 1; i <= 12; i++) _accumulator.AddSample(7, "demo", start.AddHours(3).AddSeconds(i * 5));
+        Assert.Equal(1, Assert.Single(_store.GetUnuploadedTelemetry().AppUsage).Minutes);
+    }
+
     public void Dispose()
     {
         _store.Dispose();

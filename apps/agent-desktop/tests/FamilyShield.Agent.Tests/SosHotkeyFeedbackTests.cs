@@ -16,7 +16,7 @@ public sealed class SosHotkeyFeedbackTests
             Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
         try
         {
-            var actions = new TrayUserActions(ServiceLinks.Told(pinSet: true), store, NullLogger<TrayUserActions>.Instance);
+            var actions = new TrayUserActions(ServiceLinks.Told(pinSet: true), NullLogger<TrayUserActions>.Instance);
             var sink = new RecordingSink();
             var feedback = new List<bool?>();
             using var hotkey = new SosHotkey(NullLogger<SosHotkey>.Instance, sink, actions, feedback.Add);

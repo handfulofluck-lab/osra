@@ -38,6 +38,35 @@ public sealed class TrayServerWorkerTests
         }
     }
 
+    // Mutant: count every account that is signed in.
+    [Fact]
+    public void AMinuteCountsOnceWhenTwoPeopleAreSignedIn()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "osra-tray-worker-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var store = new LocalRuleStore(NullLogger<LocalRuleStore>.Instance,
+            Path.Combine(directory, "rules.db"), Path.Combine(directory, "status.json"));
+        try
+        {
+            using var worker = new TrayServerWorker(
+                new FakeSessions([new InteractiveSession(7, "child", true), new InteractiveSession(8, "other", false)]), new FakeServerFactory(),
+                NullLogger<TrayServerWorker>.Instance, new ForegroundActivityAccumulator(store),
+                new ApiClient(new HttpClient(), new AgentConfig()), new AgentConfig(), new TrayServerEvents(), new FakeProcessRegistry(42));
+            var start = DateTime.UtcNow;
+            for (var i = 0; i <= 12; i++)
+            {
+                worker.CountSample(7, "demo", start.AddSeconds(i * 5));
+                worker.CountSample(8, "demo", start.AddSeconds(i * 5));
+            }
+            Assert.Equal(1, Assert.Single(store.GetUnuploadedTelemetry().AppUsage).Minutes);
+        }
+        finally
+        {
+            store.Dispose();
+            try { Directory.Delete(directory, recursive: true); } catch (IOException) { }
+        }
+    }
+
     [Fact]
     public async Task PendingCommandsSurviveAFailedConnection()
     {

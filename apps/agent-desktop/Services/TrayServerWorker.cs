@@ -66,7 +66,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
     private readonly AgentConfig _config;
     private readonly TrayServerEvents _events;
     private readonly LocalRuleStore? _store;
-    private ScreenTimeToday? _toldScreenTime;
+    private PageDue? _toldPage;
     private readonly ITrayProcessRegistry? _processRegistry;
     private readonly DesktopRestrictionState _restrictions;
     private readonly IDesktopSessionFallback _fallback;
@@ -117,6 +117,8 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     public Task SendAsync(TrayMessage message, CancellationToken cancellationToken = default)
     {
+        // First what is due now: a page that is over must not come back after an unlock.
+        TellPageDue();
         var sessions = ListSessions();
         lock (_gate)
         {
@@ -192,9 +194,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         _events.Pairing is { } pairing ? () => Greeting(pairing) : null);
                     if (pending is not null)
                     {
-                        // The new connection begins with the rules of now, and older ones must not follow them.
-                        foreach (var message in pending)
-                            if (_store is null || message.Kind != TrayMessageKind.rules) slot.Enqueue(message);
+                        foreach (var message in pending) slot.Enqueue(message);
                     }
                     _slots.Add(session.SessionId, slot);
                     _ = slot.RunAsync();
@@ -219,14 +219,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             {
                 _log.LogError(ex, "Could not supervise tray pipe sessions");
             }
-            try
-            {
-                TellScreenTime();
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Could not tell the trays how much screen time is used");
-            }
+            TellPageDue();
             try
             {
                 await EnforceFallback(stoppingToken);
@@ -247,38 +240,41 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         }
     }
 
-    /// <summary>What every connection begins with: the state, then the rules and the minutes of the same pairing. Null: not known yet.</summary>
+    /// <summary>What every connection begins with: the state, then the page that is due. Null: the pairing is not known yet.</summary>
     private IReadOnlyList<TrayMessage>? Greeting(ServicePairing pairing)
     {
         if (pairing.State() is not { } state) return null;
-        if (_store is null || pairing.Pairing is not { } id) return [state];
+        return DueNow(pairing) is { } due ? [state, TrayMessages.Page(due)] : [state];
+    }
+
+    /// <summary>Null when the service does not know it; then the page in the account stays as it is.</summary>
+    private PageDue? DueNow(ServicePairing pairing)
+    {
+        if (_store is null) return null;
         try
         {
-            // Just after a pairing the store may still hold the one before.
-            var rules = _store.EnrollmentMatches(id) ? _store.RulesForTray() : new RuleSetDto { LocalNoRules = true, LocalPairing = id };
-            var messages = new List<TrayMessage> { state, new(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)) };
-            if (CountedToday(id) is { } time) messages.Add(TrayMessages.ScreenTime(time));
-            return messages;
+            // A file from an earlier version gets its name for the pairing only after the start, so ask again.
+            if (pairing.Pairing is null) pairing.State();
+            // Without a pairing, or just after one, the store still holds the family before.
+            return pairing.Pairing is { } id && _store.EnrollmentMatches(id) ? DuePage.At(_store, DateTime.Now) : PageDue.none;
         }
         catch (Exception ex)
         {
-            _log.LogError(ex, "Could not read the rules for a tray; it gets them with the next change");
-            return [state];
+            _log.LogError(ex, "Could not find out which page is due");
+            _toldPage = null; // so that every tray hears the next answer
+            return null;
         }
     }
 
-    private ScreenTimeToday? CountedToday(string pairing)
+    internal void TellPageDue()
     {
-        if (_store is null || !_store.EnrollmentMatches(pairing)) return null;
-        var now = DateTime.Now;
-        return new ScreenTimeToday(DateOnly.FromDateTime(now), _store.MinutesUsedToday(), _store.BonusMinutesOn(now));
-    }
-
-    internal void TellScreenTime()
-    {
-        if (_events.Pairing?.Pairing is not { } pairing || CountedToday(pairing) is not { } time || time == _toldScreenTime) return;
-        _toldScreenTime = time;
-        lock (_gate) foreach (var slot in _slots.Values) slot.TellIfGreeted(TrayMessages.ScreenTime(time));
+        if (_events.Pairing is not { } pairing || DueNow(pairing) is not { } due) return;
+        lock (_gate)
+        {
+            if (due == _toldPage) return;
+            _toldPage = due;
+            foreach (var slot in _slots.Values) slot.TellIfGreeted(TrayMessages.Page(due));
+        }
     }
 
     internal async Task EnforceFallback(CancellationToken cancellationToken = default)
@@ -364,12 +360,19 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
 
     private sealed record PipeFailureState(int Count, DateTime NextRetryUtc);
 
+    /// <summary>Two people can be signed in, but only one uses the computer, so a minute counts once.</summary>
+    internal void CountSample(int sessionId, string processName, DateTime utcNow)
+    {
+        if (ListSessions().Any(session => session.SessionId == sessionId && session.IsActive))
+            _activity.AddSample(sessionId, processName, utcNow);
+    }
+
     private async Task<TrayMessage?> HandleMessage(int sessionId, TrayMessage message, CancellationToken cancellationToken)
     {
         switch (message.Kind)
         {
             case TrayMessageKind.foreground_sample:
-                _activity.AddSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
+                CountSample(sessionId, message.Payload!.Value.GetProperty("processName").GetString()!, DateTime.UtcNow);
                 break;
             case TrayMessageKind.sos:
                 var now = _clock();
@@ -497,7 +500,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
             lock (_gate)
             {
                 if (message.Kind is TrayMessageKind.sos_result or TrayMessageKind.state or TrayMessageKind.pin_result
-                    or TrayMessageKind.pair_result or TrayMessageKind.screen_time)
+                    or TrayMessageKind.pair_result or TrayMessageKind.page_due)
                 {
                     _responses.Enqueue(message);
                     return;

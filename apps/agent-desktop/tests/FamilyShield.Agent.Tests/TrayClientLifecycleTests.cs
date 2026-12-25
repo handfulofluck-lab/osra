@@ -182,7 +182,7 @@ public sealed class TrayClientLifecycleTests
     }
 
     private static TrayUserActions NewActions(LocalRuleStore store) =>
-        new(new ServiceLink(pairingFileExists: true), store, NullLogger<TrayUserActions>.Instance);
+        new(new ServiceLink(pairingFileExists: true), NullLogger<TrayUserActions>.Instance);
 
     private static async Task<TrayMessage> ReadFrame(DuplexStream stream, int index = 0)
     {
