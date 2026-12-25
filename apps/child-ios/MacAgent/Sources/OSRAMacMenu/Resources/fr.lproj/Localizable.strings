@@ -36,7 +36,7 @@
 /* The Parent app's p06AdminWarning, unchanged. */
 "pair_account_admin" = "Le compte de %@ sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.";
 /* The Mac's own. From Neon (#2198). */
-"pair_account_question" = "Quel compte votre enfant utilise-t-il ?";
+"pair_account_question" = "Quel compte votre enfant utilise‑t‑il ?";
 "pair_error_failed" = "Impossible d’associer cet ordinateur. Vérifiez la connexion Internet et réessayez avec un nouveau code.";
 "pair_parent_hint" = "Saisissez le code d’association affiché dans l’application OSRA sur votre téléphone.";
 "pair_parent_waiting" = "En attente que vous appuyiez sur « Autoriser » dans l’application OSRA sur votre téléphone…";
