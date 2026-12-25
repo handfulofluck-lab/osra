@@ -1520,8 +1520,26 @@ class AppLocalizationsFr extends AppLocalizations {
       'Cela s’applique uniquement aux appareils Android.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'Sur un iPhone, choisir une application ici bloque toutes les applications et tous les sites web pendant cette routine.';
+  String get iphoneWindowTitle => 'Bloquer l’iPhone';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'Pendant les heures d’école, toutes les applications et tous les sites web sont bloqués sur l’iPhone.';
+
+  @override
+  String get schoolHoursIphoneOff =>
+      'Les heures d’école ne bloquent pas l’iPhone.';
+
+  @override
+  String get routineIphoneOn =>
+      'Pendant cette routine, toutes les applications et tous les sites web sont bloqués sur l’iPhone.';
+
+  @override
+  String get routineIphoneOff => 'Cette routine ne bloque pas l’iPhone.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'Sur un iPhone, la durée doit être d’au moins 15 minutes.';
 
   @override
   String get addPaymentApp => 'Ajouter une application de paiement';

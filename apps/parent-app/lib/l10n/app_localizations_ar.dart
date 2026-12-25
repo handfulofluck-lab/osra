@@ -1549,8 +1549,25 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alwaysAllowedAndroidOnly => 'ينطبق هذا على أجهزة أندرويد فقط.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'على آيفون، يؤدي اختيار أي تطبيق هنا إلى حجب جميع التطبيقات والمواقع أثناء هذا الروتين.';
+  String get iphoneWindowTitle => 'حجب الآيفون';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'خلال الساعات المدرسية، تُحجب جميع التطبيقات والمواقع على الآيفون.';
+
+  @override
+  String get schoolHoursIphoneOff => 'الساعات المدرسية لا تحجب الآيفون.';
+
+  @override
+  String get routineIphoneOn =>
+      'أثناء هذا الروتين، تُحجب جميع التطبيقات والمواقع على الآيفون.';
+
+  @override
+  String get routineIphoneOff => 'هذا الروتين لا يحجب الآيفون.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'على آيفون، يجب ألا تقل المدة عن 15 دقيقة.';
 
   @override
   String get addPaymentApp => 'إضافة تطبيق دفع';

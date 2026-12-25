@@ -1504,8 +1504,25 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ صرف Android ڈیوائسز پر لاگو ہوتا ہے۔';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'iPhone پر یہاں کوئی ایپ منتخب کرنے سے اس روٹین کے دوران تمام ایپس اور ویب سائٹس بلاک ہو جاتی ہیں۔';
+  String get iphoneWindowTitle => 'iPhone بلاک کریں';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'اسکول کے اوقات میں iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔';
+
+  @override
+  String get schoolHoursIphoneOff => 'اسکول کے اوقات iPhone کو بلاک نہیں کرتے۔';
+
+  @override
+  String get routineIphoneOn =>
+      'اس روٹین کے دوران iPhone پر تمام ایپس اور ویب سائٹس بلاک رہتی ہیں۔';
+
+  @override
+  String get routineIphoneOff => 'یہ روٹین iPhone کو بلاک نہیں کرتی۔';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'iPhone پر یہ وقت کم از کم 15 منٹ کا ہونا چاہیے۔';
 
   @override
   String get addPaymentApp => 'ادائیگی کی ایپ شامل کریں';

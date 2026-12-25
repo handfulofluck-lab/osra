@@ -1509,8 +1509,25 @@ class AppLocalizationsMs extends AppLocalizations {
       'Ini hanya terpakai untuk peranti Android.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'Pada iPhone, memilih apl di sini akan menyekat semua apl dan laman web semasa rutin ini.';
+  String get iphoneWindowTitle => 'Sekat iPhone';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'Semasa waktu sekolah, semua apl dan laman web disekat pada iPhone.';
+
+  @override
+  String get schoolHoursIphoneOff => 'Waktu sekolah tidak menyekat iPhone.';
+
+  @override
+  String get routineIphoneOn =>
+      'Semasa rutin ini, semua apl dan laman web disekat pada iPhone.';
+
+  @override
+  String get routineIphoneOff => 'Rutin ini tidak menyekat iPhone.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'Pada iPhone, tempohnya mestilah sekurang-kurangnya 15 minit.';
 
   @override
   String get addPaymentApp => 'Tambah apl pembayaran';

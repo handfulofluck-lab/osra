@@ -25,6 +25,7 @@ import '../../providers/pairing_session_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
+import '../rules/iphone_window.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
 import '../settings/timezone_question.dart';
@@ -291,6 +292,7 @@ String resolveHomeChildStateLabel({
   required RuleSet? rules,
   required DateTime now,
   required int? utcOffsetMinutes,
+  bool iphoneOnly = false,
 }) {
   if (pausedOrLocked) return l10n.homeStatePaused;
   if (rules == null) return l10n.homeStateFreeTime;
@@ -301,6 +303,8 @@ String resolveHomeChildStateLabel({
   for (final routine in rules.routines) {
     if (!routine.days.contains(day)) continue;
     if (!_inClockWindow(mins, routine.startTime, routine.endTime)) continue;
+    // #1627: a routine that blocks nothing on the child's only phone is not named.
+    if (iphoneOnly && !routineBlocksIphone(routine)) continue;
     final lower = routine.name.trim().toLowerCase();
     if (lower == 'homework' || routine.name.contains('واجب')) {
       return l10n.homeStateHomework;
@@ -320,6 +324,7 @@ String resolveHomeChildStateLabel({
     return l10n.homeStateBedtime;
   }
   if (rules.screenTime.schoolHoursEnabled &&
+      (!iphoneOnly || rules.screenTime.schoolHoursOnIphone) &&
       rules.screenTime.schoolDays.contains(day) &&
       _inClockWindow(
         mins,
@@ -2019,6 +2024,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         devices.any((d) => deviceRunsControl(d, 'pause_internet'));
 
     final stateLabel = resolveHomeChildStateLabel(
+      iphoneOnly: devices.isNotEmpty && devices.every((d) => d.platform == 'ios'),
       l10n: l10n,
       pausedOrLocked: isLocked,
       rules: rules,

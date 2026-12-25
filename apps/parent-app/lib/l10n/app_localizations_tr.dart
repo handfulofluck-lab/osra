@@ -1504,8 +1504,25 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu yalnızca Android cihazlar için geçerlidir.';
 
   @override
-  String get routineAllowedBlocksIphone =>
-      'iPhone\'da burada bir uygulama seçmek, bu rutin sırasında tüm uygulamaları ve web sitelerini engeller.';
+  String get iphoneWindowTitle => 'iPhone\'u engelle';
+
+  @override
+  String get schoolHoursIphoneOn =>
+      'Okul saatlerinde iPhone\'daki tüm uygulamalar ve web siteleri engellenir.';
+
+  @override
+  String get schoolHoursIphoneOff => 'Okul saatleri iPhone\'u engellemez.';
+
+  @override
+  String get routineIphoneOn =>
+      'Bu rutin sırasında iPhone\'daki tüm uygulamalar ve web siteleri engellenir.';
+
+  @override
+  String get routineIphoneOff => 'Bu rutin iPhone\'u engellemez.';
+
+  @override
+  String get iphoneWindowTooShort =>
+      'iPhone\'da süre en az 15 dakika olmalıdır.';
 
   @override
   String get addPaymentApp => 'Ödeme uygulaması ekle';

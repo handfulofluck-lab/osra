@@ -792,7 +792,12 @@
   "alwaysAllowedDesc": "Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.",
   "alwaysAllowedNotOnIphone": "Il n’est pas encore possible de définir des applications toujours autorisées sur un iPhone.",
   "alwaysAllowedAndroidOnly": "Cela s’applique uniquement aux appareils Android.",
-  "routineAllowedBlocksIphone": "Sur un iPhone, choisir une application ici bloque toutes les applications et tous les sites web pendant cette routine.",
+  "iphoneWindowTitle": "Bloquer l’iPhone",
+  "schoolHoursIphoneOn": "Pendant les heures d’école, toutes les applications et tous les sites web sont bloqués sur l’iPhone.",
+  "schoolHoursIphoneOff": "Les heures d’école ne bloquent pas l’iPhone.",
+  "routineIphoneOn": "Pendant cette routine, toutes les applications et tous les sites web sont bloqués sur l’iPhone.",
+  "routineIphoneOff": "Cette routine ne bloque pas l’iPhone.",
+  "iphoneWindowTooShort": "Sur un iPhone, la durée doit être d’au moins 15 minutes.",
   "addPaymentApp": "Ajouter une application de paiement",
   "bedtimeBlocksPayments": "L’heure du coucher bloque aussi les applications de paiement comme Samsung Pay ou Google Wallet. Si votre famille en a besoin la nuit, ajoutez-la à « Toujours autorisé » ci-dessous.",
   "@bedtimeBlocksPayments": {
