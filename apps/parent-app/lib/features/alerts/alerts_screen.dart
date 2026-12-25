@@ -258,6 +258,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           .read(apiClientProvider)
           .raw
           .get('/v1/alerts', queryParameters: {'page': _page + 1, 'limit': 20});
+      if (!mounted) return; // the parent left the page, or signed out, before the answer came
       final pageData = AlertsPage.fromJson(res.data);
       final isFirstPage = _page == 0;
       setState(() {
