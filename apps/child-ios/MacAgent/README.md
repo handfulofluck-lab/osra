@@ -281,6 +281,10 @@ signs it and has Apple notarise it. Its first lines list what it needs. It has n
 - The files belong to root and go where launchd and macOS look for them. Installing needs an administrator.
 - After the install, and after each update, it starts the daemon and the OSRA menu and asks macOS to install the
   web filter. A parent then allows the filter in System Settings.
+- With nobody logged in, only the daemon starts. The menu starts at the next login and then replaces an older web filter.
+- If the daemon doesn't start, the Installer says that the install failed. The new files are in place by then, so
+  restarting the Mac or opening the package again starts it.
+- An older package can be installed over a newer version. It needs an administrator, like every install.
 - An update keeps the pairing: every version is signed with the same identifier and team, so the System keychain
   sees the same program. This works only between signed packages. Run `scripts/uninstall-dev.sh` before the first
   package on a Mac that had `install-dev.sh`.
@@ -298,6 +302,7 @@ CI builds the package unsigned and checks what is in it. It installs nothing.
 | Finish the install | the daemon runs, the OSRA menu is there, macOS asks to allow the web filter |
 | Allow the filter, pair, then `status` | `result: filter_on` in the first, `paired` in the second |
 | Install a package with a higher version over it | still paired without a new code; the rules still hold; the new version is in the next heartbeat |
+| Install a higher version over `ssh` with nobody logged in, then log in as a **standard** user | `systemextensionsctl list` shows the new version of the filter, and macOS asks nothing |
 | As a **standard** user, open the package | nothing is installed without an administrator's password |
 | Install it on an Intel Mac, if the team has one | the daemon starts |
 

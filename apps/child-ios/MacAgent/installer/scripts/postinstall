@@ -30,6 +30,7 @@ for user in $(ps -axo uid=,comm= | awk '/\/loginwindow$/ && $1 >= 500 { print $1
 done
 
 # Installs or replaces the web filter. macOS asks the parent to allow it, so nobody waits for the answer here.
+# With nobody at the screen, the menu replaces an older filter at the next login.
 screen="$(stat -f %u /dev/console)"
 if [ "$screen" -ge 500 ]; then
   launchctl asuser "$screen" sudo -u "#$screen" "$HOST" activate </dev/null >/dev/null 2>&1 &
