@@ -6923,15 +6923,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get messagePreviewsNeedsNotice =>
-      'La vérification ne fonctionne pas sur cet appareil. Dans OSRA Kids sur cet appareil, ouvrez les paramètres parent et touchez « Aperçus des messages entrants ».';
+      'La vérification ne fonctionne pas sur cet appareil. Dans OSRA Kids sur cet appareil, ouvrez les paramètres parent et appuyez sur « Aperçus des messages entrants ».';
 
   @override
   String get messagePreviewsNeedsAccess =>
-      'La vérification ne fonctionne pas sur cet appareil, car l’accès aux notifications est désactivé. Ouvrez-y OSRA Kids pour l’autoriser.';
+      'La vérification ne fonctionne pas sur cet appareil, car l’accès aux notifications est désactivé. Ouvrez OSRA Kids sur cet appareil pour l’autoriser.';
 
   @override
   String get messagePreviewsNotConfirmed =>
-      'Cet appareil n’a pas confirmé que la vérification fonctionne. Ouvrez-y OSRA Kids et vérifiez que l’application est à jour et connectée à Internet.';
+      'Cet appareil n’a pas confirmé que la vérification fonctionne. Ouvrez OSRA Kids sur cet appareil et vérifiez que l’application est à jour et connectée à Internet.';
 
   @override
   String get messagePreviewsNotAvailable =>

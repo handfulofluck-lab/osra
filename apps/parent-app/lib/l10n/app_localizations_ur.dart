@@ -6860,7 +6860,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get messagePreviewsNeedsNotice =>
-      'جانچ اس ڈیوائس پر نہیں چل رہی۔ اس ڈیوائس پر OSRA Kids میں والدین کی ترتیبات کھولیں اور ”آنے والے پیغامات کے پیش نظارے“ پر ٹیپ کریں۔';
+      'جانچ اس ڈیوائس پر نہیں چل رہی۔ اس ڈیوائس پر OSRA Kids میں والدین کی ترتیبات کھولیں اور “آنے والے پیغامات کے پیش نظارے” پر ٹیپ کریں۔';
 
   @override
   String get messagePreviewsNeedsAccess =>

@@ -6851,7 +6851,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get messagePreviewsNotConfirmed =>
-      'Bu cihaz, kontrolün çalıştığını doğrulamadı. O cihazda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.';
+      'Bu cihaz, kontrolün çalıştığını henüz doğrulamadı. O cihazda OSRA Kids’i açın; güncel ve internete bağlı olduğunu kontrol edin.';
 
   @override
   String get messagePreviewsNotAvailable =>
