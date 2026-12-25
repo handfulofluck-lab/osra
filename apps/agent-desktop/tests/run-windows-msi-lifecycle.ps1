@@ -18,7 +18,10 @@ param(
 
     [string]$OldOnlyFile = 'obsolete-0.0.9-test-only.txt',
 
-    [string]$LogDir = ''
+    [string]$LogDir = '',
+
+    # Also waits for the third restart, after 300 s, and shows that a fourth crash is the last one.
+    [switch]$FourCrashes
 )
 
 Set-StrictMode -Version Latest
@@ -254,6 +257,22 @@ Assert-ServiceRecovery
 # Windows must act on the stored value: end the process the hard way twice and time SCM's restarts.
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 15 -MaxSeconds 30 -Label 'first crash (15 s restart)'
 Stop-ServiceHardAndWaitForNewProcess -MinSeconds 60 -MaxSeconds 90 -Label 'second crash (60 s restart)'
+if ($FourCrashes) {
+    Stop-ServiceHardAndWaitForNewProcess -MinSeconds 300 -MaxSeconds 330 -Label 'third crash (300 s restart)'
+    $fourth = Get-Date
+    & taskkill.exe /F /PID (Get-OsraService).ProcessId | Out-Null
+    # Windows writes 7031 when it will restart a service, and 7034 when it will not.
+    $event7034 = $null
+    $deadline = $fourth.AddSeconds(30)
+    while ($null -eq $event7034 -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 1
+        $event7034 = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7034; StartTime = $fourth.AddSeconds(-2) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match [regex]::Escape($serviceName) } | Select-Object -First 1
+    }
+    Assert-Ok "fourth crash: Windows says that it will not start the service again ($(if ($event7034) { $event7034.Message }))" ($null -ne $event7034)
+    Assert-Ok 'fourth crash: the service is stopped' ((Get-OsraService).State -eq 'Stopped')
+    Start-Service -Name $serviceName
+}
 
 $expectedPayload = Get-ExpectedPayload -Root $publish
 $installedPayload = Get-InstalledPayload
