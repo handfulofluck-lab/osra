@@ -2583,7 +2583,8 @@ class AccessibilityMonitorService : AccessibilityService() {
                 heldNow = { specialAccessHeld() },
             )
         }
-        if (!settings.isPairedSync()) {
+        // After a final end the app may be removed like any other, so nothing guards these screens.
+        if (!settings.isPairedSync() || consentState.removalReleased()) {
             clearGuardBackstop()
             return
         }
@@ -3274,7 +3275,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             TamperAlertWorker.enqueue(
                 this,
                 TamperAlertWorker.TYPE_MIUI_LAUNCH_BLOCKED,
-                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.alertBody(surface),
+                detail = com.familyshield.agent.setup.MiuiLaunchBackstopPolicy.ALERT_BODY,
                 eventAtMs = System.currentTimeMillis(),
                 app = surface.wire,
             )

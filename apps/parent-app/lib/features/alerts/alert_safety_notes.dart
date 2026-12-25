@@ -8,8 +8,8 @@ import '../coach/local_help_numbers.dart';
 /// #1375 (final legal pack, Schedule 6.1 and 6.2): what every message alert says about its own limits, and what
 /// an urgent one says first.
 
-/// Concerns that can mean immediate danger. The server keeps the same four first when it shortens an alert's list
-/// (`urgentConcerns.ts`); a test on each side names them.
+/// Concerns that can mean immediate danger. When the server shortens an alert's list, one of these stays in it
+/// (`keepMostSerious` in `concernTypes.ts`); a test on each side names the four.
 const _urgentConcerns = {'self_harm', 'grooming', 'grooming_risk', 'violence'};
 
 /// True when the alert may be about immediate danger: one of the concerns above, or `critical` severity.

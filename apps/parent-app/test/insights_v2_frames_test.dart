@@ -12,8 +12,9 @@ import 'fake_api_client.dart';
 import 'frame_capture.dart';
 import 'test_app.dart';
 
-/// Captures the 8 P-Insights review frames requested by UI/UX Bureau (#1315):
-/// EN and AR, light and dark, at 390 px (100% text) and 320 px (200% text).
+/// Captures the P-Insights review frames requested by UI/UX Bureau (#1315):
+/// EN and AR, light and dark, at 390 px (100% text) and 320 px (200% text),
+/// with a 2 h limit and with the limit lifted for the rest of today (#1960).
 ///
 /// Run with `OSRA_FRAME_DIR=/mnt/project-files/uiux/frames/insights-v2` to write PNGs.
 void main() {
@@ -259,6 +260,7 @@ void main() {
     required Locale locale,
     required bool dark,
     required bool narrow,
+    bool liftedToday = false,
   }) async {
     tester.view.physicalSize =
         narrow ? const Size(320, 2600) : const Size(390, 1900);
@@ -272,7 +274,19 @@ void main() {
 
     final api = FakeApiClient({
       ...standardRoutes(),
-      'GET /v1/reports/insights': (_) => frameInsightsPayload(),
+      'GET /v1/reports/insights': (_) {
+        final payload = frameInsightsPayload();
+        if (liftedToday) {
+          (payload['limitRings'] as Map<String, dynamic>)['daily'] = {
+            'usedMinutes': 285,
+            'limitMinutes': 120,
+            'bonusMinutes': 1440,
+            'effectiveLimitMinutes': 1440,
+          };
+          ((payload['trend'] as List).last as Map)['limitMinutes'] = 1440;
+        }
+        return payload;
+      },
     });
     final light = withFrameFonts(AppTheme.light);
     final darkTheme = withFrameFonts(AppTheme.dark);
@@ -300,32 +314,37 @@ void main() {
     expect(find.byKey(const ValueKey('insightsV2List')), findsOneWidget);
     if (locale.languageCode == 'ar') {
       expect(find.text('المسجَّل: 4 ساعات و45 دقيقة'), findsOneWidget);
-      expect(find.text('الحد: ساعتان'), findsOneWidget);
+      expect(find.text(liftedToday ? 'بلا حد اليوم' : 'الحد: ساعتان'),
+          findsOneWidget);
     } else {
       expect(find.text('4 h 45 min recorded'), findsOneWidget);
-      expect(find.text('Limit 2 h'), findsOneWidget);
+      expect(find.text(liftedToday ? 'No limit today' : 'Limit 2 h'),
+          findsOneWidget);
     }
     expect(tester.takeException(), isNull);
 
     final sizeLabel = narrow ? '320-200' : '390';
     await maybeCaptureFrame(
       tester,
-      'p-insights-${locale.languageCode}-${dark ? 'dark' : 'light'}-$sizeLabel.png',
+      'p-insights-${liftedToday ? 'restoftoday-' : ''}${locale.languageCode}-${dark ? 'dark' : 'light'}-$sizeLabel.png',
     );
   }
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     for (final dark in [false, true]) {
       for (final narrow in [false, true]) {
-        testWidgets(
-          'p-insights ${locale.languageCode} ${dark ? 'dark' : 'light'} ${narrow ? '320 200%' : '390'}',
-          (tester) => pumpFrame(
-            tester,
-            locale: locale,
-            dark: dark,
-            narrow: narrow,
-          ),
-        );
+        for (final liftedToday in [false, true]) {
+          testWidgets(
+            'p-insights ${locale.languageCode} ${dark ? 'dark' : 'light'} ${narrow ? '320 200%' : '390'}${liftedToday ? ' no limit today' : ''}',
+            (tester) => pumpFrame(
+              tester,
+              locale: locale,
+              dark: dark,
+              narrow: narrow,
+              liftedToday: liftedToday,
+            ),
+          );
+        }
       }
     }
   }

@@ -57,7 +57,7 @@ alerts 365 days (`:66-71`), daily rollups 365 days (`:73-76`), deleted by the jo
 | **Photos and videos** | **No** | No | `CAMERA` is declared for the pairing QR code only (`child/main/AndroidManifest.xml:45-51`); the scanner uses `ImageAnalysis` with no capture or file write (`child/main/java/com/familyshield/agent/setup/PairQrScanActivity.kt:154-155`) | — |
 | **Health, contacts, calendar, files, audio** | **No** | No | no permission for them in either manifest (`child/main/AndroidManifest.xml:32-51`, `child/full/AndroidManifest.xml:10-32`) | — |
 
-**Where the text goes to be scored.** `analyzeWithAi` posts the text to `AI_ENGINE_URL` (`api/src/routes/social.ts:187-196`).
+**Where the text goes to be scored.** `askAiEngine` posts the text to `AI_ENGINE_URL` (`api/src/lib/aiEngine.ts`).
 That service is ours (`services/ai-engine/app.py:39-40`) and loads its model from a local path
 (`services/ai-engine/model.py:154-160`); this path calls no third-party model. Under the staging scope the route
 takes a separate staging QA path instead (`api/src/routes/social.ts:375-379`).
@@ -87,6 +87,7 @@ The parent app (`apps/parent-app`) has its own Play listing and form. These rows
 |---|---|---|---|
 | `SITE_NAMES_ENABLED` | host names of sites visited, and the host in blocked-site alerts | off (`api/src/lib/siteNames.ts:12-14`) | refused (`scripts/check-production-taskdef.mjs:102`) |
 | `SOCIAL_MESSAGE_CONTEXT_ENABLED` | 3 messages before and after a flagged one | off in the app (`apps/child-android/app/build.gradle.kts:151`) and the API (`api/src/lib/socialMessageContext.ts:59-61`) | refused (`check-production-taskdef.mjs:114`) |
+| `SUMMARY_SKIPS_SEEN_LINES_ENABLED` | which flagged messages were on a parent's screen, and that this parent's summary was skipped (ADR-0088) | off (`api/src/lib/seenLines.ts`), also in staging | refused (`check-production-taskdef.mjs`) |
 | `CONSENT_AI_IMPROVEMENT_VISIBLE` | the AI-training opt-in, and with it `TrainingFeedbackSample` | off (`api/src/lib/consentCopy.ts:202-204`) | refused (`check-production-taskdef.mjs:106`) |
 | `TRAINING_BATCH_ENABLED` | the monthly export of training samples | off (`api/src/jobs/trainingFeedbackBatch.ts:59-61`) | allowed, must be `true` or `false` (`check-production-taskdef.mjs:165-167`) |
 

@@ -1,0 +1,3 @@
+### Parent app — French zero-value duration formatter fix (#1950)
+- Added an explicit `=0{0 minute}` plural case to `durationMinutes` in `apps/parent-app/lib/l10n/app_fr.arb` and regenerated `apps/parent-app/lib/l10n/app_localizations_fr.dart` (`zero: '0 minute',`) with zero drift in other locales.
+- Fixes `formatLimitDuration(fr, 0)` and clamped negative inputs returning `"1 minute"` under French CLDR `one` plural rules (`0..1`). Added dedicated regression tests in `apps/parent-app/test/limit_duration_fr_1950_test.dart` covering `-1`, `0`, `1`, `2`, `60`, `61`, and `370`. Kept separate from `#1951` and `#1148`.

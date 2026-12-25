@@ -7,6 +7,7 @@ import { incompleteDedupeKey, legacyIncompleteDedupeKey } from "../src/lib/devic
 import {
   completeDeviceSetupIfReady,
   evaluateDeviceSetupIncomplete,
+  runDeviceSetupCheck,
   SETUP_NOTICE_REPORT_WAIT_MS,
   setupNoticeWaitKey,
 } from "../src/lib/deviceSetupTransitions.js";
@@ -37,6 +38,10 @@ const FULL_STEPS = [...Object.keys(SEVEN), "notification_listener"] as const;
 function caps(grants: Record<string, string>, flavour: "full" | "play" = "full") {
   return { client: { app: "child-android", version: "0.2.0", build: 42, flavour }, grants, features: {} };
 }
+
+/** The family and child rows a writer locks before the device. */
+const ownerRow = (strings: TemplateStringsArray) =>
+  Array.from(strings ?? []).join("").includes("FOR KEY SHARE") ? [{ id: "locked" }] : [];
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -117,7 +122,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
             protectionRemovedAt: deviceRow.protectionRemovedAt ?? null,
             pairedAt: deviceRow.pairedAt ?? null,
           }]
-        : []);
+        : ownerRow(strings));
     prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
       alerts.find((a) =>
         (typeof where.dedupeKey === "object" && where.dedupeKey !== null
@@ -171,7 +176,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       // Removing the server telemetry trigger leaves no alert. Narrowing fan-out to the first parent
       // drops the co-parent wake, and dropping the family scope would expose the notice to another family.
       expect(setupNotices()).toHaveLength(1);
-      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "permission_missing", missingGrants: "accessibility", missing: ["accessibility"] });
       expect(prismaMock.parent.findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: expect.objectContaining({ familyId: CHILD.familyId }),
       }));
@@ -237,14 +242,14 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       expect(res.statusCode).toBe(202);
       // Only the admin grant is excused; the phone still needs attention for the other one.
       expect(setupNotices()).toHaveLength(1);
-      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "permission_missing", missingGrants: "accessibility", missing: ["accessibility"] });
       expect(send).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
     }
   });
 
-  it("phone notice first, then the 30-minute reminder: one row, one push", async () => {
+  it("phone notice after the 30 minutes but before the reminder: one row, one push", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
@@ -312,9 +317,15 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(setupNotices()).toHaveLength(1);
     expect(setupNotices()[0]).toEqual(expect.objectContaining({
       dedupeKey: incompleteDedupeKey("dev-1"),
-      title: "Setup is not finished yet",
+      // The names are the Parent app's. Mutant: the raw key, "notification listener".
+      // #2167: setup was completed, so nothing here speaks of setup or of 30 minutes. Mutant: the phone's own title.
+      title: "A permission is missing",
+      body: "OSRA needs this on Child One's phone: Notification access. Open OSRA Kids on that phone to allow it.",
       metadata: expect.objectContaining({
-        type: "setup_incomplete_permissions",
+        type: "permission_missing",
+        missing: ["notification_listener"],
+        bodyKey: "alertBodyPermissionMissing",
+        bodyParams: { childName: "Child One", steps: "Notification access" },
         missingGrants: "notification_listener",
         pushDeliveryId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         pushDeliverySeq: 1,
@@ -347,12 +358,19 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
     expect(setupNotices()).toHaveLength(1);
-    expect(setupNotices()[0]).toEqual(expect.objectContaining({ id: "first-setup", acknowledged: false, title: "Setup is not finished yet" }));
+    expect(setupNotices()[0]).toEqual(expect.objectContaining({ id: "first-setup", acknowledged: false, title: "A permission is missing" }));
+    // #1973: the list and the bell go by the activity time. Mutant: leaving it at the first notice.
+    const raised = setupNotices()[0] as unknown as { createdAt: Date; lastActivityAt?: Date };
+    expect(raised.lastActivityAt).toEqual(raised.createdAt);
+    expect(raised.lastActivityAt!.getTime()).toBeGreaterThan(completedAt.getTime());
     // Codex 7204850059 point 2: the re-raised row carries its own server-issued delivery identity.
     const meta = setupNotices()[0].metadata as Record<string, unknown>;
     expect(meta).toMatchObject({
-      bodyKey: "alertBodySetupIncomplete",
-      bodyParams: { childName: "Child One", count: 1, steps: "notification_listener" },
+      // The re-raised row takes the new type too, or the Parent app would keep the setup title.
+      type: "permission_missing",
+      missing: ["notification_listener"],
+      bodyKey: "alertBodyPermissionMissing",
+      bodyParams: { childName: "Child One", steps: "Notification access" },
     });
     expect(meta.pushDeliveryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(meta.pushDeliverySeq).toBe(1);
@@ -382,7 +400,7 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
       id: "legacy-first",
       dedupeKey: legacyIncompleteDedupeKey("dev-1", START),
       acknowledged: false,
-      title: "Setup is not finished yet",
+      title: "A permission is missing",
     }));
     expect((setupNotices()[0].metadata as Record<string, unknown>).pushDeliverySeq).toBe(1);
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
@@ -486,7 +504,9 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     const { raw, headers } = phoneNotice();
     const posted = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw });
     expect(posted.statusCode).toBe(201);
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // The family, the child and the device, in that order, before anything is read or written.
+    const locks = tx.$queryRaw.mock.calls.map(([sql]) => /FROM "(\w+)"/.exec(Array.from(sql as TemplateStringsArray).join(""))?.[1]);
+    expect(locks).toEqual(["Family", "Child", "Device"]);
     expect(tx.alert.findFirst).toHaveBeenCalled();
     expect(tx.alert.create).toHaveBeenCalledTimes(1);
     // Every durable read and write went through tx: the shared client's alert methods were only reached via tx.
@@ -495,6 +515,99 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     expect(order).toEqual(["tx.create", "commit", "push"]);
     send.mockImplementation(async () => ({ ok: true }));
     await app.close();
+  });
+
+  // #2167 (seen by Ahmed, 24 Dec): the phone's notice came in the second it was paired, while the parent was still
+  // doing the last steps. The 30 minutes belong to the server; the phone never decides about them.
+  describe("#2167: the phone's notice waits for the end of the 30 minutes", () => {
+    const ALL = caps(Object.fromEntries(FULL_STEPS.map((k) => [k, "granted"])));
+    const post = async (body = phoneNotice()) => {
+      const app = await buildApp(alertsRoutes, "/v1/alerts");
+      const res = await app.inject({ method: "POST", url: "/v1/alerts/internal", headers: body.headers, payload: body.raw });
+      await app.close();
+      return res;
+    };
+    const published = () => MockRedis.instances.flatMap((redis) => redis.publish.mock.calls);
+    // The sweep's own query, answered from the one row the way the database would.
+    const sweep = (now: Date) => {
+      prismaMock.device.findMany.mockImplementation(async ({ where }) => {
+        const pairedAt = deviceRow.pairedAt as Date;
+        return deviceRow.setupCompletedAt === null && pairedAt <= where.pairedAt.lte ? [{ ...deviceRow, child: CHILD }] : [];
+      });
+      return runDeviceSetupCheck(now);
+    };
+
+    it("row 1: a step still open at pairing and finished in time: no unfinished-setup notice, one 'Phone is protected'", async () => {
+      deviceRow.pairedAt = new Date(Date.now() - 1_000);
+      const posted = await post();
+      // A 2xx answer: the phone counts it as delivered and does not send it again.
+      expect(posted.statusCode).toBe(200);
+      expect(posted.json()).toEqual({ dropped: "setup_window_open" });
+      // Mutant: without the window the row is stored, published and pushed here.
+      expect(alerts).toHaveLength(0);
+      expect(published()).toHaveLength(0);
+      expect(send).not.toHaveBeenCalled();
+
+      expect(await completeDeviceSetupIfReady(transitionDevice(), ALL, new Date())).toBe(true);
+      expect(await sweep(new Date(Date.now() + 31 * 60_000))).toEqual({ checked: 0, alerted: [] });
+      expect(setupNotices()).toHaveLength(0);
+      expect(protectedNotices()).toHaveLength(1);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("rows 2 and 3: left open, also by a phone that never reports again: exactly one notice when the 30 minutes end", async () => {
+      const pairedAt = new Date(Date.now() - 1_000);
+      deviceRow.pairedAt = pairedAt;
+      await post();
+      await post();
+      expect(await sweep(new Date(pairedAt.getTime() + 30 * 60_000 - 1))).toEqual({ checked: 0, alerted: [] });
+      expect(alerts).toHaveLength(0);
+      // Nothing more from the phone: the server's own check has everything it needs.
+      const end = new Date(pairedAt.getTime() + 30 * 60_000);
+      expect(await sweep(end)).toEqual({ checked: 1, alerted: ["dev-1"] });
+      expect(await sweep(new Date(end.getTime() + 5 * 60_000))).toEqual({ checked: 1, alerted: [] });
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({
+        title: "Phone setup needs attention",
+        metadata: { type: "setup_incomplete", missing: ["notification_listener"], bodyKey: "alertBodySetupIncomplete" },
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("the wait ends at exactly 30 minutes, by the pairing time in the locked row", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const now = new Date();
+        deviceRow.pairedAt = new Date(now.getTime() - 30 * 60_000 + 1);
+        expect((await post()).json()).toEqual({ dropped: "setup_window_open" });
+        // Mutant: `<=` in place of `<` keeps the parent waiting although the sentence is true.
+        deviceRow.pairedAt = new Date(now.getTime() - 30 * 60_000);
+        expect((await post()).statusCode).toBe(201);
+        expect(alerts).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("row 4: after setup was completed once nothing waits, also inside the first 30 minutes", async () => {
+      const pairedAt = new Date(Date.now() - 5 * 60_000);
+      deviceRow.pairedAt = pairedAt;
+      deviceRow.setupCompletedAt = new Date(pairedAt.getTime() + 60_000);
+      deviceRow.capabilities = caps({ ...SEVEN, device_admin: "missing", notification_listener: "granted" });
+      const raw = JSON.stringify({
+        childId: CHILD.id, deviceId: "dev-1", severity: "critical", category: "tamper",
+        title: "Device admin was removed", body: "Synthetic", metadata: { type: "device_admin_removed" },
+        dedupeKey: "device_admin_removed|dev-1|1",
+      });
+      const removed = await post({ raw, headers: { "content-type": "application/json", ...signV2(SECRET, raw) } });
+      expect(removed.statusCode).toBe(201);
+      expect(alerts[0]).toMatchObject({ heldDuringSetup: false, metadata: expect.objectContaining({ type: "device_admin_removed" }) });
+      expect(send).toHaveBeenCalledTimes(1);
+      // Mutant: a window that ignores the completion would swallow the notice about the missing permission.
+      expect((await post()).statusCode).toBe(201);
+      expect(setupNotices()).toHaveLength(1);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
   });
 
   function seedLegacyReminder(missing: string[]) {

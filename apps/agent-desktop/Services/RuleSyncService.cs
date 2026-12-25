@@ -21,6 +21,7 @@ public sealed class RuleSyncService : BackgroundService
     internal Func<bool> ProxyRunningReader = () => AgentStatus.ProxyRunning;
     internal Func<IReadOnlyList<TamperChecks.VpnInterfaceInfo>> VpnInterfacesReader = TamperChecks.ListInterfaces;
     internal Action EnsureProxyEnforced = () => WebFilterProxy.EnsureSystemProxy();
+    internal Action ReleaseProxy = () => WebFilterProxy.ReleaseSystemProxy();
 
     // Feature #19/#20: each alert family is throttled to one per hour so a persistent tamper
     // state cannot spam the parent; internal set so tests can rewind the throttle window.
@@ -44,6 +45,8 @@ public sealed class RuleSyncService : BackgroundService
         using var timer = new PeriodicTimer(PollInterval);
         try
         {
+            // The service may have stopped halfway through letting go.
+            if (_store.ProtectionEnded) LetGo();
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try
@@ -62,8 +65,10 @@ public sealed class RuleSyncService : BackgroundService
         }
     }
 
-    private async Task Tick(CancellationToken ct)
+    internal async Task Tick(CancellationToken ct)
     {
+        // Every time, also without a network: a tray that starts later may still hold the old rules.
+        if (_store.ProtectionEnded) LetGo();
         var childId = _config.ChildId;
         if (string.IsNullOrEmpty(childId))
         {
@@ -71,12 +76,8 @@ public sealed class RuleSyncService : BackgroundService
         }
         else
         {
-            var rules = await _api.GetRules(childId, ct);
-            if (rules is not null)
+            if (await SyncRules(childId, ct))
             {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
                 _log.LogDebug("Rule set synced for child {ChildId}", childId);
             }
             else
@@ -113,8 +114,12 @@ public sealed class RuleSyncService : BackgroundService
             return;
         }
 
-        foreach (var command in await _api.GetCommands(deviceId, ct))
+        var commands = await _api.GetCommands(deviceId, ct);
+        OnPaused(commands.Paused);
+        foreach (var command in commands.Value ?? [])
         {
+            // An old lock or pause from before the end is thrown away. Bonus time isn't confirmed, so it stays waiting.
+            if (!PausedAnswer.MayRun(_store.ProtectionEnded, command.Type)) continue;
             if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
             {
                 var now = DateTime.Now;
@@ -142,6 +147,50 @@ public sealed class RuleSyncService : BackgroundService
         }
     }
 
+    /// <summary>Reads the rules and applies the answer; false when there were none.</summary>
+    private async Task<bool> SyncRules(string childId, CancellationToken ct)
+    {
+        var answer = await _api.GetRules(childId, ct);
+        OnPaused(answer.Paused);
+        if (answer.Value is not { } rules) return false;
+        rules.LocalProtectionEnded = false;
+        var wasEnded = _store.ProtectionEnded;
+        if (!_store.Sync(rules)) return true;
+        // Protection is back: the filter goes on again here, so the check below doesn't report a bypass.
+        if (wasEnded && _config.SetSystemProxy && ProxyRunningReader()) EnsureProxyEnforced();
+        if (_tray is not null)
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
+        return true;
+    }
+
+    /// <summary>
+    /// A 428 to a signed-in read. The mark ends protection on this computer; the parent's waiting safe commands run
+    /// with or without it. No network, a timeout or any other status never gets here with an answer.
+    /// </summary>
+    private void OnPaused(PausedAnswer? answer)
+    {
+        if (answer is null) return;
+        if (answer.ProtectionEnded && !_store.ProtectionEnded)
+        {
+            _log.LogInformation("Protection has ended; letting go of this computer");
+            _store.EndProtection();
+            LetGo();
+        }
+        foreach (var command in answer.ReleaseCommands) Dispatch(command.Type);
+    }
+
+    /// <summary>Everything outside the store. The rules go first, so the tray has no limit left when its screen closes.</summary>
+    private void LetGo()
+    {
+        if (_tray is not null)
+        {
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules,
+                JsonSerializer.SerializeToElement(new RuleSetDto { LocalProtectionEnded = true })));
+            _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.unlock));
+        }
+        if (_config.SetSystemProxy) ReleaseProxy();
+    }
+
     /// <summary>
     /// One cadence pass of the Feature #19 tamper check and the Feature #20 VPN check; internal so
     /// the wiring (decision → throttled alert) is unit-testable without a 60 s timer.
@@ -149,6 +198,7 @@ public sealed class RuleSyncService : BackgroundService
     internal void CheckTamperAndVpn()
     {
         if (string.IsNullOrEmpty(_config.ChildId) || string.IsNullOrEmpty(_config.DeviceId)) return;
+        if (_store.ServicePaused) return; // #2024: the filter is off, so there is nothing to bypass
 
         // Feature #19: the agent proxy is running but the WinINET proxy is off or repointed —
         // the child disabled it in Windows settings.
@@ -224,6 +274,12 @@ public sealed class RuleSyncService : BackgroundService
 
     internal void Dispatch(string? type, JsonElement? payload = null, DateTimeOffset? issuedAt = null)
     {
+        // #2024: a command that waited since before the pause. The ones that release, ring or refresh go on.
+        if (_store.ServicePaused && type is ("lock" or "pause" or "wind_down" or "pause_internet"))
+        {
+            _log.LogInformation("Command: {Type} dropped, the family's plan is paused", type);
+            return;
+        }
         var routed = TrayCommandRouter.Route(new DeviceCommandDto { Type = type, Payload = payload });
         if (routed is not null)
         {
@@ -244,6 +300,10 @@ public sealed class RuleSyncService : BackgroundService
             case "sos_clear":
                 // NOTE: SOS state lives server-side; there is no local SOS UI to clear on desktop.
                 _log.LogInformation("Command: sos_clear (no-op locally)");
+                break;
+            case "stop_ring":
+                // The ring stops by itself after five tones.
+                _log.LogInformation("Command: stop_ring (no-op locally)");
                 break;
             case "bonus_time":
             {
@@ -267,13 +327,7 @@ public sealed class RuleSyncService : BackgroundService
         {
             var childId = _config.ChildId;
             if (string.IsNullOrEmpty(childId)) return;
-            var rules = await _api.GetRules(childId);
-            if (rules is not null)
-            {
-                _store.Sync(rules);
-                if (_tray is not null)
-                    _ = _tray.SendAsync(new TrayMessage(TrayMessageKind.rules, JsonSerializer.SerializeToElement(rules)));
-            }
+            await SyncRules(childId, CancellationToken.None);
             var pack = await _api.GetBlocklists();
             if (pack is not null) _store.SyncBlocklists(pack);
             else _log.LogWarning("Blocklist pack fetch failed during rules_updated; keeping existing lists");
