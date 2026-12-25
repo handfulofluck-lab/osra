@@ -151,6 +151,9 @@ class DisclosureTest {
         fun english(key: String) = strings.substringAfter("name=\"$key\">").substringBefore("</string>")
         val facts = mapOf(
             "disclosure_accessibility_point_apps" to listOf("time spent are sent to OSRA"),
+            // UrlCategoryGuard blocks by category and reports both a blocked page and a help or crisis service.
+            "disclosure_accessibility_point_web" to
+                listOf("categories that are switched on", "tell your parent", "help or crisis service"),
             "disclosure_accessibility_point_text" to
                 listOf("text on the screen", "chat, social and video apps", "video titles", "sent to OSRA"),
             "disclosure_accessibility_point_search" to listOf("browsers", "YouTube", "sent to OSRA"),
