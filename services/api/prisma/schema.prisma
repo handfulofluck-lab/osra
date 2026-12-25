@@ -473,6 +473,8 @@ model Device {
   /// reports — a device that has never reported must not produce a warning in the parent app.
   appliedRulesVersion Int?
   appsVersion    Int?
+  /// #442: whether the phone sends its app list and screen time. Null: it has never said, which is not "off".
+  appInfoShared  Boolean?
   /// Issue #221: the location grant an Android agent last reported in its telemetry upload —
   /// `background` | `while_in_use` | `none` (src/lib/locationGrant.ts). Null until the agent has
   /// reported once, which must be treated as "unknown", never as "missing": an older agent that
@@ -698,6 +700,10 @@ model SocialEvent {
   topScore      Float?
   cutoff        Float?
   path          String?
+  /// ADR-0077 D2a: whether OSRA's model answered (inferred, degraded, skipped), separate from `path`,
+  /// and the content-free reason when it did not. Null on rows from before the column existed.
+  aiStatus      String?
+  aiReason      String?
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]

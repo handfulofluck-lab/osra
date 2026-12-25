@@ -335,6 +335,9 @@ export function resetPrismaMock(): void {
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  // An upload writes its positions in one statement and gets the rows back.
+  prismaMock.locationPing.createManyAndReturn.mockImplementation(async ({ data }: { data: unknown[] }) =>
+    data.map((row, index) => ({ id: `ping-${index + 1}`, ...(row as object) })));
   prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);
   // Phase 2a: alert push fan-out reads parents + tokens; default to none so route tests stay quiet.
   prismaMock.parent.findMany.mockResolvedValue([]);

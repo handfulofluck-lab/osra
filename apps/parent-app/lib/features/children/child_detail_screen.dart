@@ -26,6 +26,7 @@ import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/fitting_text.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
@@ -41,6 +42,7 @@ import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
 import 'child_platform.dart';
+import 'child_shortcuts_bar.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
@@ -53,8 +55,46 @@ import 'rename_device_sheet.dart';
 import '../social/social_direction.dart';
 import 'birth_date_field.dart';
 
-/// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
-const double _kTopBarIconSize = 30;
+/// The server asks for the same permission (`PATCH /v1/family/children/:id`).
+bool _canEditChild(FamilyOverview? overview) =>
+    overview?.parent.role == 'owner' || overview?.parent.permissions.contains('rules') == true;
+
+/// Whether the top bar shows the whole name and the date of birth on one line each, beside the pencil if there is
+/// one. When it can't, Overview keeps its name card, which has no line limit.
+bool _titleFitsTopBar(BuildContext context, Child child, {required bool canEdit}) {
+  final theme = Theme.of(context).textTheme;
+  final media = MediaQuery.of(context);
+  // Back button, avatar, its gap, the pencil and the end margin.
+  final room = media.size.width - media.padding.horizontal - kToolbarHeight - 40 - AppSpace.md - AppSpace.lg -
+      (canEdit ? kMinInteractiveDimension : 0);
+  bool fits(String text, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width <= room;
+  }
+
+  return fits(child.displayName, theme.titleLarge) && fits(childBornText(context, child), theme.bodySmall);
+}
+
+/// Opens the sheet that corrects the date of birth. On the page once: in the top bar, or on the name card.
+class _EditBirthDateButton extends StatelessWidget {
+  final Child child;
+  const _EditBirthDateButton({required this.child});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const ValueKey('editBirthDate'),
+        icon: const Icon(Icons.edit_outlined),
+        tooltip: context.l10n.editBirthDateTitle,
+        onPressed: () => showEditBirthDateSheet(context, child),
+      );
+}
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -84,6 +124,8 @@ class ChildDetailScreen extends ConsumerWidget {
         child.appliedRulesVersion != null &&
         child.appliedRulesVersion! < child.rulesVersion!;
     final l10n = context.l10n;
+    final shortcuts = ChildShortcutsLayout.of(context);
+    final compact = shortcuts.shape == ChildShortcutsShape.compact;
     return PendingCommandWatcher(
       deviceIds: [for (final d in devices) d.id],
       rulesBehind: rulesBehind,
@@ -94,97 +136,36 @@ class ChildDetailScreen extends ConsumerWidget {
         appBar: AppBar(
           toolbarHeight: MediaQuery.textScalerOf(context)
               .scale(kToolbarHeight + AppSpace.lg),
-          // NOTE: ellipsis at 1.35/2.0 text scale is accepted here because the full name stands in Overview directly below.
-          title: Text(
-            child?.displayName ?? l10n.childFallback,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: compact || child == null
+              // NOTE: ellipsis at 1.35/2.0 text scale is accepted here because the full name stands in Overview directly below.
+              ? Text(
+                  child?.displayName ?? l10n.childFallback,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : _ChildTitle(child: child, canEdit: _canEditChild(overview)),
+          titleSpacing: compact || child == null ? null : 0,
+          actions: compact ? [ChildShortcutsMenu(childId: childId)] : null,
           // NOTE: scrollable — five labels no longer fit at 320px width; height scales with text (B4).
-          bottom: FadingScrollableTabBar(
-            tabBar: TabBar(
-              isScrollable: true,
-              tabs: FadingScrollableTabBar.scaledTabs(context, [
-                l10n.tabOverview,
-                l10n.tabApps,
-                l10n.tabSocial,
-                l10n.tabLocation,
-                l10n.tabAlerts,
-              ]),
+          bottom: ChildShortcutsBar(
+            childId: childId,
+            layout: shortcuts,
+            tabs: FadingScrollableTabBar(
+              tabBar: TabBar(
+                isScrollable: true,
+                // Start-aligned and a little closer together, so that Alerts is on screen on a 390 px phone.
+                tabAlignment: TabAlignment.start,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 13),
+                tabs: FadingScrollableTabBar.scaledTabs(context, [
+                  l10n.tabOverview,
+                  l10n.tabApps,
+                  l10n.tabSocial,
+                  l10n.tabLocation,
+                  l10n.tabAlerts,
+                ]),
+              ),
             ),
           ),
-          actions: [
-            // NOTE: below 360px fold the three actions into one overflow menu so scale 1.0 fits the child name without truncation.
-            if (MediaQuery.sizeOf(context).width < 360)
-              PopupMenuButton<String>(
-                key: const ValueKey('childActionsMenu'),
-                onSelected: (v) => context.push('/child/$childId/$v'),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'reports',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.insights),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.reportsTooltip)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'searches',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.saved_search_outlined),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.searchSafetyTooltip)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'rules',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.rule),
-                        const SizedBox(width: AppSpace.sm),
-                        Flexible(child: Text(l10n.editRules)),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            else ...[
-              // Karim 5 Dec (build 1881): the three top-bar icons were too small. 30 dp glyphs (from 24) inside the
-              // same 48 dp target; IconButton's padding keeps 3 x 48 dp, so the title width is unchanged.
-              IconButton(
-                key: const ValueKey('reportsButton'),
-                tooltip: l10n.reportsTooltip,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.insights),
-                onPressed: () => context.push('/child/$childId/reports'),
-              ),
-              IconButton(
-                key: const ValueKey('searchSafetyButton'),
-                tooltip: l10n.searchSafetyTooltip,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.saved_search_outlined),
-                onPressed: () => context.push('/child/$childId/searches'),
-              ),
-              IconButton(
-                key: const ValueKey('editRulesButton'),
-                tooltip: l10n.editRules,
-                iconSize: _kTopBarIconSize,
-                icon: const Icon(Icons.rule),
-                constraints: const BoxConstraints(
-                  minWidth: kMinInteractiveDimension,
-                  minHeight: kMinInteractiveDimension,
-                ),
-                onPressed: () => context.push('/child/$childId/rules'),
-              ),
-            ],
-          ],
         ),
         body: TabBarView(
           children: [
@@ -210,6 +191,39 @@ class ChildDetailScreen extends ConsumerWidget {
   }
 }
 
+/// Who the page is about: avatar, name, date of birth and its pencil in the top bar.
+class _ChildTitle extends StatelessWidget {
+  final Child child;
+  final bool canEdit;
+  const _ChildTitle({required this.child, required this.canEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final fits = _titleFitsTopBar(context, child, canEdit: canEdit);
+    return Row(
+      children: [
+        ExcludeSemantics(child: CircleAvatar(child: Text(child.initials))),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(child.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (fits)
+                Text(
+                  childBornText(context, child),
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.onSurfaceVariant),
+                ),
+            ],
+          ),
+        ),
+        if (fits && canEdit) _EditBirthDateButton(child: child),
+      ],
+    );
+  }
+}
+
 class _OverviewTab extends ConsumerWidget {
   final String childId;
   const _OverviewTab({required this.childId});
@@ -229,9 +243,8 @@ class _OverviewTab extends ConsumerWidget {
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
-    // The server asks for the same permission (`PATCH /v1/family/children/:id`).
-    final canEditChild = overview?.parent.role == 'owner' ||
-        overview?.parent.permissions.contains('rules') == true;
+    final canEditChild = _canEditChild(overview);
+    final compact = ChildShortcutsLayout.of(context).shape == ChildShortcutsShape.compact;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -473,19 +486,14 @@ class _OverviewTab extends ConsumerWidget {
             ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
-              Card(
+              // The top bar carries the name and date of birth; this card stays only where the bar can't show them whole.
+              if (compact || !_titleFitsTopBar(context, child, canEdit: canEditChild)) Card(
+                key: const ValueKey('overviewNameCard'),
                 child: ListTile(
-                  leading: CircleAvatar(child: Text(child.initials)),
+                  leading: isLargeText(context) ? null : CircleAvatar(child: Text(child.initials)),
                   title: Text(child.displayName),
                   subtitle: Text(childBornText(context, child)),
-                  trailing: canEditChild
-                      ? IconButton(
-                          key: const ValueKey('editBirthDate'),
-                          icon: const Icon(Icons.edit_outlined),
-                          tooltip: l10n.editBirthDateTitle,
-                          onPressed: () => showEditBirthDateSheet(context, child),
-                        )
-                      : null,
+                  trailing: canEditChild ? _EditBirthDateButton(child: child) : null,
                 ),
               ),
               if (iphoneOnly) ...[
@@ -533,20 +541,19 @@ class _OverviewTab extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpace.sm),
-              FilledButton.tonal(
-                key: const ValueKey('overviewEditRulesButton'),
-                onPressed: () => context.push('/child/$childId/rules'),
-                child: Text(l10n.editRules),
-              ),
+              if (compact) ...[
+                const SizedBox(height: AppSpace.sm),
+                ChildShortcutsList(childId: childId),
+                const SizedBox(height: AppSpace.sm),
+              ],
             ],
             // NOTE: simplest entry — the chevron jumps to the Social tab instead
             // of pushing the standalone /child/:id/social route.
             Card(
               child: ListTile(
-                leading: const Icon(Icons.forum_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.forum_outlined),
                 title: Text(l10n.socialMonitoringTitle),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: isLargeText(context) ? null : const Icon(Icons.chevron_right),
                 onTap: () => DefaultTabController.of(context).animateTo(2),
               ),
             ),
@@ -560,26 +567,14 @@ class _OverviewTab extends ConsumerWidget {
             Card(
               child: ListTile(
                 key: const ValueKey('consentScreenTile'),
-                leading: const Icon(Icons.verified_user_outlined),
+                leading: isLargeText(context) ? null : const Icon(Icons.verified_user_outlined),
                 title: Text(l10n.parentalConsent),
                 subtitle: Text(l10n.consentRecordSummary),
-                trailing: const Icon(Icons.arrow_forward, size: 18),
+                trailing: isLargeText(context) ? null : const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
             const SizedBox(height: AppSpace.sm),
-            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
-            // above moves and main's owner-only remove-child block stays last.
-            Card(
-              child: ListTile(
-                key: const ValueKey('screenTimeScreenTile'),
-                leading: const Icon(Icons.hourglass_bottom),
-                title: Text(l10n.screenTime),
-                subtitle: Text(l10n.screenTimeOpenDesc),
-                trailing: const Icon(Icons.arrow_forward, size: 18),
-                onTap: () => context.push('/child/$childId/screen-time'),
-              ),
-            ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
             // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
             if (overview.parent.role == 'owner' && child != null) ...[
@@ -872,8 +867,6 @@ class _DeviceDeliverySummary extends ConsumerWidget {
                 formatCommandTime(context, latest.createdAt),
               ),
               style: style,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             // Issue #231: a device-side refusal arrives as an ack, so this card is often the only
             // place the parent ever sees why the command did not take effect.
@@ -1646,10 +1639,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     });
   }
 
-  void _markOlderItemAcknowledged(String alertId) {
-    _olderDetailSubscriptions.remove(alertId)?.close();
+  /// [attemptCount] is the version that was reviewed. A row that has grown since stays to review.
+  void _markOlderItemAcknowledged(String alertId, int attemptCount) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
-    if (idx < 0 || _olderItems[idx].acknowledged) return;
+    if (idx < 0 || _olderItems[idx].attemptCount > attemptCount) return;
+    _olderDetailSubscriptions.remove(alertId)?.close();
+    if (_olderItems[idx].acknowledged) return;
     if (!mounted) return;
     setState(() {
       _olderItems[idx] = _olderItems[idx].copyWith(acknowledged: true);
@@ -1659,9 +1654,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
   void _watchOlderDetailReconciliation(String alertId) {
     final idx = _olderItems.indexWhere((item) => item.id == alertId);
     if (idx < 0 || _olderItems[idx].acknowledged) return;
-    final current = ref.read(alertByIdProvider(alertId));
-    if (current.asData?.value.alert?.acknowledged == true) {
-      _markOlderItemAcknowledged(alertId);
+    final current = ref.read(alertByIdProvider(alertId)).asData?.value.alert;
+    if (current != null && current.acknowledged) {
+      _markOlderItemAcknowledged(alertId, current.attemptCount);
       return;
     }
     if (_olderDetailSubscriptions.containsKey(alertId)) return;
@@ -1669,8 +1664,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         ref.listenManual<AsyncValue<AlertLookupResult>>(
       alertByIdProvider(alertId),
       (previous, next) {
-        if (next.asData?.value.alert?.acknowledged == true) {
-          _markOlderItemAcknowledged(alertId);
+        final alert = next.asData?.value.alert;
+        if (alert != null && alert.acknowledged) {
+          _markOlderItemAcknowledged(alertId, alert.attemptCount);
         }
       },
     );
@@ -1706,9 +1702,13 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         if (nextData.items.isEmpty) {
           _exhausted = true;
         } else {
-          final existingIds = {for (final a in _olderItems) a.id};
           for (final a in matching) {
-            if (existingIds.add(a.id)) _olderItems.add(a);
+            final idx = _olderItems.indexWhere((item) => item.id == a.id);
+            if (idx < 0) {
+              _olderItems.add(a);
+            } else if (a.isNewerThan(_olderItems[idx])) {
+              _olderItems[idx] = a;
+            }
           }
         }
       });
@@ -1737,10 +1737,12 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
     final l10n = context.l10n;
     final filter = AlertFilter(childId: widget.childId);
     final alerts = ref.watch(alertsProvider(filter));
-    ref.listen<({String alertId, int seq})?>(
+    ref.listen<({String alertId, int attemptCount, int seq})?>(
       lastAcknowledgedAlertProvider,
       (_, next) {
-        if (next != null) _markOlderItemAcknowledged(next.alertId);
+        if (next != null) {
+          _markOlderItemAcknowledged(next.alertId, next.attemptCount);
+        }
       },
     );
     return alerts.when(
@@ -1778,7 +1780,10 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
         }
         for (final a in _olderItems) {
           if (a.childId.isEmpty || a.childId == widget.childId) {
-            mergedById.putIfAbsent(a.id, () => a);
+            final onFirstPage = mergedById[a.id];
+            if (onFirstPage == null || a.isNewerThan(onFirstPage)) {
+              mergedById[a.id] = a;
+            }
           }
         }
         final items = mergedById.values.toList()
@@ -1821,9 +1826,9 @@ class _AlertsTabState extends ConsumerState<_AlertsTab> {
                   onAck: () async {
                     await acknowledgeAlertOnServer(
                       ProviderScope.containerOf(context, listen: false),
-                      a.id,
+                      a,
                     );
-                    _markOlderItemAcknowledged(a.id);
+                    _markOlderItemAcknowledged(a.id, a.attemptCount);
                   },
                 ),
               if (_loadingMore)

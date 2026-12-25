@@ -233,13 +233,7 @@ ${comp(d.mac, "laptop", " later")}
 </div>
 </div></section>
 
-<section class="band alt"><div class="wrap">
-<article class="card plat"><div class="head"><span class="tile">${icons.android}</span><h2 style="font-size: 22px; line-height: 28px; margin: 0">${esc(d.full.h2)}</h2></div>
-<span class="status gated">${icons.lock.replace('class="icon"', 'class="icon" style="width:14px;height:14px"')}${esc(d.full.status)}</span>
-<p>${esc(d.full.text)}</p></article>
-</div></section>
-
-<section class="band"><div class="wrap grid two">
+<section class="band alt"><div class="wrap grid two">
 <article class="card"><span class="tile">${icons.mail}</span><h3>${esc(d.beta.h2)}</h3><p>${esc(d.beta.lede)}</p><p style="margin-top: 16px"><a class="button" href="${c.beta}">${esc(d.beta.button)}</a></p></article>
 <article class="card"><span class="tile">${icons.shield}</span><h3>${esc(d.safe.h2)}</h3><p>${esc(d.safe.text)}</p></article>
 </div></section>
